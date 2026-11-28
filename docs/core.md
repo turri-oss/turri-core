@@ -91,7 +91,7 @@ Whatever the front end, the same rules hold: turri appends its entries to a chat
 | `incident` | a provider failing and waited out, a turn turri ended itself | `text`, `event` |
 | `spending` | what the session spent changed | `spending` |
 | `outOfReach` | a person's chat cannot be on `harness-model` now - and sends nothing to a model - or, `null`, it can again | `chat`, `outOfReach`: `model`, `provider`, `why` |
-| `failure` | turri's own healer, a provider, the history or the planner failed | `what`, `text` |
+| `failure` | turri's own healer, a provider, the history or the planner failed | `what`, `text`, `run`; `job`, `module`, `chat` when it was in a pulse; for a provider, `transient` - waited out (said already as an `incident`) or, `false`, for good |
 | `renamed` | a func-id or scenario-id renamed in a module's records | `what`, `from`, `to`, `spec` |
 | `orphansStopped` | a killed turri's process groups stopped as the session opened (hear it with `onEvent`) | `count` |
 

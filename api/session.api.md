@@ -473,6 +473,14 @@ export interface ExternalSessions {
 }
 
 // @public
+export interface FailurePlace {
+    chat?: string;
+    job?: string;
+    module?: string;
+    run: string;
+}
+
+// @public
 export function focusOf(pages: MarkedPage[]): MarkedPage | undefined;
 
 // @public (undocumented)
@@ -2016,10 +2024,7 @@ export interface TurriEventMap {
         chat: string;
         entry: ChatEntry;
     };
-    failure: {
-        what: "healer" | "provider" | "history" | "planner";
-        text: string;
-    };
+    failure: TurriFailure;
     incident: {
         text: string;
         event: ModelEvent;
@@ -2075,6 +2080,16 @@ export interface TurriEventMap {
 
 // @public (undocumented)
 export type TurriEventType = keyof TurriEventMap;
+
+// @public
+export type TurriFailure = FailurePlace & ({
+    what: "provider";
+    text: string;
+    transient: boolean;
+} | {
+    what: "healer" | "history" | "planner";
+    text: string;
+});
 
 // @public (undocumented)
 export interface TurriOptions {

@@ -207,6 +207,43 @@ describe("the run a session is in the ledger", () => {
   });
 });
 
+describe("what failed, as a session tells it", () => {
+  it("names the pulse and run it happened in, and whether a provider's error was waited out or is for good", async () => {
+    const { readLedger, record } = await import("../src/regenerate/ledger.ts");
+    vi.stubEnv("TURRI_LEDGER", "on");
+    const turri = await createTurri({ frontend: {} });
+    try {
+      const heard: Array<Extract<TurriEvent, { type: "failure" }>> = [];
+      const onDisk: number[] = [];
+      turri.on("failure", (event) => {
+        heard.push(event);
+        // What a front end hears is in the ledger already, for readLedger to read back.
+        onDisk.push(readLedger(dir).filter((entry) => entry.kind.endsWith(".failed") || entry.kind === "provider.error").length);
+      });
+      const pulse = { job: "pulse-7", module: "app" };
+      record({ kind: "healer.failed", healer: "debugger", ms: 3, error: "its model refused" }, pulse);
+      record({ kind: "provider.error", error: "overloaded", transient: true }, pulse);
+      record({ kind: "provider.error", error: "credit balance too low", transient: false }, pulse);
+      record({ kind: "history.failed", subject: "app: adds tasks", said: "index.lock exists", landing: true }, pulse);
+      record({ kind: "planner.failed", step: "group", error: "no answer" });
+
+      const run = heard[0]!.run;
+      expect(run).toMatch(/^[0-9a-f]{8}$/);
+      expect(heard.map(({ type: _type, ...failure }) => failure)).toEqual([
+        { what: "healer", text: "debugger: its model refused", run, job: "pulse-7", module: "app" },
+        { what: "provider", text: "overloaded", transient: true, run, job: "pulse-7", module: "app" },
+        { what: "provider", text: "credit balance too low", transient: false, run, job: "pulse-7", module: "app" },
+        { what: "history", text: "app: adds tasks: index.lock exists", run, job: "pulse-7", module: "app" },
+        { what: "planner", text: "group: no answer", run },
+      ]);
+      expect(onDisk).toEqual([1, 2, 3, 4, 5]);
+    } finally {
+      await turri.dispose();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("a session's events", () => {
   it("are heard by type or all, stop with their signal, and a listener's throw reaches no one else", async () => {
     const warned = vi.spyOn(process, "emitWarning").mockImplementation(() => {});

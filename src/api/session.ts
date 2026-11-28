@@ -28,6 +28,8 @@ export {
   type TurriEvent,
   type TurriEventMap,
   type TurriEventType,
+  type TurriFailure,
+  type FailurePlace,
   type TurriOptions,
   type WorkStatus,
 } from "../session.ts";

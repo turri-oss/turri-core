@@ -20,7 +20,7 @@ import { lookAhead, nextPulses } from "./preview.ts";
 import { describeTurnIncident, type ModelEvent } from "./regenerate/activity.ts";
 import type { Job } from "./regenerate/jobs.ts";
 import { followLaunchedLogs, runningLaunched, stopLaunched, type LaunchedProcess } from "./regenerate/launch.ts";
-import { onLedgerEvent } from "./regenerate/ledger.ts";
+import { onLedgerEvent, type LedgerEntry } from "./regenerate/ledger.ts";
 import { earlierPulses, ledgerProjects, type RunView } from "./regenerate/ledger-view.ts";
 import type { ModuleStatus, PlannedPulse } from "./regenerate/loop.ts";
 import { skillRunDir } from "./regenerate/paths.ts";
@@ -199,12 +199,32 @@ export interface TurriEventMap {
   spending: { spending: SessionSpending };
   /** A person's chat cannot be on harness-model now - and sends nothing to a model - or, null, it can again. */
   outOfReach: { chat: string; outOfReach: ModelOutOfReach | null };
-  /** Something of turri's own failed - a healer, a provider, the history, the planner - said in a line. */
-  failure: { what: "healer" | "provider" | "history" | "planner"; text: string };
+  /** Something of turri's own failed - a healer, a provider, the history, the planner - said in a line, with where. */
+  failure: TurriFailure;
   /** A func-id or scenario-id renamed in a module's records. */
   renamed: { what: "func-id" | "scenario-id"; from: string; to: string; spec: string };
   /** A killed turri's process groups, stopped as this session opened. */
   orphansStopped: { count: number };
+}
+
+/**
+ * Something of turri's own that failed, as the ledger records it: said in a line, with the run it is of and - when it
+ * happened in one - the pulse (`job`), its module and the chat that asked for it. A provider's error says whether it was
+ * waited out (`transient`) - said already as an `incident` - or is for good.
+ */
+export type TurriFailure = FailurePlace &
+  ({ what: "provider"; text: string; transient: boolean } | { what: "healer" | "history" | "planner"; text: string });
+
+/** Where a failure happened: the ledger's run, and the pulse, module and chat when it was in one. */
+export interface FailurePlace {
+  /** The ledger's run - this session's - as readLedger reads it back. */
+  run: string;
+  /** The pulse it happened in; none when it was in no pulse. */
+  job?: string;
+  /** The module of the pulse. */
+  module?: string;
+  /** The chat the pulse - or the work - was asked for in. */
+  chat?: string;
 }
 
 export type TurriEventType = keyof TurriEventMap;
@@ -542,10 +562,10 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   const stopLedger = onLedgerEvent((entry, project) => {
     if (resolve(project) !== cwd) return;
     if (entry.kind === "loop.renamed") emit({ type: "renamed", what: entry.what, from: entry.from, to: entry.to, spec: entry.spec });
-    else if (entry.kind === "healer.failed") emit({ type: "failure", what: "healer", text: `${entry.healer}: ${entry.error}` });
-    else if (entry.kind === "provider.error") emit({ type: "failure", what: "provider", text: entry.error });
-    else if (entry.kind === "history.failed") emit({ type: "failure", what: "history", text: `${entry.subject}: ${entry.said}` });
-    else if (entry.kind === "planner.failed") emit({ type: "failure", what: "planner", text: `${entry.step}: ${entry.error}` });
+    else if (entry.kind === "healer.failed") emit({ type: "failure", what: "healer", text: `${entry.healer}: ${entry.error}`, ...placeOf(entry) });
+    else if (entry.kind === "provider.error") emit({ type: "failure", what: "provider", text: entry.error, transient: entry.transient, ...placeOf(entry) });
+    else if (entry.kind === "history.failed") emit({ type: "failure", what: "history", text: `${entry.subject}: ${entry.said}`, ...placeOf(entry) });
+    else if (entry.kind === "planner.failed") emit({ type: "failure", what: "planner", text: `${entry.step}: ${entry.error}`, ...placeOf(entry) });
   });
   core.onChats(() => emit({ type: "chats", chats: core.chats() }));
 
@@ -893,6 +913,16 @@ function sessionConfigOverrides(overrides: SessionOverrides | undefined): Config
  * A front end's listener threw: a warning coded `TURRI_LISTENER`, its stack the detail - never turri's own error. Given
  * an Error, Node drops the code, so the warning is the message.
  */
+/** Where a ledger entry happened, as a failure carries it. */
+function placeOf(entry: LedgerEntry): FailurePlace {
+  return {
+    run: entry.run,
+    ...(entry.job !== undefined ? { job: entry.job } : {}),
+    ...(entry.module !== undefined ? { module: entry.module } : {}),
+    ...(entry.chat !== undefined ? { chat: entry.chat } : {}),
+  };
+}
+
 function listenerThrew(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
   process.emitWarning(message, { code: "TURRI_LISTENER", ...(error instanceof Error && error.stack !== undefined ? { detail: error.stack } : {}) });

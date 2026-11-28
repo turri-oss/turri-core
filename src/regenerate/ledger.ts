@@ -342,14 +342,16 @@ function write(run: Run, project: string, event: LedgerEvent, where: Omit<Ledger
   }
   seq += 1;
   const entry = { v: 1, ts: new Date().toISOString(), seq, run: run.id, ...where, ...masked(event) } as LedgerEntry;
-  tell(entry, project);
-  if (writer.broken || writer.file === undefined) return;
-  try {
-    appendFileSync(writer.file, `${JSON.stringify(entry)}\n`);
-  } catch (error) {
-    writer.broken = true;
-    run.warn?.(`turri's ledger for ${project} cannot be written, and is not from now on: ${error instanceof Error ? error.message : String(error)}`);
+  // Written before it is told: what a listener hears, readLedger reads back.
+  if (!writer.broken && writer.file !== undefined) {
+    try {
+      appendFileSync(writer.file, `${JSON.stringify(entry)}\n`);
+    } catch (error) {
+      writer.broken = true;
+      run.warn?.(`turri's ledger for ${project} cannot be written, and is not from now on: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
+  tell(entry, project);
 }
 
 /** The run's file in the project, begun with its run.started - or none, when the project keeps no ledger. */
