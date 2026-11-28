@@ -8,7 +8,7 @@ import type { ModelOutOfReach } from "./chat-model.ts";
 import { lastRun, type RunRecord } from "./chat-records.ts";
 import { interruptChat, type ChatInfo, type ChatState, type TurriCore, type TurriHost } from "./chats.ts";
 import type { ClientInfo } from "./client.ts";
-import { modelSpec, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec, type ConfigOverrides } from "./config.ts";
+import { configFilesOf, modelSpec, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec, type ConfigOverrides } from "./config.ts";
 import { readSetting, settingOf, type SettingKey, type SettingValues } from "./config-edit.ts";
 import { createTurriCore, parallelJobs, plannedLoop, sessionLaunchesOf, sessionLoop, turnOnConformance } from "./extension.ts";
 import { PACKAGE_ROOT } from "./environment.ts";
@@ -21,6 +21,7 @@ import { describeTurnIncident, type ModelEvent } from "./regenerate/activity.ts"
 import type { Job } from "./regenerate/jobs.ts";
 import { followLaunchedLogs, runningLaunched, stopLaunched, type LaunchedProcess } from "./regenerate/launch.ts";
 import { onLedgerEvent, type LedgerEntry } from "./regenerate/ledger.ts";
+import { filesStamp, projectFiles, projectFilesStamp, type ProjectFiles } from "./project-files.ts";
 import { earlierPulses, ledgerProjects, type RunView } from "./regenerate/ledger-view.ts";
 import type { ModuleStatus, PlannedPulse } from "./regenerate/loop.ts";
 import { skillRunDir } from "./regenerate/paths.ts";
@@ -120,10 +121,10 @@ export interface Frontend {
   systemPrompt?(prompt: string, context: { chat: string }): string;
   /**
    * What the front end shows the person itself, from the events: pulse ends and the sentinel's conclusions - the chat's
-   * agent is told them with no turn of its own - notices, which a chat then never puts as a question, and the spec map,
-   * which the session then watches, sending `map` as it changes.
+   * agent is told them with no turn of its own - notices, which a chat then never puts as a question, the spec map,
+   * which the session then watches, sending `map` as it changes, and the files that make the project, sending `files`.
    */
-  shows?: { pulseEnds?: boolean; notices?: boolean; map?: boolean };
+  shows?: { pulseEnds?: boolean; notices?: boolean; map?: boolean; files?: boolean };
   /** The sentinel's own tools beside turri's - a front end's browser - and where the person watches it use them. */
   sentinel?: { tools?: ToolDefinition[]; surface?: string };
 }
@@ -179,6 +180,11 @@ export interface TurriEventMap {
   launch: { launch: Launch };
   /** A launch's agent said more, as it streams: `text` follows what it said before. */
   launchOutput: { launch: string; codebase: string; text: string };
+  /**
+   * The files that make the project changed - which they are, or one of them was written - sent while the front end
+   * lists them (`shows.files`): all of them as turri reads them now, and whether the config was among what changed.
+   */
+  files: { files: ProjectFiles; config: boolean };
   /** The spec map changed - sent while the front end shows it (`shows.map`). */
   map: { pages: MarkedPage[] };
   /** Put to the person by the sentinel or turri - answer with `notices.answer`. */
@@ -466,6 +472,8 @@ export interface Turri {
 
 /** How often a shown spec map's files are looked at for a change. */
 const MAP_EVERY_MS = 1000;
+/** How often the project's files are looked at. */
+const FILES_EVERY_MS = 1000;
 
 /** The session open in this process, if one is. */
 let current: Turri | undefined;
@@ -520,6 +528,28 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   };
   const mapTimer = frontend?.shows?.map === true ? setInterval(sendMap, MAP_EVERY_MS) : undefined;
   mapTimer?.unref();
+
+  // The project's files, looked at each second while a front end is there: a change to the config puts every chat on
+  // harness-model again at once - a config that names another model, or one that does not parse, is known before the
+  // next message - and, for a front end that lists them (`shows.files`), every change to them is sent as `files`.
+  const listsFiles = frontend?.shows?.files === true;
+  let configSeen = filesStamp(configFilesOf(cwd));
+  let filesSeen = listsFiles ? projectFilesStamp(projectFiles(cwd)) : "";
+  const lookAtFiles = () => {
+    if (disposed) return;
+    const config = filesStamp(configFilesOf(cwd));
+    const configChanged = config !== configSeen;
+    configSeen = config;
+    if (configChanged) void core.onHarnessModel().catch(() => {});
+    if (!listsFiles) return;
+    const files = projectFiles(cwd);
+    const stamp = projectFilesStamp(files);
+    if (stamp === filesSeen && !configChanged) return;
+    filesSeen = stamp;
+    emit({ type: "files", files: snapshot(files), config: configChanged });
+  };
+  const filesTimer = frontend !== undefined ? setInterval(lookAtFiles, FILES_EVERY_MS) : undefined;
+  filesTimer?.unref();
 
   // Where chats live: none without a front end, or with one that has none; else turri's own sessions, or the front end's.
   const given = frontend === undefined ? undefined : (frontend.sessions ?? { kind: "managed" as const });
@@ -867,6 +897,7 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       disposed = true;
       closed.abort();
       if (mapTimer !== undefined) clearInterval(mapTimer);
+      if (filesTimer !== undefined) clearInterval(filesTimer);
       if (mapSoon !== undefined) clearTimeout(mapSoon);
       stopLedger();
       await core.dispose();

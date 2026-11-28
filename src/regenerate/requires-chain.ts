@@ -2,7 +2,10 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { IMPORT_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
 import { getFrids } from "../plain/spec.ts";
-import { buildDirUnder, modulesRoot, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { readProjectConfig } from "../config.ts";
+import { isStdlibModule } from "../plain/stdlib.ts";
+import { FUNC_ID_KEY, loadFrontmatter } from "../plain/test-plain-file.ts";
+import { buildDirUnder, isWithin, modulesRoot, projectDirOf, resolveTemplateDirs } from "./paths.ts";
 
 /**
  * A module's requires chain and a project's build order, from its .plain files alone - kept apart from what builds the
@@ -74,17 +77,113 @@ export function resolveRequiresChain(
   return chain;
 }
 
-/** Every .plain file in a project's folder, sorted - the modules a host lists. */
-export function projectPlainFiles(projectDir: string): string[] {
-  const root = resolve(projectDir);
+/** The .plain files in a folder itself, not in the folders in it, sorted. */
+function plainFilesIn(dir: string): string[] {
   try {
-    return readdirSync(root, { withFileTypes: true })
+    return readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
-      .map((entry) => join(root, entry.name))
+      .map((entry) => join(dir, entry.name))
       .sort();
   } catch {
     return [];
   }
+}
+
+/** Whether a .plain file is a test plain file by what it says of itself: a `func_id:` binding it to a functional spec. */
+function bindsAFunctionalSpec(plainFile: string): boolean {
+  try {
+    return loadFrontmatter(readFileSync(plainFile, "utf8").split("\r\n").join("\n")).metadata[FUNC_ID_KEY] !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The project's own files a .plain file imports, through the import modules between - never the standard library's. */
+function projectImportsOf(plainFile: string, root: string): string[] {
+  const found = new Set<string>();
+  const visit = (file: string) => {
+    let names: string[];
+    try {
+      names = ((readPlainSourceMetadata(readFileSync(file, "utf8")).metadata[IMPORT_DIRECTIVE] as unknown[] | undefined) ?? []).filter((name): name is string => typeof name === "string");
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (isStdlibModule(name)) continue;
+      const bare = name.replace(/^\.\//, "");
+      const at = [dirname(file), ...resolveTemplateDirs(file)].map((dir) => resolve(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`)).find((candidate) => existsSync(candidate));
+      if (at === undefined || found.has(at) || !isWithin(at, root)) continue;
+      found.add(at);
+      visit(at);
+    }
+  };
+  visit(resolve(plainFile));
+  return [...found];
+}
+
+/** The .plain files that make a project, as turri reads them - see `projectSources`. */
+export interface ProjectSources {
+  /** Its modules, sorted. */
+  modules: string[];
+  /** Its import modules, sorted. */
+  imports: string[];
+}
+
+/**
+ * A project's modules and import modules, as every whole-project read of turri's takes them - standing, the build order,
+ * the sentinel's checks, a front end's list. Its modules: the .plain files in its folder, the one `module:` in
+ * config.turri.yaml names - wherever it is - and every module their requires chains reach, found beside each or in a
+ * `template/` folder there. Its import modules: those among its .plain files, those in its `template/` folder, and every
+ * file of the project a module imports. A test plain file is neither, nor is a .plain file in a folder of the project
+ * that none of these names: turri does not build it.
+ */
+export function projectSources(projectDir: string): ProjectSources {
+  const root = resolve(projectDir);
+  const seeds = plainFilesIn(root);
+  let named: string | undefined;
+  try {
+    const module = readProjectConfig(root).module;
+    named = module !== undefined ? resolve(root, module) : undefined;
+  } catch {
+    /* a config that does not parse names no module */
+  }
+  if (named !== undefined && named.endsWith(PLAIN_SOURCE_FILE_EXTENSION) && existsSync(named) && !seeds.includes(named)) seeds.push(named);
+  const modules = new Set<string>();
+  const imports = new Set<string>(plainFilesIn(join(root, "template")));
+  // Read from each file's frontmatter alone - quick, as a test plain file's place is worked out from this on each check.
+  const reach = (module: string) => {
+    if (modules.has(module) || !isWithin(module, root)) return;
+    modules.add(module);
+    for (const imported of projectImportsOf(module, root)) imports.add(imported);
+    for (const name of requiresOf(module)) {
+      try {
+        reach(resolve(locateModule(name, resolveTemplateDirs(module))));
+      } catch {
+        /* not there: nothing more of the chain to find */
+      }
+    }
+  };
+  for (const file of seeds) {
+    if (bindsAFunctionalSpec(file)) continue;
+    if (isImportModule(file)) imports.add(file);
+    else reach(file);
+  }
+  for (const module of modules) imports.delete(module);
+  return { modules: [...modules].sort(), imports: [...imports].sort() };
+}
+
+/** The modules a .plain file's frontmatter says it requires, by name; none when it cannot be read. */
+function requiresOf(plainFile: string): string[] {
+  try {
+    return ((readPlainSourceMetadata(readFileSync(plainFile, "utf8")).metadata[REQUIRES_DIRECTIVE] as unknown[] | undefined) ?? []).filter((name): name is string => typeof name === "string");
+  } catch {
+    return [];
+  }
+}
+
+/** A project's modules, sorted - `projectSources`' - what standing, the build order and the sentinel read. */
+export function projectPlainFiles(projectDir: string): string[] {
+  return projectSources(projectDir).modules;
 }
 
 /**
@@ -92,7 +191,7 @@ export function projectPlainFiles(projectDir: string): string[] {
  * them (`resolveRequiresChain`) - taken in the order given, by name without `files`, each brought in after what it
  * requires. A module whose chain does not resolve - it does not parse, a module it requires is not there, a cycle - goes
  * after what its front matter says it requires, as far as those are found. `files`, absolute or from the project: the
- * ones to order, every other module of a chain left out; without it, every .plain file in the project's folder.
+ * ones to order, every other module of a chain left out; without it, the project's modules (`projectSources`).
  */
 export function requiresOrder(projectDir: string, options: { files?: string[] } = {}): string[] {
   const root = resolve(projectDir);

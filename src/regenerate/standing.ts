@@ -27,7 +27,7 @@ export interface StandingOptions {
    * its own that starts nothing, as the codebases' records have them.
    */
   loop?: WorkLoop;
-  /** The .plain files to look at. Without them, every .plain file in the project's folder. */
+  /** The .plain files to look at. Without them, the project's modules (`projectSources`). */
   files?: string[];
 }
 

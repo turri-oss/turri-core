@@ -207,6 +207,27 @@ describe("the run a session is in the ledger", () => {
   });
 });
 
+describe("the files that make the project, for a front end that lists them", () => {
+  it("are sent as they change - a module added, a config file written - saying when the config was among them", async () => {
+    const turri = await createTurri({ frontend: { sessions: { kind: "none" }, shows: { files: true } } });
+    try {
+      const heard: Array<Extract<TurriEvent, { type: "files" }>> = [];
+      turri.on("files", (event) => heard.push(event));
+      writeFileSync(join(dir, "app.plain"), "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nDo one thing.\n");
+      await vi.waitFor(() => expect(heard).toHaveLength(1), { timeout: 5000 });
+      expect(heard[0]).toMatchObject({ files: { modules: [join(dir, "app.plain")], config: [join(dir, "config.turri.yaml")] }, config: false });
+      writeFileSync(join(dir, "config.turri.app.yaml"), "review: false\n");
+      await vi.waitFor(() => expect(heard).toHaveLength(2), { timeout: 5000 });
+      expect(heard[1]).toMatchObject({ files: { config: [join(dir, "config.turri.app.yaml"), join(dir, "config.turri.yaml")] }, config: true });
+      writeFileSync(join(dir, "config.turri.yaml"), "review: true\nsentinel: false\nparallel-jobs: 2\n");
+      await vi.waitFor(() => expect(heard).toHaveLength(3), { timeout: 5000 });
+      expect(heard[2]!.config).toBe(true);
+    } finally {
+      await turri.dispose();
+    }
+  });
+});
+
 describe("what failed, as a session tells it", () => {
   it("names the pulse and run it happened in, and whether a provider's error was waited out or is for good", async () => {
     const { readLedger, record } = await import("../src/regenerate/ledger.ts");

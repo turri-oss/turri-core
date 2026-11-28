@@ -5,12 +5,12 @@ import { PLAIN_SOURCE_FILE_EXTENSION } from "./plain/parser.ts";
 import { FUNC_ID_KEY, loadFrontmatter, MODULE_KEY } from "./plain/test-plain-file.ts";
 import { discoverTestPlainFiles } from "./plain/project.ts";
 import { isProjectDir, isWithin, projectDirOf, slashed } from "./regenerate/paths.ts";
+import { projectSources } from "./regenerate/requires-chain.ts";
 
 /**
  * Where a project's test plain files are, and what each belongs to: `<test-dir>/<module>/`, every `.plain` file in it
- * a test plain file of that module - its functional specs' conformance and acceptance scenarios. turri finds modules
- * only in the project's folder and its `template/` folder, so a test plain file is never taken for a module; and no
- * tool takes one in place of its module.
+ * a test plain file of that module - its functional specs' conformance and acceptance scenarios. turri's modules are
+ * `projectSources`', none of them a test plain file; and no tool takes one in place of its module.
  */
 
 /** Every .plain file under a folder, at any depth, sorted by path; none when it is not there. */
@@ -50,19 +50,12 @@ function frontmatterOf(path: string): Record<string, unknown> {
   }
 }
 
-/** The modules of a project, by name: the .plain files in its folder and its `template/` folder. */
+/** The modules of a project, by name - its modules and its import modules (`projectSources`), a module's name winning. */
 export function projectModules(projectDir: string): Map<string, string> {
-  const modules = new Map<string, string>();
-  for (const dir of [join(projectDir, "template"), projectDir]) {
-    let names: string[] = [];
-    try {
-      names = readdirSync(dir).filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION));
-    } catch {
-      continue;
-    }
-    for (const name of names) modules.set(basename(name, PLAIN_SOURCE_FILE_EXTENSION), join(dir, name));
-  }
-  return modules;
+  const { modules, imports } = projectSources(projectDir);
+  const named = new Map<string, string>();
+  for (const file of [...imports, ...modules]) named.set(basename(file, PLAIN_SOURCE_FILE_EXTENSION), file);
+  return named;
 }
 
 /** What a path under a project's test folder is: the test folder itself, or a module's folder or file in it. */
@@ -161,7 +154,7 @@ export function refuseTestPlainFile(path: string): void {
 }
 
 /** Every test plain file in the project's and its modules' configured roots, once, with any placement error. */
-export function projectTestFiles(projectDir: string): Array<{ path: string; file: string; testDir: string; problem?: string }> {
+export function projectTestFiles(projectDir: string): Array<{ path: string; file: string; testDir: string; module?: string; problem?: string }> {
   const root = resolve(projectDir);
   const { moduleDirs, dirs, rootOf } = testLayout(root);
   const files = new Map(discoverTestPlainFiles(dirs, root));
@@ -176,7 +169,7 @@ export function projectTestFiles(projectDir: string): Array<{ path: string; file
     else if (!moduleDirs.has(folder)) problem = module === undefined ? `no module ${folder}` : `no module ${folder}; module: ${module} is in ${home(module)}`;
     else if (module !== undefined && folder !== module) problem = `its module: is ${module}, not ${folder}; move it to ${home(module)}`;
     else if (moduleDirs.get(folder) !== testDir) problem = `move it to ${home(folder)} (the test folder configured for ${folder})`;
-    return { path, file, testDir, ...(problem === undefined ? {} : { problem }) };
+    return { path, file, testDir, ...(folder !== undefined && moduleDirs.has(folder) ? { module: folder } : {}), ...(problem === undefined ? {} : { problem }) };
   });
 }
 

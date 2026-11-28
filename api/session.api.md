@@ -510,6 +510,7 @@ export interface Frontend {
         pulseEnds?: boolean;
         notices?: boolean;
         map?: boolean;
+        files?: boolean;
     };
     surface?: string;
     systemPrompt?(prompt: string, context: {
@@ -1388,6 +1389,22 @@ export interface PlannedPulse {
 }
 
 // @public
+export interface ProjectFiles {
+    config: string[];
+    imports: string[];
+    modules: string[];
+    testPlainFiles: ProjectTestPlainFile[];
+}
+
+// @public
+export interface ProjectTestPlainFile {
+    module?: string;
+    // (undocumented)
+    path: string;
+    problem?: string;
+}
+
+// @public
 export interface PulseCases {
     // (undocumented)
     add: PulseSpec[];
@@ -2042,6 +2059,10 @@ export interface TurriEventMap {
         entry: ChatEntry;
     };
     failure: TurriFailure;
+    files: {
+        files: ProjectFiles;
+        config: boolean;
+    };
     incident: {
         text: string;
         event: ModelEvent;

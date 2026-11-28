@@ -137,6 +137,20 @@ export function hasProjectConfig(root: string): boolean {
   return existsSync(join(root, CONFIG_FILE)) || moduleConfigsOf(root).length > 0 || usesLegacyConfig(root);
 }
 
+/**
+ * The config files turri reads in a project folder now, as absolute paths, sorted: config.turri.yaml and each module's
+ * config.turri.<module>.yaml - or, while the folder has only the old files, config.yaml and each config.<module>.yaml.
+ */
+export function configFilesOf(root: string): string[] {
+  const folder = resolve(root);
+  const project = projectConfigFile(folder);
+  const names = [
+    ...(namesIn(folder).includes(project) ? [project] : []),
+    ...moduleConfigsOf(folder).map((module) => moduleConfigFileIn(folder, module)),
+  ];
+  return names.map((name) => join(folder, name)).sort();
+}
+
 /** The modules a project folder has config files for, by name. */
 export function moduleConfigsOf(root: string): string[] {
   if (usesLegacyConfig(root)) return legacyModuleConfigs(root);

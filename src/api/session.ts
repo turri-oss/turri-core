@@ -36,6 +36,7 @@ export {
 export { isTurriError, TurriError, type MissingTestingSteps, type TurriErrorCode } from "../errors.ts";
 export type { TestingStep } from "../regenerate/testing-steps.ts";
 export type { ClientInfo } from "../client.ts";
+export type { ProjectFiles, ProjectTestPlainFile } from "../project-files.ts";
 export type { ModelOutOfReach } from "../chat-model.ts";
 export { MAX_CHATS, type ChatInfo, type ChatStatus } from "../chats.ts";
 export type { RunRecord } from "../chat-records.ts";

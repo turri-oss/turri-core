@@ -201,6 +201,9 @@ interface CheckResult {
 export const CONFIG_FILE = "config.turri.yaml";
 
 // @public
+export function configFilesOf(root: string): string[];
+
+// @public
 export function configForSpec(plainFile: string): ProjectConfig;
 
 // @public (undocumented)
@@ -1014,7 +1017,26 @@ export interface ProjectConfig {
 export function projectDirOf(plainFile: string): string;
 
 // @public
+export interface ProjectFiles {
+    config: string[];
+    imports: string[];
+    modules: string[];
+    testPlainFiles: ProjectTestPlainFile[];
+}
+
+// @public
+export function projectFiles(projectDir: string): ProjectFiles;
+
+// @public
 export function projectStanding(projectDir: string, files?: string[]): ModuleStanding[];
+
+// @public
+export interface ProjectTestPlainFile {
+    module?: string;
+    // (undocumented)
+    path: string;
+    problem?: string;
+}
 
 // @public
 interface PulseCases {
