@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionFactory, ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { AGENT_ROLES, CONFIG_FILE, configForSpec, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines } from "./config.ts";
+import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines } from "./config.ts";
 import { modulesRoot, projectDirOf, skillRunDir } from "./regenerate/paths.ts";
 import { sweepOrphanedGroups } from "./regenerate/shell.ts";
 import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "./stack.ts";
@@ -515,7 +515,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
   const harness = isSentinel
     ? undefined
     : followHarnessModel({
-        wanted: () => modelSpec(projectModels(readProjectConfig(cwd)).harness),
+        wanted: () => chatHarnessModel(cwd),
+        pi,
         setModel: (model) => pi.setModel(model),
         setThinking: (level) => pi.setThinkingLevel(level as Parameters<typeof pi.setThinkingLevel>[0]),
         changed: (outOfReach) => emitSessionEvent(host, { type: "outOfReach", chat: link.id, outOfReach: outOfReach ?? null }),
@@ -726,6 +727,15 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       if (ctx.hasUI) ctx.ui.notify(text, "error");
       emitSessionEvent(host, { type: "notification", chat: link.id, text, level: "error" });
       return { action: "handled" as const };
+    });
+    // Nor a turn pi starts without input - a message a front end, a command or turri itself sends to start one: pi asks
+    // nothing that could refuse it, so the chat is put on turri's stand-in before the turn's first request, which then
+    // ends it saying why. Checked again here, as the config may have changed since the last turn.
+    pi.on("before_agent_start", async (_event, ctx) => {
+      await harness.check(ctx);
+      const outOfReach = harness.outOfReach();
+      if (outOfReach !== undefined) emitSessionEvent(host, { type: "notification", chat: link.id, text: outOfReachText(outOfReach), level: "error" });
+      return undefined;
     });
   }
   pi.on("input", (event) => {

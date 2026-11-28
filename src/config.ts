@@ -1008,6 +1008,75 @@ export function configLines(root: string): ConfigLine[] {
   return [...broken, ...renamed, ...left, ...unknown];
 }
 
+/** The model a person's chat runs on, as the project names it - see `chatHarnessModel`. */
+export interface ChatModelNamed {
+  /** provider/model-id[:thinking] - none when the project names none, and the chat is on pi's own choice. */
+  spec?: string;
+  /** Why config.turri.yaml does not parse, while it does not: the chat runs only on a model the file still names for certain. */
+  problem?: string;
+}
+
+/**
+ * The harness-model a person's chat runs on: config.turri.yaml's, with the session's own over it. While the file does not
+ * parse it is read as empty - every other setting at its default - but the chat never falls to pi's own choice of model,
+ * the first provider with credentials, billed unseen: it runs on the model the file still names for certain, its
+ * `harness-model:` line and its `models:` block read alone, else on none (`problem` alone).
+ */
+export function chatHarnessModel(root: string): ChatModelNamed {
+  const file = join(root, projectConfigFile(root));
+  const problem = configFileProblem(file);
+  if (problem === undefined) {
+    const spec = modelSpec(projectModels(readProjectConfig(root)).harness);
+    return spec !== undefined ? { spec } : {};
+  }
+  const spec = harnessNamedIn(root, file);
+  return { ...(spec !== undefined ? { spec } : {}), problem };
+}
+
+/** The top-level keys that name the chat's model. */
+const CHAT_MODEL_KEYS = new Set<string>([CONFIG_KEYS.harnessModel, CONFIG_KEYS.models]);
+
+/**
+ * The harness-model a config file that does not parse still names for certain: its top-level `harness-model:` line and
+ * `models:` block, read alone - each there at most once, and parsing on their own - with the session's own over them.
+ * None when they do not say for certain.
+ */
+function harnessNamedIn(root: string, path: string): string | undefined {
+  let lines: string[];
+  try {
+    lines = readFileSync(path, "utf8").split(/\r?\n/);
+  } catch {
+    return undefined;
+  }
+  const kept: string[] = [];
+  const seen = new Map<string, number>();
+  let keeping = false;
+  for (const line of lines) {
+    const key = /^([A-Za-z_][\w.-]*)\s*:/.exec(line)?.[1]?.replace(/_/g, "-");
+    if (key !== undefined) {
+      keeping = CHAT_MODEL_KEYS.has(key);
+      if (keeping) seen.set(key, (seen.get(key) ?? 0) + 1);
+    } else if (/^[^\s#]/.test(line)) {
+      keeping = false;
+    }
+    if (keeping) kept.push(line);
+  }
+  if ([...seen.values()].some((count) => count > 1)) return undefined;
+  let raw: Record<string, unknown> = {};
+  if (kept.length > 0) {
+    let parsed: unknown;
+    try {
+      parsed = loadYaml(kept.join("\n"));
+    } catch {
+      return undefined;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    raw = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key.replace(/_/g, "-"), value]));
+  }
+  const named: ProjectConfig = { harnessModel: modelChoice(raw[CONFIG_KEYS.harnessModel]), models: modelsSetting(raw[CONFIG_KEYS.models]) };
+  return modelSpec(projectModels(withSessionOverrides(root, withoutUndefined(named))).harness);
+}
+
 /**
  * Why a config file does not parse - its line and what YAML says, a key set twice among them - or undefined when it
  * parses or is not there. turri reads a config that does not parse as empty, every setting at its default, the models

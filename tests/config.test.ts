@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_ROLES, brokenConfig, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../src/config.ts";
+import { AGENT_ROLES, brokenConfig, chatHarnessModel, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../src/config.ts";
 
 let root: string;
 beforeEach(() => {
@@ -471,5 +471,38 @@ describe("a config that does not parse", () => {
     writeFileSync(join(root, "config.yaml"), "a: 1\na: 2\n");
     expect(brokenConfig(root)).toBeUndefined();
     expect(configLines(root)).toEqual([]);
+  });
+});
+
+describe("the model a person's chat runs on", () => {
+  const write = (text: string) => writeFileSync(join(root, "config.turri.yaml"), text);
+
+  it("is harness-model, else the models: chat entry over it - and none when the project names none", () => {
+    write("harness-model: openai/gpt-6-astra:high\n");
+    expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra:high" });
+    write("harness-model: openai/gpt-6-astra\nmodels:\n  chat: anthropic/claude-opus-5-5\n");
+    expect(chatHarnessModel(root)).toEqual({ spec: "anthropic/claude-opus-5-5" });
+    write("review: true\n");
+    expect(chatHarnessModel(root)).toEqual({});
+  });
+
+  it("is still what a file that does not parse names for certain - its harness-model line and models: block, read alone", () => {
+    write("harness-model: openai/gpt-6-astra\nreview: true\nreview: false\n");
+    expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra", problem: "config.turri.yaml, line 3: review is set twice" });
+    write("models:\n  chat: anthropic/claude-opus-5-5\n  coding: openai/gpt-6-luna\nagent-env: [\nharness-model: openai/gpt-6-astra\n");
+    expect(chatHarnessModel(root).spec).toBe("anthropic/claude-opus-5-5");
+  });
+
+  it("is none, with why, when the file that does not parse names it twice, not at all, or not so it can be read", () => {
+    write("harness-model: openai/gpt-6-astra\nharness-model: anthropic/claude-opus-5-5\n");
+    expect(chatHarnessModel(root)).toEqual({ problem: "config.turri.yaml, line 2: harness-model is set twice" });
+    write("review: true\nreview: false\n");
+    expect(chatHarnessModel(root)).toEqual({ problem: "config.turri.yaml, line 2: review is set twice" });
+    write("models:\n  chat: anthropic/claude-opus-5-5\n  chat: openai/gpt-6-astra\nreview: [\n");
+    expect(chatHarnessModel(root).spec).toBeUndefined();
+    // A module's file does not name the chat's model: one that does not parse leaves it as the project names it.
+    write("harness-model: openai/gpt-6-astra\n");
+    writeFileSync(join(root, "config.turri.app.yaml"), "review: true\nreview: false\n");
+    expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra" });
   });
 });

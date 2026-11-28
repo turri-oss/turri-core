@@ -1217,13 +1217,14 @@ export interface ModelEvent {
 }
 
 // @public
-export interface ModelOutOfReach {
+export type ModelOutOfReach = {
     model: string;
-    // (undocumented)
     provider: string;
-    // (undocumented)
     why: "unknown" | "signed-out";
-}
+} | {
+    why: "config-invalid";
+    problem: string;
+};
 
 // @public
 export type ModelRole = "default" | AgentRole;
