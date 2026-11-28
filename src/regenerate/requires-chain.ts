@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { IMPORT_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
 import { getFrids } from "../plain/spec.ts";
@@ -98,29 +98,6 @@ function bindsAFunctionalSpec(plainFile: string): boolean {
   }
 }
 
-/** The project's own files a .plain file imports, through the import modules between - never the standard library's. */
-function projectImportsOf(plainFile: string, root: string): string[] {
-  const found = new Set<string>();
-  const visit = (file: string) => {
-    let names: string[];
-    try {
-      names = ((readPlainSourceMetadata(readFileSync(file, "utf8")).metadata[IMPORT_DIRECTIVE] as unknown[] | undefined) ?? []).filter((name): name is string => typeof name === "string");
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (isStdlibModule(name)) continue;
-      const bare = name.replace(/^\.\//, "");
-      const at = [dirname(file), ...resolveTemplateDirs(file)].map((dir) => resolve(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`)).find((candidate) => existsSync(candidate));
-      if (at === undefined || found.has(at) || !isWithin(at, root)) continue;
-      found.add(at);
-      visit(at);
-    }
-  };
-  visit(resolve(plainFile));
-  return [...found];
-}
-
 /** The .plain files that make a project, as turri reads them - see `projectSources`. */
 export interface ProjectSources {
   /** Its modules, sorted. */
@@ -139,7 +116,6 @@ export interface ProjectSources {
  */
 export function projectSources(projectDir: string): ProjectSources {
   const root = resolve(projectDir);
-  const seeds = plainFilesIn(root);
   let named: string | undefined;
   try {
     const module = readProjectConfig(root).module;
@@ -147,15 +123,95 @@ export function projectSources(projectDir: string): ProjectSources {
   } catch {
     /* a config that does not parse names no module */
   }
-  if (named !== undefined && named.endsWith(PLAIN_SOURCE_FILE_EXTENSION) && existsSync(named) && !seeds.includes(named)) seeds.push(named);
+  if (named !== undefined && (!named.endsWith(PLAIN_SOURCE_FILE_EXTENSION) || !existsSync(named))) named = undefined;
+  // Every module and import module is in one of these: the project's folder, the named module's, and their template/.
+  const dirs = [...new Set([root, ...(named !== undefined ? [dirname(named)] : [])].flatMap((dir) => [dir, join(dir, "template")]))];
+  const files = dirs.flatMap(plainFilesIn);
+  // Asked for on every check of a test plain file's place: worked out again only once one of these files changes.
+  const stamp = `${named ?? ""}\n${stampOf(files)}`;
+  const kept = keptSources.get(root);
+  if (kept !== undefined && kept.stamp === stamp) return { modules: [...kept.sources.modules], imports: [...kept.sources.imports] };
+  const sources = sourcesOf(root, named, files);
+  if (!files.some((file) => racy(file))) {
+    keptSources.set(root, { stamp, sources });
+    if (keptSources.size > 16) keptSources.delete(keptSources.keys().next().value!);
+  }
+  return { modules: [...sources.modules], imports: [...sources.imports] };
+}
+
+const keptSources = new Map<string, { stamp: string; sources: ProjectSources }>();
+
+/** When each file was last written, a line each - what a cached answer is kept against. */
+function stampOf(files: string[]): string {
+  return files
+    .map((file) => {
+      try {
+        const { mtimeMs, size } = statSync(file);
+        return `${file}:${mtimeMs}:${size}`;
+      } catch {
+        return `${file}:gone`;
+      }
+    })
+    .join("\n");
+}
+
+/** Written less than a second ago: rewritten within the same tick of the file system's clock, to the same size, it would look the same. */
+function racy(file: string): boolean {
+  try {
+    return statSync(file).mtimeMs > Date.now() - 1000;
+  } catch {
+    return true;
+  }
+}
+
+/** `projectSources` worked out: each file's frontmatter read once. */
+function sourcesOf(root: string, named: string | undefined, files: string[]): ProjectSources {
+  const read = new Map<string, { imports: string[]; requires: string[] }>();
+  const frontOf = (file: string) => {
+    let front = read.get(file);
+    if (front === undefined) {
+      const list = (metadata: Record<string, unknown>, key: string) => ((metadata[key] as unknown[] | undefined) ?? []).filter((name): name is string => typeof name === "string");
+      try {
+        const metadata = readPlainSourceMetadata(readFileSync(file, "utf8")).metadata;
+        front = { imports: list(metadata, IMPORT_DIRECTIVE), requires: list(metadata, REQUIRES_DIRECTIVE) };
+      } catch {
+        front = { imports: [], requires: [] };
+      }
+      read.set(file, front);
+    }
+    return front;
+  };
+  // What the files there import, by path - an import module is one of these, or is kept in a template/ folder.
+  const imported = new Set<string>();
+  for (const file of files) {
+    for (const name of frontOf(file).imports) {
+      if (isStdlibModule(name)) continue;
+      const bare = name.replace(/^\.\//, "");
+      for (const dir of resolveTemplateDirs(file)) {
+        const candidate = join(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`);
+        if (existsSync(candidate)) imported.add(resolve(candidate));
+      }
+    }
+  }
+  const isImport = (file: string) => basename(dirname(file)) === "template" || imported.has(file);
   const modules = new Set<string>();
-  const imports = new Set<string>(plainFilesIn(join(root, "template")));
-  // Read from each file's frontmatter alone - quick, as a test plain file's place is worked out from this on each check.
+  const imports = new Set<string>(files.filter((file) => basename(dirname(file)) === "template" && isWithin(file, root)));
+  // The project's own files a .plain file imports, through the import modules between - never the standard library's.
+  const importsFrom = (file: string) => {
+    for (const name of frontOf(file).imports) {
+      if (isStdlibModule(name)) continue;
+      const bare = name.replace(/^\.\//, "");
+      const at = [dirname(file), ...resolveTemplateDirs(file)].map((dir) => resolve(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`)).find((candidate) => existsSync(candidate));
+      if (at === undefined || imports.has(at) || !isWithin(at, root)) continue;
+      imports.add(at);
+      importsFrom(at);
+    }
+  };
   const reach = (module: string) => {
     if (modules.has(module) || !isWithin(module, root)) return;
     modules.add(module);
-    for (const imported of projectImportsOf(module, root)) imports.add(imported);
-    for (const name of requiresOf(module)) {
+    importsFrom(module);
+    for (const name of frontOf(module).requires) {
       try {
         reach(resolve(locateModule(name, resolveTemplateDirs(module))));
       } catch {
@@ -163,9 +219,10 @@ export function projectSources(projectDir: string): ProjectSources {
       }
     }
   };
+  const seeds = [...plainFilesIn(root), ...(named !== undefined && !plainFilesIn(root).includes(named) ? [named] : [])];
   for (const file of seeds) {
     if (bindsAFunctionalSpec(file)) continue;
-    if (isImportModule(file)) imports.add(file);
+    if (isImport(file)) imports.add(file);
     else reach(file);
   }
   for (const module of modules) imports.delete(module);
