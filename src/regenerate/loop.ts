@@ -47,7 +47,7 @@ import { changesBetween, parseTree, serializeTree, type SpecChange, type SpecSte
 import { hasFiles, listFiles } from "./testing.ts";
 import { makeRenames, pureRenames, renameText } from "./renames.ts";
 import { casesOf, codeWork, stillWanted, whyNotWanted, type JobCases, type ScenarioCases, type TouchedSpec } from "./drift.ts";
-import { stepsToScenarios, testingGap } from "./testing-steps.ts";
+import { stepsToScenarios, testingGap, type TestingStep } from "./testing-steps.ts";
 import { baseFolderDrift, baseOfCodebase, seedFromBaseFolder } from "./base-folder.ts";
 import { BASE_RECORD_FILE } from "./paths.ts";
 import { onScriptRunEnded, scriptBeingWritten } from "./scripts-being-written.ts";
@@ -2255,7 +2255,21 @@ export function funcIdsNamed(module: string, names: string[]): string[] {
  * Why conform starts nothing when a step of adding tests is still to take - the test reqs, the conformance testing
  * script, the scenarios: not a failure but what conform needs first, each step one the chat takes itself.
  */
-export class TestingStepsMissing extends Error {}
+export class TestingStepsMissing extends Error {
+  /** The module whose steps they are. */
+  readonly module: string;
+  /** The steps still to take, in their order. */
+  readonly steps: TestingStep[];
+
+  constructor(message: string, module: string, steps: TestingStep[]) {
+    super(message);
+    this.module = module;
+    this.steps = steps;
+  }
+}
+
+/** Why nothing was started when a functional spec named is not in its module. */
+export class FunctionalSpecNotFound extends Error {}
 
 /**
  * What conform is asked for in a module, checked from its ***plain alone - quick, before anything is said or touched: the
@@ -2272,26 +2286,32 @@ function conformanceAskedIn(own: ChainEntry[], funcIds: string[] | undefined): {
   // No scenarios: the steps still to take, from the first one missing - the test reqs and the script come before them.
   const toScenarios = () => stepsToScenarios({ moduleName: self.moduleName, plainFile: self.plainFile, tree: spec, buildDir: self.buildDir });
   if (withScenarios.length === 0) {
+    const { steps, text } = toScenarios();
     throw new TestingStepsMissing(
-      `No functional spec of ${self.moduleName} has scenarios - none has a test plain file - so there is nothing to test. ${toScenarios()} ` +
+      `No functional spec of ${self.moduleName} has scenarios - none has a test plain file - so there is nothing to test. ${text} ` +
         "Their tests are written once the code is built. Nothing was started.",
+      self.moduleName,
+      steps,
     );
   }
   if (named !== undefined && named.length > 0) {
     const items = (spec[FUNCTIONAL_REQUIREMENTS] as Array<{ id: string }> | undefined) ?? [];
     const unknown = named.filter((funcId) => !items.some((item) => item.id === funcId));
-    if (unknown.length > 0) throw new Error(`${self.moduleName} has no functional spec ${namesOf(self.moduleName, unknown)}. Nothing was started.`);
+    if (unknown.length > 0) throw new FunctionalSpecNotFound(`${self.moduleName} has no functional spec ${namesOf(self.moduleName, unknown)}. Nothing was started.`);
     const untested = named.filter((funcId) => !hasScenarios(items.find((item) => item.id === funcId)));
     if (untested.length > 0) {
+      const { steps, text } = toScenarios();
       throw new TestingStepsMissing(
-        `${namesOf(self.moduleName, untested)} ${untested.length === 1 ? "has" : "have"} no scenarios - no test plain file - so there is nothing to test. ${toScenarios()} ` +
+        `${namesOf(self.moduleName, untested)} ${untested.length === 1 ? "has" : "have"} no scenarios - no test plain file - so there is nothing to test. ${text} ` +
           "Their tests are written once the code is built. Nothing was started.",
+        self.moduleName,
+        steps,
       );
     }
   }
   // A step of adding tests skipped - its test reqs, or the conformance testing script: refused, naming it.
   const gap = testingGap({ moduleName: self.moduleName, plainFile: self.plainFile, tree: spec, buildDir: self.buildDir });
-  if (gap !== undefined) throw new TestingStepsMissing(`${gap.text} Nothing was started.`);
+  if (gap !== undefined) throw new TestingStepsMissing(`${gap.text} Nothing was started.`, self.moduleName, gap.steps);
   return { named, spec, withScenarios };
 }
 

@@ -1186,6 +1186,13 @@ export const MAX_CHATS = 9;
 export const MILESTONE_ENTRY = "turri_milestone";
 
 // @public
+export interface MissingTestingSteps {
+    // (undocumented)
+    module: string;
+    steps: TestingStep[];
+}
+
+// @public
 export interface ModelEvent {
     // (undocumented)
     attempt?: number;
@@ -1820,6 +1827,9 @@ export interface StartOverQuestion {
 }
 
 // @public
+export type TestingStep = "test reqs" | "conformance testing script" | "scenarios";
+
+// @public
 export interface TouchedSpec {
     // (undocumented)
     funcId: string;
@@ -1967,9 +1977,11 @@ export interface Turri {
 export class TurriError extends Error {
     constructor(code: TurriErrorCode, message: string, options?: {
         cause?: unknown;
+        testingSteps?: MissingTestingSteps;
     });
     // (undocumented)
     readonly code: TurriErrorCode;
+    readonly testingSteps?: MissingTestingSteps;
 }
 
 // @public
@@ -1984,8 +1996,13 @@ export type TurriErrorCode =
 | "no-chat"
 /** A handle to a chat that has been closed. */
 | "chat-closed"
-/** A chat, a job, a notice or a module that is not there. */
+/** A chat, a job, a notice, a module or a functional spec named that is not there. */
 | "not-found"
+/**
+* Conformance tests asked for while a step of adding them is still to take - the test reqs, the conformance testing
+* script, the scenarios: the steps, in `testingSteps`, for the chat to take, as /conform has it take them.
+*/
+| "testing-steps"
 /** A front end's session made without turri's extension built into it. */
 | "extension-not-built"
 /** A second session opened in a process that has one open. */

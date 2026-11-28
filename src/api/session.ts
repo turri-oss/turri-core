@@ -33,7 +33,8 @@ export {
   type TurriOptions,
   type WorkStatus,
 } from "../session.ts";
-export { isTurriError, TurriError, type TurriErrorCode } from "../errors.ts";
+export { isTurriError, TurriError, type MissingTestingSteps, type TurriErrorCode } from "../errors.ts";
+export type { TestingStep } from "../regenerate/testing-steps.ts";
 export type { ClientInfo } from "../client.ts";
 export type { ModelOutOfReach } from "../chat-model.ts";
 export { MAX_CHATS, type ChatInfo, type ChatStatus } from "../chats.ts";

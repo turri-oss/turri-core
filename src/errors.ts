@@ -1,3 +1,5 @@
+import type { TestingStep } from "./regenerate/testing-steps.ts";
+
 /**
  * What turri throws when a call cannot be made as asked - a broken precondition, never an expected outcome (those are
  * returned). A front end tells them apart by `code`, and recognises one with `isTurriError` rather than `instanceof`:
@@ -15,8 +17,13 @@ export type TurriErrorCode =
   | "no-chat"
   /** A handle to a chat that has been closed. */
   | "chat-closed"
-  /** A chat, a job, a notice or a module that is not there. */
+  /** A chat, a job, a notice, a module or a functional spec named that is not there. */
   | "not-found"
+  /**
+   * Conformance tests asked for while a step of adding them is still to take - the test reqs, the conformance testing
+   * script, the scenarios: the steps, in `testingSteps`, for the chat to take, as /conform has it take them.
+   */
+  | "testing-steps"
   /** A front end's session made without turri's extension built into it. */
   | "extension-not-built"
   /** A second session opened in a process that has one open. */
@@ -33,12 +40,22 @@ export class TurriError extends Error {
   }
 
   readonly code: TurriErrorCode;
+  /** For `testing-steps`: the module, and the steps of adding tests it still has to take, in their order. */
+  readonly testingSteps?: MissingTestingSteps;
 
-  constructor(code: TurriErrorCode, message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  constructor(code: TurriErrorCode, message: string, options?: { cause?: unknown; testingSteps?: MissingTestingSteps }) {
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = "TurriError";
     this.code = code;
+    if (options?.testingSteps !== undefined) this.testingSteps = options.testingSteps;
   }
+}
+
+/** The steps of adding tests a module still has to take before its conformance tests can be written. */
+export interface MissingTestingSteps {
+  module: string;
+  /** In the order they are taken: the test reqs, the conformance testing script, the scenarios - those still to take. */
+  steps: TestingStep[];
 }
 
 /** Whether `error` is a TurriError - from this copy of turri or another - and, given `code`, one with that code. */

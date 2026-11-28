@@ -35,7 +35,7 @@ vi.mock("../src/run-report.ts", async (importOriginal) => {
 });
 
 const { runWork } = await import("../src/work.ts");
-const { isTurriError } = await import("../src/errors.ts");
+const { isTurriError, TurriError } = await import("../src/errors.ts");
 const { createJobRegistry } = await import("../src/regenerate/jobs.ts");
 const { createWorkLoop, chainSpec } = await import("../src/regenerate/loop.ts");
 const { recordHistory } = await import("../src/regenerate/lineage.ts");
@@ -97,6 +97,43 @@ describe("a run of work", () => {
     const tested = join(dir, "tests", "app", "app-one.plain");
     writeFileSync(tested, "---\nmodule: app\nfunc_id: app-one\n---\n\n***conformance tests***\n\n# prints\nIt prints one.\n");
     await expect(runWork(session(), "regenerate", { plainFile: tested })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
+  });
+
+  it("tells a step of adding tests still to take apart from its other refusals, with the steps, as /conform has them", async () => {
+    writeFileSync(join(dir, "config.turri.yaml"), "review: false\nconformance-tests: true\n");
+    rmSync(join(dir, "test_scripts", "run_conformance_tests_python.sh"));
+    const app = spec("app", "Print one.");
+    const refusal = async (request: { funcIds?: string[] } = {}) => {
+      try {
+        await runWork(session(), "conform", { plainFile: app, ...request });
+      } catch (error) {
+        return error;
+      }
+      throw new Error("conform started");
+    };
+
+    // No scenarios yet: the three steps, in their order.
+    const none = await refusal();
+    expect(isTurriError(none, "testing-steps")).toBe(true);
+    expect((none as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["test reqs", "conformance testing script", "scenarios"] });
+    expect((none as Error).message).toContain("Next step: write the module's own ***test reqs***");
+
+    // Scenarios, and neither test reqs nor a conformance testing script: the two steps skipped.
+    mkdirSync(join(dir, "tests", "app"), { recursive: true });
+    writeFileSync(join(dir, "tests", "app", "app-one.plain"), "---\nmodule: app\nfunc_id: app-one\n---\n\n***conformance tests***\n\n# prints\nIt prints one.\n");
+    expect((await refusal() as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["test reqs", "conformance testing script"] });
+
+    // Test reqs: the script alone.
+    writeFileSync(app, readFileSync(app, "utf8").replace("***functional specs***", "***test reqs***\n\n- unittest.\n\n***functional specs***"));
+    expect((await refusal() as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["conformance testing script"] });
+
+    // A functional spec that is not there, and one named without its module: refusals of their own, no steps.
+    const missing = await refusal({ funcIds: ["app:app-two"] });
+    expect(isTurriError(missing, "not-found")).toBe(true);
+    expect((missing as Error).message).toBe("app has no functional spec app:app-two. Nothing was started.");
+    const bare = await refusal({ funcIds: ["app-one"] });
+    expect(isTurriError(bare, "refused")).toBe(true);
+    expect((bare as InstanceType<typeof TurriError>).testingSteps).toBeUndefined();
   });
 
   it("ends incomplete at a codebase it would have to start over, unless told to or the person agrees", async () => {

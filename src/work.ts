@@ -5,7 +5,7 @@ import { formatCheckResults } from "./plain/check.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceTestsOn } from "./conformance-switch.ts";
 import { refuseTestPlainFile } from "./test-plain-files.ts";
 import { stopJob, whenBuildable } from "./loop-tools.ts";
-import { functionalityCompletion, type DriftReport, type ModuleStatus, type WorkLoop } from "./regenerate/loop.ts";
+import { FunctionalSpecNotFound, functionalityCompletion, TestingStepsMissing, type DriftReport, type ModuleStatus, type WorkLoop } from "./regenerate/loop.ts";
 import type { Job, JobRegistry } from "./regenerate/jobs.ts";
 import { MODULES_DIR, projectDirOf } from "./regenerate/paths.ts";
 import { exportModule } from "./regenerate/launch.ts";
@@ -78,7 +78,26 @@ export async function askLoop(loop: WorkLoop, kind: WorkKind, request: WorkReque
   } catch (error) {
     throw isTurriError(error) ? error : new TurriError("refused", error instanceof Error ? error.message : String(error), { cause: error });
   }
-  return planWork(loop, kind, { ...request, plainFile });
+  try {
+    return await planWork(loop, kind, { ...request, plainFile });
+  } catch (error) {
+    throw loopRefusal(error);
+  }
+}
+
+/**
+ * What the loop refused, as a TurriError: a step of adding tests still to take (`testing-steps`, with the steps), a
+ * functional spec named that is not there (`not-found`), else `refused` - the loop refuses with a plain Error. Anything
+ * else is a fault of turri's own, not a refusal, and is thrown as it is.
+ */
+function loopRefusal(error: unknown): unknown {
+  if (isTurriError(error)) return error;
+  if (error instanceof TestingStepsMissing) {
+    return new TurriError("testing-steps", error.message, { cause: error, testingSteps: { module: error.module, steps: [...error.steps] } });
+  }
+  if (error instanceof FunctionalSpecNotFound) return new TurriError("not-found", error.message, { cause: error });
+  if (error instanceof Error && Object.getPrototypeOf(error) === Error.prototype) return new TurriError("refused", error.message, { cause: error });
+  return error;
 }
 
 /** A start over put to whoever answers it for a run: what would be started over, and why, in turri's words. */

@@ -17,9 +17,14 @@ import { findTestScripts, projectRootFor } from "./test-scripts.ts";
  * `parse` and the map say what is missing. A module with no scenarios skipped nothing: it is not tested.
  */
 
+/** A step of adding tests to a module, in the order they are taken. */
+export type TestingStep = "test reqs" | "conformance testing script" | "scenarios";
+
 export interface TestingGap {
   /** The first step skipped. */
   step: "test reqs" | "conformance testing script";
+  /** Every step still to take, in their order: the first one skipped and those after it. */
+  steps: TestingStep[];
   /** What is missing, and the next step - a refusal's, a warning's and the loop's why. */
   text: string;
   /** In a few words, for the map's row. */
@@ -109,6 +114,7 @@ export function testingGap(input: { moduleName: string; plainFile: string; tree:
     const reqs = conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***";
     return {
       step: "test reqs",
+      steps: found.script === undefined ? ["test reqs", "conformance testing script"] : ["test reqs"],
       text:
         `${moduleName} has scenarios to test - ${named(tested)} - but no ***test reqs***, so its conformance tests cannot be written - the test reqs are ` +
         `the first step of adding tests. Next step: ${reqs}${found.script === undefined ? `; then ${scriptStep}` : ""}.`,
@@ -119,6 +125,7 @@ export function testingGap(input: { moduleName: string; plainFile: string; tree:
     const note = found.note;
     return {
       step: "conformance testing script",
+      steps: ["conformance testing script"],
       text:
         `${moduleName} has scenarios to test - ${named(tested)} - and ***test reqs*** but no conformance testing script, so nothing can run its conformance ` +
         `tests - the script is the second step of adding tests. Next step: ${scriptStep}.${note !== undefined ? ` ${note}` : ""}`,
@@ -133,16 +140,22 @@ export function testingGap(input: { moduleName: string; plainFile: string; tree:
  * its conformance testing script, the scenarios - from the first one missing. What is said when conform
  * finds no scenarios: the whole way there, not the last step alone.
  */
-export function stepsToScenarios(input: { moduleName: string; plainFile: string; tree: MarshalledPlainSource; buildDir?: string }): string {
+export function stepsToScenarios(input: { moduleName: string; plainFile: string; tree: MarshalledPlainSource; buildDir?: string }): { steps: TestingStep[]; text: string } {
   const { moduleName, plainFile } = input;
-  const steps: string[] = [];
+  const steps: TestingStep[] = [];
+  const said: string[] = [];
   if (((input.tree[TEST_REQUIREMENTS] as unknown[] | undefined) ?? []).length === 0) {
     const conformance = conformanceTemplateOf(plainFile);
-    steps.push(conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***");
+    steps.push("test reqs");
+    said.push(conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***");
   }
-  if (conformanceScriptOf(plainFile, input.buildDir).script === undefined) steps.push("write the conformance testing script with the implement-conformance-testing-script skill");
+  if (conformanceScriptOf(plainFile, input.buildDir).script === undefined) {
+    steps.push("conformance testing script");
+    said.push("write the conformance testing script with the implement-conformance-testing-script skill");
+  }
   const testDir = relative(projectDirOf(resolve(plainFile)), testDirOf(plainFile)) || ".";
-  steps.push(`write the scenarios, each functional spec's in ${testDir}/${moduleName}/<func-id>.plain, then regenerate`);
-  const order = steps.length > 1 ? "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " : "";
-  return `${order}Next step: ${steps.join("; then ")}.`;
+  steps.push("scenarios");
+  said.push(`write the scenarios, each functional spec's in ${testDir}/${moduleName}/<func-id>.plain, then regenerate`);
+  const order = said.length > 1 ? "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " : "";
+  return { steps, text: `${order}Next step: ${said.join("; then ")}.` };
 }
