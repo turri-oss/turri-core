@@ -2,12 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-turri is a harness that builds code from \*\*\*plain specs (`.plain` files). The harness, not the agent, decides what runs next and when work is done. This repository is turri's core, the package `@turri-dev/core`: everything that decides and does - the session and its chats, the work loop and its agents, the sandbox, the parser, the genome and the standard library - built on [pi](https://github.com/earendil-works/pi), without the terminal UI or the command line. It is one interface every front end builds on - turri's CLI (`../turri`), turri-app, an editor's extension - or none, for unattended work: each opens the same session (`createTurri`, `src/session.ts`) and says what it does differently in a `Frontend`. `docs/core.md` is that interface. `docs/` describes the behaviour in detail. `docs/regenerating.md`, `docs/sandbox.md` and `docs/skills-and-gates.md` are the ones to read before changing the harness.
+turri is a harness that builds code from \*\*\*plain specs (`.plain` files). The harness, not the agent, decides what runs next and when work is done. This repository is turri's core, the package `@turri-dev/core`: everything that decides and does - the session and its chats, the work loop and its agents, the sandbox, the parser, the genome and the standard library - built on [pi](https://github.com/earendil-works/pi), without the terminal UI or the command line. It is one interface every front end builds on - turri's CLI (`../turri-cli`), turri-app, an editor's extension - or none, for unattended work: each opens the same session (`createTurri`, `src/session.ts`) and says what it does differently in a `Frontend`. `docs/core.md` is that interface. `docs/` describes the behaviour in detail. `docs/regenerating.md`, `docs/sandbox.md` and `docs/skills-and-gates.md` are the ones to read before changing the harness.
 
 ## Commands
 
 ```bash
-npm install                                    # no `turri` command here: it is turri's CLI's (../turri)
+npm install                                    # no `turri` command here: it is turri's CLI's (../turri-cli)
 npm run typecheck                              # tsc --noEmit - covers src/ only, not tests/
 npm run build                                  # src/ compiled into dist/ - the npm package only; npm pack runs it
 npm test                                       # the whole vitest suite, about a minute
@@ -16,7 +16,7 @@ npx vitest run tests/regenerate/loop.test.ts -t "one suite"   # matching tests i
 npx vitest run tests/boundary.test.ts          # the core's boundary with the terminal: what only a screen needs stays out of src/
 ```
 
-To try a change in the chat, or with `turri parse`, `turri regenerate --dry-run`, `turri init-config` and `turri doctor`, run turri's CLI on this clone: `npm link` here, `npm link @turri-dev/core` in `../turri`, and start it with `NODE_OPTIONS=--conditions=turri-source`, so the core runs from `src/`, unbuilt (`docs/core.md`).
+To try a change in the chat, or with `turri parse`, `turri regenerate --dry-run`, `turri init-config` and `turri doctor`, run turri's CLI on this clone: `npm link` here, `npm link @turri-dev/core` in `../turri-cli`, and start it with `NODE_OPTIONS=--conditions=turri-source`, so the core runs from `src/`, unbuilt (`docs/core.md`).
 
 Tests that run real commands behind the OS sandbox are wrapped in `runIf(sandboxAvailable().kind !== "none")` and skipped silently on a machine without one; the rest run everywhere (the process-group ones skip on Windows). `tests/setup.ts` kills every process group a file left when it finishes. The testing scripts run on this machine, as in turri. The suite takes about a minute.
 
@@ -122,4 +122,4 @@ A tool's name, description, guidelines and parameters sit in its agent's prompt 
 
 ## turri-app
 
-turri-app, the desktop host (`../turri-app`), is read-only from here: read and grep it to see what a change reaches, and write nothing there - no file, no command that changes it. It currently runs the CLI's host bridge (`@turri-dev/cli/host`, or `TURRI_DEV` naming a CLI clone). Its migration uses the core's public entries and typed session events, as in `docs/core.md`. Whenever a change here must be reflected in turri-app, use the `turri-app-prompt` skill (turri's, in `../turri/.claude/skills/`) and ask the person to paste the prompt it writes into an agent session in turri-app.
+turri-app, the desktop host (`../turri-app`), is read-only from here: read and grep it to see what a change reaches, and write nothing there - no file, no command that changes it. It currently runs the CLI's host bridge (`@turri-dev/cli/host`, or `TURRI_DEV` naming a CLI clone). Its migration uses the core's public entries and typed session events, as in `docs/core.md`. Whenever a change here must be reflected in turri-app, use the `turri-app-prompt` skill (turri's, in `../turri-cli/.claude/skills/`) and ask the person to paste the prompt it writes into an agent session in turri-app.
