@@ -1870,11 +1870,11 @@ describe("a look ahead", () => {
     const task = next!.task!;
     // This pulse's change is what it builds; what the pulse after it builds is apart, as later work - its scenarios with it.
     const now = task.slice(task.indexOf("\n<spec change>\n"), task.indexOf("</spec change>"));
-    const afterIt = task.slice(task.indexOf("\n<future spec change>\n"), task.indexOf("</future spec change>"));
+    const afterIt = task.slice(task.indexOf("\n<future>\n"), task.indexOf("</future>"));
     expect(now).toContain("Say hello.");
     expect(now).toContain("Say goodbye.");
     expect(now).not.toContain("Count to ten.");
-    expect(afterIt).toContain("functional spec `app:count-to-ten`:\n  Count to ten.");
+    expect(afterIt).toContain('<functionality module="app" id="count-to-ten" status="future">\nCount to ten.\n</functionality>');
     expect(afterIt).not.toContain("Say hello.");
     expect(task).toContain('<functionality module="app" id="count-to-ten" status="future">\n<acceptance tests>\n# counts\nIt prints 1 to 10.\n</acceptance tests>');
     const later = await loop.plannedPulse("planned-app-2");
@@ -1886,6 +1886,28 @@ describe("a look ahead", () => {
     // Told from the plan kept, not planned again - and nothing written.
     expect(calls.group).toBe(1);
     expect(existsSync(join(dir, "plain_modules", "app"))).toBe(false);
+  });
+
+  it("shows the modules to be built on this one in the future of its pulse - every branch, none of them planned", async () => {
+    const { writeTestScripts } = await import("../test-scripts.ts");
+    writeTestScripts(dir);
+    writePlain(dir, "app.plain", app(["Say hello."]));
+    writePlain(dir, "greet.plain", `---\nrequires:\n  - app\n---\n\n***definitions***\n\n- :Greeting: is a line said to a person.\n\n${app(["Say a :Greeting:."])}`);
+    writePlain(dir, "farewell.plain", `---\nrequires:\n  - app\n---\n\n${app(["Say farewell."])}`);
+    writePlain(dir, "loud.plain", `---\nrequires:\n  - greet\n---\n\n${app(["Shout it."])}`);
+    scenariosIn("say-a-greeting", "greet", "# greets\nIt greets.");
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run });
+    const [looked] = await loop.lookAhead("app.plain");
+    // Only app's own work is planned: the modules built on it are planned once they are built.
+    expect(looked!.planned.map((job) => job.title)).toEqual(["Say hello."]);
+    const task = (await loop.plannedPulse("planned-app-1"))!.task!;
+    const future = task.slice(task.indexOf("\n<future>\n"), task.indexOf("</future>"));
+    expect(future).toContain('<module name="greet">\n- :Greeting: is a line said to a person.\n</module>');
+    for (const [module, id, text] of [["greet", "say-a-greeting", "Say a :Greeting:."], ["loud", "shout-it", "Shout it."], ["farewell", "say-farewell", "Say farewell."]]) {
+      expect(future).toContain(`<functionality module="${module}" id="${id}" status="future">\n${text}\n</functionality>`);
+    }
+    expect(future).not.toContain("say-hello");
+    expect(task).toContain('<functionality module="greet" id="say-a-greeting" status="future">\n<acceptance tests>\n# greets\nIt greets.');
   });
 
   it("starts from the code below for a module not started, and copies nothing up", async () => {

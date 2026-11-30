@@ -12,7 +12,7 @@
 
 ### Added
 
-- A pulse's coding agent is given the whole of \*\*\*plain, in parts kept apart: what is implemented so far, what it implements now (`<spec change>`), and what the pulses after it implement (`<future spec change>`) - context for building towards, never built ahead of its pulse. Its reviewer reads the same.
+- A pulse's coding agent is given the whole of \*\*\*plain, in parts kept apart: what is implemented so far, what it implements now (`<spec change>`), and the future (`<future>`) - the rest of \*\*\*plain to the last module to be built on its module, those modules included, grouped by module and read from \*\*\*plain rather than the plan. The future is context for building towards, never built ahead of its pulse. Its reviewer reads the same.
 - It is given every functional spec's scenarios too, in `<scenarios>`, each marked implemented, now or future: examples of what a functional spec says, which the code is made to do - never carried out as unit tests, nor as conformance tests.
 
 ## 0.2.0 - 2026-11-30

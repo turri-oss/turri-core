@@ -22,7 +22,7 @@ import { carryBaseRecord } from "./base-folder.ts";
  * from - see `records.ts`.
  */
 
-import { resolveRequiresChain, type ChainEntry } from "./requires-chain.ts";
+import { projectPlainFiles, resolveRequiresChain, type ChainEntry } from "./requires-chain.ts";
 export { importingModules, isImportModule, locateModule, projectPlainFiles, requiresOrder, resolveRequiresChain, type ChainEntry } from "./requires-chain.ts";
 
 
@@ -56,6 +56,32 @@ export function builtTips(plainFile: string, options: { templateDirs?: string[];
     const templateDirs = options.templateDirs ?? [];
     const self = resolveRequiresChain(plainFile, templateDirs, options.buildRoot, { allowNoFunctionalities: true }).at(-1)!;
     return tipsOf(builtChainsOver(self.moduleName, plainFile, templateDirs, options.buildRoot));
+  });
+}
+
+/**
+ * The chains `plainFile`'s module is on the way to: of the project's modules whose requires chain includes it, built or
+ * not, those no other is built on - the last module of each branch - each with its chain, bottom first. Its own chain
+ * when nothing is built on it. A module whose chain does not resolve is left out. What a codebase's coding agent is
+ * shown as the future is read from these, not from the plan: a module is planned only once it is built.
+ */
+export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
+  return withParseCache(() => {
+    const own = resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true });
+    const name = own.at(-1)!.moduleName;
+    const over: ChainEntry[][] = [];
+    for (const file of projectPlainFiles(projectDirOf(plainFile))) {
+      let chain: ChainEntry[];
+      try {
+        chain = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
+      } catch {
+        // Not a chain yet - it does not parse, or what it requires is not there: nothing to read the future from.
+        continue;
+      }
+      if (chain.some((entry) => entry.moduleName === name)) over.push(chain);
+    }
+    const ends = tipsOf(over);
+    return ends.length > 0 ? ends : [own];
   });
 }
 
