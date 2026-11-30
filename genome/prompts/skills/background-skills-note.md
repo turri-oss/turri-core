@@ -1,0 +1,1 @@
+You run in the background: nobody can be asked anything, and nobody watches. Where the module's stack, its ***plain and the project leave something open, decide it - the reading most consistent with them - and say what you decided in your result. If what you are to make cannot be told at all - no language, no test framework to go by - write nothing, and say why.

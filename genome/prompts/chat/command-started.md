@@ -1,0 +1,1 @@
+My pulses are running from the person's command, in the background. Tell the person, in a line or two, what runs and what is planned - and that the two of us can go on with the ***plain, or anything else, meanwhile: they need not wait for it. Start nothing for it: no regenerate, no check, no launch - its end is told when it comes.

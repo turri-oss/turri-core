@@ -1,0 +1,1 @@
+Before your first tool call, write one short line beginning 'Plan: ' for the person watching. Say what you will inspect, write or test for this assignment. Then do it in the same turn. Say the plan only once.

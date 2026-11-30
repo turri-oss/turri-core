@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import type { SkillRunEnd } from "../background-skills.ts";
 import { CaptureError, plainDirState, type CaptureResult } from "./capture.ts";
 import { reportFile } from "./state.ts";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * What the chat says of a capture the person started with /capture: why it does not start, that it started, and how it
@@ -44,12 +45,7 @@ export function captureEnded(cwd: string, result: Pick<CaptureResult, "plainDir"
     skill: "capture",
     ok: true,
     line: `Capture finished: ${result.summary} The report: ${shown(result.reportFile)}.${elsewhere ? ` To review and regenerate it, open turri in its folder: ${open}.` : ""}`,
-    task: [
-      `The capture the person started with /capture finished: ${result.summary}`,
-      `Its report is ${result.reportFile}. Read it, then tell the person in a few lines: the modules written, what could not be captured or was left out, the options, commands and routes of the code its ***plain names nowhere, and what the capture was unsure of.`,
-      `The ***plain in ${result.plainDir} is the source of truth from now on: they read it first, then regenerate it, its first module first. The report says whether its testing scripts were written; any it lacks, start their skill for - implement-unit-testing-script, implement-conformance-testing-script - before it is regenerated. Change no ***plain and regenerate nothing until they say.`,
-      ...(elsewhere ? [`It is a project of its own, which this chat does not work on: tell them to open turri in its folder to review and regenerate it - \`${open}\`.`] : []),
-    ].join("\n"),
+    task: renderPrompt("capture/chat-ended", { summary: result.summary, report: result.reportFile, plainDir: result.plainDir, elsewhere, open }),
   };
 }
 
@@ -59,11 +55,6 @@ export function captureFailed(error: unknown): SkillRunEnd {
     skill: "capture",
     ok: false,
     line: `Capture stopped: ${why}`,
-    task: [
-      `The capture the person started with /capture stopped: ${why}`,
-      error instanceof CaptureError
-        ? "Tell the person in a line or two."
-        : "Tell the person in a line or two. What it captured before it stopped is kept: /capture again goes on from where it was.",
-    ].join("\n"),
+    task: renderPrompt("capture/chat-failed", { why, goesOn: !(error instanceof CaptureError) }),
   };
 }

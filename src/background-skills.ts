@@ -4,6 +4,7 @@ import { chatBusy } from "./chat-idle.ts";
 import type { ChatLink } from "./chats.ts";
 import type { ScriptKind } from "./regenerate/test-scripts.ts";
 import { appendChatEntry, sendChatMessage, SKILL_RUN_ENTRY, SKILL_REPORT_ENTRY } from "./chat-entries.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * A skill that runs in the background (`metadata.background: true`, docs/skills-and-gates.md): in the chat, cultivate
@@ -39,10 +40,7 @@ export function runDetails(kind: ScriptKind | undefined, plainFile: string | und
 }
 
 /** What the agent of a background run is told, besides what the chat passed on. */
-export const BACKGROUND_NOTE =
-  "You run in the background: nobody can be asked anything, and nobody watches. Where the module's stack, its ***plain and the project " +
-  "leave something open, decide it - the reading most consistent with them - and say what you decided in your result. If what you are " +
-  "to make cannot be told at all - no language, no test framework to go by - write nothing, and say why.";
+export const BACKGROUND_NOTE = renderPrompt("skills/background-skills-note");
 
 const WHAT: Record<ScriptKind, string> = { unit: "unit testing script", conformance: "conformance testing script" };
 
@@ -83,18 +81,14 @@ export function doneLine(skill: string, changed: string[], kind?: ScriptKind): s
 
 /** What the chat's agent is told when a background run did not do its work: why, and what is left to it. */
 export function failedTask(skill: string, why: string, output: string | undefined, kind?: ScriptKind): string {
-  return [
-    `${skill}, which you started in the background, ${why}.`,
-    "",
-    ...(output !== undefined && output.trim() !== "" ? ["<artifact>", output.trim(), "</artifact>", ""] : []),
-    "Tell the person in a line or two what went wrong" +
-      (kind === undefined
-        ? "."
-        : kind === "unit"
-          ? ", and that the module's pulses cannot be built until it has a unit testing script."
-          : ", and that the module's conformance tests cannot be written until it has a conformance testing script."),
-    "Start it again with cultivate only when you can change what went wrong - the context you pass it, the module it is for; otherwise say what the person can do. Ask the person nothing.",
-  ].join("\n");
+  return renderPrompt("chat/background-skills-failed", {
+    skill,
+    why,
+    hasOutput: output !== undefined && output.trim() !== "",
+    output: output?.trim() ?? "",
+    unit: kind === "unit",
+    conformance: kind === "conformance",
+  });
 }
 
 /** The line drawn for a background run, in the transcript and in no model's context. */

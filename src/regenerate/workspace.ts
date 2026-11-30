@@ -5,6 +5,7 @@ import { projectImplementationReqs, stackOf } from "../stack.ts";
 import { MODULES_DIR, projectRootOf } from "./paths.ts";
 import { RECORD_FILE } from "./paths.ts";
 import { listFiles } from "./testing.ts";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * What an agent is told up front about its folder and this machine, beside its walls - what agents otherwise go looking
@@ -48,18 +49,6 @@ function probeVersion(command: string): string | undefined {
   return version;
 }
 
-/** What the build tools of a toolchain fetch from, and where it is kept - said without a path. */
-const DEPENDENCIES: Record<string, string> = {
-  Java:
-    "Maven's local repository is set for you, a cache shared by the project's modules: you need not look for it - and if " +
-    "you set `MAVEN_OPTS`, keep `-Dmaven.repo.local` from it. Gradle's home is set the same way. `JAVA_TOOL_OPTIONS` gives " +
-    'every JVM its temporary folder and home: leave it set; each JVM printing "Picked up JAVA_TOOL_OPTIONS" is expected.',
-  Node: "npm's cache is set for you, shared by the project's modules; packages install into the project's `node_modules`.",
-  Python: "pip's and uv's caches are set for you; packages install into the project's own virtual environment.",
-  Go: "Go's module cache and build cache are set for you, shared by the project's modules.",
-  Rust: "Cargo's home is set for you, shared by the project's modules.",
-};
-
 export interface WorkspaceInput {
   /** The agent's folder. */
   dir: string;
@@ -84,21 +73,8 @@ function reqsOfModule(dir: string): string[] {
 export function workspaceBlock(input: WorkspaceInput): string {
   const probe = input.probe ?? probeVersion;
   const files = listFiles(input.dir);
-  const folder =
-    files.length === 0
-      ? `- Your folder, \`${input.dir}\`, is empty: nothing is built yet, and there is nothing above it to find.`
-      : existsSync(join(input.dir, RECORD_FILE))
-        ? `- Your folder, \`${input.dir}\`, holds the code built so far, and its unit tests passed when it was committed: you need not run them before you change anything.`
-        : `- Your folder, \`${input.dir}\`, holds what was written so far, ${files.length} file${files.length === 1 ? "" : "s"}.`;
-  const lines = [
-    "<your folder and this machine>",
-    folder,
-    input.hasMyDiff
-      ? "- It is not a git repository, and none above it is yours: `my_diff` shows what you have changed in this pulse."
-      : "- It is not a git repository, and none above it is yours.",
-  ];
   const needs = stackOf((input.implementationReqs ?? reqsOfModule(input.dir)).join("\n"));
-  for (const need of needs) {
+  const toolchains = needs.map((need) => {
     const commands = VERSION_COMMANDS[need.toolchain] ?? need.commands;
     // A bare number says nothing on its own: `npm 11.19.1`, not `11.19.1`.
     const versions = commands
@@ -107,14 +83,25 @@ export function workspaceBlock(input: WorkspaceInput): string {
         return version === undefined ? undefined : /^v?\d/.test(version) ? `${command} ${version}` : version;
       })
       .filter((version): version is string => version !== undefined);
-    lines.push(
-      versions.length > 0
-        ? `- ${need.toolchain}: ${versions.join("; ")}.`
-        : `- ${need.toolchain}: not on this machine - report it with report_environment_error if the work needs it.`,
-    );
-    const dependencies = DEPENDENCIES[need.toolchain];
-    if (dependencies !== undefined && versions.length > 0) lines.push(`  ${dependencies}`);
-  }
-  lines.push("- The network is open: the build tools fetch what the manifest declares.", "</your folder and this machine>");
-  return lines.join("\n");
+    // What the build tools of a toolchain fetch from, and where it is kept, by the toolchain's name as `stackOf` gives it.
+    return renderPrompt("regenerate/workspace-toolchain", {
+      toolchain: need.toolchain,
+      found: versions.length > 0,
+      versions: versions.join("; "),
+      java: need.toolchain === "Java",
+      node: need.toolchain === "Node",
+      python: need.toolchain === "Python",
+      go: need.toolchain === "Go",
+      rust: need.toolchain === "Rust",
+    });
+  });
+  return renderPrompt("regenerate/workspace", {
+    dir: input.dir,
+    empty: files.length === 0,
+    built: existsSync(join(input.dir, RECORD_FILE)),
+    files: `${files.length} file${files.length === 1 ? "" : "s"}`,
+    hasMyDiff: input.hasMyDiff,
+    hasToolchains: toolchains.length > 0,
+    toolchains: toolchains.join("\n"),
+  });
 }

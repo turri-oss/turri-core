@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { basename, join, relative } from "node:path";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 import { maskSecrets } from "./masking.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { modulesScratchDir, slashed } from "./paths.ts";
@@ -311,18 +312,7 @@ export function describeRemovals(removals: TestRemoval[]): string {
  * a test may go only when it asserts nothing meaningful, never because it is failing.
  */
 export function removalChallengePrompt(removals: TestRemoval[], subject: string): string {
-  return [
-    `Tests disappeared while you were working:`,
-    "",
-    describeRemovals(removals),
-    "",
-    `Removing ${subject} is only acceptable when a test asserts nothing meaningful - a test that`,
-    "cannot fail, duplicates another exactly, or tests a thing the specification does not require.",
-    "A test that is inconvenient, slow, or currently failing is not a reason to remove it.",
-    "",
-    "Restore every test you removed, unless it meets that bar. If a removal does meet it, keep it",
-    "removed and state plainly which test it was and why it asserted nothing.",
-  ].join("\n");
+  return renderPrompt("regenerate/testing-removed-tests", { removals: describeRemovals(removals), subject });
 }
 
 
@@ -335,16 +325,7 @@ export const DRAFT_ASKS = 1;
 
 /** For a coding agent that has written nothing yet: write a best-guess draft now, or say why no code is needed. */
 export function draftPrompt(): string {
-  return [
-    "You have not written anything yet: the code folder is as it was when you started.",
-    "",
-    "If the change needs code - anything it adds to or changes in a functional spec, a definition or an implementation",
-    "req - stop planning and write it now: your best guess at what the change asks, the code and its",
-    "unit tests, as a draft. If you are sure it needs no code at all - it only rewords, describes or renames - say so",
-    "in one line, and why.",
-    "Where the specification leaves something open, pick the most likely reading, write it, and note the assumption",
-    "with update_notes. Then run the unit tests.",
-  ].join("\n");
+  return renderPrompt("regenerate/testing-draft");
 }
 
 /** How many times a coding agent regenerating functional specs again, having written nothing, is sent back to build them anew. */
@@ -353,14 +334,7 @@ export const AGAIN_ASKS = 2;
 /** For a coding agent regenerating functional specs again that has written nothing: no change is no answer. */
 export function againPrompt(again: Array<{ funcId: string; module?: string }>): string {
   const named = again.map((spec) => (spec.module !== undefined ? `\`${spec.module}:${spec.funcId}\`` : `\`${spec.funcId}\``)).join(", ");
-  return [
-    "You have not written anything yet: the code folder is as it was when you started.",
-    "",
-    `${named} ${again.length === 1 ? "is" : "are"} to be regenerated again: the person asked for ${again.length === 1 ? "its" : "their"} code to be built anew. That the`,
-    "text did not change, or that the old code already does what it says, is no reason to leave it: take its",
-    "implementation and its unit tests out and build them anew from the specification, then run the unit tests.",
-    "Work that changes nothing does not land.",
-  ].join("\n");
+  return renderPrompt("regenerate/testing-again", { named, one: again.length === 1 });
 }
 
 export type UnitVerdict =

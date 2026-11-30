@@ -3,6 +3,7 @@ import { relative, resolve } from "node:path";
 import { isWithin } from "./paths.ts";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 import { workDiff } from "./lineage.ts";
 import { lastPassingMs, runOnCode, scriptsRunInPlace, type ScriptRun } from "./test-scripts.ts";
 
@@ -129,10 +130,6 @@ export function createCanItFailTool(options: { buildDir: string; script: string;
 /** When the coding agent checks its own work, by the tools it has: before the unit tests, and before it hands the work in. */
 export function selfCheckNote(tools: string[]): string[] {
   const has = (name: string) => tools.includes(name);
-  const steps = [
-    ...(has("can_it_fail") ? ["for each behaviour you built, check with can_it_fail that a test fails when it breaks"] : []),
-    ...(has("start_service") ? ["where you built a server, start it with start_service and try what you built with curl, as a client would"] : []),
-    ...(has("my_diff") ? ["read my_diff: every part of the change in it, and nothing else"] : []),
-  ];
-  return steps.length > 0 ? [`Check your own work before you hand it in: ${steps.join("; ")}.`, ""] : [];
+  const steps = renderPrompt("regenerate/self-check-steps", { canItFail: has("can_it_fail"), startService: has("start_service"), myDiff: has("my_diff") });
+  return steps !== "" ? [renderPrompt("regenerate/self-check", { steps: steps.split("\n").join("; ") }), ""] : [];
 }

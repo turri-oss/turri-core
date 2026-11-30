@@ -1,6 +1,7 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { ask, BEGIN, createJudge } from "../pi.ts";
 import type { ContinuousSpec } from "../skill.ts";
+import { renderPrompt } from "../prompts.ts";
 import { createVerdictTool, type Verdict } from "../tools.ts";
 
 /**
@@ -61,34 +62,15 @@ function livePrompt(opts: {
   cleared: string[];
   replies: string[];
 }): string {
-  return [
-    "You are a reviewer reading work that is still being written. You did not write it and",
-    "you have no stake in it. Judge what is on disk against the rubric only.",
-    "",
-    "<rubric>",
-    opts.rubric,
-    "</rubric>",
-    "",
-    `<under review>\n${opts.scope}\n</under review>`,
-    "",
-    opts.cleared.length > 0
-      ? `<already cleared>\n${opts.cleared.join("\n")}\n</already cleared>\n\nDo not re-report anything about work listed here unless it has since changed.\n`
-      : "",
-    opts.replies.length > 0
-      ? `<the user has since answered>\n${opts.replies.join("\n")}\n</the user has since answered>\n`
-      : "",
-    "Read the files yourself with the tools you have. Nothing has been pasted in for you.",
-    "",
-    "The work is unfinished by design: later parts of it have not been written yet. Judge",
-    "only what is claimed to be under review. Never report something as missing because it",
-    "has not been reached yet, and never ask for the phase to be finished.",
-    "",
-    "Call submit_verdict exactly once. Every violation must quote the offending text",
-    "verbatim and name one concrete fix. If a violation cannot be settled from the files -",
-    "it needs a decision only the user can make - put that single question in 'question'.",
-  ]
-    .filter((part) => part !== "")
-    .join("\n");
+  return renderPrompt("skills/live", {
+    hasRubric: opts.rubric !== "",
+    rubric: opts.rubric,
+    scope: opts.scope,
+    anyCleared: opts.cleared.length > 0,
+    cleared: opts.cleared.join("\n"),
+    anyReplies: opts.replies.length > 0,
+    replies: opts.replies.join("\n"),
+  });
 }
 
 /** One review pass. Replaceable so the loop around it can be tested without a model. */
@@ -231,23 +213,10 @@ export function createLiveReviewer(opts: {
 
 export function describeFindings(findings: LiveFinding[]): string {
   const lines = findings.map((f) => `- [${f.scope}] ${f.criterion}: ${f.evidence} -> ${f.fix}`);
-  return [
-    `The reviewer reading along behind you found ${findings.length === 1 ? "something" : `${findings.length} things`}:`,
-    ...lines,
-    "",
-    "Fix the specification now, before the next question, and re-queue anything already built " +
-      "from it with regenerate: true. Do not argue with the review and do not write a reply - " +
-      "edit the spec.",
-  ].join("\n");
+  return renderPrompt("skills/live-findings", { one: findings.length === 1, count: String(findings.length), findings: lines.join("\n") });
 }
 
 export function describeQuestions(questions: LiveQuestion[]): string {
   const lines = questions.map((q) => `- (${q.id}) ${q.question}`);
-  return [
-    "The reviewer needs the user to settle something it cannot decide from the specs:",
-    ...lines,
-    "",
-    "Ask the user this with ask_user at your next turn, say it comes from the review, then " +
-      "write the answer to disk and pass it back with reply_to_review.",
-  ].join("\n");
+  return renderPrompt("skills/live-questions", { questions: lines.join("\n") });
 }

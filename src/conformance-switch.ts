@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, configForSpec, readConfigFile, readProjectConfig, moduleConfigFileIn, configModuleFor, moduleConfigsOf } from "./config.ts";
 import { withSetting, writeSetting } from "./config-edit.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * Whether a project's functional specs are conformance tested: `conformance-tests:` in its config, a module's own file's
@@ -62,31 +63,5 @@ export function turnOnConformanceTests(project: string, plainFile?: string): str
  * turned on, and that it may offer it.
  */
 export function conformanceBlock(on: boolean): string {
-  const what =
-    "Conformance tests are black-box tests that start the built software and check it from outside, against the scenarios " +
-    "of a functional spec's test plain file - written by turri's agents once the code is built, and run with the whole suite " +
-    "each time more lands, so nothing that worked quietly breaks. Unit tests are always written with the code; conformance " +
-    "tests are the project's choice: `conformance-tests:` in config.turri.yaml.";
-  return [
-    "<conformance-tests>",
-    what,
-    on
-      ? [
-          "They are on here (conformance-tests: true): functional specs with scenarios are conformance tested once their code is",
-          "built. As you write or change a functional spec, judge whether it needs scenarios, as the rules on test plain files say,",
-          "and write them when it does - in the same change, a visible ***plain change the person reviews like any other.",
-          "Scenarios are tested only once their module has test reqs and the project a conformance testing script: when you",
-          "write scenarios and one of those is missing, write it first, in that order - the test reqs, then the script with",
-          "implement-conformance-testing-script - asking nothing: conformance tests on is the person's yes to them.",
-        ].join("\n")
-      : [
-          "They are off here (conformance-tests: false, or unset). They make each change take about twice as long, so the person",
-          "keeps them off to iterate fast, and turning them on is theirs alone. While off, no conformance tests are written or run,",
-          "no conformance testing script either, and conform is refused. Test plain files already there are",
-          "kept, and not tested. When you think conformance tests are worth it here - the person asks for tests, a functional spec",
-          "could go wrong silently, or the coding agent keeps failing at one - tell them in a line or two why, and what it costs.",
-          "They decide, and turn them on with /conform - which also tests what is built - or /settings conformance-tests true.",
-        ].join("\n"),
-    "</conformance-tests>",
-  ].join("\n");
+  return renderPrompt("chat/conformance-switch", { on });
 }

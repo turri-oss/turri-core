@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { stdlibCatalogue } from "./stdlib.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * The ***plain authoring rules.
@@ -35,14 +36,7 @@ export function renderRulesBlock(rules: Array<{ name: string; content: string }>
     .map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`)
     .join("\n\n");
 
-  return [
-    "<plain-rules>",
-    "The authoring rules for ***plain specifications. They are binding: when writing or",
-    "editing a .plain file, follow them exactly rather than inferring from surrounding text.",
-    "",
-    body,
-    "</plain-rules>",
-  ].join("\n");
+  return renderPrompt("rules/plain-rules", { rules: body });
 }
 
 export function rulesSummary(rules: Array<{ name: string; content: string }>): string {

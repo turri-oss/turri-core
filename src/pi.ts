@@ -31,6 +31,7 @@ import {
 } from "./regenerate/activity.ts";
 import { debugLogOf, startDebugLog } from "./regenerate/debug-log.ts";
 import { firstLine, record } from "./regenerate/ledger.ts";
+import { renderPrompt } from "./prompts.ts";
 
 type ThinkingLevel = Parameters<AgentSession["setThinkingLevel"]>[0];
 
@@ -574,7 +575,7 @@ export function refuseIfBlind(model: { provider: string; id: string; input?: rea
  * system prompt, so what the agent works from stays word for word as it was, however long the work runs, and stays
  * in the cached prefix of every call.
  */
-export const BEGIN = "Begin. Your task is in your instructions.";
+export const BEGIN = renderPrompt("agent/begin");
 
 /** How a session's work is summed up when it gets larger than the threshold: what the summary has to keep, for its role. */
 export interface Compaction {

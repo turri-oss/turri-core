@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 import { reportActivity } from "./activity.ts";
 
 /**
@@ -108,43 +109,19 @@ function isEmpty(notes: Notes): boolean {
   return ORDER.every((key) => notes[key].length === 0);
 }
 
-const GUIDANCE = [
-  "Before you finish, call update_notes to leave the next agent on this codebase what you learned - a fresh",
-  "session that knows nothing of your work. Update them, do not rewrite them: add a line, change one that is",
-  "no longer true, remove one that is wrong. In short lines, per section:",
-  `- ${SECTIONS.where}: entry points, layout, where each functionality and its tests live.`,
-  `- ${SECTIONS.run}: the commands that build, run and test it, and what had to be installed for them.`,
-  `- ${SECTIONS.assumptions}: what you assumed where the specification is silent - a format, a default, a`,
-  "  choice it leaves open - and the tests that assert it, when any do: \"A Dash drains Pulses at 1/s - asserted in",
-  "  predators.test.ts, The Dash\". One no test asserts is written down all the same. Build on the assumptions",
-  "  already there; change or remove one the moment the code or the specification shows it wrong - and the tests",
-  "  it names with it.",
-  `- ${SECTIONS.pitfalls}: what went wrong and what fixed it, approaches that did not work.`,
-  `- ${SECTIONS.pulses}: written by turri as each pulse ends - read them, never write them.`,
-  "A behaviour you had to decide that the person would want to decide - not a detail of how - is not a note: report",
-  "it with report_spec_gap, with the assumption you made meanwhile.",
-  "Each line stands on its own, for someone who never saw your work. When and where it came from is added",
-  "to it for you - do not write it. Where two lines disagree, the later one is right: change the older one",
-  'rather than add a contradicting line. Leave a section with nothing new alone: "none" is not a note.',
-  "Stubborn on the specification, flexible on the assumptions: the specification is never an assumption, and",
-  "never copied here. Where an assumption and the specification disagree, the specification is right.",
-].join("\n");
-
 /** A prompt, led by the notes earlier agents left - and told to update them for the next. */
 export function withNotes(prompt: string, buildDir: string): string {
   const notes = readNotes(buildDir);
-  const earlier = isEmpty(notes)
-    ? "No earlier agent has left notes on this codebase yet."
-    : [
-        "<notes from earlier agents>",
-        formatNotes(notes).trimEnd(),
-        "</notes from earlier agents>",
-        "",
-        "Earlier agents on this codebase wrote these down, to spare you exploring from scratch; they may be out of",
-        "date - how to weigh them is below. The pitfalls include what earlier reviews sent tests back for: write your",
-        "tests so they would pass those reviews the first time.",
-      ].join("\n");
-  return `${earlier}\n\n${prompt}\n\n${GUIDANCE}`;
+  return renderPrompt("regenerate/notes", {
+    hasNotes: !isEmpty(notes),
+    notes: formatNotes(notes).trimEnd(),
+    prompt,
+    where: SECTIONS.where,
+    run: SECTIONS.run,
+    assumptions: SECTIONS.assumptions,
+    pitfalls: SECTIONS.pitfalls,
+    pulses: SECTIONS.pulses,
+  });
 }
 
 /**
@@ -152,13 +129,7 @@ export function withNotes(prompt: string, buildDir: string): string {
  * test the review found weak or missing, and how to write it instead - so every later agent on the
  * codebase writes it right from its first test, and the first reviews have less to send back.
  */
-export const REVIEW_LESSON = [
-  "",
-  "Then leave the lesson for the agents after you: call update_notes and add to the pitfalls what this review taught",
-  "you - the kind of test it found weak or missing, and how to write it instead - as a rule the next agent can follow",
-  "from its first test, not a record of this one fix: e.g. \"Tests assert the exact response body and status, never only",
-  "that one came back\". One short line per lesson; skip one the notes already have, and sharpen one that was not enough.",
-];
+export const REVIEW_LESSON = ["", ...renderPrompt("regenerate/notes-review-lesson").split("\n")];
 
 /**
  * After an agent worked on what a review found: when it left no new pitfall - no lesson - it is asked
@@ -167,13 +138,7 @@ export const REVIEW_LESSON = [
 export async function reflectOnReview(buildDir: string, pitfallsBefore: string[], send: (prompt: string) => Promise<unknown>): Promise<void> {
   const known = new Set(pitfallsBefore);
   if (readNotes(buildDir).pitfalls.some((line) => !known.has(line))) return;
-  await send(
-    [
-      "You worked on what the review found, but left no lesson in the notes. Call update_notes now and add to the pitfalls",
-      "the kind of test the review found weak or missing, and how to write it instead - a rule the next agent on this",
-      "codebase can follow from its first test, so the review does not have to send the same back again. Change nothing else.",
-    ].join("\n"),
-  );
+  await send(renderPrompt("regenerate/notes-no-lesson"));
 }
 
 export interface NotesChange {
@@ -354,10 +319,7 @@ export const NOTES_TURN = { onlyTools: ["update_notes", "report_spec_gap"] };
 
 /** What the notes turn says first, once the harness's own run of `script` has passed on the work. */
 export function passedOutcome(script: string): string {
-  return (
-    `The harness ran the project's ${script} on your work itself, and it passed: your work is done and accepted. ` +
-    "Write the notes as of work that succeeded - never that the tests could not be made to pass."
-  );
+  return renderPrompt("regenerate/notes-passed", { script });
 }
 
 function current(buildDir: string): string | undefined {
@@ -509,16 +471,7 @@ export function notesForSession(buildDir: string, source?: string) {
     async ensureWritten(ask: (prompt: string) => Promise<unknown>, outcome?: string): Promise<boolean> {
       for (let round = 0; round < NOTES_ASKS && !written; round++) {
         const undone = undoDirectWrites();
-        await ask(
-          (outcome !== undefined ? `${outcome} ` : "") +
-          (undone
-            ? `You changed ${NOTES_FILE} directly, and that was undone: the notes are written only through update_notes. `
-            : "") +
-            "Before you finish: call update_notes - add what you learned about this codebase, change what is no longer " +
-            "true, and record the assumptions you made where the specification is silent. Call the tool itself; " +
-            "writing the file does not count. Your work is done: this turn is for the notes alone - every other tool is " +
-            "refused, so change nothing else.",
-        );
+        await ask(renderPrompt("regenerate/notes-ask", { hasOutcome: outcome !== undefined, outcome: outcome ?? "", undone, notesFile: NOTES_FILE }));
       }
       undoDirectWrites();
       if (!written) {

@@ -53,6 +53,7 @@ import { ARBITER_AFTER, arbitrateReview, dismissedNote, REVIEW_LIMIT } from "./a
 import { sectionsOf, type RequiredSpec } from "./state.ts";
 import { configForSpec, inheritModel, modelOnly, modelSpec, testDirOf } from "../config.ts";
 import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { renderPrompt } from "../prompts.ts";
 import { buildConformancePrompt, functionalitiesByModule, moduleSection, scenariosBlock, section, sectionModules, specChangeBlock, type SectionModules } from "./prompt.ts";
 import { diffFiles, digestFiles } from "./codebase.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages } from "./resources.ts";
@@ -402,9 +403,9 @@ export async function renderConformanceTests(
     ...(codeNotes !== ""
       ? [
           "",
-          "The coding agents' notes on the code - read them before you change it. They are not yours to write: update_notes",
-          "writes the tests' notes above.",
-          codeNotes.replace("<notes from earlier agents>", "<notes on the code>").replace("</notes from earlier agents>", "</notes on the code>"),
+          renderPrompt("regenerate/conformance-code-notes", {
+            notes: codeNotes.replace("<notes from earlier agents>", "<notes on the code>").replace("</notes from earlier agents>", "</notes on the code>"),
+          }),
         ]
       : []),
     "",
@@ -687,20 +688,13 @@ export async function renderConformanceTests(
             diagnosed.push(cause);
             // A lesson that cost a debugger to learn is kept for every agent after - not left to the agent to write down.
             recordNote(conformanceDir, "pitfalls", `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`, `${label} conformance`);
-            failure = [
+            failure = renderPrompt("regenerate/conformance-debugged", {
               failure,
-              "",
-              circling
-                ? `You went round in circles - it has failed ${times} times since it last passed, the code and the tests back where they had been -`
-                : timedOut
-                  ? "The time limit stopped it,"
-                  : `It has failed this same way ${times} times,`,
-              "so a debugger looked at it with fresh eyes - it read the code, the tests, the build files and the testing script.",
-              "This is what it found. Check it against the code and the tests, then make the fix it names, rather than another",
-              "variation on what you tried before.",
-              "",
-              diagnosisText(found),
-            ].join("\n");
+              circling,
+              timedOut,
+              times: String(times),
+              diagnosis: diagnosisText(found),
+            });
           }
         } else if (circling) {
           loop.reset();
@@ -735,7 +729,7 @@ export async function renderConformanceTests(
       }
       if (!unit.ok) {
         stage("unit tests NOT passing - back to the conformance agent");
-        await askAgent(`The conformance tests pass, but the code's unit tests do not - and both have to.\n\n${unit.prompt}`);
+        await askAgent(renderPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
         continue;
       }
       stage("unit tests pass too");
@@ -784,11 +778,7 @@ export async function renderConformanceTests(
               subject: `the conformance tests of ${forChange ? `the spec change in module \`${moduleName}\`` : `functional spec ${moduleName}:${funcId}`}`,
               workdir: conformanceDir,
               read: [conformanceDir, buildDir],
-              uphold: [
-                "- uphold it when because of it the functionality is not tested black box - a scenario's test",
-                "  the specification states missing, cut down or skipping what it checks, the software mocked or not reached",
-                "  from outside, a test that cannot fail. Then the reviewer is right, and the conformance agent fixes it.",
-              ],
+              uphold: renderPrompt("regenerate/conformance-uphold"),
               changed: changedTests,
               spec: `<specification>\n${specContext.text.trim()}\n</specification>`,
               problems: review.problems,

@@ -31,6 +31,7 @@ import {
 import { machineChange, machineChangeReason } from "./regenerate/command-check.ts";
 import { projectDirOf } from "./regenerate/paths.ts";
 import { ask, BEGIN, createExecutor } from "./pi.ts";
+import { renderPrompt } from "./prompts.ts";
 import type { Launch, LaunchOutcome } from "./launch-track.ts";
 
 /**
@@ -276,48 +277,6 @@ function submitLaunchTool(launch: Pick<Launch, "codebase" | "serversSince" | "pl
   });
 }
 
-/** What the agent does once the code is in dist: find guidance and follow it from the host, or start it from dist. */
-export function launchGuide(code: ExportedCode, hostDir: string): string {
-  const dist = shortPath(code.dir);
-  const host = shortPath(hostDir);
-  const built = shortPath(code.buildDir);
-  return [
-    "First ask yourself: is there guidance for how this project launches it - what the person said, the project's notes and",
-    "skills below, or anything else you find? An integration a host application loads, say, put in place with the host's own",
-    "scripts. Then:",
-    "",
-    `Without guidance - start it from ${dist}, as best it can be:`,
-    `1. Find out how it runs: its README, its manifests (package.json, pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, docker-compose.yml) and entry points, in ${dist}.`,
-    "2. Check the toolchains it needs are on this machine (`command -v node`, `python3 --version`, `go version`, ...) - under another name too: python where python3 is not, of the version it needs. One missing: you install nothing on the machine and change none of its settings - stop, and say exactly what to install, the command the person runs themselves (`brew install node`), and that launching again picks it up.",
-    "3. Install what it needs into the project yourself, in your shell - dependencies into a virtual environment or node_modules, a build that fetches packages, an image pull. Do not ask: do it, and fix what fails - within the project: never a global install, never a system setting.",
-    "4. Start anything that keeps running - a backend, a frontend's dev server - with activate, with the URL it serves at: never in the shell with & or nohup. An app with a backend and a frontend: start both, the backend first.",
-    "",
-    `With guidance - follow it, on this machine, from the host codebase ${host}:`,
-    `1. The code to launch is in ${dist}: the commit, whole. Take it from there, never from ${built}, where a pulse may be writing - always: where the guidance's own tooling reads ${built}, point it at ${dist} if it can take another source; if it cannot, do by hand, from ${dist}, what it does.`,
-    `2. Read what the guidance leaves open - the scripts, files and commands it names, in ${host} - then do what it says, in its order. Where it says to change the host - a registration, an import, a config entry - change it.`,
-    "3. Run the project's scripts and install what it needs into the project yourself, in your shell. A toolchain or system tool the machine lacks you never install, nor change a setting of the machine's: say the command the person runs themselves.",
-    "4. Start what keeps running - a start script, a dev server - with activate (from: host when it runs in the host codebase), with the URL it serves at - never in the shell with & or nohup.",
-    "",
-    `Either way, never change ${built} or ${dist}: they are what was built, and a fix belongs in the ***plain. A config file it needs made from its example (a .env from .env.example) is fine.`,
-    "",
-    "Something it needs held already: a port, activate takes itself when a server turri's own launches started holds it, and",
-    "says so. Anything else - a socket, a lock or pid file, a container name - held by a server one of turri's launches",
-    "started (listed below, when any runs): free it with stop_launched. This launch is the newest: it always takes what",
-    "turri's own earlier launches hold - never leave it unstarted to keep one of theirs running, whatever the reason, even",
-    "to compare the two; turri tells the person what it stopped. Never decide from lsof yourself: call activate, and it says",
-    "what holds the port and whose it is. What turri did not start, or another turri still",
-    "running started, is never stopped and the app is never moved to another port: say what holds it, whose it is and how",
-    "the person frees it, as the tools said it - never that turri did not start something its tools say it did.",
-    "",
-    "Last, call submit_launch once: launched, whether it serves, and in a line or three where to open it - the frontend's URL,",
-    "and the API's in one line when there is one - or, a CLI or a library, a few commands to paste, run from its folder, with",
-    "what they print; or why it did not come up. Where the guidance does not fit what you find, say so, and do not guess past it.",
-    "Something answering at the app's port that this launch did not start with activate is not this launch: it is not",
-    "launched, and you say what holds the port and whose it is. Stop a process only with activate or stop_launched, never in",
-    "your shell.",
-  ].join("\n");
-}
-
 export interface LaunchAgentInput {
   launch: Launch;
   /** Its code, exported to dist already. */
@@ -363,23 +322,24 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
     tools: [...fileTools.map((tool) => tool.name), "bash", ...tools.map((tool) => tool.name)],
     ...(input.model !== undefined ? { model: input.model } : {}),
     role: "launch",
-    system: [
-      "You get software that was just built running on the person's own machine, so they and turri's sentinel can try it. You ask no one: do it.",
-      `Your file tools and your shell start in ${dir}. Your shell is the person's own - not a sandbox.`,
-    ].join("\n"),
-    task: [
-      "pulse" in launch.cause
-        ? `A pulse of ${launch.codebase} just landed: ${launch.cause.title}. The project launches what every pulse lands: launch it now, whether or not the guidance speaks of launching after a build - what the guidance says is how.`
-        : `Launch ${launch.codebase} for the person to try.`,
-      "",
-      describeExport(code),
-      "",
-      launchGuide(code, dir),
-      ...(launch.inModule !== undefined ? ["", `It is the codebase of module ${launch.inModule}.`] : []),
-      ...(launch.guidance !== undefined ? ["", "What the person said of how to launch it:", launch.guidance] : []),
-      ...(others.length > 0 ? ["", "What turri's launches of other modules run now - each its own module's, left running unless it holds what this launch needs:", ...others] : []),
-      ...(notes.length > 0 ? ["", "The project's notes and skills:", ...notes] : []),
-    ].join("\n"),
+    system: renderPrompt("launch/launch-agent-system", { dir }),
+    task: renderPrompt("launch/launch-agent", {
+      afterPulse: "pulse" in launch.cause,
+      codebase: launch.codebase,
+      title: "pulse" in launch.cause ? launch.cause.title : "",
+      exported: describeExport(code),
+      dist: shortPath(code.dir),
+      host: shortPath(dir),
+      built: shortPath(code.buildDir),
+      inModule: launch.inModule !== undefined,
+      module: launch.inModule ?? "",
+      hasGuidance: launch.guidance !== undefined,
+      guidance: launch.guidance ?? "",
+      anyOthers: others.length > 0,
+      others: others.join("\n"),
+      anyNotes: notes.length > 0,
+      notes: notes.join("\n"),
+    }),
   });
   const stop = () => void executor.abort();
   input.signal?.addEventListener("abort", stop, { once: true });
@@ -392,7 +352,7 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
     const said = await ask(executor, BEGIN, input.onDelta);
     if (submitted.outcome !== undefined) return checked(submitted.outcome);
     // Ended without saying how it went: asked once more, then taken as not launched.
-    const again = await ask(executor, "Call submit_launch now: launched or not, and in a line or three where it runs or why it did not come up.", input.onDelta);
+    const again = await ask(executor, renderPrompt("launch/launch-agent-submit"), input.onDelta);
     return submitted.outcome !== undefined ? checked(submitted.outcome) : { launched: false, summary: (again.trim() || said.trim() || "The launch agent ended without saying how it went.") };
   } finally {
     input.signal?.removeEventListener("abort", stop);

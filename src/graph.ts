@@ -5,6 +5,7 @@ import { Annotation, END, START, StateGraph, interrupt } from "@langchain/langgr
 import { runGate, type GateOutcome } from "./judge.ts";
 import { ask } from "./pi.ts";
 import { describeFindings, type LiveReviewer } from "./review/live.ts";
+import { renderPrompt } from "./prompts.ts";
 import { readRubric, type Skill, type StepSpec } from "./skill.ts";
 
 export type Decision = "advance" | "retry" | "escalate" | "abort";
@@ -54,17 +55,7 @@ const artifactPath = (step: StepSpec) => `${step.name}.md`;
  * are already in it; what the agent needs is to know it stopped, and to look before it acts.
  */
 function resumePrompt(step: StepSpec): string {
-  return [
-    `This skill run was interrupted during step '${step.name}' and has been resumed. Your session is as`,
-    "it was when it stopped.",
-    "",
-    "Check what is already on disk before doing anything - the specs written so far, and any artifact -",
-    "and continue the step from where it stopped. Do not redo what is done, and do not ask the user again",
-    "for anything they have already answered.",
-    step.gate ? `\nWhen the step is done, call write_artifact with path "${artifactPath(step)}" as before.` : "",
-  ]
-    .filter((part) => part !== "")
-    .join("\n");
+  return renderPrompt("skills/graph-resume", { step: step.name, gate: Boolean(step.gate), artifact: artifactPath(step) });
 }
 
 /** How many times a step whose turn ends on a question in its reply is sent back to carry on. */
@@ -78,50 +69,29 @@ export function endsOnQuestion(reply: string): boolean {
 
 /** Sent when a step's turn ended on a question in its reply: no one reads it, and the step is not done. */
 function unansweredQuestionPrompt(step: StepSpec): string {
-  return [
-    "Your turn ended on a question in your reply. No one reads it: the person sees only what ask_user asks, and",
-    `the step ends when your turn does - so step '${step.name}' would end here, not done.`,
-    "If it is truly the person's to decide, ask it with ask_user. Otherwise decide it yourself.",
-    `Then carry on with step '${step.name}' until all of it is done, and end your turn only then.`,
-  ].join("\n");
+  return renderPrompt("skills/graph-question", { step: step.name });
 }
 
 function stepPrompt(skill: Skill, step: StepSpec, critique: string, context?: string): string {
-  if (critique) {
-    return [
-      `Your previous attempt at step '${step.name}' was rejected by review.`,
-      "",
-      "<violations>",
-      critique,
-      "</violations>",
-      "",
-      "Fix every violation and call write_artifact again with the same path.",
-      "Do not argue with the review and do not explain yourself - rewrite the artifact.",
-    ].join("\n");
-  }
-  return [
-    `You are executing step '${step.name}' of the skill '${skill.name}'.`,
-    "",
+  if (critique) return renderPrompt("skills/graph-rejected", { step: step.name, critique });
+  return renderPrompt("skills/graph-step", {
+    step: step.name,
+    skill: skill.name,
     // A skill runs in its own session and has never seen the conversation that led here.
     // Without this it re-asks what the person has already said, which reads as the skill
     // not listening.
-    context
-      ? `<what the user has already said>\n${context}\n</what the user has already said>\n\nTake this as given. Do not ask again for anything it already answers; confirm it in one line and move to what is still unknown.\n`
-      : "",
-    step.instructions,
-    "",
+    hasContext: Boolean(context),
+    context: context ?? "",
+    hasInstructions: step.instructions !== "",
+    instructions: step.instructions,
     // What the step names by path - its references, another skill to follow - is found from here.
-    `This skill's own files are in ${skill.dir}: a path its steps name, such as references/<file>.md, is there. ` +
-      `A skill it says to follow is beside it, in ${join(dirname(skill.dir), "<skill name>", "SKILL.md")} - read it and follow it.`,
-    "",
+    dir: skill.dir,
+    sibling: join(dirname(skill.dir), "<skill name>", "SKILL.md"),
     // The artifact exists for the gate's judges to read. Without a gate its reply is what the step gives,
     // and asking for a file is a tool call spent on what the reply already says.
-    step.gate
-      ? `When you are done, call write_artifact with path "${artifactPath(step)}" holding the record the review will be checked against.`
-      : "",
-  ]
-    .filter((part) => part !== "")
-    .join("\n");
+    gate: Boolean(step.gate),
+    artifact: artifactPath(step),
+  });
 }
 
 export function compileSkill(opts: {

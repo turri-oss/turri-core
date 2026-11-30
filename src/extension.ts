@@ -11,6 +11,7 @@ import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, configOverri
 import { modulesRoot, projectDirOf, skillRunDir } from "./regenerate/paths.ts";
 import { sweepOrphanedGroups } from "./regenerate/shell.ts";
 import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "./stack.ts";
+import { renderPrompt } from "./prompts.ts";
 import { sandboxAvailable, sandboxSummary } from "./regenerate/os-sandbox.ts";
 import { findTestScripts, scriptKindOfSkill } from "./regenerate/test-scripts.ts";
 import { writingScript } from "./regenerate/scripts-being-written.ts";
@@ -1456,7 +1457,7 @@ export function shownAfterCommand(
   react?: string,
 ): void {
   showCommandEntry(pi, ctx, { command, text, level, ...(echoed ? { echoed } : {}) });
-  const content = `The person ran ${command}, and was shown:\n${text}${react !== undefined ? `\n\n${react}` : ""}`;
+  const content = renderPrompt("chat/command-shown", { command, text, reacts: react !== undefined, react: react ?? "" });
   if (react === undefined) sendChatMessage(pi, { customType: COMMAND_OUTCOME, content, display: false });
   else sendChatMessage(pi, { customType: COMMAND_OUTCOME, content, display: false }, { triggerTurn: true, deliverAs: "followUp" });
 }
@@ -1466,7 +1467,7 @@ export function shownAfterCommand(
  * and the agent started on it - at once when it is idle, else once its turn ends - told what to do with it.
  */
 export function toldAfterCommand(pi: ExtensionAPI, command: string, text: string, react: string): void {
-  const content = `The person ran ${command}. Not shown to them:\n${text}\n\n${react}`;
+  const content = renderPrompt("chat/command-told", { command, text, react });
   sendChatMessage(pi, { customType: COMMAND_OUTCOME, content, display: false }, { triggerTurn: true, deliverAs: "followUp" });
 }
 
@@ -1474,34 +1475,20 @@ export function toldAfterCommand(pi: ExtensionAPI, command: string, text: string
  * What the agent does once /regenerate or /conform has started pulses: a command's output alone leaves the chat silent,
  * and the person wondering whether to wait. It says what runs, and that they need not - and starts nothing itself.
  */
-export const COMMAND_STARTED_REACTION =
-  "My pulses are running from the person's command, in the background. Tell the person, in a line or two, what " +
-  "runs and what is planned - and that the two of us can go on with the ***plain, or anything else, meanwhile: they need " +
-  "not wait for it. Start nothing for it: no regenerate, no check, no launch - its end is told when it comes.";
+export const COMMAND_STARTED_REACTION = renderPrompt("chat/command-started");
 
 /**
  * What the agent does when /conform found a step of adding tests still to take: takes it at once, asking nothing - the
  * /conform was the person's yes - and says what it writes as the way there, never as a failure: the person saw none.
  */
-export const CONFORM_STEPS_REACTION =
-  "That is what conform needs before it can start - the steps of adding tests still to take - not an error: nothing " +
-  "failed, and the person saw none of it. Their /conform is their yes to conformance tests here, so take the steps now, " +
-  "in that order and only what is missing, asking nothing: the test reqs first; then the conformance testing script, " +
-  "started with its skill before anything else - it runs in the background, so the scenarios are written while it does; " +
-  "then the scenarios of the functional specs they named, or, naming none, of each functional spec that needs them by " +
-  "the rules on test plain files. Then call regenerate for the module: the work loop writes and runs their tests once the " +
-  "code is built. Tell the person in a line or two, as the way to their conformance tests and not as a refusal, what you " +
-  "are writing, and for each functional spec why it needs scenarios - or, when none does, that and why.";
+export const CONFORM_STEPS_REACTION = renderPrompt("chat/conform-steps");
 
 /**
  * What the agent does when /conform started nothing for a reason that is not a step of adding tests - a functional spec
  * named that is not there, words it does not take: answers it at once - why, and what would let it start - rather than
  * leave the person with a refusal and a silent chat.
  */
-export const CONFORM_REFUSED_REACTION =
-  "Nothing was started from the person's /conform, for the reason shown. Tell them in a line or two why, and what would " +
-  "let it start - a functional spec they named that is not there, ***plain that does not parse or would have to change its " +
-  "meaning to be tested - and offer to do what is yours to do; start nothing.";
+export const CONFORM_REFUSED_REACTION = renderPrompt("chat/conform-refused");
 
 export { COMMAND_OUTCOME };
 
@@ -1771,10 +1758,6 @@ export function parallelJobs(cwd: string): number {
  */
 export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMachine> = stackOnMachine(cwd)): string {
   const wall = sandboxAvailable();
-  const walls =
-    wall.kind === "none"
-      ? `behind the command check and the audit alone - no OS sandbox: ${wall.why}${wall.fix !== undefined ? ` (to give it one: ${wall.fix})` : ""}`
-      : `behind the command check, ${wall.kind === "seatbelt" ? "Seatbelt" : "bubblewrap"} and the audit`;
   const needing = modules.filter(({ needs }) => needs.length > 0);
   const scripts = findTestScripts(cwd);
   const misfits = [scripts.unit, scripts.prepare, scripts.conformance].flatMap((script) => {
@@ -1783,9 +1766,7 @@ export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMach
     const found = text !== undefined ? scriptAgainstMachine(text) : [];
     return found.length > 0 ? [`- ${relative(cwd, script)} does not fit this machine: it ${found.join("; ")} - the person's to fix.`] : [];
   });
-  return [
-    "<this machine>",
-    `The agents' commands run on this machine, with its toolchains, ${walls}. The testing scripts run here too, unfenced, in the person's environment. Nothing is installed by an agent: what the machine lacks is the person's to install.`,
+  const needs = [
     ...needing.map(({ module, needs, missing, older }) =>
       `- ${module}: its implementation reqs need ${needs.map((need) => `${need.toolchain}${need.version !== undefined ? ` ${need.version}` : ""} (${need.words.join(", ")})`).join(", ")}${
         missing.length > 0 || older.length > 0
@@ -1797,10 +1778,17 @@ export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMach
       }.`,
     ),
     ...misfits,
-    "</this machine>",
-    "",
-    toolchainsBlock(),
-  ].join("\n");
+  ];
+  return renderPrompt("chat/machine", {
+    sandboxed: wall.kind !== "none",
+    sandbox: wall.kind === "seatbelt" ? "Seatbelt" : "bubblewrap",
+    why: wall.kind === "none" ? wall.why : "",
+    hasFix: wall.kind === "none" && wall.fix !== undefined,
+    fix: wall.kind === "none" ? (wall.fix ?? "") : "",
+    hasNeeds: needs.length > 0,
+    needs: needs.join("\n"),
+    toolchains: toolchainsBlock(),
+  });
 }
 
 /**
@@ -1872,99 +1860,97 @@ export function projectConfigBlock(root: string): string {
 
   const describe = (dir: string): string[] => {
     const modules = moduleConfigsOf(dir);
-    const where = dir === root ? "" : ` (paths relative to ${relative(root, dir)}${sep})`;
-    const at = (name: string) => (dir === root ? name : join(relative(root, dir), name));
+    const here = dir === root;
+    const folder = here ? "" : `${relative(root, dir)}${sep}`;
+    const at = (name: string) => (here ? name : join(relative(root, dir), name));
     return [
-      ...settings(
+      settings(
         readProjectConfig(dir),
         withConfigModule(undefined, () => findTestScripts(dir)),
-        dir === root ? `${projectConfigFile(dir)}, for the specs here:` : `${join(relative(root, dir), projectConfigFile(dir))}, for the specs in ${relative(root, dir)}${sep} - built in ${join(relative(root, dir), "plain_modules")}:`,
-        where,
+        { file: at(projectConfigFile(dir)), projectFile: projectConfigFile(dir), here, folder, modulesDir: here ? "" : join(relative(root, dir), "plain_modules") },
         modules.length > 0 ? "project of module files" : "project",
       ),
       // A module's own file: over the project's, for it and every module built on it that has no file of its own.
-      ...modules.flatMap((module) => [
-        "",
-        ...settings(
+      ...modules.map((module) =>
+        settings(
           readProjectConfig(dir, module),
           withConfigModule(module, () => findTestScripts(dir)),
-          `${at(moduleConfigFileIn(dir, module))}, over ${projectConfigFile(dir)}, for ${module}.plain and every module built on it that has no file of its own - what it sets itself, and the testing scripts it builds with; the rest is ${projectConfigFile(dir)}'s:`,
-          where,
+          { file: at(moduleConfigFileIn(dir, module)), projectFile: projectConfigFile(dir), here, folder, modulesDir: "", fileModule: module },
           "module",
           readConfigFile(join(dir, moduleConfigFileIn(dir, module))),
         ),
-      ]),
+      ),
     ];
   };
 
   const settings = (
     config: ReturnType<typeof readProjectConfig>,
     scripts: ReturnType<typeof findTestScripts>,
-    heading: string,
-    where: string,
+    /** Where the file is, and what it is for. */
+    file: { file: string; projectFile: string; here: boolean; folder: string; modulesDir: string; fileModule?: string },
     /** The project's file, and whether modules have files of their own - whose scripts are theirs - or a module's. */
     of: "project" | "project of module files" | "module",
     /** A module's file as written: only what it sets itself is said - an inherited setting said again reads as its own. */
     own?: ReturnType<typeof readProjectConfig>,
-  ): string[] => {
-    const perModule = of === "project of module files";
+  ): string => {
     const sets = (set: boolean) => own === undefined || set;
-    return [
-      heading,
-      ...[
-        config.module !== undefined && of !== "module" ? `- module: ${config.module}${where} - the module to build when the user does not name one.` : undefined,
-        of !== "module"
-          ? "- conformance tests: written for every functional spec with scenarios - the conformance and acceptance scenarios of its test plain file - once the module's code is built, before anything is built on it. A functional spec with an empty test plain file is not tested. To have one tested, write its scenarios with the file tools, then call regenerate."
-          : undefined,
-        !sets(own?.review !== undefined)
-          ? undefined
-          : config.review === true
-          ? "- review: true - the code and its tests are reviewed once they pass: two reviews at most, the arbiter weighing the second."
-          : `- review: ${config.review === false ? "false" : "not set, so off"} - the code and its tests are not reviewed: a pulse lands once its tests pass.`,
-        ...(() => {
-          // Each as it holds, with what it inherits: judge from coding, coding from harness.
-          const models = projectModels(config);
-          const shown = (choice: typeof models.coding) => modelSpec(choice) ?? "";
-          return [
-            models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined) ? `- coding-model: ${shown(models.coding)}${config.codingModel === undefined ? " (from harness-model)" : ""} - what pulses run on, unless a call names another model.` : undefined,
-            models.judge !== undefined && sets(own?.judgeModel !== undefined) ? `- judge-model: ${shown(models.judge)}${config.judgeModel === undefined ? " (from coding-model)" : ""} - the reviews and the debugger.` : undefined,
-            models.harness !== undefined && of !== "module" ? `- harness-model: ${shown(models.harness)} - the model you start with.` : undefined,
-            // The other roles' own, where models: names them.
-            ...AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {
-              const named = roleModel(config, role);
-              return named !== undefined && sets(own?.models?.[role] !== undefined) ? [`- models: ${role}: ${shown(named)}`] : [];
-            }),
-            ...(() => {
-              const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role]!.turnLimit}s`] : []));
-              const all = config.models?.default?.turnLimit ?? config.turnLimit;
-              return (all !== undefined || limits.length > 0) && sets(own?.turnLimit !== undefined || own?.models !== undefined) ? [`- turn limits: ${all !== undefined ? `${all}s each` : "two minutes each"}${limits.length > 0 ? `; ${limits.join(", ")}` : ""}.`] : [];
-            })(),
-          ];
-        })(),
-        `- unit testing script: ${scripts.unit !== undefined ? relative(root, scripts.unit) : perModule ? "none for the whole project - each module's file below names its own" : "none found - every build stops until there is one"}`,
-        `- conformance testing script: ${scripts.conformance !== undefined ? relative(root, scripts.conformance) : perModule ? "none for the whole project - see each module's file" : "none found"}`,
-        scripts.prepare !== undefined ? `- prepare script: ${relative(root, scripts.prepare)} - run on the build before every conformance testing script run, which runs only once it passes` : undefined,
-        !sets(own?.testingScriptsRunOn !== undefined)
-          ? undefined
-          : config.testingScriptsRunOn === "copy"
-          ? "- testing-scripts-run-on: copy - the testing scripts run on this machine, on a fresh copy of each module's code; `testing-scripts-run-on: in-place` (the default) runs them on the code in place."
-          : "- testing-scripts-run-on: in-place - the testing scripts run on this machine on the code in place, from the project, against the host codebase; `testing-scripts-run-on: copy` runs them on a fresh copy of each module's code.",
-      ].filter((line): line is string => line !== undefined),
-    ];
+    // Each as it holds, with what it inherits: judge from coding, coding from harness.
+    const models = projectModels(config);
+    const shown = (choice: typeof models.coding) => modelSpec(choice) ?? "";
+    // The other roles' own, where models: names them.
+    const roleModels = AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {
+      const named = roleModel(config, role);
+      return named !== undefined && sets(own?.models?.[role] !== undefined) ? [`- models: ${role}: ${shown(named)}`] : [];
+    });
+    const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role]!.turnLimit}s`] : []));
+    const all = config.models?.default?.turnLimit ?? config.turnLimit;
+    return renderPrompt("chat/project-config-settings", {
+      ofModule: of === "module",
+      ofProject: of !== "module",
+      here: file.here,
+      file: file.file,
+      projectFile: file.projectFile,
+      fileModule: file.fileModule ?? "",
+      folder: file.folder,
+      modulesDir: file.modulesDir,
+      hasModule: config.module !== undefined && of !== "module",
+      module: config.module ?? "",
+      hasWhere: !file.here,
+      showReview: sets(own?.review !== undefined),
+      review: config.review === true,
+      reviewFalse: config.review === false,
+      showCoding: models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined),
+      coding: shown(models.coding),
+      codingInherited: config.codingModel === undefined,
+      showJudge: models.judge !== undefined && sets(own?.judgeModel !== undefined),
+      judge: shown(models.judge),
+      judgeInherited: config.judgeModel === undefined,
+      showHarness: models.harness !== undefined && of !== "module",
+      harness: shown(models.harness),
+      hasRoleModels: roleModels.length > 0,
+      roleModels: roleModels.join("\n"),
+      showLimits: (all !== undefined || limits.length > 0) && sets(own?.turnLimit !== undefined || own?.models !== undefined),
+      hasAll: all !== undefined,
+      all: String(all ?? ""),
+      hasLimits: limits.length > 0,
+      limits: limits.join(", "),
+      perModule: of === "project of module files",
+      hasUnit: scripts.unit !== undefined,
+      unit: scripts.unit !== undefined ? relative(root, scripts.unit) : "",
+      hasConformance: scripts.conformance !== undefined,
+      conformance: scripts.conformance !== undefined ? relative(root, scripts.conformance) : "",
+      hasPrepare: scripts.prepare !== undefined,
+      prepare: scripts.prepare !== undefined ? relative(root, scripts.prepare) : "",
+      showRunOn: sets(own?.testingScriptsRunOn !== undefined),
+      copy: config.testingScriptsRunOn === "copy",
+    });
   };
 
-  return [
-    `<project config>`,
-    `A project's ${CONFIG_FILE} sets how its modules are built - and a module's own config.turri.<module>.yaml, over it, how that`,
-    "module is built, and every module built on it that has no file of its own: its testing scripts, toolchains, models and conformance -",
-    "a backend and a frontend each with their own scripts. Nobody chooses it: each module is built with its own file, else the one of",
-    "a module it requires, else the project's alone - two among the modules it requires is an error to fix. A project with no",
-    `${CONFIG_FILE} yet is read from its ${LEGACY_CONFIG_FILE} (and config.<module>.yaml). Change a setting with the settings tool,`,
-    "never by editing these files; answer questions about the project's settings from what follows, and say when a pulse will",
-    "differ from it because the user asked. Name a spec by its path from here - plain/hubspot.plain - and it is built in its own project.",
-    ...projects.flatMap((dir) => ["", ...describe(dir)]),
-    `</project config>`,
-  ].join("\n");
+  return renderPrompt("chat/project-config", {
+    configFile: CONFIG_FILE,
+    legacyFile: LEGACY_CONFIG_FILE,
+    projects: projects.map((dir) => describe(dir).join("\n\n")).join("\n\n"),
+  });
 }
 
 /**
@@ -2398,58 +2384,26 @@ export { fromWorkingDir };
  * launch ends.
  */
 export function pulseEndNote(job: Job, options: { launching?: boolean; quiet?: boolean } = {}): string {
-  const head =
-    job.status === "succeeded"
-      ? `Pulse ${job.id} (${job.kind}) finished after ${formatDuration(job)}.\n\n${job.report ?? ""}`
-      : job.status === "stopped"
-        ? `Pulse ${job.id} (${job.kind}) was stopped after ${formatDuration(job)}. ${job.error ?? STOPPED_ON_REQUEST}${job.error === undefined || job.error === STOPPED_ON_REQUEST ? " The person stopped it; what it was building counts as not built." : ""}`
-        : `Pulse ${job.id} (${job.kind}) failed after ${formatDuration(job)}.\n\n${job.error ?? ""}`;
-  if (options.quiet) return `${head}\n\nThe person is shown this result where they watch the pulses. It needs no announcement in the chat.`;
   const landed = job.status === "succeeded" && job.details?.landed === true;
-  if (!landed || options.launching !== true) return `${head}\n\n${JOB_FINISHED_REACTION}`;
-  return [
-    head,
-    "",
-    "It landed, and turri is launching the commit it landed now, in the background (launch-after-pulse): you are told once",
-    "that launch ends - where it runs, or why it did not come up. React to this now - the person has not asked, and need",
-    "not: say in a line or two what landed and that it is being launched. Offer nothing else for it - do not call launch,",
-    "open it, run it or test it, and never say nothing runs - and start no other work, unless guidance for this project",
-    "(its AGENTS.md, a skill, what the person said) says to do something besides launching it when a pulse finishes: do",
-    "that. When you are told it is launched, do what you were told to do once something is launched.",
-  ].join("\n");
+  return renderPrompt("chat/pulse-end", {
+    id: job.id,
+    kind: job.kind,
+    duration: formatDuration(job),
+    succeeded: job.status === "succeeded",
+    report: job.report ?? "",
+    stopped: job.status === "stopped",
+    error: job.status === "stopped" ? (job.error ?? STOPPED_ON_REQUEST) : (job.error ?? ""),
+    byPerson: job.error === undefined || job.error === STOPPED_ON_REQUEST,
+    quiet: options.quiet === true,
+    launching: landed && options.launching === true,
+  });
 }
 
 /**
  * What the agent is to do with a job that just ended, unasked: what the project's guidance says to do then, or else say
  * in a line or two what ended - the person saw it end already, in the transcript.
  */
-export const JOB_FINISHED_REACTION = [
-  "React to this now - the person has not asked, and need not. If guidance for this project - its AGENTS.md, a skill,",
-  "what the person said earlier - says what to do when a pulse finishes (launch what was built, run something, tell",
-  "someone), do that, as it says. Otherwise say in a line or two what finished and what it means for the person - the",
-  "report is theirs to read in full; do not repeat it - and, when it failed, what they can do. Start no other work.",
-  "Under launch-after-pulse turri launches what a pulse lands itself, in the background: do not call launch for it - you",
-  "are told once it is launched, and do then what you were told to do once something is launched.",
-  "A pulse that stopped on its environment - \"stopped: turri's sandbox kept its agents from…\" or \"stopped: the",
-  "environment lacks…\" - stops the same way again until that is fixed: never regenerate it before. Heal it, then regenerate the",
-  "module to resume:",
-  "- turri's sandbox kept the agents from reading a folder on this machine: nothing is missing. Add the folder its report",
-  "  names to `toolchains:` in config.turri.yaml - a list, keeping what is there - say so in a line, and resume.",
-  "- turri's sandbox kept the agents from writing a file - a lock a build tool takes, say: no setting lets them, and",
-  "  `toolchains:` does not - never add it there, and never resume before the fix. Do what the report says if it is the",
-  "  project's to change - a tool told to use `$HOME` in the build's own files - say so, and resume; otherwise tell the",
-  "  person, in a line or two, what the report says and that \"resume\" picks it up once it is done.",
-  "- the machine lacks a toolchain or a tool - a JDK, Maven, Gradle, Go, uv, Node, a system library: you install nothing,",
-  "  and change no setting of the machine's or the person's shell - never, even when asked: your shell refuses it. First",
-  "  find out, in your shell, whether it is there after all: off the PATH (`command -v`, Homebrew's opt folders,",
-  "  /Library/Java/JavaVirtualMachines, a version manager's folder - mise, asdf, sdkman, nvm), or under another name - python",
-  "  where the testing script runs python3, of the version the ***plain names. When it is there, the testing script calling",
-  "  it the way this machine has it is the fix: change the script, say so in a line, and resume. When it is not, tell the",
-  "  person exactly what to run themselves - `brew install openjdk@21`, `mise use -g java@21` - and the line for their",
-  "  shell profile when the PATH needs it, and that \"resume\" picks it up once it is in. A tool the person installs where the",
-  "  PATH turri was started with does not reach needs turri restarted: say so.",
-  "- a credential `agent-env:` names that is not there: never make one up - tell the person where it is read from.",
-].join("\n");
+export const JOB_FINISHED_REACTION = renderPrompt("chat/pulse-end-reaction");
 
 
 /** The modules in this project that have a history, by name. */
@@ -2774,21 +2728,14 @@ function announceJob(pi: ExtensionAPI, job: Job): void {
  */
 function specConflictTask(conflict: SpecConflict): string {
   const [one, two] = conflict.specs;
-  return [
-    describeSpecConflict(conflict),
-    "",
-    `The render stopped on it: the conformance run's agent found them conflicting, ${conflict.reasons.length} times -`,
-    `functional spec ${one!.module}:${one!.funcId} (${one!.plainFile}) and functional spec ${two!.module}:${two!.funcId} (${two!.plainFile}). Now:`,
-    "1. Run the analyze-2-func-specs skill (cultivate) on these two functional specs, to confirm they conflict.",
-    "2. If they do, run the resolve-spec-conflict skill on the pair, to work out what could be changed - but change nothing yet.",
-    "3. Tell the user exactly what the conflict is - both specs as they read, and the behaviour that cannot satisfy both -",
-    "   and put the decision to them with ask_user: the ways out resolve-spec-conflict found, and Something else. Suggest they",
-    "   simply decide which is meant; it is their call, not yours.",
-    "4. Only once they have decided, make the change they chose to the .plain file it belongs in - either module's -",
-    "   and regenerate it - its conformance tests follow it.",
-    "If analyze-2-func-specs finds the two compatible, tell the user so, and that the conformance tests of these two are what",
-    "kept failing - offer to conform them again.",
-  ].join("\n");
+  return renderPrompt("chat/spec-conflict", {
+    conflict: describeSpecConflict(conflict),
+    times: String(conflict.reasons.length),
+    one: `${one!.module}:${one!.funcId}`,
+    oneFile: one!.plainFile,
+    two: `${two!.module}:${two!.funcId}`,
+    twoFile: two!.plainFile,
+  });
 }
 
 export type { Exchange };

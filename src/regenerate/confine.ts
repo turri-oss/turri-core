@@ -14,6 +14,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { RECORD_FILE } from "./paths.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./testing.ts";
@@ -238,61 +239,21 @@ export interface ConfinedTools {
 export function sandboxNote(fence: { read: string[]; write: string[]; shell: boolean; environmentTool?: string }): string {
   const list = (dirs: string[]) => dirs.map((dir) => `\`${dir}\``).join(" and ");
   const readOnly = fence.read.filter((dir) => !fence.write.includes(dir));
-  const lines: string[] = ["<sandbox>"];
-
-  if (fence.write.length === 0) {
-    lines.push(`You read ${list(fence.read)}, and write nothing${fence.shell ? ": not with your file tools, not with your shell." : "."}`);
-  } else if (readOnly.length === 0) {
-    lines.push(
-      fence.write.length === 1
-        ? `You work in one folder: ${list(fence.write)}. Your file tools read and write it, and nothing else.`
-        : `You work in ${list(fence.write)}. Your file tools read and write them, and nothing else.`,
-    );
-  } else {
-    lines.push(
-      `You work in ${list(fence.write)}. Your file tools read and write ${fence.write.length === 1 ? "it" : "them"}. They also read ` +
-        `${list(readOnly)} but never write ${readOnly.length === 1 ? "it" : "them"}.`,
-    );
-  }
-
-  if (fence.shell) {
-    const home = fence.write[0] ?? fence.read[0];
-    lines.push(
-      "",
-      `Your shell runs on this machine, in ${home !== undefined ? `\`${home}\`` : "your folder"}, with this machine's toolchains. It also has a home ` +
-        "folder and a temporary folder of its own (`$HOME`, `$TMPDIR`), and the package caches your build tools already " +
-        "use. The network is open. Nothing else on the machine exists for you: not the specification files, not the " +
-        `project's other folders or modules, not the person's home.${readOnly.length > 0 && fence.write.length > 0 ? ` ${list(readOnly)} ${readOnly.length === 1 ? "is" : "are"} read only in your shell too.` : ""}`,
-      "",
-      "- Everything you need is in this prompt. Do not look outside your folder: no parent folders, no absolute paths",
-      "  elsewhere. A command that names a path outside is refused before it runs. Anything a command changes outside is",
-      "  put back, and you are told.",
-    );
-    const report =
-      fence.environmentTool !== undefined
-        ? `report it as an environment error with ${fence.environmentTool}`
-        : "say so plainly - what is missing and what needs it - and end your turn";
-    lines.push(
-      "- A command refused a file outside your folder - `Operation not permitted`, `Permission denied`, a lock it could not",
-      `  take - is these walls, not the code, and nothing you change gets past them: ${report} at once, naming the file`,
-      "  and the command that wanted it.",
-    );
-    lines.push(
-      fence.write.length > 0
-        ? "- The project's dependencies are yours: declare them in the build manifest, and let the build tools fetch them."
-        : "- You install nothing.",
-      `${fence.write.length > 0 ? "  Installing anything else is not" : "  Nor is installing anything on the machine yours"}: no toolchains, system packages, drivers, global packages or \`sudo\`. If the`,
-      `  machine lacks something the code needs, ${report}, name what is missing, and go no further with what depends on it.`,
-      "  The person decides.",
-      "- Ports and processes: you may stop only what you started. If a port is taken by something else, use another port.",
-      "  `ps` may show nothing but what you started: check a server you started with `kill -0 $!`, its log, or a request to it.",
-      "- Temporary files go in `$TMPDIR`: `/tmp` is outside your walls.",
-    );
-  } else {
-    lines.push("You have no shell. Nothing else exists for you; everything you need is in this prompt.");
-  }
-  lines.push("</sandbox>");
-  return lines.join("\n");
+  const home = fence.write[0] ?? fence.read[0];
+  return renderPrompt("regenerate/confine-sandbox", {
+    read: list(fence.read),
+    write: list(fence.write),
+    readOnly: list(readOnly),
+    writesNothing: fence.write.length === 0,
+    allWritten: readOnly.length === 0,
+    oneWrite: fence.write.length === 1,
+    oneReadOnly: readOnly.length === 1,
+    shell: fence.shell,
+    home: home !== undefined ? `\`${home}\`` : "your folder",
+    readOnlyInShell: readOnly.length > 0 && fence.write.length > 0,
+    hasEnvironmentTool: fence.environmentTool !== undefined,
+    environmentTool: fence.environmentTool ?? "",
+  });
 }
 
 /** pi's bash tool over an agent's shell: each command checked, run behind its walls, audited. */

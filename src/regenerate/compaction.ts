@@ -1,3 +1,5 @@
+import { renderPrompt } from "../prompts.ts";
+
 /**
  * What an agent's work is summed up to when its session gets long - one set of instructions per role.
  *
@@ -7,21 +9,10 @@
  */
 
 /** The coding agent: what is done, what is not, and why. */
-export const CODER_COMPACTION =
-  "Keep what has been done - the files written or changed, and what each is for - what is still failing and why, the " +
-  "last test run's result, every decision made and why, every review problem and what became of it (fixed, or declined " +
-  "and why), and what was tried that did not work. Leave out file contents and full test output: they can be read or " +
-  "run again.";
+export const CODER_COMPACTION = renderPrompt("regenerate/compaction-coder");
 
 /** The conformance agent: the tests written, the code fixed, what they cover, and what is still open. */
-export const CONFORMANCE_COMPACTION =
-  "Keep the conformance tests written and what each covers, the changes made to the code and why, what is still " +
-  "failing and whose fault it was found to be (the tests, the code or the spec), every review problem and what became " +
-  "of it, and what was tried that did not work. Leave out file contents and full test output: they can be read or run " +
-  "again.";
+export const CONFORMANCE_COMPACTION = renderPrompt("regenerate/compaction-conformance");
 
 /** A reviewer: what it raised, and where each problem stands. */
-export const REVIEWER_COMPACTION =
-  "Keep every problem you raised, review by review, and where each stands now: open, fixed and checked in the code, or " +
-  "declined by the agent that did the work and whether you accepted why. Keep what you have already checked and found " +
-  "right, so it is not checked again. Leave out the diffs and file contents themselves - they can be read again.";
+export const REVIEWER_COMPACTION = renderPrompt("regenerate/compaction-reviewer");

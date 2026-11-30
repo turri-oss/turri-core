@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Job } from "./regenerate/jobs.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * The sentinel's name and its notices - what it puts to the person - with nothing else: the session's chats (chats.ts)
@@ -91,15 +92,11 @@ export function sentinelStartChoice(notice: Notice, answer: NoticeAnswer): Senti
 /** What the focused chat's agent is asked to do once the person answered a notice - undefined when they dismissed it. */
 export function noticeTask(notice: Notice, answer: NoticeAnswer): string | undefined {
   if ("dismiss" in answer || "ignore" in answer) return undefined;
-  const head = [
-    `The sentinel put this to the person, about ${notice.module !== undefined ? `${notice.module}${notice.pulse !== undefined ? ` pulse ${notice.pulse}` : ""}` : "the work"}:`,
-    describeNotice(notice),
-    "",
-  ];
-  if ("steer" in answer) return [...head, `The person answered it in their own words - do what they say:`, answer.steer.trim()].join("\n");
+  const about = notice.module !== undefined ? `${notice.module}${notice.pulse !== undefined ? ` pulse ${notice.pulse}` : ""}` : "the work";
+  if ("steer" in answer) return renderPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: true, steer: answer.steer.trim(), label: "", task: "" });
   const action = typeof answer.action === "number" ? notice.actions[answer.action] : notice.actions.find((candidate) => candidate.label === answer.action);
   if (action === undefined) return undefined;
-  return [...head, `The person chose: ${action.label}. Do it now:`, action.task.trim()].join("\n");
+  return renderPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: false, steer: "", label: action.label, task: action.task.trim() });
 }
 
 /**
@@ -109,7 +106,7 @@ export function noticeTask(notice: Notice, answer: NoticeAnswer): string | undef
 export function ignoredGuidance(notice: Notice): string {
   const about = notice.module !== undefined ? ` in ${notice.module}` : "";
   const shows = notice.evidence.length > 0 ? ` (${notice.evidence.join("; ")})` : "";
-  return `The person chose to leave this${about} as the build has it - do not raise it again unless the build no longer does what they accepted: ${notice.summary}${shows}`;
+  return renderPrompt("sentinel/ignored-guidance", { about, summary: notice.summary, shows });
 }
 
 /** A notice in words: its summary, its evidence and what can be done - for the agent, the log and a chat without a card. */
