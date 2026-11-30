@@ -104,6 +104,10 @@ async function runLater(
   // Step 8 reads the tests and docs beside the overview, the interface and the features: its agents need only the cards.
   const evidence = Promise.all(sorted.chunks.filter((chunk) => chunk.type !== "source").map((chunk) => evidenceOfChunk(context, chunk, built.index, behaviourIds)));
   evidence.catch(() => {});
+  // Whether the original passes its own tests, as soon as they are linked: a scenario recast from a passing test needs no
+  // trial. It runs beside the overview, the features and the writers, off the longest chain.
+  const suite = options.until !== undefined && options.until !== "per-module" && options.until !== "files" ? Promise.resolve(0) : evidence.then(() => suiteStep(context));
+  suite.catch(() => {});
 
   // Step 4.
   const { overview, problems } = await overviewing;
@@ -230,9 +234,6 @@ async function runLater(
   // Step 8 done: the writers need each feature's tests.
   const linked = await evidence;
   if (ended("tests")) return { stopped: "tests" };
-  // Whether the original passes its own tests, beside the writers: a scenario recast from a passing test needs no trial.
-  const suite = suiteStep(context);
-  suite.catch(() => {});
   // The names the original's tests use that no entry has: taken beside the writers, for coverage to hold the ***plain to.
   const testNamed = testNamedInterface(context, sorted.sorted, linked.flatMap((answer) => answer.tests.flatMap((test) => test.interface)), batches);
   testNamed.catch(() => {});
