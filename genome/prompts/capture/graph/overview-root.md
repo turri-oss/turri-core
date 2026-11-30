@@ -33,7 +33,7 @@ For software that talks to other software - a client that sends requests, a serv
 - One fact a line, without the `- `, exact: the stream, the text, the code. In `evidence`, the lines whose code decides it, each quoted exactly: the harness greps them.
 - Only what the stack you named does not say the same way: where the original departs from it, or what it leaves open.
 
-- `instances`: the behaviours of the cards (their `bhv:` ids) that are nothing but a case of the rule - only those, since no feature describes them again. A behaviour that also says something of its own is no instance.
+- `instances`: the behaviours of the cards (their `bhv:` ids) that are nothing but a case of the rule - only those, since no feature describes them again. A behaviour that also says something of its own is no instance, and neither is one a command, option or route makes happen directly: that is its feature's - `add` printing the sum is the `add` feature's, whatever rule its output follows.
 
 ## The glossary
 

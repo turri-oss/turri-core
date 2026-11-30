@@ -16,7 +16,7 @@ import type { Card, CardIndex } from "./cards.ts";
 import { stepAgent, taskText, type FlowContext } from "./context.ts";
 import { coverage, coverageLines } from "./coverage.ts";
 import { evidenceOfChunk, suiteStep } from "./evidence.ts";
-import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures } from "./features.ts";
+import { applyOp, exposedInstances, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures } from "./features.ts";
 import { filesStep } from "./files.ts";
 import type { FlowOptions, FlowStep } from "./flow.ts";
 import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
@@ -191,6 +191,7 @@ async function runLater(
   if (ended("checkpoint-a")) return { stopped: "checkpoint-a" };
 
   // Step 6: the features, by code; the unclear groups to a small agent each.
+  graph.apply(exposedInstances(graph));
   graph.apply(featureFragment(graph, proposeFeatures(graph), "code"));
   await unclearGroups(context);
   graph.apply({ edges: featureEdges(graph) });

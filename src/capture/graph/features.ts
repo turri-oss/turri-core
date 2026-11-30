@@ -221,6 +221,19 @@ export function featureEdges(graph: Graph): GraphEdge[] {
   return [...found.values()];
 }
 
+/**
+ * A behaviour an interface entry makes happen directly is that entry's feature's, never only a case of a rule: the rule
+ * says how it is done everywhere, the feature what it does. Such an `instance` edge is taken back, with why.
+ */
+export function exposedInstances(graph: Graph): Fragment {
+  const exposed = new Set(graph.edgesOf("exposes").filter((edge) => graph.node(edge.from) !== undefined).map((edge) => edge.to!));
+  const taken = graph.edgesOf("instance").filter((edge) => exposed.has(edge.to!));
+  return {
+    edges: taken.map((edge) => ({ ...edge, status: "removed" as const, why: "an interface entry makes it happen directly: its feature's, not only the rule's case" })),
+    ops: taken.length > 0 ? [{ op: "move" as const, by: "code", why: "behaviours an entry makes happen directly are its feature's, not only a rule's case", behaviours: taken.map((edge) => edge.to!) }] : [],
+  };
+}
+
 /** The behaviours a feature owns, by id. */
 export function ownedBy(graph: Graph, feature: string): string[] {
   return graph.out(feature, "owns").map((edge) => edge.to!);

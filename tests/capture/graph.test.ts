@@ -7,7 +7,7 @@ import { cardFragment, cardProblems, definitionsIn, inEdges, type Card } from ".
 import { coverage } from "../../src/capture/graph/coverage.ts";
 import { forgetFiles, quoteProblem } from "../../src/capture/graph/evidence-check.ts";
 import { checkExpectations } from "../../src/capture/graph/expect.ts";
-import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures, reach } from "../../src/capture/graph/features.ts";
+import { applyOp, exposedInstances, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures, reach } from "../../src/capture/graph/features.ts";
 import { Graph, invariants, type GraphEdge, type GraphNode } from "../../src/capture/graph/graph.ts";
 import { buildOrder, modulePlanProblems, orderModules } from "../../src/capture/graph/modules.ts";
 import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../../src/capture/graph/sort.ts";
@@ -247,6 +247,16 @@ describe("the graph capture's features", () => {
     const broken = applyOp(graph, { edges: graph.out(owner.id, "owns").slice(0, 1).map((item) => ({ ...item, status: "removed" as const })) });
     expect(broken[0]).toContain("has no owner");
     expect(invariants(graph, { owners: true })).toEqual([]);
+  });
+
+  it("takes back a rule's case that an entry makes happen directly: its feature's, with why", () => {
+    const graph = calcGraph();
+    graph.apply({ nodes: [node("rule:calc:1", "rule", { text: "output ends with a newline" })], edges: [edge("instance", "rule:calc:1", "bhv:calc/cli.py:6"), edge("instance", "rule:calc:1", "bhv:calc/ops.py:3")] });
+    graph.apply(exposedInstances(graph));
+    expect(graph.out("rule:calc:1", "instance").map((item) => item.to)).toEqual(["bhv:calc/ops.py:3"]);
+    expect(graph.ops.at(-1)).toMatchObject({ op: "move", by: "code", behaviours: ["bhv:calc/cli.py:6"] });
+    const { features } = proposeFeatures(graph);
+    expect(features.find((feature) => feature.entries.includes("entry:command:add"))!.behaviours).toEqual(["bhv:calc/cli.py:6"]);
   });
 
   it("says a feature builds on another when a behaviour it owns uses code another owns", () => {
