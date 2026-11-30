@@ -69,8 +69,9 @@ const ScenarioSchema = Type.Array(Type.Object({ scenario_id: Type.String(), text
 export const WRITER_TOOL = {
   name: "submit_capture_feature",
   label: "Submit the feature",
-  description: "Your feature as a record: its functional specs in build order, each with its scenarios and the behaviours it captures; the behaviours you dropped with why; what you assumed, are unsure of and judged incidental. Call it once; the harness checks it and sends it back with what is wrong.",
+  description: "Your feature as a record: its functional specs in build order, each with its scenarios and the behaviours it captures; the behaviours you dropped with why; what you assumed, are unsure of and judged incidental. Call it once; the harness checks it and sends it back with what is wrong - then send only the functional specs you change, and name the rest in unchanged.",
   parameters: Type.Object({
+    unchanged: Type.Optional(Type.Array(Type.String(), { description: "When your record was sent back: the func-ids of the functional specs you sent last that stand as they were - leave those out of functional_specs. A functional spec you send replaces the one of its func-id; one you neither send nor name here is gone. The lists you leave empty are kept as you sent them last." })),
     functional_specs: Type.Array(
       Type.Object({
         func_id: Type.String({ description: "Short kebab-case, unique in the part: the first writer to claim one keeps it." }),
@@ -98,6 +99,27 @@ export const WRITER_TOOL = {
     };
   },
 };
+
+/**
+ * A record sent again after a send-back, laid over the last one: the functional specs sent replace theirs by func-id,
+ * those named unchanged stand, in the last record's order with the new ones after; an empty list is kept as it was.
+ */
+export function resubmitted(last: Record<string, unknown> | undefined, given: Record<string, unknown>): Record<string, unknown> {
+  const { unchanged, ...rest } = given;
+  const kept = new Set(strings(unchanged));
+  if (last === undefined || kept.size === 0) return rest;
+  const sent = new Map(records(rest.functional_specs).map((spec) => [text(spec.func_id), spec]));
+  const specs: Record<string, unknown>[] = [];
+  for (const spec of records(last.functional_specs)) {
+    const id = text(spec.func_id);
+    if (sent.has(id)) {
+      specs.push(sent.get(id)!);
+      sent.delete(id);
+    } else if (kept.has(id)) specs.push(spec);
+  }
+  const lists = Object.fromEntries(["dropped_behaviours", "assumptions", "uncertain", "dropped"].map((key) => [key, Array.isArray(rest[key]) && rest[key].length > 0 ? rest[key] : (last[key] ?? [])]));
+  return { ...rest, ...lists, functional_specs: [...specs, ...sent.values()] };
+}
 
 export interface WriterInput {
   part: Part;
@@ -255,7 +277,9 @@ export async function writeFeature(context: FlowContext, index: CardIndex, share
   const task = taskText("writer", renderPrompt("capture/graph/writer"), writerContext(context, shared, input));
   const made = await context.store.run({ step: "writers", task: label, inputs: { task, glossary: shared.concepts(input.part.name) }, model: context.tiers.capture }, async (meter) => {
     const added = { nodes: [] as GraphNode[], edges: [] as GraphEdge[], behaviours: [] as string[] };
-    const submit = submitTool(WRITER_TOOL);
+    // Sent back, a writer sends only the functional specs it changes: the record is the last one with those laid over it.
+    let last: Record<string, unknown> | undefined;
+    const submit = submitTool({ ...WRITER_TOOL, convert: (params: Record<string, unknown>) => WRITER_TOOL.convert((last = resubmitted(last, params))) });
     const tools = [...writerTools(context, index, shared, input, added), submit.tool];
     // Writers hand over records - functional specs, scenarios, the behaviours each captures - so they get the rules for
     // those alone: never a module's frontmatter, its imports or its reqs, which code writes.

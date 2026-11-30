@@ -15,6 +15,7 @@ import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups } from "../../src/capture/graph/later.ts";
+import { resubmitted } from "../../src/capture/graph/writers.ts";
 import { newState } from "../../src/capture/state.ts";
 import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -281,6 +282,27 @@ describe("the graph capture's glossary", () => {
     graph.apply({ edges: [{ ...edge("uses", "bhv:calc/cli.py:6", "sym:calc/ops.py#total"), carries: ["operand", "args", "the sum"] }] });
     const relabelled = relabelCarries(graph, [{ concept: ":Operand:", part: "calc", codeWords: ["args"], fromCards: ["operand"] }]);
     expect(relabelled.map((item) => item.carries)).toEqual([[":Operand:", "the sum"]]);
+  });
+});
+
+describe("a writer's record sent again", () => {
+  const spec = (id: string, text: string) => ({ func_id: id, text, captures: [`bhv:${id}`] });
+  const last = { functional_specs: [spec("add", "Adds."), spec("sub", "Subtracts."), spec("mul", "Multiplies.")], dropped_behaviours: [{ behaviour: "bhv:x", why: "dead" }], assumptions: ["a"], uncertain: [], dropped: [] };
+
+  it("lays the functional specs it sends over the last record's, keeping those named unchanged in their order", () => {
+    const again = resubmitted(last, { unchanged: ["add", "mul"], functional_specs: [spec("sub", "Subtracts two."), spec("neg", "Negates.")], dropped_behaviours: [], assumptions: [], uncertain: [], dropped: [] });
+    expect((again.functional_specs as Array<{ func_id: string; text: string }>).map((item) => `${item.func_id}: ${item.text}`)).toEqual(["add: Adds.", "sub: Subtracts two.", "mul: Multiplies.", "neg: Negates."]);
+    expect(again.dropped_behaviours).toEqual(last.dropped_behaviours);
+    expect(again.assumptions).toEqual(["a"]);
+    expect(again).not.toHaveProperty("unchanged");
+  });
+
+  it("drops a functional spec neither sent nor named unchanged, and takes a whole record as it is", () => {
+    const renamed = resubmitted(last, { unchanged: ["add"], functional_specs: [spec("subtract", "Subtracts.")], dropped_behaviours: [], assumptions: [], uncertain: [], dropped: [] });
+    expect((renamed.functional_specs as Array<{ func_id: string }>).map((item) => item.func_id)).toEqual(["add", "subtract"]);
+    const whole = { functional_specs: [spec("add", "Adds.")], dropped_behaviours: [], assumptions: [], uncertain: [], dropped: [] };
+    expect(resubmitted(last, whole)).toEqual(whole);
+    expect(resubmitted(undefined, { ...whole, unchanged: ["sub"] })).toEqual(whole);
   });
 });
 
