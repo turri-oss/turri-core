@@ -583,9 +583,9 @@ const RAW_CHANGE_NOTE_SCENARIOS =
   "each scenario a `# <scenario-id>` heading and its text.";
 
 /**
- * A raw diff of the .plain files without the hunks of test plain files: a coding agent never sees scenarios, which are
- * the conformance tests'. A test plain file is told by its own frontmatter - `func_id:` - since its folder is the
- * project's to name.
+ * A raw diff of the .plain files without the hunks of test plain files: a coding agent sees scenarios only in
+ * `<scenarios>`, as context - they are the conformance tests'. A test plain file is told by its own frontmatter -
+ * `func_id:` - since its folder is the project's to name.
  */
 export function withoutTestPlainFiles(diff: string): string {
   return diff
