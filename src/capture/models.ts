@@ -15,6 +15,7 @@ export function captureDefaults(harness?: string, coding?: string): Record<Captu
   return {
     "capture-exploration": { model: prefix ? `${prefix}claude-haiku-5-5` : fallback, thinking: "low" },
     "capture-analysis": { model: prefix ? `${prefix}${sonnet}` : fallback, thinking: "low" },
-    capture: { model: prefix ? `${prefix}claude-opus-5-5` : model, thinking: "medium" },
+    // The writers, the overview's root and readability: Sonnet, high - Opus only where comparing the two shows a difference.
+    capture: { model: prefix ? `${prefix}${sonnet}` : model, thinking: prefix ? "high" : "medium" },
   };
 }

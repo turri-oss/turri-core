@@ -59,6 +59,9 @@ interface BuildingSpec {
     text: string;
 }
 
+// @public
+const CAPTURE_STAGES: readonly ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"];
+
 // @public (undocumented)
 interface CaptureAgentStatus {
     did?: string;
@@ -72,22 +75,20 @@ export class CaptureError extends Error {
     constructor(message: string);
 }
 
-// @public
+// @public (undocumented)
 export interface CaptureOptions {
     // (undocumented)
     codingModel?: string;
     configFrom?: string;
     harnessModel?: string;
-    leafLines?: number;
-    mapBudget?: number;
     model?: string;
-    moduleSpecs?: number;
     parallel?: number;
     plainDir?: string;
     progress?: (line: string) => void;
     root: string;
     // (undocumented)
     signal?: AbortSignal;
+    until?: string;
     watch?: (status: CaptureStatus) => void;
     writeScript?: ScriptWriter;
 }
@@ -108,21 +109,20 @@ export interface CaptureResult {
     uncaptured: number;
 }
 
-// @public
-type CaptureStage = "mapping" | "surveying" | "checking" | "extracting" | "outlining" | "dividing" | "compact-writing" | "capturing" | "filling" | "gathering" | "reconciling" | "reading" | "verifying" | "trying" | "writing" | "scripts";
+// @public (undocumented)
+type CaptureStage = (typeof CAPTURE_STAGES)[number];
 
 // @public (undocumented)
 interface CaptureStatus {
     agents: CaptureAgentStatus[];
     cost: number;
     features: {
-        outlined: number;
-        done: number;
+        formed: number;
+        written: number;
     };
     last?: string;
-    outlining: number;
     // (undocumented)
-    pipeline?: "compact" | "staged";
+    pipeline?: "graph";
     // (undocumented)
     root: string;
     // (undocumented)
@@ -820,6 +820,43 @@ export type LedgerEvent = {
     missing: string;
     source: string;
     sandbox: boolean;
+} | {
+    kind: "capture.task";
+    task: string;
+    step: string;
+    model?: string;
+    hash: string;
+    file: string;
+    ms: number;
+    cost: number;
+    cached: boolean;
+    sentBack: number;
+    ok: boolean;
+    problems?: string[];
+    session?: string;
+} | {
+    kind: "capture.step";
+    step: string;
+    ms: number;
+    tasks: number;
+} | {
+    kind: "capture.expect";
+    step: string;
+    held: number;
+    missed: string[];
+} | {
+    kind: "capture.op";
+    op: string;
+    feature: string;
+    by: string;
+    why: string;
+} | {
+    kind: "capture.steward";
+    checkpoint: string;
+    signal: string;
+    item: string;
+    fix?: string;
+    held: boolean;
 };
 
 // @public (undocumented)

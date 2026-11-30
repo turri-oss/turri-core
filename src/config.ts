@@ -359,7 +359,7 @@ export const ROLE_THINKING: Partial<Record<AgentRole, ThinkingLevel>> = {
   arbiter: "medium",
   debugger: "medium",
   planner: "medium",
-  capture: "medium",
+  capture: "high",
   "capture-analysis": "low",
   "capture-exploration": "low",
   diagnosis: "medium",

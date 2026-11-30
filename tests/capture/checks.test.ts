@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { correctionProblems, divisionProblems, editProblems, featureProblems, gapProblems, moduleProblems, referenceProblems, scenarioBudget, splitProblems, surveyProblems, trialProblems } from "../../src/capture/checks.ts";
+import { correctionProblems, editProblems, featureProblems, gapProblems, referenceProblems, surveyProblems, trialProblems } from "../../src/capture/checks.ts";
 import { buildMap } from "../../src/capture/map.ts";
 import type { CapturedFeature, InterfaceEntry, Survey } from "../../src/capture/state.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -54,54 +54,8 @@ describe("what capture checks of an answer", () => {
     ]);
   });
 
-  it("gives a feature more scenarios the more lines of the original's tests it has, up to a most", () => {
-    expect([scenarioBudget(0), scenarioBudget(49), scenarioBudget(583), scenarioBudget(5000)]).toEqual([8, 8, 19, 30]);
-    const scenario = (at: number) => ({ id: `case-${at}`, text: "Adding a :Note: answers 201." });
-    const captured: CapturedFeature = { specs: [{ funcId: "add-note", text: "A :Note: can be added.", conformance: Array.from({ length: 10 }, (_, at) => scenario(at)), acceptance: [] }], definitions: [], assumptions: [], uncertain: [], dropped: [] };
-    expect(featureProblems(captured, [{ concept: ":Note:", text: ":Note: is a short text." }])).toEqual([
-      "10 scenarios is more than your 8: keep those of the functional specs the original tests most, and those that can fail silently, be read two ways, or cost dearly when wrong.",
-    ]);
-    expect(featureProblems(captured, [{ concept: ":Note:", text: ":Note: is a short text." }], scenarioBudget(150))).toEqual([]);
-  });
 
-  it("refuses a division that leaves a feature with no owner line, merges one into itself, into another merged one or into nothing", () => {
-    const keys = ["cli/args#auth-options", "cli/args#urls", "net/auth#basic-auth", "net/auth#digest"];
-    expect(
-      divisionProblems(keys, {
-        owns: [
-          { feature: "cli/args#urls", owns: "URLs and their defaults." },
-          { feature: "net/auth#basic-auth", owns: "--auth, --auth-type and how credentials are sent." },
-        ],
-        merged: [{ feature: "cli/args#auth-options", into: ["net/auth#basic-auth"], why: "the options of what basic-auth does" }],
-      }),
-    ).toEqual(["Say what each feature owns, or merge it: net/auth#digest."]);
-    expect(
-      divisionProblems(keys, {
-        owns: [{ feature: "net/auth#nope", owns: "x" }],
-        merged: [
-          { feature: "cli/args#auth-options", into: ["cli/args#auth-options"], why: "x" },
-          { feature: "cli/args#urls", into: ["cli/args#auth-options"], why: "x" },
-          { feature: "net/auth#digest", into: [], why: "" },
-        ],
-      }),
-    ).toEqual([
-      "net/auth#nope is no feature of the part: use the keys as listed.",
-      "cli/args#auth-options is merged into itself.",
-      "cli/args#urls is merged into cli/args#auth-options, which is merged too: name the features its behaviour ends up in.",
-      "net/auth#digest is merged into nothing: name the features that take its behaviour.",
-      "Say why net/auth#digest is merged.",
-      "Say what each feature owns, or merge it: net/auth#basic-auth.",
-    ]);
-  });
 
-  it("refuses a split that leaves files nowhere or makes an area as large as the whole", () => {
-    const problems = splitProblems(map(), ["."], { areas: [{ name: "all", about: "", paths: ["."] }, { name: "api", about: "", paths: ["app/routes.py"] }], leftOut: [] }).join("\n");
-    expect(problems).toContain("it is the whole of your area");
-    expect(problems).toContain("share app/routes.py");
-    expect(splitProblems(map(), ["app"], { areas: [{ name: "api", about: "", paths: ["app/routes.py"] }, { name: "storage", about: "", paths: ["app/models.py"] }], leftOut: [] }).join("\n")).toContain(
-      "These files are in no area and not left out - place each: app/__init__.py, app/static/logo.png",
-    );
-  });
 
   it("refuses a feature past its budget, with a heading in its text or a concept it does not define", () => {
     const spec = (funcId: string, text: string) => ({ funcId, text, conformance: [], acceptance: [] });
@@ -274,71 +228,6 @@ function gathering(moduleSpecs = 40) {
   };
 }
 
-describe("what capture checks of a part's features gathered into modules", () => {
-  it("takes every feature in one module, each module needing only those before it, and a scenario rewritten to need none after it", () => {
-    expect(
-      moduleProblems(
-        {
-          modules: [
-            { name: "request-execution", about: "Sending a request and printing what it answers.", features: ["httpie/core#send-request"], needs: [] },
-            { name: "output-formatting", about: "How what is printed is formatted.", features: ["httpie/core#format-json"], needs: ["request-execution"] },
-            { name: "sessions", about: "Keeping what was sent between runs.", features: ["httpie/core#sessions"], needs: ["request-execution"] },
-          ],
-          rewrites: [{ feature: "httpie/core#format-json", funcId: "format-json", scenarioId: "follow-then-format", text: "`http :8000/json` prints the final body indented.", why: "following redirects is request-execution's" }],
-        },
-        gathering(),
-      ),
-    ).toEqual([]);
-  });
-
-  it("refuses a feature in no module or two, a name taken twice or an import module's, a module needing one after it, and a rewrite that is no scenario", () => {
-    const problems = moduleProblems(
-      {
-        modules: [
-          { name: "output-formatting", about: "How it prints.", features: ["httpie/core#format-json", "httpie/core#send-request"], needs: ["request-execution", "output-formatting"] },
-          { name: "httpie-shared", about: "Everything else.", features: ["httpie/core#send-request", "httpie/core#downloads"], needs: [] },
-          { name: "request-execution", about: "", features: [], needs: [] },
-        ],
-        rewrites: [
-          { feature: "httpie/core#format-json", funcId: "format-json", scenarioId: "gone", text: "x", why: "y" },
-          { feature: "httpie/core#downloads", funcId: "download", scenarioId: "resume", text: "x", why: "y" },
-        ],
-      },
-      gathering(),
-    );
-    expect(problems).toEqual([
-      "Module httpie-shared: httpie-shared is the name of an import module - name the concern.",
-      "Module httpie-shared: httpie/core#send-request is in another module too - a feature is in one module.",
-      "Module httpie-shared: httpie/core#downloads is no feature of the part - name each by its key, as listed.",
-      "Module request-execution: its about is empty.",
-      "Module request-execution holds no feature: give it its features, or leave it out.",
-      "Put every feature in a module: httpie/core#sessions is in none.",
-      "output-formatting needs request-execution, which comes after it: put request-execution first - or, when request-execution needs output-formatting too, rewrite the scenarios of one that need the other.",
-      "output-formatting needs itself: name only the modules before it.",
-      "httpie/core#format-json: format-json has no scenario gone.",
-      "The rewrite of download's scenario resume: httpie/core#downloads is no feature of the part.",
-    ]);
-  });
-
-  it("refuses one module holding a part too large for one, and a module past twice the most a module holds", () => {
-    const all = ["httpie/core#send-request", "httpie/core#format-json", "httpie/core#sessions"];
-    expect(moduleProblems({ modules: [{ name: "httpie", about: "Everything.", features: all, needs: [] }], rewrites: [] }, gathering(2))).toEqual([
-      "One module holding all 3 functional specs is the code again, unread and regenerated whole on every change: gather them by concern.",
-    ]);
-    expect(
-      moduleProblems(
-        {
-          modules: [
-            { name: "core", about: "Sending and printing.", features: all.slice(0, 2), needs: [] },
-            { name: "sessions", about: "Sessions.", features: all.slice(2), needs: ["core"] },
-          ],
-          rewrites: [],
-        },
-        gathering(0.5),
-      ),
-    ).toEqual(["Module core holds 2 functional specs, more than a person reads in one file: split it by concern."]);
-  });
-});
 
 describe("what capture checks of scenarios tried on the original", () => {
   const given = [

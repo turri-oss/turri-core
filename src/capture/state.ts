@@ -126,13 +126,8 @@ export interface FeatureOutline {
   name: string;
   title: string;
   about: string;
-  /** The folders and files it owns, where its writer starts looking. */
+  /** The files its behaviours are in. */
   paths: string[];
-  /**
-   * Set on a feature the harness added once the features were written: the interface of its area's code that no
-   * feature captured, which its writer captures - every one, or says why it is not the software's interface.
-   */
-  interface?: InterfaceSurface[];
 }
 
 /** A correction the interface check made to a functional spec or to one of its scenarios: its whole new text, and why. */
@@ -176,20 +171,6 @@ export interface AreaState {
   features?: FeatureOutline[];
   leftOut?: LeftOut[];
   /** Why it could not be captured, when it could not. */
-  failed?: string;
-}
-
-/**
- * A part's features divided, once every area is outlined and before any is written: each behaviour one feature's. The
- * outlines are made area by area, each from its own files, so the same behaviour - an option parsed in one area, acted
- * on in another - can be outlined twice; written twice, it says the same in different words, or contradicts itself.
- */
-export interface Division {
-  /** What each feature that stays alone captures, by feature key. */
-  owns: Record<string, string>;
-  /** Features whose behaviour others own whole, by key: the features that took it, and why. Never written. */
-  merged: Record<string, { into: string[]; why: string }>;
-  /** Why the features were not divided, when they were not: each owns what it was outlined for. */
   failed?: string;
 }
 
@@ -262,7 +243,7 @@ export interface CaptureState {
   /** The codebase captured, absolute. */
   root: string;
   started: string;
-  /** Saved before the survey. An older capture without a plan continues on the staged pipeline. */
+  /** Saved before any agent starts: the graph capture. */
   plan?: CapturePlan;
   survey?: Survey;
   /** The areas by id, each part's root area named as the part. */
@@ -273,12 +254,6 @@ export interface CaptureState {
   interfaceTaken?: string[];
   /** Public import signatures found without a model, keyed by the survey's part. */
   pythonInterfaces?: Record<string, string>;
-  /** Each part's conventions checked against the code, by part: what the check changed and why, or why it did not hold. */
-  conventionsChecked?: Record<string, { changes: string[]; failed?: string }>;
-  /** Each part's features divided, by part - absent until its areas are all outlined. */
-  divided?: Record<string, Division>;
-  /** Parts whose interface no feature captured was given to writers of its own, once every feature was written. */
-  interfaceFilled?: string[];
   features: Record<string, FeatureState>;
   /** Each part's features gathered into modules by concern, in the order they are built, by part - none for a part of one feature. */
   gathered?: Record<string, PartModules>;
@@ -301,6 +276,8 @@ export interface CaptureState {
   /** Each part's testing scripts, by `<part>:<unit | conformance>`: where each is, or why there is none. */
   scripts?: Record<string, ScriptOutcome>;
   finished?: string;
+  /** The graph capture's carried files, by path: copied into the base folder byte for byte, never captured. */
+  carried?: string[];
 }
 
 /** A testing script a capture had written: where it is in the project, or why there is none. */

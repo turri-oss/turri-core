@@ -138,7 +138,14 @@ export type LedgerEvent =
   | { kind: "history.reset"; undone: number; paths: string[] }
   | { kind: "history.rolledBack"; why: string }
   // What the machine lacks.
-  | { kind: "environment.error"; missing: string; source: string; sandbox: boolean };
+  | { kind: "environment.error"; missing: string; source: string; sandbox: boolean }
+  // A capture (src/capture/graph/): each task - a card, a node of a tree, a writer, a steward's fix - with its model, the
+  // hash of its inputs and the file of its result; each step's end; each expectation; each feature operation; each fix.
+  | { kind: "capture.task"; task: string; step: string; model?: string; hash: string; file: string; ms: number; cost: number; cached: boolean; sentBack: number; ok: boolean; problems?: string[]; session?: string }
+  | { kind: "capture.step"; step: string; ms: number; tasks: number }
+  | { kind: "capture.expect"; step: string; held: number; missed: string[] }
+  | { kind: "capture.op"; op: string; feature: string; by: string; why: string }
+  | { kind: "capture.steward"; checkpoint: string; signal: string; item: string; fix?: string; held: boolean };
 
 export type LedgerKind = LedgerEvent["kind"];
 

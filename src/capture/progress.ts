@@ -1,8 +1,6 @@
 import { sep } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { AgentWatch } from "./agents.ts";
-import { featureKey, isMerged } from "./assemble.ts";
-import type { CaptureState } from "./state.ts";
 
 /**
  * A capture as it runs, for whoever shows it - the chat's lines above the input. A capture works in the background
@@ -21,10 +19,12 @@ import type { CaptureState } from "./state.ts";
  * at work: what it does, for how long, and what it did last. Last, what the capture said last.
  */
 
-export type CaptureStage = "mapping" | "surveying" | "checking" | "extracting" | "outlining" | "dividing" | "compact-writing" | "capturing" | "filling" | "gathering" | "reconciling" | "reading" | "verifying" | "trying" | "writing" | "scripts";
+/** Where a graph capture is: its steps (graph/flow.ts), each a stage. */
+export const CAPTURE_STAGES = ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"] as const;
+export type CaptureStage = (typeof CAPTURE_STAGES)[number];
 
 export interface CaptureAgentStatus {
-  /** What it does: `survey`, `feature short-links#create-link`. */
+  /** What it does: `card src/calc.py`, `writer add`. */
   label: string;
   /** When it started. */
   since: number;
@@ -34,14 +34,12 @@ export interface CaptureAgentStatus {
   now?: string;
 }
 
-/** A capture's phases, as its first line names them: what each stage is part of (`phaseOf`). */
-export const CAPTURE_PHASES = ["survey", "outline", "features", "concepts", "readability", "interface", "trial", "scripts"];
-export const COMPACT_PHASES = ["survey", "features", "interface", "trial", "scripts"];
+/** A capture's phases, as its first line names them: the steps grouped (`phaseOf`). */
+export const CAPTURE_PHASES = ["sort", "cards", "overview", "features", "writers", "per module", "files"];
 
-/** The phases to show and the zero-based position in this pipeline (compact and staged count differently). */
-export function capturePhases(status: Pick<CaptureStatus, "pipeline" | "stage">): { phases: readonly string[]; current: number } {
-  const phases = status.pipeline === "compact" ? COMPACT_PHASES : CAPTURE_PHASES;
-  return { phases, current: phases.indexOf(CAPTURE_PHASES[phaseOf(status.stage)]!) };
+/** The phases to show and the zero-based position the capture is at. */
+export function capturePhases(status: Pick<CaptureStatus, "stage">): { phases: readonly string[]; current: number } {
+  return { phases: CAPTURE_PHASES, current: phaseOf(status.stage) };
 }
 
 /** A model's account is one short line of prose in the transcript, even if its reply ran long. */
@@ -53,30 +51,27 @@ export function findingLine(text: string): string {
 /** The phase a stage is part of, by its place in CAPTURE_PHASES. */
 export function phaseOf(stage: CaptureStage): number {
   switch (stage) {
-    case "mapping":
-    case "surveying":
-    case "checking":
-    case "extracting":
+    case "sort":
       return 0;
-    case "outlining":
-    case "dividing":
+    case "cards":
+    case "edges":
       return 1;
-    case "capturing":
-    case "compact-writing":
-    case "filling":
-    case "gathering":
+    case "overview":
+    case "interface":
+    case "checkpoint-a":
       return 2;
-    case "reconciling":
+    case "features":
+    case "checkpoint-b":
+    case "modules":
+    case "tests":
       return 3;
-    case "reading":
+    case "writers":
+    case "coverage":
       return 4;
-    case "verifying":
+    case "per-module":
       return 5;
-    case "trying":
+    case "files":
       return 6;
-    case "writing":
-    case "scripts":
-      return 7;
   }
 }
 
@@ -84,12 +79,10 @@ export interface CaptureStatus {
   root: string;
   started: number;
   stage: CaptureStage;
-  pipeline?: "compact" | "staged";
-  /** Features outlined so far - none merged into others - and how many of them are done: captured, or failed. */
-  features: { outlined: number; done: number };
-  /** Areas still to be split or outlined: more features to come. */
-  outlining: number;
-  /** The work of a stage other than the features - parts divided, concepts, modules, scripts - given as it starts, and how much is done. */
+  pipeline?: "graph";
+  /** Features formed from the graph so far, and how many of them are written - or failed. */
+  features: { formed: number; written: number };
+  /** The work of a stage other than the writers - cards, tests, modules, scripts - given as it starts, and how much is done. */
   work: { done: number; total: number };
   /** The agents at work, in the order they started. */
   agents: CaptureAgentStatus[];
@@ -106,7 +99,7 @@ export class CaptureTracker {
   private readonly watch: (status: CaptureStatus) => void;
 
   constructor(root: string, progress: (line: string) => void = () => {}, watch: (status: CaptureStatus) => void = () => {}) {
-    this.status = { root, started: Date.now(), stage: "mapping", features: { outlined: 0, done: 0 }, outlining: 0, work: { done: 0, total: 0 }, agents: [], cost: 0 };
+    this.status = { root, started: Date.now(), stage: "sort", pipeline: "graph", features: { formed: 0, written: 0 }, work: { done: 0, total: 0 }, agents: [], cost: 0 };
     this.progress = progress;
     this.watch = watch;
     this.changed();
@@ -131,11 +124,9 @@ export class CaptureTracker {
     this.changed();
   }
 
-  /** The features outlined and done, counted from the state as it is now. */
-  counted(state: CaptureState): void {
-    this.status.pipeline = state.plan?.kind;
-    this.status.features = featureCounts(state);
-    this.status.outlining = Object.values(state.areas).filter((area) => area.children === undefined && area.features === undefined && area.failed === undefined).length;
+  /** The features formed from the graph, and how many are written. */
+  counted(features: { formed: number; written: number }): void {
+    this.status.features = features;
     this.changed();
   }
 
@@ -194,13 +185,6 @@ export class CaptureTracker {
   }
 }
 
-/** Features outlined so far, across every area - those merged into others not among them - and how many of them are done. */
-export function featureCounts(state: CaptureState): { outlined: number; done: number } {
-  const outlined = Object.values(state.areas).reduce((sum, area) => sum + (area.features ?? []).filter((feature) => !isMerged(state, featureKey(area.id, feature.name))).length, 0);
-  const done = Object.values(state.features).filter((feature) => feature.captured !== undefined || feature.failed !== undefined).length;
-  return { outlined, done };
-}
-
 /** A tool call as the activity says it, for a line of its own: no role, no model's time, the codebase's paths relative to it. */
 export function activityLine(line: string, root: string): string {
   const trimmed = line
@@ -211,16 +195,16 @@ export function activityLine(line: string, root: string): string {
   return [`${root}${sep}`, `${slashedRoot}/`].reduce((text, prefix) => text.split(prefix).join(""), trimmed);
 }
 
-/** The stages whose work is counted as they start - parts, concepts, modules, scripts - rather than from the features. */
-const COUNTED_STAGES = new Set<CaptureStage>(["checking", "extracting", "dividing", "filling", "gathering", "reconciling", "reading", "verifying", "trying", "scripts"]);
+/** The stages whose work is counted as they start - cards, tests, modules, scripts - rather than from the features. */
+const COUNTED_STAGES = new Set<CaptureStage>(["cards", "tests", "per-module", "files"]);
 
 /** The phase's work, for its strip: how much there is, how much is done, how much is at work - none while it is not counted. */
 export function workOf(status: CaptureStatus): { total: number; done: number; running: number } | undefined {
-  if (status.stage === "capturing") {
-    const { outlined, done } = status.features;
-    if (outlined === 0) return undefined;
-    const running = status.agents.filter((agent) => agent.label.startsWith("feature ")).length;
-    return { total: outlined, done, running: Math.min(running, outlined - done) };
+  if (status.stage === "writers" || status.stage === "coverage") {
+    const { formed, written } = status.features;
+    if (formed === 0) return undefined;
+    const running = status.agents.filter((agent) => /^(gap )?writer /.test(agent.label)).length;
+    return { total: formed, done: written, running: Math.min(running, formed - written) };
   }
   if (!COUNTED_STAGES.has(status.stage)) return undefined;
   const { total, done } = status.work;
@@ -231,44 +215,37 @@ export function workOf(status: CaptureStatus): { total: number; done: number; ru
 /** Where the capture is, in words - with its work counted where the phase has it. */
 export function captureStageText(status: CaptureStatus, work: { total: number; done: number; running: number } | undefined): string {
   const atWork = work !== undefined && work.running > 0 ? `, ${work.running} at work` : "";
+  const counted = (what: string, total: number) => (total === 1 ? what : `${what}s`);
   switch (status.stage) {
-    case "mapping":
-      return "mapping the codebase";
-    case "surveying":
-      return "surveying the codebase";
-    case "compact-writing":
-      return "capturing the whole program as one module";
-    case "outlining": {
-      const { outlined } = status.features;
-      const more = status.outlining > 0 ? `, ${status.outlining === 1 ? "1 area" : `${status.outlining} areas`} still being outlined` : "";
-      return outlined === 0 ? "outlining the features" : `${outlined} feature${outlined === 1 ? "" : "s"} outlined${more}`;
+    case "sort":
+      return "sorting the files: captured, carried, evidence or left out";
+    case "cards":
+      return work !== undefined ? `${work.done} of ${work.total} ${counted("card", work.total)} written${atWork}` : "writing a card for each chunk of the code";
+    case "edges":
+      return "linking the cards: what each chunk needs of the others";
+    case "overview":
+      return "settling the parts, the stack, the rules and the glossary";
+    case "interface":
+      return "taking the interface from the code";
+    case "checkpoint-a":
+    case "checkpoint-b":
+      return "the steward is looking at what looks off";
+    case "features":
+      return "forming the features from the interface, along the graph";
+    case "modules":
+      return "gathering the features into modules by concern";
+    case "tests":
+      return work !== undefined ? `linking the original's tests and docs: ${work.done} of ${work.total} done${atWork}` : "linking the original's tests and docs";
+    case "writers": {
+      const { formed, written } = status.features;
+      return `${written} of ${formed} ${counted("feature", formed)} written${atWork}`;
     }
-    case "checking":
-      return "checking the conventions against the code";
-    case "extracting":
-      return work !== undefined ? `taking the interface from the code: ${work.done} of ${work.total} agent${work.total === 1 ? "" : "s"} done${atWork}` : "taking the interface from the code";
-    case "dividing":
-      return "giving each behaviour to one feature";
-    case "filling":
-      return work !== undefined ? `capturing the interface no feature named: ${work.done} of ${work.total} writer${work.total === 1 ? "" : "s"} done${atWork}` : "capturing the interface no feature named";
-    case "gathering":
-      return "gathering the features into modules by concern, in the order they are built";
-    case "verifying":
-      return work !== undefined ? `${work.done} of ${work.total} module${work.total === 1 ? "" : "s"} checked against the code${atWork}` : "checking the interface against the code";
-    case "trying":
-      return work !== undefined ? `trying the scenarios on the original: ${work.done} of ${work.total} agent${work.total === 1 ? "" : "s"} done${atWork}` : "trying the scenarios on the original";
-    case "capturing": {
-      const { outlined, done } = status.features;
-      return `${done} of ${outlined} feature${outlined === 1 ? "" : "s"} captured${atWork}`;
-    }
-    case "reconciling":
-      return `reconciling concepts defined twice${atWork}`;
-    case "reading":
-      return work !== undefined ? `${work.done} of ${work.total} module${work.total === 1 ? "" : "s"} read for readability${atWork}` : "reading the ***plain for readability";
-    case "writing":
-      return "writing the ***plain";
-    case "scripts":
-      return work !== undefined ? `${work.done} of ${work.total} testing script${work.total === 1 ? "" : "s"} written${atWork}` : "writing the testing scripts";
+    case "coverage":
+      return "asking the graph what no feature captured";
+    case "per-module":
+      return work !== undefined ? `${work.done} of ${work.total} ${counted("module", work.total)} read, checked against the code and tried on the original${atWork}` : "reading each module, checking it against the code and trying its scenarios";
+    case "files":
+      return work !== undefined ? `writing the ***plain and the testing scripts: ${work.done} of ${work.total} done${atWork}` : "writing the ***plain and the testing scripts";
   }
 }
 

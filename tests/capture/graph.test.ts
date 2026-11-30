@@ -1,0 +1,327 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { buildMap } from "../../src/capture/map.ts";
+import { cardFragment, cardProblems, definitionsIn, inEdges, type Card } from "../../src/capture/graph/cards.ts";
+import { coverage } from "../../src/capture/graph/coverage.ts";
+import { forgetFiles, quoteProblem } from "../../src/capture/graph/evidence-check.ts";
+import { checkExpectations } from "../../src/capture/graph/expect.ts";
+import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures, reach } from "../../src/capture/graph/features.ts";
+import { Graph, invariants, type GraphEdge, type GraphNode } from "../../src/capture/graph/graph.ts";
+import { buildOrder, modulePlanProblems, orderModules } from "../../src/capture/graph/modules.ts";
+import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../../src/capture/graph/sort.ts";
+import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
+import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
+import { newState } from "../../src/capture/state.ts";
+import { writeCodebase } from "./fixture.ts";
+
+/** A small command-line calculator: what the graph capture's code steps work on. */
+const CALC: Record<string, string> = {
+  "calc/cli.py": [
+    "import sys", // 1
+    "from calc.ops import total", // 2
+    "", // 3
+    "def add_command(args):", // 4
+    '    """add: print the sum of the integers."""', // 5
+    "    print(total(args))", // 6
+    "    return 0", // 7
+    "", // 8
+    "def main(argv):", // 9
+    '    if not argv or argv[0] != "add":', // 10
+    '        print("usage: calc add <int>...")', // 11
+    "        return 0", // 12
+    "    return add_command(argv[1:])", // 13
+    "",
+  ].join("\n"),
+  "calc/ops.py": ["def total(args):", "    if not args:", '        raise ValueError("no numbers")', "    return sum(int(a) for a in args)", ""].join("\n"),
+  "ext_tests/add.bats": ["@test \"adds\" {", "  run python -m calc add 1 2", '  [ "$output" = "3" ]', "}", ""].join("\n"),
+  "README.md": "# calc\n\nAdds integers.\n",
+  "assets/logo.svg": "<svg/>\n",
+};
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  forgetFiles();
+});
+
+function codebase(files: Record<string, string> = CALC): string {
+  const root = writeCodebase(files);
+  roots.push(root);
+  return root;
+}
+
+const node = (id: string, kind: GraphNode["kind"], fields: Partial<GraphNode> = {}): GraphNode => ({ id, kind, made_by: "test", status: "active", ...fields });
+const edge = (kind: GraphEdge["kind"], from: string, to: string): GraphEdge => ({ id: `${kind}:${from}->${to}`, from, to, kind, made_by: "test", status: "active" });
+
+/** The calculator as a graph: the add command, its option, the usage help, and what they set off. */
+function calcGraph(): Graph {
+  const graph = new Graph();
+  graph.apply({
+    nodes: [
+      node("entry:command:add", "entry", { name: "add", type: "command" }),
+      node("entry:argument:add <int>", "entry", { name: "<int>", type: "argument", command: "add" }),
+      node("entry:command:calc", "entry", { name: "calc", type: "command" }),
+      node("sym:calc/cli.py#add_command", "symbol", { name: "add_command", file: "calc/cli.py", lines: [4, 7] }),
+      node("sym:calc/cli.py#main", "symbol", { name: "main", file: "calc/cli.py", lines: [9, 13] }),
+      node("sym:calc/ops.py#total", "symbol", { name: "total", file: "calc/ops.py", lines: [1, 4] }),
+      node("bhv:calc/cli.py:6", "behaviour", { text: "add prints the sum", visible: "user", evidence: { path: "calc/cli.py", line: 6, quote: "print(total(args))" } }),
+      node("bhv:calc/ops.py:3", "behaviour", { text: "no numbers is an error", visible: "user", evidence: { path: "calc/ops.py", line: 3, quote: "raise ValueError" } }),
+      node("bhv:calc/cli.py:11", "behaviour", { text: "anything else prints the usage", visible: "user", evidence: { path: "calc/cli.py", line: 11, quote: "print(" } }),
+      node("bhv:calc/cli.py:13", "behaviour", { text: "add runs the add command", visible: "internal", evidence: { path: "calc/cli.py", line: 13, quote: "add_command" } }),
+    ],
+    edges: [
+      edge("exposes", "entry:command:add", "bhv:calc/cli.py:6"),
+      edge("exposes", "entry:command:calc", "bhv:calc/cli.py:11"),
+      edge("exposes", "entry:command:calc", "bhv:calc/cli.py:13"),
+      edge("uses", "bhv:calc/cli.py:6", "sym:calc/ops.py#total"),
+      edge("uses", "bhv:calc/cli.py:13", "sym:calc/cli.py#add_command"),
+    ],
+  });
+  graph.apply({ edges: inEdges(graph.all("behaviour"), graph.all("symbol"), "code") });
+  return graph;
+}
+
+describe("the graph capture's sort, carry and chunk", () => {
+  it("reads a glob as a folder, a file or a pattern of names", () => {
+    expect(globPattern("ext_tests").test("ext_tests/add.bats")).toBe(true);
+    expect(globPattern("ext_tests").test("ext_testsx/add.bats")).toBe(false);
+    expect(globPattern("**/*.json").test("a/b/c.json")).toBe(true);
+    expect(globPattern("**/*.json").test("c.json")).toBe(true);
+    expect(globPattern("docs/*.png").test("docs/images/a.png")).toBe(false);
+  });
+
+  it("gives every file the regex's fate, then the last rule that matches it, and refuses a rule that matches nothing", () => {
+    const map = buildMap(codebase());
+    const sorted = sortFiles(map, [{ glob: "ext_tests", fate: "evidence", why: "the end-to-end tests" }]);
+    expect(sorted.fates.get("calc/cli.py")?.fate).toBe("capture");
+    expect(sorted.fates.get("ext_tests/add.bats")).toEqual({ fate: "evidence", why: "the end-to-end tests" });
+    expect(sorted.fates.get("assets/logo.svg")?.fate).toBe("carry");
+    expect(sorted.fates.get("README.md")?.fate).toBe("evidence");
+    expect(sortProblems(map, [{ glob: "nowhere", fate: "carry", why: "x" }])).toEqual(["`nowhere` matches no file of the codebase."]);
+    expect(sortProblems(map, [{ glob: "calc", fate: "leave-out", why: "x" }])).toContain("No file is left to capture: the source the software runs is `capture`.");
+  });
+
+  it("packs source, tests and docs into chunks apart, in path order, a large file in line ranges of its own", () => {
+    const root = codebase({ ...CALC, "calc/big.py": Array.from({ length: 50 }, (_, at) => `x${at} = ${at}`).join("\n") });
+    const map = buildMap(root);
+    const sorted = sortFiles(map, [{ glob: "ext_tests", fate: "evidence", why: "tests" }]);
+    const chunks = chunkFiles(map, sorted, 20);
+    const source = chunks.filter((chunk) => chunk.type === "source");
+    expect(source.map((chunk) => chunk.files.map((file) => `${file.path}:${file.from}-${file.to}`))).toEqual([
+      ["calc/big.py:1-17"],
+      ["calc/big.py:18-34"],
+      ["calc/big.py:35-50"],
+      ["calc/cli.py:1-13", "calc/ops.py:1-4"],
+    ]);
+    expect(chunks.filter((chunk) => chunk.type === "test").map((chunk) => chunk.id)).toEqual(["chunk:test:ext_tests/add.bats"]);
+    expect(chunks.filter((chunk) => chunk.type === "doc").map((chunk) => chunk.id)).toEqual(["chunk:doc:README.md"]);
+    expect(chunkText(root, source[3]!)).toContain("    6      print(total(args))");
+  });
+});
+
+describe("the graph capture's cards", () => {
+  const chunk = { id: "chunk:source:calc/cli.py", type: "source" as const, files: [{ path: "calc/cli.py", from: 1, to: 14 }, { path: "calc/ops.py", from: 1, to: 5 }], lines: 19 };
+  const card = (over: Partial<Card> = {}): Omit<Card, "chunk"> => ({
+    summary: "the calculator",
+    symbols: [
+      { name: "add_command", path: "calc/cli.py", type: "function", from: 4, to: 7, summary: "", key: false },
+      { name: "main", path: "calc/cli.py", type: "function", from: 9, to: 13, summary: "", key: false },
+      { name: "total", path: "calc/ops.py", type: "function", from: 1, to: 4, summary: "", key: false },
+    ],
+    states: [],
+    behaviours: [{ id: "b1", text: "add prints the sum", visible: "user", evidence: { path: "calc/cli.py", line: 6, quote: "print(total(args))" }, links: [{ kind: "uses", to: "total", why: "", carries: [], evidence: { path: "calc/cli.py", line: 6, quote: "total(args)" } }] }],
+    concepts: [],
+    needs: [],
+    interface: [{ type: "command", name: "calc add", path: "calc/cli.py", line: 10, behaviours: ["b1"] }],
+    patterns: [],
+    ...over,
+  });
+
+  it("holds a card whose every quote is at its line, and whose links point at its own symbols", () => {
+    const root = codebase();
+    expect(cardProblems(root, buildMap(root), chunk, card())).toEqual([]);
+  });
+
+  it("sends back a quote not at its line, a link to nothing on the card, and a definition of the chunk the card leaves out", () => {
+    const root = codebase();
+    const problems = cardProblems(root, buildMap(root), chunk, card({
+      symbols: card().symbols.filter((symbol) => symbol.name !== "total"),
+      behaviours: [{ id: "b1", text: "x", visible: "user", evidence: { path: "calc/cli.py", line: 2, quote: "print(total(args))" }, links: [{ kind: "uses", to: "nothing", why: "", carries: [], evidence: { path: "calc/cli.py", line: 6, quote: "total" } }] }],
+    }));
+    expect(problems.some((problem) => problem.startsWith("Behaviour b1: `print(total(args))` is not at calc/cli.py:2"))).toBe(true);
+    expect(problems.some((problem) => problem.includes("`nothing`: that is no symbol or state on your card"))).toBe(true);
+    expect(problems.some((problem) => problem.includes("`total` (calc/ops.py:1), which your card does not list"))).toBe(true);
+  });
+
+  it("finds a chunk's public top-level definitions by its language", () => {
+    const root = codebase();
+    expect(definitionsIn(root, chunk).map((item) => item.name)).toEqual(["add_command", "main", "total"]);
+  });
+
+  it("makes the card's nodes and edges, and code puts each behaviour in the innermost symbol that holds it", () => {
+    const root = codebase();
+    const fragment = cardFragment({ ...card(), chunk: chunk.id }, chunk, "task", buildMap(root));
+    const graph = new Graph();
+    graph.apply(fragment);
+    graph.apply({ edges: inEdges(graph.all("behaviour"), graph.all("symbol"), "code") });
+    expect(graph.out("bhv:calc/cli.py:6").map((item) => `${item.kind} ${item.to}`).sort()).toEqual(["in sym:calc/cli.py#add_command", "uses sym:calc/ops.py#total"]);
+  });
+
+  it("checks a quote within a couple of lines of where it is cited, its whitespace aside", () => {
+    const root = codebase();
+    expect(quoteProblem(root, { path: "calc/cli.py", line: 5, quote: "print(total(args))" })).toBeUndefined();
+    expect(quoteProblem(root, { path: "calc/cli.py", line: 12, quote: "print(total(args))" })).toContain("is not at calc/cli.py:12");
+    expect(quoteProblem(root, { path: "nope.py", line: 1, quote: "x" })).toBe("nope.py is not a file of the codebase");
+  });
+});
+
+describe("the graph capture's features", () => {
+  it("follows the effect edges from an entry: exposes, uses into the symbol's behaviours, writers to readers - never back", () => {
+    const graph = calcGraph();
+    // add prints the sum by total, which holds the error: both are what add sets off.
+    expect([...reach(graph, "entry:command:add")].sort()).toEqual(["bhv:calc/cli.py:6", "bhv:calc/ops.py:3"]);
+    expect([...reach(graph, "entry:command:calc")].sort()).toEqual(["bhv:calc/cli.py:11", "bhv:calc/cli.py:13", "bhv:calc/cli.py:6", "bhv:calc/ops.py:3"]);
+    graph.apply({
+      nodes: [node("state:config:key", "state", { name: "key" }), node("bhv:w", "behaviour", { text: "writes" }), node("bhv:r", "behaviour", { text: "reads" }), node("entry:w", "entry", { name: "w" })],
+      edges: [edge("writes", "bhv:w", "state:config:key"), edge("reads", "bhv:r", "state:config:key"), edge("exposes", "entry:w", "bhv:w")],
+    });
+    expect([...reach(graph, "entry:w")].sort()).toEqual(["bhv:r", "bhv:w"]);
+    expect([...reach(graph, "bhv:r")]).toEqual(["bhv:r"]);
+  });
+
+  it("joins an argument that reaches nothing to its command, leaves the whole program what nothing narrower reaches, and gives a behaviour several features reach a feature of its own", () => {
+    const graph = calcGraph();
+    graph.apply({
+      nodes: [node("entry:command:sum", "entry", { name: "sum", type: "command" }), node("bhv:calc/ops.py:4", "behaviour", { text: "sum prints the total", visible: "user" })],
+      edges: [edge("exposes", "entry:command:sum", "bhv:calc/ops.py:3"), edge("exposes", "entry:command:sum", "bhv:calc/ops.py:4")],
+    });
+    const { features, unreached } = proposeFeatures(graph);
+    const add = features.find((feature) => feature.entries.includes("entry:command:add"))!;
+    expect(add.entries).toContain("entry:argument:add <int>");
+    expect(add.behaviours).toEqual(["bhv:calc/cli.py:6"]);
+    expect(features.find((feature) => feature.entries.includes("entry:command:calc"))!.behaviours.sort()).toEqual(["bhv:calc/cli.py:11", "bhv:calc/cli.py:13"]);
+    const shared = features.find((feature) => feature.entries.length === 0)!;
+    expect(shared.behaviours).toEqual(["bhv:calc/ops.py:3"]);
+    expect(shared.why).toContain("reached from 2 features");
+    expect(unreached).toEqual([]);
+  });
+
+  it("makes one feature of an option several commands take when it sets off the same", () => {
+    const graph = calcGraph();
+    graph.apply({
+      nodes: [node("entry:option:add --verbose", "entry", { name: "--verbose", type: "option", command: "add" }), node("entry:option:calc --verbose", "entry", { name: "--verbose", type: "option", command: "calc" }), node("state:env:VERBOSE", "state", { name: "VERBOSE" }), node("bhv:v", "behaviour", { text: "verbose prints more", visible: "user" })],
+      edges: [edge("names", "entry:option:add --verbose", "state:env:VERBOSE"), edge("names", "entry:option:calc --verbose", "state:env:VERBOSE"), edge("reads", "bhv:v", "state:env:VERBOSE")],
+    });
+    const verbose = proposeFeatures(graph).features.filter((feature) => feature.entries.some((entry) => entry.endsWith("--verbose")));
+    expect(verbose.map((feature) => feature.entries.sort())).toEqual([["entry:option:add --verbose", "entry:option:calc --verbose"]]);
+  });
+
+  it("gives every behaviour one owner, and refuses an operation that would leave one with none", () => {
+    const graph = calcGraph();
+    graph.apply(featureFragment(graph, proposeFeatures(graph), "code"));
+    expect(invariants(graph, { owners: true })).toEqual([]);
+    const [first, second] = graph.all("feature");
+    expect(applyOp(graph, featureOps.merge(graph, first!.id, second!.id, "test", "one to a user"))).toEqual([]);
+    expect(graph.node(first!.id)).toBeUndefined();
+    expect(graph.nodes.get(first!.id)?.why).toContain("merged into");
+    expect(graph.ops.at(-1)).toMatchObject({ op: "merge", by: "test", why: "one to a user" });
+    const owner = graph.all("feature")[0]!;
+    const broken = applyOp(graph, { edges: graph.out(owner.id, "owns").slice(0, 1).map((item) => ({ ...item, status: "removed" as const })) });
+    expect(broken[0]).toContain("has no owner");
+    expect(invariants(graph, { owners: true })).toEqual([]);
+  });
+
+  it("says a feature builds on another when a behaviour it owns uses code another owns", () => {
+    const graph = calcGraph();
+    graph.apply({ nodes: [node("feature:a", "feature"), node("feature:b", "feature")], edges: [edge("owns", "feature:a", "bhv:calc/cli.py:13"), edge("owns", "feature:b", "bhv:calc/cli.py:6")] });
+    expect(featureEdges(graph).map((item) => `${item.from} ${item.to}`)).toEqual(["feature:a feature:b"]);
+  });
+});
+
+describe("the graph capture's modules", () => {
+  it("orders features after what they build on, a circle kept together, and modules after the modules they need", () => {
+    const graph = new Graph();
+    graph.apply({
+      nodes: ["a", "b", "c", "d"].map((name) => node(`feature:${name}`, "feature")),
+      edges: [edge("builds-on", "feature:a", "feature:b"), edge("builds-on", "feature:b", "feature:a"), edge("builds-on", "feature:c", "feature:a"), edge("builds-on", "feature:d", "feature:c")],
+    });
+    const cycles = buildOrder(graph, ["feature:d", "feature:c", "feature:a", "feature:b"]);
+    expect(cycles).toEqual([["feature:a", "feature:b"], ["feature:c"], ["feature:d"]]);
+    expect(modulePlanProblems([{ name: "x", concern: "", features: ["feature:a", "feature:c", "feature:d"] }, { name: "y", concern: "", features: ["feature:b"] }], ["feature:a", "feature:b", "feature:c", "feature:d"], cycles, new Set())).toEqual([
+      "feature:a, feature:b need each other: put them in one module.",
+    ]);
+    const ordered = orderModules(graph, [{ name: "late", concern: "", features: ["feature:d"] }, { name: "early", concern: "", features: ["feature:a", "feature:b", "feature:c"] }]);
+    expect(ordered.map((module) => module.name)).toEqual(["early", "late"]);
+  });
+});
+
+describe("the graph capture's checks after the writers", () => {
+  it("finds the behaviours no spec captured, no writer dropped and no rule holds", () => {
+    const graph = calcGraph();
+    graph.apply({ nodes: [node("spec:calc:add", "spec"), node("rule:calc:1", "rule")], edges: [edge("captures", "spec:calc:add", "bhv:calc/cli.py:6"), edge("instance", "rule:calc:1", "bhv:calc/ops.py:3")] });
+    const root = codebase();
+    const state = newState(root);
+    expect(coverage(graph, state, buildMap(root)).uncaptured.sort()).toEqual(["bhv:calc/cli.py:11", "bhv:calc/cli.py:13"]);
+  });
+
+  it("fires the steward's signals by code: needs no agent connected, a feature a user sees that no entry reaches, two features on the same code", () => {
+    const graph = calcGraph();
+    graph.apply({ edges: [1, 2, 3].map((at) => ({ id: `u${at}`, from: "bhv:calc/cli.py:6", kind: "uses" as const, made_by: "t", status: "unresolved" as const, why: `x${at}` })) });
+    expect(signalsA(graph, []).map((signal) => signal.signal)).toEqual(["unresolved"]);
+    graph.apply({ nodes: [node("bhv:calc/cli.py:11", "behaviour", { visible: "user", text: "usage", plumbing: "reached from no entry - a user sees it, so the steward looks at it" }), node("feature:a", "feature"), node("feature:b", "feature")], edges: [edge("owns", "feature:a", "bhv:calc/cli.py:6"), edge("owns", "feature:b", "bhv:calc/ops.py:3")] });
+    graph.apply({ edges: [edge("uses", "bhv:calc/ops.py:3", "sym:calc/ops.py#total")] });
+    const fired = signalsB(graph);
+    expect(fired.map((signal) => signal.signal).sort()).toEqual(["features-one", "unreached-visible"]);
+  });
+
+  it("checks the expectations a step could break, by words", () => {
+    const graph = calcGraph();
+    graph.apply(featureFragment(graph, proposeFeatures(graph), "code"));
+    expect(checkExpectations({ behaviours: ["prints the sum", "divides"] }, graph, "cards")).toEqual({ held: 1, missed: ['behaviour "divides"'] });
+    expect(checkExpectations({ edges: [{ from: "sum", to: "total", kind: "uses" }] }, graph, "edges")).toEqual({ held: 1, missed: [] });
+    const add = graph.all("feature").find((feature) => ownedBy(graph, feature.id).includes("bhv:calc/cli.py:6"))!;
+    expect(checkExpectations({ features: [{ name: add.name!, owns: ["prints the sum"] }] }, graph, "features").held).toBe(1);
+  });
+});
+
+describe("the graph capture's results and pacing", () => {
+  it("stores each task's result in a file of its own under the hash of its inputs, and runs it again only when they change", async () => {
+    const plainDir = mkdtempSync(join(tmpdir(), "turri-tasks-"));
+    roots.push(plainDir);
+    const store = new TaskStore(plainDir);
+    let runs = 0;
+    const work = async () => {
+      runs += 1;
+      return { value: { said: "hi" } };
+    };
+    const first = await store.run({ step: "cards", task: "card a", inputs: { task: "one" }, model: "m" }, work);
+    const again = await store.run({ step: "cards", task: "card a", inputs: { task: "one" }, model: "m" }, work);
+    const changed = await store.run({ step: "cards", task: "card a", inputs: { task: "one" }, model: "other" }, work);
+    expect(runs).toBe(2);
+    expect(again.cached).toBe(true);
+    expect(again.value).toEqual({ said: "hi" });
+    expect(changed.file).not.toBe(first.file);
+    expect(JSON.parse(readFileSync(first.file, "utf8")).hash).toBe(hashOf({ step: "cards", task: "card a", model: "m", inputs: { task: "one" } }));
+  });
+
+  it("lets fewer agents of a model through at once once the provider pushes back", async () => {
+    const pacer = new Pacer(4, 8);
+    let running = 0;
+    let most = 0;
+    const work = () => pacer.run(async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((done) => setTimeout(done, 5));
+      running -= 1;
+    });
+    await Promise.all(Array.from({ length: 10 }, work));
+    expect(most).toBeLessThanOrEqual(8);
+    pacer.pushBack();
+    pacer.pushBack();
+    most = 0;
+    await Promise.all(Array.from({ length: 6 }, work));
+    expect(most).toBeLessThanOrEqual(Math.max(2, pacer.allowed));
+  });
+});

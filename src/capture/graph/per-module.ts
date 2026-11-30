@@ -1,0 +1,193 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { renderPrompt } from "../../prompts.ts";
+import { slashed } from "../../regenerate/paths.ts";
+import { conformanceOf, stdlibTemplates } from "../../stdlib.ts";
+import { CORRECTIONS_TOOL, EDITS_TOOL, records, REVIEW_TEXT_RULES, strings, text, TRIAL_TOOL } from "../agents.ts";
+import { renderArea } from "../area.ts";
+import { assemble, type AssembledModule, type Assembly } from "../assemble.ts";
+import { checkedModule, readabilityContext, referenceBlock, stackBlock, trialSummary } from "../answers.ts";
+import { correctionProblems, editProblems, trialProblems } from "../checks.ts";
+import { entriesIn, interfaceConcept, interfaceIn, leftOutPaths, namedExactly, namedIn, entrySurface, optionsNotInReference, referenceOf } from "../interface.ts";
+import { captureDir, type CaptureState, type Correction, type Part, type TrialBatch, type TrialOutcome } from "../state.ts";
+import { copyOriginal, trialBatches, trialTestReqs, type TrialScenario } from "../trial.ts";
+import { submitTool } from "./agent.ts";
+import { codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
+
+/**
+ * Step 11 of the graph capture (docs/capture.md, "11. Per module"): what no writer can see from one feature. For each
+ * module, one after another, each correcting what the one before left: readability rewrites the text without the code,
+ * the interface check corrects it from the code, and the trials correct the scenarios to what the original does - each
+ * sending its changes against a func-id or a scenario-id, never to a file. Every module at once.
+ */
+
+/** The most functional specs one readability pass or interface check reads. */
+const SPECS_PER_PASS = 30;
+/** Tool calls a trial's agent may make before it hands over: installing the original, then a few a scenario. */
+const TRIAL_CALLS = 100;
+/** The least a trial's turn may take: installing the original and running it takes a while. */
+const TRIAL_TURN_MS = 30 * 60 * 1000;
+
+/** The files a module's features are built in: where each behaviour it owns sits. */
+export type ModulePaths = (module: AssembledModule) => string[];
+
+export async function perModuleStep(context: FlowContext, state: CaptureState, part: (name: string) => Part, pathsOf: ModulePaths): Promise<void> {
+  const { modules } = assemble(state);
+  context.tracker.stage("per-module", modules.length);
+  await Promise.all(
+    modules.map(async (module) => {
+      await readability(context, state, part(module.part), module.name);
+      await verify(context, state, part(module.part), module.name, pathsOf);
+      await trials(context, state, part(module.part), module.name);
+      context.tracker.worked();
+    }),
+  );
+}
+
+function moduleNamed(state: CaptureState, name: string, options: { trials?: boolean } = {}): { module: AssembledModule; assembly: Assembly } {
+  const assembly = assemble(state, options);
+  return { module: assembly.modules.find((candidate) => candidate.name === name)!, assembly };
+}
+
+/** Readability: an agent reads the module's ***plain, never the code, and rewrites what reads as code or restates a default. */
+async function readability(context: FlowContext, state: CaptureState, part: Part, name: string): Promise<void> {
+  const { module, assembly } = moduleNamed(state, name);
+  const sharedModule = assembly.shared.find((candidate) => candidate.name === module.shared)!;
+  const known = new Set([...sharedModule.definitions, ...module.definitions].map((definition) => definition.concept));
+  const specs = module.features.flatMap((feature) => feature.specs);
+  const edits: Record<string, string> = {};
+  for (let at = 0; at < specs.length; at += SPECS_PER_PASS) {
+    const chunk = specs.slice(at, at + SPECS_PER_PASS);
+    const originals = new Map(chunk.map((spec) => [spec.funcId, spec.text]));
+    const task = taskText("writer", renderPrompt("capture/readability"), [readabilityContext(module, sharedModule.definitions, chunk, stackBlock(part))]);
+    const label = `readability ${name}${specs.length > SPECS_PER_PASS ? ` ${at / SPECS_PER_PASS + 1}` : ""}`;
+    const made = await context.store.run({ step: "per-module", task: label, inputs: { task }, model: context.tiers.capture }, async (meter) => {
+      const submit = submitTool({ ...EDITS_TOOL, convert: (params: Record<string, unknown>) => records(params.edits).map((item) => ({ funcId: text(item.func_id), text: text(item.text) })) });
+      const { answer } = await stepAgent(context, { label, tier: "capture", effort: "high", task, reads: false, rules: REVIEW_TEXT_RULES, tools: [submit.tool], gate: "readability" }, meter, (session) =>
+        session.untilHolds("", submit, (given) => given.flatMap((edit) => editProblems(edit.funcId, edit.text, originals.get(edit.funcId), known))),
+      );
+      return { value: answer ?? [], ok: answer !== undefined };
+    });
+    // What did not hold is left as the writer had it: the pass is an optimiser, never a gate.
+    for (const edit of made.value) if (edit.text !== originals.get(edit.funcId) && editProblems(edit.funcId, edit.text, originals.get(edit.funcId), known).length === 0) edits[edit.funcId] = edit.text;
+  }
+  state.edits[name] = edits;
+  if (!state.edited.includes(name)) state.edited.push(name);
+}
+
+/** The interface check: every interface fact the module states, against the reference and the code that decides it. */
+async function verify(context: FlowContext, state: CaptureState, part: Part, name: string, pathsOf: ModulePaths): Promise<void> {
+  const { module, assembly } = moduleNamed(state, name);
+  const sharedModule = assembly.shared.find((candidate) => candidate.name === module.shared)!;
+  const known = new Set([...sharedModule.definitions, ...module.definitions].map((definition) => definition.concept));
+  const paths = pathsOf(module);
+  const reference = referenceOf(state, part.name);
+  const listed = reference.entries.map(entrySurface);
+  const found = interfaceIn(context.map, paths, leftOutPaths(state));
+  const own = { entries: entriesIn(reference.entries, paths), unlisted: reference.entries.length === 0 ? found : found.filter((surface) => !listed.some((entry) => namedIn(surface, entry.name)) && !reference.excluded.some((item) => namedExactly(surface, item.name))) };
+  const specs = module.features.flatMap((feature) => feature.specs);
+  const invented = reference.entries.length > 0 ? optionsNotInReference(specs.flatMap((spec) => [spec.text, ...spec.conformance.map((scenario) => scenario.text), ...spec.acceptance.map((scenario) => scenario.text)]).join("\n"), reference.entries) : [];
+  const corrections: Correction[] = [];
+  for (let at = 0; at < specs.length; at += SPECS_PER_PASS) {
+    const chunk = specs.slice(at, at + SPECS_PER_PASS);
+    const byId = new Map(chunk.map((spec) => [spec.funcId, spec]));
+    const task = taskText("writer", renderPrompt("capture/verify"), [
+      codebaseBlock(context.root),
+      readabilityContext(module, sharedModule.definitions, chunk, stackBlock(part)),
+      referenceBlock("the interface in its code", renderPrompt("capture/capture-verify-interface", { reference: reference.entries.length > 0, concept: interfaceConcept(part.name) }), own.entries, own.unlisted),
+      ...(invented.length > 0 ? [renderPrompt("capture/capture-invented-options", { options: invented.map((option) => `\`${option}\``).join(", ") })] : []),
+      `<map>\n${renderArea(context.map, paths.length > 0 ? paths : part.paths, 12_000)}\n</map>`,
+    ]);
+    const label = `verify ${name}${specs.length > SPECS_PER_PASS ? ` ${at / SPECS_PER_PASS + 1}` : ""}`;
+    const made = await context.store.run({ step: "per-module", task: label, inputs: { task }, model: context.tiers["capture-analysis"] }, async (meter) => {
+      const submit = submitTool({
+        ...CORRECTIONS_TOOL,
+        convert: (params: Record<string, unknown>) => records(params.corrections).map((item): Correction => ({ funcId: text(item.func_id), ...(text(item.scenario_id) !== "" ? { scenarioId: text(item.scenario_id) } : {}), text: text(item.text), why: text(item.why) })),
+      });
+      const { answer } = await stepAgent(context, { label, tier: "capture-analysis", effort: "medium", task, reads: true, rules: REVIEW_TEXT_RULES, tools: [submit.tool], gate: "verify" }, meter, (session) =>
+        session.untilHolds("", submit, (given) => correctionProblems(given, byId, known)),
+      );
+      return { value: answer ?? [], ok: answer !== undefined };
+    });
+    for (const correction of made.value) {
+      const spec = byId.get(correction.funcId);
+      if (spec === undefined) continue;
+      const was = correction.scenarioId === undefined ? spec.text : [...spec.conformance, ...spec.acceptance].find((scenario) => scenario.id === correction.scenarioId)?.text;
+      if (correction.text !== was) corrections.push(correction);
+    }
+  }
+  (state.corrections ??= {})[name] = corrections;
+  if (!(state.verified ??= []).includes(name)) state.verified.push(name);
+}
+
+/**
+ * The trials: each batch of scenarios on a copy of the original of its own, all at once - an agent with a shell on it
+ * runs each as its conformance test will, and corrects what the original does otherwise. The copies are removed after.
+ */
+async function trials(context: FlowContext, state: CaptureState, part: Part, name: string): Promise<void> {
+  const { module, assembly } = moduleNamed(state, name, { trials: false });
+  const batches = trialBatches(module);
+  const checked = checkedModule(module, assembly.shared);
+  const dir = join(captureDir(context.plainDir), "trial", name);
+  try {
+    const results = await Promise.all(
+      batches.map(async (batch, at) => {
+        const key = String(at + 1);
+        const home = join(dir, key);
+        const original = join(home, "original");
+        const label = `trial ${name}${batches.length > 1 ? ` ${key}` : ""}`;
+        const task = taskText("writer", renderPrompt("capture/trial"), [trialContext(state, part, module, batch, assembly, original)]);
+        const made = await context.store.run({ step: "per-module", task: label, inputs: { task: { system: task.system, first: task.first.replace(slashed(original), "<copy>") } }, model: context.tiers["capture-analysis"] }, async (meter) => {
+          copyOriginal(context.map, original);
+          const submit = submitTool({
+            ...TRIAL_TOOL,
+            convert: (params: Record<string, unknown>) => ({
+              results: records(params.scenarios).map((item) => {
+                const corrected = text(item.text);
+                const why = text(item.why);
+                return { funcId: text(item.func_id), scenarioId: text(item.scenario_id), outcome: text(item.outcome) as TrialOutcome, ran: text(item.ran), ...(corrected !== "" ? { text: corrected } : {}), ...(why !== "" ? { why } : {}) };
+              }),
+              specs: records(params.functional_specs).map((item): Correction => ({ funcId: text(item.func_id), text: text(item.text), why: text(item.why) })),
+              testReqs: strings(params.test_reqs).map((req) => req.replace(/^-\s+/, "")),
+            }),
+          });
+          const { answer, problems } = await stepAgent(context, { label, tier: "capture-analysis", effort: "medium", task, reads: true, rules: false, tools: [submit.tool], shell: { workdir: original, home }, turnAtLeastMs: TRIAL_TURN_MS, gate: "trials" }, meter, (session) =>
+            session.untilHolds("", submit, (given) => trialProblems(given, batch, checked)),
+          );
+          const value: TrialBatch = answer ?? { failed: `what its agent handed over did not hold: ${problems.join(" ")}` };
+          return { value, ok: answer !== undefined };
+        });
+        context.tracker.said("results" in made.value ? `tried ${batch.length} scenario${batch.length === 1 ? "" : "s"} of ${name} on the original: ${trialSummary(made.value.results)}` : `could not try ${label.slice("trial ".length)}'s scenarios on the original - kept as they were`);
+        return [key, made.value] as const;
+      }),
+    );
+    (state.trials ??= {})[name] = Object.fromEntries(results);
+    if (!(state.tried ??= []).includes(name)) state.tried.push(name);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** What a trial's agent is given: how the tests run, the rules, the functional specs, the scenarios, its folder. */
+function trialContext(state: CaptureState, part: Part, module: AssembledModule, batch: TrialScenario[], assembly: Assembly, folder: string): string {
+  const sharedModule = assembly.shared.find((candidate) => candidate.name === module.shared)!;
+  const conformance = part.stdlibStack !== undefined && part.stdlibConformance === true ? stdlibTemplates().find((template) => template.name === conformanceOf(part.stdlibStack!)) : undefined;
+  const found = trialTestReqs(assembly.modules.filter((candidate) => candidate.part === part.name).flatMap((candidate) => Object.values(state.trials?.[candidate.name] ?? {})));
+  const reqs = [...sharedModule.testReqs, ...found.filter((req) => !sharedModule.testReqs.includes(req))];
+  const specs = new Map(module.features.flatMap((feature) => feature.specs).map((spec) => [spec.funcId, spec]));
+  const funcIds = [...new Set(batch.map((scenario) => scenario.funcId))];
+  return [
+    `<part>\n${part.name} - ${part.about}\n</part>`,
+    [
+      "<how its conformance tests run>",
+      ...(conformance !== undefined ? [`### ${conformance.name}`, conformance.text.trim(), ""] : []),
+      ...(reqs.length > 0 ? ["### The part's test reqs", ...reqs.map((req) => `- ${req}`)] : conformance === undefined ? [renderPrompt("capture/capture-no-test-reqs")] : []),
+      "</how its conformance tests run>",
+    ].join("\n"),
+    ...((part.conventions ?? []).length > 0 ? [`<conventions>\n${part.conventions!.map((convention) => `- ${convention.text}`).join("\n")}\n</conventions>`] : []),
+    `<definitions>\n${[...sharedModule.definitions, ...module.definitions].map((definition) => `- ${definition.text}`).join("\n") || "None."}\n</definitions>`,
+    `<functional specs of ${module.name}>\n${funcIds.map((funcId) => `# ${funcId}\n${specs.get(funcId)?.text ?? ""}`).join("\n\n")}\n</functional specs of ${module.name}>`,
+    `<scenarios to try>\n${batch.map((scenario) => `### ${scenario.funcId}, scenario ${scenario.scenarioId} (${scenario.kind})\n${scenario.text}`).join("\n\n")}\n</scenarios to try>`,
+    renderPrompt("capture/capture-trial-folder", { folder: slashed(folder), installed: false }),
+  ].join("\n\n");
+}

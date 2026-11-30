@@ -73,6 +73,9 @@ export interface BuildingSpec {
 // @public
 export const CAPTURE_PHASES: string[];
 
+// @public
+export const CAPTURE_STAGES: readonly ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"];
+
 // @public (undocumented)
 export interface CaptureAgentStatus {
     did?: string;
@@ -93,7 +96,7 @@ export type CaptureEnd = {
 };
 
 // @public
-export function capturePhases(status: Pick<CaptureStatus, "pipeline" | "stage">): {
+export function capturePhases(status: Pick<CaptureStatus, "stage">): {
     phases: readonly string[];
     current: number;
 };
@@ -114,8 +117,8 @@ export interface CaptureResult {
     uncaptured: number;
 }
 
-// @public
-export type CaptureStage = "mapping" | "surveying" | "checking" | "extracting" | "outlining" | "dividing" | "compact-writing" | "capturing" | "filling" | "gathering" | "reconciling" | "reading" | "verifying" | "trying" | "writing" | "scripts";
+// @public (undocumented)
+export type CaptureStage = (typeof CAPTURE_STAGES)[number];
 
 // @public
 export function captureStageText(status: CaptureStatus, work: {
@@ -129,13 +132,12 @@ export interface CaptureStatus {
     agents: CaptureAgentStatus[];
     cost: number;
     features: {
-        outlined: number;
-        done: number;
+        formed: number;
+        written: number;
     };
     last?: string;
-    outlining: number;
     // (undocumented)
-    pipeline?: "compact" | "staged";
+    pipeline?: "graph";
     // (undocumented)
     root: string;
     // (undocumented)
@@ -345,9 +347,6 @@ export interface CommandOutcome {
     level?: "info" | "warning" | "error";
     text?: string;
 }
-
-// @public (undocumented)
-export const COMPACT_PHASES: string[];
 
 // @public (undocumented)
 export const CONCLUDED_ENTRY = "turri_sentinel_concluded";
@@ -1053,6 +1052,43 @@ export type LedgerEvent = {
     missing: string;
     source: string;
     sandbox: boolean;
+} | {
+    kind: "capture.task";
+    task: string;
+    step: string;
+    model?: string;
+    hash: string;
+    file: string;
+    ms: number;
+    cost: number;
+    cached: boolean;
+    sentBack: number;
+    ok: boolean;
+    problems?: string[];
+    session?: string;
+} | {
+    kind: "capture.step";
+    step: string;
+    ms: number;
+    tasks: number;
+} | {
+    kind: "capture.expect";
+    step: string;
+    held: number;
+    missed: string[];
+} | {
+    kind: "capture.op";
+    op: string;
+    feature: string;
+    by: string;
+    why: string;
+} | {
+    kind: "capture.steward";
+    checkpoint: string;
+    signal: string;
+    item: string;
+    fix?: string;
+    held: boolean;
 };
 
 // @public
@@ -2174,6 +2210,13 @@ export type Wall = {
     why: string;
     fix?: string;
 };
+
+// @public
+export function workOf(status: CaptureStatus): {
+    total: number;
+    done: number;
+    running: number;
+} | undefined;
 
 // @public
 export interface WorkRequest {

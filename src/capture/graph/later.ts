@@ -1,0 +1,401 @@
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { Type } from "typebox";
+import { renderPrompt } from "../../prompts.ts";
+import { text } from "../agents.ts";
+import { covers, kebab } from "../area.ts";
+import { featureKey } from "../assemble.ts";
+import { CaptureError } from "../answers.ts";
+import type { CaptureResult } from "../capture.ts";
+import { interfaceConcept, interfaceDefinition, referenceOf } from "../interface.ts";
+import { pythonInterface } from "../python-interface.ts";
+import type { CaptureState, FeatureOutline, InterfaceEntry, Part } from "../state.ts";
+import { submitTool } from "./agent.ts";
+import { redoCard } from "./build-graph.ts";
+import type { Card, CardIndex } from "./cards.ts";
+import { stepAgent, taskText, type FlowContext } from "./context.ts";
+import { coverage, coverageLines } from "./coverage.ts";
+import { evidenceOfChunk } from "./evidence.ts";
+import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures } from "./features.ts";
+import { filesStep } from "./files.ts";
+import type { FlowOptions, FlowStep } from "./flow.ts";
+import { edgeId, invariants } from "./graph.ts";
+import { entryId, interfaceFragment, interfaceStep, type TakenBatch } from "./interface-step.ts";
+import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
+import { overviewStep, type Overview } from "./overview.ts";
+import { perModuleStep } from "./per-module.ts";
+import type { Chunk, Sorted } from "./sort.ts";
+import { checkpoint, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
+import { stateKey, WriterShared, writeFeature, type WriterInput } from "./writers.ts";
+
+/**
+ * Steps 4 to 12 of the graph capture, each started as soon as its inputs exist: the overview's tree and the interface
+ * beside the cards; the checkpoints, the features and the writers on the longest chain; the modules and the tests and
+ * docs beside the writers; coverage, each module, and the files at the end.
+ */
+
+export interface LaterResult {
+  result: CaptureResult;
+}
+
+type Ended = (step: FlowStep, check?: "cards" | "edges" | "overview" | "features") => boolean;
+
+const EARLY: FlowStep[] = ["sort", "cards", "edges"];
+
+export function laterSteps(context: FlowContext, options: FlowOptions, sorted: { sorted: Sorted; chunks: Chunk[]; carried: string[] }, hooks: { ended: Ended }): { published: (card: Card) => void; run: (built: { cards: Card[]; index: CardIndex }) => Promise<{ stopped: FlowStep } | LaterResult> } {
+  const sources = sorted.chunks.filter((chunk) => chunk.type === "source");
+  const deferred = new Map(sources.map((chunk) => {
+    let resolve: (card: Card) => void = () => {};
+    const promise = new Promise<Card>((done) => (resolve = done));
+    return [chunk.id, { promise, resolve }] as const;
+  }));
+  const allCards = Promise.all([...deferred.values()].map((item) => item.promise));
+  const early = options.until !== undefined && EARLY.includes(options.until);
+  // The tree waits only for its groups' cards; the interface starts from the map at once.
+  const overview = early ? undefined : overviewStep(context, [...deferred.values()].map((item) => item.promise), sorted.sorted);
+  const taken = early ? undefined : interfaceStep(context, sorted.sorted, sorted.chunks, allCards);
+  // Keep a failure from surfacing as unhandled before the chain awaits it.
+  overview?.catch(() => {});
+  taken?.catch(() => {});
+  return {
+    published: (card) => deferred.get(card.chunk)?.resolve(card),
+    run: async (built) => runLater(context, options, sorted, built, overview!, taken!, hooks.ended),
+  };
+}
+
+async function runLater(
+  context: FlowContext,
+  options: FlowOptions,
+  sorted: { sorted: Sorted; chunks: Chunk[]; carried: string[] },
+  built: { cards: Card[]; index: CardIndex },
+  overviewing: Promise<{ overview?: Overview; problems: string[] }>,
+  taking: Promise<TakenBatch[]>,
+  ended: Ended,
+): Promise<{ stopped: FlowStep } | LaterResult> {
+  const { state } = options;
+  const graph = context.graph;
+  const behaviourIds = new Set(graph.all("behaviour").map((node) => node.id));
+  // Step 8 reads the tests and docs beside the overview, the interface and the features: its agents need only the cards.
+  const evidence = Promise.all(sorted.chunks.filter((chunk) => chunk.type !== "source").map((chunk) => evidenceOfChunk(context, chunk, built.index, behaviourIds)));
+  evidence.catch(() => {});
+
+  // Step 4.
+  const { overview, problems } = await overviewing;
+  if (overview === undefined) throw new CaptureError(`The overview of the codebase did not hold, so nothing could be captured:\n- ${problems.join("\n- ")}`);
+  const leftOut = [...(state.survey?.leftOut ?? []), ...overview.survey.leftOut];
+  state.survey = { ...overview.survey, leftOut };
+  const parts = state.survey.parts;
+  const partOfPath = (path: string) => parts.find((part) => part.paths.some((root) => covers(root, path)))?.name ?? parts[0]?.name;
+  const part = (name: string) => parts.find((candidate) => candidate.name === name)!;
+  for (const each of parts) state.areas[each.name] = { id: each.name, name: each.name, about: each.about, paths: each.paths, part: each.name, features: [] };
+  if (ended("overview", "overview")) return { stopped: "overview" };
+
+  // Step 5.
+  const batches = await taking;
+  for (const batch of batches) {
+    const owner = partOfPath(batch.files[0] ?? "") ?? parts[0]!.name;
+    ((state.interfaces ??= {})[owner] ??= {})[batch.key] = batch.batch;
+  }
+  for (const each of parts) {
+    const api = pythonInterface(context.map, each.paths);
+    if (api) (state.pythonInterfaces ??= {})[each.name] = api;
+    const concept = interfaceConcept(each.name);
+    if ((api || referenceOf(state, each.name).entries.length > 0) && !each.definitions.some((definition) => definition.concept === concept)) each.definitions.push({ concept, text: interfaceDefinition(each.name) });
+  }
+  state.interfaceTaken = parts.map((each) => each.name);
+  graph.apply(interfaceFragment(batches, built.cards, partOfPath, graph.nodes));
+  if (ended("interface")) return { stopped: "interface" };
+
+  // Checkpoint A: the graph and the overview's root.
+  const steward: StewardLine[] = [];
+  const modulePlans = new Map<string, ModulePlan[]>();
+  const env: StewardEnv = {
+    index: built.index,
+    redoCard: async (chunk, note) => {
+      const found = sorted.chunks.find((candidate) => candidate.id === chunk);
+      if (found !== undefined) await redoCard(context, found, note);
+    },
+    resort: (folder, fate, why) => {
+      for (const path of [...(state.carried ?? [])].filter((candidate) => covers(folder, candidate))) {
+        state.carried = (state.carried ?? []).filter((candidate) => candidate !== path);
+        const copied = join(context.plainDir, "assets", ...path.split("/"));
+        if (existsSync(copied)) rmSync(copied, { force: true });
+        const node = graph.node(`file:${path}`);
+        if (node !== undefined) graph.apply({ nodes: [{ ...node, fate, fate_why: `the steward: ${why}` }], ops: [{ op: "fate", by: "steward", why, path }] });
+      }
+    },
+    splitConcept: (concept, groups) => {
+      const node = graph.node(concept);
+      if (node === undefined || node.part === undefined) return;
+      const owner = part(node.part);
+      owner.definitions = owner.definitions.filter((definition) => definition.concept !== node.name);
+      graph.apply({ nodes: [{ ...node, status: "removed", why: "split by the steward", split_into: groups.map((group) => group.name) }] });
+      for (const group of groups) {
+        const name = /^:.*:$/.test(group.name) ? group.name : `:${group.name.replace(/[^A-Za-z0-9]/g, "")}:`;
+        owner.definitions.push({ concept: name, text: group.about.startsWith(name) ? group.about : `${name} ${group.about}` });
+        const id = `concept:${owner.name}:${name}`;
+        graph.apply({ nodes: [{ id, kind: "concept", made_by: "steward", status: "active", name, part: owner.name, definition: group.about, merged_from: [node.name ?? ""] }], edges: group.members.map((chunk) => ({ id: edgeId("about", chunk, id), from: chunk, to: id, kind: "about" as const, made_by: "steward", status: "active" as const })) });
+      }
+    },
+    changeRule: (rule, fix) => {
+      const node = graph.node(rule);
+      if (node === undefined) return;
+      const owner = parts.find((candidate) => candidate.name === node.part);
+      if (fix.fix === "drop-rule") {
+        graph.apply({ nodes: [{ ...node, status: "removed", why: `dropped by the steward: ${fix.why}` }] });
+        if (owner !== undefined) owner.conventions = (owner.conventions ?? []).filter((convention) => convention.text !== node.text);
+      } else graph.apply({ nodes: [{ ...node, scope: fix.about ?? fix.name ?? node.scope, why: `narrowed by the steward: ${fix.why}` }] });
+    },
+    splitModule: (module, groups) => {
+      for (const [name, plan] of modulePlans) {
+        const at = plan.findIndex((candidate) => `module:${candidate.name}` === module);
+        if (at === -1) continue;
+        plan.splice(at, 1, ...groups.map((group) => ({ name: kebab(group.name), concern: group.about, features: group.members })));
+        modulePlans.set(name, plan);
+      }
+    },
+  };
+  steward.push(...(await checkpoint(context, "A", () => signalsA(graph, state.carried ?? []), env)));
+  if (ended("checkpoint-a")) return { stopped: "checkpoint-a" };
+
+  // Step 6: the features, by code; the unclear groups to a small agent each.
+  graph.apply(featureFragment(graph, proposeFeatures(graph), "code"));
+  await unclearGroups(context);
+  graph.apply({ edges: featureEdges(graph) });
+  const broken = invariants(graph, { owners: true });
+  if (broken.length > 0) context.tracker.said(`invariants after the features: ${broken.slice(0, 5).join("; ")}`);
+  if (ended("features", "features")) return { stopped: "features" };
+
+  // Checkpoint B: the features, before any writer.
+  steward.push(...(await checkpoint(context, "B", () => signalsB(graph), env)));
+  graph.apply({ edges: featureEdges(graph) });
+  if (ended("checkpoint-b")) return { stopped: "checkpoint-b" };
+
+  // Which part each feature is of: where most of its behaviours are.
+  const featureParts = new Map(
+    graph.all("feature").map((feature) => {
+      const counts = new Map<string, number>();
+      for (const id of ownedBy(graph, feature.id)) {
+        const path = graph.node(id)?.evidence?.path;
+        const owner = path !== undefined ? partOfPath(path) : undefined;
+        if (owner !== undefined) counts.set(owner, (counts.get(owner) ?? 0) + 1);
+      }
+      return [feature.id, [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? parts[0]!.name] as const;
+    }),
+  );
+
+  // Step 7, beside the writers: concerns by agents, the order by code; a module too large split as soon as it is known.
+  const modules = (async () => {
+    for (const each of parts) {
+      const plan = await modulesStep(context, each.name, graph.all("feature").filter((feature) => featureParts.get(feature.id) === each.name).map((feature) => feature.id));
+      modulePlans.set(each.name, plan);
+    }
+    graph.apply(moduleFragment([...modulePlans.values()].flat(), "task:modules"));
+    steward.push(...(await checkpoint(context, "B", () => signalsModules(graph), env)));
+  })();
+  if (options.until === "modules") {
+    await modules;
+    ended("modules");
+    return { stopped: "modules" };
+  }
+
+  // Step 8 done: the writers need each feature's tests.
+  await evidence;
+  if (ended("tests")) return { stopped: "tests" };
+
+  // Step 9: one writer per feature, all at once.
+  context.tracker.counted({ formed: graph.all("feature").length, written: 0 });
+  const shared = new WriterShared();
+  for (const each of parts) shared.glossary.set(each.name, [...each.definitions]);
+  const entries = new Map<string, InterfaceEntry>();
+  for (const each of parts) for (const entry of referenceOf(state, each.name).entries) entries.set(entryId(entry), entry);
+  const keyOf = new Map<string, string>();
+  const writeOne = async (feature: string, input: Omit<WriterInput, "part" | "feature">, label?: string) => {
+    const owner = part(featureParts.get(feature) ?? parts[0]!.name);
+    const result = await writeFeature(context, built.index, shared, { part: owner, feature, ...input }, label);
+    graph.apply(result.fragment);
+    const node = graph.node(feature)!;
+    const key = stateKey(owner.name, feature);
+    keyOf.set(key, feature);
+    const paths = [...new Set([...input.behaviours, ...ownedBy(graph, feature)].map((id) => graph.node(id)?.evidence?.path).filter((path): path is string => path !== undefined))];
+    const outline: FeatureOutline = { name: key.slice(key.indexOf("#") + 1), title: node.name ?? key, about: node.about ?? "", paths: paths.length > 0 ? paths : owner.paths };
+    state.areas[owner.name]!.features = [...(state.areas[owner.name]!.features ?? []).filter((candidate) => candidate.name !== outline.name), outline];
+    state.features[key] = result.written !== undefined ? { key, captured: result.written.captured } : { key, failed: "what its writer handed over did not hold" };
+    context.tracker.counted({ formed: graph.all("feature").length, written: Object.keys(state.features).length });
+  };
+  const entriesOf = (feature: string, behaviours: string[]) => {
+    const seeded = graph.into(feature, "seeds").map((edge) => entries.get(edge.from)).filter((entry): entry is InterfaceEntry => entry !== undefined);
+    const files = new Set(behaviours.map((id) => graph.node(id)?.evidence?.path));
+    const near = [...entries.values()].filter((entry) => files.has(entry.where.replace(/:\d+$/, "")) && !seeded.includes(entry));
+    return [...seeded, ...near];
+  };
+  await Promise.all(
+    graph
+      .all("feature")
+      .filter((feature) => ownedBy(graph, feature.id).length > 0 || graph.into(feature.id, "seeds").length > 0)
+      .map((feature) => {
+        const behaviours = ownedBy(graph, feature.id);
+        const api = state.pythonInterfaces?.[featureParts.get(feature.id) ?? ""];
+        return writeOne(feature.id, { behaviours, entries: entriesOf(feature.id, behaviours), ...(api !== undefined ? { pythonApi: api } : {}) });
+      }),
+  );
+  await modules;
+  if (ended("writers")) return { stopped: "writers" };
+
+  // Step 10: coverage, by code; gap writers for what no feature holds.
+  const placeModules = () => {
+    for (const each of parts) {
+      const plan = modulePlans.get(each.name) ?? [];
+      (state.gathered ??= {})[each.name] = { modules: plan.map((module) => ({ name: module.name, about: module.concern, features: module.features.map((feature) => stateKey(each.name, feature)), needs: [] })), rewrites: [] };
+    }
+  };
+  placeModules();
+  const found = coverage(graph, state, context.map);
+  const gaps: Array<Promise<void>> = [];
+  const uncaptured = found.uncaptured.filter((id) => graph.node(id)?.visible === "user");
+  if (uncaptured.length > 0) {
+    for (const each of parts) {
+      const mine = uncaptured.filter((id) => partOfPath(graph.node(id)?.evidence?.path ?? "") === each.name);
+      for (let at = 0; at < mine.length; at += 30) {
+        const group = mine.slice(at, at + 30);
+        const name = `gaps-${each.name}-${at / 30 + 1}`;
+        applyOp(graph, featureOps.create(graph, name, "what coverage found no feature captured", group, "coverage", "captured by no functional spec"));
+        featureParts.set(`feature:${kebab(name)}`, each.name);
+        gaps.push(writeOne(`feature:${kebab(name)}`, { behaviours: group, entries: [] }, `gap writer ${name}`));
+      }
+    }
+  }
+  for (const each of parts) {
+    const surfaces = found.interface.filter((surface) => surface.part === each.name);
+    for (let at = 0; at < surfaces.length; at += 30) {
+      const group = surfaces.slice(at, at + 30);
+      const name = `interface-${each.name}-${at / 30 + 1}`;
+      applyOp(graph, featureOps.create(graph, name, "the interface no feature named", [], "coverage", "named in no functional spec"));
+      featureParts.set(`feature:${kebab(name)}`, each.name);
+      const groupEntries = group.map((surface) => [...entries.values()].find((entry) => entry.name === surface.name)).filter((entry): entry is InterfaceEntry => entry !== undefined);
+      gaps.push(writeOne(`feature:${kebab(name)}`, { behaviours: [], entries: groupEntries, surfaces: group }, `gap writer ${name}`));
+    }
+  }
+  await Promise.all(gaps);
+  // A file a behaviour loads that was not carried: carried now.
+  if (found.loadsNotCarried.length > 0) state.carried = [...new Set([...(state.carried ?? []), ...found.loadsNotCarried])];
+  // Gap features join the last module of their part.
+  for (const each of parts) {
+    const plan = modulePlans.get(each.name) ?? [];
+    const placed = new Set(plan.flatMap((module) => module.features));
+    const loose = graph.all("feature").filter((feature) => featureParts.get(feature.id) === each.name && !placed.has(feature.id) && state.features[stateKey(each.name, feature.id)]?.captured !== undefined).map((feature) => feature.id);
+    if (loose.length > 0 && plan.length > 0) plan.at(-1)!.features.push(...loose);
+    else if (loose.length > 0) plan.push({ name: kebab(each.name), concern: each.about, features: loose });
+    modulePlans.set(each.name, plan);
+  }
+  placeModules();
+  // The concepts the writers proposed, for every module of their part.
+  for (const proposal of shared.proposed) {
+    const owner = part(proposal.part);
+    if (!owner.definitions.some((definition) => definition.concept === proposal.definition.concept)) owner.definitions.push(proposal.definition);
+  }
+  const after = coverage(graph, state, context.map);
+  if (ended("coverage")) return { stopped: "coverage" };
+
+  // Step 11: each module - readability, the interface checked, the trials.
+  const pathsOf = (module: { features: Array<{ key: string }> }) => [...new Set(module.features.flatMap((feature) => ownedBy(graph, keyOf.get(feature.key) ?? "").map((id) => graph.node(id)?.evidence?.path).filter((path): path is string => path !== undefined)))];
+  await perModuleStep(context, state, part, pathsOf);
+  if (ended("per-module")) return { stopped: "per-module" };
+
+  // Step 12: the files, the testing scripts, the parser's check and the report.
+  const result = await filesStep(context, state, {
+    ...(options.writeScript !== undefined ? { writeScript: options.writeScript } : {}),
+    first: stewardSection(steward),
+    extraReport: graphSection(context, after),
+  });
+  ended("files");
+  return { result };
+}
+
+/** What the steward changed, first in the report: a checker can be wrong too. */
+function stewardSection(lines: StewardLine[]): string {
+  return [
+    "## What the steward changed",
+    "",
+    ...(lines.length === 0
+      ? ["Nothing: no signal fired at either checkpoint."]
+      : lines.map((line) => `- Checkpoint ${line.checkpoint}, ${line.signal} (${line.item}): ${line.fix ?? "no fix held"}${line.why !== undefined ? ` - ${line.why}` : ""}${line.held ? "" : " - still off when measured again; the capture went on as it was"}`)),
+    "",
+  ].join("\n");
+}
+
+/** The graph in the report: what it holds, the features and the modules, and what coverage found. */
+function graphSection(context: FlowContext, found: ReturnType<typeof coverage>): string {
+  const graph = context.graph;
+  const counts = graph.counts();
+  return [
+    "## The graph",
+    "",
+    `Nodes: ${Object.entries(counts.nodes).map(([kind, count]) => `${count} ${kind}`).join(", ")}. Edges: ${Object.entries(counts.edges).map(([kind, count]) => `${count} ${kind}`).join(", ")}; ${counts.unresolved} unresolved. It is in \`.turri/capture/graph/\`, and each task's result in \`.turri/capture/tasks/\`.`,
+    "",
+    "Features, each with the behaviours it owns:",
+    "",
+    ...graph.all("feature").map((feature) => `- ${feature.id} (${ownedBy(graph, feature.id).length}) - ${feature.about ?? ""}${feature.why !== undefined ? ` - ${feature.why}` : ""}`),
+    "",
+    "Coverage:",
+    "",
+    ...coverageLines(found),
+    "",
+  ].join("\n");
+}
+
+const GROUPING_TOOL = {
+  name: "submit_capture_grouping",
+  label: "Submit the grouping",
+  description: "Settle one group of behaviours several features reach: keep it as a feature of its own (its name and line), merge it into one of the features that reach it, or drop it as plumbing no user sees. Call it once.",
+  parameters: Type.Object({
+    decision: Type.String({ description: "keep, merge or drop." }),
+    into: Type.Optional(Type.String({ description: "For merge: the feature id it goes into." })),
+    name: Type.Optional(Type.String({ description: "For keep: the feature's name, short kebab-case, by its concepts." })),
+    about: Type.Optional(Type.String({ description: "For keep: a line, what a user does or sees." })),
+    why: Type.String(),
+  }),
+  convert: (params: Record<string, unknown>) => ({ decision: text(params.decision), into: text(params.into), name: text(params.name), about: text(params.about), why: text(params.why) }),
+};
+
+/** Step 6's small agents: each group several features reach - a feature of its own as proposed - settled by one, all at once. */
+async function unclearGroups(context: FlowContext): Promise<void> {
+  const graph = context.graph;
+  const unclear = graph.all("feature").filter((feature) => graph.into(feature.id, "seeds").length === 0);
+  if (unclear.length === 0) return;
+  await Promise.all(
+    unclear.map(async (feature) => {
+      const referrers = (feature.why ?? "").replace(/^reached from \d+ features: /, "").split(", ").map((name) => `feature:${name}`).filter((id) => graph.node(id) !== undefined);
+      const task = taskText("facts", renderPrompt("capture/graph/unclear"), [
+        `<the group ${feature.id}>\n${ownedBy(graph, feature.id).map((id) => `- ${id}: ${graph.node(id)?.text ?? ""}`).join("\n")}\n</the group ${feature.id}>`,
+        `<the features that reach it>\n${referrers.map((id) => `- ${id} - ${graph.node(id)?.about ?? ""}`).join("\n") || "None."}\n</the features that reach it>`,
+      ]);
+      const made = await context.store.run({ step: "features", task: `unclear ${feature.id}`, inputs: { task }, model: context.tiers["capture-analysis"] }, async (meter) => {
+        const submit = submitTool(GROUPING_TOOL);
+        const { answer } = await stepAgent(context, { label: `unclear ${feature.name}`, tier: "capture-analysis", effort: "low", task, reads: true, rules: false, tools: [submit.tool] }, meter, (session) =>
+          session.untilHolds("", submit, (given) => [
+            ...(["keep", "merge", "drop"].includes(given.decision) ? [] : ["Decide keep, merge or drop."]),
+            ...(given.decision === "merge" && !referrers.includes(given.into) ? [`Merge it into one of ${referrers.join(", ")}.`] : []),
+            ...(given.decision === "keep" && (given.name === "" || given.about === "") ? ["Give the feature its name and its line."] : []),
+            ...(given.why === "" ? ["Say why."] : []),
+          ]),
+        );
+        return { value: answer, ok: answer !== undefined };
+      });
+      const decision = made.value;
+      if (decision === undefined || decision.decision === "keep") {
+        if (decision !== undefined) {
+          const renamed = featureOps.create(graph, decision.name, decision.about, ownedBy(graph, feature.id), "unclear", decision.why);
+          if (`feature:${kebab(decision.name)}` !== feature.id) applyOp(graph, { ...renamed, nodes: [...(renamed.nodes ?? []), { ...feature, status: "removed", why: `renamed ${decision.name}` }], edges: [...(renamed.edges ?? [])] });
+          else graph.apply({ nodes: [{ ...feature, about: decision.about }] });
+        }
+        return;
+      }
+      if (decision.decision === "merge") applyOp(graph, featureOps.merge(graph, feature.id, decision.into, "unclear", decision.why));
+      else applyOp(graph, featureOps.drop(graph, feature.id, "unclear", decision.why));
+    }),
+  );
+}
+
+export { featureKey };
+export type { Part };

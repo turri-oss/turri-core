@@ -24,10 +24,6 @@ export const BASE_SCENARIOS = 8;
 export const TEST_LINES_PER_SCENARIO = 50;
 export const MAX_SCENARIOS_PER_FEATURE = 30;
 
-/** The scenarios a feature may have, from the lines of the original's tests in its files. */
-export function scenarioBudget(testLines: number): number {
-  return Math.min(MAX_SCENARIOS_PER_FEATURE, BASE_SCENARIOS + Math.floor(testLines / TEST_LINES_PER_SCENARIO));
-}
 /** The longest a functional spec may be, in characters: a few short lines, never a page. */
 export const MAX_SPEC_CHARS = 1500;
 /** The most features one leaf is outlined into. */
@@ -77,7 +73,7 @@ function links(what: string, text: string): string[] {
 }
 
 /** Concepts a text uses that are not among those it may use. */
-function undefinedConcepts(what: string, text: string, known: Set<string>): string[] {
+export function undefinedConcepts(what: string, text: string, known: Set<string>): string[] {
   const missing = conceptsIn(text).filter((concept) => !known.has(concept) && !DEFAULT_CONCEPTS.has(concept));
   return missing.length === 0 ? [] : [`${what} uses ${missing.join(", ")}, which ${missing.length === 1 ? "is" : "are"} not defined: use a concept you were given, or define it.`];
 }
@@ -162,64 +158,6 @@ export function surveyProblems(map: CodeMap, survey: Survey): string[] {
     problems.push(...definitionCycles(part.definitions).map((problem) => `${what}: ${problem}`));
   });
   problems.push(...leftOutProblems(map, survey.leftOut, ["."]));
-  return problems;
-}
-
-/** The files of an area that the split placed nowhere: in no area, and not left out. */
-export function unplaced(map: CodeMap, within: string[], areas: Array<{ paths: string[] }>, leftOut: LeftOut[]): string[] {
-  const placed = [...areas.flatMap((area) => area.paths), ...leftOut.map((item) => item.path)];
-  return filesOf(map, within)
-    .filter((file) => !placed.some((path) => covers(path, file.path)))
-    .map((file) => file.path);
-}
-
-export function splitProblems(map: CodeMap, within: string[], answer: { areas: Array<{ name: string; about: string; paths: string[] }>; leftOut: LeftOut[] }): string[] {
-  const problems: string[] = [];
-  const total = filesOf(map, within).length;
-  if (answer.areas.length < 2) problems.push("Split it into at least two areas.");
-  const names = new Set<string>();
-  answer.areas.forEach((area, index) => {
-    const what = `Area ${area.name || index + 1}`;
-    if (!isKebab(area.name)) problems.push(`${what}: its name is not short kebab-case.`);
-    if (names.has(area.name)) problems.push(`${what}: two areas have that name.`);
-    names.add(area.name);
-    if (area.paths.length === 0) problems.push(`${what}: name its folders and files.`);
-    for (const path of area.paths) {
-      if (!existsInMap(map, path)) problems.push(`${what}: ${path} is no file or folder in the map.`);
-      else if (!within.some((mine) => covers(mine, path))) problems.push(`${what}: ${path} is not in your area.`);
-    }
-    const files = filesOf(map, area.paths).length;
-    if (area.paths.length > 0 && files === 0) problems.push(`${what}: it holds no file.`);
-    if (files >= total) problems.push(`${what}: it is the whole of your area - each area must be smaller.`);
-    answer.areas.forEach((other, at) => {
-      if (at <= index) return;
-      for (const path of area.paths) for (const theirs of other.paths) if (covers(path, theirs) || covers(theirs, path)) problems.push(`Areas ${area.name} and ${other.name} share ${covers(path, theirs) ? theirs : path}: a path is in one area only.`);
-    });
-  });
-  problems.push(...leftOutProblems(map, answer.leftOut, within));
-  const missing = unplaced(map, within, answer.areas, answer.leftOut);
-  if (missing.length > 0) problems.push(`These files are in no area and not left out - place each: ${missing.slice(0, 20).join(", ")}${missing.length > 20 ? `, and ${missing.length - 20} more` : ""}.`);
-  return problems;
-}
-
-export function outlineProblems(map: CodeMap, within: string[], answer: { features: FeatureOutline[]; leftOut: LeftOut[] }): string[] {
-  const problems: string[] = [];
-  if (answer.features.length === 0) problems.push("Outline at least one feature.");
-  if (answer.features.length > MAX_FEATURES_PER_LEAF) problems.push(`${answer.features.length} features is more than ${MAX_FEATURES_PER_LEAF}: merge the smallest into those they belong with.`);
-  const names = new Set<string>();
-  answer.features.forEach((feature, index) => {
-    const what = `Feature ${feature.name || index + 1}`;
-    if (!isKebab(feature.name)) problems.push(`${what}: its name is not short kebab-case.`);
-    if (names.has(feature.name)) problems.push(`${what}: two features have that name.`);
-    names.add(feature.name);
-    if (feature.title === "") problems.push(`${what}: give it a title.`);
-    if (feature.paths.length === 0) problems.push(`${what}: name where it is built.`);
-    for (const path of feature.paths) {
-      if (!existsInMap(map, path)) problems.push(`${what}: ${path} is no file or folder in the map.`);
-      else if (!within.some((mine) => covers(mine, path))) problems.push(`${what}: ${path} is not in your area.`);
-    }
-  });
-  problems.push(...leftOutProblems(map, answer.leftOut, within));
   return problems;
 }
 
@@ -385,75 +323,6 @@ export interface CheckedModule {
   known: Set<string>;
 }
 
-/** A part's features as the check of their modules sees them: each one's functional specs, and the concepts the part may use. */
-export interface GatheringGiven {
-  /** Each feature's functional specs, by its key, in the order of the code. */
-  features: Map<string, CapturedSpec[]>;
-  known: Set<string>;
-  /** Names a module may not take: the import modules'. */
-  reserved: Set<string>;
-  /** The most functional specs a module gathers from several areas holds - `MODULE_SPECS`; twice it, a module of any. */
-  moduleSpecs: number;
-}
-
-/**
- * What is wrong with a part's features gathered into modules: a module with no name, a name that is not kebab-case, taken
- * twice or an import module's, no about or no feature; a feature in no module or in two, or not the part's; a module past
- * twice the most functional specs a module holds, or one module holding a part too large for one; one that needs a module
- * that is not the part's, itself, or one after it; a scenario rewritten that is not there, that the parser would read as
- * something else, that uses a concept the part does not have, or that says no why.
- */
-export function moduleProblems(answer: { modules: GatheredModule[]; rewrites: ModuleRewrite[] }, given: GatheringGiven): string[] {
-  const problems: string[] = [];
-  const specsOf = (keys: string[]) => keys.reduce((sum, key) => sum + (given.features.get(key)?.length ?? 0), 0);
-  const total = specsOf([...given.features.keys()]);
-  if (answer.modules.length === 0) problems.push("Gather the features into at least one module.");
-  if (answer.modules.length === 1 && total > given.moduleSpecs) {
-    problems.push(`One module holding all ${total} functional specs is the code again, unread and regenerated whole on every change: gather them by concern.`);
-  }
-  const names = new Map<string, number>();
-  const placed = new Set<string>();
-  answer.modules.forEach((module, at) => {
-    const what = `Module ${module.name || at + 1}`;
-    if (!isKebab(module.name)) problems.push(`${what}: its name is not short kebab-case.`);
-    else if (given.reserved.has(module.name)) problems.push(`${what}: ${module.name} is the name of an import module - name the concern.`);
-    else if (names.has(module.name)) problems.push(`${what}: two modules have that name.`);
-    names.set(module.name, at);
-    problems.push(...badBullet(`${what}: its about`, module.about));
-    if (module.features.length === 0) problems.push(`${what} holds no feature: give it its features, or leave it out.`);
-    for (const key of module.features) {
-      if (!given.features.has(key)) problems.push(`${what}: ${key} is no feature of the part - name each by its key, as listed.`);
-      else if (placed.has(key)) problems.push(`${what}: ${key} is in another module too - a feature is in one module.`);
-      placed.add(key);
-    }
-    const specs = specsOf(module.features);
-    if (specs > 2 * given.moduleSpecs) problems.push(`${what} holds ${specs} functional specs, more than a person reads in one file: split it by concern.`);
-  });
-  const missing = [...given.features.keys()].filter((key) => !placed.has(key));
-  if (missing.length > 0) problems.push(`Put every feature in a module: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} in none.`);
-  answer.modules.forEach((module, at) => {
-    for (const need of module.needs) {
-      if (need === module.name) problems.push(`${module.name} needs itself: name only the modules before it.`);
-      else if (!names.has(need)) problems.push(`${module.name} needs ${need}, which is none of the modules you gave.`);
-      else if (names.get(need)! > at) problems.push(`${module.name} needs ${need}, which comes after it: put ${need} first - or, when ${need} needs ${module.name} too, rewrite the scenarios of one that need the other.`);
-    }
-  });
-  for (const rewrite of answer.rewrites) {
-    const specs = given.features.get(rewrite.feature);
-    if (specs === undefined) {
-      problems.push(`The rewrite of ${rewrite.funcId}'s scenario ${rewrite.scenarioId}: ${rewrite.feature || "(no feature)"} is no feature of the part.`);
-      continue;
-    }
-    if (rewrite.scenarioId === "") {
-      problems.push(`The rewrite of ${rewrite.feature}'s ${rewrite.funcId}: name the scenario it rewrites - scenarios are rewritten, never functional specs.`);
-      continue;
-    }
-    const byId = new Map(specs.map((spec) => [spec.funcId, spec]));
-    problems.push(...correctionProblems([{ funcId: rewrite.funcId, scenarioId: rewrite.scenarioId, text: rewrite.text, why: rewrite.why }], byId, given.known).map((problem) => `${rewrite.feature}: ${problem}`));
-  }
-  return problems;
-}
-
 const TRIAL_OUTCOMES = new Set(["held", "corrected", "removed", "untried"]);
 
 /**
@@ -518,11 +387,13 @@ export function trialProblems(
 }
 
 /** What is wrong with a captured feature, against the concepts it was given and the scenarios it may have. */
-export function featureProblems(captured: CapturedFeature, givenDefinitions: Definition[], scenarioLimit: number = BASE_SCENARIOS, options: { mayBeEmpty?: boolean } = {}): string[] {
+export function featureProblems(captured: CapturedFeature, givenDefinitions: Definition[], scenarioLimit: number = BASE_SCENARIOS, options: { mayBeEmpty?: boolean; uncapped?: boolean } = {}): string[] {
   const given = new Set(givenDefinitions.map((definition) => definition.concept));
   const problems: string[] = [];
   if (captured.specs.length === 0 && options.mayBeEmpty !== true) problems.push("Capture the feature in at least one functional spec.");
-  if (captured.specs.length > MAX_SPECS_PER_FEATURE) problems.push(`${captured.specs.length} functional specs is more than ${MAX_SPECS_PER_FEATURE}: say less of what is obvious, or merge.`);
+  // The graph capture's writers are small tasks with no caps: a feature too large is split, never cut.
+  if (options.uncapped === true) scenarioLimit = Number.POSITIVE_INFINITY;
+  if (captured.specs.length > MAX_SPECS_PER_FEATURE && options.uncapped !== true) problems.push(`${captured.specs.length} functional specs is more than ${MAX_SPECS_PER_FEATURE}: say less of what is obvious, or merge.`);
   const scenarios = captured.specs.reduce((sum, spec) => sum + spec.conformance.length + spec.acceptance.length, 0);
   if (scenarios > scenarioLimit) problems.push(`${scenarios} scenarios is more than your ${scenarioLimit}: keep those of the functional specs the original tests most, and those that can fail silently, be read two ways, or cost dearly when wrong.`);
   problems.push(...definitionProblems(captured.definitions, given));
@@ -536,7 +407,7 @@ export function featureProblems(captured: CapturedFeature, givenDefinitions: Def
     if (ids.has(spec.funcId)) problems.push(`${what}: two functional specs have that func_id.`);
     ids.add(spec.funcId);
     problems.push(...badLines(what, spec.text), ...undefinedConcepts(what, spec.text, known));
-    if (spec.text.length > MAX_SPEC_CHARS) problems.push(`${what} is ${spec.text.length} characters, more than ${MAX_SPEC_CHARS}: cut what is obvious, move edge cases to scenarios, or split it.`);
+    if (spec.text.length > MAX_SPEC_CHARS && options.uncapped !== true) problems.push(`${what} is ${spec.text.length} characters, more than ${MAX_SPEC_CHARS}: cut what is obvious, move edge cases to scenarios, or split it.`);
     const scenarioIds = new Set<string>();
     for (const scenario of [...spec.conformance, ...spec.acceptance]) {
       const which = `${what}, scenario ${scenario.id || "(no scenario-id)"}`;
@@ -545,56 +416,6 @@ export function featureProblems(captured: CapturedFeature, givenDefinitions: Def
       scenarioIds.add(scenario.id);
       problems.push(...badLines(which, scenario.text), ...undefinedConcepts(which, scenario.text, known));
     }
-  }
-  return problems;
-}
-
-/**
- * What is wrong with a part's features divided: a feature given no owner line and not merged, or both; a key that is
- * no feature; a feature merged into nothing, into itself or into one that is merged too.
- */
-export function divisionProblems(keys: string[], answer: { owns: Array<{ feature: string; owns: string }>; merged: Array<{ feature: string; into: string[]; why: string }> }): string[] {
-  const problems: string[] = [];
-  const known = new Set(keys);
-  const owned = new Set<string>();
-  const merged = new Set(answer.merged.map((item) => item.feature));
-  for (const item of answer.owns) {
-    if (!known.has(item.feature)) problems.push(`${item.feature} is no feature of the part: use the keys as listed.`);
-    else if (owned.has(item.feature)) problems.push(`${item.feature} is given what it owns twice.`);
-    else if (merged.has(item.feature)) problems.push(`${item.feature} is merged and given what it owns: a feature stays or is merged, not both.`);
-    owned.add(item.feature);
-    problems.push(...badBullet(`What ${item.feature} owns`, item.owns));
-  }
-  for (const item of answer.merged) {
-    if (!known.has(item.feature)) problems.push(`${item.feature} is no feature of the part: use the keys as listed.`);
-    if (item.into.length === 0) problems.push(`${item.feature} is merged into nothing: name the features that take its behaviour.`);
-    for (const into of item.into) {
-      if (into === item.feature) problems.push(`${item.feature} is merged into itself.`);
-      else if (!known.has(into)) problems.push(`${item.feature} is merged into ${into}, which is no feature of the part.`);
-      else if (merged.has(into)) problems.push(`${item.feature} is merged into ${into}, which is merged too: name the features its behaviour ends up in.`);
-    }
-    if (item.why.trim() === "") problems.push(`Say why ${item.feature} is merged.`);
-  }
-  const missing = keys.filter((key) => !owned.has(key) && !merged.has(key));
-  if (missing.length > 0) problems.push(`Say what each feature owns, or merge it: ${missing.join(", ")}.`);
-  if (merged.size >= keys.length) problems.push("Keep at least one feature.");
-  return problems;
-}
-
-/**
- * What is wrong with reconciled concepts: one missing, a text that does not start with its concept or uses one it may
- * not, or definitions that - with the others of the part - use each other in a circle.
- */
-export function reconciledProblems(answer: Definition[], asked: string[], known: Set<string>, others: Definition[] = []): string[] {
-  const problems: string[] = [...definitionCycles([...others.filter((definition) => !asked.includes(definition.concept)), ...answer.filter((definition) => asked.includes(definition.concept))])];
-  for (const concept of asked) {
-    const given = answer.find((definition) => definition.concept === concept);
-    if (given === undefined) {
-      problems.push(`Give ${concept} a definition.`);
-      continue;
-    }
-    if (!given.text.startsWith(concept)) problems.push(`The definition of ${concept} does not start with ${concept}.`);
-    problems.push(...badBullet(`The definition of ${concept}`, given.text), ...undefinedConcepts(`The definition of ${concept}`, given.text, known));
   }
   return problems;
 }

@@ -1,6 +1,5 @@
-import { testEvidence } from "./area.ts";
 import type { Assembly } from "./assemble.ts";
-import { featureKey, featurePaths } from "./assemble.ts";
+import { featureKey } from "./assemble.ts";
 import { droppedBecause, interfaceConcept, interfaceGaps, referenceOf, referencePath, shownSurface } from "./interface.ts";
 import type { CodeMap } from "./map.ts";
 import type { CaptureState } from "./state.ts";
@@ -87,14 +86,6 @@ export function referenceLines(state: CaptureState): string[] {
   });
 }
 
-/** What the check of the conventions against the code changed, and where it did not hold. */
-export function conventionCheckLines(state: CaptureState): string[] {
-  return Object.entries(state.conventionsChecked ?? {}).flatMap(([part, checked]) => [
-    ...checked.changes.map((change) => `${part}: ${change}`),
-    ...(checked.failed !== undefined ? [`${part}: not checked - ${checked.failed} The conventions are as the survey settled them: check them first.`] : []),
-  ]);
-}
-
 /** What the check of each module's interface against the code corrected, and why. */
 export function correctionLines(state: CaptureState): string[] {
   return Object.entries(state.corrections ?? {}).flatMap(([module, corrections]) => corrections.map((correction) => `${module}:${correction.funcId}${correction.scenarioId !== undefined ? `, scenario ${correction.scenarioId}` : ""} - ${correction.why}`));
@@ -151,24 +142,6 @@ export function trialLines(state: CaptureState): string[] {
           ],
     ),
   );
-}
-
-/** What the division did: the features merged into others, and the parts it could not divide. */
-export function divisionLines(state: CaptureState): string[] {
-  return Object.entries(state.divided ?? {}).flatMap(([part, division]) => [
-    ...Object.entries(division.merged).map(([key, merged]) => `${key} - merged into ${merged.into.join(", ")}: ${merged.why}`),
-    ...(division.failed !== undefined ? [`${part}: ${division.failed} Each feature owns what it was outlined for.`] : []),
-  ]);
-}
-
-/** Features captured with no scenario although the original tests them in their files: nothing checks what they do. */
-export function untestedLines(map: CodeMap, state: CaptureState): string[] {
-  return Object.values(state.features).flatMap((feature) => {
-    const specs = feature.captured?.specs;
-    if (specs === undefined || specs.some((spec) => spec.conformance.length + spec.acceptance.length > 0)) return [];
-    const evidence = testEvidence(map, featurePaths(state, feature.key));
-    return evidence.length === 0 ? [] : [`${feature.key} - ${evidence.map((file) => `${file.path} (${file.lines} lines)`).join(", ")}`];
-  });
 }
 
 /** A count with its noun, one or many: "1 feature", "3 features". */
@@ -236,14 +209,11 @@ export function renderReport(input: ReportInput): string {
       return `- \`${module.name}.plain\`${module.requires !== undefined ? ` (requires ${module.requires})` : ""} - ${module.about}: ${some(module.features.length, "feature")}, ${some(specs.length, "functional spec")}, ${tested} with scenarios`;
     }),
     "",
-    "## Conventions",
+    "## Rules",
     "",
-    "What every feature follows, settled once from the code that decides it: wrong here, wrong everywhere.",
+    "What every feature follows, settled once by the overview from the code that decides it, each cited at its lines and checked there: wrong here, wrong everywhere.",
     "",
     ...list(conventionLines(state), "None settled."),
-    "Checked against the code before any feature was written - what the check changed:",
-    "",
-    ...list(conventionCheckLines(state), "Nothing: every convention held."),
     "## The interface reference",
     "",
     "Every command, argument, option, route and environment variable, taken from the code as data - each name, what it takes, its choices, its default and its help checked against the code it cites - and kept as a linked resource every functional spec about it carries: exact where the ***plain is prose.",
@@ -261,14 +231,9 @@ export function renderReport(input: ReportInput): string {
     ...list(trialLines(state), Object.keys(state.trials ?? {}).length > 0 ? "Every scenario held as written." : "None tried."),
     "## Modules by concern, in build order",
     "",
-    "Each module a concern of its own, built on those before it, its scenarios run as soon as it is: the modules, what each needs, and the scenarios rewritten to need only the modules before their own.",
+    "Each module a concern of its own, in the order they are built - each after the modules its features build on, worked out from the graph - its scenarios run as soon as it is.",
     "",
     ...list(gatheredLines(state), "One feature a part: nothing to gather."),
-    "## Features divided",
-    "",
-    "Each behaviour is one feature's: a feature whose behaviour others own was merged into them, and not written.",
-    "",
-    ...list(divisionLines(state), "No feature was merged."),
     "## Testing scripts",
     "",
     ...list(scriptLines(state), "None written."),
@@ -277,12 +242,7 @@ export function renderReport(input: ReportInput): string {
     ...(failing.length === 0 ? ["Every module parses.", ""] : [...failing.map((check) => `- ${check.file}: ${check.error ?? check.problems?.join("; ") ?? "fails"}`), ""]),
     "## Could not be captured",
     "",
-    ...list(uncaptured(state), "Nothing: every area and feature was captured."),
-    "## Tested by the original, with no scenario",
-    "",
-    "Features the original's tests cover in their files that were captured with no scenario: nothing checks what is regenerated for them until scenarios are written.",
-    "",
-    ...list(untestedLines(map, state), "None."),
+    ...list(uncaptured(state), "Nothing: every feature was captured."),
     "## The interface named nowhere in the ***plain",
     "",
     "Options, commands, routes, screens and environment variables of the code the capture took that its ***plain never names: a user or a client could call them in the original, and will not find them in what is regenerated - unless the ***plain says them in other words. Those a writer judged not the software's interface say why.",

@@ -77,70 +77,11 @@ export function featureKey(area: string, feature: string): string {
   return `${area}#${feature}`;
 }
 
-/** Whether the division merged a feature into others: it is never written, its behaviour theirs. */
-export function isMerged(state: CaptureState, key: string): boolean {
-  return Object.values(state.divided ?? {}).some((division) => division.merged[key] !== undefined);
-}
-
-/** A feature as its area's outline gave it, by key. */
-export function outlinedFeature(state: CaptureState, key: string): FeatureOutline | undefined {
-  const at = key.lastIndexOf("#");
-  return state.areas[key.slice(0, at)]?.features?.find((feature) => feature.name === key.slice(at + 1));
-}
-
-/** The features the division merged into a feature, by key, with why. */
-export function mergedInto(state: CaptureState, key: string): Array<{ key: string; why: string }> {
-  return Object.values(state.divided ?? {}).flatMap((division) => Object.entries(division.merged).filter(([, merged]) => merged.into.includes(key)).map(([from, merged]) => ({ key: from, why: merged.why })));
-}
-
-/** Where a feature is built: its outline's paths, and those of the features the division merged into it. */
-export function featurePaths(state: CaptureState, key: string): string[] {
-  return [...new Set([...(outlinedFeature(state, key)?.paths ?? []), ...mergedInto(state, key).flatMap((from) => outlinedFeature(state, from.key)?.paths ?? [])])];
-}
-
-/** A part's features in build order, each with its leaf - those merged left out unless asked for. */
-export function featuresOf(state: CaptureState, part: string, options: { merged?: boolean } = {}): Array<{ key: string; leaf: AreaState; feature: FeatureOutline }> {
+/** A part's features in build order, each with its leaf. */
+export function featuresOf(state: CaptureState, part: string): Array<{ key: string; leaf: AreaState; feature: FeatureOutline }> {
   return leavesOf(state, part).flatMap((leaf) =>
-    (leaf.features ?? []).map((feature) => ({ key: featureKey(leaf.id, feature.name), leaf, feature })).filter((item) => options.merged === true || !isMerged(state, item.key)),
+    (leaf.features ?? []).map((feature) => ({ key: featureKey(leaf.id, feature.name), leaf, feature })),
   );
-}
-
-/**
- * The most functional specs a module holds when an area's leaves are gathered into it: past this, its areas are modules
- * of their own. Splitting is about what one agent can see; a module is about what a person reads in one file.
- */
-export const MODULE_SPECS = 40;
-
-/** One module's worth of leaves: an area whose captured functional specs, all its leaves together, fit in one module. */
-interface ModuleGroup {
-  area: AreaState;
-  leaves: AreaState[];
-}
-
-function specsUnder(state: CaptureState, leaves: AreaState[]): number {
-  return leaves.reduce((sum, leaf) => sum + (leaf.features ?? []).reduce((inner, feature) => inner + (state.features[featureKey(leaf.id, feature.name)]?.captured?.specs.length ?? 0), 0), 0);
-}
-
-/**
- * A part's modules, in build order: an area whose leaves hold `MODULE_SPECS` functional specs or fewer is one module,
- * named after it; a larger one is its areas' modules, each worked out the same way. A small codebase split for its
- * agents' sake is still one module.
- */
-export function moduleGroups(state: CaptureState, part: string, moduleSpecs: number = MODULE_SPECS): ModuleGroup[] {
-  const leavesUnder = (id: string): AreaState[] => {
-    const area = state.areas[id];
-    if (area === undefined || area.failed !== undefined) return [];
-    if (area.children !== undefined) return area.children.flatMap(leavesUnder);
-    return area.features !== undefined ? [area] : [];
-  };
-  const groups = (id: string): ModuleGroup[] => {
-    const area = state.areas[id];
-    if (area === undefined || area.failed !== undefined) return [];
-    const leaves = leavesUnder(id);
-    if (area.children === undefined || specsUnder(state, leaves) <= moduleSpecs) return leaves.length > 0 ? [{ area, leaves }] : [];
-    return area.children.flatMap(groups);
-  };
-  return groups(part);
 }
 
 /** A name not among those taken: the name itself, or with -2, -3, ... */
@@ -160,7 +101,7 @@ export function sharedName(part: string): string {
  * The capture's answers as modules. `trials: false` leaves out what trying the scenarios on the original found: the
  * scenarios as they were before it, which is what it tries.
  */
-export function assemble(state: CaptureState, moduleSpecs: number = MODULE_SPECS, options: { trials?: boolean } = {}): Assembly {
+export function assemble(state: CaptureState, options: { trials?: boolean } = {}): Assembly {
   const parts = state.survey?.parts ?? [];
   const taken = new Set(parts.map((part) => sharedName(part.name)));
   const shared: SharedModule[] = [];
@@ -168,7 +109,7 @@ export function assemble(state: CaptureState, moduleSpecs: number = MODULE_SPECS
   const conflicts: ConceptConflict[] = [];
   for (const part of parts) {
     const gathered = state.gathered?.[part.name];
-    const partModules = chained(gathered !== undefined && gathered.failed === undefined ? gatheredModules(state, part.name, gathered, taken) : areaModules(state, part.name, moduleSpecs, taken));
+    const partModules = chained(gatheredModules(state, part.name, gathered !== undefined && gathered.failed === undefined ? gathered : { modules: [{ name: part.name, about: part.about, features: [], needs: [] }], rewrites: [] }, taken));
     const placed = placeConcepts(state, part, partModules);
     conflicts.push(...placed.conflicts);
     shared.push({
@@ -205,14 +146,6 @@ export function assemble(state: CaptureState, moduleSpecs: number = MODULE_SPECS
     }
   }
   return { shared, modules, conflicts };
-}
-
-/** A part's modules as the code's areas make them, in the order of their code: `moduleGroups`, each named after its area. */
-export function areaModules(state: CaptureState, part: string, moduleSpecs: number, taken: Set<string>): AssembledModule[] {
-  return moduleGroups(state, part, moduleSpecs).flatMap((group) => {
-    const features = group.leaves.flatMap((leaf) => (leaf.features ?? []).flatMap((feature) => moduleFeature(state, leaf, feature)));
-    return features.length === 0 ? [] : [{ name: unique(group.area.name, taken), part, about: group.area.about, shared: sharedName(part), definitions: [], features: withUniqueIds(features) }];
-  });
 }
 
 /**
@@ -455,6 +388,8 @@ export function captureFiles(assembly: Assembly): Map<string, string> {
 
 /** The asset files capture copies into `assets/`: images, fonts and media of the parts, none of what is left out. */
 export function assetsToCopy(map: CodeMap, state: CaptureState): string[] {
+  // The graph capture sorted each file's fate itself: what it carried goes into the base folder.
+  if (state.carried !== undefined) return state.carried;
   const parts = state.survey?.parts ?? [];
   const leftOut = [...(state.survey?.leftOut ?? []), ...Object.values(state.areas).flatMap((area) => area.leftOut ?? [])];
   return map.files

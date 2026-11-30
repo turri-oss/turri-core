@@ -1,6 +1,6 @@
-# Survey the codebase
+# Settle the overview
 
-You start the capture: from the map of the whole codebase, its manifests and its docs, you say what the software is built on and how it divides into parts, you settle the conventions every feature follows, and you write what every part's ***plain shares. Call `submit_capture_survey` once, with all of it.
+You are the root of the capture's overview: the cards of the codebase's chunks - each what one agent found its chunk defines, does, offers and names, every fact cited at its line - come to you, merged in groups where there are many. From them, the codebase's manifests and README, and the code itself where you need it, you settle what is the whole codebase's: its parts, the stack of each, how its black-box tests run, the rules every feature follows, and the glossary - the concepts every feature names. Every writer of ***plain inherits what you settle, and none decides it again. Call `submit_capture_overview` once, with all of it.
 
 ## Parts
 
@@ -22,18 +22,23 @@ The parts are captured on the stack they are on now - the same language, framewo
 - `test_reqs`: how the black-box conformance tests run, with :ConformanceTests: as the subject - the framework, how they reach the software (start the server and call it over HTTP, run the command, drive the page). Take it from the original's own black-box tests when it has them, and from how they run the software: read their harness - fixtures, helpers, `conftest` - for what standard input is (a terminal, empty, piped), the environment and the servers they start, and say it. A conformance test run any other way tests another program: a command that reads piped standard input as its body acts differently when its tests give it none.
 - Then what every test sets up so the software acts the same on every run and every machine - read the code for what would otherwise vary: whatever it fetches or checks on its own - an update check, telemetry, a remote configuration - turned off, or pointed at a local stand-in; a home and a configuration folder of the test's own, empty unless the test fills them; the terminal width fixed (`COLUMNS`) where its output wraps or cuts to it; a pseudo-terminal where it prompts on one - a password - or acts otherwise on one; the servers it talks to started locally, never the internet. Each as one fact, with how: the variable and its value, the file and what it holds. Leave `test_reqs` empty only when the conformance template you named says it all.
 
-## Conventions
+## Rules
 
+`rules`, a part's each: what every feature of the part does the same way and a user or a script relies on - the patterns many cards share. Four writers each deciding a command's exit code on a usage error decide it differently. They go into the part's import module as implementation reqs, exactly as `text` says them.
 `conventions`: what every feature of a part does the same way and a user or a script relies on, settled here once - the agents that capture each feature follow them, and never decide them again. Four agents each deciding a command's exit code on a usage error decide it differently. For a command-line tool: how an error is written - the stream, its exact form - the exit code of each kind of failure (a usage error, a failed request, a timeout, Ctrl-C), and what changes when standard input or output is not a terminal. For a backend: the error body, the status of each kind of failure, what every request needs. For a frontend: how errors and loading show.
 
 For software that talks to other software - a client that sends requests, a server that answers them, a tool that writes files another program reads - also what reaches the other side, exactly, whichever feature makes the call: the headers it adds of its own and when (`User-Agent`, `Accept`, `Content-Type`, `Content-Length`); how a body is encoded - JSON's separators and whether non-ASCII is escaped, the charset, a form's encoding; how a header's value is encoded and trimmed; when a body is sent or read whole, streamed, or not read at all. No feature's writer looks at the wire; the other side sees it on every call.
 
 - Settle each from the code that does it: follow the entry point to where it catches errors and exits, and read what it does there. A declaration is no evidence - an enum lists codes the code may never use - and neither is a framework's default the entry point changes: argparse exits 2 on a usage error unless the program catches it and exits otherwise.
-- One fact a line, without the `- `, exact: the stream, the text, the code. In `where`, the files whose code decides it.
+- One fact a line, without the `- `, exact: the stream, the text, the code. In `evidence`, the lines whose code decides it, each quoted exactly: the harness greps them.
 - Only what the stack you named does not say the same way: where the original departs from it, or what it leaves open.
 
-## Concepts
+- `instances`: the behaviours of the cards (their `bhv:` ids) that are nothing but a case of the rule - only those, since no feature describes them again. A behaviour that also says something of its own is no instance.
 
-`definitions`: the core concepts of each part's domain - what its data model, its tables and its screens are about: `:User:`, `:Order:`, `:Invoice:`. Each is one plain sentence that starts with the concept and says what it is, with its attributes when they matter to what users see. Only those used across the software; the agents that capture each feature define their own. Concept names are CamelCase between colons, and never one of the predefined ones (:Implementation:, :UnitTests:, :ConformanceTests:, :AcceptanceTests: and the rest).
+## The glossary
+
+`definitions`, a part's each: the core concepts of each part's domain - what its data model, its tables and its screens are about: `:User:`, `:Order:`, `:Invoice:`. Each is one plain sentence that starts with the concept and says what it is, with its attributes when they matter to what users see. Only those used across the software; the agents that capture each feature define their own. Concept names are CamelCase between colons, and never one of the predefined ones (:Implementation:, :UnitTests:, :ConformanceTests:, :AcceptanceTests: and the rest).
 
 Every concept your bullets use must be one of yours or a predefined one. Two definitions never name each other - `:Link:` naming `:LinkCode:` and `:LinkCode:` naming `:Link:` is a circle ***plain refuses: the one built on the other names it, and that one names nothing back.
+
+The cards name concepts in their own words, chunk by chunk: the same idea under two names (`Job` and pulse) is one concept; one word for two ideas (`module`, a ***plain module and a TypeScript one) is two. In `glossary`, map each of your concepts to the cards' names it merges (`from_cards`) and the literals the code uses for it (`code_words`, each in a captured file). Every writer names concepts by your glossary, and defines none of its own unless a writer needs one you lack.

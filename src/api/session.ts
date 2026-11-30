@@ -78,7 +78,7 @@ export {
 } from "../chat-entries.ts";
 export type { SkillProgress } from "../session-events.ts";
 export type { SessionSpending } from "../session-spending.ts";
-export { CAPTURE_PHASES, COMPACT_PHASES, capturePhases, captureStageText, type CaptureStatus } from "../capture/progress.ts";
+export { CAPTURE_PHASES, CAPTURE_STAGES, capturePhases, captureStageText, workOf, type CaptureStatus } from "../capture/progress.ts";
 export type { CaptureResult } from "../capture/capture.ts";
 export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeAction, type NoticeAnswer, type NoticeSeverity, type NoticeState, type SentinelCheck } from "../notice.ts";
 export type { CheckRequest } from "../sentinel-check.ts";

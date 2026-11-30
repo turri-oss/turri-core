@@ -74,7 +74,7 @@ describe("turri init-config", () => {
     expect(config0.models).toEqual({
       "capture-exploration": { model: "anthropic/claude-haiku-5-5", thinking: "low" },
       "capture-analysis": { model: "anthropic/claude-sonnet-5-5", thinking: "low" },
-      capture: { model: "anthropic/claude-opus-5-5", thinking: "medium" },
+      capture: { model: "anthropic/claude-sonnet-5-5", thinking: "high" },
     });
     for (const key of ["module", "judgeModel", "conformanceBudget", "unittestsScript", "conformanceTestsScript", "prepareEnvironmentScript"] as const) {
       expect(config0[key], key).toBeUndefined();
@@ -114,7 +114,7 @@ describe("turri init-config", () => {
     expect(readProjectConfig(dir).models).toMatchObject({
       "capture-exploration": { model: "amazon-bedrock/eu.anthropic.claude-haiku-5-5", thinking: "low" },
       "capture-analysis": { model: "amazon-bedrock/eu.anthropic.claude-sonnet-5-5", thinking: "low" },
-      capture: { model: "amazon-bedrock/eu.anthropic.claude-opus-5-5", thinking: "medium", turnLimit: 280 },
+      capture: { model: "amazon-bedrock/eu.anthropic.claude-sonnet-5-5", thinking: "high", turnLimit: 280 },
       chat: { model: "amazon-bedrock/eu.anthropic.claude-opus-5-5", thinking: "medium" },
       coding: { model: "amazon-bedrock/eu.anthropic.claude-haiku-5-5", thinking: "low", turnLimit: 180 },
       reviewer: { model: "custom/reviewer", thinking: "high" },
