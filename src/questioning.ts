@@ -1,3 +1,5 @@
+import { renderPrompt } from "./prompts.ts";
+
 /**
  * How many questions an interview may put to the person in each phase it caps, and how broad each is - the
  * questioning level, the first thing a skill with `metadata.questioning` asks. Light, medium and thorough cap each such
@@ -22,28 +24,24 @@ export const QUESTIONING_LEVELS: QuestioningLevel[] = [
     name: "light",
     cap: 3,
     option: "Light - at most 3 broad questions a phase, turri decides the details",
-    breadth:
-      "Ask broad questions: each settles a whole area of the phase at once - the features and their order, what the product does end to end - proposing what fits the brief for the person to confirm or correct. The details are yours.",
+    breadth: renderPrompt("questioning/light"),
   },
   {
     name: "medium",
     cap: 5,
     option: "Medium - at most 5 questions a phase, each a feature or topic",
-    breadth:
-      "Ask about one feature or topic a question, with its main rules in the same question. The edge cases are yours.",
+    breadth: renderPrompt("questioning/medium"),
   },
   {
     name: "thorough",
     cap: 10,
     option: "Thorough - at most 10 narrow questions a phase, edge cases included",
-    breadth:
-      "Ask narrow questions: one feature, rule or edge case a question, with follow-ups on the ones that matter most.",
+    breadth: renderPrompt("questioning/thorough"),
   },
   {
     name: "best judgement",
     option: "Best judgement - turri decides how much each phase asks",
-    breadth:
-      "Ask as broadly or as narrowly as each area needs - narrow where the person's answer changes the product, broad or not at all where the brief already says.",
+    breadth: renderPrompt("questioning/best-judgement"),
   },
 ];
 
@@ -107,8 +105,7 @@ export function createQuestioning(options: {
   const capped = () => phases.includes(phase);
   const state = (): QuestioningState => ({ level: level.name, asked: { ...asked }, over: [...over] });
   const changed = () => options.onChange?.(state());
-  const decideTheRest =
-    "Decide what is left yourself, as a careful engineer would, in the light of the intent brief, and say in one line what you chose.";
+  const decideTheRest = renderPrompt("questioning/decide-the-rest");
 
   return {
     level,
@@ -136,23 +133,17 @@ export function createQuestioning(options: {
       return `The ${phase} phase's questions are over. ${decideTheRest} End the phase with its summary and its confirmation, asked with confirms_phase.`;
     },
     note(next, first) {
-      const chosen = `The person chose ${level.name} questioning${first ? " - the harness asked it, so do not ask it again" : ""}.`;
-      if (!phases.includes(next)) {
-        return first ? `${chosen} It caps the questions of the ${phases.join(" and ")} phases, not this one.` : undefined;
-      }
-      const limit =
-        level.cap !== undefined
-          ? `Ask at most ${level.cap} questions with ask_user in this phase, follow-ups included; past them ask_user refuses. To stop sooner, call end_questions.`
-          : "Stop asking once the phase is settled enough to build: call end_questions.";
-      return [
-        chosen,
-        limit,
-        level.breadth,
-        "Whatever the level, the questions cover all of the phase's topics: the level sets their depth, not their reach.",
-        "The phase's closing confirmation is asked with confirms_phase: true and is not counted.",
-        `What the questions leave open: ${decideTheRest}`,
-        "The level limits the questions, never the spec changes: write as many as the phase needs, decided ones included.",
-      ].join(" ");
+      const capped = phases.includes(next);
+      if (!capped && !first) return undefined;
+      return renderPrompt("questioning/note", {
+        level: level.name,
+        first,
+        capped,
+        hasCap: level.cap !== undefined,
+        cap: String(level.cap ?? ""),
+        breadth: level.breadth,
+        phases: phases.join(" and "),
+      });
     },
     state,
   };

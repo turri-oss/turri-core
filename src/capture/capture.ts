@@ -9,6 +9,7 @@ import { findTestScripts, testingScriptSkill, type ScriptKind } from "../regener
 import { checkModule } from "../module-check.ts";
 import type { CheckResult } from "../plain/check.ts";
 import { conformanceOf, stdlibCatalogue, stdlibTemplates } from "../stdlib.ts";
+import { renderPrompt } from "../prompts.ts";
 import { AREAS_TOOL, askAgent, capturePrompt, watched, COMPACT_TOOL, CONCEPTS_TOOL, CONVENTIONS_TOOL, CORRECTIONS_TOOL, definitionsOf, EDITS_TOOL, FEATURE_TOOL, FEATURES_TOOL, INTERFACE_TOOL, leftOutOf, MODULES_TOOL, OWNERS_TOOL, records, REFERENCE_CHECKED_TOOL, REFERENCE_TOOL, strings, SURVEY_TOOL, text, TRIAL_TOOL, type AgentOptions } from "./agents.ts";
 import { buildOrder, covers, entriesOf, filesOf, kebab, linesOf, renderArea, testEvidence, type TestEvidence } from "./area.ts";
 import { entriesIn, entryFile, entrySurface, interfaceConcept, renderReference, interfaceDefinition, interfaceGaps, interfaceIn, leftOutPaths, namedExactly, namedIn, optionsNotInReference, referenceOf, shownSurface } from "./interface.ts";
@@ -379,7 +380,7 @@ class CaptureRun {
             const context = [
               this.codebaseBlock(),
               `<part>\n${item.part.name} - ${item.part.about}\n</part>`,
-              `<files>\n${listed.length > 0 ? listed.join("\n") : "The map found no interface in the part's files: find it - from its entry points, where its arguments, routes and variables are read."}\n</files>`,
+              `<files>\n${listed.length > 0 ? listed.join("\n") : renderPrompt("capture/capture-no-interface")}\n</files>`,
               `<map>\n${renderArea(this.map, item.part.paths, Math.floor(this.budget / 2))}\n</map>`,
             ].join("\n\n");
             const { answer, problems } = await askAgent(this.agent(item.label, "reference", context, { reads: true, rules: false, calls: 60 }, "capture-exploration"), { ...REFERENCE_TOOL, convert: referenceAnswerOf }, (answer) =>
@@ -469,15 +470,15 @@ class CaptureRun {
   /** What a feature's writer is told of the interface in its files: the reference's entries, exact, and what to do with them. */
   private writerInterfaceBlock(part: string, paths: string[]): string {
     const api = this.state.pythonInterfaces?.[part];
-    const library = api ? `\n<public Python API>\nThese exact public imports and signatures are already in ${interfaceConcept(part)}'s linked reference. Use the concept where you describe their behaviour. Keep literal lists and signatures in the reference; write what a caller observes in the spec.\n${api.slice(0, this.budget)}\n</public Python API>` : "";
+    const library = api ? `\n${renderPrompt("capture/capture-python-api", { concept: interfaceConcept(part), api: api.slice(0, this.budget) })}` : "";
     const { entries, unlisted } = this.interfaceFor(part, paths);
     if (referenceOf(this.state, part).entries.length === 0) {
-      return interfaceBlock("the interface in your files", "Every option, command, route, screen and environment variable the code defines in your feature's files - capture exactly each your feature owns:", unlisted) + library;
+      return interfaceBlock("the interface in your files", renderPrompt("capture/capture-interface-yours"), unlisted) + library;
     }
     const concept = interfaceConcept(part);
     return referenceBlock(
       "the interface in your files",
-      `Taken from the code, every literal checked against it: ${concept}'s reference, which every functional spec using ${concept} carries. Of these, capture what each your feature owns does - by its exact name, using ${concept}. What one takes, its choices, its default and its help are the reference's: say them only where a behaviour turns on them, and never otherwise than here.`,
+      renderPrompt("capture/capture-reference-yours", { concept }),
       entries,
       unlisted,
     ) + library;
@@ -488,7 +489,7 @@ class CaptureRun {
     const { entries } = referenceOf(this.state, part);
     const exact = entries.filter((entry) => gaps.some((gap) => gap.name === entrySurface(entry).name && gap.path === entryFile(entry)));
     const rest = gaps.filter((gap) => !exact.some((entry) => gap.name === entrySurface(entry).name && gap.path === entryFile(entry)));
-    return referenceBlock("the interface to capture", "Named in no functional spec of the part - capture each exactly, or drop it, by name, with why:", exact, rest);
+    return referenceBlock("the interface to capture", renderPrompt("capture/capture-gaps"), exact, rest);
   }
 
   /** The manifests near the root, each cut short: what the codebase is built on. */
@@ -736,7 +737,7 @@ class CaptureRun {
       `<part>\n${part.name} - ${part.about}\n</part>`,
       stackBlock(part),
       `<concepts>\n${part.definitions.map((definition) => `- ${definition.text}`).join("\n") || "None given."}\n</concepts>`,
-      `<features of ${part.name}>\nEvery feature of the part, in build order, with what it owns - yours marked:\n${this.featureList(part.name, { mine: key })}\n</features of ${part.name}>`,
+      `<features of ${part.name}>\n${renderPrompt("capture/capture-features-yours")}\n${this.featureList(part.name, { mine: key })}\n</features of ${part.name}>`,
       [
         "<feature>",
         `${key} - ${feature.title}: ${feature.about}`,
@@ -844,13 +845,11 @@ class CaptureRun {
               readabilityContext(module, sharedModule.definitions, chunk, stackBlock(this.part(module.part))),
               referenceBlock(
                 "the interface in its code",
-                reference.entries.length > 0
-                  ? `Taken from the code, every literal checked against it - ${interfaceConcept(module.part)}'s reference, which the ***plain carries. The ***plain must agree with it, and with the code:`
-                  : "Every option, command, route, screen and environment variable the code of this module's features defines:",
+                renderPrompt("capture/capture-verify-interface", { reference: reference.entries.length > 0, concept: interfaceConcept(module.part) }),
                 own.entries,
                 own.unlisted,
               ),
-              ...(invented.length > 0 ? [`<options the ***plain names that the reference does not have>\n${invented.map((option) => `\`${option}\``).join(", ")} - an option the code does not define is wrong, unless the code shows otherwise.\n</options the ***plain names that the reference does not have>`] : []),
+              ...(invented.length > 0 ? [renderPrompt("capture/capture-invented-options", { options: invented.map((option) => `\`${option}\``).join(", ") })] : []),
               `<map>\n${renderArea(this.map, paths, Math.floor(this.budget / 2))}\n</map>`,
             ].join("\n\n");
             const { answer } = await askAgent(
@@ -1026,14 +1025,14 @@ class CaptureRun {
       [
         "<how its conformance tests run>",
         ...(conformance !== undefined ? [`### ${conformance.name}`, conformance.text.trim(), ""] : []),
-        ...(reqs.length > 0 ? ["### The part's test reqs", ...reqs.map((req) => `- ${req}`)] : conformance === undefined ? ["None written: run each scenario as a black-box test would - from outside, its output captured, its input not a terminal."] : []),
+        ...(reqs.length > 0 ? ["### The part's test reqs", ...reqs.map((req) => `- ${req}`)] : conformance === undefined ? [renderPrompt("capture/capture-no-test-reqs")] : []),
         "</how its conformance tests run>",
       ].join("\n"),
       ...((part.conventions ?? []).length > 0 ? [`<conventions>\n${part.conventions!.map((convention) => `- ${convention.text}`).join("\n")}\n</conventions>`] : []),
       `<definitions>\n${[...sharedModule.definitions, ...module.definitions].map((definition) => `- ${definition.text}`).join("\n") || "None."}\n</definitions>`,
       `<functional specs of ${module.name}>\n${funcIds.map((funcId) => `# ${funcId}\n${specs.get(funcId)?.text ?? ""}`).join("\n\n")}\n</functional specs of ${module.name}>`,
       `<scenarios to try>\n${batch.map((scenario) => `### ${scenario.funcId}, scenario ${scenario.scenarioId} (${scenario.kind})\n${scenario.text}`).join("\n\n")}\n</scenarios to try>`,
-      `<your folder>\n${slashed(copy.folder)} - a copy of the original codebase: its files as git has them, ${copy.installed ? "where an agent before you tried other scenarios of the module - what it installed may be there: look before installing again" : "nothing installed"}.\n</your folder>`,
+      renderPrompt("capture/capture-trial-folder", { folder: slashed(copy.folder), installed: copy.installed }),
     ].join("\n\n");
   }
 
@@ -1268,7 +1267,7 @@ function capturedOf(params: Record<string, unknown>): CapturedFeature {
 
 /** The interface among some files, file by file, for an agent: each name the code gives it, so many at most. */
 export function interfaceBlock(tag: string, lead: string, surfaces: InterfaceSurface[]): string {
-  if (surfaces.length === 0) return `<${tag}>\nThe map found none in these files: find it in the code.\n</${tag}>`;
+  if (surfaces.length === 0) return renderPrompt("capture/capture-none-found", { tag, reference: false });
   const byFile = new Map<string, string[]>();
   for (const surface of surfaces.slice(0, INTERFACE_LISTED)) byFile.set(surface.path, [...(byFile.get(surface.path) ?? []), surface.kind === "env" ? `\`${surface.name}\` (environment variable)` : `\`${surface.name}\``]);
   const more = surfaces.length > INTERFACE_LISTED ? [`and ${surfaces.length - INTERFACE_LISTED} more, in these files and others of yours`] : [];
@@ -1280,7 +1279,7 @@ export function interfaceBlock(tag: string, lead: string, surfaces: InterfaceSur
  * choices and its default, and where - and, after them, what the map found there that the reference does not list.
  */
 export function referenceBlock(tag: string, lead: string, entries: InterfaceEntry[], unlisted: InterfaceSurface[]): string {
-  if (entries.length === 0 && unlisted.length === 0) return `<${tag}>\nNone in these files: find it in the code.\n</${tag}>`;
+  if (entries.length === 0 && unlisted.length === 0) return renderPrompt("capture/capture-none-found", { tag, reference: true });
   const line = (entry: InterfaceEntry) => {
     const facts = [
       ...(entry.aliases.length > 0 ? [`also ${entry.aliases.map((alias) => `\`${alias}\``).join(", ")}`] : []),
@@ -1295,7 +1294,7 @@ export function referenceBlock(tag: string, lead: string, entries: InterfaceEntr
   const more = entries.length > INTERFACE_LISTED ? [`and ${entries.length - INTERFACE_LISTED} more - the reference lists them all`] : [];
   const others =
     unlisted.length > 0
-      ? [entries.length > 0 ? "Found by the map, and in no entry of the reference - read each where it is:" : "", ...unlisted.slice(0, INTERFACE_LISTED).map((surface) => `- ${shownSurface(surface)}`)].filter((text) => text !== "")
+      ? [entries.length > 0 ? renderPrompt("capture/capture-reference-unlisted") : "", ...unlisted.slice(0, INTERFACE_LISTED).map((surface) => `- ${shownSurface(surface)}`)].filter((text) => text !== "")
       : [];
   return [`<${tag}>`, lead, ...shown, ...more, ...others, `</${tag}>`].join("\n");
 }
@@ -1424,14 +1423,7 @@ export function testsBlock(evidence: TestEvidence[], budget: number): string {
     const more = file.tests.length > TESTS_LISTED ? `, and ${file.tests.length - TESTS_LISTED} more` : "";
     return `- ${file.path} - ${file.lines} lines: ${names}${more}`;
   });
-  return [
-    "<the original's tests>",
-    evidence.length === 0
-      ? `No file of your feature is a test of the original - its tests may be elsewhere: grep for what it does. You may write up to ${budget} scenarios.`
-      : `The original tests your feature's files in ${lines} lines - you may write up to ${budget} scenarios, the most where these are densest:`,
-    ...files,
-    "</the original's tests>",
-  ].join("\n");
+  return renderPrompt("capture/capture-tests", { anyTests: evidence.length > 0, lines: String(lines), budget: String(budget), files: files.join("\n") });
 }
 
 function readabilityContext(module: AssembledModule, shared: Array<{ text: string }>, specs: AssembledModule["features"][number]["specs"], stack: string): string {
@@ -1463,14 +1455,12 @@ export function stackBlock(part: Part): string {
     imported.push(name);
   };
   if (part.stdlibStack !== undefined) visit(part.stdlibStack);
-  return [
-    "<stack>",
-    ...(imported.length > 0 ? ["Built on turri's standard library - what these say the code does is settled already: never write it again.", ""] : []),
-    ...imported.flatMap((name) => [`### ${name}`, templates.get(name)!.text, ""]),
-    ...(part.implementationReqs.length > 0 ? ["### The part's own implementation reqs", ...part.implementationReqs.map((req) => `- ${req}`), ""] : []),
-    ...((part.conventions ?? []).length > 0
-      ? ["### The part's conventions - settled from its code: every functional spec and scenario follows them, and none decides them again", ...part.conventions!.map((convention) => `- ${convention.text}`)]
-      : []),
-    "</stack>",
-  ].join("\n");
+  return renderPrompt("capture/capture-stack", {
+    anyImported: imported.length > 0,
+    templates: imported.map((name) => `### ${name}\n${templates.get(name)!.text}\n`).join("\n"),
+    anyReqs: part.implementationReqs.length > 0,
+    reqs: part.implementationReqs.map((req) => `- ${req}`).join("\n"),
+    anyConventions: (part.conventions ?? []).length > 0,
+    conventions: (part.conventions ?? []).map((convention) => `- ${convention.text}`).join("\n"),
+  });
 }

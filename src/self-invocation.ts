@@ -10,6 +10,7 @@
  */
 
 import { createBashToolDefinition, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { renderPrompt } from "./prompts.ts";
 import { machineChange, machineChangeReason } from "./regenerate/command-check.ts";
 
 /** The tool that does what a turri subcommand does, from inside the conversation. */
@@ -105,17 +106,7 @@ export function refusal(what: string): string {
 }
 
 /** The instruction that goes into the conversation's system prompt. */
-export const TOOLS_NOT_CLI = [
-  "<turri-tools>",
-  "In this conversation, you do your work with your tools - regenerate, conform, cultivate and the rest - which run as",
-  "background jobs the user can watch and halt. To try what is regenerated, launch it - never by hand in plain_modules. Never",
-  "run your own command line (turri regenerate, conform, cultivate, launch, turri itself; npm run",
-  "regenerate and the like) or start another pi through bash:",
-  "that is a separate headless run the user cannot see or stop. Only when the user explicitly asks for the",
-  "command line, run it. Configuring pi itself - turri install, update, remove, list; pi install, update, list, config, auth; or its settings files -",
-  "is fine; it starts no agent.",
-  "</turri-tools>",
-].join("\n");
+export const TOOLS_NOT_CLI = renderPrompt("chat/tools-not-cli");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTool = ToolDefinition<any, any, any>;

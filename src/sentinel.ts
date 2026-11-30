@@ -13,10 +13,11 @@ import { describePulseView, pulseView } from "./regenerate/ledger-view.ts";
 import { MODULES_DIR, ensureInScratch } from "./regenerate/paths.ts";
 import { describeHolder, howToFree, launchLogDir, listenersOf, whoHolds, type LaunchedProcess } from "./regenerate/launch.ts";
 import { projectDirOf } from "./regenerate/paths.ts";
-import { LAUNCHED_ONLY, launchedDir, whatRuns, type PulseLaunch } from "./launch-session.ts";
+import { launchedDir, whatRuns, type PulseLaunch } from "./launch-session.ts";
 import { launchText } from "./launch-track.ts";
 import { SENTINEL, SENTINEL_START, wentWrong, type Conclusion, type Notice, type NoticeInput, type SentinelCheck } from "./notice.ts";
 import type { CheckedSpec } from "./sentinel-check.ts";
+import { renderPrompt } from "./prompts.ts";
 
 export * from "./notice.ts";
 
@@ -129,18 +130,7 @@ export function keepGuidance(cwd: string, text: string): void {
  */
 export function pulseEndsBlock(sentinel: boolean, shown = false): string {
   // A front end that shows pulse ends itself: what the sentinel finds is shown to the person there, not said here.
-  if (sentinel && shown) return "<pulse-ends>\nThe sentinel checks finished pulses. Their results, its conclusions and its notices are shown to the person where they watch the pulses. Do not announce them here. Answer if the person asks; when they accept a notice's action, do the task you are given.\n</pulse-ends>";
-  return sentinel
-    ? [
-        "<pulse-ends>",
-        "The sentinel - a chat of my own, beside this one - checks every pulse that finishes and tests what was launched.",
-        "When a pulse lands, the chat the person is in is told, to tell them it landed and what the sentinel does with it -",
-        "and nothing more: the pulse is the sentinel's. A pulse that went wrong you are not told of. What needs the person, the",
-        "sentinel puts to them as a notice in the chat they are in: what is wrong, and what can be done. When they accept",
-        "one, you are given it, and what they chose: do it.",
-        "</pulse-ends>",
-      ].join("\n")
-    : "<pulse-ends>\nWhen a pulse asked for in this chat ends, you are told, and react to it.\n</pulse-ends>";
+  return renderPrompt("sentinel/pulse-ends", { sentinel, shown });
 }
 
 /**
@@ -149,26 +139,15 @@ export function pulseEndsBlock(sentinel: boolean, shown = false): string {
  * launched in the background, and the sentinel tests it once it runs.
  */
 export function landedNote(job: Job, options: { shown?: boolean; launching?: boolean } = {}): string {
-  const launching = options.launching === true;
   // The host showed the person the pulse's end itself: what happened, for when they ask - nobody is told anything now.
-  if (options.shown === true) {
-    return [
-      `Pulse ${job.id} - ${pulseName(job)} - landed, after ${formatDuration(job)}.`,
-      "",
-      (job.report ?? "").trim(),
-      "",
-      `The sentinel - a chat of my own beside this one - checks it${launching ? ", once it is launched, in the background, and tests what runs" : ""}; the person was shown that it landed. The pulse is the sentinel's: nothing is to be tested, launched, opened or run for it here.`,
-    ].join("\n");
-  }
-  return [
-    `Pulse ${job.id} - ${pulseName(job)} - landed, after ${formatDuration(job)}.`,
-    "",
-    (job.report ?? "").trim(),
-    "",
-    `${launching ? "It is being launched in the background, and the sentinel" : "The sentinel"} - a chat of my own beside this one - checks it${launching ? " and tests what runs once it is up" : " now"}. If it finds something wrong, it puts it to the person in the chat they are in, with what can be done; when it is done, you are told.`,
-    "",
-    `Tell the person, in a line or two, what landed and that the sentinel is checking it${launching ? " - and tests it once it is launched" : ""}. Do nothing else about it: the pulse is the sentinel's now. Do not test it, launch it, open it, run anything for it, or start other work because of it - whatever the project's guidance says to do when a pulse finishes.`,
-  ].join("\n");
+  return renderPrompt("sentinel/landed-note", {
+    id: job.id,
+    pulse: pulseName(job),
+    duration: formatDuration(job),
+    report: (job.report ?? "").trim(),
+    shown: options.shown === true,
+    launching: options.launching === true,
+  });
 }
 
 /**
@@ -180,82 +159,14 @@ export function sentinelPrompt(cwd: string, options: { extraTools?: string[]; su
   const tools = options.extraTools ?? [];
   const surface = options.surface?.trim() ?? "";
   const theirs = tools.length > 0 ? tools.join(", ") : "the host's tools";
-  return [
-    "<sentinel>",
-    "You are turri's sentinel: a chat of turri's own, beside the chats the person talks to while they build their software",
-    "with turri. Every pulse that finishes comes to you, each in a conversation of its own - and functional specs the person",
-    "asks you to check. This conversation is for the pulse, or the check, in the message turri writes first. For a pulse:",
-    "what it was, how it ended,",
-    ...(surface === ""
-      ? ["its ***plain diff, its log, and what was launched. The person does not watch you: they are in another chat, and", "hear from you only through notify_person."]
-      : [
-          "its ***plain diff, its log, and what was launched. The person can watch you try it, where the host shows it;",
-          "they talk to you in another chat, and hear what you find only through notify_person.",
-        ]),
-    "",
-    "For the pulse:",
-    "1. Check how it went, from what turri tells you - and, when that is not enough, the pulse in full (pulses with its id),",
-    "   its log, and the code and the ***plain, which you read.",
-    "2. When it was launched (the message says so - launch-after-pulse is on), test it: it is running where the message",
-    "   says - a launch that holds the pulse's commit, and the pulses after it the message names. Test what the message",
-    "   says this pulse changed - what a later pulse changed again is that pulse's to test. How far you test is yours to",
-    "   judge, from what the pulse changed and what the ***plain says",
-    "   it should do: that it came up, answers, and does what its ***plain diff says it now does. Where the ***plain picks",
-    "   one way among several - which of a tie comes first, how a default is chosen - try an input on which the ways give",
-    "   different answers, so a pass shows the ***plain's way and no other: a tie whose first word is also first",
-    "   alphabetically tells \"first in the file\" from nothing.",
-    "3. When something is wrong - the pulse failed or stopped, it did not pass, the launch did not come up, the software",
-    "   does not do what its ***plain says - find out why. Then:",
-    "   - When it is the project's tooling - a testing script, or where config.turri.yaml says the scripts are and which",
-    "     toolchain folders the agents may read (toolchains:) - fix it yourself, with edit: a script calling python3 where",
-    "     this machine has python of the version the ***plain names, a path that moved, a flag the tool's version does not",
-    "     take. Check what you rely on in your shell first (`command -v python`, `python --version`). Then call resume for",
-    "     the module, so the work runs again with the fix - and notify_person once, fixed: true, severity info, no actions:",
-    "     what you changed and why, the lines before and after in the evidence.",
-    "   - Anything else, call notify_person once: what is wrong, what shows it, and what the person can do about it, each",
-    "     a task the agent of their chat can carry out once they accept it - a change to the ***plain, a credential to",
-    "     provide, a pulse to regenerate again. Be exact: the task is all that agent is given. What the machine lacks - a",
-    "     toolchain, a tool, a system library - and any setting of the machine's or the person's shell: say exactly what",
-    "     the person runs themselves (`brew install node`), and make the action resuming once they have.",
-    "   When it is a gap in the ***plain the build settled with an assumption - something the person may reasonably leave",
-    "   as it is - say so with ignorable: the gap in the summary, what the build does in the evidence. Never for",
-    "   something broken, a pulse that went wrong, or a launch that did not come up.",
-    "4. When all is well, notify no one.",
-    "5. Last, call conclude once for it - holds or wrong, and in a line or two what you checked and what you found:",
-    "   the chat the person is in is told, whether all is well or not. Then say the same here, in a line or two.",
-    "",
-    "For a check: the person picked functional specs of a module for you to test in what is launched of it, which runs where the",
-    "message says. Test those - what each says and its scenarios - not the module's other functional specs. Notify the",
-    "person of what does not do what its ***plain says, as for a pulse, and call conclude once for the check, by its id.",
-    "",
-    "You fix the project's tooling and nothing else. Your file tools read the whole project; write and edit reach only the",
-    "testing scripts and config.turri.yaml - and in it only where the scripts are, and toolchains:. Your shell runs with",
-    "the project read only; the files you try a launch with go in $TMPDIR - /tmp is outside what it may write. It sees no",
-    "other process: ps and lsof do not run there - who_holds says what holds a port and whose it is. You never change ***plain - it is the person's intent, never yours to fix - and never",
-    "launch, or regenerate but by resume after a fix of yours. You install nothing on this machine and change none of",
-    "its settings, nor the person's shell - under no circumstances: that is always the person's, said in a notice. You",
-    "never ask the person questions - a notice is how you reach them.",
-    "",
-    "The person can talk to you here. When they tell you how to check - what to test, what to leave alone, where things",
-    "run - keep it with keep_guidance, in their words, so it holds from now on: this conversation ends with its pulse,",
-    "and the next pulse's starts afresh, with only what you kept. What the person chose to leave as the build has it is",
-    "in your guidance too: do not raise it again, unless the build no longer does what they accepted.",
-    ...(surface !== ""
-      ? [
-          "",
-          "Where the person watches you, in the host's words:",
-          "<surface>",
-          surface,
-          "</surface>",
-          `Try what is launched with ${theirs}, where the person can watch. Keep your shell for what those cannot show - logs, exit`,
-          "codes, files.",
-        ]
-      : tools.length > 0
-        ? ["", `The host gives you ${theirs} to test with as well.`]
-        : []),
-    "</sentinel>",
-    ...(guidance !== "" ? ["", "<guidance>", "What the person told you to keep in mind:", guidance, "</guidance>"] : []),
-  ].join("\n");
+  return renderPrompt("sentinel/system", {
+    hosted: surface !== "",
+    surface,
+    hostTools: tools.length > 0,
+    theirs,
+    hasGuidance: guidance !== "",
+    guidance,
+  });
 }
 
 /** What the sentinel is told of one finished pulse: the ledger's facts, the chats, and what runs of it. */
@@ -269,64 +180,68 @@ export function sentinelBrief(job: Job, context: { project: string; asked?: stri
       return undefined;
     }
   })();
-  const ended =
-    job.status === "succeeded"
-      ? didNotPass(job)
-        ? "ran to its end, and what it built did not pass"
-        : "finished, and landed what it built"
-      : job.status === "stopped"
-        ? "was stopped"
-        : "failed";
-  const lines = [`Pulse ${job.id} - ${pulseName(job)} - ${ended}, after ${formatDuration(job)}.`];
-  if (context.asked !== undefined) lines.push(`It was asked for in the chat "${context.asked}".`);
-  if (context.focused !== undefined) lines.push(`The person is in the chat "${context.focused}": a notice goes there.`);
-  lines.push("", job.status === "succeeded" ? (job.report ?? "").trim() : (job.error ?? job.note ?? "").trim());
-  if (view !== undefined) lines.push("", "What the ledger has of it:", view);
-  else if (job.diff !== undefined && job.diff.trim() !== "") lines.push("", "Its ***plain diff:", job.diff.trimEnd());
-  if (job.logFile !== undefined) lines.push("", `Its log: ${job.logFile}`);
-  if (job.status === "succeeded" && !didNotPass(job)) lines.push("", ...launchLines(job, context.launch));
-  if (job.specConflict !== undefined) {
-    lines.push("", "It stopped on two functional specs that contradict each other: turri has put that to the person itself. Notify no one about it.");
-  } else if (wentWrong(job)) {
-    lines.push(
-      "",
-      "It went wrong: find out why. A testing script, or where the config says the scripts are, is yours to fix - then resume",
-      "the module, and tell the person what you changed. Anything else, notify the person. What the chat would have been told",
-      "to do about it - each step of it that is not a fix to the tooling is a task for a notice's action, not yours, and an",
-      "install is never anyone's but the person's:",
-      context.reaction,
-    );
-  }
-  lines.push("", `When you are done with it, call conclude for ${job.id} - whether all is well or not.`);
-  return lines.join("\n");
+  const landed = job.status === "succeeded" && !didNotPass(job);
+  const diff = job.diff !== undefined && job.diff.trim() !== "" ? job.diff.trimEnd() : "";
+  return renderPrompt("sentinel/brief", {
+    id: job.id,
+    pulse: pulseName(job),
+    succeeded: job.status === "succeeded",
+    notPassed: didNotPass(job),
+    stopped: job.status === "stopped",
+    duration: formatDuration(job),
+    hasAsked: context.asked !== undefined,
+    asked: context.asked ?? "",
+    hasFocused: context.focused !== undefined,
+    focused: context.focused ?? "",
+    outcome: job.status === "succeeded" ? (job.report ?? "").trim() : (job.error ?? job.note ?? "").trim(),
+    hasView: view !== undefined,
+    view: view ?? "",
+    hasDiff: diff !== "",
+    diff,
+    hasLog: job.logFile !== undefined,
+    log: job.logFile ?? "",
+    landed,
+    launch: landed ? launchLines(job, context.launch) : "",
+    specConflict: job.specConflict !== undefined,
+    wentWrong: wentWrong(job),
+    reaction: context.reaction,
+  });
 }
 
 /** What runs for a pulse that landed, as the sentinel is told it: the launch that holds its commit, or why there is none to test. */
-function launchLines(job: Job, launch: PulseLaunch): string[] {
+function launchLines(job: Job, launch: PulseLaunch): string {
   const spec = (each: { module: string; funcId: string }) => `${each.module}:${each.funcId}`;
-  if (launch.off === true) return [`${launch.commit !== undefined ? `Its commit is ${launch.commit.slice(0, 7)}. ` : ""}launch-after-pulse is off: nothing was launched, and you test nothing running - check the pulse alone.`, LAUNCHED_ONLY];
-  if (launch.commit === undefined) return ["Nothing was launched for it: turri has no commit it landed - check the pulse alone.", LAUNCHED_ONLY];
-  const commit = launch.commit.slice(0, 7);
-  if (launch.notAsked !== undefined) return [`Its commit is ${commit}. Its launch could not be asked for: ${launch.notAsked}`, "That is what you find out about: the launch did not come up.", LAUNCHED_ONLY];
-  if (launch.stopped === true || launch.launch === undefined) return [`Its commit is ${commit}. The person stopped its launch: nothing of it runs - check the pulse alone.`, LAUNCHED_ONLY];
-  const what = launch.launch;
-  const later = launch.later.map((other) => `${other.id} (${pulseName(other)})`);
-  const lines = [
-    `Its commit is ${commit}. It was launched in the background (launch-after-pulse): what runs is ${what.codebase} at ${what.short} (${what.id}), which holds it${what.codebase !== job.module && job.module !== undefined ? ` - ${what.codebase} is built on ${job.module}, and holds its code` : ""}${later.length > 0 ? ` and the pulses that landed after it - ${later.join(", ")}` : ""}.`,
-  ];
-  if (what.status === "failed") {
-    lines.push(
-      `That launch did not come up: ${launchText(what) || "the launch agent did not say why"}`,
-      "That is what you find out about: the launch did not come up. Test nothing in its place.",
-      LAUNCHED_ONLY,
-    );
-    return lines;
-  }
-  lines.push("What runs now:", ...whatRuns(launch.running, launchedDir(what)), LAUNCHED_ONLY);
-  if (launch.laterSpecs.length > 0) {
-    lines.push(`Test what this pulse changed - but not ${launch.laterSpecs.map(spec).join(", ")}: a later pulse changed ${launch.laterSpecs.length === 1 ? "it" : "them"} again, and its check tests ${launch.laterSpecs.length === 1 ? "it" : "them"}.`);
-  } else lines.push("Test what this pulse changed.");
-  return lines;
+  const off = launch.off === true;
+  const noCommit = !off && launch.commit === undefined;
+  const notAsked = !off && !noCommit && launch.notAsked !== undefined;
+  const stopped = !off && !noCommit && !notAsked && (launch.stopped === true || launch.launch === undefined);
+  const what = !off && !noCommit && !notAsked && !stopped ? launch.launch : undefined;
+  const failed = what?.status === "failed";
+  const why = notAsked ? launch.notAsked! : what !== undefined ? launchText(what) : "";
+  return renderPrompt("sentinel/brief-launch", {
+    off,
+    hasCommit: launch.commit !== undefined,
+    commit: launch.commit?.slice(0, 7) ?? "",
+    noCommit,
+    notAsked,
+    stopped,
+    launched: what !== undefined,
+    codebase: what?.codebase ?? "",
+    short: what?.short ?? "",
+    launchId: what?.id ?? "",
+    builtOn: what !== undefined && what.codebase !== job.module && job.module !== undefined,
+    module: job.module ?? "",
+    hasLater: launch.later.length > 0,
+    later: launch.later.map((other) => `${other.id} (${pulseName(other)})`).join(", "),
+    failed,
+    saidWhy: why !== "",
+    why,
+    runs: what !== undefined && !failed ? whatRuns(launch.running, launchedDir(what)).join("\n") : "",
+    testsChanges: what !== undefined && !failed,
+    hasLaterSpecs: launch.laterSpecs.length > 0,
+    laterSpecs: launch.laterSpecs.map(spec).join(", "),
+    oneLater: launch.laterSpecs.length === 1,
+  });
 }
 
 /**
@@ -337,36 +252,32 @@ export function sentinelCheckBrief(
   check: SentinelCheck,
   context: { specs: CheckedSpec[]; running: LaunchedProcess[]; commit?: string; failed?: { id: string; summary?: string }; focused?: string; dir?: string },
 ): string {
-  const lines = [
-    `Check ${check.id}: the person asked you to check ${check.funcIds.length === 1 ? "a functional spec" : `${check.funcIds.length} functional specs`} of ${check.module}, in what is launched of it.`,
-  ];
-  if (context.focused !== undefined) lines.push(`The person is in the chat "${context.focused}": a notice goes there.`);
-  lines.push(
-    "",
-    `What is launched of ${check.module} holds its code and that of every module its requires chain builds on${context.commit !== undefined ? `, at its commit ${context.commit}` : ""} - a commit that landed whole, never what a pulse is writing now.${context.failed !== undefined ? "" : " What runs now:"}`,
-    ...(context.failed !== undefined
-      ? [
-          `Its last launch, ${context.failed.id}, did not come up: ${context.failed.summary ?? "the launch agent did not say why"}`,
-          "That is what you find out about: the launch did not come up. Test nothing in its place.",
-        ]
-      : whatRuns(context.running, context.dir)),
-    LAUNCHED_ONLY,
-    "",
-    `Test these functional specs of ${check.module} - only these, not its others, though they run too:`,
-  );
-  for (const spec of context.specs) {
-    lines.push("", `# ${spec.funcId}`, spec.text);
+  const specs = context.specs.map((spec) => {
+    const lines = [`# ${spec.funcId}`, spec.text];
     for (const [title, scenarios] of [["Conformance scenarios", spec.conformance], ["Acceptance scenarios", spec.acceptance]] as const) {
       if (scenarios.length === 0) continue;
       lines.push(`${title}:`, ...scenarios.map((scenario) => `- ${scenario.id}: ${scenario.text.replace(/\n+/g, " ")}`));
     }
-  }
-  lines.push(
-    "",
-    "How far you test each is yours to judge, from what it says and its scenarios. When one does not do what its ***plain says, find out why and notify the person, as for a pulse, naming the check.",
-    `When you are done, call conclude for check ${check.id} - whether all is well or not.`,
-  );
-  return lines.join("\n");
+    return lines.join("\n");
+  });
+  const failed = context.failed;
+  return renderPrompt("sentinel/check-brief", {
+    id: check.id,
+    one: check.funcIds.length === 1,
+    count: String(check.funcIds.length),
+    module: check.module,
+    hasFocused: context.focused !== undefined,
+    focused: context.focused ?? "",
+    hasCommit: context.commit !== undefined,
+    commit: context.commit ?? "",
+    failed: failed !== undefined,
+    failedId: failed?.id ?? "",
+    saidWhy: failed?.summary !== undefined,
+    why: failed?.summary ?? "",
+    runs: failed !== undefined ? "" : whatRuns(context.running, context.dir).join("\n"),
+    hasSpecs: specs.length > 0,
+    specs: specs.join("\n\n"),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -557,38 +468,25 @@ export function concludeTool(conclude: (conclusion: Conclusion) => string | unde
 
 /** What the chat the person is in is told when the sentinel is done with a pulse: to say so, and do nothing more. */
 export function concludedNote(conclusion: Conclusion, options: { shown?: boolean } = {}): string {
-  const about =
-    conclusion.check !== undefined
-      ? `the check you asked for${conclusion.module !== undefined ? ` of ${conclusion.module}` : ""}`
-      : conclusion.module !== undefined
-        ? `${conclusion.module}${conclusion.pulse !== undefined ? ` pulse ${conclusion.pulse}` : ""}`
-        : `pulse ${conclusion.job}`;
-  if (conclusion.verdict === "unchecked") {
-    if (options.shown === true) return [`The sentinel did not do ${about} (${conclusion.check ?? conclusion.job}).`, conclusion.summary.trim()].join("\n");
-    return [`The sentinel did not do ${about} (${conclusion.check ?? conclusion.job}).`, conclusion.summary.trim(), "", "Tell the person, in a line, that it was not checked and why. Do nothing else about it."].join("\n");
-  }
   // How the person tries it themselves, as the launch the sentinel tested in said it.
-  const tryIt = conclusion.tryIt?.trim();
-  const launched = tryIt !== undefined && tryIt !== "" ? ["", `How the person tries it themselves, as its launch said it: ${tryIt}`] : [];
-  // The host showed the person the conclusion itself: what the sentinel found, for when they ask.
-  if (options.shown === true) {
-    return [
-      `The sentinel is done with ${about} (${conclusion.check ?? conclusion.job}): ${conclusion.verdict === "holds" ? "it holds" : "something is wrong"}.`,
-      conclusion.summary.trim(),
-      ...launched,
-      ...(conclusion.verdict === "wrong" ? ["", "Its notice in this chat says what is wrong and what can be done; nothing is done about it until the person answers it."] : []),
-    ].join("\n");
-  }
-  const howTo = launched.length > 0 ? " - and how they try it themselves, in a line or two, from what its launch said" : "";
-  return [
-    `The sentinel is done with ${about} (${conclusion.check ?? conclusion.job}): ${conclusion.verdict === "holds" ? "it holds" : "something is wrong"}.`,
-    conclusion.summary.trim(),
-    ...launched,
-    "",
-    conclusion.verdict === "holds"
-      ? `Tell the person, in a line, that the sentinel checked it and it holds - and what it checked${howTo}. Do nothing else about it.`
-      : `Tell the person, in a line, that the sentinel found something wrong, and that its notice in this chat says what and what can be done${howTo}. Do nothing else about it until they answer the notice.`,
-  ].join("\n");
+  const tryIt = conclusion.tryIt?.trim() ?? "";
+  return renderPrompt("sentinel/concluded-note", {
+    isCheck: conclusion.check !== undefined,
+    hasModule: conclusion.module !== undefined,
+    module: conclusion.module ?? "",
+    hasPulse: conclusion.pulse !== undefined,
+    pulse: String(conclusion.pulse ?? ""),
+    job: conclusion.job ?? "",
+    id: conclusion.check ?? conclusion.job ?? "",
+    unchecked: conclusion.verdict === "unchecked",
+    holds: conclusion.verdict === "holds",
+    wrong: conclusion.verdict === "wrong",
+    summary: conclusion.summary.trim(),
+    hasTryIt: tryIt !== "",
+    tryIt,
+    // The host showed the person the conclusion itself: what the sentinel found, for when they ask.
+    tell: options.shown !== true,
+  });
 }
 
 /** Bring a module up again once the sentinel fixed what stopped its pulse: what is left there is regenerated, its scripts run. */

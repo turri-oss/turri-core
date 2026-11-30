@@ -1,4 +1,3 @@
-import { fixMethod } from "./prompt.ts";
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, posix, relative, resolve, sep } from "node:path";
@@ -8,6 +7,7 @@ import { record, signatureHash } from "./ledger.ts";
 import { ensureInModulesScratch, isWithin, modulesScratchDir, slashed } from "./paths.ts";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 import { keepTestOutput, listFiles, shownTestOutput, type TestRun } from "./testing.ts";
 import { digestFiles } from "./codebase.ts";
 import { NOTES_FILE } from "./notes.ts";
@@ -312,38 +312,17 @@ export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: 
 
   const tools = used.map((kind) => (kind === "unit" ? "run_unit_tests" : "run_conformance_tests")).join(" and ");
   const inPlace = (scripts.runOn ?? readProjectConfig(root).testingScriptsRunOn) !== "copy";
-  return [
-    "<testing scripts>",
-    rendered.join("\n\n"),
-    "</testing scripts>",
-    "",
-    `The harness decides whether your work is done by running ${used.length === 1 ? "this script" : "these scripts"} itself, ` +
-      (inPlace
-        ? "on this machine, in place, against the host codebase it merges your code into: "
-        : "on this machine, on a fresh copy of your work: ") +
-      used
-        .map((kind) =>
-          kind === "unit"
-            ? "the unit testing script as `<script> <build folder>`"
-            : `${prepare !== undefined ? "the prepare script as `<script> <build folder>` and, once it passes, " : ""}the conformance testing script as \`<script> <build folder> <whole conformance suite folder>\``,
-        )
-        .join(", ") +
-      ". Make the tests pass the way the script runs them.",
-    `A testing script may run static checks before its tests - the formatter in check mode, the linter, the type checker, ` +
-      `on what it tests: the code for the unit testing script, the tests for the conformance one. They count as the tests ` +
-      `do, and exit ${STATIC_CHECKS_FAILED} means the tests passed and only the checks did not. Formatting is yours: run the ` +
-      "formatter the script checks with on the files you change, in your shell, before the final run.",
-    `${used.length === 1 ? "It is" : "They are"} shown so you know what runs your tests - not to be run by you. ${used.length === 1 ? "It is" : "They are"} not in your ` +
-      `workspace, and the path above is the project's, not one you can reach. Never copy, recreate or adapt ${used.length === 1 ? "it" : "them"} in the ` +
-      `codebase, and never write a test runner of your own: call ${tools}, which run ${used.length === 1 ? "it" : "them"} exactly as the harness does - ` +
-      "that run is the one that counts. Run a single test or file with bash while you work, as you like.",
-    "They run in the person's own environment, with this machine's toolchains - the ones your shell has too. A toolchain " +
-      "or system library the script needs and this machine lacks is not yours to install: say what is missing, and the " +
-      "person installs it. What the code needs to be built and run belongs in the code (its dependency manifest), so " +
-      `${inPlace ? "it builds where the script puts it" : "a fresh copy of it builds"}.`,
-    "",
+  return renderPrompt("regenerate/test-scripts", {
+    scripts: rendered.join("\n\n"),
+    one: used.length === 1,
+    inPlace,
+    runs: used
+      .map((kind) => (kind === "unit" ? renderPrompt("regenerate/test-scripts-run-unit") : renderPrompt("regenerate/test-scripts-run-conformance", { prepare: prepare !== undefined })))
+      .join(", "),
+    tools,
+    staticChecksFailed: String(STATIC_CHECKS_FAILED),
     prompt,
-  ].join("\n");
+  });
 }
 
 export interface ScriptRun {
@@ -520,11 +499,7 @@ function withScriptLineNote(output: string, script: string): string {
       toldScriptLines.add(key);
       reportNote(`  ⚠ line ${line} of ${name} fails where it runs - \`${error}\`: the script is yours to fix; the agents are told it is not theirs`);
     }
-    return (
-      `[turri: line ${line} of the project's testing script, ${name}, fails where it runs - \`${error}\`. That is the person's ` +
-      "script, not your code: they have been told. Do not go looking for what it names; judge the run by what the tests " +
-      "themselves report.]"
-    );
+    return renderPrompt("regenerate/test-scripts-own-line", { line: line!, name, error: error! });
   });
   return `${[...new Set(notes)].join("\n")}\n\n${output}`;
 }
@@ -829,18 +804,7 @@ export function createLoopWatch(...dirs: string[]): LoopWatch {
 
 /** What the agent is told with a run when it is going round in circles. */
 function loopNotice(loop: "warn" | "stop"): string {
-  if (loop === "warn") {
-    return [
-      "You are going round in circles: the code is back exactly as it was at an earlier failing run, or the tests have",
-      "failed the same way run after run. Another variation on what you have tried will not fix it. Stop editing and",
-      "find the cause first: read the code under test where the failure points - how it calls what the test replaces,",
-      "with which arguments - and the test, line by line, against it. Then make the one change that the cause calls for.",
-    ].join("\n");
-  }
-  return [
-    "You are still going round in circles, so your turn ends here. Change nothing more now: a debugger will look at",
-    "the failure with fresh eyes, and you will be given what it finds.",
-  ].join("\n");
+  return renderPrompt("regenerate/test-scripts-going-round", { stop: loop === "stop" });
 }
 
 /**
@@ -849,33 +813,18 @@ function loopNotice(loop: "warn" | "stop"): string {
  */
 export function runTiming(run: Pick<ScriptRun, "exitCode" | "timedOut" | "timeoutMs" | "elapsedMs">): string {
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
-  const limit = seconds(run.timeoutMs);
-  if (run.timedOut === true) {
-    return `The time limit stopped this run: it had run ${seconds(run.elapsedMs ?? run.timeoutMs)} of the ${limit} a test run may take, and had not finished.`;
-  }
-  const took = run.elapsedMs !== undefined ? `after ${seconds(run.elapsedMs)} of the ${limit} a test run may take` : `well within the ${limit} a test run may take`;
-  return `This run ended on its own - exit ${run.exitCode}, ${took}. The time limit did not stop it and played no part in how it ended.`;
+  return renderPrompt("regenerate/test-scripts-timing", {
+    timedOut: run.timedOut === true,
+    timed: run.elapsedMs !== undefined,
+    elapsed: seconds(run.elapsedMs ?? run.timeoutMs),
+    limit: seconds(run.timeoutMs),
+    exitCode: String(run.exitCode),
+  });
 }
 
 /** A run the time limit stopped: failed, and what most often keeps a test run from ending. */
 function timedOutFailure(run: ScriptRun, what: string): string {
-  const limit = Math.round(run.timeoutMs / 1000);
-  return [
-    `The harness ran the project's ${what} script, \`${run.command}\`, and it had not finished after ${limit} seconds - the`,
-    "time limit for a test run - so it was stopped, and counts as failed. This is what it had printed by then:",
-    "",
-    run.output.trimEnd(),
-    "",
-    "The output ends where it was stopped: the test running then, or the step after the last one it printed, is the one",
-    "that does not finish. Most often a test waits for something that never comes:",
-    "- a server or a watcher started in the foreground, instead of in the background and stopped afterwards;",
-    "- a prompt waiting for input, or a command that pages its output;",
-    "- a network call that never answers - a service on localhost that is not running, a host that is down;",
-    "- a lock, a queue or a thread nothing releases, or a loop that never ends.",
-    "Find it - run the tests on their own with bash, under `timeout`, a file or a case at a time - and fix what is wrong,",
-    `in the test or in the code, against the specification. If the tests are only slow, make them faster: every run has`,
-    `the same ${limit} seconds, and a skipped or deleted test does not count as a fix.`,
-  ].join("\n");
+  return renderPrompt("regenerate/test-scripts-timed-out", { what, command: run.command, limit: String(Math.round(run.timeoutMs / 1000)), output: run.output.trimEnd() });
 }
 
 /** A command `timeout` could not start, or a shell could not find - on a line of its own. */
@@ -926,34 +875,22 @@ export function onThisMachine(command: string, env: NodeJS.ProcessEnv = process.
 export function scriptFailure(run: ScriptRun, what: string): string {
   if (run.timedOut === true) return timedOutFailure(run, what);
   const missing = missingToolchain(run);
-  const needs = missing?.command !== undefined ? `\`${missing.command}\`` : "the toolchain it needs";
-  const cause =
-    missing !== undefined
-      ? `It could not run: ${needs} is not installed on this machine, where the testing scripts run. That is the person's ` +
-        "to install, not yours: do not work around it, and do not change the code or the tests for it. Call " +
-        "report_environment_error with exactly what is missing."
-      : [
-          ...fixMethod({
-            what: what === "unit testing" ? "unit tests" : "conformance tests",
-            // The conformance agent fixes whichever is wrong: a test that misreads the specification, or the code.
-            fixes: what === "unit testing" ? "code" : "code or tests",
-            runTool: what === "unit testing" ? "run_unit_tests" : "run_conformance_tests",
-          }),
-        ].join("\n");
-  return [
-    `The harness ran the project's ${what} script, \`${run.command}\`, and it failed (exit ${run.exitCode}).`,
-    ...(missing === undefined && staticChecksOnly(run)
-      ? [
-          `Exit ${STATIC_CHECKS_FAILED}: the tests pass, and the script's static checks - the formatter, the linter, the type checker - ` +
-            "do not. Fix each finding at its cause; never silence one (a type-ignore or lint-disable comment, a rule " +
-            "turned off in the checker's configuration). A formatting finding goes by running the formatter.",
-        ]
-      : []),
-    "",
-    run.output.trimEnd(),
-    "",
-    cause,
-  ].join("\n");
+  const unit = what === "unit testing";
+  return renderPrompt("regenerate/test-scripts-failure", {
+    what,
+    command: run.command,
+    exitCode: String(run.exitCode),
+    staticOnly: missing === undefined && staticChecksOnly(run),
+    staticChecksFailed: String(STATIC_CHECKS_FAILED),
+    output: run.output.trimEnd(),
+    missing: missing !== undefined,
+    needs: missing?.command !== undefined ? `\`${missing.command}\`` : "the toolchain it needs",
+    // How a failure is fixed: the conformance agent fixes whichever is wrong - a test that misreads the specification, or the code.
+    unitTests: unit,
+    fixesCode: unit,
+    fixesTests: false,
+    runTool: unit ? "run_unit_tests" : "run_conformance_tests",
+  });
 }
 
 /** How many rounds running the same failure, taken the same way, is nothing changing. */

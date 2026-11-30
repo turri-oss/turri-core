@@ -16,6 +16,7 @@ import {
   type Specifications,
 } from "../plain/spec.ts";
 import { ask, BEGIN, createExecutor, refuseIfModelIsBlind } from "../pi.ts";
+import { renderPrompt } from "../prompts.ts";
 import { reportActivity, reportLogNote, reportStage, unitOf } from "./activity.ts";
 import { debugFailure, diagnosisText } from "./debugger.ts";
 import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "./codebase.ts";
@@ -630,18 +631,13 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
               diagnosed.push(cause);
               // A lesson that cost a debugger to learn is kept for every agent after - not left to the coding agent to write down.
               recordNote(buildDir, "pitfalls", `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`, `${moduleName} spec change`);
-              prompt = [
-                verdict.prompt,
-                "",
-                circling
-                  ? `You went round in circles - it has failed ${times} times since it last passed, the code back where it had been -`
-                  : `It has failed this same way ${seen} times in a row,`,
-                "so a debugger looked at it with fresh eyes - it read the code, the tests, the build files and the testing script.",
-                "This is what it found. Check it against the code, then make the fix it names, rather than another variation on what",
-                "you tried before.",
-                "",
-                diagnosisText(found),
-              ].join("\n");
+              prompt = renderPrompt("regenerate/regenerate-debugged", {
+                failure: verdict.prompt,
+                circling,
+                times: String(times),
+                seen: String(seen),
+                diagnosis: diagnosisText(found),
+              });
             }
           }
           record({ kind: "gate.round", gate: "unit tests", round: followUp + 1, of: MAX_FOLLOW_UPS, ...(key !== undefined ? { signature: signatureHash(key) } : {}) });

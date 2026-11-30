@@ -7,6 +7,7 @@ import { holdsAcross, runningLaunched, type LaunchedProcess } from "./regenerate
 import { distDirFor, projectDirOf } from "./regenerate/paths.ts";
 import { pulseName, type Job, type JobRegistry, type PulseSpec } from "./regenerate/jobs.ts";
 import type { SentinelCheck } from "./notice.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * A session's launches (docs/launch.md): its launch track, what each pulse that landed ended on, and what the sentinel
@@ -204,25 +205,32 @@ export function createSessionLaunches(options: {
         const landing = landedPulses.get(work.job.id);
         if (landing === undefined) throw new Error(`turri has no commit for pulse ${work.job.id}.`);
         const launch = mustHold(work.job, landing);
-        return [
-          `What you were testing was launched again: ${launch.codebase} at ${launch.short} (${launch.id}${launch.status === "failed" ? ", which did not come up" : ""}). It still holds pulse ${work.job.id}'s commit, ${short(landing.commit)}${launch.codebase !== landing.codebase ? ` - built on ${landing.codebase}, it holds its code` : ""}.`,
-          launch.status === "failed" ? `It did not come up: ${launchText(launch) || "the launch agent did not say why"}. That is what you find out about now.` : "What runs now:",
-          ...(launch.status === "failed" ? [] : whatRuns(runningLaunched(launch.codebase), launchedDir(launch))),
-          "",
-          LAUNCHED_ONLY,
-          "Carry on the check where you were. Do again what you were doing as it restarted: what failed then may have failed for that alone.",
-        ].join("\n");
+        const why = launchText(launch);
+        return renderPrompt("sentinel/resumed-pulse", {
+          codebase: launch.codebase,
+          short: launch.short,
+          id: launch.id,
+          failed: launch.status === "failed",
+          job: work.job.id,
+          commit: short(landing.commit),
+          builtOn: launch.codebase !== landing.codebase,
+          landing: landing.codebase,
+          saidWhy: why !== "",
+          why,
+          runs: launch.status === "failed" ? "" : whatRuns(runningLaunched(launch.codebase), launchedDir(launch)).join("\n"),
+        });
       }
       const runs = track.runs(work.check.module);
       const running = runningLaunched(runs?.codebase ?? work.check.module);
       if (runs === undefined && running.length === 0) throw new Error(`nothing of ${work.check.module} runs any more to test check ${work.check.id} in.`);
-      return [
-        `What you were testing was launched again: ${runs !== undefined ? `${runs.codebase} at ${runs.short}${runs.codebase !== work.check.module ? `, built on ${work.check.module} and holding its code` : ""}` : work.check.module}. What runs now:`,
-        ...whatRuns(running, runs !== undefined ? launchedDir(runs) : undefined),
-        "",
-        LAUNCHED_ONLY,
-        "Carry on the check where you were. Do again what you were doing as it restarted: what failed then may have failed for that alone.",
-      ].join("\n");
+      return renderPrompt("sentinel/resumed-check", {
+        hasRuns: runs !== undefined,
+        codebase: runs?.codebase ?? "",
+        short: runs?.short ?? "",
+        builtOn: runs !== undefined && runs.codebase !== work.check.module,
+        module: work.check.module,
+        runs: whatRuns(running, runs !== undefined ? launchedDir(runs) : undefined).join("\n"),
+      });
     },
   };
 }
@@ -237,8 +245,7 @@ function specsOf(job: Job): PulseSpec[] {
  * What the sentinel tests in, whatever is launched: what turri launched, and nothing it starts itself. Said in every
  * brief - a server it starts from plain_modules would pass on code nobody launched.
  */
-export const LAUNCHED_ONLY =
-  "Never run the code in plain_modules, where a pulse may be writing, nor start a server of your own - not in your shell, not with a host's terminal: what would pass there is not what the person tries. A server that should run and does not is your finding.";
+export const LAUNCHED_ONLY = renderPrompt("sentinel/launched-only");
 
 /** The folder a launch's code is in: dist/<module>, where it is tried from. */
 export function launchedDir(launch: Pick<Launch, "code" | "plainFile" | "codebase">): string {
@@ -251,45 +258,47 @@ export function launchedDir(launch: Pick<Launch, "code" | "plainFile" | "codebas
  */
 export function whatRuns(running: LaunchedProcess[], from?: string): string[] {
   if (running.length === 0) {
-    return [
-      from !== undefined
-        ? `  nothing is left running. It is in place in ${from}: try it from there - a CLI or a library as its README and entry points say. Something there that should serve and does not is what you find out about.`
-        : "  nothing is left running.",
-    ];
+    return [renderPrompt("sentinel/nothing-running", { hasFrom: from !== undefined, from: from ?? "" })];
   }
   return running.map((item) => `  ${item.name}: ${item.url ?? item.command} - in ${item.dir}, its output in ${item.log}`);
 }
 
-/** Why a launch was asked for, as the chat is told it: after which pulse landed - nothing for one a chat asked for. */
-const afterPulse = (launch: Launch, job?: Job) => ("pulse" in launch.cause ? ` after ${job !== undefined ? pulseName(job) : `pulse ${launch.cause.pulse}`} landed` : "");
+/** Why a launch was asked for, as the chat is told it: after which pulse landed - none for one a chat asked for. */
+const afterPulse = (launch: Launch, job?: Job) => ({
+  afterPulse: "pulse" in launch.cause,
+  pulse: "pulse" in launch.cause ? (job !== undefined ? pulseName(job) : `pulse ${launch.cause.pulse}`) : "",
+});
 
 /**
  * What the chat that asked for a launch is told when a newer one takes its place - superseded as it waited, or ended with
  * the newer one waiting, which stops what it started: it is told the newer one's end instead.
  */
 export function replacedNote(launch: Launch, next: Launch, job?: Job): string {
-  const how = launch.status === "superseded" ? "never started" : launch.status === "launched" ? "came up, but not for long" : "ended";
-  return [
-    `The launch of ${launch.codebase} at ${launch.short} you asked for (${launch.id}) ${how}: a newer launch of it, ${next.id} at ${next.short}${afterPulse(next, job)}, takes its place${launch.status === "superseded" ? "" : " and stops what it started"}.`,
-    "You are told where that one runs, or why it did not come up, once it ends. Say so in a line, if the person is waiting for it; open nothing and start nothing for it now.",
-  ].join("\n");
+  const { afterPulse: after, pulse } = afterPulse(next, job);
+  return renderPrompt("chat/launch-replaced", {
+    codebase: launch.codebase,
+    short: launch.short,
+    id: launch.id,
+    superseded: launch.status === "superseded",
+    launched: launch.status === "launched",
+    next: next.id,
+    nextShort: next.short,
+    afterPulse: after,
+    pulse,
+  });
 }
 
 /** What a chat is told of a launch that ended - one it asked for, or one after a pulse with the sentinel off. */
 export function launchedNote(launch: Launch, job?: Job): string {
-  const after = afterPulse(launch, job);
-  if (launch.status === "stopped") return `The launch of ${launch.codebase} at ${launch.short}${after} was stopped on request: nothing of it runs. Say so in a line.`;
-  const head =
-    launch.status === "launched"
-      ? `${launch.codebase} at ${launch.short} is launched${after}${launch.already === true ? " - out already" : ""}.`
-      : `The launch of ${launch.codebase} at ${launch.short}${after} did not come up.`;
-  return [
-    head,
-    "",
-    launchText(launch),
-    "",
-    launch.status === "launched"
-      ? "Tell the person in a line or two where it runs - what the summary says to open or run - then do what you were told to do once something is launched (opening it where the person can watch it, saying what to test), if anything. Start no other work."
-      : "Tell the person in a line or two why it did not come up and what they can do - what the machine lacks they install themselves. Do not launch it again unless they ask.",
-  ].join("\n");
+  const { afterPulse: after, pulse } = afterPulse(launch, job);
+  return renderPrompt("chat/launched", {
+    stopped: launch.status === "stopped",
+    launched: launch.status === "launched",
+    codebase: launch.codebase,
+    short: launch.short,
+    afterPulse: after,
+    pulse,
+    already: launch.already === true,
+    summary: launch.status === "stopped" ? "" : launchText(launch),
+  });
 }

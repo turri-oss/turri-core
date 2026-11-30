@@ -6,6 +6,7 @@ import { plainFileParser, withParseCache } from "./plain/parser.ts";
 import { resolveTemplateDirs } from "./regenerate/paths.ts";
 import { sectionsOf } from "./regenerate/state.ts";
 import { onThisMachine } from "./regenerate/test-scripts.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * What a project's specs need of this machine: the toolchains its implementation reqs name, and whether the machine
@@ -258,16 +259,7 @@ export function languagesOnMachine(has: (command: string) => boolean = toolchain
 export function toolchainsBlock(has: (command: string) => boolean = toolchainHere): string {
   const { ready, missing } = languagesOnMachine(has);
   const named = (entries: typeof STDLIB_LANGUAGES) => entries.map(({ language, commands }) => `${language} (${commands.join(", ")})`).join(", ");
-  return [
-    "<toolchains on this machine>",
-    ready.length > 0 ? `It can build and test now: ${named(ready)}.` : "It can build none of the standard library's languages now.",
-    ...(missing.length > 0 ? [`It lacks, to build: ${named(missing)} - not installed.`] : []),
-    "Every frontend stack - React, Vue, Svelte, Angular - is TypeScript, and needs Node and npm.",
-    "Choosing a stack, offer only those in a language it can build now, and choose only among them. A stack in a",
-    "language it lacks cannot be regenerated here until the person installs its toolchain - nothing is installed for them;",
-    "asked for one anyway, say what to install first, and that `turri doctor` checks it.",
-    "</toolchains on this machine>",
-  ].join("\n");
+  return renderPrompt("agent/toolchains", { anyReady: ready.length > 0, ready: named(ready), anyMissing: missing.length > 0, missing: named(missing) });
 }
 
 /** The toolchain commands a testing script is checked for. */

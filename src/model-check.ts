@@ -1,6 +1,7 @@
 import { ModelRegistry, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { EXTENSION_PROVIDERS, installedProviders, runtimeWithProviders } from "./installed-providers.ts";
 import { AGENT_ROLES, projectModels, roleModel, type ProjectConfig } from "./config.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /**
  * Whether the models a project's config names answer, with the credentials this machine has - for any provider pi
@@ -131,7 +132,7 @@ export async function piModelAccess(): Promise<ModelAccess> {
       try {
         const reply = await runtime.completeSimple(
           model as Parameters<typeof runtime.completeSimple>[0],
-          { messages: [{ role: "user", content: "Reply with the one word: ok", timestamp: Date.now() }] },
+          { messages: [{ role: "user", content: renderPrompt("doctor/model-check"), timestamp: Date.now() }] },
           { maxTokens: reasoning !== undefined ? 2048 : 64, ...(reasoning !== undefined ? { reasoning: reasoning as never } : {}), signal: AbortSignal.timeout(60_000) },
         );
         return reply.stopReason === "error" || reply.stopReason === "aborted" ? (reply.errorMessage ?? `the request ended: ${reply.stopReason}`) : undefined;

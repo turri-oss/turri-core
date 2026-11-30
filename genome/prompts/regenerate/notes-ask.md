@@ -1,0 +1,3 @@
+{{!-- The notes turn: `outcome`, when `hasOutcome`, is how the harness's own check of the work went (notes-passed).
+`undone`: the agent wrote the notes file, `notesFile`, directly, and that was undone. --}}
+{{#if hasOutcome}}{{outcome}} {{/if}}{{#if undone}}You changed {{notesFile}} directly, and that was undone: the notes are written only through update_notes. {{/if}}Before you finish: call update_notes - add what you learned about this codebase, change what is no longer true, and record the assumptions you made where the specification is silent. Call the tool itself; writing the file does not count. Your work is done: this turn is for the notes alone - every other tool is refused, so change nothing else.

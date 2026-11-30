@@ -14,8 +14,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AskUser, AskUserRequest } from "./ask.ts";
 import { confinedTools } from "./regenerate/confine.ts";
-import { conversationIdentity } from "./identity.ts";
 import { ask, BEGIN, createExecutor } from "./pi.ts";
+import { renderPrompt } from "./prompts.ts";
 
 /** How many tool calls the side agent may make before it is told to answer. */
 export const SIDE_CALLS = 20;
@@ -115,44 +115,27 @@ export interface SideQuestion {
 }
 
 export function sideQuestionPrompt(side: SideQuestion): string {
-  return [
-    conversationIdentity(side.surface),
-    "",
-    "The person is in the middle of something with you - a skill, a pulse - and has asked you a question on the side",
-    "with /btw. Answer it as turri: in the first person, to them, in whole sentences - briefly and plainly, from what is",
-    "below and what you can read. Never speak of turri as someone else, and never give them a message to pass on to",
-    "turri: they are talking to turri. You can read the project and your own source, and change nothing. Nothing you",
-    "say here reaches the conversation or the skill: they go on as they were. If the question is really a change of",
-    "course - do something else, stop, change an answer - say how: answer the skill's next question that way, /halt a",
-    "pulse, or ask you for it in the conversation once the skill is done; then say what you will do when they do.",
-    "",
-    `The project is ${side.projectDir}: its .plain specs, config.turri.yaml, plain_modules. You are ${side.harnessDir}:`,
-    "your source (src/), your skills (genome/skills/), the ***plain authoring rules (genome/rules/) and your docs (docs/).",
-    "",
-    "Reply with the answer alone, as you would say it - no preamble about how you found it.",
-    "",
-    "<conversation>",
-    side.conversation.trim() !== "" ? side.conversation : "(nothing yet)",
-    "</conversation>",
-    ...(side.skill !== undefined
-      ? [
-          "",
-          `A skill is running now: ${side.skill.name}${side.skill.step !== "" ? `, in its ${side.skill.step}` : ""}. Its own folder is`,
-          `${side.skill.dir}. What it has done - steps, gates, every question and answer:`,
-          "<skill-trace>",
-          ...side.skill.trace,
-          "</skill-trace>",
-          ...(side.skill.session.trim() !== ""
-            ? ["", "Its agent's own session, the end of it - what it said and did:", "<skill-session>", side.skill.session, "</skill-session>"]
-            : []),
-        ]
-      : []),
-    ...(side.pulses.length > 0 ? ["", "Pulses this session:", ...side.pulses.map((line) => `- ${line}`)] : []),
-    "",
-    "<question>",
-    side.question,
-    "</question>",
-  ].join("\n");
+  const surface = side.surface?.trim() ?? "";
+  return renderPrompt("btw/side-question", {
+    hosted: surface !== "",
+    surface,
+    projectDir: side.projectDir,
+    harnessDir: side.harnessDir,
+    hasConversation: side.conversation.trim() !== "",
+    conversation: side.conversation,
+    hasSkill: side.skill !== undefined,
+    skill: side.skill?.name ?? "",
+    hasStep: side.skill !== undefined && side.skill.step !== "",
+    step: side.skill?.step ?? "",
+    skillDir: side.skill?.dir ?? "",
+    hasTrace: side.skill !== undefined && side.skill.trace.length > 0,
+    trace: side.skill?.trace.join("\n") ?? "",
+    hasSession: side.skill !== undefined && side.skill.session.trim() !== "",
+    session: side.skill?.session ?? "",
+    hasPulses: side.pulses.length > 0,
+    pulses: side.pulses.map((line) => `- ${line}`).join("\n"),
+    question: side.question,
+  });
 }
 
 /** Answers a side question with an agent of its own, read only, on `model`. */

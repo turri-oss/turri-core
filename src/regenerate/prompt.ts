@@ -16,6 +16,7 @@ import { marksRegenerateAgain } from "./records.ts";
 import type { JobCases } from "./drift.ts";
 import type { RequiredSpec } from "./state.ts";
 import { isMove, resourcesChanged, scenarioLines, type SpecChange } from "./spec-steps.ts";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * Everything already in the code: the required modules' functional specs, bottom of the
@@ -76,157 +77,8 @@ export function functionalityOf(funcId: string, moduleName: string): string {
  * agent of a pulse and its reviewer are.
  */
 export function specPrimer(options: { testReqs: boolean; context?: boolean }): string {
-  return [
-    "<how to read the specification>",
-    "The specification is written in ***plain. It reaches you in tags, one for each section, and every section is called",
-    "by its tag's name wherever this prompt mentions it:",
-    "- <definitions>: the concepts the rest of the specification uses, each written :LikeThis:. Wherever such a term",
-    "  appears, it means exactly what its definition says.",
-    "- <implementation reqs>: how the system is built and the constraints it meets - language, frameworks, storage,",
-    "  conventions, how the unit tests are written. They say how, not what the system does, and they bind the whole",
-    "  codebase: every functionality, not just the one at hand.",
-    options.testReqs
-      ? "- <test reqs>: how the conformance tests are written and run."
-      : "- <test reqs>: how the conformance tests are written and run. They are not given to you: the conformance tests\n" +
-        "  are written apart from the code, from the specification.",
-    "- <functional specs>: what the system does, one functionality at a time, in order, each built on the ones before",
-    '  it. Each functional spec is a <functionality module="..." id="...">, its id the func-id it has in its module; those',
-    "  in <already implemented> are in the code.",
-    "- Modules: a ***plain specification is split into modules, each a .plain file of its own. Modules are how the",
-    "  specification is written, in ***plain's own syntax - not how the code is laid out. A module can require others:",
-    "  it is built on their code, in one codebase with them, so the codebase holds their definitions, implementation",
-    "  reqs and functionalities as well as its own. A module can also import others: those hold only definitions and",
-    "  reqs - shared ones, never functional specs or code of their own - and what a module imports is its own. Every",
-    "  section reaches you grouped under the module each item belongs to - <module name=\"...\">, the modules in the",
-    "  order they are built on one another, the current one marked role=\"current\". A func-id is unique only in its",
-    "  module, so a functional spec is always given with its module and its func-id there, `<module>:<func-id>`:",
-    "  `base:export` and `app:export` are two different functionalities.",
-    "- You work only in the codebase of the current module: it is all you can reach, and it already holds the code of",
-    "  every module it requires. Organise and write the code as the <implementation reqs> say - its layout, its",
-    "  structure, its conventions - never by the ***plain modules: they say where the specification puts an item,",
-    "  not where its code goes.",
-    ...(options.testReqs
-      ? [
-          "- <conformance tests> and <acceptance tests>: under a functional spec, its scenarios, each under its",
-          "  `# <scenario-id>`: what its conformance tests check, and the checks its implementation must pass end to end.",
-          "  They carry the same authority as the functional spec itself.",
-        ]
-      : []),
-    "- <linked resources>: files the specification refers to as `[resource]name`. They are part of the specification.",
-    "  A linked resource is not in your workspace. When the code needs what one holds while it runs - a schema it",
-    "  validates against, a version it reports - it keeps exactly one copy, at the path its code-copy names in the",
-    "  codebase (or where the <implementation reqs> put such files), and reads it from there; otherwise it copies none.",
-    "  copy_resource makes that copy, whole and byte for byte - never type a resource out. A long one is shown cut",
-    "  short: copy it to read the whole of it. A resource that is code - a source file or a build manifest, with no",
-    "  code-copy - is code that lives elsewhere, linked so you know what your code plugs into: build on it as the",
-    "  specification says, and never copy it, nor recreate it or what it belongs to.",
-    "  An image among them is attached to your first message, numbered in the order they are listed: look at it.",
-    "  One marked in-codebase is in your codebase already, at that path - it came from the base folder: use it from",
-    "  there, and never copy it or make another.",
-    "- <spec change>: a change to the specification, section by section, each section in its own tag - what it adds,",
-    "  what it changes (before and now), and what it removes.",
-    ...(options.context === true
-      ? [
-          "- <future>: the rest of the specification as it stands now, to the last module to be built on this one: its",
-          "  <definitions>, <implementation reqs> and <functional specs> still to be implemented after this change, in",
-          "  this module and in the modules to be built on its code, each section grouped by module as the rest are. It is",
-          "  the specification, not a plan: what is built next, and in what order, may change. None of it is built now,",
-          "  and none of it holds yet: it is there so the code is built knowing where it is going.",
-          "- <scenarios>: under a functional spec, its conformance and acceptance scenarios, each under its",
-          "  `# <scenario-id>`: the checks the conformance tests - black box, written apart from the code - make of it,",
-          "  end to end. They are examples of what the functional spec says, with the same authority: the inputs, outputs,",
-          "  messages and formats it expects. They are not unit tests: no unit test carries one out.",
-        ]
-      : []),
-    "",
-    "Predefined concepts - used in every specification without being defined in it:",
-    "- :Implementation: - the system that implements :plainFunctionality:.",
-    "- :plainImplementationCode: - the code of :Implementation:.",
-    "- :UnitTests: - the unit tests of individual parts of :plainImplementationCode:, written with the code.",
-    "- :ConformanceTests: - black-box tests that check :plainImplementationCode: conforms to :plainFunctionality:,",
-    "  written apart from it and following :plainTestReqs:.",
-    "- :AcceptanceTest: - one acceptance test: how some aspect of :plainImplementationCode: must be checked against",
-    "  the specification. :AcceptanceTests: are a functional spec's collection of them.",
-    "- :plainDefinitions:, :plainImplementationReqs:, :plainFunctionality:, :plainTestReqs: - how the specification's own",
-    "  text names <definitions>, <implementation reqs>, <functional specs> and <test reqs>.",
-    'So "- :Implementation: uses FastAPI." is an implementation req on the whole system, and "- :UnitTests: use',
-    'pytest." says how the unit tests are written.',
-    "</how to read the specification>",
-    "",
-  ].join("\n");
+  return `${renderPrompt("regenerate/spec-primer", { testReqs: options.testReqs, context: options.context === true })}\n`;
 }
-
-/**
- * How a failure is fixed without being hidden - for every agent that fixes code or tests. The
- * point of a failing test is the failure: a fix that makes it go away without making the software
- * right leaves the defect in, and the test unable to catch it again.
- */
-export const INTEGRITY_RULES = [
-  "- Fix the real cause of a failure. Never change test data or an expected value just so a test passes, never",
-  "  mock or stub the system under test to hide a failure, and never skip, suppress or silence a failing test -",
-  "  a known issue included: it keeps failing until the software does what the specification says.",
-  "- A partial fix that makes real progress - a syntax error, a configuration problem, a test that could not run",
-  "  at all - is fine, and so is adding diagnostic logging to find the cause.",
-  "- Never make the code behave differently when a test runs it - for a test's input, name, id or environment -",
-  "  than it would for anyone else.",
-];
-
-/**
- * How a failure is fixed - for every agent sent back with one: understand it, reproduce it, fix the
- * cause, check the fix the way the harness will. A fix made from the last line of the output alone
- * fixes the symptom, if anything, and comes back next round.
- */
-export function fixMethod(options: { what: "unit tests" | "conformance tests"; fixes: "code" | "tests" | "code or tests"; runTool: string }): string[] {
-  const runOne =
-    options.what === "unit tests"
-      ? "run just that test with bash - one file, one case - and watch it fail the same way"
-      : `run it with ${options.runTool} and watch it fail the same way - the output names the failing test`;
-  const where =
-    options.fixes === "code"
-      ? "code - and the test, to see exactly what it does and expects"
-      : options.fixes === "tests"
-        ? "test - and the code, to see how it is reached"
-        : "test and in the code it reaches - what the test does and expects, and what the code does";
-  const held =
-    options.fixes === "code"
-      ? "   Hold what the code does against what the specification says. Say to yourself what the root cause is before"
-      : options.fixes === "tests"
-        ? "   Hold what the test asserts against what the specification says. Say to yourself what the root cause is before"
-        : "   Hold both against what the specification says: a test that asserts what it does not say is wrong, and so is code\n" +
-          "   that does not do what it says - when both could be, it is the test. Say to yourself what the root cause is before";
-  const fix =
-    options.fixes === "code or tests"
-      ? "4. Fix the cause where it is: correct a test to what the specification says, or make the code do it - and keep the\n   code's unit tests passing with run_unit_tests. One cause at a time."
-      : `4. Fix the cause, in the ${options.fixes}: the change that makes ${options.fixes === "code" ? "the code do" : "the test check"} what the specification says. One cause at a time.`;
-  return [
-    "Work through it in order:",
-    `1. Understand the failure. Which ${options.what === "unit tests" ? "test" : "conformance test"} failed, what it expected and what it got, and the exact error`,
-    "   with its whole trace and every cause it names. When the output is cut, the whole of it is in the file the cut",
-    "   names: read it. Don't go on the last line alone.",
-    `2. Find where it comes from. Read the lines the trace points at, in the ${where}.`,
-    held,
-    "   you change anything - not the symptom: the null behind the exception, the wrong path behind the 404.",
-    `3. Reproduce it: ${runOne}. A failure you cannot reproduce, you cannot`,
-    "   know you fixed. If it does not fail, find out why before you change anything.",
-    fix,
-    `5. Check the fix: run the failing test again and see it pass, then the whole suite with ${options.runTool}. A fix`,
-    "   that breaks another test is not a fix. If it still fails, go back to 1 with the new output:",
-    "   it may be the next cause, now that this one is out of the way.",
-    "6. Leave in your notes what the cause was and what fixed it, in a line, for whoever meets it next.",
-  ];
-}
-
-/**
- * Why something failed is never lost - for every agent that writes or fixes code. A failure answered
- * with a bare "failed" and logged nowhere leaves whoever has to fix it guessing, round after round.
- */
-export const ERROR_CAUSE_RULES = [
-  "- Never lose why something failed. Where the code catches an error and turns it into a response, a status, a",
-  "  result or a retry, it logs the error with its whole trace, and what it hands on names the cause - never a bare",
-  "  \"failed\" or \"error\" in its place, unless the specification says what it answers. A call to another",
-  "  service that fails says what was called - the method and the address - and what came back: the status and",
-  "  the body. Never a secret: no password, key or token in a log or a message.",
-];
 
 /** A section's tag - its name in every prompt: `<implementation reqs>`, `<acceptance tests>`. */
 export function sectionTag(key: string): string {
@@ -290,53 +142,10 @@ export function baseFolderBlock(base: { folder: string; files: string[] } | unde
   if (base === undefined) return null;
   const shown = base.files.slice(0, BASE_LISTING);
   const more = base.files.length - shown.length;
-  return [
-    `<base folder name="${base.folder}">`,
-    `This codebase started from a copy of the base folder ${base.folder}. Whatever it holds - code to build on, files to`,
-    "use, or both - the specification may refer to, in words or by linking into it. These files came from it, and are here still:",
-    ...shown.map((file) => `- ${file}`),
-    ...(more > 0 ? [`- ... and ${more} more`] : []),
-    "</base folder>",
-  ].join("\n");
-}
-
-/** The rule for what came from the base folder, for an agent that changes the code: it stays, used where it is. */
-export const BASE_FOLDER_RULES = [
-  "- What came from the base folder stays, used where it is, unless a functional spec asks otherwise: code in it is",
-  "  built on - its structure, conventions and tests kept, its tests passing - and a file in it is used from its path,",
-  "  never copied, moved or made again.",
-];
-
-/**
- * What the coding agent does with the scenarios it is shown: builds the code to them, and never writes one as a test -
- * they are the conformance tests', written apart from the code.
- */
-export const SCENARIO_RULES = [
-  "- The scenarios are the conformance tests', written apart from the code, black box: never write a scenario out as a",
-  "  unit test, and write no conformance test. Your unit tests test the parts of the code, from what the functional",
-  "  specs say.",
-];
-
-/** How to work, for any agent writing code in this codebase from a spec. `mechanical`: the job writes no new tests. */
-function workingRules(hasCodebase: boolean, mechanical = false): string[] {
-  return [
-    ...(hasCodebase
-      ? [
-          "- The <codebase> map is exact - the harness wrote it from the files. Start from it: open the",
-          "  files this functionality touches instead of listing or searching the whole directory.",
-        ]
-      : []),
-    ...(mechanical ? [] : ["- Write the implementation first, then unit tests covering it.", "- Your tests are unit tests, in the code."]),
-    "- Honour every implementation req.",
-    "- Keep the build's identity as it is: its name, coordinates, version, package and main class. Change one only",
-    "  when the specification asks you to - other builds and the conformance tests point at them.",
-    // How the tests are run, and which run counts, is the testing scripts' note (test-scripts.ts); how a failure is
-    // fixed, INTEGRITY_RULES. What is the coder's alone: which tests it may remove.
-    "- A test may be removed only when it asserts nothing meaningful - one from an earlier functionality too - and",
-    "  you say which test and why.",
-    ...INTEGRITY_RULES,
-    ...ERROR_CAUSE_RULES,
-  ];
+  return renderPrompt("regenerate/base-folder", {
+    folder: base.folder,
+    files: [...shown.map((file) => `- ${file}`), ...(more > 0 ? [`- ... and ${more} more`] : [])].join("\n"),
+  });
 }
 
 export interface SpecDiffPromptInput {
@@ -552,8 +361,7 @@ export function reviewedSpec(input: {
     ...(input.base !== undefined
       ? [
           baseFolderBlock(input.base),
-          "What came from the base folder is not this work's: a file from it that no functional spec names is kept as it is -",
-          "not scope crept in, nor something left to clean up. A change to it, or its removal, that no functional spec asks for is.",
+          renderPrompt("regenerate/reviewed-base-folder"),
         ]
       : []),
     "<new in this work>",
@@ -565,22 +373,6 @@ export function reviewedSpec(input: {
     .filter((part): part is string => part !== null)
     .join("\n");
 }
-
-/**
- * Said above a spec change given as the raw diff of the .plain files - when it could not be told section by section:
- * the one place an agent meets the files' own headings, so it is told which tag each is.
- */
-const RAW_CHANGE_NOTE =
-  "The change could not be told section by section, so it is the diff of the .plain files, as the person made it. There,\n" +
-  "each section is headed by its name in stars: ***definitions*** is <definitions>, ***implementation reqs*** is\n" +
-  "<implementation reqs>, ***test reqs*** is <test reqs>, and ***functional specs*** is <functional specs>, where each\n" +
-  "functional spec is a `# <func-id>` heading and its text under it.";
-
-/** The same, for a conformance agent: a functional spec's scenarios are in a test plain file of their own. */
-const RAW_CHANGE_NOTE_SCENARIOS =
-  `${RAW_CHANGE_NOTE}\nA test plain file - tests/<module>/<func-id>.plain, its module: and func_id: at its top - holds one functional\n` +
-  "spec's scenarios: ***conformance tests*** is its <conformance tests> and ***acceptance tests*** its <acceptance tests>,\n" +
-  "each scenario a `# <scenario-id>` heading and its text.";
 
 /**
  * A raw diff of the .plain files without the hunks of test plain files: a coding agent sees scenarios only in
@@ -598,7 +390,7 @@ export function withoutTestPlainFiles(diff: string): string {
 export function specChangeBlock(change: string, scenarios = false): string {
   const raw = /^diff --git |^@@ |^[+-]{3} /m.test(change);
   const shown = raw && !scenarios ? withoutTestPlainFiles(change) : change;
-  return `<spec change>\n${raw ? `${scenarios ? RAW_CHANGE_NOTE_SCENARIOS : RAW_CHANGE_NOTE}\n\n` : ""}${shown.trim()}\n</spec change>`;
+  return `<spec change>\n${raw ? `${renderPrompt("regenerate/raw-change-note", { scenarios })}\n\n` : ""}${shown.trim()}\n</spec change>`;
 }
 
 /** The sections as the change is told, in the order a spec has them. Test reqs are the conformance tests', not the code's. */
@@ -703,7 +495,7 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
       lines.push("Changed:");
       for (const change of changed) {
         // What a file it links holds changed: said, since its text may read as it did.
-        const held = change.resources?.map((target) => `    what ${target} holds changed - it is in <linked resources> as it is now: make the code match it`) ?? [];
+        const held = change.resources?.map((target) => `    ${renderPrompt("regenerate/resource-changed", { target })}`) ?? [];
         if (change.before === change.after && held.length > 0) lines.push(`  ${change.label}`, "    its text is as it was:", indent(change.after, "      "), ...held);
         else lines.push(`  ${change.label}`, "    before:", indent(change.before, "      "), "    now:", indent(change.after, "      "), ...held);
       }
@@ -733,7 +525,7 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
     lines.push(`</${title}>`);
     blocks.push(lines.join("\n"));
   }
-  return blocks.length > 0 ? blocks.join("\n\n") : "Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.";
+  return blocks.length > 0 ? blocks.join("\n\n") : renderPrompt("regenerate/spec-change-nothing");
 }
 
 /**
@@ -755,42 +547,7 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
   ];
   const future = futureBlock(input.future, input.moduleName);
   const scenarios = scenariosSection(input.scenarios, input.moduleName);
-  // With work after this change, this change is not the whole specification, even when nothing is built yet.
-  const whole = future === null ? ", and the change is the whole specification" : "";
-  const implemented =
-    specifications[DEFINITIONS].length + specifications[NON_FUNCTIONAL_REQUIREMENTS].length + all.length > 0
-      ? ["1. Implemented so far - what the code is built from: <definitions>, <implementation reqs> and the functional", "   specs in <already implemented>."]
-      : ["1. Implemented so far - nothing yet."];
-  const parts: Array<string | null> = [
-    specPrimer({ testReqs: false, context: future !== null || scenarios !== null }),
-    `You are changing the \`${input.moduleName}\` codebase to match a change in its specification.`,
-    "",
-    input.empty
-      ? `Nothing is built yet: the working directory is empty${whole}.`
-      : input.base !== undefined && input.funcIds.length === 0 && input.required.length === 0
-        ? `Nothing is built from the specification yet: the working directory holds what the base folder had (<base folder> below)${whole}.`
-        : "The working directory holds the code built so far, from the specs below - the specs before the change.",
-    `The specification reaches you in ${future !== null ? "three parts" : "two parts"}, kept apart:`,
-    ...implemented,
-    "2. To implement now - <spec change>: the change to it, section by section. The specification with the change",
-    "   applied is what the code has to do once you are done. Your task is to apply the change to the code - everything",
-    "   it adds, changes and removes - and nothing else.",
-    ...(future !== null
-      ? [
-          "3. The future - <future>: the rest of the specification, to the last module to be built on this one - what is",
-          "   still to be implemented after your change, in this module and in the modules to be built on its code. It is",
-          "   not your task: build none of it now. It is there so you know where the code is going: build what your change",
-          "   asks for so that it can grow there, rather than in a way it will have to be rebuilt for.",
-        ]
-      : []),
-    ...(scenarios !== null
-      ? [
-          "<scenarios> has the scenarios of the functional specs, each marked with the part its functional spec is in:",
-          "implemented, now or future. They are there for what they tell of the functional specs: make the code do what",
-          "the scenarios of the functional specs you build or change expect.",
-        ]
-      : []),
-    "",
+  const spec = [
     moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
     all.length === 0 ? null : `<already implemented>\n${functionalitiesByModule(all, input.moduleName, "implemented")}\n</already implemented>`,
@@ -799,29 +556,27 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
     linkedResourcesSection(input.linkedResources),
     input.changes !== undefined && input.changes.length > 0
       ? specChangeBlock(describeSpecChange(input.changes, input.moduleName))
-      : `<spec change>\n${RAW_CHANGE_NOTE}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</spec change>`,
+      : `<spec change>\n${renderPrompt("regenerate/raw-change-note", { scenarios: false })}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</spec change>`,
     future,
     scenarios,
-    "",
-    ...(input.cases !== undefined
-      ? codeCasesBlock(input.cases, input.base !== undefined)
-      : [
-          "- Implement what the change adds. Update what it changes. Remove what it removes - its code and its",
-          "  unit tests - where nothing that remains still needs it.",
-          "- A change to a definition or an implementation req reaches every functional spec that relies on it. Follow it there.",
-        ]),
-    "- Everything the change does not touch must keep working, and its tests passing.",
-    ...(future !== null
-      ? [
-          "- Build nothing of <future>: no code, stub, placeholder or test for it. None of it holds yet - its definitions",
-          "  and implementation reqs included - and a file only it links is not in <linked resources>.",
-        ]
-      : []),
-    ...(scenarios !== null ? SCENARIO_RULES : []),
-    ...(input.base !== undefined ? BASE_FOLDER_RULES : []),
-    ...workingRules(Boolean(input.codebase), input.cases?.mechanical === true),
   ];
-  return parts.filter((part): part is string => part !== null).join("\n");
+  return renderPrompt("regenerate/coding-agent", {
+    testReqs: false,
+    context: future !== null || scenarios !== null,
+    module: input.moduleName,
+    empty: input.empty,
+    fromBase: input.base !== undefined && input.funcIds.length === 0 && input.required.length === 0,
+    implemented: specifications[DEFINITIONS].length + specifications[NON_FUNCTIONAL_REQUIREMENTS].length + all.length > 0,
+    // With work after this change, this change is not the whole specification, even when nothing is built yet.
+    future: future !== null,
+    scenarios: scenarios !== null,
+    spec: spec.filter((part): part is string => part !== null).join("\n"),
+    byCase: input.cases !== undefined,
+    cases: input.cases !== undefined ? codeCasesBlock(input.cases, input.base !== undefined).join("\n") : "",
+    base: input.base !== undefined,
+    codebaseMap: Boolean(input.codebase),
+    writesTests: input.cases?.mechanical !== true,
+  });
 }
 
 export interface ConformancePromptInput {
@@ -870,27 +625,7 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
   const target = functionalities[functionalities.length - 1];
   if (target === undefined && !forChange) throw new Error(`Functional spec ${input.funcId} has no specification text.`);
 
-  const parts: Array<string | null> = [
-    specPrimer({ testReqs: true }),
-    `You are the conformance agent of the \`${input.moduleName}\` specification: you write its conformance tests, and you`,
-    "make its code pass them.",
-    "",
-    "Conformance tests are black box. They invoke the built functionality from the outside -",
-    "running its executable, calling its API or importing its public entry point, as the test reqs say - and check",
-    "that it behaves as the specification says.",
-    "",
-    `The tests are yours, in your working directory, the module's tests folder. So is the code, in ${input.codeDir}: your`,
-    "file tools and your shell read and write both. Read the code to see how the software is reached - its routes,",
-    "commands, names, build files, how it starts - never for what it should do: that comes from the specification and",
-    "its scenarios. A test that asserts what the code happens to do agrees with the code by construction and can never",
-    "catch it being wrong - which is the only thing these tests are for. Every assertion comes from the scenarios and the",
-    "specification. Where the code and the specification disagree, the test follows the specification, and you fix the",
-    "code.",
-    "The conformance testing script at the top of this prompt is how your tests are built and run: read what it builds",
-    "or installs before your tests run, and so what they can depend on or start to reach the software. Write the tests'",
-    "own build - its dependencies, how it starts the software - to fit that script, and take the code's exact name,",
-    "coordinates and version from its own build files, never from a folder or module name.",
-    "",
+  const spec = [
     moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
     moduleSection(TEST_REQUIREMENTS, specifications[TEST_REQUIREMENTS], input.moduleName, input.modules),
@@ -901,12 +636,7 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     alreadyImplemented(input.moduleName, input.diff !== undefined ? functionalities : functionalities.slice(0, -1), input.funcIds, input.required ?? []),
     // What came from the base folder the codebase started from: a fix of the code keeps it.
     baseFolderBlock(input.base),
-  ];
-
-  const resources = linkedResourcesSection(input.linkedResources);
-  if (resources !== null) parts.push(resources);
-
-  parts.push(
+    linkedResourcesSection(input.linkedResources),
     input.diff !== undefined
       ? specChangeBlock(input.diff, true)
       : `<functionality module="${input.moduleName}" id="${input.funcId}">\n${target}\n</functionality>`,
@@ -914,88 +644,25 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
       ? touchedScenarios(input.moduleName, input.touched ?? [])
       : scenariosBlock(input.moduleName, [{ funcId: input.funcId!, conformance: specifications[CONFORMANCE_TESTS] ?? [], acceptance: specifications[ACCEPTANCE_TESTS] ?? [] }]),
     `<files in the build>\n${input.manifest.join("\n")}\n</files in the build>`,
-    input.existingTests && input.existingTests.length > 0
-      ? [
-          `<conformance tests already here>\n${input.existingTests.join("\n")}\n</conformance tests already here>`,
-          "",
-          "This directory holds the conformance tests of every functionality built so far - this module's",
-          "and those of the modules it requires, copied up with their code. Tests for other functionalities",
-          "must keep passing: leave them as they are. If tests for this functionality are among them, from an",
-          "earlier version of the specification, bring them in line with its scenarios as they are now: a test for",
-          "each scenario, and none for a scenario taken out.",
-        ].join("\n")
-      : null,
-    "",
-    ...(input.diff !== undefined
-      ? [
-          "The specs were changed as in <spec change>, and the code has been updated to match. Bring the",
-          "conformance tests in line with the specs as they now stand - and the code, where a test shows it does not",
-          "do what they say.",
-          "",
-          ...(input.cases !== undefined
-            ? conformanceCasesBlock(input.cases, input.moduleName)
-            : [
-                "- Write tests for the scenarios the change adds, change the tests of the scenarios it changes, and remove",
-                "  the tests of the scenarios it removes. Leave the tests of everything the change does not touch as they are.",
-                "- Where the change is to a definition, an implementation req or the test reqs, adapt the tests there are",
-                "  to it: write no test that is not a scenario's.",
-              ]),
-          "- A test is removed only because its scenario is gone, or no longer asks for what it checks. Say which, and why.",
-        ]
-      : [
-          `Write conformance tests for ${functionalityOf(input.funcId!, input.moduleName)}.`,
-          "",
-          `- Test ${functionalityOf(input.funcId!, input.moduleName)} only. What is listed as already implemented is there to be`,
-          "  used - to set up the state a test needs - not tested again.",
-        ]),
-    "- Write them in your working directory - the module's tests folder - and nowhere else: never in the",
-    "  code folder, never beside the unit tests. That folder is the conformance suite; the harness runs it,",
-    "  and nothing else, as one. When it runs, the tests are put together with a copy of the build, so refer",
-    "  to the built files by the paths in <files in the build>, resolved against the current working",
-    "  directory rather than against your test file's own location.",
-    "- Organise the tests however suits them - files, folders, shared helpers. Make it clear which",
-    forChange
-      ? "  functionality a test covers, so its tests can be found and updated later."
-      : `  functionality a test covers, so the tests of ${functionalityOf(input.funcId!, input.moduleName)} can be found and updated later.`,
-    ...scenarioRules(input.moduleName, forChange ? undefined : input.funcId!),
-    "- Test observable behaviour only: output, exit codes, files produced, values returned by the",
-    "  public entry point. Never assert on internal names, private helpers or implementation detail.",
-    "- <test reqs> say how conformance tests must be written and run. Follow them.",
-    "- Run them however you like while you work - one file, one case, any configuration - with bash.",
-    "  Before you finish, call run_conformance_tests: it runs the project's conformance testing script on",
-    "  the whole suite exactly as the harness does to decide whether this is done, and that run is the",
-    "  only one that counts. When a run's output is cut, the cut names the id the whole of it is kept as -",
-    "  read it with read_output before you change anything.",
-    "- When a test fails, work out against the specification what is wrong - the test or the code - and",
-    "  fix that one. A test that misreads the specification is corrected. Code that does not do what the",
-    `  specification says is fixed, in ${input.codeDir}; when both could be wrong, it is the test. A failure of`,
-    "  the software itself - it does not build or start, or does what the specification says it must not - is",
-    "  fixed in the code, never worked around in the tests: no mocking, no skipping, no changing what they",
-    "  expect, no pointing them elsewhere.",
-    "- The code's unit tests are kept passing: run them with run_unit_tests after you change the code. Where a",
-    "  conformance test found what the unit tests missed, make it show in a unit test too. Write no conformance",
-    "  test in the code folder, and remove a unit test only when it asserts nothing meaningful - saying which and why.",
-    "- What the specification leaves open - a name, coordinates, a version, a path, a package, a port, a format - is",
-    "  what the code already has: the tests follow it. Keep the build's identity as it is - its name, coordinates,",
-    "  version, package and main class - unless the specification asks for another.",
-    "- The testing scripts are fixed - you cannot change them: what the conformance testing script does with the",
-    "  tests, the tests fit; what it needs of the build - a file it runs, a module it imports - the code provides.",
-    "- When the specification itself cannot be met - two functional specs that cannot both hold, whatever the code",
-    "  does - and the tests and the code both follow it, report it with report_spec_conflict, naming the two.",
-    "  Never to get past a failure you have not understood.",
-    ...(input.base !== undefined ? BASE_FOLDER_RULES : []),
-    "- Never change a test so it agrees with code that contradicts the specification: the tests say what",
-    "  the specification requires, and the code is what has to meet it.",
-    "- Never delete, skip or weaken a test to get a pass. A test may be removed only when it asserts",
-    "  nothing meaningful, and you must say which test and why.",
-    ...INTEGRITY_RULES,
-    ...ERROR_CAUSE_RULES,
-    "- Every test fails explicitly - through an assertion or a raised error - when what it checks does not hold,",
-    "  and its failure message says what was expected, what came back, and enough of the context to debug it",
-    "  from: the failure output is all you, the next agent, and whoever looks at it with fresh eyes get.",
-  );
-
-  return parts.filter((part): part is string => part !== null).join("\n");
+    input.existingTests && input.existingTests.length > 0 ? renderPrompt("regenerate/conformance-tests-here", { tests: input.existingTests.join("\n") }) : null,
+  ];
+  // What the tests are, and how they are labelled (see test-kinds.ts): for a spec change, the functional specs it touches.
+  const labelled = forChange ? "<func-id>" : input.funcId!;
+  return renderPrompt("regenerate/conformance-agent", {
+    testReqs: true,
+    context: false,
+    module: input.moduleName,
+    codeDir: input.codeDir,
+    spec: spec.filter((part): part is string => part !== null).join("\n"),
+    forChange,
+    byCase: forChange && input.cases !== undefined,
+    cases: forChange && input.cases !== undefined ? conformanceCasesBlock(input.cases, input.moduleName).join("\n") : "",
+    functionality: forChange ? "" : functionalityOf(input.funcId!, input.moduleName),
+    fileLabel: conformanceLabel(input.moduleName, labelled),
+    conformanceLabel: scenarioLabel("conformance", "<scenario-id>", input.moduleName, labelled),
+    acceptanceLabel: scenarioLabel("acceptance", "<scenario-id>", input.moduleName, labelled),
+    base: input.base !== undefined,
+  });
 }
 
 
@@ -1019,28 +686,5 @@ export function scenariosBlock(module: string, specs: TestedSpec[]): string | nu
 function touchedScenarios(module: string, touched: TestedSpec[]): string | null {
   const block = scenariosBlock(module, touched);
   if (block === null) return null;
-  return [
-    "The scenarios of the functional specs the change touches, as they are now:",
-    block,
-    "Each of these is carried out by at least one test of its own, doing every step it lists and asserting every",
-    "expectation it states, and labelled as it is here - bring the tests already there in line with the change.",
-  ].join("\n");
-}
-
-/**
- * What the tests are, and how they are labelled (see test-kinds.ts): exactly the scenarios, at least one test each,
- * and nothing invented beside them. `funcId`: the functional spec under test; for a spec change, those it touches.
- */
-function scenarioRules(module: string, funcId: string | undefined): string[] {
-  const id = funcId ?? "<func-id>";
-  return [
-    "- The tests carry out the scenarios - those in <conformance tests> and <acceptance tests> - exactly: at least one",
-    "  test for each, doing what it says and asserting what it expects. Write no test that is not a scenario's: no",
-    "  edge case, error or behaviour of your own beyond them, however much the functional spec says - the scenarios",
-    "  are what is tested.",
-    `- Label each file with a comment at its top naming the functional spec it tests: "${conformanceLabel(module, id)}" -`,
-    "  a file that tests several has one such line for each.",
-    `- Label each test with a comment right above it naming the scenario it carries out: "${scenarioLabel("conformance", "<scenario-id>", module, id)}"`,
-    `  or "${scenarioLabel("acceptance", "<scenario-id>", module, id)}".`,
-  ];
+  return renderPrompt("regenerate/touched-scenarios", { scenarios: block });
 }

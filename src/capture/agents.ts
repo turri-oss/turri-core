@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type, type TObject } from "typebox";
 import { readProjectConfig, roleTurnLimitMs } from "../config.ts";
-import { PACKAGE_ROOT } from "../environment.ts";
 import { ask, BEGIN, createExecutor, timeTurns } from "../pi.ts";
+import { renderPrompt } from "../prompts.ts";
 import { withActivity, type ActivitySink } from "../regenerate/activity.ts";
 import { confinedTools } from "../regenerate/confine.ts";
 import { STDLIB_DIR } from "../regenerate/paths.ts";
@@ -26,17 +24,15 @@ export const RETRIES = 2;
 export const CAPTURE_TURN_LIMIT_MS = 10 * 60 * 1000;
 
 /** Part of the first response, so explaining the work costs no separate model call. */
-export const CAPTURE_PLAN_NOTE = "Before your first tool call, write one short line beginning 'Plan: ' for the person watching. Say what you will inspect, write or test for this assignment. Then do it in the same turn. Say the plan only once.";
-
-const PROMPTS_DIR = join(PACKAGE_ROOT, "genome", "capture");
+export const CAPTURE_PLAN_NOTE = renderPrompt("capture/plan-note");
 
 // These reviewers can only return edits to existing text. Keep the rules for that text and the full source/reference
 // evidence; they have no modules, stacks, integrations, testing scripts or regeneration workflow to design.
 const REVIEW_TEXT_RULES = ["concise-specs", "concise-specs-examples", "func-specs", "test-plain-files", "definitions", "linked-resources", "bullet-continuation", "semantic-ids"];
 
-/** One of capture's prompts, from genome/capture. */
+/** One of capture's prompts, from genome/prompts/capture. */
 export function capturePrompt(name: string): string {
-  return readFileSync(join(PROMPTS_DIR, `${name}.md`), "utf8").trim();
+  return renderPrompt(`capture/${name}`);
 }
 
 export interface AgentOptions {
@@ -47,7 +43,7 @@ export interface AgentOptions {
   role: CaptureRole;
   model?: string;
   label: string;
-  /** Its prompt's name in genome/capture, after the shared one - or several, in order. */
+  /** Its prompt's name in genome/prompts/capture, after the shared one - or several, in order. */
   prompt: string | string[];
   /** What it is given for this run: its part of the map, its feature, ... */
   context: string;
@@ -193,7 +189,7 @@ async function answerOf<A>(
       }
       if (again >= RETRIES) return { problems };
       answer = undefined;
-      await ask(session, `That does not hold:\n- ${problems.join("\n- ")}\n\nCall ${submit.name} again, with it fixed.`);
+      await ask(session, renderPrompt("agent/answer-does-not-hold", { problems: problems.join("\n- "), submit: submit.name }));
     }
   } finally {
     session.dispose();

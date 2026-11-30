@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 import { resourceFile } from "../plain/files.ts";
 import { collectLinkedResources, type MarshalledPlainSource } from "../plain/spec.ts";
 import { scriptKind } from "./test-scripts.ts";
@@ -69,7 +70,7 @@ export function loadLinkedResources(
       const image = loadImage(templateDirs, resource.target, mimeType);
       if (image === undefined) continue;
       const number = loaded.filter((other) => other.image !== undefined).length + 1;
-      loaded.push({ text: resource.text, target: resource.target, content: `[an image: attached to your first message, image ${number}]`, image });
+      loaded.push({ text: resource.text, target: resource.target, content: renderPrompt("regenerate/resources-image", { number: String(number) }), image });
       continue;
     }
     const source = resourceFile(resource.target, templateDirs);
@@ -77,9 +78,7 @@ export function loadLinkedResources(
     let content = readFileSync(source, "utf8");
     const whole = content.length;
     if (whole > MAX_RESOURCE_CHARS) {
-      content = isCodeResource(resource.target)
-        ? `${content.slice(0, MAX_RESOURCE_CHARS)}\n... [cut here: ${whole} characters whole - code that lives outside your codebase: build on it as the specification says, never copy it]`
-        : `${content.slice(0, MAX_RESOURCE_CHARS)}\n... [cut here: ${whole} characters whole - copy_resource puts the whole file at its code-copy path, to read it there]`;
+      content = `${content.slice(0, MAX_RESOURCE_CHARS)}\n${renderPrompt("regenerate/resources-cut", { whole: String(whole), code: isCodeResource(resource.target) })}`;
     }
     loaded.push({ text: resource.text, target: resource.target, content, source, ...(whole > MAX_RESOURCE_CHARS ? { cutFrom: whole } : {}) });
   }

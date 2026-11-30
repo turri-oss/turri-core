@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
+import { renderPrompt } from "../prompts.ts";
 import { confinedTools } from "./confine.ts";
 import { createWebTools, WEB_TOOLS } from "./web.ts";
 import { runTiming, type ScriptRun } from "./test-scripts.ts";
@@ -73,82 +74,20 @@ function debugPrompt(input: DebugInput): string {
   const script = input.script !== undefined && existsSync(input.script) ? readFileSync(input.script, "utf8") : undefined;
   const timedOut = input.run?.timedOut === true;
   const conformance = input.testsDir !== undefined;
-  const agent = conformance ? "conformance agent" : "coding agent";
-  return [
-    timedOut
-      ? `The ${conformance ? "conformance" : "unit"} testing script of the codebase in ${input.buildDir} did not finish: the time limit stopped it. You look at it with fresh eyes.`
-      : `The ${conformance ? "conformance" : "unit"} tests of the codebase in ${input.buildDir} have failed the same way ${input.times} times in a row. The ${agent}`,
-    ...(timedOut ? [] : ["keeps changing things and the failure does not move: it has not seen the cause. You look at it with fresh eyes."]),
-    ...(conformance ? [`The conformance tests are in ${input.testsDir}: black box, they reach the code from outside as the testing script runs them.`] : []),
-    "",
-    "Find the root cause - the one thing that makes this failure happen - and the change that fixes it. Read the failing",
-    "run below, the tests it names, the code they exercise, the build files (pyproject.toml, package.json, go.mod, pom.xml,",
-    "...) and the testing script below: it decides pass or fail, and how and where it runs the tests is often the cause.",
-    `Look the error up on the web when it is one a library or tool is known for. Think about what the ${agent} may have`,
-    "missed rather than what it has already tried: a test runner that does not put the code on its import path, an",
-    "in-memory database that every connection opens empty, a name that shadows another, a configuration a tool needs.",
-    ...(conformance
-      ? [
-          "The specification below decides which is wrong: a test that asserts what it does not say, or code that does not",
-          "do what it says. Say which in fix - the conformance agent fixes either.",
-        ]
-      : []),
-    "",
-    "You change nothing - you only read. When you know, call submit_diagnosis: the root cause, with the evidence for it,",
-    "and the fix - which files, and exactly what to change in them.",
-    "",
-    ...(conformance
-      ? [
-          "The conformance agent changes the code, its unit tests and the conformance tests, nothing else: never the testing",
-          "script, never this machine, never what the run is given. The script decides, and the tests and the code fit what it",
-          "needs - a folder, a test runner, a tool in the build's dependencies. Set",
-        ]
-      : [
-          "The coding agent changes the code and its unit tests, nothing else: never the testing script, never this machine. The",
-          "script decides, and the code fits what it needs - a folder, a test runner, a tool in the build's dependencies. Set",
-        ]),
-    "at_fault when no code and no tests could pass it, and the work stops for the person to fix it:",
-    "- script: the testing script itself is wrong - it overwrites the tests' exit code, checks the wrong folder, calls a",
-    "  tool wrongly. Quote its lines in root_cause, and say in fix what to change in it.",
-    "- machine: this machine lacks what the script runs - an interpreter (`python`), a toolchain, a system library - not",
-    `  a package the build can declare, which is the ${agent}'s. Say in root_cause what is missing, and the output`,
-    "  that shows it.",
-    ...(conformance
-      ? [
-          "- environment: what the run is given, which only the person can provide - a credential the run reads missing, empty",
-          "  or rejected (a 401 or 403 from a provider for a token no test made up), an account, plan or quota a service",
-          "  refuses, a service the specification names that cannot be reached at all. Not what a test sets up itself - a",
-          "  credential, a variable or a fixture: that is the tests'. Say in root_cause what the person has to provide, and",
-          "  where the run reads it from.",
-        ]
-      : []),
-    "Leave it out when the code or its tests are what is wrong.",
-    ...(timedOut
-      ? [
-          "",
-          "<timed out>",
-          "The run's output ends where the time limit stopped it: the test running then, or the step after the last one it",
-          "printed, is what did not finish. Find what kept it:",
-          "- something hangs - a test or the code waits on input, keeps a server in the foreground, never exits, loops, blocks",
-          "  on a lock or a network call that never answers: the root cause and the fix, as for any failure;",
-          "- nothing hangs - the output shows the run making steady progress right up to the limit (installing, building, test",
-          "  after test passing) and it needs more time than a test run may take: set too_slow, and say in root_cause from the",
-          "  output how far it got and what took the time. No agent can give it more time: the work stops, and the person is",
-          "  told to raise the limit. Judge from the output and the files, never from the time alone.",
-          "</timed out>",
-        ]
-      : []),
-    "",
-    conformance ? "<specification>" : "<what the change is meant to do>",
-    input.task.trim(),
-    conformance ? "</specification>" : "</what the change is meant to do>",
-    ...(script !== undefined ? ["", `<testing script path="${input.script}">`, script.trimEnd(), "</testing script>"] : []),
-    "",
-    "<failing run>",
-    ...(input.run !== undefined ? [runTiming(input.run), ""] : []),
-    input.failure.trimEnd().slice(-8000),
-    "</failing run>",
-  ].join("\n");
+  return renderPrompt("regenerate/debugger", {
+    timedOut,
+    conformance,
+    buildDir: input.buildDir,
+    testsDir: input.testsDir ?? "",
+    times: String(input.times),
+    task: input.task.trim(),
+    hasScript: script !== undefined,
+    scriptPath: input.script ?? "",
+    script: script?.trimEnd() ?? "",
+    hasRun: input.run !== undefined,
+    timing: input.run !== undefined ? runTiming(input.run) : "",
+    failure: input.failure.trimEnd().slice(-8000),
+  });
 }
 
 /** Have a fresh agent find why the tests keep failing the same way: its root cause and fix, or undefined when it found none. */
@@ -206,7 +145,7 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
   });
   try {
     await ask(session, BEGIN, input.onDelta);
-    if (found === undefined) await ask(session, "Call submit_diagnosis now with what you found: the most likely root cause, and the fix.", input.onDelta);
+    if (found === undefined) await ask(session, renderPrompt("regenerate/debugger-no-diagnosis"), input.onDelta);
   } finally {
     session.dispose();
   }

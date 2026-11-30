@@ -1,6 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
+import { renderPrompt } from "../prompts.ts";
 import { confinedTools } from "./confine.ts";
 import { REVIEWER_CALLS } from "./conformance-review.ts";
 
@@ -47,8 +48,8 @@ export interface ArbiterOptions<P extends ReviewedProblem> {
   /** Where it works, and what it may read: the tests and the code. */
   workdir: string;
   read: string[];
-  /** When a problem is upheld: what the tests must do for this kind of review. */
-  uphold: string[];
+  /** When a problem is upheld: what the tests must do for this kind of review - its rule, as a line of the arbiter's list. */
+  uphold: string;
   /** The test files the work added or changed. */
   changed: string[];
   /** The specification the work built, as the reviewer had it - shown as it is given. */
@@ -70,50 +71,24 @@ export function problemLine(problem: ReviewedProblem): string {
 
 /** The arbiter's prompt: the spec, the reviews so far, and the latest one's problems, numbered. */
 export function arbiterPrompt<P extends ReviewedProblem>(options: Omit<ArbiterOptions<P>, "label" | "model" | "onDelta">): string {
-  return [
-    `You are the arbiter of ${options.subject}: the distinguished engineer who has the last word on their review.`,
-    `The tests pass. A reviewer - exacting, opinionated, hard to satisfy - has ${options.history.length === 0 ? "sent the work back" : `sent the work back ${options.history.length === 1 ? "once" : `${options.history.length} times`}, and has sent it back again`}. Weigh what it found, as the engineer who balances`,
-    "the trade-offs: the work has to be right and its tests good, and time lost chasing perfect ones is lost too.",
-    "",
-    `The tests and the code are in ${options.read.join(" and ")}.`,
-    "",
-    "For each problem the reviewer raised this time, rule:",
-    ...options.uphold,
-    "- dismiss it when it is out of scope - something the specification does not state for this work, a page or a",
-    "  component only a definition names, how the code works inside rather than what it does - or a nitpick: a",
-    "  test that already tests the behaviour, made a little stronger, another case of one already covered, a",
-    "  matter of style, code written another way than the reviewer would have that does what the specification",
-    "  says. Dismissed, it is let go.",
-    "When you uphold nothing, the work is approved as it is.",
-    "",
-    ...(options.history.length > 0
-      ? [
-          "<the reviews before, oldest first - what each sent back, and the tests were worked on since>",
-          ...options.history.map((problems, index) => `review ${index + 1}:\n${problems.map((problem) => `  - ${problemLine(problem)}`).join("\n")}`),
-          "</the reviews before>",
-          "",
-        ]
-      : []),
-    "<the problems it raised now>",
-    ...options.problems.map((problem, index) => `${index + 1}. ${problemLine(problem)}`),
-    "</the problems it raised now>",
-    "",
-    "<tests added or changed>",
-    options.changed.length > 0 ? options.changed.join("\n") : "(none)",
-    "</tests added or changed>",
-    "",
-    options.spec.trim(),
-    "",
-    ...(options.code !== undefined
-      ? [
-          "<the code this work wrote - a diff from where the work started, new files whole>",
-          options.code.trim() !== "" ? options.code.trim() : "(nothing)",
-          "</the code this work wrote>",
-          "",
-        ]
-      : []),
-    "Then call submit_ruling once, with every problem by its number - upheld, or dismissed - and in a line, why.",
-  ].join("\n");
+  const code = options.code?.trim() ?? "";
+  return renderPrompt("regenerate/arbiter", {
+    subject: options.subject,
+    firstTime: options.history.length === 0,
+    once: options.history.length === 1,
+    times: String(options.history.length),
+    read: options.read.join(" and "),
+    uphold: options.uphold,
+    anyHistory: options.history.length > 0,
+    history: options.history.map((problems, index) => `review ${index + 1}:\n${problems.map((problem) => `  - ${problemLine(problem)}`).join("\n")}`).join("\n"),
+    problems: options.problems.map((problem, index) => `${index + 1}. ${problemLine(problem)}`).join("\n"),
+    anyChanged: options.changed.length > 0,
+    changed: options.changed.join("\n"),
+    spec: options.spec.trim(),
+    hasCode: options.code !== undefined,
+    anyCode: code !== "",
+    code,
+  });
 }
 
 /** The arbiter's ruling on the latest review - or nothing, when it gave none: the review then stands. */
@@ -162,7 +137,7 @@ export async function arbitrateReview<P extends ReviewedProblem>(options: Arbite
   });
   try {
     await ask(session, BEGIN, options.onDelta);
-    if (ruling === undefined) await ask(session, "You have not called submit_ruling. Call it now, with every problem by its number.", options.onDelta);
+    if (ruling === undefined) await ask(session, renderPrompt("regenerate/arbiter-no-ruling"), options.onDelta);
   } finally {
     session.dispose();
   }

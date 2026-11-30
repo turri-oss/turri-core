@@ -1,0 +1,1 @@
+Keep the conformance tests written and what each covers, the changes made to the code and why, what is still failing and whose fault it was found to be (the tests, the code or the spec), every review problem and what became of it, and what was tried that did not work. Leave out file contents and full test output: they can be read or run again.

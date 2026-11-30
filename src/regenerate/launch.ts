@@ -7,6 +7,7 @@ import { NOTES_FILE } from "./notes.ts";
 import { distDirFor, ensureInScratch, projectDirOf, slashed } from "./paths.ts";
 import { findCodebaseTip, type ChainEntry } from "./requires.ts";
 import { RECORD_FILE } from "./paths.ts";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * Launch: a codebase's code, as one of its commits has it, put out in `dist/<module>` for the person and the sentinel
@@ -194,13 +195,17 @@ export function shortPath(path: string): string {
 
 /** What was exported, in a line or three. */
 export function describeExport(code: ExportedCode): string {
-  return [
-    `${code.moduleName}'s code at commit ${code.short} (${code.when}: ${code.subject}) is in ${shortPath(code.dir)}.`,
-    ...(code.instead !== undefined ? [`${code.instead}, the module on top, has nothing built yet - this is ${code.moduleName}, the module below it.`] : []),
-    ...(code.unfinished
-      ? [`A pulse is at work on the module right now: what it has written so far is not finished, and is left out of ${shortPath(code.dir)} - ${shortPath(code.buildDir)} holds it, so take the code from ${shortPath(code.dir)}, never from there.`]
-      : []),
-  ].join("\n");
+  return renderPrompt("launch/launch-export", {
+    module: code.moduleName,
+    short: code.short,
+    when: code.when,
+    subject: code.subject,
+    dir: shortPath(code.dir),
+    fromBelow: code.instead !== undefined,
+    top: code.instead ?? "",
+    unfinished: code.unfinished,
+    buildDir: shortPath(code.buildDir),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

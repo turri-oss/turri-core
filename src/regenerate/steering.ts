@@ -1,5 +1,6 @@
 import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, type MarshalledPlainSource } from "../plain/spec.ts";
 import { describeSpecChange } from "./prompt.ts";
+import { renderPrompt } from "../prompts.ts";
 import { applyChanges, changesBetween, parseTree, serializeTree, type SpecChange } from "./spec-steps.ts";
 
 /**
@@ -49,13 +50,7 @@ export function markTold(steering: JobSteering): void {
 
 /** The message a steer is: the change since it was last told, as its first one was - and to make the code match. */
 export function steerText(changes: SpecChange[], moduleName?: string): string {
-  return [
-    "The spec changed while you work, in what you are building. The change, from the spec as you were given it to the spec as it is now:",
-    "",
-    describeSpecChange(changes, moduleName),
-    "",
-    "Make the code and its unit tests match the spec as it is now - this change, and nothing else changes. Carry on from where you are: the harness runs the unit tests again once you have.",
-  ].join("\n");
+  return renderPrompt("regenerate/steering", { change: describeSpecChange(changes, moduleName) });
 }
 
 /** A definition's concept: `:User:` of `- :User: is a person.`. */

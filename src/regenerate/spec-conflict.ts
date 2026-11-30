@@ -1,5 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * A spec that contradicts itself, as the conformance agent raises it: two functional specs that cannot both hold,
@@ -130,14 +131,5 @@ export function createSpecConflictTool(options: { moduleName: string; scope: Con
 
 /** Sent back after a spec conflict is raised and before it counts: check both once more. */
 export function specConflictRecheckPrompt(key: string, reason: string): string {
-  return [
-    `You reported that ${key} of the specification cannot both hold:`,
-    "",
-    `<why>\n${reason.trim()}\n</why>`,
-    "",
-    "It is recorded. Before it is taken as the answer, check the tests and the code of both against the specification",
-    "once more: that each test asserts only what its functional spec says and sets up what it needs without undoing what",
-    "the other relies on, and that the code does both where they can both be done. If they can, fix what is wrong and",
-    "run the suite. If they still cannot, report it again - the run then stops, and the person decides which is meant.",
-  ].join("\n");
+  return renderPrompt("regenerate/spec-conflict-recheck", { key, reason: reason.trim() });
 }

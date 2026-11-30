@@ -1,5 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * The work, handed over for review: what the agent that did it says it did.
@@ -25,19 +26,10 @@ export interface WorkAccount {
 }
 
 /** What the agent is told, at the end of its task: how it hands its work over. */
-export const SUBMIT_WORK_NOTE = [
-  "When you are done with a turn - the work written and its tests passing - call submit_work, last: a short summary of",
-  "what you did and why, and after a review, an answer for each problem it raised - fixed, or declined and why. Its",
-  "reviewer gets your account beside the diff of what you changed, and checks the one against the other: say what you",
-  "did, not what you meant to. It is also the pulse's report to the person: say what the code does now, and a check you",
-  "ran as the check it was - \"breaking the tie order on purpose made 4 tests fail\" - never a bug you planted and undid",
-  "as if it were in the code.",
-];
+export const SUBMIT_WORK_NOTE = renderPrompt("regenerate/submit-work").split("\n");
 
 /** What the agent is told with a review's problems: how it answers them. */
-export const SUBMIT_AFTER_REVIEW = [
-  "Then call submit_work, last: an answer for each problem, by its number - fixed, or declined and why - and the files.",
-];
+export const SUBMIT_AFTER_REVIEW = renderPrompt("regenerate/submit-work-after-review").split("\n");
 
 /** The tool, and what was handed over through it since the harness last took it. */
 export interface WorkLedger {
@@ -100,15 +92,12 @@ export function unanswered(accounts: WorkAccount[], problems: number): number[] 
 
 /** The prompt that sends the agent back once for the problems its account left out. */
 export function unansweredPrompt(numbers: number[]): string {
-  return [
-    `Your account answers no problem ${numbers.join(", ")} of the review's list. For each: fix it, or say why not - then`,
-    "call submit_work again, with an answer for each of them.",
-  ].join("\n");
+  return renderPrompt("regenerate/submit-work-unanswered", { problems: numbers.join(", ") });
 }
 
 /** The accounts, for the reviewer: labelled as a claim, the problems they answer named. */
 export function describeAccounts(accounts: WorkAccount[], problems?: Array<{ what: string }>): string {
-  if (accounts.length === 0) return "(the agent that did the work gave no account - go by the diff)";
+  if (accounts.length === 0) return renderPrompt("regenerate/submit-work-no-account");
   return accounts
     .map((account) =>
       [

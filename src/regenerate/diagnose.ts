@@ -2,6 +2,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { join } from "node:path";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
+import { renderPrompt } from "../prompts.ts";
 import { debugMode } from "../config.ts";
 import { confinedTools } from "./confine.ts";
 
@@ -80,7 +81,7 @@ export async function diagnoseFailure(options: {
   });
   try {
     await ask(session, BEGIN);
-    if (diagnosis === undefined) await ask(session, "You have not called submit_diagnosis. Call it now, with what you know.");
+    if (diagnosis === undefined) await ask(session, renderPrompt("regenerate/diagnose-no-diagnosis"));
   } catch (error) {
     // Without a diagnosis the person still gets both failures, as they were - and the ledger why there is none.
     if (diagnosis === undefined) throw error;
@@ -97,31 +98,17 @@ export function diagnosisPrompt(options: {
   harnessDir: string;
   jobLog?: string;
 }): string {
-  return [
-    `A turri job failed twice: ${options.job.kind} - ${options.job.summary} (job ${options.job.id}). It was tried a`,
-    "second time and failed again, so it has stopped, and every job queued behind it has failed without running. Work",
-    "out why, and what has to be done so it passes - the person is told exactly what you say.",
-    "",
-    "You can read, and change nothing:",
-    `- the project, in ${options.projectDir}: its .plain specs and templates, config.turri.yaml, the testing scripts, and`,
-    "  plain_modules - each module's code and conformance tests, the notes (.turri-notes.md in the code), the full",
-    "  outputs of the test runs (plain_modules/.turri/logs), and every agent's own log",
-    `  (${join(options.projectDir, ".turri", "debug")}) - newest last;`,
-    ...(options.jobLog !== undefined ? [`- this job's own log: ${options.jobLog};`] : []),
-    `- turri itself, in ${options.harnessDir}: its source (src/), its skills (genome/skills/), the ***plain authoring rules`,
-    "  (genome/rules/) and its docs (docs/) - so a failure that comes from the harness can be named as that.",
-    "",
-    "Find the root cause, not the last symptom: read the failing run's output and the agents' logs around where it",
-    "failed, and follow it to the spec line, the code, the test, the environment or the harness it comes from. Then",
-    "call submit_diagnosis: what happened, why, whose it is to fix, and exactly what to do.",
-    ...(debugMode(options.projectDir)
-      ? []
-      : [
-          "",
-          "The logs and the full outputs are removed as the job ends - the project is not in debug mode - so never send",
-          "the person to one of them: quote what in them shows the cause.",
-        ]),
-    "",
-    ...options.failures.flatMap((failure, index) => [`<attempt ${index + 1}>`, failure.trim().slice(-12_000), `</attempt ${index + 1}>`, ""]),
-  ].join("\n");
+  return renderPrompt("regenerate/diagnose", {
+    kind: options.job.kind,
+    summary: options.job.summary,
+    id: options.job.id,
+    projectDir: options.projectDir,
+    debugLogs: join(options.projectDir, ".turri", "debug"),
+    hasJobLog: options.jobLog !== undefined,
+    jobLog: options.jobLog ?? "",
+    harnessDir: options.harnessDir,
+    logsRemoved: !debugMode(options.projectDir),
+    // Each attempt in its tag, after a blank line.
+    attempts: ["", ...options.failures.flatMap((failure, index) => [`<attempt ${index + 1}>`, failure.trim().slice(-12_000), `</attempt ${index + 1}>`, ""])].join("\n"),
+  });
 }

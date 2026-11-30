@@ -81,7 +81,24 @@ The workflow signs in to npm with npm's trusted publishing (OIDC), not a token: 
 | `src/regenerate/failure-reports.ts` | why a pulse that failed or finished without landing did - what `pulses` says of it - kept in `.turri/pulses/<id>.md` whatever the debug setting, for a later session |
 | `src/regenerate/ledger.ts`, `src/regenerate/ledger-view.ts` | the ledger: what turri did, as typed facts, in `.turri/ledger/` - `record()`, read back for `pulses` - see [the ledger](using.md#the-ledger) |
 | `src/capture/` | [capture](capture.md): the map, areas folded to a budget, the agents and the checks of what they hand over, assembling the modules, the testing scripts, the report, resuming, its status while it runs - `turri capture` is turri's CLI's |
-| `genome/` | what turri knows and can do: `genome/skills/`, the skill library, `genome/rules/`, the \*\*\*plain authoring rules, and `genome/capture/`, capture's prompts |
+| `src/prompts.ts` | the prompts of `genome/prompts/`, rendered - see [prompts](#prompts) |
+| `genome/` | what turri knows and can do: `genome/skills/`, the skill library, `genome/rules/`, the \*\*\*plain authoring rules, `genome/prompts/`, what turri's agents are told, and `genome/capture/`, the scripts capture runs |
+
+## Prompts
+
+What turri's agents are told - each agent's task, the notes the harness sends it as it works, the chat's and the sentinel's system prompts, the instructions compaction follows - is written in `genome/prompts/`, one Markdown file a prompt, by area: `agent/` for what every agent is told, then `regenerate/`, `capture/` and so on. The code decides what an agent is told and works out the values; the files say it. A tool's description and its parameters are still written beside the tool, and so are a tool's results and turri's errors.
+
+The code renders one with `renderPrompt(name, values)` (`src/prompts.ts`), its name its path there without `.md`: `renderPrompt("regenerate/fix-method", { unitTests: true, ... })`. A prompt is a template in a small subset of Handlebars, so the file reads as the text the agent gets:
+
+- `{{name}}` - a text value, put in as it is.
+- `{{#if name}} ... {{else}} ... {{/if}}` - a passage kept or left out by a flag; `{{else}}` is optional, and they nest.
+- `{{> area/other}}` - another prompt, in place, given the same values: a passage several prompts share, like `regenerate/integrity-rules`.
+- `{{!-- ... --}}` - a note for whoever reads the file, which no agent sees: what the values are, where the prompt goes.
+- `\{{` - two braces, as they are.
+
+As in Handlebars, a block tag or a note alone on its line takes the line with it, and a partial alone on its line stands for the line. The file's last newline is not part of the prompt. Loops stay in the code: a list is formatted there and given as one value.
+
+A prompt and the code that fills it cannot drift apart: rendering one refuses a value it does not use, one it needs and is not given, and anything between two braces it does not know, and `tests/prompts.test.ts` reads every `renderPrompt` call in `src/` and holds the values it gives to the ones its prompt uses - and fails on a prompt file nothing uses. Give the values as an object written out at the call, so the test can read them.
 
 ## Known edges
 

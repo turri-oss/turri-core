@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/spec.ts";
 import { listFiles } from "./testing.ts";
+import { renderPrompt } from "../prompts.ts";
 
 /**
  * How the conformance tests are labelled, and how the labels are checked.
@@ -98,20 +99,14 @@ export function labelsPromptFor(codebase: string, items: Array<{ funcId: string;
   const module = pending[0]?.module ?? codebase;
   const which = names.length === 1 ? `functional spec ${names[0]}` : `functional specs ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   const first = pending[0]?.funcId ?? "<func-id>";
-  return [
-    empty
-      ? "There are no tests in your tests folder - nothing ran. Whatever a build folder or an earlier report there says, write " +
-        `the conformance tests of ${which} now, as files in your tests folder, labelled as below:`
-      : `The tests are not labelled yet as the scenarios they carry out. Missing, for ${which}:`,
-    "",
-    ...pending.flatMap((item) => item.missing.map((line) => `- ${line}`)),
-    "",
-    `Every file of a functional spec's tests carries its label, in a comment of its own line: "${conformanceLabel(module, first)}". ` +
-      "A file that tests several functional specs has one such line for each.",
-    `Every scenario is carried out by at least one test, with a comment right above it: "${scenarioLabel("conformance", "<scenario-id>", module, first)}" or ` +
-      `"${scenarioLabel("acceptance", "<scenario-id>", module, first)}" - one not carried out yet is written as a test of its own.`,
-    "Add every label missing above. Keep every label and every test that is there already: adding one scenario's label never takes another's away. Then run the tests again.",
-  ].join("\n");
+  return renderPrompt("regenerate/test-kinds-labels", {
+    empty,
+    which,
+    missing: pending.flatMap((item) => item.missing.map((line) => `- ${line}`)).join("\n"),
+    fileLabel: conformanceLabel(module, first),
+    conformanceLabel: scenarioLabel("conformance", "<scenario-id>", module, first),
+    acceptanceLabel: scenarioLabel("acceptance", "<scenario-id>", module, first),
+  });
 }
 
 /**
@@ -161,15 +156,7 @@ export function orphanedLabels(testsDir: string, codebase: string, specs: Tested
 
 /** Sent back when labels name nothing the tests are written for. */
 export function orphansPrompt(orphans: Array<{ file: string; label: string }>): string {
-  return [
-    "These labels name no functional spec, or no scenario of one, that the tests are written for - a scenario or a functional spec",
-    "taken out or renamed, a label mistyped, or a test of your own beside the scenarios:",
-    "",
-    ...orphans.map((orphan) => `- ${orphan.file}: "${orphan.label}"`),
-    "",
-    "Remove each such test and its label - or, where it carries out a scenario that is there under another label, relabel it with",
-    "that scenario's label. Every test carries out a scenario, labelled as it is now. Then run the tests again.",
-  ].join("\n");
+  return renderPrompt("regenerate/test-kinds-orphans", { orphans: orphans.map((orphan) => `- ${orphan.file}: "${orphan.label}"`).join("\n") });
 }
 
 /** Sent back when the labels of one functional spec are missing. */
@@ -199,15 +186,10 @@ export function misplacedConformanceTests(codeDir: string): string[] {
 
 /** Sent back when there are: to the agent writing the code, or to the one writing the tests. */
 export function misplacedTestsPrompt(files: string[], codeDir: string, testsDir?: string): string {
-  return [
-    `These are conformance tests, in the code folder (${codeDir}), where they do not belong:`,
-    "",
-    ...files.map((file) => `- ${file}`),
-    "",
-    testsDir === undefined
-      ? "Conformance tests are not yours to write: the conformance step writes them, in the module's tests folder. " +
-        "Remove these from the code folder. Your tests are the unit tests - write them as unit tests."
-      : `Conformance tests live in your working directory, ${testsDir}, and nowhere else. Move these there - labelled as ` +
-        "they must be - and remove them from the code folder; the harness runs only that folder as the conformance suite.",
-  ].join("\n");
+  return renderPrompt("regenerate/test-kinds-misplaced", {
+    codeDir,
+    files: files.map((file) => `- ${file}`).join("\n"),
+    toTestsDir: testsDir !== undefined,
+    testsDir: testsDir ?? "",
+  });
 }
