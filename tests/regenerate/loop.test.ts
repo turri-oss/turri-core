@@ -1857,22 +1857,32 @@ describe("a look ahead", () => {
     expect(ran.map((job) => job.title)).toEqual(["Say hello."]);
   });
 
-  it("shows the next pulse's prompt from the kept plan, and says why a later pulse's is not shown", async () => {
+  it("shows the next pulse's prompt from the kept plan - the pulses after it apart, and the scenarios - and says why a later pulse's is not shown", async () => {
     const { writeTestScripts } = await import("../test-scripts.ts");
     writeTestScripts(dir);
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Count to ten."]));
+    scenariosIn("count-to-ten", "app", "# counts\nIt prints 1 to 10.");
     const { calls, planner } = countingPlanner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner, run: runner().run });
     await loop.lookAhead("app.plain");
     const next = await loop.plannedPulse("planned-app-1");
     expect(next).toMatchObject({ module: "app", title: "Greetings", track: "code", index: 1, lookedAhead: true });
-    expect(next!.task).toContain("Say hello.");
-    expect(next!.task).toContain("Say goodbye.");
-    expect(next!.task).not.toContain("Count to ten.");
+    const task = next!.task!;
+    // This pulse's change is what it builds; what the pulse after it builds is apart, as later work - its scenarios with it.
+    const now = task.slice(task.indexOf("\n<spec change>\n"), task.indexOf("</spec change>"));
+    const afterIt = task.slice(task.indexOf("\n<future spec change>\n"), task.indexOf("</future spec change>"));
+    expect(now).toContain("Say hello.");
+    expect(now).toContain("Say goodbye.");
+    expect(now).not.toContain("Count to ten.");
+    expect(afterIt).toContain("functional spec `app:count-to-ten`:\n  Count to ten.");
+    expect(afterIt).not.toContain("Say hello.");
+    expect(task).toContain('<functionality module="app" id="count-to-ten" status="future">\n<acceptance tests>\n# counts\nIt prints 1 to 10.\n</acceptance tests>');
     const later = await loop.plannedPulse("planned-app-2");
     expect(later!.task).toBeUndefined();
     expect(later!.why).toContain("depends on what that one lands");
-    expect(await loop.plannedPulse("planned-app-3")).toBeUndefined();
+    // The scenario makes a conformance pulse, planned once the code is built.
+    expect(await loop.plannedPulse("planned-app-3")).toMatchObject({ track: "conformance" });
+    expect(await loop.plannedPulse("planned-app-4")).toBeUndefined();
     // Told from the plan kept, not planned again - and nothing written.
     expect(calls.group).toBe(1);
     expect(existsSync(join(dir, "plain_modules", "app"))).toBe(false);

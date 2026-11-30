@@ -1035,13 +1035,14 @@ export function createWorkLoop(options: {
         }
         // Nothing here yet, and nothing below: the codebase starts from its base folder, when the config names one.
         if (tip.requires === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
-        // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from.
+        // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from. A code job works
+        // to its step of it, and is shown the whole beside it: what comes after the pulse, and the scenarios, as context.
         const result = await (conformance ? runConformance : run)(
           {
             plainFile: tip.plainFile,
             moduleName: tip.moduleName,
             buildDir: tip.buildDir,
-            spec: conformance ? spec : { ...spec, tree: planned.step.tree },
+            spec: conformance ? spec : { ...spec, tree: planned.step.tree, whole: spec.tree },
             planned,
             model: state.model,
             cwd: options.cwd,
@@ -1723,7 +1724,7 @@ export function createWorkLoop(options: {
       if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.specKey !== keyOf(spec)) {
         return why("The ***plain changed since it was planned: regenerate would plan it again. Look ahead again to see the new plan.");
       }
-      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree }, planned: job }));
+      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree, whole: spec.tree }, planned: job }));
       return task !== undefined ? { ...pulse, task } : why("It has no prompt to show.");
     },
     async regenerateAgain(plainFile, given, request = {}) {

@@ -10,12 +10,12 @@ import {
   type Specifications,
 } from "../plain/spec.ts";
 import { codeCopyOf, isCodeResource, type LoadedResource } from "./resources.ts";
-import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, type TestedSpec } from "./test-kinds.ts";
+import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, testedSpecsOf, type Scenario, type TestedSpec } from "./test-kinds.ts";
 import { codeCasesBlock, conformanceCasesBlock } from "./cases.ts";
-import { marksRegenerateAgain } from "./records.ts";
+import { identityOf, marksRegenerateAgain } from "./records.ts";
 import type { JobCases } from "./drift.ts";
 import type { RequiredSpec } from "./state.ts";
-import { resourcesChanged, scenarioLines, type SpecChange } from "./spec-steps.ts";
+import { isMove, resourcesChanged, scenarioLines, type SpecChange } from "./spec-steps.ts";
 
 /**
  * Everything already in the code: the required modules' functional specs, bottom of the
@@ -39,7 +39,7 @@ function alreadyImplemented(moduleName: string, own: string[], funcIds: string[]
  * (the reference implementation's implemented functional requirements prompt section, as tags.)
  */
 export function functionalitiesByModule(
-  entries: Array<{ module: string; funcId: string; spec: string }>,
+  entries: Array<{ module: string; funcId: string; spec: string; status?: string }>,
   currentModule: string,
   status?: string,
 ): string {
@@ -50,10 +50,10 @@ export function functionalitiesByModule(
     .map((module) => {
       const items = entries
         .filter((entry) => entry.module === module)
-        .map(
-          (entry) =>
-            `<functionality module="${entry.module}" id="${entry.funcId}"${status !== undefined ? ` status="${status}"` : ""}>\n${entry.spec}\n</functionality>`,
-        );
+        .map((entry) => {
+          const its = entry.status ?? status;
+          return `<functionality module="${entry.module}" id="${entry.funcId}"${its !== undefined ? ` status="${its}"` : ""}>\n${entry.spec}\n</functionality>`;
+        });
       return `<module name="${module}"${module === currentModule ? ' role="current"' : ""}>\n${items.join("\n\n")}\n</module>`;
     })
     .join("\n\n");
@@ -72,8 +72,10 @@ export function functionalityOf(funcId: string, moduleName: string): string {
  *
  * `testReqs`: whether this agent is given the test reqs - the agents that write and judge the
  * conformance tests are, the ones that write code are not.
+ * `context`: whether it is given what surrounds its change - <future spec change> and <scenarios> - as the coding
+ * agent of a pulse and its reviewer are.
  */
-export function specPrimer(options: { testReqs: boolean }): string {
+export function specPrimer(options: { testReqs: boolean; context?: boolean }): string {
   return [
     "<how to read the specification>",
     "The specification is written in ***plain. It reaches you in tags, one for each section, and every section is called",
@@ -123,6 +125,17 @@ export function specPrimer(options: { testReqs: boolean }): string {
     "  there, and never copy it or make another.",
     "- <spec change>: a change to the specification, section by section, each section in its own tag - what it adds,",
     "  what it changes (before and now), and what it removes.",
+    ...(options.context === true
+      ? [
+          "- <future spec change>: what the work after this change does to the specification, told as <spec change> is:",
+          "  the functional specs still to be built, and what is still to change. It is not this work's - none of it is",
+          "  built now - and is there so the code is built knowing where it is going.",
+          "- <scenarios>: under a functional spec, its conformance and acceptance scenarios, each under its",
+          "  `# <scenario-id>`: the checks the conformance tests - black box, written apart from the code - make of it,",
+          "  end to end. They are examples of what the functional spec says, with the same authority: the inputs, outputs,",
+          "  messages and formats it expects. They are not unit tests: no unit test carries one out.",
+        ]
+      : []),
     "",
     "Predefined concepts - used in every specification without being defined in it:",
     "- :Implementation: - the system that implements :plainFunctionality:.",
@@ -292,6 +305,16 @@ export const BASE_FOLDER_RULES = [
   "  never copied, moved or made again.",
 ];
 
+/**
+ * What the coding agent does with the scenarios it is shown: builds the code to them, and never writes one as a test -
+ * they are the conformance tests', written apart from the code.
+ */
+export const SCENARIO_RULES = [
+  "- The scenarios are the conformance tests', written apart from the code, black box: never write a scenario out as a",
+  "  unit test, and write no conformance test. Your unit tests test the parts of the code, from what the functional",
+  "  specs say.",
+];
+
 /** How to work, for any agent writing code in this codebase from a spec. `mechanical`: the job writes no new tests. */
 function workingRules(hasCodebase: boolean, mechanical = false): string[] {
   return [
@@ -336,13 +359,80 @@ export interface SpecDiffPromptInput {
   modules?: SectionModules;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
   base?: { folder: string; files: string[] };
+  /** What the work after this change does, item by item - from the spec this job records to the whole spec: `<future spec change>`. */
+  future?: SpecChange[];
+  /** The scenarios of the functional specs, each marked with the part of the prompt its functional spec is in (`scenarioContext`). */
+  scenarios?: ScenarioContext[];
+}
+
+/**
+ * A functional spec's scenarios, shown to the coding agent and its reviewer as context - never as tests to write. Its
+ * status is the part of the prompt its functional spec is in: "implemented", in `<already implemented>` and untouched;
+ * "now", in `<spec change>`; "future", in `<future spec change>`.
+ */
+export interface ScenarioContext {
+  module: string;
+  funcId: string;
+  status: "implemented" | "now" | "future";
+  conformance: Scenario[];
+  acceptance: Scenario[];
+}
+
+/** The functional specs a change touches, by identity (`identityOf`): its own and those of the modules below - one only moved, none. */
+function touchedBy(changes: SpecChange[]): Set<string> {
+  return new Set(
+    changes
+      .filter((change) => (change.section === FUNCTIONAL_REQUIREMENTS || change.section === REQUIRED_FUNCTIONAL_SPECS) && !isMove(change))
+      .flatMap((change) => [change.before, change.after])
+      .map((line) => parsed(line) as { id?: string; module?: string } | undefined)
+      .filter((item): item is { id?: string; module?: string } => item !== undefined && item !== null && typeof item === "object")
+      .map(identityOf),
+  );
+}
+
+/**
+ * The scenarios of every functional spec of `whole` - the whole spec, scenarios bound - that has any, in its order, each
+ * marked with the part its functional spec is in: touched by this change (`now`), else by the work after it (`future`),
+ * else implemented. A functional spec taken out has none: `whole` no longer has it.
+ */
+export function scenarioContext(whole: MarshalledPlainSource, moduleName: string, now: SpecChange[], future: SpecChange[]): ScenarioContext[] {
+  const touchedNow = touchedBy(now);
+  const touchedLater = touchedBy(future);
+  return testedSpecsOf(whole)
+    .filter((spec) => spec.conformance.length + spec.acceptance.length > 0)
+    .map((spec) => {
+      const identity = identityOf({ id: spec.funcId, ...(spec.module !== undefined ? { module: spec.module } : {}) });
+      const status = touchedNow.has(identity) ? "now" : touchedLater.has(identity) ? "future" : "implemented";
+      return { module: spec.module ?? moduleName, funcId: spec.funcId, status, conformance: spec.conformance, acceptance: spec.acceptance };
+    });
+}
+
+/** The scenarios as context, grouped by module as the functional specs are, each functional spec's under its tag with its status. */
+export function scenariosSection(scenarios: ScenarioContext[] | undefined, moduleName: string): string | null {
+  const shown = (scenarios ?? []).filter((spec) => spec.conformance.length + spec.acceptance.length > 0);
+  if (shown.length === 0) return null;
+  const kind = (tag: string, list: Scenario[]) => (list.length > 0 ? [`<${tag}>\n${list.map((scenario) => `# ${scenario.id}\n${scenario.text.trim()}`).join("\n\n")}\n</${tag}>`] : []);
+  const entries = shown.map((spec) => ({
+    module: spec.module,
+    funcId: spec.funcId,
+    status: spec.status,
+    spec: [...kind("conformance tests", spec.conformance), ...kind("acceptance tests", spec.acceptance)].join("\n"),
+  }));
+  return `<scenarios>\n${functionalitiesByModule(entries, moduleName)}\n</scenarios>`;
+}
+
+/** What the work after this change does, in its tag, section by section as `<spec change>` is told: null when nothing comes after it. */
+export function futureChangeBlock(future: SpecChange[] | undefined, moduleName: string): string | null {
+  const blocks = changeBlocks((future ?? []).filter((change) => !isMove(change)), moduleName);
+  return blocks.length > 0 ? `<future spec change>\n${blocks.join("\n\n")}\n</future spec change>` : null;
 }
 
 /**
  * The specification a review of some work is given: laid out exactly as the coding agent had it - how to read a
  * ***plain spec, the definitions, the implementation reqs, what was already implemented - and then what is new, in
- * a block of its own: the change the work made, section by section. The reviewer reads what the coding agent read,
- * and knows exactly what this work was.
+ * a block of its own: the change the work made, section by section - and, apart from it, what the work after it does
+ * and the scenarios, as the coding agent had them too. The reviewer reads what the coding agent read, and knows
+ * exactly what this work was.
  */
 export function reviewedSpec(input: {
   moduleName: string;
@@ -357,12 +447,18 @@ export function reviewedSpec(input: {
   modules?: SectionModules;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
   base?: { folder: string; files: string[] };
+  /** What the work after this one does, as the coding agent had it: `<future spec change>`. */
+  future?: SpecChange[];
+  /** The scenarios, as the coding agent had them: `<scenarios>`. */
+  scenarios?: ScenarioContext[];
 }): string {
   const { specifications } = input;
   const functionalities = specifications[FUNCTIONAL_REQUIREMENTS] ?? [];
   const required = input.required ?? [];
+  const future = futureChangeBlock(input.future, input.moduleName);
+  const scenarios = scenariosSection(input.scenarios, input.moduleName);
   return [
-    specPrimer({ testReqs: false }),
+    specPrimer({ testReqs: false, context: future !== null || scenarios !== null }),
     "",
     moduleSection(DEFINITIONS, specifications[DEFINITIONS] ?? [], input.moduleName, input.modules),
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS] ?? [], input.moduleName, input.modules),
@@ -378,6 +474,8 @@ export function reviewedSpec(input: {
     "<new in this work>",
     specChangeBlock(input.change ?? "(the change is not known)"),
     "</new in this work>",
+    future,
+    scenarios,
   ]
     .filter((part): part is string => part !== null)
     .join("\n");
@@ -459,6 +557,12 @@ const parsed = (serialized: string | undefined): unknown => {
  * module below by its module; `moduleName` is the module whose codebase it is - whose own items carry no module.
  */
 export function describeSpecChange(changes: SpecChange[], moduleName?: string): string {
+  const blocks = changeBlocks(changes, moduleName);
+  return blocks.length > 0 ? blocks.join("\n\n") : "Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.";
+}
+
+/** A change's sections, each in its tag, as `describeSpecChange` tells them: none when nothing the code is built from changes. */
+function changeBlocks(changes: SpecChange[], moduleName?: string): string[] {
   const conceptOf = (text: string) => /^-\s+(:[^:\s]+:)/.exec(text)?.[1];
   const blocks: string[] = [];
   const known = new Set(CHANGE_SECTIONS.map((section) => section.key));
@@ -550,7 +654,7 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
     lines.push(`</${title}>`);
     blocks.push(lines.join("\n"));
   }
-  return blocks.length > 0 ? blocks.join("\n\n") : "Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.";
+  return blocks;
 }
 
 /**
@@ -570,19 +674,42 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
       spec,
     })),
   ];
+  const future = futureChangeBlock(input.future, input.moduleName);
+  const scenarios = scenariosSection(input.scenarios, input.moduleName);
+  // With work after this change, this change is not the whole specification, even when nothing is built yet.
+  const whole = future === null ? ", and the change is the whole specification" : "";
+  const implemented =
+    specifications[DEFINITIONS].length + specifications[NON_FUNCTIONAL_REQUIREMENTS].length + all.length > 0
+      ? ["1. Implemented so far - what the code is built from: <definitions>, <implementation reqs> and the functional", "   specs in <already implemented>."]
+      : ["1. Implemented so far - nothing yet."];
   const parts: Array<string | null> = [
-    specPrimer({ testReqs: false }),
+    specPrimer({ testReqs: false, context: future !== null || scenarios !== null }),
     `You are changing the \`${input.moduleName}\` codebase to match a change in its specification.`,
     "",
     input.empty
-      ? "Nothing is built yet: the working directory is empty, and the change is the whole specification."
+      ? `Nothing is built yet: the working directory is empty${whole}.`
       : input.base !== undefined && input.funcIds.length === 0 && input.required.length === 0
-        ? "Nothing is built from the specification yet: the working directory holds what the base folder had (<base folder> below), and the change is the whole specification."
+        ? `Nothing is built from the specification yet: the working directory holds what the base folder had (<base folder> below)${whole}.`
         : "The working directory holds the code built so far, from the specs below - the specs before the change.",
-    "The specification the code is built from follows - its functional specs in <already implemented> - and then",
-    "<spec change>, the change to it, section by section: the specification below with the change applied is what the",
-    "code has to do once you are done. Your task is to apply the change to the code - everything it adds, changes and",
-    "removes - and nothing else.",
+    `The specification reaches you in ${future !== null ? "three parts" : "two parts"}, kept apart:`,
+    ...implemented,
+    "2. To implement now - <spec change>: the change to it, section by section. The specification with the change",
+    "   applied is what the code has to do once you are done. Your task is to apply the change to the code - everything",
+    "   it adds, changes and removes - and nothing else.",
+    ...(future !== null
+      ? [
+          "3. To implement later - <future spec change>: what the work after yours does, once yours has landed. It is not",
+          "   your task: build none of it now. It is there so you know where the code is going - build what <spec change>",
+          "   asks for so that it can grow there, rather than in a way it will have to be rebuilt for.",
+        ]
+      : []),
+    ...(scenarios !== null
+      ? [
+          "<scenarios> has the scenarios of the functional specs, each marked with the part its functional spec is in:",
+          "implemented, now or future. They are there for what they tell of the functional specs: make the code do what",
+          "the scenarios of the functional specs you build or change expect.",
+        ]
+      : []),
     "",
     moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
@@ -593,6 +720,8 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
     input.changes !== undefined && input.changes.length > 0
       ? specChangeBlock(describeSpecChange(input.changes, input.moduleName))
       : `<spec change>\n${RAW_CHANGE_NOTE}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</spec change>`,
+    future,
+    scenarios,
     "",
     ...(input.cases !== undefined
       ? codeCasesBlock(input.cases, input.base !== undefined)
@@ -602,6 +731,14 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
           "- A change to a definition or an implementation req reaches every functional spec that relies on it. Follow it there.",
         ]),
     "- Everything the change does not touch must keep working, and its tests passing.",
+    ...(future !== null
+      ? [
+          "- Build nothing of <future spec change>: no code, stub, placeholder or test for it. What it adds or changes does",
+          "  not hold yet - its definitions and implementation reqs included - and a file only it links is not in",
+          "  <linked resources>.",
+        ]
+      : []),
+    ...(scenarios !== null ? SCENARIO_RULES : []),
     ...(input.base !== undefined ? BASE_FOLDER_RULES : []),
     ...workingRules(Boolean(input.codebase), input.cases?.mechanical === true),
   ];

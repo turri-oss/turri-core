@@ -10,6 +10,11 @@
 - `AGENT_ROLES` has no `explorer` and no `judge`, and `ROLE_THINKING` no `judge`: a `models: explorer` or `models: judge` entry is ignored. `judge-model` stays - the model of the reviews and the debugger - and `models: test-reviewer` sets the test review's own.
 - `JobDetails.stoppedAt` has no `"regression"`: a conformance pulse stops at `"conformance"`.
 
+### Added
+
+- A pulse's coding agent is given the whole of \*\*\*plain, in parts kept apart: what is implemented so far, what it implements now (`<spec change>`), and what the pulses after it implement (`<future spec change>`) - context for building towards, never built ahead of its pulse. Its reviewer reads the same.
+- It is given every functional spec's scenarios too, in `<scenarios>`, each marked implemented, now or future: examples of what a functional spec says, which the code is made to do - never carried out as unit tests, nor as conformance tests.
+
 ## 0.2.0 - 2026-11-30
 
 One interface for every front end. 0.1.0's surface was cut for its two consumers - a terminal entry with the CLI's internals, a host entry for turri desktop, the CLI's start-up and commands - with two kinds of session and protocols through environment variables. 0.2.0 replaces it with one session any front end opens, and entries by domain. [The core](docs/core.md) is the whole interface.
