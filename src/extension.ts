@@ -2711,7 +2711,7 @@ function announceJob(pi: ExtensionAPI, job: Job): void {
         : job.status === "succeeded"
         ? (job.announce ?? job.report ?? "")
         : job.status === "stopped"
-          ? (job.note ?? "Stopped on request. Whatever it changed before it stopped is still on disk; the functionality it was on counts as not built.")
+          ? (job.note ?? (job.error !== undefined && job.error !== STOPPED_ON_REQUEST ? job.error : "Stopped on request: what it had done is rolled back, and the functionality it was on counts as not built."))
           : (job.error ?? "no error recorded"),
   };
   try {
