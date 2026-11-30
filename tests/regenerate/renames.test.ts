@@ -33,6 +33,15 @@ describe("a pure rename", () => {
     expect(pureRenames(codeTree(built), older, now, "app").renames).toEqual([]);
   });
 
+  it("is a func-id renamed with scenarios but no tests written for it - conformance off - by its text alone", () => {
+    const now = tree([spec("create-task", "Add a task.", [scenario("adds", "A task is added.")]), spec("list-tasks", "List the tasks.")]);
+    const renamed = pureRenames(codeTree(built), null, now, "app");
+    expect(renamed.renames.map(renameText)).toEqual(["app:add-task to app:create-task"]);
+    expect(renamed.tests).toBeNull();
+    const reworded = tree([spec("create-task", "Add a task, named.", [scenario("adds", "A task is added.")]), spec("list-tasks", "List the tasks.")]);
+    expect(pureRenames(codeTree(built), null, reworded, "app").renames).toEqual([]);
+  });
+
   it("is a functional spec of a module below renamed, by its module", () => {
     const below = (id: string) => ({ ...spec(id, "Users register."), module: "base" });
     const renamed = pureRenames(codeTree(tree([], [below("register")])), null, tree([], [below("sign-up")]), "app");
