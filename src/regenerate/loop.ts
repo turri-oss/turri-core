@@ -465,25 +465,15 @@ export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
 /**
  * The spec a codebase is on the way to, for its coding agent's future: for the last module of each branch to be built on
  * it (`chainsToTheEnd`) - the codebase's own module when none is - that module's chain's spec, scenarios bound. Read from
- * the .plain files, never from the plan, which holds only the codebase's own work. A chain that does not parse is left
- * out; none that does, the codebase's own spec.
+ * the .plain files, never from the plan, which holds only the codebase's own work. Throws when a module to be built on it
+ * does not parse: the codebase waits for it (`look`).
  */
 export function specToTheEnd(spec: SpecSnapshot): ChainEnd[] {
-  let chains: ChainEntry[][];
-  try {
-    chains = chainsToTheEnd(spec.plainFile);
-  } catch {
-    chains = [];
-  }
-  const ends = chains.flatMap((chain): ChainEnd[] => {
-    try {
-      return [{ module: tipOf(chain).moduleName, tree: chainSpec(chain).tree }];
-    } catch {
-      return [];
-    }
-  });
-  return ends.length > 0 ? ends : [{ module: spec.moduleName, tree: spec.tree }];
+  return chainsToTheEnd(spec.plainFile).map((chain) => ({ module: tipOf(chain).moduleName, tree: chainSpec(chain).tree }));
 }
+
+/** Why a codebase waits when a module to be built on it does not parse: nothing is regenerated there until it does. */
+export const futureDoesNotParse = (why: string) => `waiting - nothing is regenerated here until it parses: ${why}`;
 
 /**
  * The chains a request for `plainFile` brings up: where its module's code lives - every built tip whose
@@ -1059,13 +1049,13 @@ export function createWorkLoop(options: {
         // Nothing here yet, and nothing below: the codebase starts from its base folder, when the config names one.
         if (tip.requires === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
         // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from. A code job works
-        // to its step of it, and is shown the spec to the end of the chain beside it: the future, and the scenarios.
+        // to its step of it, and keeps the spec to the end of the chain the look read (`ahead`): the future, and the scenarios.
         const result = await (conformance ? runConformance : run)(
           {
             plainFile: tip.plainFile,
             moduleName: tip.moduleName,
             buildDir: tip.buildDir,
-            spec: conformance ? spec : { ...spec, tree: planned.step.tree, ahead: specToTheEnd(spec) },
+            spec: conformance ? spec : { ...spec, tree: planned.step.tree },
             planned,
             model: state.model,
             cwd: options.cwd,
@@ -1360,6 +1350,15 @@ export function createWorkLoop(options: {
         state.plan = undefined;
         state.conformancePlan = undefined;
       }
+      return;
+    }
+    // The future its coding agents are shown, to the end of the chain: a module to be built on it that does not parse
+    // holds it as its own spec would - nothing planned or started here until it parses, a running pulse left to finish.
+    // Its plan is kept: the codebase's own spec did not change, and what was planned starts once the module parses.
+    try {
+      spec = { ...spec, ahead: specToTheEnd(spec) };
+    } catch (error) {
+      state.why = futureDoesNotParse(error instanceof Error ? error.message : String(error));
       return;
     }
     const specKey = keyOf(spec);
@@ -1747,7 +1746,13 @@ export function createWorkLoop(options: {
       if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.specKey !== keyOf(spec)) {
         return why("The ***plain changed since it was planned: regenerate would plan it again. Look ahead again to see the new plan.");
       }
-      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree, ahead: specToTheEnd(spec) }, planned: job }));
+      let ahead: ChainEnd[];
+      try {
+        ahead = specToTheEnd(spec);
+      } catch (error) {
+        return why(`Its codebase is ${futureDoesNotParse(error instanceof Error ? error.message : String(error))}`);
+      }
+      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree, ahead }, planned: job }));
       return task !== undefined ? { ...pulse, task } : why("It has no prompt to show.");
     },
     async regenerateAgain(plainFile, given, request = {}) {

@@ -47,6 +47,7 @@ The other rules say what a spec means. This one says what turri does with a chan
 
 - A coding agent sees its prompt and its module's code - nothing else. It cannot read `.plain` files, this conversation, AGENTS.md or the person
 - Its prompt holds the whole spec, in three parts kept apart: what is implemented so far, what its pulse implements now, and the future - the rest of the spec to the last module to be built on its module, those modules included. The future is shown so the code is built knowing where it goes, never built ahead of its pulse
+- A module whose spec does not parse can hold the regeneration of the modules it requires until it parses: finish a new module, or a change to one, before calling `regenerate` on a module below it
 - It sees each functional spec's scenarios too, as examples of what the functional spec says, and makes the code do what they expect. It never turns one into a unit test: they are the conformance tests'
 - What the code needs to know has to be in the spec. A fact said only in the conversation, AGENTS.md or notes never reaches the code, and is lost at the next regeneration
 - How the work is cut into pulses, and in what order, is the planner's alone: nothing the person or the conversation says reaches it. What the code does is changed in the spec

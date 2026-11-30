@@ -8,6 +8,7 @@ import { resolveTemplateDirs } from "./paths.ts";
 import { inheritedRecord, inheritedTestsRecord, readRecord, RECORD_FILE, writeCodeRecord, writeTestsRecord } from "./records.ts";
 import { head, historyLog, recordHistory } from "./lineage.ts";
 import { listFiles } from "./testing.ts";
+import { requiredModulesOf } from "../config.ts";
 import { carryBaseRecord } from "./base-folder.ts";
 
 /**
@@ -62,8 +63,12 @@ export function builtTips(plainFile: string, options: { templateDirs?: string[];
 /**
  * The chains `plainFile`'s module is on the way to: of the project's modules whose requires chain includes it, built or
  * not, those no other is built on - the last module of each branch - each with its chain, bottom first. Its own chain
- * when nothing is built on it. A module whose chain does not resolve is left out. What a codebase's coding agent is
- * shown as the future is read from these, not from the plan: a module is planned only once it is built.
+ * when nothing is built on it. What a codebase's coding agent is shown as the future is read from these, not from the
+ * plan: a module is planned only once it is built.
+ *
+ * Throws when a module to be built on it - by what its frontmatter requires - does not parse, or requires a module that
+ * is not there: the future cannot be told without it, and the codebase waits until it parses (loop.ts `look`). A module
+ * not built on it is no part of its future, whatever state it is in.
  */
 export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
   return withParseCache(() => {
@@ -74,9 +79,9 @@ export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
       let chain: ChainEntry[];
       try {
         chain = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
-      } catch {
-        // Not a chain yet - it does not parse, or what it requires is not there: nothing to read the future from.
-        continue;
+      } catch (error) {
+        if (!requiredModulesOf(file).includes(name)) continue;
+        throw new Error(`${basename(file, PLAIN_SOURCE_FILE_EXTENSION)} is to be built on ${name}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`);
       }
       if (chain.some((entry) => entry.moduleName === name)) over.push(chain);
     }
