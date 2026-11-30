@@ -2,7 +2,7 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
-## 0.2.0 - unreleased
+## 0.2.0 - 2026-11-30
 
 One interface for every front end. 0.1.0's surface was cut for its two consumers - a terminal entry with the CLI's internals, a host entry for turri desktop, the CLI's start-up and commands - with two kinds of session and protocols through environment variables. 0.2.0 replaces it with one session any front end opens, and entries by domain. [The core](docs/core.md) is the whole interface.
 
