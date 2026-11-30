@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { writtenByConversation } from "./conversation-writes.ts";
 import { isCredentialFile } from "./credentials.ts";
-import { RECORD_FILE } from "./paths.ts";
+import { ensureInScratch, RECORD_FILE, slashed } from "./paths.ts";
 
 /**
  * The audit after every agent command, on every platform: the net under the command check and the OS sandbox.
@@ -15,7 +15,10 @@ import { RECORD_FILE } from "./paths.ts";
  * pulse is at work in it, whose writes are not this command's to undo. The role's own work is left alone, and the pulse
  * goes on. Outside the project nothing can be put back: that is the OS sandbox's. Nor is a change the conversation
  * itself made while the command ran - the person's model editing a spec beside a pulse (`conversation-writes.ts`): that
- * is left, not taken for the command's.
+ * is left, not taken for the command's. Nor, behind an OS sandbox, a change where the sandbox let the command write
+ * nothing: that is someone else's - the person in an editor, another process - and left too. With no sandbox nobody can
+ * tell, and the change is put back - but what the project's own files held, a person's ***plain edit perhaps, is kept
+ * first in `.turri/put-back/`, so nothing of theirs is lost.
  *
  * What changed is seen cheaply: each file's size and modification time before and after, skipping dependencies and
  * build output, and contents compared only where those differ.
@@ -32,6 +35,11 @@ export interface AuditScope {
   readOnly: string[];
   /** Whether a pulse is at work in another module - what changes there is that pulse's, and left. */
   busy?: (moduleDir: string) => boolean;
+  /**
+   * Where an OS sandbox let the command write - its roots and what else its shell writes - when one held it: a change
+   * anywhere else cannot be the command's, and is left. Undefined with no sandbox: every change is taken for its.
+   */
+  reach?: string[];
 }
 
 export interface AuditResult {
@@ -43,6 +51,10 @@ export interface AuditResult {
   lost: string[];
   /** Changed by the conversation itself while the command ran, and left. */
   conversation: string[];
+  /** Changed where the OS sandbox let the command write nothing - the person's, in an editor, or another process's - and left. */
+  others: string[];
+  /** What the project's own files held before they were put back, kept by path from the project - with no sandbox to tell whose the change was. */
+  kept: string[];
 }
 
 /** Folders never looked in: dependencies, build output, caches, histories, turri's scratch. */
@@ -138,6 +150,19 @@ function within(path: string, root: string): boolean {
   return path === root || path.startsWith(root + sep);
 }
 
+/** A path as the kernel sees it - its symlinks resolved as far as it exists - as an OS sandbox checks it. */
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(real(parent), basename(path));
+  }
+}
+
+/** Where kept copies go: the project's scratch, which no agent writes and git ignores. */
+const KEPT_DIR = join(".turri", "put-back");
+
 /** What the project's own files are that no agent changes: specs, config, testing scripts, credentials. */
 function projectFile(project: string, path: string): boolean {
   const name = basename(path);
@@ -204,9 +229,25 @@ function put(path: string, content: Buffer): void {
 /** After the command: put back what it changed that its role may not, and say what. */
 export function afterCommand(snapshot: AuditSnapshot): AuditResult {
   const { scope } = snapshot;
-  const result: AuditResult = { putBack: [], left: [], lost: [], conversation: [] };
+  const result: AuditResult = { putBack: [], left: [], lost: [], conversation: [], others: [], kept: [] };
   const shown = (path: string) => relative(scope.project, path).split(sep).join("/");
   const modulesRoot = join(scope.project, "plain_modules");
+  // Behind an OS sandbox: whether the command could have written here at all - its path as given or as the kernel has it.
+  const reach = scope.reach?.flatMap((root) => [root, real(root)]);
+  const reachable = (path: string) => reach === undefined || reach.some((root) => within(path, root) || within(real(path), root));
+  // With no sandbox, what the project's own files held is kept before it is put back - once a command, side by side.
+  const keptDir = join(scope.project, KEPT_DIR, new Date(snapshot.at).toISOString().replace(/[:.]/g, "-"));
+  const keepFirst = (path: string) => {
+    if (isCredentialFile(path)) return;
+    try {
+      const target = join(keptDir, relative(scope.project, path));
+      ensureInScratch(join(scope.project, ".turri"), dirname(target));
+      copyFileSync(path, target);
+      result.kept.push(slashed(relative(scope.project, target)));
+    } catch {
+      /* nothing there to keep */
+    }
+  };
 
   for (const tree of snapshot.trees) {
     const isLineage = tree.root === join(scope.module, ".plaingit");
@@ -240,14 +281,20 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
     const mine = changed.filter((path) => writtenByConversation(path, snapshot.at));
     result.conversation.push(...mine.map(shown));
     changed.splice(0, changed.length, ...changed.filter((path) => !mine.includes(path)));
+    // Where the OS sandbox let it write nothing, it wrote nothing: someone else's change, left as it is.
+    const theirs = changed.filter((path) => !reachable(path));
+    result.others.push(...theirs.map(shown));
+    changed.splice(0, changed.length, ...changed.filter((path) => !theirs.includes(path)));
     if (changed.length === 0) continue;
 
     if (tree.busy === true) {
       result.left.push(...changed.map(shown));
       continue;
     }
+    const own = tree.root === scope.project && scope.reach === undefined;
     for (const path of changed) {
       const existed = tree.files.has(path);
+      if (own && existsSync(path)) keepFirst(path);
       if (!existed) {
         rmSync(path, { force: true });
         result.putBack.push(shown(path));

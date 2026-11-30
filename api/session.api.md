@@ -1017,6 +1017,8 @@ export type LedgerEvent = {
     left: number;
     lost: number;
     conversation: number;
+    others?: number;
+    kept?: number;
 } | {
     kind: "healer.started";
     healer: string;

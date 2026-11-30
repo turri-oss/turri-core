@@ -69,6 +69,18 @@ describe("an agent's command", () => {
     expect(result.output).not.toContain("turri put back");
   });
 
+  it.runIf(sandboxAvailable().kind !== "none")("leaves a ***plain edit the person saved in an editor while it ran - behind the OS sandbox it could not have made it", async () => {
+    const shell = agentShell({ workdir: code });
+    const { sink, lines } = logged();
+    const running = withActivity(sink, () => shell.run("sleep 2"));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    writeFileSync(join(project, "app.plain"), "the spec, as the person saved it\n");
+    const result = await running;
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the spec, as the person saved it\n");
+    expect(result.output).not.toContain("turri put back");
+    expect(lines).toEqual([expect.stringMatching(/^ {2}app\.plain changed while an agent's command ran, where the OS sandbox let it write nothing - someone else's change, left as it is$/)]);
+  });
+
   it("says which wall is up", () => {
     expect(agentShell({ workdir: code }, { wall: { kind: "none", why: "no sandbox here" } }).description).toBe(
       "commands on this machine behind the command check and the audit - no OS sandbox: no sandbox here",

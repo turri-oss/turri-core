@@ -220,6 +220,50 @@ describe("what the conversation changes while an agent's command runs", () => {
   });
 });
 
+describe("what changes where the OS sandbox let the command write nothing", () => {
+  /** The coding agent behind an OS sandbox: it could write its code folder and its shell's own folders, nothing else. */
+  const walled = (): AuditScope => ({ ...coder(), reach: [join(app, "code"), join(app, ".home")] });
+
+  it("leaves a person's ***plain edit made in an editor while the command ran, and still puts back what the command could reach", () => {
+    const before = beforeCommand(walled());
+    // The person saves the spec in an editor - no chat, so nothing marks it - and the command touches the code record.
+    writeFileSync(join(project, "app.plain"), "***definitions***\n- :App: is an app the person changed in an editor.\n");
+    writeFileSync(join(app, "code", ".turri.json"), '{"frids":["2"]}\n');
+    const result = afterCommand(before);
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toContain("changed in an editor");
+    expect(result.others).toEqual(["app.plain"]);
+    expect(result.putBack).toEqual(["plain_modules/app/code/.turri.json"]);
+    expect(readFileSync(join(app, "code", ".turri.json"), "utf8")).toBe('{"frids":["1"]}\n');
+  });
+
+  it("leaves what changes in another module or a folder it only reads - it could not have written there", () => {
+    const before = beforeCommand({ ...walled(), readOnly: [join(app, "tests")] });
+    writeFileSync(join(web, "code", "web.py"), "print('changed by the person')\n");
+    writeFileSync(join(app, "tests", "test_by_hand.py"), "def test_it(): pass\n");
+    const result = afterCommand(before);
+    expect(result.putBack).toEqual([]);
+    expect(result.others.sort()).toEqual(["plain_modules/app/tests/test_by_hand.py", "plain_modules/web/code/web.py"]);
+  });
+});
+
+describe("what changes with no OS sandbox to tell whose it was", () => {
+  it("puts a ***plain edit back, keeping what it held in .turri/put-back first - a credential file is put back, never copied", () => {
+    const before = beforeCommand(coder());
+    writeFileSync(join(project, "app.plain"), "***definitions***\n- :App: is an app the person changed in an editor.\n");
+    writeFileSync(join(project, "new.plain"), "***definitions***\n- :New: is new.\n");
+    writeFileSync(join(project, ".env"), "D365_SECRET=other\n");
+    const result = afterCommand(before);
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("***definitions***\n- :App: is an app.\n");
+    expect(result.putBack.sort()).toEqual([".env", "app.plain", "new.plain"]);
+    expect(result.kept).toHaveLength(2);
+    const kept = (name: string) => result.kept.find((path) => path.endsWith(`/${name}`))!;
+    expect(kept("app.plain")).toMatch(/^\.turri\/put-back\/[^/]+\/app\.plain$/);
+    expect(readFileSync(join(project, kept("app.plain")), "utf8")).toContain("changed in an editor");
+    expect(readFileSync(join(project, kept("new.plain")), "utf8")).toContain(":New: is new.");
+    expect(readFileSync(join(project, ".turri", ".gitignore"), "utf8")).toContain("*");
+  });
+});
+
 describe("what the role may change", () => {
   it("is left alone: its own code, its installed dependencies, its notes", () => {
     const before = beforeCommand(coder());
@@ -228,7 +272,7 @@ describe("what the role may change", () => {
     writeFileSync(join(app, "code", "node_modules", "left-pad", "index.js"), "module.exports = 1;\n");
     writeFileSync(join(app, "code", ".turri-notes.md"), "- a note\n");
     const result = afterCommand(before);
-    expect(result).toEqual({ putBack: [], left: [], lost: [], conversation: [] });
+    expect(result).toEqual({ putBack: [], left: [], lost: [], conversation: [], others: [], kept: [] });
     expect(readFileSync(join(app, "code", "app.py"), "utf8")).toBe("print('better')\n");
   });
 });
@@ -236,8 +280,8 @@ describe("what the role may change", () => {
 describe("what the agent is told", () => {
   it("names what was put back, and why - and nothing at all when nothing was", async () => {
     const { auditMessage } = await import("../../src/regenerate/audit.ts");
-    expect(auditMessage({ putBack: [], left: [], lost: [], conversation: [] })).toBeUndefined();
-    const message = auditMessage({ putBack: ["app.plain", "plain_modules/web/code/web.py"], left: [], lost: [], conversation: [] })!;
+    expect(auditMessage({ putBack: [], left: [], lost: [], conversation: [], others: [], kept: [] })).toBeUndefined();
+    const message = auditMessage({ putBack: ["app.plain", "plain_modules/web/code/web.py"], left: [], lost: [], conversation: [], others: [], kept: [] })!;
     expect(message).toContain("turri put back app.plain, plain_modules/web/code/web.py");
     expect(message).toMatch(/outside what you may change/);
   });
