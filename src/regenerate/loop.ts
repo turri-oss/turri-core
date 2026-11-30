@@ -452,14 +452,16 @@ const started = (entry: ChainEntry) => readRecord(entry.buildDir) !== null || ha
 
 /** The spec a codebase is built from, as the .plain files have it now: its whole requires chain's. */
 export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
-  // Each module's linked resources hashed where its links point: what a file holds is part of the spec.
-  const trees = chain.map((entry) => {
-    const dirs = resolveTemplateDirs(entry.plainFile);
-    // Its test plain files bound to it: each functional spec with its scenarios, and every one of them with a test plain file.
-    return { module: entry.moduleName, tree: withResourceDigests(plainFileParser(basename(entry.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(entry.plainFile) })[1], dirs) };
-  });
   const tip = tipOf(chain);
-  return { moduleName: tip.moduleName, plainFile: tip.plainFile, tree: chainTree(trees), chain };
+  return { moduleName: tip.moduleName, plainFile: tip.plainFile, tree: chainTree(chain.map(moduleTree)), chain };
+}
+
+/** One module of a chain as its .plain file has it now. */
+function moduleTree(entry: ChainEntry): { module: string; tree: MarshalledPlainSource } {
+  // Its linked resources hashed where its links point: what a file holds is part of the spec.
+  const dirs = resolveTemplateDirs(entry.plainFile);
+  // Its test plain files bound to it: each functional spec with its scenarios, and every one of them with a test plain file.
+  return { module: entry.moduleName, tree: withResourceDigests(plainFileParser(basename(entry.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(entry.plainFile) })[1], dirs) };
 }
 
 /**
@@ -469,11 +471,24 @@ export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
  * does not parse: the codebase waits for it (`look`).
  */
 export function specToTheEnd(spec: SpecSnapshot): ChainEnd[] {
-  return chainsToTheEnd(spec.plainFile).map((chain) => ({ module: tipOf(chain).moduleName, tree: chainSpec(chain).tree }));
+  return chainsToTheEnd(spec.plainFile).map((chain) => {
+    const trees = chain.map((entry) => {
+      try {
+        return moduleTree(entry);
+      } catch (error) {
+        // A test plain file of its that does not parse: the modules of the codebase's own chain parsed as it was looked at.
+        throw new Error(`${entry.moduleName} is to be built on ${spec.moduleName}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+    return { module: tipOf(chain).moduleName, tree: chainTree(trees) };
+  });
 }
 
+const UNTIL_IT_PARSES = "waiting - nothing is regenerated here until it parses: ";
 /** Why a codebase waits when a module to be built on it does not parse: nothing is regenerated there until it does. */
-export const futureDoesNotParse = (why: string) => `waiting - nothing is regenerated here until it parses: ${why}`;
+export const futureDoesNotParse = (why: string) => `${UNTIL_IT_PARSES}${why}`;
+/** A codebase held until a spec parses - its own, or a module's to be built on it: nothing is planned there meanwhile. */
+const heldUntilItParses = (state: ModuleState) => state.why !== undefined && (state.why.startsWith("its spec does not parse: ") || state.why.startsWith(UNTIL_IT_PARSES));
 
 /**
  * The chains a request for `plainFile` brings up: where its module's code lives - every built tip whose
@@ -1564,8 +1579,9 @@ export function createWorkLoop(options: {
     const own = (jobs: PlannedJob[] | undefined) => (jobs ?? []).filter((job) => job !== running);
     // A track being planned again shows as that, not as its plan before - and a module asked for, from that moment, as
     // its code being planned: its code deleted, what is left worked out, before the planner runs.
-    // One waiting for a module below it is shown waiting, asked for or not: nothing plans it until that one is built.
-    const planningTrack = state.running === undefined ? (state.planning ?? (preparing.has(tipEntry(state).moduleName) && state.waitsFor === undefined ? "code" : undefined)) : undefined;
+    // One waiting for a module below it is shown waiting, asked for or not: nothing plans it until that one is built -
+    // nor one held until a spec parses.
+    const planningTrack = state.running === undefined ? (state.planning ?? (preparing.has(tipEntry(state).moduleName) && state.waitsFor === undefined && !heldUntilItParses(state) ? "code" : undefined)) : undefined;
     const replanning = planningTrack;
     const jobs = [
       ...(running !== undefined ? [running] : []),

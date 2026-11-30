@@ -1929,8 +1929,21 @@ describe("a look ahead", () => {
     // Nothing planned either: the planner is not asked while it waits.
     expect(base.planned).toEqual([]);
     expect(describeModules(held)).toContain("ui is to be built on base, and its spec does not parse");
+    // Asked for itself, it is not shown as being planned: it waits.
+    const asked = (await loop.bringUp("base.plain")).find((status) => status.module === "base")!;
+    expect(asked.planned).toEqual([]);
+    expect(asked.why).toMatch(/^waiting - nothing is regenerated here until it parses: ui/);
+    expect(ran).toEqual([]);
 
     writePlain(dir, "ui.plain", on("base", ["Show it."]));
+    // A test plain file of ui's that does not parse - a section with no scenarios - holds it all the same.
+    mkdirSync(join(dir, "tests", "ui"), { recursive: true });
+    writeFileSync(join(dir, "tests", "ui", "show-it.plain"), "---\nmodule: ui\nfunc_id: show-it\n---\n\n***acceptance tests***\n");
+    const scenarios = (await loop.bringUp("admin.plain")).find((status) => status.module === "base")!;
+    expect(scenarios.why).toMatch(/^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its spec does not parse: .*show-it\.plain/);
+    expect(ran).toEqual([]);
+
+    scenariosIn("show-it", "ui");
     await loop.bringUp("admin.plain");
     await loop.drain();
     expect(ran.map((job) => `${job.module}: ${job.title}`)).toEqual(["base: Say hello.", "admin: Add a user."]);
