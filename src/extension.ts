@@ -2096,7 +2096,7 @@ function workLoopFor(jobs: JobRegistry, cwd: string, ctx?: ExtensionContext): Wo
       cwd,
       modelFor: (plainFile) => from.ctx !== undefined ? projectModel(from.ctx, plainFile) ?? chatModelOf(from.ctx) : codingModelDefault(plainFile)?.named,
       // The planner reasons about the whole of the work: it runs on the chat's model - or the harness model, with no chat.
-      plannerModel: () => from.ctx !== undefined ? chatModelOf(from.ctx) : modelSpec(projectModels(configOf()).harness),
+      plannerModel: (plainFile) => from.ctx !== undefined ? chatModelOf(from.ctx) : modelSpec(projectModels(configOf(plainFile)).harness),
       // A pulse landed: its commit kept for the sentinel - and, under launch-after-pulse, launched in the background, the
       // codebase's next pulse not waiting on it.
       landed: (input) => sessionLaunches.get(jobs)?.landed(input),

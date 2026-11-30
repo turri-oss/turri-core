@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { reportStage } from "../../src/regenerate/activity.ts";
+import { reportModelEvent, reportStage, withPlace } from "../../src/regenerate/activity.ts";
 import { createJobRegistry } from "../../src/regenerate/jobs.ts";
 import { healing, ledgerDir, onLedgerEvent, readLedger, record, startLedger, stopLedger, tidy, type LedgerEntry } from "../../src/regenerate/ledger.ts";
 import { asJob, describePulseView, describeRuns, earlierPulses, pulseView, runViews } from "../../src/regenerate/ledger-view.ts";
@@ -37,6 +37,22 @@ describe("the ledger", () => {
     // A whole date, not the time of day alone.
     expect(entries[0]!.ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(entries[0]).toMatchObject({ kind: "run.started", mode: "test", pid: process.pid });
+  });
+
+  it("records a model call made for no job in the project its place names - the planner's - not where turri started", async () => {
+    const started = realpathSync(mkdtempSync(join(tmpdir(), "turri-ledger-started-")));
+    try {
+      startLedger({ mode: "test", project: started });
+      await withPlace({ project, module: "tally" }, async () => {
+        reportModelEvent({ kind: "call", label: "tally.plain planner grouping", usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0, cost: 0.01 } });
+      });
+      reportModelEvent({ kind: "call", label: "the chat" });
+      stopLedger();
+      expect(readLedger(project, { kinds: ["model.call"] })).toMatchObject([{ kind: "model.call", module: "tally", agent: { label: "tally.plain planner grouping" } }]);
+      expect(readLedger(started, { kinds: ["model.call"] })).toMatchObject([{ kind: "model.call", agent: { label: "the chat" } }]);
+    } finally {
+      rmSync(started, { recursive: true, force: true });
+    }
   });
 
   it("writes nothing while it is off", () => {

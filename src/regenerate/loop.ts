@@ -4,7 +4,7 @@ import { plainFileParser, withParseCache } from "../plain/parser.ts";
 import { STDLIB_ROOT } from "../plain/stdlib.ts";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_PLAIN_FILES, TEST_REQUIREMENTS, type MarshalledPlainSource, type TestPlainFileBinding } from "../plain/spec.ts";
 import { testPlainFilesOf } from "../test-plain-files.ts";
-import { reportActivity, reportStage } from "./activity.ts";
+import { reportActivity, reportStage, withPlace } from "./activity.ts";
 import { llmChunkAgents, MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB, planChunks, stepsOf, type ChunkAgents, type PlanInput } from "./chunk-plan.ts";
 import { commitNotes, landWork, lastCommit, recordHistory, resetToLastCommit } from "./lineage.ts";
 import { firstLine, record } from "./ledger.ts";
@@ -640,8 +640,8 @@ export function createWorkLoop(options: {
   modelFor?: (plainFile: string) => string | undefined;
   /** The planner's agents. false: none - a functional spec a job. Default: the LLM ones, on `plannerModel`. */
   planner?: ChunkAgents | false;
-  /** The planner's model, read afresh each plan - the chat's, in a conversation. */
-  plannerModel?: string | (() => string | undefined);
+  /** The planner's model, read afresh each plan for the module it plans - the chat's, in a conversation. */
+  plannerModel?: string | ((plainFile: string) => string | undefined);
   /** Renders a job. Default: a spec diff render that lands on its unit tests. */
   run?: JobRunner;
   /** Writes and runs a conformance job's tests. Default: a spec diff's conformance run, the whole suite with it. */
@@ -967,11 +967,14 @@ export function createWorkLoop(options: {
     const renamed = track === "code" ? pureRenames(from, readRecord(testsDirOf(state)), spec.tree, tip.moduleName) : undefined;
     const base = renamed !== undefined && renamed.renames.length > 0 && renamed.code !== null ? codeTree(renamed.code) : from;
     const input: PlanInput = { base, current, specFile, specText, track, moduleName: tip.moduleName, limits, ...(separately ? { separately } : {}), ...(testPlainPath !== undefined ? { testPlainPath } : {}) };
-    const model = typeof options.plannerModel === "function" ? options.plannerModel() : options.plannerModel;
-    const agents = options.planner === false ? undefined : (options.planner ?? llmChunkAgents({ cwd: options.cwd, model: model ?? state.model, label: `${basename(tip.plainFile)} planner` }));
+    const model = typeof options.plannerModel === "function" ? options.plannerModel(tip.plainFile) : options.plannerModel;
+    // In the module's project, wherever turri was started: its config - its models: entries, its debug setting - is the
+    // project's, and what the planner spends is recorded in the project's ledger, with the pulses it plans.
+    const project = projectDirOf(tip.plainFile);
+    const agents = options.planner === false ? undefined : (options.planner ?? llmChunkAgents({ cwd: project, model: model ?? state.model, label: `${basename(tip.plainFile)} planner` }));
     reportStage(`${tip.moduleName}: planning the ${track === "code" ? "work" : "conformance tests"} into pulses`);
     const notes: string[] = [];
-    const draft = await planChunks(input, agents, notes);
+    const draft = await withPlace({ project, module: tip.moduleName }, () => planChunks(input, agents, notes));
     const fresh = tip.requires === null && (track === "code" ? !started(tip) : readRecord(testsDirOf(state)) === null);
     const jobs = stepsOf(input, draft).map((job, index) => {
       // Its cases from its own change: the spec before it to the spec after it - the plan's changes are numbered from where the plan starts.
