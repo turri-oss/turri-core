@@ -1,0 +1,3 @@
+# Run the original's own tests
+
+The original's tests are listed, each by its id. Writers recast many of them as scenarios of the ***plain; a scenario whose test the original passes needs no trial, since the original already passes it. You find out which pass: you have a shell on a copy of the original. Install it as its manifests and its tests' harness say - in a virtual environment or the like inside your folder, never the machine's own - and run its whole suite as it is run: its unit tests and its end-to-end tests, with the runner each uses. Do not change a test or the code. Then call `submit_capture_suite` once, with each listed test's outcome: `passed`, `failed`, or `not-run` with why - a test you could not run, or could not tell apart in the output.

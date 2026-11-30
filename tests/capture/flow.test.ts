@@ -66,6 +66,7 @@ function answerFor(label: string, told: string): { tool: string; params: Record<
   if (label.startsWith("capture tests ") || label.startsWith("capture docs ")) {
     return { tool: "submit_capture_evidence", params: { tests: label.startsWith("capture tests") ? [{ name: "adds", evidence: quote("ext_tests/add.bats", 1, "@test"), through_public: true, behaviours: ["bhv:calc/cli.py:6"], interface: ["add"] }] : [], docs: [] } };
   }
+  if (label === "capture suite") return { tool: "submit_capture_suite", params: { ran: "bats ext_tests", tests: [...told.matchAll(/^- (test:\S+) /gm)].map((match) => ({ test: match[1], outcome: "passed" })) } };
   if (label.startsWith("capture steward")) return { tool: "submit_capture_fix", params: { fix: "create-feature", why: "a user sees the usage", name: "usage", about: "anything but add prints the usage" } };
   if (label.startsWith("capture modules") && label.endsWith(" root")) {
     const names = [...told.matchAll(/^- ([\w-]+@\d+):/gm)].map((match) => match[1]!);
@@ -168,6 +169,10 @@ describe("the graph capture, end to end with stub agents", () => {
     expect(lines.some((line) => line.startsWith("checkpoint B: behaviours a user sees that no entry reaches - the steward chose create-feature"))).toBe(true);
     const report = readFileSync(result.reportFile, "utf8");
     expect(report.indexOf("## What the steward changed")).toBeLessThan(report.indexOf("## What was written"));
+    // The scenario recast from the bats test the original passes was held without a trial; the usage's was tried.
+    const state = JSON.parse(readFileSync(join(plainDir, ".turri", "capture", "state.json"), "utf8"));
+    expect(state.trials.calculator.recast.results).toEqual([{ funcId: "add-it", scenarioId: "it-works", outcome: "held", ran: 'not tried: the original passes its test "adds", which this scenario recasts' }]);
+    expect(state.trials.calculator["1"].results.map((result: { funcId: string }) => result.funcId)).toEqual(["usage-it"]);
     // Debugging: every task a file of its own, the graph on disk, a fact a task in the ledger.
     const graph = readFileSync(join(plainDir, ".turri", "capture", "graph", "edges.jsonl"), "utf8");
     expect(graph).toContain('"kind":"captures"');

@@ -15,7 +15,7 @@ import { redoCard } from "./build-graph.ts";
 import type { Card, CardIndex } from "./cards.ts";
 import { stepAgent, taskText, type FlowContext } from "./context.ts";
 import { coverage, coverageLines } from "./coverage.ts";
-import { evidenceOfChunk } from "./evidence.ts";
+import { evidenceOfChunk, suiteStep } from "./evidence.ts";
 import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures } from "./features.ts";
 import { filesStep } from "./files.ts";
 import type { FlowOptions, FlowStep } from "./flow.ts";
@@ -230,6 +230,9 @@ async function runLater(
   // Step 8 done: the writers need each feature's tests.
   const linked = await evidence;
   if (ended("tests")) return { stopped: "tests" };
+  // Whether the original passes its own tests, beside the writers: a scenario recast from a passing test needs no trial.
+  const suite = suiteStep(context);
+  suite.catch(() => {});
   // The names the original's tests use that no entry has: taken beside the writers, for coverage to hold the ***plain to.
   const testNamed = testNamedInterface(context, sorted.sorted, linked.flatMap((answer) => answer.tests.flatMap((test) => test.interface)), batches);
   testNamed.catch(() => {});
@@ -354,6 +357,9 @@ async function runLater(
   }
   const after = coverage(graph, state, context.map);
   if (ended("coverage")) return { stopped: "coverage" };
+
+  const passing = await suite.catch(() => 0);
+  if (passing > 0) context.tracker.said(`the original passes ${passing} of its own tests: the scenarios recast from them need no trial`);
 
   // Step 11: each module - readability, the interface checked, the trials.
   const pathsOf = (module: { features: Array<{ key: string }> }) => [...new Set(module.features.flatMap((feature) => ownedBy(graph, keyOf.get(feature.key) ?? "").map((id) => graph.node(id)?.evidence?.path).filter((path): path is string => path !== undefined)))];

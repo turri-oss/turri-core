@@ -10,7 +10,7 @@ import { checkedModule, readabilityContext, referenceBlock, stackBlock, trialSum
 import { correctionProblems, editProblems, trialProblems } from "../checks.ts";
 import { entriesIn, interfaceConcept, interfaceIn, leftOutPaths, namedExactly, namedIn, entrySurface, optionsNotInReference, referenceOf } from "../interface.ts";
 import { captureDir, type CaptureState, type Correction, type Part, type TrialBatch, type TrialOutcome } from "../state.ts";
-import { copyOriginal, trialBatches, trialTestReqs, type TrialScenario } from "../trial.ts";
+import { copyOriginal, SCENARIOS_PER_TRIAL, trialBatches, trialTestReqs, type TrialScenario } from "../trial.ts";
 import { submitTool } from "./agent.ts";
 import { codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
 
@@ -126,7 +126,12 @@ async function verify(context: FlowContext, state: CaptureState, part: Part, nam
  */
 async function trials(context: FlowContext, state: CaptureState, part: Part, name: string): Promise<void> {
   const { module, assembly } = moduleNamed(state, name, { trials: false });
-  const batches = trialBatches(module);
+  // A scenario recast from a test the original passes is held already: only the rest are tried.
+  const recast = passedRecasts(context, part.name);
+  const held = trialBatches(module, Number.POSITIVE_INFINITY).flat().filter((scenario) => recast.has(`${scenario.funcId}/${scenario.scenarioId}`));
+  const tried = trialBatches(module, Number.POSITIVE_INFINITY).flat().filter((scenario) => !recast.has(`${scenario.funcId}/${scenario.scenarioId}`));
+  const batches: TrialScenario[][] = [];
+  for (let at = 0; at < tried.length; at += SCENARIOS_PER_TRIAL) batches.push(tried.slice(at, at + SCENARIOS_PER_TRIAL));
   const checked = checkedModule(module, assembly.shared);
   const dir = join(captureDir(context.plainDir), "trial", name);
   try {
@@ -161,11 +166,23 @@ async function trials(context: FlowContext, state: CaptureState, part: Part, nam
         return [key, made.value] as const;
       }),
     );
-    (state.trials ??= {})[name] = Object.fromEntries(results);
+    const passed: TrialBatch = { results: held.map((scenario) => ({ funcId: scenario.funcId, scenarioId: scenario.scenarioId, outcome: "held" as const, ran: `not tried: the original passes its test "${recast.get(`${scenario.funcId}/${scenario.scenarioId}`)}", which this scenario recasts` })), specs: [], testReqs: [] };
+    (state.trials ??= {})[name] = { ...Object.fromEntries(results), ...(held.length > 0 ? { recast: passed } : {}) };
     if (!(state.tried ??= []).includes(name)) state.tried.push(name);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** The scenarios of a part recast from a test the original passes, by `func-id/scenario-id`, with the test's name. */
+function passedRecasts(context: FlowContext, part: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const edge of context.graph.edgesOf("from-test")) {
+    const test = context.graph.node(edge.to!);
+    const at = new RegExp(`^spec:${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:([^#]+)#(.+)$`).exec(edge.from);
+    if (test?.passing === "yes" && at !== null) found.set(`${at[1]}/${at[2]}`, test.name ?? test.id);
+  }
+  return found;
 }
 
 /** What a trial's agent is given: how the tests run, the rules, the functional specs, the scenarios, its folder. */

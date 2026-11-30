@@ -1,4 +1,9 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { Type } from "typebox";
+import { slashed } from "../../regenerate/paths.ts";
+import { captureDir } from "../state.ts";
+import { copyOriginal } from "../trial.ts";
 import { renderPrompt } from "../../prompts.ts";
 import { records, strings, text } from "../agents.ts";
 import { graphTool, submitTool } from "./agent.ts";
@@ -116,4 +121,48 @@ export function evidenceFragment(answer: EvidenceAnswer, made_by: string): Fragm
     for (const behaviour of doc.behaviours) edges.push({ id: edgeId("documents", id, behaviour), from: id, to: behaviour, kind: "documents", made_by, status: "active", evidence: [doc.evidence] });
   }
   return { nodes, edges };
+}
+
+export const SUITE_TOOL = {
+  name: "submit_capture_suite",
+  label: "Submit the suite's outcome",
+  description: "Each listed test of the original as its own suite ran: passed, failed or not run, with why for one not run. Call it once.",
+  parameters: Type.Object({
+    ran: Type.String({ description: "The commands you ran, in a line." }),
+    tests: Type.Array(Type.Object({ test: Type.String({ description: "Its id, test:path:line, as listed." }), outcome: Type.String({ description: "passed, failed or not-run." }), why: Type.Optional(Type.String()) })),
+  }),
+  convert: (params: Record<string, unknown>) => ({ ran: text(params.ran), tests: records(params.tests).map((item) => ({ test: text(item.test), outcome: text(item.outcome), why: text(item.why) })) }),
+};
+
+/**
+ * Whether the original passes its own tests (docs/capture.md, "8. Tests and docs"): an agent with a shell on a copy of
+ * the original runs its suite as its harness does, beside the writers, and says how each linked test came out. A
+ * scenario recast from a passing test needs no trial: the original passes it already.
+ */
+export async function suiteStep(context: FlowContext): Promise<number> {
+  const tests = context.graph.all("test");
+  if (tests.length === 0) return 0;
+  const home = join(captureDir(context.plainDir), "suite");
+  const original = join(home, "original");
+  const task = taskText("facts", renderPrompt("capture/graph/suite"), [
+    codebaseBlock(context.root),
+    `<its tests>\n${tests.slice(0, 400).map((test) => `- ${test.id} "${test.name}"`).join("\n")}\n</its tests>`,
+    `<your folder>\nA copy of the original is at ${slashed(original)}: install it and run its tests there.\n</your folder>`,
+  ]);
+  const ids = new Set(tests.map((test) => test.id));
+  try {
+    const made = await context.store.run({ step: "tests", task: "suite", inputs: { task: { system: task.system, first: task.first.replace(slashed(original), "<copy>") } }, model: context.tiers["capture-analysis"] }, async (meter) => {
+      copyOriginal(context.map, original);
+      const submit = submitTool(SUITE_TOOL);
+      const { answer } = await stepAgent(context, { label: "suite", tier: "capture-analysis", effort: "medium", task, reads: true, rules: false, tools: [submit.tool], shell: { workdir: original, home }, turnAtLeastMs: 30 * 60 * 1000 }, meter, (session) =>
+        session.untilHolds("", submit, (given) => given.tests.flatMap((item) => [...(ids.has(item.test) ? [] : [`${item.test} is no test listed.`]), ...(["passed", "failed", "not-run"].includes(item.outcome) ? [] : [`${item.test}: the outcome is passed, failed or not-run.`])])),
+      );
+      return { value: answer ?? { ran: "", tests: [] }, ok: answer !== undefined };
+    });
+    const outcome = new Map(made.value.tests.map((item) => [item.test, item.outcome]));
+    context.graph.apply({ nodes: tests.filter((test) => outcome.has(test.id)).map((test) => ({ ...test, passing: outcome.get(test.id) === "passed" ? ("yes" as const) : outcome.get(test.id) === "failed" ? ("no" as const) : ("unknown" as const) })) });
+    return [...outcome.values()].filter((value) => value === "passed").length;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
