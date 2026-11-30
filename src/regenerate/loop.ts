@@ -43,7 +43,7 @@ import { locateDiffLines, type DiffWhere } from "./diff-where.ts";
 import { agentChanges, changeDiffInFiles } from "./change-view.ts";
 import { createSteering, MAX_STEERS, markTold, steer, waitingSteer, type JobSteering } from "./steering.ts";
 import { isWithin, projectDirOf, slashed } from "./paths.ts";
-import { changesBetween, parseTree, serializeTree, type SpecChange, type SpecStep } from "./spec-steps.ts";
+import { changesBetween, itemKey, parseTree, serializeTree, type SpecChange, type SpecStep } from "./spec-steps.ts";
 import { hasFiles, listFiles } from "./testing.ts";
 import { makeRenames, pureRenames, renameText } from "./renames.ts";
 import { casesOf, codeWork, stillWanted, whyNotWanted, type JobCases, type ScenarioCases, type TouchedSpec } from "./drift.ts";
@@ -1617,8 +1617,9 @@ export function createWorkLoop(options: {
     // Those of the modules below too: the tip's suite holds the chain's.
     const tested = testedOf(state);
     const sections = [REQUIRED_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
-    const written = new Set(sections.flatMap((section) => ((tested[section] as unknown[] | undefined) ?? []).map((item) => JSON.stringify(item))));
-    const behind = sections.flatMap((section) => ((seen?.[section] as Array<{ id: string; module?: string }> | undefined) ?? []).filter((item) => hasScenarios(item) && !written.has(JSON.stringify(item))));
+    // Compared keys sorted: the record is read back from disk, its keys not in the order the parser gives them.
+    const written = new Set(sections.flatMap((section) => ((tested[section] as unknown[] | undefined) ?? []).map(itemKey)));
+    const behind = sections.flatMap((section) => ((seen?.[section] as Array<{ id: string; module?: string }> | undefined) ?? []).filter((item) => hasScenarios(item) && !written.has(itemKey(item))));
     const afterCode: ModuleStatus["planned"] =
       codeToBuild && testReqs && behind.length > 0 && state.conformanceHalted === undefined && !jobs.some((job) => job.track === "conformance")
         ? [{ title: "conformance tests", cases: { fresh: false, add: [], patch: [], again: [], delete: [], mechanical: false }, track: "conformance", afterCode: true, specs: behind.map((item) => `${item.module ?? tipEntry(state).moduleName}:${item.id}`) }]
@@ -1684,37 +1685,45 @@ export function createWorkLoop(options: {
     return state;
   };
 
+  /**
+   * The codebases `plainFile` is built in, asked for and looked at once: each planned and started, or told why not.
+   * Their statuses are read by the caller once it is no longer preparing them - read before, a codebase with nothing
+   * to build would still show as being planned.
+   */
+  const bringUpStates = async (plainFile: string, given: { model?: string }): Promise<ModuleState[]> => {
+    const files = codebasesOf(resolve(options.cwd, plainFile));
+    for (const file of files) {
+      asked.set(file, { ...ahead.get(file), ...asked.get(file), ...given });
+      ahead.delete(file);
+    }
+    // Asked for, its config is worked out - its own file, or one of a module it requires - and pinned to its pulses.
+    const states = withParseCache(() =>
+      files.flatMap((file) => chainsFor(file).flatMap((chain) => toBuild(chain).map((entry) => track(chain.slice(0, chain.indexOf(entry) + 1), given, true)))),
+    );
+    // Asked again, a halted codebase is tried again - one the person halted too. Looked ahead at, its kept plan starts.
+    for (const state of states) {
+      state.halted = undefined;
+      state.held = undefined;
+      state.lookedAhead = undefined;
+      // Asked for again: its conformance tests are written for every functional spec with scenarios, not only those conform named.
+      state.conformanceOnly = undefined;
+      // A module below it not built at all: it waits for that one, said at once - the looks go bottom first, each the
+      // planner's time, and until its own it would show as being planned. Its look says it again, or moves it on.
+      const below = state.running === undefined ? state.chain.slice(0, -1).find((entry) => modules.has(entry.buildDir) && !started(entry)) : undefined;
+      if (below !== undefined && state.waitsFor === undefined) {
+        state.waitsFor = below.moduleName;
+        state.why = `waiting for ${below.moduleName}: the code it is built on is not built yet`;
+      }
+    }
+    await tick();
+    return [...new Set(states)];
+  };
+
   const loop: WorkLoop = {
     async bringUp(plainFile, given = {}) {
-      // Asked for, it shows as being planned at once.
-      return preparingFor(plainFile, async () => {
-        const files = codebasesOf(resolve(options.cwd, plainFile));
-        for (const file of files) {
-          asked.set(file, { ...ahead.get(file), ...asked.get(file), ...given });
-          ahead.delete(file);
-        }
-        // Asked for, its config is worked out - its own file, or one of a module it requires - and pinned to its pulses.
-        const states = withParseCache(() =>
-          files.flatMap((file) => chainsFor(file).flatMap((chain) => toBuild(chain).map((entry) => track(chain.slice(0, chain.indexOf(entry) + 1), given, true)))),
-        );
-        // Asked again, a halted codebase is tried again - one the person halted too. Looked ahead at, its kept plan starts.
-        for (const state of states) {
-          state.halted = undefined;
-          state.held = undefined;
-          state.lookedAhead = undefined;
-          // Asked for again: its conformance tests are written for every functional spec with scenarios, not only those conform named.
-          state.conformanceOnly = undefined;
-          // A module below it not built at all: it waits for that one, said at once - the looks go bottom first, each the
-          // planner's time, and until its own it would show as being planned. Its look says it again, or moves it on.
-          const below = state.running === undefined ? state.chain.slice(0, -1).find((entry) => modules.has(entry.buildDir) && !started(entry)) : undefined;
-          if (below !== undefined && state.waitsFor === undefined) {
-            state.waitsFor = below.moduleName;
-            state.why = `waiting for ${below.moduleName}: the code it is built on is not built yet`;
-          }
-        }
-        await tick();
-        return [...new Set(states)].map(statusOf);
-      });
+      // Asked for, it shows as being planned at once; once looked at, it is said as it is - one up to date as that.
+      const states = await preparingFor(plainFile, () => bringUpStates(plainFile, given));
+      return states.map(statusOf);
     },
     async lookAhead(plainFile, given = {}) {
       // Being planned, it shows so at once; what is planned is said once it is - not as being planned.
@@ -1777,7 +1786,7 @@ export function createWorkLoop(options: {
       return task !== undefined ? { ...pulse, task } : why("It has no prompt to show.");
     },
     async regenerateAgain(plainFile, given, request = {}) {
-      return preparingFor(plainFile, async () => {
+      const states = await preparingFor(plainFile, async () => {
         const asked = resolve(options.cwd, plainFile);
         const own = resolveRequiresChain(asked, [], undefined, { allowNoFunctionalities: true });
         const module = tipOf(own).moduleName;
@@ -1814,10 +1823,11 @@ export function createWorkLoop(options: {
         }
         const missing = funcIds.filter((funcId) => !found.has(funcId));
         if (found.size === 0) throw new Error(`${namesOf(module, missing)} ${missing.length === 1 ? "is" : "are"} not built anywhere, so there is nothing to regenerate again: regenerate builds what is not built.`);
-        const statuses = await loop.bringUp(plainFile, request);
+        const brought = await bringUpStates(plainFile, request);
         if (missing.length > 0) reportActivity(`  ${namesOf(module, missing)} ${missing.length === 1 ? "is" : "are"} not built anywhere - nothing to regenerate again there`);
-        return statuses;
+        return brought;
       });
+      return states.map(statusOf);
     },
     drift(plainFile) {
       const file = resolve(options.cwd, plainFile);
@@ -1996,7 +2006,7 @@ export function createWorkLoop(options: {
       return loop.bringUp(plainFile, request);
     },
     async fromScratch(plainFile, { chain, ...request } = {}) {
-      return preparingFor(plainFile, async () => {
+      const states = await preparingFor(plainFile, async () => {
         const file = resolve(options.cwd, plainFile);
         // Where its code lives: the tips its module is built in, or - none built yet - its own codebase. The whole chain:
         // every codebase in those chains, bottom first - a tip taken back to nothing is otherwise started from a copy of
@@ -2008,8 +2018,9 @@ export function createWorkLoop(options: {
         }
         const why = chain === true ? "asked to be regenerated from scratch, with its whole chain" : "asked to be regenerated from scratch";
         for (const entry of codebases) if (started(entry)) startAgain(entry, why);
-        return loop.bringUp(plainFile, request);
+        return bringUpStates(plainFile, request);
       });
+      return states.map(statusOf);
     },
     halt(target, reason) {
       const named = target.trim();

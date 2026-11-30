@@ -1217,6 +1217,26 @@ describe("the work loop", () => {
       expect(again!.conformanceNote).toBe("the conformance tests of app are written for every functional spec with scenarios, as built: there is nothing to write");
     });
 
+    it("listed as planned once the code is built, are only of the functional specs whose tests are not written for them as they read now", async () => {
+      writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
+      scenariosIn("say-hello");
+      scenariosIn("say-goodbye");
+      const code = runner();
+      const tests = conformanceRunner();
+      const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: code.run, runConformance: tests.runConformance });
+      await loop.bringUp("app.plain");
+      await loop.drain();
+      // The tests record as a conformance pulse writes it: its keys are not in the order the parser gives them.
+      expect(Object.keys((readRecord(testsDir())!["functional specs"] as object[])[0]!)).not.toEqual(Object.keys((snapshotSpec(join(dir, "app.plain"), { cwd: dir }).tree["functional specs"] as object[])[0]!));
+
+      writePlain(dir, "app.plain", app([["say-hello", "Say hello loudly."], "Say goodbye."]));
+      code.holdNext();
+      const [status] = await loop.bringUp("app.plain");
+      expect(describeModules([status!])).toContain("conformance tests of app:say-hello - planned once the code is built");
+      code.gate.release!();
+      await loop.drain();
+    });
+
     it("are written for every functional spec in one job - or one a functional spec when the person asked for that", async () => {
       writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Say thanks."]));
       for (const funcId of ["say-hello", "say-goodbye", "say-thanks"]) scenariosIn(funcId);
@@ -1732,6 +1752,24 @@ describe("a module being planned", () => {
     await asked;
     await loop.drain();
     expect(loop.status()[0]!.planned.some((entry) => entry.planning === true)).toBe(false);
+  });
+
+  it("is said up to date once looked at when there is nothing to build - not as being planned, nor its conformance tests as to follow", async () => {
+    writePlain(dir, "app.plain", app(["Say hello."]));
+    scenariosIn("say-hello");
+    const tests = { runConformance: (async (job) => {
+      mkdirSync(join(dir, "plain_modules", "app", "tests"), { recursive: true });
+      writeTestsRecord(join(dir, "plain_modules", "app", "tests"), job.planned.step.tree);
+      recordHistory(job.buildDir, `conformance: ${job.planned.title}`);
+      return { landed: true, report: "passed" };
+    }) as JobRunner };
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run, runConformance: tests.runConformance });
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    // Asked for again, nothing changed - as /regenerate and the chat's regenerate ask: told so, with nothing to wait for.
+    const [status] = await loop.bringUp("app.plain");
+    expect(status).toMatchObject({ module: "app", planned: [], why: UP_TO_DATE });
+    expect(describeModules([status!])).toBe("app is up to date: its code is built from the ***plain as it is now in app.plain, so there is nothing to regenerate.");
   });
 
   it("is in status() from the moment it is asked for though the loop holds nothing of it yet - turri just opened", async () => {

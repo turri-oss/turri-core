@@ -18,6 +18,9 @@
 
 ### Fixed
 
+- **`/regenerate` on a module with nothing to build says it is up to date.** Its answer was read while the module still showed as being planned, so it said "the work - being planned into pulses" and the chat that pulses were regenerating it, and nothing came. Regenerating functional specs again and from scratch answered the same way.
+- **"conformance tests ... planned once the code is built" lists only the functional specs whose tests are behind.** It compared the tests record, read back from disk, with the spec key by key in order, and the two order their keys differently, so it listed every functional spec with scenarios.
+
 Found by turri-e2e, the end-to-end tests that run turri against a real model.
 
 - **A person's \*\*\*plain edit is no longer put back.** The audit after an agent's command took every change in the project's own files for the command's, so a spec saved in an editor while a command ran was undone, silently. Behind an OS sandbox it now leaves a change where the sandbox let the command write nothing - it cannot be the command's - and logs it. With no sandbox the change is still put back, but what the file held is kept first in `.turri/put-back/`, credential files apart. `audit.putBack` counts both (`others`, `kept`).

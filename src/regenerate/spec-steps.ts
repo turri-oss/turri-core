@@ -49,6 +49,14 @@ function sortKeys(value: unknown): unknown {
 }
 
 /**
+ * An item of a tree as a key to compare it by, its keys sorted: the same item gives the same key whatever order its keys
+ * are in - the parser's tree and a record read back from disk alike.
+ */
+export function itemKey(item: unknown): string {
+  return JSON.stringify(sortKeys(item));
+}
+
+/**
  * A tree as text: each section's name on a line - `["definitions"]` - then one JSON value per
  * item, keys sorted. No commas and no brackets around a section, so adding an item at the end
  * changes nothing before it.
@@ -67,7 +75,7 @@ export function serializeTree(tree: MarshalledPlainSource): string {
     }
     if (value === undefined && !TREE_SECTIONS.includes(key)) continue;
     lines.push(JSON.stringify([key]));
-    for (const item of (value as unknown[] | undefined) ?? []) lines.push(JSON.stringify(sortKeys(item)));
+    for (const item of (value as unknown[] | undefined) ?? []) lines.push(itemKey(item));
   }
   return `${lines.join("\n")}\n`;
 }
