@@ -9,6 +9,7 @@ import type { InterfaceBatch, InterfaceEntry, InterfaceExclusion } from "../stat
 import { submitTool } from "./agent.ts";
 import type { Card } from "./cards.ts";
 import { codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
+import { inFiles } from "./evidence-check.ts";
 import { edgeId, type Fragment, type GraphEdge, type GraphNode } from "./graph.ts";
 import { chunkText, type Chunk, type Sorted } from "./sort.ts";
 
@@ -179,4 +180,27 @@ export function entryId(entry: InterfaceEntry): string {
 function sameName(lead: string, entry: InterfaceEntry): boolean {
   const names = [entry.name, ...entry.aliases, ...(entry.command !== undefined ? [`${entry.command} ${entry.name}`] : [])].map(normal);
   return names.includes(normal(lead)) || names.some((name) => name.endsWith(` ${normal(lead)}`));
+}
+
+/**
+ * The names the original's tests use that no entry, alias or exclusion has - one more list of the interface compared as
+ * a set - taken from the captured files that hold them, by an agent of their own, beside the writers.
+ */
+export async function testNamedInterface(context: FlowContext, sorted: Sorted, used: string[], known: TakenBatch[]): Promise<TakenBatch[]> {
+  const entries = known.flatMap((item) => ("entries" in item.batch ? item.batch.entries : []));
+  const excluded = known.flatMap((item) => ("entries" in item.batch ? item.batch.excluded : []));
+  const exports = new Set(context.graph.all("entry").filter((entry) => entry.type === "export").map((entry) => entry.name));
+  const missing = [...new Set(used)].filter((name) => !exports.has(name) && missedLeads([{ interface: [{ type: "lead", name, path: "", line: 0, behaviours: [] }] } as unknown as Card], entries, excluded).length > 0);
+  if (missing.length === 0) return [];
+  const captured = [...sorted.fates].filter(([, fate]) => fate.fate === "capture").map(([path]) => path);
+  const leads = missing.flatMap((name) => {
+    const word = name.trim().split(/\s+/).at(-1)!.replace(/^-+/, "");
+    const path = captured.find((candidate) => inFiles(context.root, [candidate], word));
+    return path === undefined ? [] : [{ name, path, line: 0, type: "named by a test" }];
+  });
+  if (leads.length === 0) return [];
+  const files = [...new Set(leads.map((lead) => lead.path))].map((path) => ({ path, lines: lineCount(context.map, path) }));
+  // Kept apart from the batches of the same files taken before: a reference adds them, never replaces those.
+  const taken = await Promise.all(batchesOf(files).map((batch, at) => takeBatch(context, batch, leads.filter((lead) => batch.includes(lead.path)), `interface tests ${at + 1}`)));
+  return taken.map((item) => ({ ...item, key: `named by the tests: ${item.key}` }));
 }

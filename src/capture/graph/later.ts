@@ -20,7 +20,7 @@ import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFea
 import { filesStep } from "./files.ts";
 import type { FlowOptions, FlowStep } from "./flow.ts";
 import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
-import { entryId, interfaceFragment, interfaceStep, type TakenBatch } from "./interface-step.ts";
+import { entryId, interfaceFragment, interfaceStep, testNamedInterface, type TakenBatch } from "./interface-step.ts";
 import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
 import { overviewStep, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
@@ -228,8 +228,11 @@ async function runLater(
   }
 
   // Step 8 done: the writers need each feature's tests.
-  await evidence;
+  const linked = await evidence;
   if (ended("tests")) return { stopped: "tests" };
+  // The names the original's tests use that no entry has: taken beside the writers, for coverage to hold the ***plain to.
+  const testNamed = testNamedInterface(context, sorted.sorted, linked.flatMap((answer) => answer.tests.flatMap((test) => test.interface)), batches);
+  testNamed.catch(() => {});
 
   // Step 9: one writer per feature, all at once.
   context.tracker.counted({ formed: graph.all("feature").length, written: 0 });
@@ -290,6 +293,12 @@ async function runLater(
   );
   await modules;
   if (ended("writers")) return { stopped: "writers" };
+
+  // What the tests named that no entry had, now in the reference: coverage holds the ***plain to it too.
+  for (const batch of await testNamed) {
+    const owner = partOfPath(batch.files[0] ?? "") ?? parts[0]!.name;
+    ((state.interfaces ??= {})[owner] ??= {})[batch.key] = batch.batch;
+  }
 
   // Step 10: coverage, by code; gap writers for what no feature holds.
   const placeModules = () => {
