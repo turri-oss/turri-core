@@ -1927,7 +1927,7 @@ export function projectConfigBlock(root: string): string {
           const shown = (choice: typeof models.coding) => modelSpec(choice) ?? "";
           return [
             models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined) ? `- coding-model: ${shown(models.coding)}${config.codingModel === undefined ? " (from harness-model)" : ""} - what pulses run on, unless a call names another model.` : undefined,
-            models.judge !== undefined && sets(own?.judgeModel !== undefined || own?.models?.judge !== undefined) ? `- judge-model: ${shown(models.judge)}${config.judgeModel === undefined ? " (from coding-model)" : ""} - the test review in a conformance run.` : undefined,
+            models.judge !== undefined && sets(own?.judgeModel !== undefined) ? `- judge-model: ${shown(models.judge)}${config.judgeModel === undefined ? " (from coding-model)" : ""} - the reviews and the debugger.` : undefined,
             models.harness !== undefined && of !== "module" ? `- harness-model: ${shown(models.harness)} - the model you start with.` : undefined,
             // The other roles' own, where models: names them.
             ...AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {

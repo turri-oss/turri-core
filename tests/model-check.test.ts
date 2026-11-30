@@ -36,13 +36,13 @@ describe("the models a config uses", () => {
   it("are the two models, judge-model when set, and every role models: gives a model - each once, with what names it and how hard the first thinks", () => {
     writeFileSync(
       join(dir, "config.turri.yaml"),
-      "harness-model: anthropic/claude-opus-5-5:medium\ncoding-model: anthropic/claude-haiku-5-5:low\nmodels:\n  planner: anthropic/claude-opus-5-5\n  judge: openai/gpt-6.1-sol\n  reviewer: { thinking: medium }\n",
+      "harness-model: anthropic/claude-opus-5-5:medium\ncoding-model: anthropic/claude-haiku-5-5:low\nmodels:\n  planner: anthropic/claude-opus-5-5\n  test-reviewer: openai/gpt-6.1-sol\n  reviewer: { thinking: medium }\n",
     );
     expect(modelsInUse(readProjectConfig(dir))).toEqual([
       { spec: "anthropic/claude-opus-5-5", usedBy: ["harness-model", "models.planner"], thinking: "medium" },
       // The reviewer names only how it thinks: it runs on the coding model, already there.
       { spec: "anthropic/claude-haiku-5-5", usedBy: ["coding-model"], thinking: "low" },
-      { spec: "openai/gpt-6.1-sol", usedBy: ["models.judge"] },
+      { spec: "openai/gpt-6.1-sol", usedBy: ["models.test-reviewer"] },
     ]);
   });
 });
@@ -131,7 +131,7 @@ describe("turri doctor, in a project", () => {
   });
 
   it("checks the models named on the command line as the config's keys - a config.yaml that names none, and a models: entry still winning", async () => {
-    writeFileSync(join(dir, "config.yaml"), "unittests-script: run_unittests.sh\nmodels:\n  judge: amazon-bedrock/eu.anthropic.claude-opus-5\n");
+    writeFileSync(join(dir, "config.yaml"), "unittests-script: run_unittests.sh\nmodels:\n  test-reviewer: amazon-bedrock/eu.anthropic.claude-opus-5\n");
     // A session's own models, as an unattended run is opened with them.
     setConfigOverrides(dir, {
       harnessModel: splitModelSpec("amazon-bedrock/eu.anthropic.claude-opus-5-5"),
@@ -144,7 +144,7 @@ describe("turri doctor, in a project", () => {
       ["ok", "harness-model", "amazon-bedrock/eu.anthropic.claude-opus-5-5"],
       ["ok", "coding-model", "amazon-bedrock/eu.anthropic.claude-sonnet-5-5"],
       ["ok", "judge-model", "amazon-bedrock/eu.anthropic.claude-haiku-5-5"],
-      ["ok", "models.judge", "amazon-bedrock/eu.anthropic.claude-opus-5"],
+      ["ok", "models.test-reviewer", "amazon-bedrock/eu.anthropic.claude-opus-5"],
     ]);
   });
 

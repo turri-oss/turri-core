@@ -350,7 +350,7 @@ describe("the functional specs conformance tested", () => {
 
 describe("a headless run's options", () => {
   it("lets an override of harness-model, coding-model, judge-model and review win over the config file, the config's order kept", () => {
-    writeFileSync(join(dir, "config.yaml"), "review: true\njudge-model: p/old\nmodels:\n  judge: { model: p/own-judge, thinking: high }\nunittests-script: run_unittests.sh\n");
+    writeFileSync(join(dir, "config.yaml"), "review: true\njudge-model: p/old\nmodels:\n  test-reviewer: { model: p/own-review, thinking: high }\nunittests-script: run_unittests.sh\n");
     // A session's own models and review, as an unattended run is opened with them.
     setConfigOverrides(dir, { harnessModel: splitModelSpec("p/harness"), codingModel: splitModelSpec("p/coding:low"), judgeModel: splitModelSpec("p/judge"), review: false });
     const config = readProjectConfig(dir);
@@ -362,7 +362,7 @@ describe("a headless run's options", () => {
       unittestsScript: "run_unittests.sh",
     });
     // A models: entry wins over judge-model, as it does when the file names both.
-    expect(roleModel(config, "judge")).toEqual({ model: "p/own-judge", thinking: "high" });
+    expect(roleModel(config, "test-reviewer")).toEqual({ model: "p/own-review", thinking: "high" });
     expect(projectModels(config)).toMatchObject({ harness: { model: "p/harness" }, coding: { model: "p/coding", thinking: "low" } });
   });
 

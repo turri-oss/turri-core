@@ -5,7 +5,7 @@
 ```ts
 
 // @public
-export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
+export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"];
 
 // @public
 export interface AgentRef {

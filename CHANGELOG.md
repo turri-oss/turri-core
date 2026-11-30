@@ -7,7 +7,7 @@
 ### Breaking
 
 - **One agent writes the conformance tests and fixes the code.** A conformance run was an explorer, a test author that could not change the code, a judge for every failing run, a code fixer that could not change the tests, an escalation between them, and a regression repair agent after them. Now the conformance agent alone reads and writes both the tests folder and the code: it writes the tests from the scenarios, works out against the spec whether a failing test or the code is wrong, and fixes that one, the code's unit tests kept passing, until the harness's run of the whole suite and the unit tests pass - the run that ends it is the whole suite, so no regression run follows. A failure that keeps coming back gets the debugger's fresh look, as the coding agent's does, which also stops the pulse on a testing script no code could pass, a machine that lacks what it runs, what the run is given - a credential, a service - or a suite that only needs more time. A spec that contradicts itself the agent reports with `report_spec_conflict`; reported twice for the same two functional specs, the run stops on it, as the judge's three verdicts did.
-- `AGENT_ROLES` has no `explorer`: a `models: explorer` entry is ignored. `models: judge` is `judge-model`'s twin under `models:`, which the test review now runs on.
+- `AGENT_ROLES` has no `explorer` and no `judge`, and `ROLE_THINKING` no `judge`: a `models: explorer` or `models: judge` entry is ignored. `judge-model` stays - the model of the reviews and the debugger - and `models: test-reviewer` sets the test review's own.
 - `JobDetails.stoppedAt` has no `"regression"`: a conformance pulse stops at `"conformance"`.
 
 ## 0.2.0 - 2026-11-30

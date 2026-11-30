@@ -41,8 +41,8 @@ import { projectDirOf, resolveTemplateDirs } from "./regenerate/paths.ts";
  *
  * `models:` names a model, a thinking level and a turn limit per agent role (AGENT_ROLES), each falling back as
  * roleModel says: a role it does not name takes `default`, and what an entry leaves out it takes from there too.
- * `harness-model`, `coding-model` and `judge-model` are the same as `models: chat`, `coding` and `judge`, which win
- * over them. The turn limit is the role's own, else `default`'s, else `turn-limit:`, else two minutes - the
+ * `harness-model` and `coding-model` are the same as `models: chat` and `coding`, which win over them; `judge-model`
+ * names no role of its own - it is the reviews' and the debugger's model. The turn limit is the role's own, else `default`'s, else `turn-limit:`, else two minutes - the
  * config is the only place it is set.
  *
  * Each model is a model reference and a thinking level (off, minimal, low, medium, high, xhigh, max),
@@ -338,9 +338,10 @@ export interface ModelChoice {
 /**
  * The agents turri starts, by what they do - each can be given its own model, thinking and turn limit (`models:`).
  * The conformance agent writes the conformance tests and fixes the code they find wrong; the unit-test and conformance
- * arbiters are both `arbiter`. `judge` is `judge-model` under `models:`, which it wins over: what the test review runs on.
+ * arbiters are both `arbiter`. No agent judges a conformance run any more: a `models: judge` entry, as an `explorer`
+ * one, is an earlier turri's and is ignored.
  */
-export const AGENT_ROLES = ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"] as const;
+export const AGENT_ROLES = ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
 /**
@@ -355,7 +356,6 @@ export const ROLE_THINKING: Partial<Record<AgentRole, ThinkingLevel>> = {
   launch: "low",
   reviewer: "medium",
   "test-reviewer": "medium",
-  judge: "medium",
   arbiter: "medium",
   debugger: "medium",
   planner: "medium",
@@ -420,9 +420,9 @@ export function inheritModel(own: ModelChoice | undefined, from: ModelChoice | u
 }
 
 /**
- * The three models as they hold: the judge inherits from the coding model, the coding model from the harness model -
- * `models:` over them: `chat` over harness-model, `coding` over coding-model, `judge` over judge-model, and `default`
- * between the harness model and the rest.
+ * The three models as they hold: judge-model inherits from the coding model, the coding model from the harness model -
+ * `models:` over them: `chat` over harness-model, `coding` over coding-model, and `default` between the harness model
+ * and the rest.
  */
 export function projectModels(config: Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "models">): {
   harness?: ModelChoice;
@@ -432,9 +432,9 @@ export function projectModels(config: Pick<ProjectConfig, "harnessModel" | "codi
   const models = config.models ?? {};
   const harness = inheritModel(choiceOf(models.chat), config.harnessModel);
   const coding = inheritModel(choiceOf(models.coding), inheritModel(config.codingModel, inheritModel(choiceOf(models.default), harness)));
-  // The judge falls back on the coding model, not on how hard it thinks: a judging role thinks as ROLE_THINKING has it.
+  // judge-model falls back on the coding model, not on how hard it thinks: a reviewing role thinks as ROLE_THINKING has it.
   const codingModel = coding?.model !== undefined ? { model: coding.model } : undefined;
-  return { harness, coding, judge: inheritModel(choiceOf(models.judge), inheritModel(config.judgeModel, inheritModel(choiceOf(models.default), codingModel))) };
+  return { harness, coding, judge: inheritModel(config.judgeModel, inheritModel(choiceOf(models.default), codingModel)) };
 }
 
 /**
@@ -464,8 +464,8 @@ export function configuredModel(config: ProjectConfig, key: string): ModelChoice
 }
 
 /**
- * What the config itself says a role runs on - its own entry, the key that names it (judge-model, and `models: judge`
- * over it, for the test review), then `default` (the chat's side: the chat's model instead) - or nothing when it says nothing
+ * What the config itself says a role runs on - its own entry, the key that names it (judge-model, for the test
+ * review), then `default` (the chat's side: the chat's model instead) - or nothing when it says nothing
  * of it, and the role runs on what it is given: the job's model, which the command line and the conversation choose.
  * The coding role always runs on what it is given: its config is already in it (projectModels).
  */
@@ -478,8 +478,8 @@ export function roleModel(config: Pick<ProjectConfig, "harnessModel" | "judgeMod
   // The debugger looks at the coding agent's failure: without its own entry it runs on the model it is given - a stronger one.
   if (role === "debugger") return own;
   if (CHAT_SIDE.includes(role)) return own === undefined ? undefined : inheritModel(own, inheritModel(choiceOf(models.chat), config.harnessModel));
-  // The test review runs on the judge model: `models: judge` over judge-model, as `judge`'s own entry does.
-  const legacy = role === "test-reviewer" ? inheritModel(choiceOf(models.judge), config.judgeModel) : role === "judge" ? config.judgeModel : undefined;
+  // The test review runs on judge-model, its own entry over it.
+  const legacy = role === "test-reviewer" ? config.judgeModel : undefined;
   return inheritModel(own, inheritModel(legacy, choiceOf(models.default)));
 }
 
@@ -544,8 +544,8 @@ export interface ProjectConfig {
   /** The model the rendering agents run on - every render, conformance, repair and spec change. Unset: the harness model. */
   codingModel?: ModelChoice;
   /**
-   * The model of the agents that give a verdict in a conformance run - the judge, which says whether
-   * the code, the tests or the spec is wrong, and the test review. Unset: the coding model.
+   * The model of the agents that look over the work rather than do it: the reviews - of the code and of the conformance
+   * tests - and the debugger, when `models:` names none for it. No agent is called the judge any more. Unset: the coding model.
    */
   judgeModel?: ModelChoice;
   /**

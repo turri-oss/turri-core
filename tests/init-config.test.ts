@@ -321,7 +321,8 @@ describe("turri init-config with the two models given", () => {
     expect(text).toMatch(/^# {3}planner: \{ model: amazon-bedrock\/us\.openai\.gpt-6-luna,/m);
     expect(text).toMatch(/^# {3}launch: \{ model: amazon-bedrock\/us\.openai\.gpt-6-astra,/m);
     // The judging examples name the strong one: the harness model, none being given.
-    expect(text).toMatch(/^# {3}judge: \{ model: amazon-bedrock\/us\.openai\.gpt-6-luna,/m);
+    expect(text).toMatch(/^# {3}test-reviewer: \{ model: amazon-bedrock\/us\.openai\.gpt-6-luna,/m);
+    expect(text).not.toMatch(/^# {3}judge:/m);
   });
 
   it("writes the same file as the vendor's own when given the vendor's own models", async () => {
