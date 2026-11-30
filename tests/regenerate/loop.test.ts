@@ -1910,6 +1910,32 @@ describe("a look ahead", () => {
     expect(task).toContain('<functionality module="greet" id="say-a-greeting" status="future">\n<acceptance tests>\n# greets\nIt greets.');
   });
 
+  it("holds a codebase while a module to be built on it does not parse, and goes on once it does - a module not built on it holds nothing", async () => {
+    const { writeTestScripts } = await import("../test-scripts.ts");
+    writeTestScripts(dir);
+    const on = (module: string, specs: Spec[]) => `---\nrequires:\n  - ${module}\n---\n\n${app(specs)}`;
+    writePlain(dir, "base.plain", app(["Say hello."]));
+    writePlain(dir, "admin.plain", on("base", ["Add a user."]));
+    // ui is half-written: two functional specs with one func-id. other is broken too, but built on nothing here.
+    writePlain(dir, "ui.plain", on("base", ["Show it.", ["show-it", "Show it again."]]));
+    writePlain(dir, "other.plain", app(["Do it.", ["do-it", "Do it again."]]));
+    const { ran, run } = runner();
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
+    const held = await loop.bringUp("admin.plain");
+    await loop.drain();
+    expect(ran).toEqual([]);
+    const base = held.find((status) => status.module === "base")!;
+    expect(base.why).toMatch(/^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its spec does not parse: /);
+    // Nothing planned either: the planner is not asked while it waits.
+    expect(base.planned).toEqual([]);
+    expect(describeModules(held)).toContain("ui is to be built on base, and its spec does not parse");
+
+    writePlain(dir, "ui.plain", on("base", ["Show it."]));
+    await loop.bringUp("admin.plain");
+    await loop.drain();
+    expect(ran.map((job) => `${job.module}: ${job.title}`)).toEqual(["base: Say hello.", "admin: Add a user."]);
+  });
+
   it("starts from the code below for a module not started, and copies nothing up", async () => {
     const { writeTestScripts } = await import("../test-scripts.ts");
     writeTestScripts(dir);
