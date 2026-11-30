@@ -1,11 +1,9 @@
 import { relative, resolve } from "node:path";
-import { digestFiles } from "./codebase.ts";
 import type { JobCases } from "./drift.ts";
-import { getFrids, getInheritedFunctionalSpecs, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/spec.ts";
-import { reportActivity, reportLogNote, reportStage, unitOf } from "./activity.ts";
+import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/spec.ts";
+import { reportLogNote, reportStage, unitOf } from "./activity.ts";
 import { conformanceDirFor, notLandedWhy, renderConformanceTests, type RenderConformanceTestsResult } from "./conformance.ts";
 import { abandonWork, startWork } from "./lineage.ts";
-import { ensureRegressionPasses, type RegressionResult } from "./regression.ts";
 import { modulesRoot, projectDirOf } from "./paths.ts";
 import { applySpecDiff, snapshotSpec, specGapsText, type SpecSnapshot } from "./regenerate.ts";
 import { gapMark, gapsSince, type SpecGap } from "./notes.ts";
@@ -21,9 +19,10 @@ import { findTestScripts, projectRootFor, requireTestScripts } from "./test-scri
  * Rendering the code and conformance are separate jobs. A spec change is built in the code first
  * and its tests follow, or it is a change the code does not need at all - test reqs, an acceptance
  * test - and only the tests follow it. Either way one agent is given the diff and the
- * spec as it stands, and brings the tests in line: writes, changes and removes them. It can fix
- * the code where a test shows the code does not do what the spec says, as it can when it writes a
- * functionality's tests; nothing here renders the change itself.
+ * spec as it stands, and brings the tests in line: writes, changes and removes them. It fixes
+ * the code where a test shows the code does not do what the spec says - it reads and writes both
+ * folders; nothing here renders the change itself. Its run ends on the whole suite passing - the
+ * module's tests folder holds the chain's, copied up - and the unit tests with it.
  *
  * Nothing records which changes the tests have followed: the tests carry that themselves, each
  * labelled with its functionality, and the agent reads them against the whole spec.
@@ -65,11 +64,10 @@ export interface RenderSpecDiffConformanceResult {
   conformanceDir: string;
   diff: "applied" | "already applied";
   conformance: RenderConformanceTestsResult;
-  regression?: RegressionResult;
   /** The functionalities the codebase has conformance tests for, as their labels say, after the change. */
   tested: string[];
   passed: boolean;
-  stoppedAt: "conformance" | "regression" | null;
+  stoppedAt: "conformance" | null;
   /** Spec gaps its agents reported: what the spec should say and does not, for the person to decide. */
   specGaps?: SpecGap[];
 }
@@ -136,41 +134,14 @@ export async function renderSpecDiffConformance(options: RenderSpecDiffConforman
     abandonWork(unit, moduleName, notLandedWhy("for the spec change", conformance.unlabelled));
     return { ...base, tested: tested(), passed: false, stoppedAt: "conformance" };
   }
-
   // The run that passed was of the whole suite - the module's tests folder holds the chain's, copied up - and the unit
-  // tests with it: on code and tests still as they were then, a second run would only say it again.
-  if (conformance.green !== undefined && sameFiles(conformance.green.code, digestFiles(buildDir)) && sameFiles(conformance.green.tests, digestFiles(conformanceDir))) {
-    stage("the whole conformance suite and the unit tests passed on the code and the tests as they are - not run again");
-    const regression = { passed: true, runs: [], repairs: [], command: scripts.conformance! };
-    return { ...base, tested: tested(), regression, passed: true, stoppedAt: null };
-  }
-  stage("conformance tests pass - running the codebase's whole conformance suite");
-  const regression = await ensureRegressionPasses({
-    start: unit,
-    step: `${moduleName} spec change conformance`,
-    buildDir,
-    conformanceRoot,
-    moduleName,
-    funcIds,
-    tree,
-    required: getInheritedFunctionalSpecs(tree),
-    scripts,
-    model: options.model,
-    onDelta: options.onDelta,
-  });
-  return { ...base, tested: tested(), regression, passed: regression.passed, stoppedAt: regression.passed ? null : "regression" };
-}
-
-/** Whether two digests of a folder hold the same files, each with the same content. */
-function sameFiles(a: Map<string, string>, b: Map<string, string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const [file, digest] of a) if (b.get(file) !== digest) return false;
-  return true;
+  // tests with it, on the code and the tests as they land: nothing changes after it but the notes.
+  stage("the whole conformance suite passes, and the unit tests with it");
+  return { ...base, tested: tested(), passed: true, stoppedAt: null };
 }
 
 /** What the conformance for a spec change did, for the agent and the person. */
 export function describeSpecDiffConformance(result: RenderSpecDiffConformanceResult): string {
-  const repairs = result.regression?.repairs.length ?? 0;
   return [
     result.passed
       ? `The conformance tests in ${result.moduleName}'s codebase (${result.conformanceDir}) are in line with the spec change, and the whole suite passes.`
@@ -180,7 +151,6 @@ export function describeSpecDiffConformance(result: RenderSpecDiffConformanceRes
           runs: [],
           attempts: 0,
           conformance: result.conformance,
-          repairs: result.regression?.repairs.length,
         }),
     result.diff === "applied" ? "The diff was applied to the .plain files." : "The diff was already applied.",
     result.tested.length > 0
@@ -190,9 +160,9 @@ export function describeSpecDiffConformance(result: RenderSpecDiffConformanceRes
     result.conformance.reviewWaived !== undefined
       ? `The tests were optimised as far as the review could take them; its last suggestions are in the notes: ${result.conformance.reviewWaived.map((problem) => problem.what.trim()).join(" ").slice(0, 400)}`
       : "",
-    repairs > 0 ? `${repairs} regression repair(s) changed the code.` : "",
+    ...(result.conformance.diagnosed ?? []).map((cause) => `The debugger looked at a failure that kept coming back: ${cause}`),
     result.conformance.testRemovals.length > 0
-      ? `Conformance tests removed and justified: ${result.conformance.testRemovals.map((r) => r.file).join(", ")}.`
+      ? `Tests removed and justified: ${result.conformance.testRemovals.map((r) => r.file).join(", ")}.`
       : "",
     ...specGapsText(result.specGaps),
     "",

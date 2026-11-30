@@ -118,7 +118,8 @@ export type LedgerEvent =
   // Tools and test runs.
   | { kind: "tool.call"; tool: string; ms: number; ok: boolean; resultChars: number }
   | { kind: "script.run"; script: string; exit: number; ms: number; timedOut: boolean; inPlace: boolean; mutated?: boolean; signature?: string }
-  // The gates: their rounds and verdicts.
+  // The gates: their rounds and verdicts. A `regression` round and a `judge.verdict` are an earlier turri's, read back
+  // from its ledger: the conformance run was split between agents then, and a judge said which was wrong.
   | { kind: "gate.round"; gate: "unit tests" | "conformance" | "regression"; round: number; of: number; signature?: string }
   | { kind: "review.verdict"; reviewer: "unit"; review: number; pass: boolean; problems: number }
   | { kind: "arbiter.ruling"; upheld: number; dismissed: number }

@@ -63,7 +63,7 @@ export function reportSpec(spec: BuildingSpec | undefined): void {
 }
 
 /**
- * Two functional specs that cannot both hold, as a conformance run's judge found them - the times
+ * Two functional specs that cannot both hold, as a conformance run's agent reported them - the times
  * it takes to count. Nothing in the code or the tests can fix it: the person decides which is meant.
  */
 export interface SpecConflict {
@@ -75,7 +75,7 @@ export interface SpecConflict {
    * func-id there, the .plain file it is in, and its functional spec as that file has it.
    */
   specs: Array<{ module: string; funcId: string; plainFile: string; text: string }>;
-  /** What the judge said each time it raised it, oldest first. */
+  /** What the conformance agent said each time it raised it, oldest first. */
   reasons: string[];
 }
 
@@ -149,7 +149,7 @@ export interface TranscriptEntry {
   error?: boolean;
   /** The whole of it, where `text` is clipped for the screen - a tool call's arguments, its result. */
   full?: string;
-  /** Which agent it is from, e.g. "app 1 judge", and what it runs on - for a prompt, a reply, a thought, a tool call, a result. */
+  /** Which agent it is from, e.g. "app add-task conformance agent", and what it runs on - for a prompt, a reply, a thought, a tool call, a result. */
   agent?: { label: string; model?: string };
 }
 
@@ -404,8 +404,8 @@ export function describeToolCall(name: string, args: Record<string, unknown> | u
       return `⎘ copy_resource ${path ?? text("to") ?? ""}`.trimEnd();
     case "can_it_fail":
       return `? can_it_fail`;
-    case "ask_explorer":
-      return `? ask_explorer`;
+    case "report_spec_conflict":
+      return `? spec conflict: ${Array.isArray(args?.functional_specs) ? (args.functional_specs as unknown[]).map(String).join(" & ") : ""}`.trimEnd();
     default:
       // A hand-over - submit_work, submit_review, a verdict - ends with a check; anything else, a dot.
       return `${/^submit_/.test(name) ? "✓" : "•"} ${name}`;

@@ -1100,8 +1100,8 @@ export function createWorkLoop(options: {
   // What went wrong in a pulse that did not land, in a few words: the tests it stopped at, else its error's first line.
   const causeOf = (job: Job | undefined): { cause?: string } => {
     const stoppedAt = job?.details?.stoppedAt;
-    if (stoppedAt === "unit tests" || stoppedAt === "conformance" || stoppedAt === "regression") {
-      return { cause: stoppedAt === "unit tests" ? "its unit tests never passed" : stoppedAt === "conformance" ? "its conformance tests never passed" : "the whole conformance suite never passed" };
+    if (stoppedAt === "unit tests" || stoppedAt === "conformance") {
+      return { cause: stoppedAt === "unit tests" ? "its unit tests never passed" : "its conformance tests never passed" };
     }
     const error = job?.error?.split("\n").find((line) => line.trim() !== "")?.trim();
     return error !== undefined ? { cause: error } : {};
@@ -1436,7 +1436,7 @@ export function createWorkLoop(options: {
       }
     }
     // The module's code first, every job of it; then its conformance tests - once, for the module as built, with one
-    // explorer and one run of the whole suite - and only then is anything built on it (waitingOn).
+    // conformance agent and one run of the whole suite - and only then is anything built on it (waitingOn).
     const from = pending !== undefined ? codeTree(pending) : builtOf(state);
     const codeLeft = codeWork(from, spec.tree).length > 0;
     // Held for a look ahead, a codebase is planned by a look ahead alone: a plan that no longer fits is dropped, not made again.
@@ -2425,9 +2425,9 @@ export function describeModules(statuses: ModuleStatus[], options: { for?: "chat
 }
 
 /**
- * A conformance job: its tests written and run for its change - a failure judged, the test or the code fixed - then the
- * whole suite, the tests the module inherits with it. Passing, what the tests are written for is recorded and committed;
- * otherwise all of it - the code's fixes too - is undone.
+ * A conformance job: its tests written and run for its change by one agent - a failure worked out against the spec, the
+ * test or the code fixed - until the whole suite, the tests the module inherits with it, and the unit tests pass.
+ * Passing, what the tests are written for is recorded and committed; otherwise all of it - the code's fixes too - is undone.
  */
 const defaultConformanceRunner: JobRunner = async (job, onDelta) => {
   const result = await renderSpecDiffConformance({

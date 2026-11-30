@@ -6,19 +6,18 @@ import type { MissingToolchain, TestRun } from "./testing.ts";
 /**
  * What to tell the person when a build gives up.
  *
- * A build stops at one of three gates - its unit tests, its conformance tests, or the tests of
- * what was built before it - after the harness has tried as many times as it will. "Stopped at
- * regression" says where, not why, and not what to do; this says all three, in the words of
- * someone who has not read the harness.
+ * A build stops at one of two gates - its unit tests, or its conformance tests, the whole suite
+ * with the tests of what was built before it - after the harness has tried as many times as it
+ * will. "Stopped at conformance" says where, not why, and not what to do; this says all three, in
+ * the words of someone who has not read the harness.
  */
 
-export type StopPoint = "unit tests" | "conformance" | "regression";
+export type StopPoint = "unit tests" | "conformance";
 
 /** How many times each gate is tried before a build stops there. */
 export const ATTEMPTS: Record<StopPoint, number> = {
   "unit tests": 20,
   conformance: 20,
-  regression: 20,
 };
 
 export interface StopFacts {
@@ -28,9 +27,7 @@ export interface StopFacts {
   at: StopPoint;
   /** The unit test runs, the last of which is the failing one. */
   runs?: TestRun[];
-  conformance?: Pick<RenderConformanceTestsResult, "runs" | "rounds" | "specConflict" | "stuck" | "escalation" | "review" | "unlabelled">;
-  /** Repairs made to earlier functionalities' code before it gave up. */
-  repairs?: number;
+  conformance?: Pick<RenderConformanceTestsResult, "runs" | "rounds" | "specConflict" | "stuck" | "review" | "unlabelled">;
   /** How many times the harness judged it before it stopped - the unit tests' attempts. */
   attempts?: number;
   /** The unit testing script could not run: what it needs is not installed where it runs. */
@@ -47,8 +44,7 @@ export interface StopFacts {
 export function describeStop(facts: StopFacts): string {
   const what = facts.funcId !== undefined ? `functional spec ${facts.moduleName}:${facts.funcId}` : `the spec change in ${facts.moduleName}`;
   // What actually happened, not the most it could have been.
-  const tries =
-    facts.at === "unit tests" ? (facts.attempts ?? ATTEMPTS[facts.at]) : facts.at === "conformance" ? (facts.conformance?.rounds ?? ATTEMPTS[facts.at]) : ATTEMPTS[facts.at];
+  const tries = facts.at === "unit tests" ? (facts.attempts ?? ATTEMPTS[facts.at]) : (facts.conformance?.rounds ?? ATTEMPTS[facts.at]);
   let why: string;
   let todo: string[];
 
@@ -107,50 +103,32 @@ export function describeStop(facts: StopFacts): string {
       "its conformance tests were never written and labelled as the scenarios they carry out - each conformance and acceptance scenario - " +
       `though they were sent back for it again and again. Still missing:\n${facts.conformance.unlabelled.map((line) => `    - ${line}`).join("\n")}`;
     todo = ["If the test reqs leave open where the tests go or how they are built, say so exactly - the folder, the files, the build."];
-  } else if (facts.at === "conformance" && facts.conformance?.escalation !== undefined) {
-    const { error, reason, evidence, changedNothing } = facts.conformance.escalation;
-    why =
-      `its conformance tests kept failing with ${error}. The conformance agent's fix of the tests did not make it go away, so ` +
-      `a judge looked again and found it the code's; the coding agent ${changedNothing === true ? "changed nothing for it" : "fixed the code, and the run still failed the same way"}. ` +
-      `Why the judge found it the code's:\n${reason.trim().split("\n").map((line) => `    ${line}`).join("\n")}` +
-      (evidence.length > 0 ? `\n  On the evidence:\n${evidence.map((item) => `    - ${item.source.trim()}: ${item.shows.trim().replace(/\s+/g, " ")}`).join("\n")}` : "");
-    todo = [
-      "If the code has to produce something the spec leaves open - a build output, an entry point, a module the conformance testing " +
-        "script runs or checks for - say exactly what in the implementation reqs: its path and how it is built.",
-      "If the conformance testing script expects something the spec does not ask for, change the script or the test reqs so the two agree.",
-    ];
   } else if (facts.at === "conformance" && facts.conformance?.stuck !== undefined) {
     const { error, times, rounds, changedNothing } = facts.conformance.stuck;
     why =
       changedNothing === true
         ? `its conformance tests kept failing with ${error}, and the last ${times} fixes - in ${rounds} attempts - changed nothing, ` +
           "so nothing more would have come of the rest of them."
-        : `its conformance tests kept failing with ${error} - ${times} times, and ${times} more after the explorer was asked again ` +
-          `what they lacked, in ${rounds} attempts - so nothing more would have come of the rest of them.`;
+        : `its conformance tests kept failing with ${error} - ${times} times more after a debugger looked at the failure with ` +
+          `fresh eyes, in ${rounds} attempts - so nothing more would have come of the rest of them.`;
     todo = [
       "The tests most likely cannot reach the software the way the test reqs have them do it. Say exactly how in the test reqs: " +
         "what the tests depend on or start - the package or entry point the conformance testing script builds or installs, by its exact name - " +
         "and how they start it.",
+      "If the code has to produce something the spec leaves open - a build output, an entry point, a module the conformance testing " +
+        "script runs or checks for - say exactly what in the implementation reqs: its path and how it is built.",
       "If the tests need longer than the time limit for a run - a long-running request - raise TURRI_COMMAND_TIMEOUT, or say in " +
         "the test reqs how they keep it short.",
       "If the test reqs contradict each other, settle which is meant.",
     ];
-  } else if (facts.at === "conformance") {
+  } else {
     why = `after ${tries} round${tries === 1 ? "" : "s"}, its conformance tests and its code still disagree about what the spec means.`;
     todo = [
       "The functional spec can be read more than one way. Say exactly what should happen - the inputs, the outputs, " +
         "the edge cases - and add scenarios to its test plain file that pin down the expected result.",
+      "If it breaks what was built before it - the tests of an earlier functional spec failing with it - its spec most often " +
+        "contradicts the earlier one. Compare them (`analyze-func-specs`, `resolve-spec-conflict`) and change whichever is wrong.",
       "If the conformance tests are meant to be written or run differently - framework, command, setup - change the test reqs.",
-    ];
-  } else {
-    why =
-      `building it broke what was built before it, and ${facts.repairs ?? tries} attempt${facts.repairs === 1 ? "" : "s"} ` +
-      "to reconcile the two did not succeed.";
-    todo = [
-      "This most often means its spec contradicts an earlier one. Compare them (`analyze-func-specs`, " +
-        "`resolve-spec-conflict`) and change whichever is wrong.",
-      "If the new behaviour is meant to change what an earlier functionality does, change that earlier spec and its " +
-        "scenarios to say so.",
     ];
   }
 

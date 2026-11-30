@@ -2,6 +2,14 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
+## Unreleased
+
+### Breaking
+
+- **One agent writes the conformance tests and fixes the code.** A conformance run was an explorer, a test author that could not change the code, a judge for every failing run, a code fixer that could not change the tests, an escalation between them, and a regression repair agent after them. Now the conformance agent alone reads and writes both the tests folder and the code: it writes the tests from the scenarios, works out against the spec whether a failing test or the code is wrong, and fixes that one, the code's unit tests kept passing, until the harness's run of the whole suite and the unit tests pass - the run that ends it is the whole suite, so no regression run follows. A failure that keeps coming back gets the debugger's fresh look, as the coding agent's does, which also stops the pulse on a testing script no code could pass, a machine that lacks what it runs, what the run is given - a credential, a service - or a suite that only needs more time. A spec that contradicts itself the agent reports with `report_spec_conflict`; reported twice for the same two functional specs, the run stops on it, as the judge's three verdicts did.
+- `AGENT_ROLES` has no `explorer`: a `models: explorer` entry is ignored. `models: judge` is `judge-model`'s twin under `models:`, which the test review now runs on.
+- `JobDetails.stoppedAt` has no `"regression"`: a conformance pulse stops at `"conformance"`.
+
 ## 0.2.0 - 2026-11-30
 
 One interface for every front end. 0.1.0's surface was cut for its two consumers - a terminal entry with the CLI's internals, a host entry for turri desktop, the CLI's start-up and commands - with two kinds of session and protocols through environment variables. 0.2.0 replaces it with one session any front end opens, and entries by domain. [The core](docs/core.md) is the whole interface.

@@ -16,7 +16,7 @@ import { projectRootOf } from "./paths.ts";
  * writes it: the agents' fences cover `code/` and `tests/`, and `.plaingit` sits beside them.
  *
  * A commit is made after every step that changes the module - a render, a regeneration, a
- * conformance run, a regression repair, a spec change, a start from the module below - with
+ * conformance run, a spec change, a start from the module below - with
  * a message saying what it was. History is a record of the work, never a gate on it: a git
  * failure is swallowed, not raised - except landing work (`landWork`), whose commit the next
  * start would otherwise undo.

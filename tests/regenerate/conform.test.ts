@@ -7,8 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /** The conformance agent, stubbed: it records what it was given, and leaves a labelled test where it was asked to. */
 const conformanceRuns: Array<{ plainFile: string; funcId: string; buildDir: string; conformanceDir: string; diff?: string; module?: string; specs?: string }> = [];
 let passing = true;
-/** What the stubbed run says of its last green run: nothing, the code and tests as they are after it, or as they were before it wrote. */
-let green: "none" | "now" | "stale" = "none";
 vi.mock("../../src/regenerate/conformance.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/regenerate/conformance.ts")>();
   return {
@@ -22,12 +20,8 @@ vi.mock("../../src/regenerate/conformance.ts", async (importOriginal) => {
         diff: options.diff, module: options.spec?.moduleName, specs: JSON.stringify(options.spec?.tree),
       });
       mkdirSync(options.conformanceDir, { recursive: true });
-      const { digestFiles } = await import("../../src/regenerate/codebase.ts");
-      const before = { code: digestFiles(options.buildDir), tests: digestFiles(options.conformanceDir) };
       writeFileSync(join(options.conformanceDir, "check_1.sh"), "# conformance tests of top:top-one\n# conformance tests of base:base-one\nexit 0\n");
-      const after = { code: digestFiles(options.buildDir), tests: digestFiles(options.conformanceDir) };
       return {
-        ...(green === "now" ? { green: after } : green === "stale" ? { green: before } : {}),
         moduleName: options.spec?.moduleName ?? "x", funcId: options.funcId, buildDir: options.buildDir, conformanceDir: options.conformanceDir,
         prompt: "", response: "Brought the tests in line.", files: ["check_1.sh"], runs: [{ command: "sh check.sh", exitCode: passing ? 0 : 1 }],
         passed: passing, rounds: 1, codeChanged: false, testRemovals: [],
@@ -107,9 +101,9 @@ describe("conformance for a spec diff", () => {
     expect(conformanceRuns[0]).toMatchObject({ plainFile: file("top"), buildDir: buildOf("top"), conformanceDir: testsOf("top"), diff, module: "top" });
     // Given the spec as it stands with the change in.
     expect(conformanceRuns[0]!.specs).toContain("now with a limit of ten");
-    // The whole suite ran, and passed; top's labelled functionality is recorded as passing.
-    expect(result.regression?.passed).toBe(true);
+    // The conformance run - the whole suite, with the unit tests - passed; top's labelled functionality is recorded as passing.
     expect(result.passed).toBe(true);
+    expect(result.stoppedAt).toBeNull();
     expect(result.tested).toEqual(["top-one"]);
     // Nothing was rendered: the record still says what the code was built from.
     const inherited = readRecord(buildOf("top"))!["required functional specs"] as Array<{ markdown: string; module: string; id: string }>;
@@ -119,30 +113,14 @@ describe("conformance for a spec diff", () => {
     expect(describeSpecDiffConformance(result)).toContain("in line with the spec change");
   });
 
-  it("runs the whole suite only once - not again when the code and the tests are as they were when it passed with the unit tests", async () => {
+  it("runs no suite of its own after the conformance run - that run was the whole suite, with the unit tests, and no repair agent follows it", async () => {
     for (const name of ["base", "top"]) built(name);
     const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
-    green = "now";
-    try {
-      const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
-      expect(result.passed).toBe(true);
-      expect(result.regression).toMatchObject({ passed: true, runs: [], repairs: [] });
-    } finally {
-      green = "none";
-    }
-  });
-
-  it("runs the whole suite again when the code or the tests changed after the green run", async () => {
-    for (const name of ["base", "top"]) built(name);
-    const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
-    green = "stale";
-    try {
-      const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
-      expect(result.regression?.runs.length).toBeGreaterThan(0);
-      expect(result.regression?.passed).toBe(true);
-    } finally {
-      green = "none";
-    }
+    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    expect(result.passed).toBe(true);
+    expect(result).not.toHaveProperty("regression");
+    // The suite's only run was the conformance run's: the check it wrote, run once.
+    expect(result.conformance.runs).toHaveLength(1);
   });
 
   it("stops at a conformance step that does not pass, and undoes it", async () => {
@@ -151,8 +129,19 @@ describe("conformance for a spec diff", () => {
     const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
     const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
     expect(result).toMatchObject({ passed: false, stoppedAt: "conformance" });
-    expect(result.regression).toBeUndefined();
     expect(existsSync(join(testsOf("base"), "check_1.sh"))).toBe(false);
+  });
+
+  it("says what the debugger found, and the tests removed - unit tests too - in what the conformance for the change did", async () => {
+    for (const name of ["base", "top"]) built(name);
+    const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
+    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    const said = describeSpecDiffConformance({
+      ...result,
+      conformance: { ...result.conformance, diagnosed: ["the runner did not put the build on its path"], testRemovals: [{ file: "test_old.py", before: 2, after: 0 }] as never },
+    });
+    expect(said).toContain("The debugger looked at a failure that kept coming back: the runner did not put the build on its path");
+    expect(said).toContain("Tests removed and justified: test_old.py.");
   });
 
   it("tests a change with no functional spec written yet - a definition - rather than refusing it", async () => {

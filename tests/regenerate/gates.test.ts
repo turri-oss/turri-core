@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { describeStop } from "../../src/regenerate/stop-report.ts";
-import { keepingTestsUnchanged, type TestRun, verifyUnitSuite } from "../../src/regenerate/testing.ts";
+import { type TestRun, verifyUnitSuite } from "../../src/regenerate/testing.ts";
 import { setScriptTimeoutForTests } from "../../src/regenerate/test-scripts.ts";
 import { UNIT_SCRIPT, writeTestScripts } from "../test-scripts.ts";
 
@@ -112,76 +112,6 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
   });
 });
 
-describe("the conformance tests, while an agent fixes the code", () => {
-  it("are put back when it changes them, and it is sent to fix the code instead", async () => {
-    writeFileSync(join(tests, "test_login.py"), "assert login() == 200\n");
-    const prompts: string[] = [];
-
-    const { report, restored } = await keepingTestsUnchanged({
-      dirs: [tests],
-      label: "app 2",
-      start: async () => {
-        // The shortcut: weaken the test, add a new one, delete nothing.
-        writeFileSync(join(tests, "test_login.py"), "assert True\n");
-        writeFileSync(join(tests, "test_extra.py"), "assert True\n");
-        return "fixed";
-      },
-      again: async (prompt) => {
-        prompts.push(prompt);
-        writeFileSync(join(code, "login.py"), "def login(): return 200\n");
-        return "fixed the code";
-      },
-    });
-
-    expect(readFileSync(join(tests, "test_login.py"), "utf8")).toBe("assert login() == 200\n");
-    expect(existsSync(join(tests, "test_extra.py"))).toBe(false);
-    expect(restored).toEqual([join(tests, "test_extra.py"), join(tests, "test_login.py")]);
-    expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain("You changed conformance tests");
-    expect(report).toBe("fixed the code");
-  });
-
-  it("are left alone, and nothing is asked again, when it leaves them alone", async () => {
-    writeFileSync(join(tests, "test_login.py"), "assert login() == 200\n");
-    let asked = 0;
-    const result = await keepingTestsUnchanged({
-      dirs: [tests],
-      label: "app 2",
-      start: async () => "fixed",
-      again: async () => {
-        asked += 1;
-        return "again";
-      },
-    });
-    expect(result).toEqual({ report: "fixed", restored: [] });
-    expect(asked).toBe(0);
-  });
-
-  it("are put back even when it keeps changing them", async () => {
-    writeFileSync(join(tests, "test_login.py"), "original\n");
-    const tamper = async () => {
-      writeFileSync(join(tests, "test_login.py"), "weakened\n");
-      return "again";
-    };
-    await keepingTestsUnchanged({ dirs: [tests], label: "app", start: tamper, again: tamper });
-    expect(readFileSync(join(tests, "test_login.py"), "utf8")).toBe("original\n");
-  });
-
-  it("include a test it deleted", async () => {
-    writeFileSync(join(tests, "test_login.py"), "assert login() == 200\n");
-    await keepingTestsUnchanged({
-      dirs: [tests],
-      label: "app",
-      start: async () => {
-        rmSync(join(tests, "test_login.py"));
-        return "fixed";
-      },
-      again: async () => "fixed the code",
-    });
-    expect(readFileSync(join(tests, "test_login.py"), "utf8")).toBe("assert login() == 200\n");
-  });
-});
-
 describe("when a build stops", () => {
   it("says where, why and what to change in the spec, for each gate", () => {
     const unit = describeStop({ moduleName: "app", funcId: "add-task", at: "unit tests", runs: [{ command: "pytest", exitCode: 1 }] });
@@ -195,10 +125,17 @@ describe("when a build stops", () => {
     expect(conformance).toContain("still disagree about what the spec means");
     expect(conformance).toContain("add scenarios to its test plain file");
     expect(conformance).toContain("test reqs");
+    // The whole suite is the conformance gate's: an earlier functional spec's tests failing with it is one of its stops.
+    expect(conformance).toContain("If it breaks what was built before it");
+    expect(conformance).toContain("resolve-spec-conflict");
 
-    const regression = describeStop({ moduleName: "app", funcId: "add-task", at: "regression", repairs: 20 });
-    expect(regression).toContain("broke what was built before it, and 20 attempts");
-    expect(regression).toContain("resolve-spec-conflict");
+    const stuck = describeStop({
+      moduleName: "app",
+      funcId: "add-task",
+      at: "conformance",
+      conformance: { runs: [], rounds: 9, stuck: { failure: "", rounds: 9, error: '"ConnectionRefused: :8080"', times: 3 } },
+    });
+    expect(stuck).toContain('kept failing with "ConnectionRefused: :8080" - 3 times more after a debugger looked at the failure with fresh eyes, in 9 attempts');
   });
 
   it("says how many attempts there really were, not the most there could have been", () => {
@@ -212,7 +149,7 @@ describe("when a build stops", () => {
   });
 
   it("never sends the person to the code, the tests or the machine", () => {
-    for (const at of ["unit tests", "conformance", "regression"] as const) {
+    for (const at of ["unit tests", "conformance"] as const) {
       const text = describeStop({ moduleName: "app", funcId: "add-task", at, runs: [{ command: "pytest", exitCode: 1 }] });
       for (const codeLevel of ["/watch", "install_system_packages", "turri doctor", "ALLOWED_HOSTS", "script", "exit 1", "pytest"]) {
         expect(text).not.toContain(codeLevel);

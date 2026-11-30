@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordHistory } from "../../src/regenerate/lineage.ts";
 import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "../../src/regenerate/self-check.ts";
 import { unitReviewTask } from "../../src/regenerate/unit-review.ts";
-import { createAskExplorerTool } from "../../src/regenerate/conformance-agents.ts";
 
 let root: string;
 let code: string;
@@ -37,6 +36,21 @@ describe("my_diff", () => {
     writeFileSync(join(code, "app.py"), "print('hello')\n");
     recordHistory(code, "built hello");
     expect(await call(createMyDiffTool({ dir: code, what: "code" }), {})).toBe("Nothing in the code folder has changed yet.");
+  });
+
+  it("shows the conformance agent both folders it works in, each under its name - one it left alone said so", async () => {
+    const tests = join(root, "plain_modules", "app", "tests");
+    mkdirSync(tests, { recursive: true });
+    writeFileSync(join(code, "app.py"), "print('goodbye')\n");
+    writeFileSync(join(tests, "test_app.py"), "# conformance tests of app:hello\n");
+    recordHistory(code, "built goodbye");
+    const tool = createMyDiffTool({ dir: tests, what: "tests" }, { dir: code, what: "code" });
+    expect(await call(tool, {})).toBe("Nothing in the tests folder and the code folder has changed yet.");
+    writeFileSync(join(code, "app.py"), "print('hello')\n");
+    const diff = await call(tool, {});
+    expect(diff).toContain("<the tests folder>\n(nothing changed)\n</the tests folder>");
+    expect(diff).toContain("<the code folder>");
+    expect(diff).toContain("+print('hello')");
   });
 });
 
@@ -194,15 +208,4 @@ describe("can_it_fail, the testing scripts run in place", () => {
     expect(child.status).toBe(3);
     expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe(source);
   }, 60_000);
-});
-
-describe("ask_explorer", () => {
-  it("puts the conformance agent's question to the explorer, a few times a run at most", async () => {
-    const asked: string[] = [];
-    const tool = createAskExplorerTool({ ask: async (question) => (asked.push(question), `It is POST /contacts, body {"email"}.`), questions: 2 });
-    expect(await call(tool, { question: "How is a contact created?" })).toContain('It is POST /contacts, body {"email"}.\n\n(1 question left)');
-    await call(tool, { question: "And deleted?" });
-    expect(await call(tool, { question: "And listed?" })).toContain("No questions left in this run");
-    expect(asked).toEqual(["How is a contact created?", "And deleted?"]);
-  });
 });

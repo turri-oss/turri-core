@@ -872,7 +872,7 @@ export async function createExecutor(opts: {
         ? SessionManager.create(opts.cwd, sessionsDir(project))
         : SessionManager.inMemory(opts.cwd);
   // An agent that writes and runs code - given the harness's run its reports are checked against - can say the machine
-  // lacks what the work needs: its turn ends, and the pulse stops with it. Observers, explorers and judges cannot.
+  // lacks what the work needs: its turn ends, and the pulse stops with it. Observers, reviewers and judges cannot.
   const hasShell = opts.customTools.some((tool) => tool.name === "bash") && opts.checkEnvironment !== undefined;
   const reported: { report?: { missing: string; neededBy: string; shownBy?: string } } = {};
   const check = opts.checkEnvironment !== undefined ? checkAgainstScript(opts.checkEnvironment.run, opts.checkEnvironment.script) : undefined;

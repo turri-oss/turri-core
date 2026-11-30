@@ -16,8 +16,7 @@ import {
 import { createJobRegistry } from "../../src/regenerate/jobs.ts";
 import { recordHistory } from "../../src/regenerate/lineage.ts";
 import { createWorkLoop, describeDrift, type JobRunner } from "../../src/regenerate/loop.ts";
-import { codeFixerTask } from "../../src/regenerate/conformance-agents.ts";
-import { baseFolderBlock, buildRegressionFixPrompt, buildSpecDiffPrompt, reviewedSpec } from "../../src/regenerate/prompt.ts";
+import { baseFolderBlock, buildConformancePrompt, buildSpecDiffPrompt, reviewedSpec } from "../../src/regenerate/prompt.ts";
 import { writeCodeRecord } from "../../src/regenerate/records.ts";
 import { listFiles } from "../../src/regenerate/testing.ts";
 import { checkBaseFolders } from "../../src/setup.ts";
@@ -248,14 +247,21 @@ describe("what a coding agent is told of a base folder", () => {
     expect(reviewedSpec({ moduleName: "app", specifications, funcIds: [], change: "(a change)" })).not.toContain("<base folder");
   });
 
-  it("is told the repair agent and the code fixer too, with what a fix keeps", () => {
-    const repair = buildRegressionFixPrompt({ moduleName: "app", funcIds: [], specifications, failure: "it failed", base });
-    expect(repair).toContain('<base folder name="existing">');
-    expect(repair).toContain("- What came from the base folder stays, used where it is");
-    seedFromBaseFolder(codeOf("app"), join(dir, "app.plain"), "app");
-    const fixer = codeFixerTask({ buildDir: codeOf("app"), spec: { moduleName: "app", text: "(the spec)" } });
-    expect(fixer).toContain('<base folder name="existing">\nThis codebase started from a copy of the base folder existing.');
-    expect(fixer).toContain("- What came from the base folder stays, used where it is");
-    expect(codeFixerTask({ buildDir: codeOf("other"), spec: { moduleName: "other", text: "(the spec)" } })).not.toContain("<base folder");
+  it("is told the conformance agent too, which fixes the code its tests find wrong, with what a fix keeps", () => {
+    const prompt = (withBase?: typeof base) =>
+      buildConformancePrompt({
+        moduleName: "app",
+        specifications,
+        funcIds: [],
+        linkedResources: [],
+        manifest: ["app.py"],
+        codeDir: codeOf("app"),
+        diff: "(a change)",
+        ...(withBase !== undefined ? { base: withBase } : {}),
+      });
+    expect(prompt(base)).toContain('<base folder name="existing">\nThis codebase started from a copy of the base folder existing.');
+    expect(prompt(base)).toContain("- What came from the base folder stays, used where it is");
+    expect(prompt()).not.toContain("<base folder");
+    expect(prompt()).not.toContain("What came from the base folder");
   });
 });

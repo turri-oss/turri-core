@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { reportActivity } from "./activity.ts";
 import { maskSecrets } from "./masking.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { modulesScratchDir, slashed } from "./paths.ts";
@@ -392,84 +391,4 @@ export async function verifyUnitSuite(buildDir: string, runs: TestRun[], script:
     run,
     ...(missing !== undefined ? { missing } : {}),
   };
-}
-
-/** Every file of the test code under `dirs`, by path, as it is now. */
-export function snapshotFiles(dirs: string[]): Map<string, Buffer> {
-  const snapshot = new Map<string, Buffer>();
-  for (const dir of dirs) {
-    for (const file of listFiles(dir)) snapshot.set(join(dir, file), readFileSync(join(dir, file)));
-  }
-  return snapshot;
-}
-
-/** The files under `dirs` that differ from the snapshot: changed, added or deleted. */
-export function changedSince(snapshot: Map<string, Buffer>, dirs: string[]): string[] {
-  const now = snapshotFiles(dirs);
-  const changed = new Set<string>();
-  for (const [path, content] of now) {
-    const before = snapshot.get(path);
-    if (before === undefined || !before.equals(content)) changed.add(path);
-  }
-  for (const path of snapshot.keys()) if (!now.has(path)) changed.add(path);
-  return [...changed].sort();
-}
-
-/** Put the files under `dirs` back to the snapshot: its files restored, any others removed. */
-export function restoreSnapshot(snapshot: Map<string, Buffer>, dirs: string[]): void {
-  for (const path of changedSince(snapshot, dirs)) {
-    const before = snapshot.get(path);
-    if (before === undefined) rmSync(path, { force: true });
-    else {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, before);
-    }
-  }
-}
-
-const TEST_GUARD_ROUNDS = 3;
-
-/**
- * Run an agent that fixes code with the conformance tests out of its reach - by the harness,
- * not by its file access, which covers the whole of `plain_modules`.
- *
- * The tests say what the specification requires; an agent told to make them pass could
- * otherwise do it by changing a test. So they are photographed before it starts and compared
- * when it finishes. Anything it changed is put back, and it is sent to fix the code instead,
- * until it leaves the tests alone or the rounds run out - after which the tests are put back
- * all the same. Returns the agent's last report and every test file it had to have restored.
- */
-export async function keepingTestsUnchanged(input: {
-  dirs: string[];
-  /** The agent's first turn. */
-  start: () => Promise<string>;
-  /** Another turn, with this prompt. */
-  again: (prompt: string) => Promise<string>;
-  /** For the activity line: whose code is being fixed. */
-  label: string;
-}): Promise<{ report: string; restored: string[] }> {
-  const dirs = input.dirs.filter((dir) => existsSync(dir));
-  const snapshot = snapshotFiles(dirs);
-  let report = await input.start();
-  const restored = new Set<string>();
-  for (let round = 0; round < TEST_GUARD_ROUNDS; round += 1) {
-    const changed = changedSince(snapshot, dirs);
-    if (changed.length === 0) break;
-    restoreSnapshot(snapshot, dirs);
-    for (const path of changed) restored.add(path);
-    reportActivity(`${input.label}: the fixer changed ${changed.length} conformance test file${changed.length === 1 ? "" : "s"} - put back`);
-    if (round === TEST_GUARD_ROUNDS - 1) break;
-    report = await input.again(
-      [
-        "You changed conformance tests, which you must not do:",
-        "",
-        ...changed.map((path) => `- ${path}`),
-        "",
-        "They have been put back as they were. The tests state what the specification requires; a failing",
-        "test is fixed by changing the code so the behaviour is what the specification describes. Fix the",
-        "code, and leave every conformance test as it is.",
-      ].join("\n"),
-    );
-  }
-  return { report, restored: [...restored].sort() };
 }

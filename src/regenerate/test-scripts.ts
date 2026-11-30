@@ -228,8 +228,8 @@ export function findTestScripts(root: string, plainFile?: string, buildDir?: str
 /**
  * The exit code a testing script ends with when the tests passed and only its static checks - the formatter in check
  * mode, the linter, the type checker - did not. Every other failure is the script's own exit code. The harness tells the
- * two apart: a unit run says it was the static checks, and a conformance run sends its tests' findings straight to the
- * conformance agent, with no judge asked whether the code or the tests are wrong.
+ * two apart: a unit run says it was the static checks, and a conformance run says its tests' findings are what is left,
+ * so the conformance agent fixes the tests rather than look for a failure in the code.
  */
 export const STATIC_CHECKS_FAILED = 80;
 
@@ -359,7 +359,7 @@ export interface ScriptRun {
   elapsedMs?: number;
   /** Where the whole output is, when it was too long to be shown whole. */
   log?: string;
-  /** What an agent that read the whole of it said failed and why - for the judge and whoever fixes it. */
+  /** What an agent that read the whole of it said failed and why - for whoever fixes it. */
 }
 
 /**
@@ -723,10 +723,9 @@ export function createScriptTool(options: {
       ? `Final check before you finish: run the project's unit testing script, ${script}, ` +
         "on the code as it is now - exactly as the harness runs it to decide whether this is done. It takes no command. To " +
         "run one test, one file, or the tests any other way while you work, use bash."
-      : `Run the project's conformance testing script, ${script}, on a fresh copy of the code with the whole conformance ` +
-        "suite - exactly as the harness runs it to decide whether this is done. It takes no command. Your shell holds " +
-        "only the tests, not the code, so this is how you run them against the code: while you work, and as the final " +
-        "check before you finish.",
+      : `Run the project's conformance testing script, ${script}, on the code with the whole conformance suite - ` +
+        "exactly as the harness runs it to decide whether this is done. It takes no command. Run one test or file any " +
+        "other way with bash while you work; this is the run that counts, and the final check before you finish.",
     promptSnippet: `${name}: the final check - the project's ${unit ? "unit" : "conformance"} testing script, as the harness runs it`,
     parameters: Type.Object({}),
     async execute() {
@@ -754,7 +753,7 @@ export const LOOP_RUNS = 6;
 /**
  * The agent's own test runs, watched for a loop: an agent stuck on a failure tends to try the same few changes in turn -
  * three signatures of a stand-in function, say - running the tests after each, dozens of times in one turn, and never
- * reads what would tell it the cause. Two things say it is circling: the code folder back exactly as it was at an
+ * reads what would tell it the cause. Two things say it is circling: the folders it works in back exactly as they were at an
  * earlier failing run (its notes aside), or LOOP_RUNS failing runs in a row the same way. The first time, it is told
  * so with the run; the second, its turn is ended, and `stuck` says so until the harness has dealt with it. A passing
  * run clears it all.
@@ -770,8 +769,8 @@ export interface LoopWatch {
   reset(): void;
 }
 
-export function createLoopWatch(dir: string): LoopWatch {
-  /** The code folder at each failing run, as a digest of its files. */
+export function createLoopWatch(...dirs: string[]): LoopWatch {
+  /** The folders the agent works in - the code, and the conformance agent's tests - at each failing run, as a digest of their files. */
   const failedStates = new Set<string>();
   let strikes = 0;
   let stuck = false;
@@ -779,10 +778,14 @@ export function createLoopWatch(dir: string): LoopWatch {
   let last: string | undefined;
   let streak = 0;
   const stateOf = () =>
-    [...digestFiles(dir)]
-      .filter(([file]) => file !== NOTES_FILE && !file.endsWith(`/${NOTES_FILE}`))
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([file, digest]) => `${file} ${digest}`)
+    dirs
+      .map((dir, index) =>
+        [...digestFiles(dir)]
+          .filter(([file]) => file !== NOTES_FILE && !file.endsWith(`/${NOTES_FILE}`))
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([file, digest]) => `${index} ${file} ${digest}`)
+          .join("\n"),
+      )
       .join("\n");
   return {
     see(run) {
@@ -932,7 +935,8 @@ export function scriptFailure(run: ScriptRun, what: string): string {
       : [
           ...fixMethod({
             what: what === "unit testing" ? "unit tests" : "conformance tests",
-            fixes: what === "unit testing" ? "code" : "tests",
+            // The conformance agent fixes whichever is wrong: a test that misreads the specification, or the code.
+            fixes: what === "unit testing" ? "code" : "code or tests",
             runTool: what === "unit testing" ? "run_unit_tests" : "run_conformance_tests",
           }),
         ].join("\n");

@@ -7,7 +7,7 @@
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 
 // @public
-export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "explorer", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
+export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
 
 // @public (undocumented)
 export type AgentRole = (typeof AGENT_ROLES)[number];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildConformancePrompt, buildRegressionFixPrompt, buildSpecDiffPrompt, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
+import { buildConformancePrompt, buildSpecDiffPrompt, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
 import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
 import {
   ACCEPTANCE_TESTS,
@@ -149,22 +149,14 @@ describe("what the other agents are told is already implemented", () => {
     return c > -1 && b > c && mine > b;
   }
 
-  it("the conformance test writer: context to set up from, with only the target under test", () => {
+  it("the conformance agent: context to set up from, with only the target under test", () => {
     const prompt = buildConformancePrompt({
-      moduleName: "demo", funcId: "mine-two", specifications, funcIds, linkedResources: [], manifest: ["app.py"], required,
+      moduleName: "demo", funcId: "mine-two", specifications, funcIds, linkedResources: [], manifest: ["app.py"], codeDir: "/code", required,
     });
     expect(inOrder(prompt)).toBe(true);
     expect(prompt).toContain('<functionality module="demo" id="mine-two">\nMine two.\n</functionality>');
     expect(prompt).not.toContain('module="demo" id="mine-two" status="implemented"');
     expect(prompt).toContain("Test functional spec `demo:mine-two` only.");
-  });
-
-  it("the regression repairer: every functionality in the code, required modules included", () => {
-    const prompt = buildRegressionFixPrompt({
-      moduleName: "demo", funcIds, specifications, required, failure: "exit 1",
-    });
-    expect(inOrder(prompt)).toBe(true);
-    expect(prompt).toContain('<functionality module="demo" id="mine-two" status="implemented">\nMine two.');
   });
 });
 
@@ -257,69 +249,53 @@ describe("functional specs, by the module they belong to", () => {
 describe("the build's identity, and the code's build files", () => {
   it("sends every failure back with how to fix it: understand, find the root cause, reproduce, fix, check the whole suite, note it", async () => {
     const { scriptFailure } = await import("../../src/regenerate/test-scripts.ts");
-    const { codeFixerTask, testsFixPrompt } = await import("../../src/regenerate/conformance-agents.ts");
     const run = { command: "run_unittests.sh", exitCode: 1, output: "FAILED test_app.py::test_x - AssertionError", timeoutMs: 1 };
-    const prompts = [
-      scriptFailure(run, "unit testing"),
-      scriptFailure(run, "conformance testing"),
-      testsFixPrompt({ run, reason: "The test expects 400; the spec says nothing of it." }),
-      codeFixerTask({ buildDir: "/b", spec: { moduleName: "app", text: "- Take an order." } }),
-    ];
+    const prompts = [scriptFailure(run, "unit testing"), scriptFailure(run, "conformance testing")];
     for (const prompt of prompts) {
       expect(prompt).toContain("1. Understand the failure.");
       expect(prompt).toContain("2. Find where it comes from.");
       expect(prompt).toContain("3. Reproduce it:");
-      expect(prompt).toContain("4. Fix the cause, in the");
+      expect(prompt).toContain("4. Fix the cause");
       expect(prompt).toContain("5. Check the fix:");
       expect(prompt).toContain("6. Leave in your notes what the cause was");
     }
     expect(prompts[0]).toContain("run just that test with bash - one file, one case");
     expect(prompts[0]).toContain("then the whole suite with run_unit_tests");
-    expect(prompts[2]).toContain("4. Fix the cause, in the tests");
-    expect(prompts[3]).toContain("4. Fix the cause, in the code");
+    expect(prompts[0]).toContain("4. Fix the cause, in the code");
+    // The conformance agent fixes whichever is wrong: a test that misreads the spec, or the code - the test when both could be.
+    expect(prompts[1]).toContain("in the test and in the code it reaches");
+    expect(prompts[1]).toContain("when both could be, it is the test");
+    expect(prompts[1]).toContain("4. Fix the cause where it is: correct a test to what the specification says, or make the code do it");
+    expect(prompts[1]).toContain("keep the\n   code's unit tests passing with run_unit_tests");
   });
 
-  it("never loses why something failed: every coding agent keeps the cause, the judge blames code that hides it, and the fixer makes it show first", async () => {
-    const { codeFixerTask, judgePrompt } = await import("../../src/regenerate/conformance-agents.ts");
+  it("never loses why something failed: every agent that writes code keeps the cause - the conformance agent too", async () => {
+    const { buildConformancePrompt } = await import("../../src/regenerate/prompt.ts");
     const specifications = { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Take an order."], conformance_tests: [], acceptance_tests: [] };
-    const run = { command: "c", exitCode: 1, output: '{"error": "failed"}', timeoutMs: 1 };
     const render = codingPrompt();
     expect(render).toContain("Never lose why something failed");
     expect(render).toContain("Never make the code behave differently when a test runs it");
-    const fix = codeFixerTask({ buildDir: "/b", spec: { moduleName: "app", text: "- Take an order." } });
-    expect(fix).toContain("Never lose why something failed");
-    expect(fix).toContain("make it show first");
-    const judge = judgePrompt({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "- Take an order." }, run, invocation: "i", scope: { functionalities: [] }, notes: "" });
-    expect(judge).toContain("the code is what is wrong first: it hides the cause");
+    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "take-order", specifications: specifications as never, funcIds: ["take-order"], linkedResources: [], manifest: [], codeDir: "/b" });
+    expect(conformance).toContain("Never lose why something failed");
+    expect(conformance).toContain("Never make the code behave differently when a test runs it");
   });
 
-  it("is kept by every agent that writes code, and handed whole to the conformance agent", async () => {
+  it("is kept by every agent that writes code - the conformance agent, which fixes the code its tests find wrong, too", async () => {
     const { buildConformancePrompt } = await import("../../src/regenerate/prompt.ts");
-    const { codeFixerTask } = await import("../../src/regenerate/conformance-agents.ts");
-    const { buildManifests } = await import("../../src/regenerate/conformance.ts");
     const specifications = { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Take an order."], conformance_tests: [], acceptance_tests: [] };
     const render = codingPrompt();
     expect(render).toContain("Keep the build's identity as it is: its name, coordinates, version, package and main class.");
-    const fix = codeFixerTask({ buildDir: "/b", spec: { moduleName: "app", text: "- Take an order." } });
-    expect(fix).toContain("Keep the build's identity as it is");
-
-    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const dir = mkdtempSync(join(tmpdir(), "turri-manifests-"));
-    writeFileSync(join(dir, "pyproject.toml"), "[project]\nname = \"orders-app\"\nversion = \"1.0.0\"\n");
-    writeFileSync(join(dir, "App.java"), "class App {}\n");
-    const manifests = buildManifests(dir);
-    rmSync(dir, { recursive: true, force: true });
-    // Only the build files - never the code.
-    expect(manifests.map((manifest) => manifest.path)).toEqual(["pyproject.toml"]);
-    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "take-order", specifications: specifications as never, funcIds: ["take-order"], linkedResources: [], manifest: [], invocation: "java -jar app.jar", manifests });
-    expect(conformance).toContain('<code build file path="pyproject.toml">\n[project]\nname = "orders-app"\nversion = "1.0.0"\n</code build file>');
-    expect(conformance).toContain("never guess them, and never take them from a folder or module name");
-    // A failure of the software itself is not the tests' to work around; and three runs a turn.
-    expect(conformance).toContain("the tests are not what is wrong: do not work around it in them");
-    expect(conformance).toContain("You can run the suite three times a turn with run_conformance_tests. The third ends your turn");
-    // The coding agent can run the suite too, to reproduce the failure and check its fix.
-    expect(fix).toContain("run_conformance_tests runs the project's conformance testing");
+    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "take-order", specifications: specifications as never, funcIds: ["take-order"], linkedResources: [], manifest: [], codeDir: "/b" });
+    expect(conformance).toContain("Keep the build's identity as it is - its name, coordinates,\n  version, package and main class - unless the specification asks for another.");
+    // It reads the code's own build files for what its tests' build points at - never a folder or module name.
+    expect(conformance).toContain("take the code's exact name,\ncoordinates and version from its own build files, never from a folder or module name.");
+    // The tests and the code are both its own: a failure of the software is fixed in the code, never worked around in the tests.
+    expect(conformance).toContain("So is the code, in /b: your\nfile tools and your shell read and write both.");
+    expect(conformance).toContain("is\n  fixed in the code, never worked around in the tests");
+    expect(conformance).toContain("The code's unit tests are kept passing: run them with run_unit_tests after you change the code.");
+    // Nothing of the split it replaced: no other agent to send the code to, no limit of three runs a turn.
+    expect(conformance).not.toContain("another agent works out");
+    expect(conformance).not.toContain("three times a turn");
+    expect(conformance).not.toContain("<how to invoke it>");
   });
 });

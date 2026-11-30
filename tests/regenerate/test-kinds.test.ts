@@ -90,6 +90,7 @@ describe("the conformance prompt", () => {
     } as never,
     linkedResources: [],
     manifest: ["app.py"],
+    codeDir: "/code",
   });
 
   it("gives each scenario under its label, in its kind's tag, and carries out exactly them - no test of its own", () => {

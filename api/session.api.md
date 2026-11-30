@@ -12,7 +12,7 @@ import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 // @public
-const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "explorer", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
+const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
 
 // @public
 export interface AgentRef {
@@ -657,7 +657,7 @@ export interface JobDetails {
     passed?: boolean;
     skipped?: boolean;
     specGaps?: SpecGap[];
-    stoppedAt?: "unit tests" | "conformance" | "regression";
+    stoppedAt?: "unit tests" | "conformance";
     story?: string;
 }
 

@@ -1927,7 +1927,7 @@ export function projectConfigBlock(root: string): string {
           const shown = (choice: typeof models.coding) => modelSpec(choice) ?? "";
           return [
             models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined) ? `- coding-model: ${shown(models.coding)}${config.codingModel === undefined ? " (from harness-model)" : ""} - what pulses run on, unless a call names another model.` : undefined,
-            models.judge !== undefined && sets(own?.judgeModel !== undefined || own?.models?.judge !== undefined) ? `- judge-model: ${shown(models.judge)}${config.judgeModel === undefined ? " (from coding-model)" : ""} - the judge and the test review in a conformance run.` : undefined,
+            models.judge !== undefined && sets(own?.judgeModel !== undefined || own?.models?.judge !== undefined) ? `- judge-model: ${shown(models.judge)}${config.judgeModel === undefined ? " (from coding-model)" : ""} - the test review in a conformance run.` : undefined,
             models.harness !== undefined && of !== "module" ? `- harness-model: ${shown(models.harness)} - the model you start with.` : undefined,
             // The other roles' own, where models: names them.
             ...AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {
@@ -2777,7 +2777,7 @@ function specConflictTask(conflict: SpecConflict): string {
   return [
     describeSpecConflict(conflict),
     "",
-    `The render stopped on it: the conformance run's judge found them conflicting, ${conflict.reasons.length} times -`,
+    `The render stopped on it: the conformance run's agent found them conflicting, ${conflict.reasons.length} times -`,
     `functional spec ${one!.module}:${one!.funcId} (${one!.plainFile}) and functional spec ${two!.module}:${two!.funcId} (${two!.plainFile}). Now:`,
     "1. Run the analyze-2-func-specs skill (cultivate) on these two functional specs, to confirm they conflict.",
     "2. If they do, run the resolve-spec-conflict skill on the pair, to work out what could be changed - but change nothing yet.",

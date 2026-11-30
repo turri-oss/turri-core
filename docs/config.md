@@ -83,7 +83,7 @@ harness-model:                       # the model you chat with
 coding-model:                        # every render (default: harness-model)
   model: amazon-bedrock/eu.anthropic.claude-sonnet-5
   thinking: low
-judge-model:                         # the verdicts of a conformance run (default: coding-model)
+judge-model:                         # the review of the conformance tests (default: coding-model)
   model: amazon-bedrock/eu.anthropic.claude-sonnet-5
   thinking: medium
 unittests-script: test_scripts/run_unittests_python.sh
@@ -93,15 +93,15 @@ turn-limit: 150                      # seconds each agent turn has (default: 120
 models:                              # each agent role's model, thinking and turn limit - see below
   default: amazon-bedrock/global.openai.gpt-6-luna
   coding: { model: amazon-bedrock/eu.anthropic.claude-sonnet-5, thinking: high, turn-limit: 180 }
-  explorer: google/gemini-3.1-flash-lite
+  conformance: google/gemini-3.1-flash
 ```
 
 | key | what it sets | left out |
 | --- | --- | --- |
 | `module` | the `.plain` file `turri regenerate` and the chat's `regenerate` build when none is named, from the project root | a file has to be named |
 | `harness-model` | the model `turri` starts on - the one you talk to: every chat of yours is put on it as it opens and again when it changes, and sends nothing while it cannot be reached here - and, in the conversation, the planner that cuts the work into jobs (on whatever model the chat is on when it plans); under `turri regenerate`, the planner too | [pi](https://pi.dev)'s configured model |
-| `coding-model` | every regeneration: functionalities, \*\*\*plain diffs, conformance tests, repairs, planning \*\*\*plain diffs, the explorer | `harness-model` |
-| `judge-model` | the judge and the test review of a conformance run | `coding-model` |
+| `coding-model` | every regeneration: functionalities, \*\*\*plain diffs, conformance tests and the code they fix, planning \*\*\*plain diffs | `harness-model` |
+| `judge-model` | the test review of a conformance run | `coding-model` |
 | `review` | `true` or `false`: whether the code and its unit tests - and the conformance tests - are reviewed once they pass: two reviews at most, the second weighed by the arbiter; off, a job lands once its tests pass. A module's first pulse of one functional spec - the project set up and the smallest thing that runs - lands on its unit tests with no review - see [regenerating the code](regenerating.md#the-code-and-its-unit-tests-are-reviewed) | `false` |
 | `mutation-testing` | `true` or `false`: whether the coding agent and the reviewer have `can_it_fail` - one change put in the code for one run of the unit testing script, to see that a test catches it; on a copy of the code, or in place and put back after the run (see [regenerating the code](regenerating.md#checking-its-own-work)). `turri regenerate --mutation-testing false` for one run | `true` |
 | `rules-off` | a list of rule names - `integrations`, `concise-specs`, the files of `genome/rules/` without `.md` - left out of the conversation's prompt and every \*\*\*plain-writing agent's: a rule this project's own skills or AGENTS.md replace, such as one that says to probe a live API before any \*\*\*plain is written. `turri init-config` writes it with `integration-embedded`, `integration-embedded-testing` and `integration-standalone` - take them out when the project writes an integration against a REST API. The project's alone | none |
@@ -144,18 +144,17 @@ Keys are written with dashes; underscores are read the same (`mutation_testing`)
 | `capture` | reasons about requirements, writes and revises \*\*\*plain and writes custom runners. Claude default: Opus medium. `init-config` writes all three active [capture tiers](capture.md#models); setting one does not change the others |
 | `diagnosis` | the diagnosis of a job that failed for good: why it did not land, and what to do. Unnamed, the coding model the job ran on, thinking medium |
 | `launch` | the launch agent - the chat's `launch`, `turri launch` and launch-after-pulse's: it follows steps - a script, a start command - so it runs on the coding model, thinking low |
-| `coding` | the coding agent, the code fixer of a conformance run and the repair agent - the same as `coding-model`, which it wins over. `--model` on the command line, or a model a call to `regenerate` or `conform` names, wins over both |
-| `conformance` | the conformance agent |
-| `explorer` | the explorers of a conformance run |
+| `coding` | the coding agent - the same as `coding-model`, which it wins over. `--model` on the command line, or a model a call to `regenerate` or `conform` names, wins over both |
+| `conformance` | the conformance agent: it writes the conformance tests, and fixes the code they find wrong |
 | `reviewer` | the review of the code and its unit tests |
-| `test-reviewer` | the review of the conformance tests - `judge-model` too, when it is set |
-| `judge` | the judge of a failing conformance run - the same as `judge-model`, which it wins over |
+| `test-reviewer` | the review of the conformance tests - `judge`, else `judge-model`, too, when it is set |
+| `judge` | the same as `judge-model`, which it wins over: what the review of the conformance tests runs on |
 | `arbiter` | the arbiters that weigh a second review |
-| `debugger` | the fresh look at unit tests that keep failing the same way, or a coding agent going round in circles. Unnamed, `judge-model` when it is set, else the harness model - not `default` |
+| `debugger` | the fresh look at tests that keep failing the same way - the unit tests, or a conformance run's whole suite - or an agent going round in circles. Unnamed, `judge-model` when it is set, else the harness model - not `default` |
 
 What an entry leaves out it takes from `default`: `reviewer: { thinking: low }` runs the default model, thinking little. A turn limit is the role's own, else `default`'s, else `turn-limit:`, else two minutes. A module's `config.turri.<module>.yaml` lays its own `models:` over the project's, role by role - all but `chat`, the project's alone.
 
-A role whose thinking nothing names - neither its entry, `default`'s, nor a `:level` on the model it runs on - thinks as its kind of work needs: **low** for `coding`, `conformance`, `explorer`, `launch` and `capture-analysis`, and **medium** for `reviewer`, `test-reviewer`, `judge`, `arbiter`, `debugger`, `planner`, `capture` and `diagnosis`. Capture analysis and a judging role that falls back on the coding model take its model alone, not its thinking. The conversation keeps its own level, as [pi](https://pi.dev) sets it.
+A role whose thinking nothing names - neither its entry, `default`'s, nor a `:level` on the model it runs on - thinks as its kind of work needs: **low** for `coding`, `conformance`, `launch` and `capture-analysis`, and **medium** for `reviewer`, `test-reviewer`, `judge`, `arbiter`, `debugger`, `planner`, `capture` and `diagnosis`. Capture analysis and a judging role that falls back on the coding model take its model alone, not its thinking. The conversation keeps its own level, as [pi](https://pi.dev) sets it.
 
 The thinking level reaches the model as each provider takes it. OpenAI's models on Bedrock are sent it as their reasoning effort (`none`, `low`, `medium`, `high`, `xhigh`) by turri itself, as [pi](https://pi.dev) sends them none.
 
