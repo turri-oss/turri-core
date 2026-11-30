@@ -121,6 +121,9 @@ export async function withAgent<T>(options: FlowAgentOptions, work: (session: Fl
           ? confinedTools({ workdir: options.root, read: [options.root, STDLIB_DIR], write: [], noBash: true })
           : undefined;
     const submits = options.tools.map((tool) => tool.name).filter((name) => name.startsWith("submit_"));
+    // A shell's walls name its own copy of the original, so they are its own context: in its system prompt they would
+    // keep every other agent of its step from the provider's cache of the rest.
+    const own = options.shell !== undefined && fence !== undefined ? fence.note : "";
     const session = await createExecutor({
       cwd: options.plainDir,
       customTools: [...options.tools, ...(fence?.tools ?? [])],
@@ -128,7 +131,7 @@ export async function withAgent<T>(options: FlowAgentOptions, work: (session: Fl
       ...(options.model !== undefined ? { model: options.model } : {}),
       rules: options.rules,
       label: options.label,
-      ...(fence !== undefined ? { system: fence.note } : {}),
+      ...(fence !== undefined && own === "" ? { system: fence.note } : {}),
       task: options.task,
       // A guard against a loop, not a cap on the work: small tasks keep the cost down.
       budget: { calls: 120, finish: submits },
@@ -141,7 +144,7 @@ export async function withAgent<T>(options: FlowAgentOptions, work: (session: Fl
     const turn = async (message: string, only?: string[]) => {
       const first = !opened;
       opened = true;
-      const opening = [BEGIN, options.first ?? "", message].filter((part) => part !== "").join("\n\n");
+      const opening = [BEGIN, own, options.first ?? "", message].filter((part) => part !== "").join("\n\n");
       await ask(session, first ? opening : message, undefined, only !== undefined ? { onlyTools: [...(fence?.names ?? []), ...only] } : undefined);
     };
     const flow: FlowSession = {

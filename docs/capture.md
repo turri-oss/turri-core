@@ -205,7 +205,7 @@ models:
 
 A tier's model is the role's; the effort is the step's. Headless capture resolves the same defaults without needing `init-config`; a Bedrock Claude harness uses its inference geography. Capture prints the resolved models at startup, and each agent's elapsed time and cost at completion. Capture turns have at least ten minutes - a role, `models.default` or `turn-limit` may give them longer, never less, since `turn-limit` is set for coding turns - and scenario trials at least thirty, unless the limit is off.
 
-How many agents of one model work at once starts at `--parallel` (8 by default) and grows as they succeed, halving when the provider pushes back. Agents of one step share their system prompt - the step's prompt, the rules, the tools - and the first goes alone until its first answer streams, so the others read the provider's cache of it.
+How many agents of one model work at once starts at `--parallel` (8 by default) and grows as they succeed, halving when the provider pushes back. Agents of one step share their system prompt - the step's prompt, the rules, the tools - and the first goes alone until its first answer streams, so the others read the provider's cache of it. What is an agent's own - its chunk, its feature, a trial's copy of the original and the walls that name it - opens its first message instead.
 
 `--harness-model` and `--coding-model` are also written into the new project's config, for the chat and the regeneration that follow.
 

@@ -175,6 +175,12 @@ describe("the graph capture, end to end with stub agents", () => {
     const state = JSON.parse(readFileSync(join(plainDir, ".turri", "capture", "state.json"), "utf8"));
     expect(state.trials.calculator.recast.results).toEqual([{ funcId: "add-it", scenarioId: "it-works", outcome: "held", ran: 'not tried: the original passes its test "adds", which this scenario recasts' }]);
     expect(state.trials.calculator["1"].results.map((result: { funcId: string }) => result.funcId)).toEqual(["usage-it"]);
+    // A trial's walls name its own copy of the original: they open its first message, and its system prompt is its step's.
+    const { createExecutor, ask } = await import("../../src/pi.ts");
+    const trial = vi.mocked(createExecutor).mock.calls.map((call) => call[0] as { label?: string; system?: string }).find((opts) => opts.label?.startsWith("capture trial"));
+    expect(trial?.system).toBeUndefined();
+    const opened = vi.mocked(ask).mock.calls.find((call) => (call[0] as unknown as StubSession).label.startsWith("capture trial"));
+    expect(opened?.[1]).toContain("<sandbox>");
     // Debugging: every task a file of its own, the graph on disk, a fact a task in the ledger.
     const graph = readFileSync(join(plainDir, ".turri", "capture", "graph", "edges.jsonl"), "utf8");
     expect(graph).toContain('"kind":"captures"');
