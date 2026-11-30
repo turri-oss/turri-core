@@ -166,6 +166,8 @@ describe("the graph capture, end to end with stub agents", () => {
     expect(existsSync(join(plainDir, "assets", "ext_tests", "add.bats"))).toBe(false);
     // Checkpoint B's steward made a feature of the usage no entry reaches; A found nothing off.
     expect(lines).toContain("checkpoint A: nothing looked off");
+    // Every behaviour one owner, every feature in one module, every written feature's behaviours accounted for.
+    expect(lines.filter((line) => line.includes("that must hold did not"))).toEqual([]);
     expect(lines.some((line) => line.startsWith("checkpoint B: behaviours a user sees that no entry reaches - the steward chose create-feature"))).toBe(true);
     const report = readFileSync(result.reportFile, "utf8");
     expect(report.indexOf("## What the steward changed")).toBeLessThan(report.indexOf("## What was written"));
