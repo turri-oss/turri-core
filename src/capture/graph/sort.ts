@@ -12,8 +12,11 @@ import type { Fate } from "./graph.ts";
  * the folders alone, corrects them by folder or glob; code checks every path has one fate and every glob matches.
  */
 
-/** About what one agent reads: a chunk. */
-export const CHUNK_LINES = Number(process.env.TURRI_CAPTURE_CHUNK_LINES ?? 1500);
+/**
+ * About what one agent reads: a chunk. The design's guess was 1,500 lines; a card of that many took three minutes on
+ * plain-parser, on the longest chain of the capture, so a chunk is about 1,000.
+ */
+export const CHUNK_LINES = Number(process.env.TURRI_CAPTURE_CHUNK_LINES ?? 1000);
 
 /** What the regex's kind means for a file's fate, before the sort agent corrects it. */
 export function fateOfKind(kind: FileKind): Fate {

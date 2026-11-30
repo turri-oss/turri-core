@@ -1,6 +1,6 @@
 import { renderPrompt } from "../../prompts.ts";
 import { briefBlock, codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
-import { CARD_TOOL, CardIndex, cardFragment, cardProblems, edgeFragment, edgeTools, inEdges, needsText, type Card } from "./cards.ts";
+import { CARD_TOOL, CardIndex, cardFragment, cardProblems, definitionsIn, edgeFragment, edgeTools, inEdges, needsText, type Card } from "./cards.ts";
 import { submitTool } from "./agent.ts";
 import type { Fragment, GraphNode } from "./graph.ts";
 import { carry, chunkFiles, chunkText, folderTree, SORT_TOOL, sortFiles, sortProblems, type Chunk, type Sorted, type SortRule } from "./sort.ts";
@@ -69,6 +69,7 @@ async function cardOf(context: FlowContext, chunk: Chunk, index: CardIndex, wait
   const task = taskText("facts", renderPrompt("capture/graph/card"), [
     codebaseBlock(context.root),
     `<your chunk ${chunk.id}>\n${chunkText(context.root, chunk)}\n</your chunk ${chunk.id}>`,
+    definitionsBlock(context.root, chunk),
     `<the codebase's folders>\n${folderTree(context.map)}\n</the codebase's folders>`,
     briefBlock(context),
   ]);
@@ -119,6 +120,12 @@ async function cardOf(context: FlowContext, chunk: Chunk, index: CardIndex, wait
     if (!published) wait.publish(holder.card);
   }
   return holder.card;
+}
+
+/** The public top-level definitions the harness found in a chunk: each goes on its card - the check that sends a card back for one left out, said up front. */
+function definitionsBlock(root: string, chunk: Chunk): string {
+  const found = definitionsIn(root, chunk);
+  return found.length === 0 ? "" : `<what your chunk defines, as the harness found it>\n${found.map((item) => `- \`${item.name}\` (${item.path}:${item.line})`).join("\n")}\nEach goes in your card's symbols, with its lines.\n</what your chunk defines, as the harness found it>`;
 }
 
 /** Step 1 whole: sorted, carried and chunked. */
