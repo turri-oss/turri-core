@@ -6,7 +6,7 @@ import { HISTORY_DIR } from "./lineage.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { distDirFor, ensureInScratch, projectDirOf, slashed } from "./paths.ts";
 import { findCodebaseTip, type ChainEntry } from "./requires.ts";
-import { RECORD_FILE } from "./paths.ts";
+import { BASE_RECORD_FILE, RECORD_FILE } from "./paths.ts";
 import { renderPrompt } from "../prompts.ts";
 
 /**
@@ -160,7 +160,8 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
     { encoding: "utf8", cwd: dir },
   );
   if (exported.status !== 0) throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${(exported.stderr ?? "").trim()}`);
-  for (const file of [RECORD_FILE, NOTES_FILE]) rmSync(join(dir, file), { force: true });
+  // turri's own files: the code record, the notes, and the record of the base folder it started from.
+  for (const file of [RECORD_FILE, NOTES_FILE, BASE_RECORD_FILE]) rmSync(join(dir, file), { force: true });
 
   const [short, subject, when] = git(moduleDir, ["log", "-1", "--format=%h%x1f%s%x1f%cr", commit]).stdout.trim().split("\x1f");
   const unfinished = git(moduleDir, ["status", "--porcelain", "--untracked-files=all", "--", "code"]).stdout.trim() !== "";
