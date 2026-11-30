@@ -46,7 +46,7 @@ import { didNotLand } from "./regenerate/failure-reports.ts";
 import { conformanceRefusal, createWorkLoop, TestingStepsMissing, describeModules, isUpToDate, type ModuleStatus, type PlannedPulse, type WorkLoop } from "./regenerate/loop.ts";
 import { didNotPass, PANEL_KEY } from "./regenerate/job-panel.ts";
 import { emitSessionEvent, type SkillProgress } from "./session-events.ts";
-import { followHarnessModel, outOfReachText } from "./chat-model.ts";
+import { followHarnessModel, nothingSent, outOfReachText, type NothingSent } from "./chat-model.ts";
 import { createSessionSpending } from "./session-spending.ts";
 import { lookAhead } from "./preview.ts";
 import { defaultMapFiles } from "./regenerate/spec-map.ts";
@@ -485,6 +485,14 @@ export function sessionLoop(session: TurriCore): WorkLoop {
  * turri's extension, built into one chat of the session: its tools, commands and handlers run in the chat's scope -
  * its id on the pulses it asks for - on the session's job registry and work loop.
  */
+/** turri's stand-in for a model, one a session: its chats may share pi's registry, where it stays while any is on it. */
+const standIns = new WeakMap<TurriCore, NothingSent>();
+function standInOf(session: TurriCore): NothingSent {
+  let standIn = standIns.get(session);
+  if (standIn === undefined) standIns.set(session, (standIn = nothingSent()));
+  return standIn;
+}
+
 function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, busy: () => boolean) {
   const pi = scopedToChat(api, link.scope);
   const { cwd, host, jobs } = session;
@@ -517,6 +525,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     : followHarnessModel({
         wanted: () => chatHarnessModel(cwd),
         pi,
+        standIn: standInOf(session),
         setModel: (model) => pi.setModel(model),
         setThinking: (level) => pi.setThinkingLevel(level as Parameters<typeof pi.setThinkingLevel>[0]),
         changed: (outOfReach) => emitSessionEvent(host, { type: "outOfReach", chat: link.id, outOfReach: outOfReach ?? null }),
@@ -737,6 +746,15 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       if (outOfReach !== undefined) emitSessionEvent(host, { type: "notification", chat: link.id, text: outOfReachText(outOfReach), level: "error" });
       return undefined;
     });
+    // turri's stand-in is among pi's models while a chat is on it: one the person puts on it is put back - it sends nothing.
+    pi.on("model_select", async (event, ctx) => {
+      if (!(await harness.selected(ctx, event.previousModel))) return;
+      const on = ctx.model !== undefined ? `${ctx.model.provider}/${ctx.model.id}` : "the model it was on";
+      const text = `turri/nothing-sent sends nothing - turri puts a chat on it only while harness-model cannot be reached - so this chat is back on ${on}.`;
+      if (ctx.hasUI) ctx.ui.notify(text, "info");
+      emitSessionEvent(host, { type: "notification", chat: link.id, text, level: "info" });
+    });
+    pi.on("session_shutdown", () => harness.closed());
   }
   pi.on("input", (event) => {
     if (event.source !== "extension") lastUserMessage = event.text;

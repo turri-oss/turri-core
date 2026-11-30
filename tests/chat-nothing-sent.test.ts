@@ -1,7 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, DefaultResourceLoader, ModelRegistry, ModelRuntime, SessionManager, SettingsManager, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTurri, type Turri, type TurriEvent } from "../src/session.ts";
 
@@ -153,6 +153,26 @@ describe("a person's chat while the project's config does not parse", () => {
       expect(asked).toBe(1);
       expect(chat.model).toMatchObject({ provider: "counting", id: "model-b" });
       expect(events.some((event) => event.type === "outOfReach" && event.outOfReach !== null)).toBe(false);
+    } finally {
+      await turri.dispose();
+    }
+  });
+
+  it("goes back to the model it was on once the file parses with harness-model unset, sends again, and pi lists turri's stand-in no more", async () => {
+    writeFileSync(join(project, "config.turri.yaml"), "sentinel: false\nconformance-tests: true\nconformance-tests: true\n");
+    const { turri, events, chat: open } = await session();
+    try {
+      const chat = await open();
+      const standIn = () => new ModelRegistry(chat.modelRuntime).find("turri", "nothing-sent");
+      await chat.sendCustomMessage({ customType: "app_action", content: "Make the config parse.", display: true }, { triggerTurn: true });
+      expect(asked).toBe(0);
+      expect(standIn()).toBeDefined();
+      writeFileSync(join(project, "config.turri.yaml"), "sentinel: false\nconformance-tests: true\n");
+      await chat.sendCustomMessage({ customType: "app_action", content: "Try it out.", display: true }, { triggerTurn: true });
+      expect(asked).toBe(1);
+      expect(chat.model).toMatchObject({ provider: "counting", id: "model-a" });
+      expect(standIn()).toBeUndefined();
+      expect(events.filter((event) => event.type === "outOfReach").at(-1)).toMatchObject({ outOfReach: null });
     } finally {
       await turri.dispose();
     }

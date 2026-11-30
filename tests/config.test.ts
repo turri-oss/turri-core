@@ -460,10 +460,15 @@ describe("a config that does not parse", () => {
     expect(configFileProblem(join(root, "config.turri.yaml"))).toBe("config.turri.yaml, line 6: conformance-tests is set twice");
     expect(configFileProblem(join(root, "config.turri.api.yaml"))).toMatch(/^config\.turri\.api\.yaml, line \d+ does not parse: /);
     expect(configLines(root).map((line) => line.kind)).toEqual(["broken", "broken"]);
+    expect(configLines(root)[0]!.text).toMatch(/^config\.turri\.api\.yaml, line \d+ does not parse: .* - so none of config\.turri\.api\.yaml applies: nothing is regenerated, and module api is read with config\.turri\.yaml's settings alone\. Set each key once\.$/);
     expect(configLines(root)[1]!.text).toBe(
-      "config.turri.yaml, line 6: conformance-tests is set twice - so none of config.turri.yaml applies: turri runs on its defaults and pi's, the models among them. Set each key once.",
+      "config.turri.yaml, line 6: conformance-tests is set twice - so none of config.turri.yaml applies: nothing is regenerated, every other setting is at its default, and the chat talks to p/big, the harness-model the file still names for certain, so it can put the file right. Set each key once.",
     );
     expect(brokenConfig(root)).toMatch(/^config\.turri\.api\.yaml, line \d+ does not parse: .*; config\.turri\.yaml, line 6: conformance-tests is set twice\. A config that does not parse is read as empty: none of it would apply/);
+    writeFileSync(join(root, "config.turri.yaml"), "conformance-tests: true\nconformance-tests: false\n");
+    expect(configLines(root)[1]!.text).toBe(
+      "config.turri.yaml, line 2: conformance-tests is set twice - so none of config.turri.yaml applies: nothing is regenerated, every other setting is at its default, and the chat sends nothing, as the file names no harness-model for certain - put it right by hand. Set each key once.",
+    );
   });
 
   it("is nothing to say of a config that parses, or of a config.yaml turri no longer reads", () => {

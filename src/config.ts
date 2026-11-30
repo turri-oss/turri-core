@@ -983,7 +983,21 @@ export interface ConfigLine {
  * beside its new one - doing nothing - and each file with keys turri does not read.
  */
 export function configLines(root: string): ConfigLine[] {
-  const broken = configProblems(root).map((problem): ConfigLine => ({ kind: "broken", file: problem.file, text: `${problem.text} - so none of ${problem.file} applies: turri runs on its defaults and pi's, the models among them. Set each key once.` }));
+  const projectFile = projectConfigFile(root);
+  const broken = configProblems(root).map((problem): ConfigLine => {
+    const module = /^config\.turri\.(.+)\.yaml$/.exec(problem.file)?.[1];
+    let then: string;
+    if (problem.file !== projectFile && module !== undefined) {
+      then = `nothing is regenerated, and module ${module} is read with ${projectFile}'s settings alone`;
+    } else {
+      // The chat never falls to pi's own choice of model: it runs on the one the file still names for certain, or on none.
+      const spec = chatHarnessModel(root).spec;
+      then =
+        "nothing is regenerated, every other setting is at its default, and the chat " +
+        (spec !== undefined ? `talks to ${spec}, the harness-model the file still names for certain, so it can put the file right` : "sends nothing, as the file names no harness-model for certain - put it right by hand");
+    }
+    return { kind: "broken", file: problem.file, text: `${problem.text} - so none of ${problem.file} applies: ${then}. Set each key once.` };
+  });
   const renamed = renameOldKeys(root).map(({ file, from, to }): ConfigLine => ({ kind: "renamed", file, text: `${file}: ${from} is called ${to} now - turri renamed it there, its value kept.` }));
   const left: ConfigLine[] = [];
   for (const file of namesIn(root).filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name)).sort()) {
@@ -1079,8 +1093,9 @@ function harnessNamedIn(root: string, path: string): string | undefined {
 
 /**
  * Why a config file does not parse - its line and what YAML says, a key set twice among them - or undefined when it
- * parses or is not there. turri reads a config that does not parse as empty, every setting at its default, the models
- * pi's own: said, never silently.
+ * parses or is not there. turri reads a config that does not parse as empty, every setting at its default - but a
+ * person's chat never on pi's own choice of model (`chatHarnessModel`) - and regenerates nothing with it: said, never
+ * silently.
  */
 export function configFileProblem(path: string): string | undefined {
   let text: string;
