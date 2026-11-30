@@ -193,9 +193,10 @@ export interface JobRegistry {
   /**
    * Stop a job. A queued one never starts; a running one has its agent's turn aborted and
    * ends as stopped. Returns the job, or undefined when there is no such job or it has
-   * already finished.
+   * already finished. `by`: who stopped it - by default turri when it says why, the person
+   * when it does not.
    */
-  stop(id: string, reason?: string): Job | undefined;
+  stop(id: string, reason?: string, by?: "person" | "turri"): Job | undefined;
   get(id: string): Job | undefined;
   list(): Job[];
   /** Something shown with the jobs changed, though no job did - a plan begun or made: what shows them redraws. */
@@ -259,8 +260,10 @@ export function createJobRegistry(options?: {
   /** The last job to claim each lane. A new job waits for it and becomes the new tail. */
   const lanes = new Map<string, string>();
   const controllers = new Map<string, AbortController>();
-  /** Why turri stopped a job, when it did: a job stopped without a reason was stopped by the person. */
+  /** Why a job was stopped, when it was said. */
   const stopReasons = new Map<string, string>();
+  /** Who stopped each job that was stopped. */
+  const stoppedBy = new Map<string, "person" | "turri">();
   /**
    * Jobs whose work is over. Not the same as a finished status: a queued job that was
    * stopped says "stopped" at once, but still sits in its lanes until the job ahead of it
@@ -594,7 +597,7 @@ export function createJobRegistry(options?: {
               ms: finished.finishedAt - finished.startedAt,
               usage: finished.usage,
               ...(finished.failedForGood === true ? { failedForGood: true } : {}),
-              ...(finished.status === "stopped" ? { stoppedBy: stopReason !== undefined ? ("turri" as const) : ("person" as const) } : {}),
+              ...(finished.status === "stopped" ? { stoppedBy: stoppedBy.get(id) ?? (stopReason !== undefined ? ("turri" as const) : ("person" as const)) } : {}),
               ...(finished.error !== undefined ? { error: firstLine(finished.error, 300) } : {}),
               ...(finished.logFile !== undefined ? { logFile: finished.logFile } : {}),
             },
@@ -638,12 +641,13 @@ export function createJobRegistry(options?: {
       }
     },
 
-    stop(id, reason) {
+    stop(id, reason, by) {
       const job = jobs.get(id);
       const controller = controllers.get(id);
       if (job === undefined || controller === undefined || done.has(id) || job.status === "stopped") return undefined;
-      // Who stopped it, and why: turri, saying so - or, without a reason, the person.
+      // Why, and who stopped it: turri, saying so - or, without a reason, the person - unless it is said.
       if (reason !== undefined) stopReasons.set(id, reason);
+      stoppedBy.set(id, by ?? (reason !== undefined ? "turri" : "person"));
       controller.abort();
       // A queued job is done with at once, so the queue behind it shows it gone; a running
       // one stays running until its agent has actually stopped.
