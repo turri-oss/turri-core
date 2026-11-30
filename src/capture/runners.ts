@@ -15,7 +15,8 @@ export function runnerChoices(value: unknown): Part["runners"] {
   if (value === null || typeof value !== "object") return undefined;
   const { unit, conformance, build_dir_env, python_env } = value as Record<string, unknown>;
   const buildDirEnv = build_dir_env === "" ? undefined : build_dir_env;
-  const pythonEnv = python_env === "" ? undefined : python_env;
+  // The interpreter's own name - `python`, `python3` - is no variable the tests read: the overview means none.
+  const pythonEnv = python_env === "" || (typeof python_env === "string" && /^python[0-9.]*$/.test(python_env)) ? undefined : python_env;
   const runners: NonNullable<Part["runners"]> = {};
   if (unit === "pytest") runners.unit = unit;
   if ((conformance === "bats" || conformance === "pytest") && binding(buildDirEnv) && binding(pythonEnv) && (!buildDirEnv || buildDirEnv !== pythonEnv)) {

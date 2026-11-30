@@ -29,6 +29,12 @@ describe("capture's reusable runners", () => {
     expect(readFileSync(join(plain, config.conformanceTestsScript!), "utf8")).toContain("mode='bats'; build_var='APP_DIR'; python_var='PYTHON'");
   });
 
+  it("reads an interpreter's own name given as its variable as no variable, keeping the runner chosen", () => {
+    expect(runnerChoices({ unit: "pytest", conformance: "pytest", python_env: "python" })).toEqual({ unit: "pytest", conformance: "pytest", buildDirEnv: undefined, pythonEnv: undefined });
+    expect(runnerChoices({ conformance: "pytest", python_env: "python3.12" })).toHaveProperty("conformance", "pytest");
+    expect(runnerChoices({ conformance: "pytest", python_env: "PYTHONPATH" })).not.toHaveProperty("conformance");
+  });
+
   it("leaves unselected, unsupported and ambiguous setups to the writer", () => {
     expect(reuseRunner(plain, buildMap(root), { ...part, runners: runnerChoices({ conformance: "bats", python_env: "a; exit 0" }) }, "conformance")).toBeUndefined();
     expect(reuseRunner(plain, buildMap(root), { ...part, runners: undefined }, "unit")).toBeUndefined();

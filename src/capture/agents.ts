@@ -154,7 +154,7 @@ export const SURVEY_TOOL = {
           unit: Type.Union([Type.Literal("pytest"), Type.Literal("custom")]),
           conformance: Type.Union([Type.Literal("pytest"), Type.Literal("bats"), Type.Literal("custom")]),
           build_dir_env: Type.Optional(Type.String({ description: "Build-folder variable used by external tests, if any. Omit rather than an empty string." })),
-          python_env: Type.Optional(Type.String({ description: "Interpreter variable used by external tests, if any. Omit rather than an empty string." })),
+          python_env: Type.Optional(Type.String({ description: "The name of the environment variable the external tests read for the Python interpreter (PLAIN_PYTHON), if they read one - never the interpreter itself. Omit rather than an empty string." })),
         }, { description: "Select each runner explicitly. pytest: ordinary pytest for a root requirements.txt project, or an installable pyproject.toml package (pip install . creates its console scripts; external tests can use a src layout). bats: bats-core with a root requirements.txt build, including --separate-stderr and env -C. Choose custom when the suite needs other services, plugins, checkers, environment or setup." }),
       }),
     ),
