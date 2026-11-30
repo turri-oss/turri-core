@@ -125,14 +125,27 @@ export function currentJob(): { id: string; kind: string; summary: string } | un
   return store.getStore()?.job;
 }
 
+/** The project and module work outside a job is for - the planner planning a codebase's pulses (withPlace). */
+const places = new AsyncLocalStorage<{ project: string; module?: string }>();
+
+/**
+ * Run work for no job in a project's module: what it records - its agents' model calls - goes to that project's ledger,
+ * not to the folder turri was started in.
+ */
+export function withPlace<T>(place: { project: string; module?: string }, run: () => T): T {
+  return places.run(place, run);
+}
+
 /** Where this code runs: the job it runs for, its project and its module - each when it runs for one. */
 export function currentPlace(): { job?: string; project?: string; module?: string } {
   const sink = store.getStore();
-  if (sink === undefined) return {};
+  const place = places.getStore();
+  const project = sink?.project ?? place?.project;
+  const module = sink?.module ?? place?.module;
   return {
-    ...(sink.job !== undefined ? { job: sink.job.id } : {}),
-    ...(sink.project !== undefined ? { project: sink.project } : {}),
-    ...(sink.module !== undefined ? { module: sink.module } : {}),
+    ...(sink?.job !== undefined ? { job: sink.job.id } : {}),
+    ...(project !== undefined ? { project } : {}),
+    ...(module !== undefined ? { module } : {}),
   };
 }
 
