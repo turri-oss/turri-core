@@ -16,6 +16,23 @@
 - It is given every functional spec's scenarios too, in `<scenarios>`, each marked implemented, now or future: examples of what a functional spec says, which the code is made to do - never carried out as unit tests, nor as conformance tests.
 - A module to be built on a codebase's module that does not parse - half-written, requiring a module not there yet, or with a test plain file that does not parse - holds that codebase: nothing is planned or started there until it parses, and its status says why.
 
+### Fixed
+
+Found by turri-e2e, the end-to-end tests that run turri against a real model.
+
+- **A person's \*\*\*plain edit is no longer put back.** The audit after an agent's command took every change in the project's own files for the command's, so a spec saved in an editor while a command ran was undone, silently. Behind an OS sandbox it now leaves a change where the sandbox let the command write nothing - it cannot be the command's - and logs it. With no sandbox the change is still put back, but what the file held is kept first in `.turri/put-back/`, credential files apart. `audit.putBack` counts both (`others`, `kept`).
+- **A gate's judge runs on the model it is given at the level it is given.** `provider/model-id:low` was looked up with `:low` in its id, found nothing, and the judge ran on pi's own default model - not the executor's, as its note said. The level is now how hard the judge thinks, and a model pi does not know - or none - falls back to the executor's model and level. A judge whose turn fails gives no verdict, which fails the gate, rather than ending the run.
+- **A func-id renamed with conformance tests off is a pure rename.** With no tests written for it, a functional spec with scenarios was a delete and an add, built anew.
+- **A run a signal stops exports its code.** `SIGTERM` or `SIGHUP` exited before the run finished, so `--build-dir` was never exported and the report had no `build_dir_export`. The last commit is now exported as the process exits.
+- **A run turri refuses is `refused` in its report**, with why - a functional spec named that is not one, a module that does not parse - not `crashed`, which is turri itself failing.
+- **The ledger says the person stopped a pulse they halted.** A halt - `/halt`, Ctrl-C on a command, a front end's stop - said why, and a stop that said why was taken for turri's: `job.finished` had `stoppedBy: "turri"`.
+- **A stopped pulse says it was rolled back.** The chat's entry for one said what it changed was still on disk.
+- **`readDrift` and `turri drift` say when a codebase has to be started over** - built without a module it now requires - though no session has looked at it; they planned the work as though it could be built on.
+- **A run started above the project plans on its harness model and records it in its ledger.** The planner read the config of the folder turri was started in, so it ran on the coding model, and its model calls went to a ledger there.
+- **With conformance tests off, nothing is planned for them.** A module's plan still listed "conformance tests ... planned once the code is built", and the chat repeated it.
+- **The export leaves out `.turri-base.json`**, the base folder's record, as it leaves out turri's other files.
+- `docs/regenerating.md` named a functional spec to regenerate again by its number; it is named `<module>:<func-id>`.
+
 ## 0.2.0 - 2026-11-30
 
 One interface for every front end. 0.1.0's surface was cut for its two consumers - a terminal entry with the CLI's internals, a host entry for turri desktop, the CLI's start-up and commands - with two kinds of session and protocols through environment variables. 0.2.0 replaces it with one session any front end opens, and entries by domain. [The core](docs/core.md) is the whole interface.
