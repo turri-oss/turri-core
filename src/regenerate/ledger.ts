@@ -127,7 +127,7 @@ export type LedgerEvent =
   // What turri refused or put back.
   | { kind: "guard.refused"; rule: "repeat" | "budget" | "restricted"; tool: string; times: number }
   | { kind: "command.refused"; rule: string }
-  | { kind: "audit.putBack"; putBack: number; left: number; lost: number; conversation: number }
+  | { kind: "audit.putBack"; putBack: number; left: number; lost: number; conversation: number; others?: number; kept?: number }
   // The healers: the debugger, the diagnosis of a failed pulse.
   | { kind: "healer.started"; healer: string }
   | { kind: "healer.ended"; healer: string; ms: number; found?: string }
