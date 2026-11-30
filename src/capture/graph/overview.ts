@@ -279,3 +279,15 @@ export function overviewFragment(overview: Overview, cards: Card[]): Fragment {
 export function definitionsOfPart(part: Part): Array<{ concept: string; text: string }> {
   return definitionsOf(part.definitions.map((definition) => ({ concept: definition.concept, text: definition.text })));
 }
+
+/**
+ * The edges relabelled with the glossary: each concept or key datum an edge carries, in a card's words or the code's,
+ * named as the glossary names it - so an edge says what it carries in the words every writer uses.
+ */
+export function relabelCarries(graph: import("./graph.ts").Graph, glossary: GlossaryEntry[]): GraphEdge[] {
+  const named = new Map<string, string>();
+  for (const entry of glossary) for (const word of [...entry.fromCards, ...entry.codeWords, entry.concept]) named.set(word.toLowerCase(), entry.concept);
+  return [...graph.edges.values()]
+    .filter((edge) => (edge.carries ?? []).some((word) => named.has(word.toLowerCase()) && named.get(word.toLowerCase()) !== word))
+    .map((edge) => ({ ...edge, carries: [...new Set(edge.carries!.map((word) => named.get(word.toLowerCase()) ?? word))] }));
+}

@@ -12,6 +12,7 @@ import { Graph, invariants, type GraphEdge, type GraphNode } from "../../src/cap
 import { buildOrder, modulePlanProblems, orderModules } from "../../src/capture/graph/modules.ts";
 import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../../src/capture/graph/sort.ts";
 import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
+import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups } from "../../src/capture/graph/later.ts";
 import { newState } from "../../src/capture/state.ts";
@@ -263,6 +264,15 @@ describe("the graph capture's features", () => {
     const graph = calcGraph();
     graph.apply({ nodes: [node("feature:a", "feature"), node("feature:b", "feature")], edges: [edge("owns", "feature:a", "bhv:calc/cli.py:13"), edge("owns", "feature:b", "bhv:calc/cli.py:6")] });
     expect(featureEdges(graph).map((item) => `${item.from} ${item.to}`)).toEqual(["feature:a feature:b"]);
+  });
+});
+
+describe("the graph capture's glossary", () => {
+  it("relabels what each edge carries with the glossary's concept, the cards' words and the code's alike", () => {
+    const graph = calcGraph();
+    graph.apply({ edges: [{ ...edge("uses", "bhv:calc/cli.py:6", "sym:calc/ops.py#total"), carries: ["operand", "args", "the sum"] }] });
+    const relabelled = relabelCarries(graph, [{ concept: ":Operand:", part: "calc", codeWords: ["args"], fromCards: ["operand"] }]);
+    expect(relabelled.map((item) => item.carries)).toEqual([[":Operand:", "the sum"]]);
   });
 });
 

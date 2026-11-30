@@ -22,7 +22,7 @@ import type { FlowOptions, FlowStep } from "./flow.ts";
 import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
 import { entryId, interfaceFragment, interfaceStep, testNamedInterface, type TakenBatch } from "./interface-step.ts";
 import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
-import { overviewStep, type Overview } from "./overview.ts";
+import { overviewStep, relabelCarries, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
 import { checkpoint, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
@@ -118,6 +118,7 @@ async function runLater(
   const partOfPath = (path: string) => parts.find((part) => part.paths.some((root) => covers(root, path)))?.name ?? parts[0]?.name;
   const part = (name: string) => parts.find((candidate) => candidate.name === name)!;
   for (const each of parts) state.areas[each.name] = { id: each.name, name: each.name, about: each.about, paths: each.paths, part: each.name, features: [] };
+  graph.apply({ edges: relabelCarries(graph, overview.glossary) });
   if (ended("overview", "overview")) return { stopped: "overview" };
 
   // Step 5.
