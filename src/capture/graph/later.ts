@@ -28,6 +28,12 @@ import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
 import { checkpoint, resolveNeeds, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
 import { stateKey, WriterShared, writeFeature, type WriterInput, type WrittenFeature } from "./writers.ts";
+import { CAPTURE_STAGES } from "../progress.ts";
+
+/** Whether a run told to stop after `until` gets as far as `step`. */
+function reaches(until: FlowStep | undefined, step: FlowStep): boolean {
+  return until === undefined || CAPTURE_STAGES.indexOf(until) >= CAPTURE_STAGES.indexOf(step);
+}
 
 /**
  * Steps 4 to 12 of the graph capture, each started as soon as its inputs exist: the overview's tree and the interface
@@ -146,6 +152,12 @@ async function runLater(
   graph.apply(interfaceFragment(batches, built.cards, partOfPath, graph.nodes));
   // A library's public functions are its interface too: each export the cards name is an entry, as they say it.
   graph.apply(exportEntries(built.cards, graph));
+  // The names the original's tests use that no entry has: taken as soon as the tests are linked, beside the steward and
+  // the features, for coverage to hold the ***plain to - off the longest chain, which it was beside the writers alone.
+  const testNamed: Promise<TakenBatch[]> = reaches(options.until, "writers")
+    ? evidence.then((linked) => testNamedInterface(context, sorted.sorted, linked.flatMap((answer) => answer.tests.flatMap((test) => test.interface)), batches))
+    : Promise.resolve([]);
+  testNamed.catch(() => {});
   if (ended("interface")) return { stopped: "interface" };
 
   // Checkpoint A: the graph and the overview's root.
@@ -243,11 +255,8 @@ async function runLater(
   }
 
   // Step 8 done: the writers need each feature's tests.
-  const linked = await evidence;
+  await evidence;
   if (ended("tests")) return { stopped: "tests" };
-  // The names the original's tests use that no entry has: taken beside the writers, for coverage to hold the ***plain to.
-  const testNamed = testNamedInterface(context, sorted.sorted, linked.flatMap((answer) => answer.tests.flatMap((test) => test.interface)), batches);
-  testNamed.catch(() => {});
 
   // Step 9: one writer per feature, all at once.
   context.tracker.counted({ formed: graph.all("feature").length, written: 0 });
