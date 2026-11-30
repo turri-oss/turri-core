@@ -419,7 +419,8 @@ export function writeCapture(plainDir: string, map: CodeMap, state: CaptureState
   for (const part of state.survey?.parts ?? []) {
     const { entries } = referenceOf(state, part.name);
     const api = state.pythonInterfaces?.[part.name];
-    if (entries.length > 0 || api) put(referencePath(part.name), renderReference(part.name, entries) + (api ? `\n## Public Python imports\n\n${api}\n` : ""));
+    // An extractor's list says its own heading; the Python helper's is its imports.
+    if (entries.length > 0 || api) put(referencePath(part.name), renderReference(part.name, entries) + (api ? (api.startsWith("## ") ? `\n${api}\n` : `\n## Public Python imports\n\n${api}\n`) : ""));
   }
   const config = join(plainDir, CONFIG_FILE);
   const tested = withSetting(readFileSync(config, "utf8"), CONFIG_KEYS.conformanceTests, true);

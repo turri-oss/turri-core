@@ -16,6 +16,7 @@ import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups } from "../../src/capture/graph/later.ts";
 import { newState } from "../../src/capture/state.ts";
+import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
 import { writeCodebase } from "./fixture.ts";
 
 /** A small command-line calculator: what the graph capture's code steps work on. */
@@ -388,5 +389,20 @@ describe("the graph capture's results and pacing", () => {
     most = 0;
     await Promise.all(Array.from({ length: 6 }, work));
     expect(most).toBeLessThanOrEqual(Math.max(2, pacer.allowed));
+  });
+});
+
+describe("a TypeScript package's public interface, without a model", () => {
+  it("lists each entry point of package.json's exports and what it exports by name, from the source a clone runs", () => {
+    const root = codebase({
+      "package.json": JSON.stringify({ name: "kit", exports: { ".": { "turri-source": "./src/api/kit.ts", types: "./dist/api/kit.d.ts", import: "./dist/api/kit.js" }, "./extra": { import: "./dist/extra.js" }, "./package.json": "./package.json" } }),
+      "src/api/kit.ts": 'export { run, type Options, stop as halt } from "../run.ts";\nexport function start() {}\nexport const VERSION = 1;\nexport interface Kit {}\n',
+      "src/extra.ts": "export class Extra {}\n",
+      "src/run.ts": "export function run() {}\n",
+    });
+    expect(typescriptInterface(buildMap(root))).toBe(
+      "## Public TypeScript exports\n\nThe package's entry points, from its package.json, and the names each exports:\n\n- `.` (src/api/kit.ts): `Kit`, `Options`, `VERSION`, `halt`, `run`, `start`\n- `./extra` (src/extra.ts): `Extra`",
+    );
+    expect(exportedNames("export default function main() {}\nexport type { A, B as C };")).toEqual(["A", "C", "main"]);
   });
 });

@@ -252,7 +252,7 @@ export interface CaptureState {
   interfaces?: Record<string, Record<string, InterfaceBatch>>;
   /** Parts whose interface reference is whole: every batch answered - and its concept defined. */
   interfaceTaken?: string[];
-  /** Public import signatures found without a model, keyed by the survey's part. */
+  /** A library's public interface found without a model - Python's imports and signatures, a package's exports - by part. */
   pythonInterfaces?: Record<string, string>;
   features: Record<string, FeatureState>;
   /** Each part's features gathered into modules by concern, in the order they are built, by part - none for a part of one feature. */

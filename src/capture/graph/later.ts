@@ -9,6 +9,7 @@ import { CaptureError } from "../answers.ts";
 import type { CaptureResult } from "../capture.ts";
 import { interfaceConcept, interfaceDefinition, referenceOf } from "../interface.ts";
 import { pythonInterface } from "../python-interface.ts";
+import { typescriptInterface } from "../typescript-interface.ts";
 import type { CaptureState, FeatureOutline, InterfaceEntry, Part } from "../state.ts";
 import { submitTool } from "./agent.ts";
 import { redoCard } from "./build-graph.ts";
@@ -135,7 +136,8 @@ async function runLater(
     ((state.interfaces ??= {})[owner] ??= {})[batch.key] = batch.batch;
   }
   for (const each of parts) {
-    const api = pythonInterface(context.map, each.paths);
+    // The library's public interface, by an extractor where its language has one: Python's syntax, a package's exports.
+    const api = pythonInterface(context.map, each.paths) ?? (parts.length === 1 ? typescriptInterface(context.map) : undefined);
     if (api) (state.pythonInterfaces ??= {})[each.name] = api;
     const concept = interfaceConcept(each.name);
     if ((api || referenceOf(state, each.name).entries.length > 0) && !each.definitions.some((definition) => definition.concept === concept)) each.definitions.push({ concept, text: interfaceDefinition(each.name) });
