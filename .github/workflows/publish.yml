@@ -11,8 +11,10 @@ name: publish
 #     touched by this path, so `npm install @turri-dev/core` never gets a
 #     prerelease.
 #
-# Telling users of a release - the Discord post - is the command line's
-# concern (turri's own publish.yml): nobody installs the core by itself.
+# A release on `latest` is posted in the Discord channel once npm has it, as
+# turri's CLI's are. Run by hand with a release's tag, the workflow announces
+# that release on Discord again - one whose announcement did not go out - and
+# does nothing else: no test, no publish.
 #
 # Auth is OIDC (npm trusted publishing) - no NPM_TOKEN secret. The trusted
 # publisher is configured on npmjs.com for @turri-dev/core against this repo
@@ -26,6 +28,12 @@ on:
     types: [published]
   push:
     branches: [main]
+  # A published release announced again, by hand: the workflow as main has it.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "the release to announce: its tag, v0.2.0"
+        required: true
 
 # Least privilege by default: jobs get no GITHUB_TOKEN scopes unless they
 # opt in below.
@@ -41,6 +49,7 @@ env:
 jobs:
   test:
     name: Test
+    if: ${{ github.event_name != 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -136,6 +145,91 @@ jobs:
           else
             npm publish --access public
           fi
+
+  # ---------------------------------------------------------------------------
+  # A release on `latest` -> a post in the Discord channel, so the people who
+  # build on the core hear of it.
+  #
+  # Only once npm has the version, so nobody is told to install what is not
+  # there yet, and never for a pre-release or a push to main. The webhook URL is
+  # the secret DISCORD_RELEASE_WEBHOOK, the organisation's that turri's CLI
+  # posts with too (Discord: the channel's settings -> Integrations ->
+  # Webhooks); without it the job says so and passes.
+  # The release's notes reach the payload only through the environment and jq,
+  # never through an expression, so nothing in them can become a command.
+  # Run by hand, the release is read from GitHub - published, never a
+  # pre-release - and posted only once npm has its version.
+  announce:
+    name: Announce on Discord
+    needs: publish
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease && needs.publish.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Post the release to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          NAME: ${{ github.event.release.name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          URL: ${{ github.event.release.html_url }}
+          NOTES: ${{ github.event.release.body }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK" ]; then
+            echo "::notice::DISCORD_RELEASE_WEBHOOK is not set - no announcement posted"
+            exit 0
+          fi
+          # The URL alone: a secret pasted with a newline, spaces or quotes
+          # around it is taken without them, as curl rejects such a URL.
+          WEBHOOK=$(printf '%s' "$WEBHOOK" | tr -d '[:space:]' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//')
+          if [[ "$WEBHOOK" != https://* ]]; then
+            echo "::warning::DISCORD_RELEASE_WEBHOOK is not an https:// URL - no announcement posted"
+            exit 0
+          fi
+          # Run by hand: the release read from GitHub's public API, with no token.
+          if [ -z "$URL" ]; then
+            release=$(curl --silent --show-error --fail --retry 3 -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPOSITORY/releases/tags/$TAG") \
+              || { echo "::error::no published release $TAG"; exit 1; }
+            if [ "$(printf '%s' "$release" | jq -r '.prerelease')" = true ]; then
+              echo "::notice::$TAG is a pre-release - no announcement posted"
+              exit 0
+            fi
+            NAME=$(printf '%s' "$release" | jq -r '.name // ""')
+            URL=$(printf '%s' "$release" | jq -r '.html_url')
+            NOTES=$(printf '%s' "$release" | jq -r '.body // ""')
+            if ! npm view "$PACKAGE@${TAG#v}" version >/dev/null 2>&1; then
+              echo "::error::$PACKAGE@${TAG#v} is not on npm - nobody is told to install it"
+              exit 1
+            fi
+          fi
+          # Discord holds an embed's description to 4096 characters: longer
+          # notes are cut and point to the release for the rest.
+          payload=$(jq -n \
+            --arg name "${NAME:-turri core ${TAG#v}}" \
+            --arg url "$URL" \
+            --arg notes "$NOTES" \
+            --arg install "npm install $PACKAGE@latest" \
+            '{
+              username: "turri",
+              content: ("**" + $name + "** is out - for a front end built on it: `" + $install + "`"),
+              allowed_mentions: { parse: [] },
+              embeds: [{
+                title: $name,
+                url: $url,
+                color: 3447003,
+                description: (if ($notes | length) > 3900
+                  then ($notes[0:3900] + "\n\n... [the rest on GitHub](" + $url + ")")
+                  else $notes end)
+              }]
+            }')
+          curl --fail-with-body --silent --show-error --retry 3 \
+            -H "Content-Type: application/json" \
+            -d "$payload" "$WEBHOOK"
+          echo "announced $TAG on Discord"
 
   # ---------------------------------------------------------------------------
   # Push or merge into main -> a prerelease on the `next` dist-tag.

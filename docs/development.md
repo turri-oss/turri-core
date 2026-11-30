@@ -36,7 +36,7 @@ The TypeScript consumer uses `strict`, `module: NodeNext` and `skipLibCheck: tru
 - every push or merge into `main` publishes a prerelease under the `next` dist-tag - the patch after the `latest` on npm, with the commit's sha: `0.1.2-next.<sha>`. `latest` is not touched; `npm install @turri-dev/core@next` gets it.
 - a GitHub Release tagged `vX.Y.Z`, published by hand, publishes `X.Y.Z` as `latest` (or under `next`, if the release is marked a pre-release). The tag is the version: it is set in the runner and never committed, so `package.json`'s version on `main` is stale by design.
 
-Telling people of a release - the Discord post - is turri's CLI's: nobody installs the core by itself.
+A release on `latest` is posted in the Discord channel once npm has it, as turri's CLI's are, with the organisation's secret `DISCORD_RELEASE_WEBHOOK` - without it the job says so and passes. Run by hand from the Actions tab with a release's tag, `publish.yml` announces that release again and does nothing else.
 
 The workflow signs in to npm with npm's trusted publishing (OIDC), not a token: the settings of `@turri-dev/core` on npmjs.com trust the repository it runs in, the workflow `publish.yml` and the environment `npm`, and `package.json`'s `repository` names that same repository, or npm refuses the provenance. Renaming the workflow file breaks it.
 
