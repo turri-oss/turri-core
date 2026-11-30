@@ -211,6 +211,28 @@ describe("a capture's progress", () => {
     }
   });
 
+  it("compiles the capture's brief from the codebase and what the person said, and answers about the capture with its tool", async () => {
+    const session = createTurriCore({}, { openProject: async () => true });
+    const { pi, commands, tools } = recordingPi();
+    session.setDriver({ create: async () => void (await session.extension(pi)), dispose: async () => {} });
+    try {
+      await session.open();
+      writeFileSync(join(project, "README.md"), "# Notes\n\nKeep short notes.\n");
+      const said = [{ type: "message", message: { role: "user", content: [{ type: "text", text: "scripts/ is only our release tooling" }] } }];
+      const ctx = { ...contextOf(true), sessionManager: { getBranch: () => said, getEntries: () => said } };
+      await commands.get("capture")!.handler("", ctx);
+      const brief = readFileSync(join(project, "plain", ".turri", "capture", "brief.md"), "utf8");
+      expect(brief).toContain("- scripts/ is only our release tooling");
+      expect(brief).toContain("Keep short notes.");
+      expect(tools.has("capture")).toBe(true);
+      const answer = await tools.get("capture")!.execute("1", { about: "rules" }, undefined, undefined, ctx);
+      // Running, with no graph written yet: how far it is, and when to ask again.
+      expect((answer as { content: Array<{ text: string }> }).content[0]!.text).toContain("Its graph is written after its first step");
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("runs on the project's models, not the chat's, and hands the captured project to the front end to open", async () => {
     const opened: Array<[string, { summary: string; reportFile: string }]> = [];
     const session = createTurriCore({}, { openProject: async (dir, context) => (opened.push([dir, context]), true) });

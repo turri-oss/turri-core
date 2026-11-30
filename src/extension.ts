@@ -19,7 +19,8 @@ import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
 import { runCapture } from "./capture/capture.ts";
-import { captureEnded, captureFailed, captureGoesOn, captureRefusal, captureStartedText } from "./capture/chat.ts";
+import { captureEnded, captureFailed, captureGoesOn, captureRefusal, captureStartedText, captureTool } from "./capture/chat.ts";
+import { compileBrief, personSaid, writeBrief } from "./capture/brief.ts";
 import { reportFile as captureReportFile } from "./capture/state.ts";
 import { duration, type CaptureStatus } from "./capture/progress.ts";
 import { createAskUserTool } from "./tools.ts";
@@ -2530,7 +2531,9 @@ function registerCheckPlain(pi: ExtensionAPI, cwd: string, dialogs?: AskUserIO, 
  */
 function registerCapture(pi: ExtensionAPI, session: TurriCore, chat: string, ends: { put(end: SkillRunEnd): void }) {
   const { cwd, host } = session;
-  let running: { root: string; controller: AbortController } | undefined;
+  let running: { root: string; controller: AbortController; status?: CaptureStatus } | undefined;
+  // What a capture decided, running or finished: the chat's agent asks, reading only what the question needs.
+  pi.registerTool(captureTool({ cwd, running: () => (running !== undefined ? { root: running.root, ...(running.status !== undefined ? { status: running.status } : {}) } : undefined) }));
   pi.on("session_shutdown", (event) => {
     if (event.reason === "quit") running?.controller.abort();
   });
@@ -2553,13 +2556,18 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, chat: string, end
       const refusal = captureRefusal(root);
       if (refusal !== undefined) return refuse(refusal);
       const controller = new AbortController();
+      const goesOn = captureGoesOn(root);
       running = { root, controller };
-      shownAfterCommand(pi, ctx, command, captureStartedText(root, captureGoesOn(root)), "info", true);
+      // The brief, compiled from what is there already - the codebase's README and AGENTS.md, its docs, what the person
+      // said here - never asked for.
+      writeBrief(join(root, "plain"), compileBrief(root, personSaid(ctx.sessionManager.getBranch())));
+      shownAfterCommand(pi, ctx, command, captureStartedText(root, goesOn), "info", true);
       // Where it is, each agent at work and what it did last, as the front end hears it - a capture at work is told from one
       // that hangs.
       let status: CaptureStatus | undefined;
       const watch = (next: CaptureStatus) => {
         status = next;
+        if (running !== undefined) running.status = next;
         // The tracker reuses its status and agent rows; a host can keep this event for replay.
         if (host.onEvent) emitSessionEvent(host, { type: "captureProgress", chat, status: structuredClone(next) });
       };

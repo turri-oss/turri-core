@@ -71,7 +71,6 @@ async function cardOf(context: FlowContext, chunk: Chunk, index: CardIndex, wait
     `<your chunk ${chunk.id}>\n${chunkText(context.root, chunk)}\n</your chunk ${chunk.id}>`,
     definitionsBlock(context.root, chunk),
     `<the codebase's folders>\n${folderTree(context.map)}\n</the codebase's folders>`,
-    briefBlock(context),
   ]);
   const model = context.tiers["capture-analysis"];
   const session: Meter = { cost: 0, sentBack: 0, problems: [] };

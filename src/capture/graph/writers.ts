@@ -8,7 +8,7 @@ import { entrySurface, interfaceConcept } from "../interface.ts";
 import type { CapturedFeature, Definition, InterfaceEntry, InterfaceSurface, Part } from "../state.ts";
 import { graphTool, submitTool } from "./agent.ts";
 import { evidenceOf, type CardIndex } from "./cards.ts";
-import { codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
+import { briefBlock, codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
 import { quoteProblem } from "./evidence-check.ts";
 import { ownedBy } from "./features.ts";
 import { edgeId, LINK_KINDS, type Fragment, type GraphEdge, type GraphNode, type LinkKind } from "./graph.ts";
@@ -235,6 +235,7 @@ function writerContext(context: FlowContext, shared: WriterShared, input: Writer
   const concept = interfaceConcept(input.part.name);
   return [
     codebaseBlock(context.root),
+    briefBlock(context),
     `<part>\n${input.part.name} - ${input.part.about}\n</part>`,
     stackBlock(input.part),
     `<concepts>\n${shared.concepts(input.part.name).map((definition) => `- ${definition.text}`).join("\n") || "None given."}\n</concepts>`,

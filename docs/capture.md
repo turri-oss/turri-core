@@ -10,6 +10,13 @@ turri capture ../other-app --harness-model anthropic/claude-opus-4-5 --coding-mo
 
 In the chat, `/capture [path]` does the same in the background. Only you start it: the chat can tell you about it, but cannot run it, since a capture turns conformance tests on in the project it writes (`src/capture/`).
 
+The chat takes part around it, and asks nothing:
+
+- **A brief, compiled.** As `/capture` starts, the chat writes `plain/.turri/capture/brief.md` from what is there already - the codebase's README, its `AGENTS.md` or `CLAUDE.md`, the titles of its docs, and what you said in the chat (`src/capture/brief.ts`). The sort, the overview's root and the writers read it: that `scripts/` is tooling, how the tests run, your team's words for its concepts.
+- **One tool, `capture`,** which the chat's agent calls about a capture running or finished - how far it is, what it settled as a rule, which features it found in a folder - reading only what the question needs from the graph the capture writes (`src/capture/guide.ts`).
+- **A guide after it.** Each writer says which behaviours each functional spec captures, and each behaviour cites its line, so the chat answers both ways: where a behaviour of the code went, and which code a functional spec comes from. It leads your review in the order mistakes cost most: the rules and the glossary, then what was disputed and dropped, then the scenarios no trial tried, then each module in the order it is built.
+- **A line per checkpoint,** saying what the steward found and what it did - or that nothing looked off.
+
 The chat that started `/capture` keeps a trace you can scroll back through: each step as it ends, with the time so far, each agent's plan and finding, and its time and cost. For example:
 
 ```text

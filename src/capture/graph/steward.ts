@@ -197,6 +197,26 @@ export interface StewardLine {
   held: boolean;
 }
 
+/** A checkpoint in a line, for the chat that started the capture: what the steward found, and what it did. */
+export function checkpointLine(which: Checkpoint, lines: StewardLine[]): string {
+  if (lines.length === 0) return `checkpoint ${which}: nothing looked off`;
+  const said = lines.map((line) => `${SIGNAL_WORDS[line.signal as Signal["signal"]] ?? line.signal} - ${line.fix === undefined ? "no fix held" : `the steward chose ${line.fix}${line.why !== undefined ? `: ${line.why}` : ""}`}${line.held ? "" : " (still off)"}`);
+  return `checkpoint ${which}: ${said.join("; ")}`;
+}
+
+/** What each signal is, in a few words. */
+const SIGNAL_WORDS: Record<Signal["signal"], string> = {
+  unresolved: "needs no agent could connect",
+  "carried-unloaded": "a carried folder nothing loads",
+  "thin-card": "a card with almost nothing",
+  "concept-unrelated": "one concept on unrelated code",
+  "rule-contradicted": "a rule a writer disputes",
+  "feature-large": "a feature too large",
+  "features-one": "two features that are one",
+  "unreached-visible": "behaviours a user sees that no entry reaches",
+  "module-large": "a module too large",
+};
+
 /** A checkpoint: each signal to a steward of its own, all at once; each fix applied by code and the signal measured again. */
 export async function checkpoint(context: FlowContext, which: Checkpoint, measure: () => Signal[], env: StewardEnv): Promise<StewardLine[]> {
   const lines: StewardLine[] = [];
@@ -209,7 +229,7 @@ export async function checkpoint(context: FlowContext, which: Checkpoint, measur
     signals = after.filter((signal) => !fixed.some((line) => line.signal === signal.signal && line.item === signal.item && (line.fix === "keep" || line.fix === "plumbing")));
   }
   for (const line of lines) record({ kind: "capture.steward", checkpoint: which, signal: line.signal, item: line.item, ...(line.fix !== undefined ? { fix: line.fix } : {}), held: line.held }, { project: context.plainDir });
-  if (lines.length > 0) context.tracker.said(`checkpoint ${which}: ${lines.map((line) => `${line.signal} ${line.item.slice(0, 60)} - ${line.fix ?? "no fix"}`).join("; ")}`);
+  context.tracker.said(checkpointLine(which, lines));
   return lines;
 }
 

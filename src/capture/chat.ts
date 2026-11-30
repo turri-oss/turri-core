@@ -4,6 +4,10 @@ import type { SkillRunEnd } from "../background-skills.ts";
 import { CaptureError, plainDirState, type CaptureResult } from "./capture.ts";
 import { reportFile } from "./state.ts";
 import { renderPrompt } from "../prompts.ts";
+import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { CAPTURE_QUESTIONS, captureAnswer, findCapture, type CaptureQuestion } from "./guide.ts";
+import type { CaptureStatus } from "./progress.ts";
 
 /**
  * What the chat says of a capture the person started with /capture: why it does not start, that it started, and how it
@@ -57,4 +61,40 @@ export function captureFailed(error: unknown): SkillRunEnd {
     line: `Capture stopped: ${why}`,
     task: renderPrompt("capture/chat-failed", { why, goesOn: !(error instanceof CaptureError) }),
   };
+}
+
+/**
+ * capture: the chat's one tool about a capture - running or finished - answering the question asked from its graph,
+ * never the whole of it (`guide.ts`). It starts nothing: only the person starts a capture, with /capture.
+ */
+export function captureTool(options: { cwd: string; running: () => { root: string; status?: CaptureStatus } | undefined }): ToolDefinition<any, any, any> {
+  return defineTool({
+    name: "capture",
+    label: "Capture",
+    description:
+      "What a capture of an existing codebase decided, running or finished, read from the graph it writes - only what the " +
+      "question needs. about: progress (the default) - how far it is, what it has cost and what is at work, or, finished, its " +
+      "summary; rules - the rules every feature follows, each with the line of code that decides it, and the glossary; features - " +
+      "its features with what each owns (name: a folder, to those built there); feature - one feature (name: its id) with its " +
+      "behaviours and their lines, its entries, its functional specs, what its writer dropped and why it is as it is; spec - which " +
+      "behaviours and lines of the original a functional spec comes from (name: its func-id); line - where a line of the original " +
+      "went (name: path:line): the behaviour there, the feature that owns it, the functional spec that captures it; steward - what " +
+      "the steward changed; review - the review in the order mistakes cost most. It starts nothing and calls no model.",
+    promptSnippet: "capture: what a capture decided - its progress, rules, features, where a line of code went - starting nothing",
+    promptGuidelines: [
+      "Use capture when the person asks about a capture running or finished: how far it is, what it made a rule, which features it found in a folder, where a behaviour of the code went or which code a functional spec comes from. After a capture, lead their review with about: review. For the whole report, read it; to start a capture, the person runs /capture.",
+    ],
+    parameters: Type.Object({
+      about: Type.Optional(Type.String({ description: `One of ${CAPTURE_QUESTIONS.join(", ")}. Omitted: progress.` })),
+      name: Type.Optional(Type.String({ description: "For features, a folder; for feature, its id; for spec, a func-id; for line, path:line of the original." })),
+    }),
+    async execute(_id, given): Promise<{ content: Array<{ type: "text"; text: string }>; details: { about?: string } }> {
+      const about = (given.about ?? "progress") as CaptureQuestion;
+      if (!CAPTURE_QUESTIONS.includes(about)) return { content: [{ type: "text" as const, text: `about is one of ${CAPTURE_QUESTIONS.join(", ")}, not ${about}.` }], details: {} };
+      const live = options.running();
+      const plainDir = live !== undefined ? join(live.root, "plain") : findCapture(options.cwd);
+      if (plainDir === undefined) return { content: [{ type: "text" as const, text: `No capture is running, and none is in ${options.cwd} or its plain/. The person starts one with /capture.` }], details: {} };
+      return { content: [{ type: "text" as const, text: captureAnswer(plainDir, about, given.name, live?.status) }], details: { about } };
+    },
+  });
 }
