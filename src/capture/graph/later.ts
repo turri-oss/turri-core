@@ -25,7 +25,7 @@ import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
 import { overviewStep, relabelCarries, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
-import { checkpoint, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
+import { checkpoint, resolveNeeds, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
 import { stateKey, WriterShared, writeFeature, type WriterInput } from "./writers.ts";
 
 /**
@@ -364,9 +364,13 @@ async function runLater(
   const passing = await suite.catch(() => 0);
   if (passing > 0) context.tracker.said(`the original passes ${passing} of its own tests: the scenarios recast from them need no trial`);
 
+  // Every need still unresolved goes to a resolver, beside each module's checks: the graph the report tells is whole.
+  const resolving = graph.unresolved().length > 0 ? resolveNeeds(context, built.index).catch(() => {}) : Promise.resolve();
+
   // Step 11: each module - readability, the interface checked, the trials.
   const pathsOf = (module: { features: Array<{ key: string }> }) => [...new Set(module.features.flatMap((feature) => ownedBy(graph, keyOf.get(feature.key) ?? "").map((id) => graph.node(id)?.evidence?.path).filter((path): path is string => path !== undefined)))];
   await perModuleStep(context, state, part, pathsOf);
+  await resolving;
   if (ended("per-module")) return { stopped: "per-module" };
 
   // Step 12: the files, the testing scripts, the parser's check and the report.
