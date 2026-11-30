@@ -42,8 +42,11 @@ type Ended = (step: FlowStep, check?: "cards" | "edges" | "overview" | "features
 
 const EARLY: FlowStep[] = ["sort", "cards", "edges"];
 
-/** Past this many behaviours, a feature's writers are sub-writers, a group of its behaviours each. */
-const SUB_WRITER_BEHAVIOURS = 20;
+/**
+ * Past this many behaviours, a feature's writers are sub-writers, a group of its behaviours each: a writer's time grows
+ * with its behaviours, and one of 17 took seven minutes on plain-parser, on the longest chain.
+ */
+const SUB_WRITER_BEHAVIOURS = 8;
 
 /** A feature's behaviours in groups of about `size`, a file's kept together where it fits, in file and line order. */
 export function behaviourGroups(graph: Graph, behaviours: string[], size: number): string[][] {

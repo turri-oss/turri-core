@@ -40,7 +40,7 @@ Each feature's scenarios are tried on the original before the ***plain is writte
 
 ## Concepts
 
-Use the glossary's concepts - the part's, given - and the predefined ones. You define none: one your specs need that the glossary lacks, propose with `propose_concept` - one plain sentence that starts with it; the harness adds it for every writer unless the glossary has the same idea already. Every concept in your specs and scenarios must be in the glossary or predefined.
+Use the glossary's concepts - the part's, given - and the predefined ones. You define none: one your specs need that the glossary lacks, propose with `propose_concept` - one plain sentence that starts with it; the harness adds it for every writer unless the glossary has the same idea already. Every concept in your specs and scenarios must be in the glossary or predefined. Any name between colons - `:Note:` - is read as a concept wherever it is, in backticks or a quoted example too, and there is no escape: to show an example that holds one, say it in words (a concept named Note), or propose the concept.
 
 ## Say what you decided
 
