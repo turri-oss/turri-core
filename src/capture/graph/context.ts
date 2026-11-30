@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { renderPrompt } from "../../prompts.ts";
-import { capturePrompt, CAPTURE_PLAN_NOTE } from "../agents.ts";
+import { capturePrompt, CAPTURE_PLAN_NOTE, CAPTURE_TURN_LIMIT_MS } from "../agents.ts";
 import type { CodeMap } from "../map.ts";
 import type { CaptureRole } from "../models.ts";
 import type { CaptureTracker } from "../progress.ts";
@@ -138,7 +138,9 @@ export async function stepAgent<T>(context: FlowContext, agent: StepAgent, meter
         rules: agent.rules,
         tools: agent.tools,
         ...(agent.shell !== undefined ? { shell: agent.shell } : {}),
-        ...(agent.turnAtLeastMs !== undefined ? { turnAtLeastMs: agent.turnAtLeastMs } : {}),
+        // A capture agent's turn has ten minutes at least: a project's `turn-limit` is set for coding turns - two minutes
+        // in init-config's template - and stopped a writer mid-record, to finish in a turn of its own.
+        turnAtLeastMs: Math.max(agent.turnAtLeastMs ?? 0, CAPTURE_TURN_LIMIT_MS),
         ...(context.signal !== undefined ? { signal: context.signal } : {}),
         watch: opening,
         meter,
