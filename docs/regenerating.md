@@ -207,7 +207,7 @@ With `allow-to-stop-jobs: false` in `config.turri.yaml` it is not stopped: it ru
 
 `regenerate` with functional specs named regenerates them again, changed or not: each is taken out of the record of every codebase it is built in - committed, so the record says it is not built - and they are brought up to their \*\*\*plain, which regenerates it. A functionality whose \*\*\*plain changed needs none of it: `regenerate` regenerates it by itself.
 
-`turri regenerate <file.plain> 2` does the same on the command line.
+`turri regenerate <file.plain> app:add-task` does the same on the command line - each functional spec named `<module>:<func-id>`, as everywhere.
 
 ### The testing scripts
 
