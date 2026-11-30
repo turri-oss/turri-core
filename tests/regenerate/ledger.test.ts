@@ -76,6 +76,33 @@ describe("the ledger", () => {
     expect(own.at(-1)).toMatchObject({ kind: "job.finished", status: "succeeded", landed: true });
   });
 
+  it("records who stopped a pulse - the person's halt says why and is still the person's", async () => {
+    startLedger({ mode: "test" });
+    const registry = createJobRegistry();
+    const pulse = (n: number) =>
+      registry.start({
+        kind: "regenerate",
+        summary: "app.plain",
+        module: `app${n}`,
+        pulse: 1,
+        lanes: [join(project, "plain_modules", `app${n}`, "code")],
+        run: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          return { report: "done" };
+        },
+      });
+    const [halted, bare, turris] = [pulse(1), pulse(2), pulse(3)];
+    registry.stop(halted.id, "Halted by you: what it had done is rolled back.", "person");
+    registry.stop(bare.id);
+    registry.stop(turris.id, "Stopped by turri, not by you: the spec changed.");
+    await Promise.all([halted, bare, turris].map((job) => registry.wait(job.id)));
+
+    const stoppedBy = (id: string) => readLedger(project, { job: id, kinds: ["job.finished"] })[0];
+    expect(stoppedBy(halted.id)).toMatchObject({ status: "stopped", stoppedBy: "person" });
+    expect(stoppedBy(bare.id)).toMatchObject({ status: "stopped", stoppedBy: "person" });
+    expect(stoppedBy(turris.id)).toMatchObject({ status: "stopped", stoppedBy: "turri" });
+  });
+
   it("records a pulse's ***plain diff as it is queued, and again as steering moves it", async () => {
     startLedger({ mode: "test" });
     const registry = createJobRegistry();

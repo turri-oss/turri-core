@@ -2027,7 +2027,7 @@ export function createWorkLoop(options: {
       const running = state.running;
       if (running !== undefined && running.stopping !== true) {
         running.stopping = true;
-        options.registry.stop(running.jobId, `Halted by you${said}: what it had done is rolled back, and nothing more runs in ${tip.moduleName} until it is asked for again.`);
+        options.registry.stop(running.jobId, `Halted by you${said}: what it had done is rolled back, and nothing more runs in ${tip.moduleName} until it is asked for again.`, "person");
       }
       const above = order
         .map((key) => modules.get(key)!)
