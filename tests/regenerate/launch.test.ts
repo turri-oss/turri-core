@@ -14,6 +14,7 @@ import { launchedNote, replacedNote } from "../../src/launch-session.ts";
 import type { ExportedCode } from "../../src/regenerate/launch.ts";
 import { NOTES_FILE } from "../../src/regenerate/notes.ts";
 import { RECORD_FILE } from "../../src/regenerate/records.ts";
+import { BASE_RECORD_FILE } from "../../src/regenerate/paths.ts";
 
 let dir: string;
 /** The temporary folder the test runs in: `dir`, unless a test put its project deeper. */
@@ -95,7 +96,7 @@ describe("exporting a codebase for a launch", () => {
   });
 
   it("puts its last commit in dist/<module> - leaving out what a job is writing now, and the harness's own files", () => {
-    const code = built("app", { "app.py": "print('hello')\n", [RECORD_FILE]: "{}", [NOTES_FILE]: "- notes\n" });
+    const code = built("app", { "app.py": "print('hello')\n", [RECORD_FILE]: "{}", [NOTES_FILE]: "- notes\n", [BASE_RECORD_FILE]: '{"from":"base"}' });
     // A render at work: a file half-written, one not committed, dependencies installed.
     writeFileSync(join(code, "app.py"), "print('hel");
     writeFileSync(join(code, "wip.py"), "half\n");
@@ -109,6 +110,7 @@ describe("exporting a codebase for a launch", () => {
     expect(existsSync(join(deployment.dir, "node_modules"))).toBe(false);
     expect(existsSync(join(deployment.dir, RECORD_FILE))).toBe(false);
     expect(existsSync(join(deployment.dir, NOTES_FILE))).toBe(false);
+    expect(existsSync(join(deployment.dir, BASE_RECORD_FILE))).toBe(false);
     expect(deployment.unfinished).toBe(true);
     expect(deployment.subject).toBe("render app:greet");
     // The work under way is the job's: it is left as it was.
