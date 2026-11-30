@@ -100,7 +100,7 @@ describe("the project's config.yaml", () => {
 
 describe("how hard each role thinks when nothing names a level", () => {
   it("has the agents that do the work think low, the ones that judge medium, and leaves the conversation its own", () => {
-    for (const role of ["coding", "conformance", "explorer", "launch", "capture-analysis"] as const) expect(ROLE_THINKING[role], role).toBe("low");
+    for (const role of ["coding", "conformance", "launch", "capture-analysis"] as const) expect(ROLE_THINKING[role], role).toBe("low");
     for (const role of ["reviewer", "test-reviewer", "judge", "arbiter", "debugger", "planner", "diagnosis"] as const) expect(ROLE_THINKING[role], role).toBe("medium");
     // The sentinel is a chat too: it keeps its own level, as the conversation does.
     expect(ROLE_THINKING.chat).toBeUndefined();
@@ -148,7 +148,7 @@ describe("models: and turn-limit:", () => {
         "models:",
         `  default: { model: ${luna}, thinking: medium }`,
         `  coding: { model: ${sonnet}, thinking: high, turn-limit: 180 }`,
-        `  explorer: ${lite}`,
+        `  conformance: ${lite}`,
         "  reviewer:",
         "    thinking: low",
         "  nonsense: whatever",
@@ -158,13 +158,13 @@ describe("models: and turn-limit:", () => {
     expect(config.models).toEqual({
       default: { model: luna, thinking: "medium" },
       coding: { model: sonnet, thinking: "high", turnLimit: 180 },
-      explorer: { model: lite },
+      conformance: { model: lite },
       reviewer: { thinking: "low" },
     });
     // The job's model - the coding agents' - and the chat's.
     expect(projectModels(config)).toEqual({ harness: { model: opus }, coding: { model: sonnet, thinking: "high" }, judge: { model: luna, thinking: "medium" } });
     // What a role runs on: its own entry, what it leaves out from the default; the coding role is given its model.
-    expect(roleModel(config, "explorer")).toEqual({ model: lite, thinking: "medium" });
+    expect(roleModel(config, "conformance")).toEqual({ model: lite, thinking: "medium" });
     expect(roleModel(config, "reviewer")).toEqual({ model: luna, thinking: "low" });
     expect(roleModel(config, "judge")).toEqual({ model: luna, thinking: "medium" });
     expect(roleModel(config, "coding")).toBeUndefined();
@@ -179,7 +179,7 @@ describe("models: and turn-limit:", () => {
     expect(roleModel({ harnessModel: { model: opus } }, "diagnosis")).toBeUndefined();
     // Turn limits: the role's own, else the default's, else turn-limit:.
     expect(roleTurnLimitMs(config, "coding")).toBe(180_000);
-    expect(roleTurnLimitMs(config, "explorer")).toBe(150_000);
+    expect(roleTurnLimitMs(config, "conformance")).toBe(150_000);
     expect(roleTurnLimitMs(config, undefined)).toBe(150_000);
   });
 
@@ -208,23 +208,34 @@ describe("models: and turn-limit:", () => {
     expect(roleModel(config, "capture-analysis")).toBeUndefined();
   });
 
-  it("reads the old keys as before, models: winning over them - judge-model for the judge and the test review", () => {
+  it("reads the old keys as before, models: winning over them - judge-model, and models: judge over it, for the test review", () => {
     writeFileSync(join(root, "config.yaml"), [`harness-model: ${opus}`, `coding-model: ${luna}`, `judge-model: ${sonnet}`].join("\n"));
     let config = readProjectConfig(root);
     expect(projectModels(config)).toEqual({ harness: { model: opus }, coding: { model: luna }, judge: { model: sonnet } });
     expect(roleModel(config, "test-reviewer")).toEqual({ model: sonnet });
-    expect(roleModel(config, "explorer")).toBeUndefined();
+    expect(roleModel(config, "conformance")).toBeUndefined();
     writeFileSync(join(root, "config.yaml"), [`harness-model: ${opus}`, `coding-model: ${luna}`, "models:", `  coding: ${sonnet}`, `  chat: ${lite}`].join("\n"));
     config = readProjectConfig(root);
     expect(projectModels(config).coding).toEqual({ model: sonnet });
     expect(projectModels(config).harness).toEqual({ model: lite });
+    // models: judge is judge-model's twin: the test review runs on it - its own entry over both.
+    writeFileSync(join(root, "config.yaml"), [`judge-model: ${sonnet}`, "models:", `  judge: ${opus}`].join("\n"));
+    config = readProjectConfig(root);
+    expect(roleModel(config, "test-reviewer")).toEqual({ model: opus });
+    writeFileSync(join(root, "config.yaml"), [`judge-model: ${sonnet}`, "models:", `  judge: ${opus}`, `  test-reviewer: ${lite}`].join("\n"));
+    expect(roleModel(readProjectConfig(root), "test-reviewer")).toEqual({ model: lite });
+  });
+
+  it("ignores a models: entry for a role turri no longer has - the explorer's", () => {
+    writeFileSync(join(root, "config.yaml"), ["models:", `  explorer: ${lite}`, `  conformance: ${sonnet}`].join("\n"));
+    expect(readProjectConfig(root).models).toEqual({ conformance: { model: sonnet } });
   });
 
   it("lays a module's own models: over the project's, role by role - but never the chat's", () => {
     writeFileSync(join(root, "config.turri.yaml"), ["models:", `  default: { model: ${luna}, turn-limit: 120 }`, `  chat: ${opus}`].join("\n"));
-    writeFileSync(join(root, "config.turri.backend.yaml"), ["models:", "  default: { thinking: high }", `  explorer: ${lite}`, `  chat: ${lite}`, "turn-limit: 200"].join("\n"));
+    writeFileSync(join(root, "config.turri.backend.yaml"), ["models:", "  default: { thinking: high }", `  conformance: ${lite}`, `  chat: ${lite}`, "turn-limit: 200"].join("\n"));
     const config = readProjectConfig(root, "backend");
-    expect(config.models).toEqual({ default: { model: luna, thinking: "high", turnLimit: 120 }, chat: { model: opus }, explorer: { model: lite } });
+    expect(config.models).toEqual({ default: { model: luna, thinking: "high", turnLimit: 120 }, chat: { model: opus }, conformance: { model: lite } });
     expect(config.turnLimit).toBe(200);
   });
 });

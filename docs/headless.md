@@ -48,7 +48,7 @@ module: app.plain                         # what to build when no file is given
 coding-model:                             # the model every agent runs on, and how hard it thinks
   model: anthropic/claude-sonnet-5
   thinking: medium
-judge-model: anthropic/claude-opus-5-5    # the judge and the test review (default: coding-model)
+judge-model: anthropic/claude-opus-5-5    # the test review (default: coding-model)
 ```
 
 The same file names the [testing scripts](regenerating.md#the-testing-scripts); every key is in [the project config](config.md). `turri regenerate` and `conform` take four of its keys on the command line too - `--harness-model`, `--coding-model` (`--model` is the same), `--judge-model` and `--review`. Each is read as if the file had it, in its place: it takes that key's value, and every key keeps its place in the order the config resolves them in - a `models:` entry still wins over `harness-model`, `coding-model` or `judge-model`, the planner runs on the harness model, the judge falls back on the coding model. So a run with the options is the same as one, or a chat, with those keys in `config.turri.yaml` - and a `config.yaml` the project has is left as it is. A project whose parts are on different stacks gives a module its own settings in `config.turri.<module>.yaml` beside it ([a module's own config](config.md#a-modules-own-config)): `turri regenerate backend.plain` builds with `config.turri.backend.yaml`, and so does every module built on `backend.plain` that has no file of its own - with nothing to choose. A module with none, and none below it, is built with `config.turri.yaml` alone.
@@ -59,7 +59,7 @@ Useful options - `turri regenerate --help` lists all of them:
 | --- | --- |
 | `--harness-model <provider/id>` | `harness-model`: the planner |
 | `--coding-model <provider/id>` | `coding-model` (`--model` too): the agents that build - with `:level` for how hard it thinks (`provider/id:high`); not given, the harness model's |
-| `--judge-model <provider/id>` | `judge-model`: the judge and the test review; not given, the coding model |
+| `--judge-model <provider/id>` | `judge-model`: the test review; not given, the coding model |
 | `--review <true\|false>` | `review`: whether the code and its tests are reviewed once they pass |
 | `--mutation-testing <true\|false>` | `mutation-testing`: whether the coding agent and the reviewer have `can_it_fail` |
 | `--from-scratch` | delete the module's code and conformance tests (its lineage keeps them) and regenerate all of it |
@@ -160,7 +160,7 @@ A module that `requires` others is built in its own codebase on top of theirs: t
   "turn_incidents": [                                   // [] when none
     { "kind": "provider_retry", "pulse_id": "2a058729", "role": "coding", "model": "…", "error": "…: 529 overloaded", "attempt": 1, "of": 6, "wait_seconds": 15.3 },
     { "kind": "provider_stall", "pulse_id": "2a058729", "role": "coding", "model": "…", "silent_seconds": 120 },
-    { "kind": "stopped", "pulse_id": "5c1e0b2f", "role": "conformance explorer", "model": "…", "reason": "10 submit_exploration calls failed in a row" }
+    { "kind": "stopped", "pulse_id": "5c1e0b2f", "role": "test reviewer", "model": "…", "reason": "10 submit_review calls failed in a row" }
   ],
   "build_dir_export": { "exported": true, "dir": "/work/out", "module": "app", "commit": "8036b3b", "files": 23 },
   "logs": { "jobs_dir": ".turri/jobs", "debug_dir": ".turri/debug", "sessions_dir": ".turri/sessions" }  // null outside debug mode

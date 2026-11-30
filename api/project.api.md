@@ -5,7 +5,7 @@
 ```ts
 
 // @public
-export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "explorer", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
+export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "judge", "arbiter", "debugger"];
 
 // @public
 export interface AgentRef {
@@ -459,7 +459,7 @@ interface JobDetails {
     passed?: boolean;
     skipped?: boolean;
     specGaps?: SpecGap[];
-    stoppedAt?: "unit tests" | "conformance" | "regression";
+    stoppedAt?: "unit tests" | "conformance";
     story?: string;
 }
 

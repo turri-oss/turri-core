@@ -1,4 +1,3 @@
-import { modulesScratchDir } from "./paths.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
@@ -162,22 +161,39 @@ export const INTEGRITY_RULES = [
  * cause, check the fix the way the harness will. A fix made from the last line of the output alone
  * fixes the symptom, if anything, and comes back next round.
  */
-export function fixMethod(options: { what: "unit tests" | "conformance tests"; fixes: "code" | "tests"; runTool: string }): string[] {
+export function fixMethod(options: { what: "unit tests" | "conformance tests"; fixes: "code" | "tests" | "code or tests"; runTool: string }): string[] {
   const runOne =
     options.what === "unit tests"
       ? "run just that test with bash - one file, one case - and watch it fail the same way"
       : `run it with ${options.runTool} and watch it fail the same way - the output names the failing test`;
+  const where =
+    options.fixes === "code"
+      ? "code - and the test, to see exactly what it does and expects"
+      : options.fixes === "tests"
+        ? "test - and the code, to see how it is reached"
+        : "test and in the code it reaches - what the test does and expects, and what the code does";
+  const held =
+    options.fixes === "code"
+      ? "   Hold what the code does against what the specification says. Say to yourself what the root cause is before"
+      : options.fixes === "tests"
+        ? "   Hold what the test asserts against what the specification says. Say to yourself what the root cause is before"
+        : "   Hold both against what the specification says: a test that asserts what it does not say is wrong, and so is code\n" +
+          "   that does not do what it says - when both could be, it is the test. Say to yourself what the root cause is before";
+  const fix =
+    options.fixes === "code or tests"
+      ? "4. Fix the cause where it is: correct a test to what the specification says, or make the code do it - and keep the\n   code's unit tests passing with run_unit_tests. One cause at a time."
+      : `4. Fix the cause, in the ${options.fixes}: the change that makes ${options.fixes === "code" ? "the code do" : "the test check"} what the specification says. One cause at a time.`;
   return [
     "Work through it in order:",
     `1. Understand the failure. Which ${options.what === "unit tests" ? "test" : "conformance test"} failed, what it expected and what it got, and the exact error`,
     "   with its whole trace and every cause it names. When the output is cut, the whole of it is in the file the cut",
     "   names: read it. Don't go on the last line alone.",
-    `2. Find where it comes from. Read the lines the trace points at, in the ${options.fixes === "code" ? "code - and the test, to see exactly what it does and expects" : "test - and the code, to see how it is reached"}.`,
-    `   Hold what ${options.fixes === "code" ? "the code does" : "the test asserts"} against what the specification says. Say to yourself what the root cause is before`,
+    `2. Find where it comes from. Read the lines the trace points at, in the ${where}.`,
+    held,
     "   you change anything - not the symptom: the null behind the exception, the wrong path behind the 404.",
     `3. Reproduce it: ${runOne}. A failure you cannot reproduce, you cannot`,
     "   know you fixed. If it does not fail, find out why before you change anything.",
-    `4. Fix the cause, in the ${options.fixes}: the change that makes ${options.fixes === "code" ? "the code do" : "the test check"} what the specification says. One cause at a time.`,
+    fix,
     `5. Check the fix: run the failing test again and see it pass, then the whole suite with ${options.runTool}. A fix`,
     "   that breaks another test is not a fix. If it still fails, go back to 1 with the new output:",
     "   it may be the next cause, now that this one is out of the way.",
@@ -604,18 +620,10 @@ export interface ConformancePromptInput {
   linkedResources: LoadedResource[];
   /** File names in the build directory. */
   manifest: string[];
-  /** Where the code is, for fixing it when it is what is wrong. */
-  codeDir?: string;
-  /**
-   * How to invoke the built software from outside, as an agent that explored the code wrote it.
-   * Given, the author works from this and fixes only tests - when a run fails, another agent decides
-   * whether the test or the code is wrong.
-   */
-  invocation?: string;
-  /** The code, which the author may read but never change. */
-  readCode?: string;
-  /** The code's build files, read by the harness: the exact name, coordinates and version a test project points at. */
-  manifests?: Array<{ path: string; content: string }>;
+  /** Where the code is: the agent reads it for how the software is reached, and fixes it where a test shows it wrong. */
+  codeDir: string;
+  /** The base folder the codebase started from, and the files from it it has still (base-folder.ts): a fix keeps them. */
+  base?: { folder: string; files: string[] };
   /** For a spec change: the functional specs it touches, with their scenarios - each carried out and labelled. */
   touched?: TestedSpec[];
   /** Tests already in the conformance directory, from an earlier version of the spec. */
@@ -632,12 +640,12 @@ export interface ConformancePromptInput {
 }
 
 /**
- * Build the prompt for conformance tests.
+ * Build the prompt for the conformance agent: one agent writes the conformance tests and makes the code pass them.
  *
- * These are black-box in shape: they invoke the built functionality from outside and check
- * it does what the specification says. The agent can read the implementation - it needs to
- * know how to call the thing - but the prompt leads with the specification, because a test
- * written from the code can only ever agree with it.
+ * The tests are black box: they invoke the built functionality from outside and check it does what the specification
+ * says. The agent reads the code for how it is reached, and changes it where a test shows it does not do what the
+ * specification says - but the prompt leads with the specification, because a test written from the code can only
+ * ever agree with it.
  */
 export function buildConformancePrompt(input: ConformancePromptInput): string {
   const { specifications } = input;
@@ -648,56 +656,24 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
 
   const parts: Array<string | null> = [
     specPrimer({ testReqs: true }),
-    `You are writing conformance tests for the \`${input.moduleName}\` specification.`,
+    `You are the conformance agent of the \`${input.moduleName}\` specification: you write its conformance tests, and you`,
+    "make its code pass them.",
     "",
     "Conformance tests are black box. They invoke the built functionality from the outside -",
-    "running its executable or importing its public entry point - and check that it behaves as",
-    "the specification says.",
+    "running its executable, calling its API or importing its public entry point, as the test reqs say - and check",
+    "that it behaves as the specification says.",
     "",
-    ...(input.invocation !== undefined
-      ? [
-          ...(input.readCode !== undefined
-            ? [
-                `You have read access to the code, in ${input.readCode}, with your file tools - read, grep, find, ls - but`,
-                "not write access: you write tests, never code. Read it to see how the software is reached - its routes,",
-                "commands, names, how it starts - never for what it should do: that comes from the specification. Your",
-                "shell holds your tests folder and the code, the code read only: to build or run the software yourself,",
-                `copy the code into a folder of your own under ${modulesScratchDir(input.readCode)}, and build and run it there.`,
-              ]
-            : [
-                "You cannot read or view the code. It is not in your sandbox - your file tools and your shell hold your",
-                "tests folder and nothing else - so do not look for it: no searching parent folders, absolute paths or /tmp.",
-              ]),
-          "An agent that explored the code wrote down what you need of it, in <how to invoke it>: how it is",
-          "built and run, how each functionality is reached from outside, and what it needs around it. Write the",
-          "conformance tests from this prompt - the specification, its scenarios and that account - and what is in your",
-          "tests folder: the tests already there show how the suite is built and run. Every assertion comes from the",
-          "scenarios and the specification, never from what the account says the code does. Where the code and the",
-          "specification disagree, the test follows the specification and fails.",
-          "The conformance testing script at the top of this prompt is how your tests are built and run: read what it",
-          "builds or installs before your tests run, and so what they can depend on or start to reach the software.",
-          "Write the tests' own build - its dependencies, how it starts the software - to fit that script.",
-          "",
-          `<how to invoke it>\n${input.invocation.trim()}\n</how to invoke it>`,
-          ...((input.manifests ?? []).length > 0
-            ? [
-                "",
-                "The code's build files, read from the code by the harness, as they are. They are the one place to take the",
-                "code's exact name, coordinates and version from - whatever your tests' own build has to point at. Copy them",
-                "from here; never guess them, and never take them from a folder or module name.",
-                "",
-                ...input.manifests!.map((manifest) => `<code build file path="${manifest.path}">\n${manifest.content.trimEnd()}\n</code build file>`),
-              ]
-            : []),
-        ]
-      : [
-          "You can read the implementation, and you should, but only to find out how the thing is",
-          "invoked: its entry point, its arguments, the shape of its output. Every assertion comes",
-          "from the specification. A test that asserts what the code happens to do agrees with the",
-          "code by construction and can never catch it being wrong - which is the only thing these",
-          "tests are for. Where the code and the specification disagree, the test follows the",
-          "specification and fails.",
-        ]),
+    `The tests are yours, in your working directory, the module's tests folder. So is the code, in ${input.codeDir}: your`,
+    "file tools and your shell read and write both. Read the code to see how the software is reached - its routes,",
+    "commands, names, build files, how it starts - never for what it should do: that comes from the specification and",
+    "its scenarios. A test that asserts what the code happens to do agrees with the code by construction and can never",
+    "catch it being wrong - which is the only thing these tests are for. Every assertion comes from the scenarios and the",
+    "specification. Where the code and the specification disagree, the test follows the specification, and you fix the",
+    "code.",
+    "The conformance testing script at the top of this prompt is how your tests are built and run: read what it builds",
+    "or installs before your tests run, and so what they can depend on or start to reach the software. Write the tests'",
+    "own build - its dependencies, how it starts the software - to fit that script, and take the code's exact name,",
+    "coordinates and version from its own build files, never from a folder or module name.",
     "",
     moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
@@ -707,6 +683,8 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     // public entry points. Only the functionality below is under test. For a diff, every
     // functionality is the spec as it now stands.
     alreadyImplemented(input.moduleName, input.diff !== undefined ? functionalities : functionalities.slice(0, -1), input.funcIds, input.required ?? []),
+    // What came from the base folder the codebase started from: a fix of the code keeps it.
+    baseFolderBlock(input.base),
   ];
 
   const resources = linkedResourcesSection(input.linkedResources);
@@ -735,7 +713,8 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     ...(input.diff !== undefined
       ? [
           "The specs were changed as in <spec change>, and the code has been updated to match. Bring the",
-          "conformance tests in line with the specs as they now stand.",
+          "conformance tests in line with the specs as they now stand - and the code, where a test shows it does not",
+          "do what they say.",
           "",
           ...(input.cases !== undefined
             ? conformanceCasesBlock(input.cases, input.moduleName)
@@ -766,42 +745,38 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     "- Test observable behaviour only: output, exit codes, files produced, values returned by the",
     "  public entry point. Never assert on internal names, private helpers or implementation detail.",
     "- <test reqs> say how conformance tests must be written and run. Follow them.",
-    ...(input.invocation !== undefined
-      ? [
-          "- Your shell holds the tests folder, and the code read only. Run the tests with run_conformance_tests:",
-          "  it puts the whole suite together with a copy of the build and runs the project's conformance",
-          "  testing script exactly as the harness does to decide whether this is done, and that run is the only",
-          "  one that counts. Call it before you finish.",
-          "- You change tests, never code. When the harness's run fails, another agent works out against the",
-          "  specification whether a test or the code is wrong. When it is a test, you are sent back with why:",
-          "  correct it to what the specification says. When it is the code, the coding agent fixes that.",
-          "- When a run fails because of the software itself - it does not build or start, or does what the",
-          "  specification says it must not - the tests are not what is wrong: do not work around it in them - no",
-          "  mocking, no skipping, no changing what they expect, no pointing them elsewhere. Stop, and say in your",
-          "  report what the software does; the harness has the code fixed.",
-          "- You can run the suite three times a turn with run_conformance_tests. The third ends your turn: the harness",
-          "  then runs it itself, and works out what is wrong. When a run's output is cut, the cut names the id the",
-          "  whole of it is kept as - read it with read_output before you change anything.",
-        ]
-      : [
-          "- Run them however you like while you work - one file, one case, any configuration - with bash.",
-          "  Before you finish, call run_conformance_tests: it runs the project's conformance testing script on",
-          "  the whole suite exactly as the harness does to decide whether this is done, and that run is the",
-          "  only one that counts.",
-          "- When a test fails, work out against the specification what is wrong - the test or the code - and",
-          "  fix that one. A test that misreads the specification is corrected. Code that does not do what the",
-          input.codeDir
-            ? `  specification says is fixed, in ${input.codeDir}; then check its unit tests with run_unit_tests.`
-            : "  specification says is fixed; then check its unit tests with run_unit_tests.",
-        ]),
+    "- Run them however you like while you work - one file, one case, any configuration - with bash.",
+    "  Before you finish, call run_conformance_tests: it runs the project's conformance testing script on",
+    "  the whole suite exactly as the harness does to decide whether this is done, and that run is the",
+    "  only one that counts. When a run's output is cut, the cut names the id the whole of it is kept as -",
+    "  read it with read_output before you change anything.",
+    "- When a test fails, work out against the specification what is wrong - the test or the code - and",
+    "  fix that one. A test that misreads the specification is corrected. Code that does not do what the",
+    `  specification says is fixed, in ${input.codeDir}; when both could be wrong, it is the test. A failure of`,
+    "  the software itself - it does not build or start, or does what the specification says it must not - is",
+    "  fixed in the code, never worked around in the tests: no mocking, no skipping, no changing what they",
+    "  expect, no pointing them elsewhere.",
+    "- The code's unit tests are kept passing: run them with run_unit_tests after you change the code. Where a",
+    "  conformance test found what the unit tests missed, make it show in a unit test too. Write no conformance",
+    "  test in the code folder, and remove a unit test only when it asserts nothing meaningful - saying which and why.",
+    "- What the specification leaves open - a name, coordinates, a version, a path, a package, a port, a format - is",
+    "  what the code already has: the tests follow it. Keep the build's identity as it is - its name, coordinates,",
+    "  version, package and main class - unless the specification asks for another.",
+    "- The testing scripts are fixed - you cannot change them: what the conformance testing script does with the",
+    "  tests, the tests fit; what it needs of the build - a file it runs, a module it imports - the code provides.",
+    "- When the specification itself cannot be met - two functional specs that cannot both hold, whatever the code",
+    "  does - and the tests and the code both follow it, report it with report_spec_conflict, naming the two.",
+    "  Never to get past a failure you have not understood.",
+    ...(input.base !== undefined ? BASE_FOLDER_RULES : []),
     "- Never change a test so it agrees with code that contradicts the specification: the tests say what",
     "  the specification requires, and the code is what has to meet it.",
     "- Never delete, skip or weaken a test to get a pass. A test may be removed only when it asserts",
     "  nothing meaningful, and you must say which test and why.",
     ...INTEGRITY_RULES,
+    ...ERROR_CAUSE_RULES,
     "- Every test fails explicitly - through an assertion or a raised error - when what it checks does not hold,",
     "  and its failure message says what was expected, what came back, and enough of the context to debug it",
-    "  from: the failure output is all the next agent, and whoever judges it, gets.",
+    "  from: the failure output is all you, the next agent, and whoever looks at it with fresh eyes get.",
   );
 
   return parts.filter((part): part is string => part !== null).join("\n");
@@ -852,60 +827,4 @@ function scenarioRules(module: string, funcId: string | undefined): string[] {
     `- Label each test with a comment right above it naming the scenario it carries out: "${scenarioLabel("conformance", "<scenario-id>", module, id)}"`,
     `  or "${scenarioLabel("acceptance", "<scenario-id>", module, id)}".`,
   ];
-}
-
-export interface RegressionFixPromptInput {
-  moduleName: string;
-  /** The func-ids of the functional specs built so far, in order. */
-  funcIds: string[];
-  specifications: Specifications;
-  failure: string;
-  /** Functional specs of the modules this one requires, transitively. */
-  required?: RequiredSpec[];
-  /** The module each definition and req belongs to: see `sectionModules`. */
-  modules?: SectionModules;
-  /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
-  base?: { folder: string; files: string[] };
-}
-
-/**
- * Build the prompt for repairing a regression.
- *
- * A regression means the newest functionality broke an older one, so the whole module's
- * conformance suite is the subject. The tests are not editable from here - they state
- * what the specification requires of every functionality built so far.
- */
-export function buildRegressionFixPrompt(input: RegressionFixPromptInput): string {
-  const { specifications } = input;
-  const parts: Array<string | null> = [
-    specPrimer({ testReqs: false }),
-    `The conformance suite for \`${input.moduleName}\` is failing.`,
-    "",
-    `It covers functional specs ${input.funcIds.join(", ")} of module \`${input.moduleName}\` together. A functional spec that passed`,
-    "on its own can still be broken by a later one, which is what this run is for.",
-    "",
-    moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
-    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
-    // All of it is in the code, the required modules' functionalities included, and any of it
-    // may be what the latest change broke.
-    alreadyImplemented(input.moduleName, specifications[FUNCTIONAL_REQUIREMENTS], input.funcIds, input.required ?? []),
-    baseFolderBlock(input.base),
-    `<conformance failure>\n${input.failure}\n</conformance failure>`,
-    "",
-    "Change the implementation so every functionality listed as already implemented works at the same time.",
-    "",
-    "- The conformance tests are not in this directory and you cannot edit them. Fix the code.",
-    "- Do not fix one functionality by breaking another. They must all hold together.",
-    "- Do not special-case the test. Make the behaviour the specification describes actually true.",
-    "- Keep the existing unit tests passing. Run any tests you like with bash; before you finish, call",
-    "  run_conformance_tests and run_unit_tests - the project's scripts, run as the harness runs them.",
-    ...(input.base !== undefined ? BASE_FOLDER_RULES : []),
-    ...INTEGRITY_RULES,
-    ...ERROR_CAUSE_RULES,
-    "- Keep the build's identity as it is: its name, coordinates, version, package and main class. Change one only",
-    "  when the specification asks you to - other builds and the conformance tests point at them.",
-    "- Report what you changed and why.",
-  ];
-
-  return parts.filter((part): part is string => part !== null).join("\n");
 }

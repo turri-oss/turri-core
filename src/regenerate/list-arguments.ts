@@ -1,9 +1,9 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 /**
- * A tool argument that is a list of objects - submit_exploration's `interfaces` and `plan`, a reviewer's `problems` - is
+ * A tool argument that is a list of objects - a reviewer's `problems`, a capture agent's findings - is
  * the shape a small model gets wrong most: it sends the list as JSON text, each entry as JSON text, or writes it inside
- * another argument's text as `</tests_reach_it><plan>[...]</plan>`. The validator's answer - "plan.0: must be object" -
+ * another argument's text as `</what><problems>[...]</problems>`. The validator's answer - "problems.0: must be object" -
  * does not say what it wants, and the model makes the same call again until its turn is stopped.
  *
  * So before the arguments are checked, what plainly means the list is taken as the list; and what cannot be is refused

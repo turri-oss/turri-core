@@ -22,28 +22,16 @@ async function agentRunning(command: string, session: StubSession, prompt: strin
   }
   // Its task is its instructions: the turn that begins it reads as the task.
   prompts.push(prompt === BEGIN ? (session.task ?? prompt) : prompt);
-  // The coding agent checks its unit tests; the conformance agent, which has no code, its suite.
-  const check = session.tools.find((tool) => tool.name === "run_unit_tests") ?? session.tools.find((tool) => tool.name === "run_conformance_tests")!;
+  // The conformance agent checks its suite; the coding agent, which has none, its unit tests.
+  const check = session.tools.find((tool) => tool.name === "run_conformance_tests") ?? session.tools.find((tool) => tool.name === "run_unit_tests")!;
   await check.execute("id", { command });
   return "Done.";
 }
 /** As a real agent would: a unit test, then the whole suite - the run the harness then repeats. */
 async function passingAgent(session: StubSession, prompt: string) {
   if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
-  // The explorer a conformance run starts with, and the judge of a failing run.
+  // A reviewer passes what it is shown.
   const own = (name: string) => session.tools.find((tool) => tool.name === name);
-  if (own("submit_exploration")) {
-    const long = "python3 app.py, from the build folder, with nothing else around it at all.";
-    await own("submit_exploration")!.execute("id", {
-      build_and_run: long,
-      tests_reach_it: long,
-      interfaces: [{ module: "app", id: "1", how: long }],
-      environment: long,
-      plan: [{ module: "app", id: "1", tests: long }],
-    });
-    return "Done.";
-  }
-  if (own("submit_verdict")) return (await own("submit_verdict")!.execute("id", { culprit: "tests", reason: "stub" }), "Done.");
   if (own("submit_review")) return (await own("submit_review")!.execute("id", { pass: true, problems: [] }), "Done.");
   await session.tools.find((tool) => tool.name === "write")!.execute("id", {
     path: "test_app.py",
@@ -684,7 +672,7 @@ describe("conformance for a spec change", () => {
 
     expect(readFileSync(join(dir, "app.plain"), "utf8")).toBe(after);
     // The conformance agent was asked, and the whole suite with it passes.
-    const conformancePrompt = prompts.find((prompt) => prompt.includes("You are writing conformance tests"))!;
+    const conformancePrompt = prompts.find((prompt) => prompt.includes("You are the conformance agent"))!;
     // The conformance agent is shown the change section by section, as the coding agent was.
     expect(conformancePrompt).toContain('<definitions change="1 added">\nAdded:\n  - :User: is a person.\n</definitions>');
     expect(conformancePrompt).toContain("adapt the tests there are");

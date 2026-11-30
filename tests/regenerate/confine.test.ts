@@ -176,20 +176,21 @@ describe("an agent's walls, in its system prompt", () => {
     expect(prose).not.toContain(".turri");
   });
 
-  it("tells the conformance agent it reads the code and writes only tests, in its shell too - and the code fixer the other way round", async () => {
-    const conformance = sandboxNote({ read: [tests, code], write: [tests], shell: true });
-    expect(conformance).toContain(`You work in \`${tests}\`. Your file tools read and write it. They also read \`${code}\` - the code under test - but never write it: you write tests, not code.`);
-    expect(conformance).toContain(`\`${code}\` is read only in your shell too.`);
-    const fixer = sandboxNote({ read: [code, tests], write: [code], shell: true });
-    expect(fixer).toContain("the conformance tests the code must pass - but never write it: you fix the code, not the tests.");
+  it("tells the conformance agent it works in the tests and the code alike - and a role that only reads some of its folders which", async () => {
+    const conformance = sandboxNote({ read: [tests, code], write: [tests, code], shell: true });
+    expect(conformance).toContain(`You work in \`${tests}\` and \`${code}\`. Your file tools read and write them, and nothing else.`);
+    expect(conformance).not.toContain("read only in your shell");
+    const partly = sandboxNote({ read: [code, tests], write: [code], shell: true });
+    expect(partly).toContain(`You work in \`${code}\`. Your file tools read and write it. They also read \`${tests}\` but never write it.`);
+    expect(partly).toContain(`\`${tests}\` is read only in your shell too.`);
   });
 
   it("tells a reading role it writes nothing, shell included - and one with no shell that it has none", () => {
-    const explorer = confinedTools({ workdir: code, read: [code], write: [] });
-    expect(explorer.note).toContain(`You read \`${code}\`, and write nothing: not with your file tools, not with your shell.`);
-    const judge = confinedTools({ workdir: tests, read: [code, tests], write: [], noBash: true });
-    expect(judge.note).toContain(`You read \`${code}\` and \`${tests}\`, and write nothing.`);
-    expect(judge.note).toContain("You have no shell.");
+    const reader = confinedTools({ workdir: code, read: [code], write: [] });
+    expect(reader.note).toContain(`You read \`${code}\`, and write nothing: not with your file tools, not with your shell.`);
+    const reviewer = confinedTools({ workdir: tests, read: [code, tests], write: [], noBash: true });
+    expect(reviewer.note).toContain(`You read \`${code}\` and \`${tests}\`, and write nothing.`);
+    expect(reviewer.note).toContain("You have no shell.");
   });
 
   it("names the tool a missing piece of the machine is reported with, once there is one", () => {

@@ -2,7 +2,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
 import { confinedTools } from "./confine.ts";
-import { REVIEWER_CALLS } from "./conformance-agents.ts";
+import { REVIEWER_CALLS } from "./conformance-review.ts";
 
 /**
  * The arbiter: the third voice in a review. The coding agent writes the tests; the reviewer - exacting,

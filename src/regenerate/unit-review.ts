@@ -6,7 +6,7 @@ import { reportActivity } from "./activity.ts";
 import { record } from "./ledger.ts";
 import { diffFiles, digestFiles } from "./codebase.ts";
 import { confinedTools } from "./confine.ts";
-import { REVIEWER_CALLS, reviewKind } from "./conformance-agents.ts";
+import { REVIEWER_CALLS, reviewKind } from "./conformance-review.ts";
 import { readNotes, recordNote, reflectOnReview, REVIEW_LESSON } from "./notes.ts";
 import { diffSinceSnapshot, workDiff, workSnapshot } from "./lineage.ts";
 import { REVIEWER_COMPACTION } from "./compaction.ts";

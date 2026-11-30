@@ -10,11 +10,10 @@ Each agent's file tools reach its own module and only the parts its role needs:
 
 | Role | Reads | Writes |
 | --- | --- | --- |
-| Coding agent, regression repair | its module's `code/` | its module's `code/` |
-| Conformance agent | its module's `tests/` and `code/` | its module's `tests/` |
-| Code fixer | its module's `code/` and `tests/` | its module's `code/` |
-| Explorers | its module's `code/` | nothing |
+| Coding agent | its module's `code/` | its module's `code/` |
+| Conformance agent | its module's `tests/` and `code/` | its module's `tests/` and `code/` |
 | Test review | its module's `tests/` and `code/` | nothing |
+| Debugger | its module's `code/` - and `tests/`, for a conformance run | nothing |
 
 Nothing else exists for them: not another module, not turri's scratch area `plain_modules/.turri` (a test run's whole output reaches them through `read_output`, not by path), not the module's lineage `.plaingit`, and nothing above `plain_modules`. The \*\*\*plain description it is building from reaches it only through the prompt the harness writes. Nor does any context file: [pi](https://pi.dev) puts every `AGENTS.md` / `CLAUDE.md` from an agent's folder up into its system prompt, and turri turns that off for every agent it starts - so the project's own `AGENTS.md`, or yours in `~/.pi/agent`, never reaches a regenerating agent, a judge or a skill's agent. Nor do [pi](https://pi.dev)'s skills, which [pi](https://pi.dev) would list for an agent to load: each agent turri starts has one job, and turri runs its own gated skills itself. The conversation you talk to still loads both, as [pi](https://pi.dev) does - but for the skills turri has already, its own and any about [\*\*\*plain](https://plainlang.org/docs/) (see [a project's own skills](skills-and-gates.md#a-projects-own-skills)).
 
@@ -22,14 +21,14 @@ Nothing else exists for them: not another module, not turri's scratch area `plai
 
 Each agent's system prompt says where its walls are, in words generated from its fence, so they say exactly what is enforced and are the same on every platform:
 
-- its own folder or folders, by absolute path, and what its file tools read and write there - a role that only reads is told it writes nothing, "not with your file tools, not with your shell"; the conformance agent that it reads the code under test but writes tests, not code; the code fixer that it reads the conformance tests but fixes the code;
+- its own folder or folders, by absolute path, and what its file tools read and write there - a role that only reads is told it writes nothing, "not with your file tools, not with your shell"; the conformance agent that it reads and writes its tests folder and the code under test, both;
 - that its shell runs on this machine, in its folder, with this machine's toolchains, a home folder and a temporary folder of its own (`$HOME`, `$TMPDIR`), the package caches and an open network, and that nothing else exists for it - not \*\*\*plain, not the project's other folders or modules, not your home;
 - what happens on a reach outside, matter-of-fact: a command that names a path outside is refused before it runs, and anything a command changes outside is put back, and it is told;
 - that the project's dependencies are its own, through the build manifest, and installing anything else is not: what the machine lacks it reports with `report_environment_error`, naming what is missing, and goes no further with what depends on it (see [when the environment lacks something](regenerating.md#when-the-environment-lacks-something));
 - that it may stop only what it started, and that a port something else holds means another port; that `ps` may show nothing but what it started, so a server is checked with `kill -0 $!`, its log or a request;
 - that temporary files go in `$TMPDIR`, `/tmp` being outside its walls.
 
-Beside its walls, an agent that writes code or tests - the coding agent, the conformance agent, the code fixer, the repair agent - is told up front what it would otherwise go looking for (`src/regenerate/workspace.ts`): whether its folder is empty, with nothing above it to find, or holds code whose unit tests passed when it was committed; that it is not a git repository, and `my_diff` shows its work; the versions of the toolchains its module's implementation reqs name, probed once on this machine, or that one is missing; that the package caches and Maven's repository are set for it, and to leave `JAVA_TOOL_OPTIONS` set; and that the network is open.
+Beside its walls, an agent that writes code or tests - the coding agent, the conformance agent - is told up front what it would otherwise go looking for (`src/regenerate/workspace.ts`): whether its folder is empty, with nothing above it to find, or holds code whose unit tests passed when it was committed; that it is not a git repository, and `my_diff` shows its work; the versions of the toolchains its module's implementation reqs name, probed once on this machine, or that one is missing; that the package caches and Maven's repository are set for it, and to leave `JAVA_TOOL_OPTIONS` set; and that the network is open.
 
 No other path is named - nothing into `plain_modules/.turri`. A test run or a command whose output was cut names the whole of it by an id - not a file in its folder, which `read` says if it is given one - and the agent reads it with `read_output`: not by a path into `plain_modules/.turri` or to a temporary file on this machine (see [long output](regenerating.md#the-tests-must-actually-pass)).
 
@@ -91,7 +90,7 @@ After every agent command, on every platform - a sandbox up or not - turri puts 
 
 ## The web
 
-Every regenerating agent - regenerate, \*\*\*plain change, conformance, regression repair - can also search the web and read a page, for a library's documentation or an error it has not seen:
+Every regenerating agent - regenerate, \*\*\*plain change, conformance - can also search the web and read a page, for a library's documentation or an error it has not seen:
 
 | Tool | What it does |
 | --- | --- |

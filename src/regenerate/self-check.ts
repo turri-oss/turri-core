@@ -11,21 +11,31 @@ import { lastPassingMs, runOnCode, scriptsRunInPlace, type ScriptRun } from "./t
  * whether a test catches a change to the code. Neither decides anything - the testing scripts, run by the harness, still do.
  */
 
-/** The work so far, as the reviewer is shown it: a diff of the folder from the commit the job started from. */
-export function createMyDiffTool(options: { dir: string; what: "code" | "tests" }): ToolDefinition {
-  const folder = options.what === "code" ? "code folder" : "tests folder";
+/**
+ * The work so far, as the reviewer is shown it: a diff of each folder the agent works in from the commit the job
+ * started from - the code folder, or the conformance agent's tests folder and code folder.
+ */
+export function createMyDiffTool(...folders: Array<{ dir: string; what: "code" | "tests" }>): ToolDefinition {
+  const name = (what: "code" | "tests") => (what === "code" ? "code folder" : "tests folder");
+  const named = folders.map((folder) => name(folder.what)).join(" and the ");
   return defineTool({
     name: "my_diff",
     label: "My diff",
     description:
-      `The diff of the ${folder} from where this work started - every file changed, added or taken out, new files ` +
+      `The diff of the ${named} from where this work started - every file changed, added or taken out, new files ` +
       "whole - exactly what the reviewer is shown of your work. Read it before you hand the work in: every part of the " +
       "change should be in it, and nothing else.",
-    promptSnippet: `my_diff: your work so far, as the reviewer sees it - the ${folder} from where the work started`,
+    promptSnippet: `my_diff: your work so far, as the reviewer sees it - the ${named} from where the work started`,
     parameters: Type.Object({}),
     async execute() {
-      const diff = workDiff(options.dir);
-      return { content: [{ type: "text" as const, text: diff === "" ? `Nothing in the ${folder} has changed yet.` : diff }], details: {} };
+      const diffs = folders.map((folder) => ({ folder: name(folder.what), diff: workDiff(folder.dir) }));
+      if (diffs.every((each) => each.diff === "")) return { content: [{ type: "text" as const, text: `Nothing in the ${named} has changed yet.` }], details: {} };
+      // One folder: its diff as it is. Several: each under its name, one that did not change said so.
+      const text =
+        diffs.length === 1
+          ? diffs[0]!.diff
+          : diffs.map((each) => `<the ${each.folder}>\n${each.diff === "" ? "(nothing changed)" : each.diff.trimEnd()}\n</the ${each.folder}>`).join("\n\n");
+      return { content: [{ type: "text" as const, text }], details: {} };
     },
   }) as ToolDefinition;
 }

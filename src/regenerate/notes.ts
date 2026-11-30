@@ -367,7 +367,7 @@ function current(buildDir: string): string | undefined {
 
 /**
  * A line the harness itself writes into the notes - an attempt at a failing conformance run, what
- * was judged wrong and what was done about it - stamped like an agent's, and kept as update_notes
+ * it failed with and what was changed for it - stamped like an agent's, and kept as update_notes
  * would keep it, so no session takes it for a direct write. Never fails the work it records.
  */
 export function recordNote(buildDir: string, section: Section, text: string, source: string): void {
@@ -456,7 +456,7 @@ export function createSpecGapTool(buildDir: string, source?: string) {
   });
 }
 
-/** The notes, for an agent that reads them but leaves none - a judge. Empty when there are none. */
+/** The notes, for an agent that reads them but leaves none - the conformance agent, the code's. Empty when there are none. */
 export function notesToRead(buildDir: string): string {
   const notes = readNotes(buildDir);
   return isEmpty(notes) ? "" : `<notes from earlier agents>\n${formatNotes(notes).trimEnd()}\n</notes from earlier agents>`;
@@ -471,8 +471,8 @@ export function notesToRead(buildDir: string): string {
  */
 /**
  * The notes as update_notes last left them, by file - shared by every session on the codebase, so
- * one agent's update is not taken for another's direct write. Two agents can work one codebase in
- * the same run: the conformance agent, and the coding agent it sends the code to.
+ * one agent's update is not taken for another's direct write. Several sessions can write one
+ * codebase's notes in a session of turri: a pulse's agent, and the next pulse's.
  */
 const knownNotes = new Map<string, string | undefined>();
 

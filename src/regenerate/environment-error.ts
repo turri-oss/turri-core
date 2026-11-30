@@ -268,7 +268,7 @@ export function toolchainError(missing: { command?: string }, details: { moduleN
 }
 
 /**
- * A testing script the time limit stopped while it was still making progress - judged so by the judge or the debugger,
+ * A testing script the time limit stopped while it was still making progress - judged so by the debugger,
  * from where its output stops: nothing hangs, the suite needs more time than a test run may take. No agent can give it
  * that, so the pulse stops and the person is told how to.
  */
@@ -290,7 +290,7 @@ export function timeLimitError(
 }
 
 /**
- * A testing script that fails whatever the code and its tests are - judged so by the debugger or the conformance judge,
+ * A testing script that fails whatever the code and its tests are - judged so by the debugger,
  * from the script's own lines and the run: `script`, the script itself is wrong - it overwrites the tests' exit code, runs
  * the wrong folder, calls a tool wrongly; `machine`, this machine lacks what it runs - an interpreter, a toolchain - and
  * the harness's own check (`missingToolchain`) did not see it in the output. No agent may change a testing script or
@@ -325,17 +325,18 @@ export function scriptFaultError(
 
 /**
  * What the conformance tests' run is given is what is wrong - a credential missing or rejected, an account or a quota a
- * service refuses - judged so by the conformance judge `times` times in a row, the tests checked in between. Only the
- * person can fix it: the pulse stops, rolled back, no retry.
+ * service refuses - judged so by the debugger, once the suite failed the same way round after round. Only the person can
+ * fix it: the pulse stops, rolled back, no retry.
  */
-export function runEnvironmentError(details: { moduleName: string; script: string; reason: string; times: number }): EnvironmentError {
+export function runEnvironmentError(details: { moduleName: string; script: string; reason: string; fix?: string }): EnvironmentError {
+  const fix = details.fix?.replace(/\s+/g, " ").trim().slice(0, 600);
   return new EnvironmentError({
     moduleName: details.moduleName,
     missing: "what the conformance tests' run needs - a valid credential, an account, a service it can reach",
     neededBy: `the conformance testing script, \`${basename(details.script)}\``,
-    shownBy: `judged so ${details.times} times in a row: ${details.reason.replace(/\s+/g, " ").trim().slice(0, 600)}`,
+    shownBy: details.reason.replace(/\s+/g, " ").trim().slice(0, 600),
     fix:
-      "provide what the run is missing where the conformance testing script reads it. The testing scripts run on this machine " +
+      `${fix !== undefined && fix !== "" ? `${fix} - ` : ""}provide what the run is missing where the conformance testing script reads it. The testing scripts run on this machine ` +
       "in your own environment: a credential they need is read from there - your shell's variables, or a .env the script loads.",
     source: "agent",
   });

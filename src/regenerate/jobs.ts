@@ -145,7 +145,7 @@ export interface JobDetails {
   /** It had nothing to do, and did nothing: not a failure. */
   skipped?: boolean;
   /** Where its gate stopped one that did not pass. */
-  stoppedAt?: "unit tests" | "conformance" | "regression";
+  stoppedAt?: "unit tests" | "conformance";
   /** A conformance pulse not started: what it was to test is not built - said as a sentence. */
   notBuilt?: string;
   /** How a code pulse went, for its line in the notes: its rounds and test runs. */

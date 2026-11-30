@@ -49,7 +49,7 @@ export interface Confinement {
   noBash?: boolean;
   /**
    * It may report that the machine lacks what the work needs (report_environment_error) - only the agents that write
-   * and run code: the coding agents and the conformance agent. Observers, explorers and judges never do.
+   * and run code: the coding agents and the conformance agent. Observers, reviewers and debuggers never do.
    */
   reportsEnvironment?: boolean;
   /** Whose home and temporary folder its shell has, by the module folder they are kept for - its workdir's module when not given. */
@@ -238,7 +238,6 @@ export interface ConfinedTools {
 export function sandboxNote(fence: { read: string[]; write: string[]; shell: boolean; environmentTool?: string }): string {
   const list = (dirs: string[]) => dirs.map((dir) => `\`${dir}\``).join(" and ");
   const readOnly = fence.read.filter((dir) => !fence.write.includes(dir));
-  const isTests = (dir: string) => basename(dir) === "tests" || dir.split(sep).includes("tests");
   const lines: string[] = ["<sandbox>"];
 
   if (fence.write.length === 0) {
@@ -250,13 +249,9 @@ export function sandboxNote(fence: { read: string[]; write: string[]; shell: boo
         : `You work in ${list(fence.write)}. Your file tools read and write them, and nothing else.`,
     );
   } else {
-    const writesTests = fence.write.every(isTests);
-    const readsTests = readOnly.every(isTests);
-    const what = writesTests ? " - the code under test -" : readsTests ? " - the conformance tests the code must pass -" : "";
-    const why = writesTests ? ": you write tests, not code" : readsTests ? ": you fix the code, not the tests" : "";
     lines.push(
-      `You work in ${list(fence.write)}. Your file tools read and write it. They also read ${list(readOnly)}${what} but never write ` +
-        `${readOnly.length === 1 ? "it" : "them"}${why}.`,
+      `You work in ${list(fence.write)}. Your file tools read and write ${fence.write.length === 1 ? "it" : "them"}. They also read ` +
+        `${list(readOnly)} but never write ${readOnly.length === 1 ? "it" : "them"}.`,
     );
   }
 

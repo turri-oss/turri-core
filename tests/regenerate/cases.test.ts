@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { codeCasesBlock, codeReviewCasesBlock, conformanceCasesBlock, conformanceReviewCasesBlock } from "../../src/regenerate/cases.ts";
 import { buildConformancePrompt, buildSpecDiffPrompt } from "../../src/regenerate/prompt.ts";
 import { unitReviewTask } from "../../src/regenerate/unit-review.ts";
-import { testReviewTask } from "../../src/regenerate/conformance-agents.ts";
+import { testReviewTask } from "../../src/regenerate/conformance-review.ts";
 import type { JobCases } from "../../src/regenerate/drift.ts";
 
 const none: JobCases = { fresh: false, add: [], patch: [], again: [], delete: [], mechanical: false };
@@ -167,11 +167,12 @@ describe("what a job's agents are told, by its cases", () => {
       funcIds: ["one"],
       linkedResources: [],
       manifest: ["app.py"],
+      codeDir: "/b",
       diff: "+One.",
       cases: { ...none, add: [{ funcId: "one", text: "One." }] },
     } as never);
     expect(prompt).toContain("New - write a test for each of its scenarios: `one` (One.)");
-    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "<spec>" } as never, functionalities: [], forChange: true, invocation: "run it", cases: { ...none, mechanical: true } });
+    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "<spec>" } as never, functionalities: [], forChange: true, cases: { ...none, mechanical: true } });
     expect(review).toContain("Raise no missing test");
     expect(review).toContain("And, of every test the run changed:");
   });

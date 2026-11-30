@@ -114,13 +114,12 @@ const ROLE_ABOUT: Record<ModelRole, string> = {
   diagnosis: "looks into a pulse that failed for good",
   launch: "the launch agent",
   coding: "writes the code - as coding-model, which it wins over",
-  conformance: "writes the conformance tests",
-  explorer: "explores the code for a conformance run",
+  conformance: "writes the conformance tests, and fixes the code they find wrong",
   reviewer: "reviews the code and its unit tests",
   "test-reviewer": "reviews the conformance tests",
-  judge: "judges a failing conformance run - as judge-model, which it wins over",
+  judge: "the test review's model - as judge-model, which it wins over",
   arbiter: "weighs a second review",
-  debugger: "a fresh look at unit tests that keep failing the same way",
+  debugger: "a fresh look at tests that keep failing the same way",
 };
 
 /** Every setting, in the order the list shows them. */
@@ -153,7 +152,7 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
   return {
     "harness-model": { about: "the model you talk to: it writes the ***plain and plans the work", kind: "model", unset: "pi's own choice", effect: "now", projectOnly: true },
     "coding-model": { about: "the model that writes the code", kind: "model", unset: "harness-model", effect: "next-pulse" },
-    "judge-model": { about: "the judge and the test review of a conformance run", kind: "model", unset: "coding-model", effect: "next-pulse" },
+    "judge-model": { about: "the test review of a conformance run", kind: "model", unset: "coding-model", effect: "next-pulse" },
     module: { about: "the .plain file turri regenerate builds when none is named", kind: "path", unset: "the folder's .plain files", effect: "next-regenerate", projectOnly: true },
     review: { about: "whether the code and its tests are reviewed once they pass", kind: "boolean", unset: "true", effect: "next-pulse" },
     "mutation-testing": { about: "whether the coding agent and the reviewer can put a bug in the code for one test run (can_it_fail)", kind: "boolean", unset: "true", effect: "next-pulse" },

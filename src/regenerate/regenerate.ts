@@ -600,7 +600,8 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
               return false;
             }
             // Not the code's: no round would pass the script, the coding agent may change neither it nor this machine.
-            if (found?.atFault !== undefined) {
+            // What a run is given is the conformance suite's alone: the debugger is never asked about it here.
+            if (found?.atFault === "script" || found?.atFault === "machine") {
               stage(
                 found.atFault === "script"
                   ? "the debugger finds the unit testing script itself is wrong - no change to the code would pass it - stopping"
