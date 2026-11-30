@@ -105,6 +105,13 @@ describe("the graph capture's sort, carry and chunk", () => {
     expect(sortProblems(map, [{ glob: "calc", fate: "leave-out", why: "x" }])).toContain("No file is left to capture: the source the software runs is `capture`.");
   });
 
+  it("reads a test's fixtures as neither tests nor docs: the files of a data or fixtures folder are not chunked", () => {
+    const root = codebase({ ...CALC, "tests/test_cli.py": "def test_add():\n    assert True\n", "tests/data/case.md": "# a fixture\n", "tests/data/case.plain": "x\n", "docs/usage.md": "# Usage\n" });
+    const map = buildMap(root);
+    const chunks = chunkFiles(map, sortFiles(map, [{ glob: "ext_tests", fate: "evidence", why: "tests" }]), 1000);
+    expect(chunks.filter((chunk) => chunk.type !== "source").map((chunk) => `${chunk.type} ${chunk.files.map((file) => file.path).join(",")}`)).toEqual(["test ext_tests/add.bats,tests/test_cli.py", "doc docs/usage.md,README.md"]);
+  });
+
   it("packs source, tests and docs into chunks apart, in path order, a large file in line ranges of its own", () => {
     const root = codebase({ ...CALC, "calc/big.py": Array.from({ length: 50 }, (_, at) => `x${at} = ${at}`).join("\n") });
     const map = buildMap(root);

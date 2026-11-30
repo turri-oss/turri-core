@@ -147,14 +147,20 @@ export interface Chunk {
   lines: number;
 }
 
-/** Which chunks a file of a fate goes to: source when captured; tests or docs when evidence; none when carried or left out. */
+/**
+ * Which chunks a file of a fate goes to: source when captured; tests or docs when evidence; none when carried or left
+ * out. A test's fixtures - the files in a `data/` or `fixtures/` folder - are neither: the agents open one when a test
+ * names it, rather than reading them all.
+ */
 export function chunkTypeOf(file: MapFile, fate: Fate): ChunkType | undefined {
   if (fate === "capture") return "source";
-  if (fate !== "evidence") return undefined;
-  if (file.kind === "doc") return "doc";
-  if (file.kind === "asset") return undefined;
-  return "test";
+  if (fate !== "evidence" || file.kind === "asset") return undefined;
+  if (file.path.split("/").slice(0, -1).some((folder) => FIXTURE_FOLDERS.has(folder.toLowerCase()))) return undefined;
+  return file.kind === "doc" ? "doc" : "test";
 }
+
+/** The folders a test's fixtures are kept in, by name. */
+const FIXTURE_FOLDERS = new Set(["data", "fixtures", "fixture", "testdata", "test-data", "test_data", "snapshots", "__snapshots__", "golden", "samples"]);
 
 /**
  * Files packed in path order into chunks of about `CHUNK_LINES`, small files together, so a folder's files stay side by
