@@ -40,7 +40,7 @@ export interface UsageTotals {
   model_seconds: number;
 }
 
-export type RunStatus = "running" | "completed" | "incomplete" | "failed" | "interrupted" | "crashed" | "dry_run";
+export type RunStatus = "running" | "completed" | "incomplete" | "failed" | "interrupted" | "refused" | "crashed" | "dry_run";
 
 /** How each codebase the run regenerates in stands, as the run ends. */
 export interface ModuleState {
