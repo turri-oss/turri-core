@@ -1607,8 +1607,10 @@ export function createWorkLoop(options: {
     // are not written for them as they read now: planned once the code is built, shown now.
     const codeToBuild = lastCode !== -1 || planningTrack === "code";
     const seen = state.seen?.tree;
-    // Not with a step of adding tests skipped: they are not planned until it is taken.
+    // Not with a step of adding tests skipped: they are not planned until it is taken. Nor with conformance tests off:
+    // none is ever planned.
     const testReqs =
+      conformanceTestsOn(tipEntry(state).plainFile) &&
       ((seen?.[TEST_REQUIREMENTS] as unknown[] | undefined) ?? []).length > 0 &&
       codeToBuild &&
       testingGap({ moduleName: tipEntry(state).moduleName, plainFile: tipEntry(state).plainFile, tree: seen!, buildDir: tipEntry(state).buildDir }) === undefined;

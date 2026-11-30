@@ -1178,6 +1178,20 @@ describe("the work loop", () => {
       expect(conformanceRefusal(file, ["app:say-hello"])).toBeUndefined();
     });
 
+    it("are never listed as planned once the code is built while they are off", async () => {
+      writeFileSync(join(dir, "config.yaml"), "conformance-tests: false\n");
+      writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
+      for (const funcId of ["say-hello", "say-goodbye"]) scenariosIn(funcId);
+      const code = runner();
+      const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: code.run });
+      code.holdNext();
+      const [status] = await loop.bringUp("app.plain");
+      expect(status!.planned.map((job) => `${job.track} ${job.title}`)).toEqual(["code Say goodbye."]);
+      expect(describeModules([status!])).not.toContain("planned once the code is built");
+      code.gate.release!();
+      await loop.drain();
+    });
+
     it("of functional specs with scenarios are listed last as planned once the code is built - and conform with nothing to write says so", async () => {
       writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Say thanks."]));
       for (const funcId of ["say-hello", "say-goodbye", "say-thanks"]) scenariosIn(funcId);
