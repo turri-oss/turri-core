@@ -1863,8 +1863,14 @@ export function createWorkLoop(options: {
                 if (gap !== undefined) report.why = `waiting for its ${gap.step}: ${gap.text}`;
               }
               if (state.startOver !== undefined) report.startOver = state.startOver;
+              // Worked out from the records as the loop's look works it out, so a drift no session has looked at says it
+              // too: a codebase built without a module it now requires, or when functional specs were numbered.
               const old = oldCodebases(codebase);
               if (old.length > 0) report.startOver = { requires: [], codebases: old.map((entry) => entry.moduleName), old: true };
+              else if (state.running === undefined) {
+                const fresh = newlyRequired(codebase);
+                if (fresh !== undefined && fresh.rebuild.some((entry) => entry.buildDir === tip.buildDir)) report.startOver = { requires: fresh.modules, codebases: fresh.rebuild.map((entry) => entry.moduleName) };
+              }
               return report;
             });
           }),

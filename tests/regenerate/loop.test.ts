@@ -1660,6 +1660,22 @@ describe("a codebase built without a module it now requires", () => {
     expect(loop.status().find((entry) => entry.module === "app")).toMatchObject({ planned: [], why: "built from the ***plain as it is" });
   });
 
+  it("says it has to be started over in a drift no session has looked at - readDrift and turri drift", async () => {
+    const { describeDrift } = await import("../../src/regenerate/loop.ts");
+    writePlain(dir, "app.plain", app(["Say hello."]));
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run });
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    writePlain(dir, "greeting.plain", app(["Say hello."]));
+    writePlain(dir, "app.plain", `---\nrequires:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
+
+    // A fresh loop, as readDrift makes one: it has never looked at app.
+    const reports = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false }).drift("app.plain");
+    expect(reports.find((report) => report.module === "app")?.startOver).toEqual({ requires: ["greeting"], codebases: ["app"] });
+    expect(describeDrift(reports)).toContain("it has to be regenerated from scratch on greeting");
+    expect(describeDrift(reports)).not.toContain("Fully regenerated");
+  });
+
   it("is not started over when nothing has to be", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run });
