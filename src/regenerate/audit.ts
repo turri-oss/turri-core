@@ -84,6 +84,11 @@ interface Tree {
   from: "copy" | { lineage: string };
   /** Only its record and credential files are watched: the role writes the rest. */
   watchOnly?: boolean;
+  /**
+   * The project's own files. Told by this, never by its root: a folder outside plain_modules is its own project - a copy
+   * of a codebase capture runs - so the folder the role writes can have the project's root as well.
+   */
+  project?: boolean;
   /** Another module a pulse is at work in: what changes there is left. */
   busy?: boolean;
 }
@@ -181,7 +186,7 @@ export function beforeCommand(scope: AuditScope): AuditSnapshot {
 
   // The project's own files, outside plain_modules.
   const own = walk(scope.project, (path) => projectFile(scope.project, path), (dir) => dir === modulesRoot);
-  trees.push({ root: scope.project, files: own, kept: keep(own), from: "copy" });
+  trees.push({ root: scope.project, files: own, kept: keep(own), from: "copy", project: true });
 
   // In what the role writes: only the record and credential files are watched.
   for (const root of scope.write) {
@@ -252,7 +257,7 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
   for (const tree of snapshot.trees) {
     const isLineage = tree.root === join(scope.module, ".plaingit");
     const after =
-      tree.root === scope.project
+      tree.project === true
         ? walk(scope.project, (path) => projectFile(scope.project, path), (dir) => dir === modulesRoot)
         : tree.watchOnly === true
           ? walk(tree.root, (path) => basename(path) === RECORD_FILE || isCredentialFile(path))
@@ -291,7 +296,7 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
       result.left.push(...changed.map(shown));
       continue;
     }
-    const own = tree.root === scope.project && scope.reach === undefined;
+    const own = tree.project === true && scope.reach === undefined;
     for (const path of changed) {
       const existed = tree.files.has(path);
       if (own && existsSync(path)) keepFirst(path);

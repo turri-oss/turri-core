@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { afterCommand, beforeCommand, type AuditScope } from "../../src/regenerate/audit.ts";
 import { conversationCommand, conversationWriting, resetConversationWrites } from "../../src/regenerate/conversation-writes.ts";
@@ -140,6 +140,24 @@ describe("what the role may not change", () => {
     const result = afterCommand(before);
     expect(readFileSync(join(app, "tests", "test_conformance.py"), "utf8")).toBe("def test_it(): assert True\n");
     expect(result.putBack).toEqual(["plain_modules/app/tests/test_conformance.py"]);
+  });
+});
+
+describe("a folder outside plain_modules, the project of its own", () => {
+  it("leaves the ***plain files a command did not touch where the role writes the whole folder - capture's copy of a codebase", () => {
+    // A codebase whose tests read ***plain fixtures, copied for an agent to run: the copy is its own project and its folder.
+    const copy = join(project, ".turri", "capture", "suite", "original");
+    mkdirSync(join(copy, "data"), { recursive: true });
+    writeFileSync(join(copy, "data", "fixture.plain"), "***definitions***\n");
+    const before = beforeCommand({ project: copy, module: dirname(copy), write: [copy], readOnly: [] });
+    writeFileSync(join(copy, "made.py"), "x = 1\n");
+    writeFileSync(join(copy, "data", "new.plain"), "made up\n");
+    const result = afterCommand(before);
+    expect(readFileSync(join(copy, "data", "fixture.plain"), "utf8")).toBe("***definitions***\n");
+    expect(existsSync(join(copy, "made.py"))).toBe(true);
+    // A ***plain file it writes is still put back: the project's own files are no agent's.
+    expect(existsSync(join(copy, "data", "new.plain"))).toBe(false);
+    expect(result.putBack).toEqual(["data/new.plain"]);
   });
 });
 
