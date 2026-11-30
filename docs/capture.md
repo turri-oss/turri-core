@@ -110,7 +110,7 @@ Checkpoint A comes after the graph and the overview, B after the features; a mod
 ### Debugging a capture
 
 - **Each task's result is a file of its own,** `.turri/capture/tasks/<step>/<task>.<hash>.json`, under the hash of its inputs - its prompt and its model among them - with what it cost, how long it took, the checks that sent it back and its transcript's file. Run again, a capture reuses every result whose inputs did not change: a changed prompt reruns only the tasks that use it.
-- **Every task is a fact in the ledger** (`capture.task`), with each step's end (`capture.step`), each expectation (`capture.expect`) and each fix of the steward (`capture.steward`).
+- **Every task is a fact in the ledger** (`capture.task`), with each step's end (`capture.step`), each expectation (`capture.expect`), each fix of the steward (`capture.steward`), and what must always hold - every behaviour one owner, every feature in one module, `requires` with no cycle, a written feature's behaviours each captured or dropped - checked at each step's end once the features stand (`capture.invariants`).
 - **The graph** is written after each step as `.turri/capture/graph/nodes.jsonl`, `edges.jsonl` and `ops.jsonl` - every node and edge with the task that made it, every merge, split, move, drop and create with who made it and why - for a person and for `jq`.
 - **`turri capture --until <step>`** stops after a step - `sort`, `cards`, `edges`, `overview`, `interface`, `checkpoint-a`, `features`, `checkpoint-b`, `modules`, `tests`, `writers`, `coverage`, `per-module`; a run after it goes on from there.
 - **`.turri/capture/expect.yaml`** lists behaviours, edges, rules and features that must come out, each checked after the step that could break it and reported as held or not:

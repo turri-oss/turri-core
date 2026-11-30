@@ -145,7 +145,8 @@ export type LedgerEvent =
   | { kind: "capture.step"; step: string; ms: number; tasks: number }
   | { kind: "capture.expect"; step: string; held: number; missed: string[] }
   | { kind: "capture.op"; op: string; feature: string; by: string; why: string }
-  | { kind: "capture.steward"; checkpoint: string; signal: string; item: string; fix?: string; held: boolean };
+  | { kind: "capture.steward"; checkpoint: string; signal: string; item: string; fix?: string; held: boolean }
+  | { kind: "capture.invariants"; step: string; held: boolean; problems: string[] };
 
 export type LedgerKind = LedgerEvent["kind"];
 

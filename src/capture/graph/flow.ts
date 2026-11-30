@@ -9,7 +9,7 @@ import { sortCarryChunk, cardsStep } from "./build-graph.ts";
 import type { FlowContext } from "./context.ts";
 import { readBrief } from "./context.ts";
 import { checkExpectations, readExpectations, type Expectations } from "./expect.ts";
-import { Graph } from "./graph.ts";
+import { Graph, invariants } from "./graph.ts";
 import { pacers, TaskStore } from "./tasks.ts";
 import { laterSteps, type LaterResult } from "./later.ts";
 
@@ -77,6 +77,7 @@ export async function runFlow(options: FlowOptions): Promise<FlowResult> {
     context.graph.write(graphDir(options.plainDir));
     record({ kind: "capture.step", step, ms: Date.now() - stepStarted, tasks: context.store.records.length - tasksBefore }, { project: options.plainDir });
     if (check !== undefined && expected !== undefined) expectationsAfter(expected, context, step, check);
+    invariantsAfter(context, step);
     options.tracker.said(`${step} done${stepCounts(context, step)} - ${Math.round((Date.now() - started) / 1000)}s`);
     const next = FLOW_STEPS[FLOW_STEPS.indexOf(step) + 1];
     if (next !== undefined && options.until !== step) options.tracker.stage(next, next === "tests" ? sortedChunks.filter((chunk) => chunk.type !== "source").length : 0);
@@ -118,6 +119,16 @@ function stepCounts(context: FlowContext, step: FlowStep): string {
   if (step === "features") return `: ${counts.nodes.feature ?? 0} features`;
   if (step === "modules") return `: ${counts.nodes.module ?? 0} modules`;
   return "";
+}
+
+/** What must always hold, once the step that makes it is past: the owners after the features, the modules after theirs, the written features after the writers. */
+function invariantsAfter(context: FlowContext, step: FlowStep): void {
+  const at = FLOW_STEPS.indexOf(step);
+  const past = (other: FlowStep) => at >= FLOW_STEPS.indexOf(other);
+  if (!past("features")) return;
+  const problems = invariants(context.graph, { owners: true, modules: past("modules") && context.graph.all("module").length > 0, written: past("writers") });
+  record({ kind: "capture.invariants", step, held: problems.length === 0, problems: problems.slice(0, 20) }, { project: context.plainDir });
+  if (problems.length > 0) context.tracker.said(`after ${step}, ${problems.length} thing${problems.length === 1 ? "" : "s"} that must hold did not: ${problems.slice(0, 3).join("; ")}${problems.length > 3 ? "; ..." : ""}`);
 }
 
 function expectationsAfter(expected: Expectations, context: FlowContext, step: FlowStep, check: "cards" | "edges" | "overview" | "features"): void {
