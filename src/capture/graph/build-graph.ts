@@ -114,6 +114,9 @@ async function cardOf(context: FlowContext, chunk: Chunk, index: CardIndex, wait
       });
       context.graph.apply(linked.fragment);
     });
+  } catch (error) {
+    // A card that failed outright is an empty one: the capture goes on, and the report counts what it has.
+    context.tracker.said(`${label} failed: ${error instanceof Error ? error.message : String(error)} - its chunk has no card`);
   } finally {
     // A card that failed outright still lets the others past the barrier.
     if (!published) wait.publish(holder.card);

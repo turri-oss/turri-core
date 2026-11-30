@@ -223,7 +223,8 @@ export async function checkpoint(context: FlowContext, which: Checkpoint, measur
   const lines: StewardLine[] = [];
   let signals = measure();
   for (let round = 1; round <= 2 && signals.length > 0; round += 1) {
-    const fixed = await Promise.all(signals.map((signal) => steward(context, which, signal, round, env)));
+    // A steward that fails outright fixes nothing: the capture goes on as it is, and the report says so.
+    const fixed = await Promise.all(signals.map((signal) => steward(context, which, signal, round, env).catch((): StewardLine => ({ checkpoint: which, signal: signal.signal, item: signal.item, held: false }))));
     lines.push(...fixed);
     const after = measure();
     for (const line of fixed) line.held = !after.some((signal) => signal.signal === line.signal && signal.item === line.item) || line.fix === "keep" || line.fix === "plumbing";

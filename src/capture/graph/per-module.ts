@@ -36,9 +36,11 @@ export async function perModuleStep(context: FlowContext, state: CaptureState, p
   context.tracker.stage("per-module", modules.length);
   await Promise.all(
     modules.map(async (module) => {
-      await readability(context, state, part(module.part), module.name);
-      await verify(context, state, part(module.part), module.name, pathsOf);
-      await trials(context, state, part(module.part), module.name);
+      // Each pass improves or corrects; one that fails outright leaves the module as it was, and the next runs.
+      const pass = (what: string, work: () => Promise<void>) => work().catch((error: unknown) => context.tracker.said(`${what} of ${module.name} failed: ${error instanceof Error ? error.message : String(error)} - left as it was`));
+      await pass("readability", () => readability(context, state, part(module.part), module.name));
+      await pass("the interface check", () => verify(context, state, part(module.part), module.name, pathsOf));
+      await pass("the trials", () => trials(context, state, part(module.part), module.name));
       context.tracker.worked();
     }),
   );

@@ -26,7 +26,7 @@ import { overviewStep, relabelCarries, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
 import { checkpoint, resolveNeeds, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
-import { stateKey, WriterShared, writeFeature, type WriterInput } from "./writers.ts";
+import { stateKey, WriterShared, writeFeature, type WriterInput, type WrittenFeature } from "./writers.ts";
 
 /**
  * Steps 4 to 12 of the graph capture, each started as soon as its inputs exist: the overview's tree and the interface
@@ -102,7 +102,11 @@ async function runLater(
   const graph = context.graph;
   const behaviourIds = new Set(graph.all("behaviour").map((node) => node.id));
   // Step 8 reads the tests and docs beside the overview, the interface and the features: its agents need only the cards.
-  const evidence = Promise.all(sorted.chunks.filter((chunk) => chunk.type !== "source").map((chunk) => evidenceOfChunk(context, chunk, built.index, behaviourIds)));
+  const evidence = Promise.all(
+    sorted.chunks
+      .filter((chunk) => chunk.type !== "source")
+      .map((chunk) => evidenceOfChunk(context, chunk, built.index, behaviourIds).catch((error: unknown) => (failed(context, `tests and docs of ${chunk.id}`, error), { tests: [], docs: [] }))),
+  );
   evidence.catch(() => {});
   // Whether the original passes its own tests, as soon as they are linked: a scenario recast from a passing test needs no
   // trial. It runs beside the overview, the features and the writers, off the longest chain.
@@ -249,7 +253,8 @@ async function runLater(
   const keyOf = new Map<string, string>();
   const writeOne = async (feature: string, input: Omit<WriterInput, "part" | "feature">, label?: string) => {
     const owner = part(featureParts.get(feature) ?? parts[0]!.name);
-    const result = await writeFeature(context, built.index, shared, { part: owner, feature, ...input }, label);
+    // A writer that failed outright leaves its feature uncaptured: the report says so, and the capture goes on.
+    const result: { written?: WrittenFeature; fragment: Fragment } = await writeFeature(context, built.index, shared, { part: owner, feature, ...input }, label).catch((error: unknown) => (failed(context, `the writer of ${feature}`, error), { fragment: {} as Fragment }));
     graph.apply(result.fragment);
     const node = graph.node(feature)!;
     const key = stateKey(owner.name, feature);
@@ -265,7 +270,7 @@ async function runLater(
   const writeSplit = async (feature: string, input: Omit<WriterInput, "part" | "feature">) => {
     const owner = part(featureParts.get(feature) ?? parts[0]!.name);
     const groups = behaviourGroups(graph, input.behaviours, SUB_WRITER_BEHAVIOURS);
-    const results = await Promise.all(groups.map((group, at) => writeFeature(context, built.index, shared, { part: owner, feature, ...input, behaviours: group, entries: input.entries.filter((entry) => group.some((id) => graph.node(id)?.evidence?.path === entry.where.replace(/:\d+$/, ""))) }, `writer ${feature.replace(/^feature:/, "")} ${at + 1} of ${groups.length}`)));
+    const results = await Promise.all(groups.map((group, at) => writeFeatureSafely(context, built.index, shared, { part: owner, feature, ...input, behaviours: group, entries: input.entries.filter((entry) => group.some((id) => graph.node(id)?.evidence?.path === entry.where.replace(/:\d+$/, ""))) }, `writer ${feature.replace(/^feature:/, "")} ${at + 1} of ${groups.length}`)));
     for (const result of results) graph.apply(result.fragment);
     const written = results.map((result) => result.written).filter((item): item is NonNullable<typeof item> => item !== undefined);
     const key = stateKey(owner.name, feature);
@@ -280,6 +285,9 @@ async function runLater(
         : { key, failed: "what its sub-writers handed over did not hold" };
     context.tracker.counted({ formed: graph.all("feature").length, written: Object.keys(state.features).length });
   };
+  function writeFeatureSafely(...args: Parameters<typeof writeFeature>): Promise<Awaited<ReturnType<typeof writeFeature>>> {
+    return writeFeature(...args).catch((error: unknown) => (failed(context, args[4] ?? `a writer of ${args[3].feature}`, error), { fragment: {} as Fragment }));
+  }
   const entriesOf = (feature: string, behaviours: string[]) => {
     const seeded = graph.into(feature, "seeds").map((edge) => entries.get(edge.from)).filter((entry): entry is InterfaceEntry => entry !== undefined);
     const files = new Set(behaviours.map((id) => graph.node(id)?.evidence?.path));
@@ -401,6 +409,11 @@ function exportEntries(cards: Card[], g: Graph): Fragment {
     }
   }
   return { nodes, edges };
+}
+
+/** A task that failed outright, after the provider's retries: said, and the capture goes on without it. */
+function failed(context: FlowContext, what: string, error: unknown): void {
+  context.tracker.said(`${what} failed: ${error instanceof Error ? error.message : String(error)} - the capture goes on without it`);
 }
 
 /** What the steward changed, first in the report: a checker can be wrong too. */

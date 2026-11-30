@@ -71,8 +71,19 @@ function leadProblems(leads: Array<{ name: string; path: string }>, answer: { en
   return missed.map((lead) => `\`${lead.name}\` (${lead.path}) is named as interface by the code's cards: list it as an entry, or exclude it with why.`);
 }
 
-/** One batch: taken by an agent, its answer checked by code, then checked again by a verifier against the code. */
+/** One batch, a failure outright kept as the batch's: the interface's other batches and the capture go on. */
 async function takeBatch(context: FlowContext, files: string[], leads: Array<{ name: string; path: string; line: number; type: string }>, label: string): Promise<TakenBatch> {
+  try {
+    return await takeBatchOnce(context, files, leads, label);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    context.tracker.said(`${label} failed: ${why}`);
+    return { key: files.join(", ") || "(the map found none)", files, batch: { failed: `its agent failed: ${why}` } };
+  }
+}
+
+/** One batch: taken by an agent, its answer checked by code, then checked again by a verifier against the code. */
+async function takeBatchOnce(context: FlowContext, files: string[], leads: Array<{ name: string; path: string; line: number; type: string }>, label: string): Promise<TakenBatch> {
   const key = files.join(", ") || "(the map found none)";
   const lines = files.reduce((sum, path) => sum + lineCount(context.map, path), 0);
   const listed = files.map((path) => {
