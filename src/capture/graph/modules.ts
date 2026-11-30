@@ -136,8 +136,60 @@ export function moduleFragment(plan: ModulePlan[], made_by: string): Fragment {
   return { nodes, edges };
 }
 
-/** Step 7: one feature is one module; more go to an agent - a tree of them past what one should see - and code orders them. */
+/** Past this many features, the concerns are a tree: groups of `MODULE_GROUP` neighbours, then a root that merges them. */
+export const MODULE_TREE = 40;
+export const MODULE_GROUP = 20;
+
+export const MERGE_TOOL = {
+  name: "submit_capture_concerns_merged",
+  label: "Submit the merged concerns",
+  description: "Merge the concerns the groups found: those that are the same concern in different groups become one module, named for it. Every concern goes into exactly one module. Call it once.",
+  parameters: Type.Object({
+    modules: Type.Array(Type.Object({ name: Type.String({ description: "Short kebab-case, the concern." }), concern: Type.String(), from: Type.Array(Type.String({ description: "The groups' concerns it merges, by name, as listed." })) })),
+  }),
+  convert: (params: Record<string, unknown>) => records(params.modules).map((item) => ({ name: kebab(text(item.name)) || text(item.name), concern: text(item.concern), from: strings(item.from) })),
+};
+
+/** Step 7: one feature is one module, with no agent; a few features one agent; many a tree of them, a root merging the groups' concerns. */
 export async function modulesStep(context: FlowContext, part: string, features: string[]): Promise<ModulePlan[]> {
+  if (features.length > MODULE_TREE) return modulesTree(context, part, features);
+  return modulesOf(context, part, features, `modules ${part}`);
+}
+
+/** The tree: each group of neighbouring features gathered into concerns, then the concerns that are one merged by a root. */
+async function modulesTree(context: FlowContext, part: string, features: string[]): Promise<ModulePlan[]> {
+  const ordered = buildOrder(context.graph, features).flat();
+  const groups: string[][] = [];
+  for (let at = 0; at < ordered.length; at += MODULE_GROUP) groups.push(ordered.slice(at, at + MODULE_GROUP));
+  const proposed = (await Promise.all(groups.map((group, at) => modulesOf(context, part, group, `modules ${part} ${at + 1}`)))).flatMap((plan, at) => plan.map((module) => ({ ...module, name: `${module.name}@${at + 1}` })));
+  const task = taskText("facts", renderPrompt("capture/graph/modules-merge"), [`<part>\n${part}\n</part>`, `<the groups' concerns>\n${proposed.map((module) => `- ${module.name}: ${module.concern} (${module.features.length} features)`).join("\n")}\n</the groups' concerns>`]);
+  const names = proposed.map((module) => module.name);
+  const made = await context.store.run({ step: "modules", task: `modules ${part} root`, inputs: { task }, model: context.tiers["capture-analysis"] }, async (meter) => {
+    const submit = submitTool(MERGE_TOOL);
+    const { answer } = await stepAgent(context, { label: `modules ${part} root`, tier: "capture-analysis", effort: "medium", task, reads: false, rules: false, tools: [submit.tool] }, meter, (session) =>
+      session.untilHolds("", submit, (merged) => {
+        const used = merged.flatMap((module) => module.from);
+        return [...names.filter((name) => !used.includes(name)).map((name) => `${name} is in no module.`), ...used.filter((name, at) => used.indexOf(name) !== at).map((name) => `${name} is in two modules.`), ...used.filter((name) => !names.includes(name)).map((name) => `${name} is no concern of the groups.`)];
+      }),
+    );
+    return { value: answer ?? proposed.map((module) => ({ name: module.name.replace(/@\d+$/, ""), concern: module.concern, from: [module.name] })), ok: answer !== undefined };
+  });
+  const plan = made.value.map((module) => ({ name: module.name, concern: module.concern, features: ordered.filter((feature) => proposed.some((group) => module.from.includes(group.name) && group.features.includes(feature))) }));
+  return orderModules(context.graph, uniqueNames(plan));
+}
+
+function uniqueNames(plan: ModulePlan[]): ModulePlan[] {
+  const taken = new Set<string>();
+  return plan.map((module) => {
+    let name = module.name;
+    for (let n = 2; taken.has(name); n += 1) name = `${module.name}-${n}`;
+    taken.add(name);
+    return { ...module, name };
+  });
+}
+
+/** One agent gathers some features into concerns; code orders them. */
+async function modulesOf(context: FlowContext, part: string, features: string[], label: string): Promise<ModulePlan[]> {
   const graph = context.graph;
   const cycles = buildOrder(graph, features);
   const ordered = cycles.flat();
@@ -154,9 +206,9 @@ export async function modulesStep(context: FlowContext, part: string, features: 
   };
   const task = taskText("facts", renderPrompt("capture/graph/modules"), [`<part>\n${part}\n</part>`, `<features, in build order>\n${ordered.map(line).join("\n")}\n</features, in build order>`]);
   const reserved = new Set([sharedName(part)]);
-  const made = await context.store.run({ step: "modules", task: `modules ${part}`, inputs: { task }, model: context.tiers["capture-analysis"] }, async (meter) => {
+  const made = await context.store.run({ step: "modules", task: label, inputs: { task }, model: context.tiers["capture-analysis"] }, async (meter) => {
     const submit = submitTool(MODULES_TOOL);
-    const { answer } = await stepAgent(context, { label: `modules ${part}`, tier: "capture-analysis", effort: "medium", task, reads: false, rules: false, tools: [submit.tool] }, meter, (session) =>
+    const { answer } = await stepAgent(context, { label, tier: "capture-analysis", effort: "medium", task, reads: false, rules: false, tools: [submit.tool] }, meter, (session) =>
       session.untilHolds("", submit, (plan) => modulePlanProblems(plan, features, cycles, reserved)),
     );
     // A plan that never held: one module, the part's - what the order alone gives.

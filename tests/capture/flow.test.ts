@@ -67,6 +67,14 @@ function answerFor(label: string, told: string): { tool: string; params: Record<
     return { tool: "submit_capture_evidence", params: { tests: label.startsWith("capture tests") ? [{ name: "adds", evidence: quote("ext_tests/add.bats", 1, "@test"), through_public: true, behaviours: ["bhv:calc/cli.py:6"], interface: ["add"] }] : [], docs: [] } };
   }
   if (label.startsWith("capture steward")) return { tool: "submit_capture_fix", params: { fix: "create-feature", why: "a user sees the usage", name: "usage", about: "anything but add prints the usage" } };
+  if (label.startsWith("capture modules") && label.endsWith(" root")) {
+    const names = [...told.matchAll(/^- ([\w-]+@\d+):/gm)].map((match) => match[1]!);
+    return { tool: "submit_capture_concerns_merged", params: { modules: ["alpha", "beta"].map((name) => ({ name, concern: name, from: names.filter((candidate) => candidate.startsWith(`${name}@`)) })) } };
+  }
+  if (label.startsWith("capture modules tree")) {
+    const features = [...told.matchAll(/^- (feature:[\w-]+)/gm)].map((match) => match[1]!);
+    return { tool: "submit_capture_concerns", params: { modules: [{ name: "alpha", concern: "a", features: features.filter((_, at) => at % 2 === 0) }, { name: "beta", concern: "b", features: features.filter((_, at) => at % 2 === 1) }] } };
+  }
   if (label.startsWith("capture modules")) {
     const features = [...told.matchAll(/^- (feature:[\w-]+)/gm)].map((match) => match[1]);
     return { tool: "submit_capture_concerns", params: { modules: [{ name: "calculator", concern: "adding integers, and the usage", features }] } };
@@ -112,6 +120,11 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
 });
 
 const { runCapture } = await import("../../src/capture/capture.ts");
+const { modulesStep } = await import("../../src/capture/graph/modules.ts");
+const { Graph } = await import("../../src/capture/graph/graph.ts");
+const { TaskStore, pacers } = await import("../../src/capture/graph/tasks.ts");
+const { CaptureTracker } = await import("../../src/capture/progress.ts");
+const { buildMap } = await import("../../src/capture/map.ts");
 
 const CALC: Record<string, string> = {
   "calc/cli.py": ["import sys", "from calc.ops import total", "", "def add_command(args):", '    """add: print the sum of the integers."""', "    print(total(args))", "    return 0", "", "def main(argv):", '    if not argv or argv[0] != "add":', '        print("usage: calc add <int>...")', "        return 0", "    return add_command(argv[1:])", ""].join("\n"),
@@ -175,5 +188,21 @@ describe("the graph capture, end to end with stub agents", () => {
     // The card, the overview and the interface were stored: only what comes after the features ran again.
     expect(labels.some((label) => label.startsWith("capture overview"))).toBe(false);
     expect(labels.some((label) => label.startsWith("capture writer"))).toBe(true);
+  });
+});
+
+describe("the modules of many features", () => {
+  it("gathers each group of neighbours into concerns, and a root merges the concerns that are one", async () => {
+    const root = writeCodebase(CALC);
+    roots.push(root);
+    const graph = new Graph();
+    const features = Array.from({ length: 45 }, (_, at) => `feature:f${String(at).padStart(2, "0")}`);
+    graph.apply({ nodes: features.map((id) => ({ id, kind: "feature" as const, made_by: "test", status: "active" as const, name: id.slice(8), about: id })) });
+    const paced = pacers(8, 8);
+    const context = { root, plainDir: join(root, "plain"), map: buildMap(root), tracker: new CaptureTracker(root), store: new TaskStore(join(root, "plain")), graph, tiers: { capture: "a/b:high", "capture-analysis": "a/b:low", "capture-exploration": "a/c:low", harness: "a/d" }, pacer: paced.of };
+    const plan = await modulesStep(context, "tree", features);
+    paced.stop();
+    expect(plan.map((module) => module.name).sort()).toEqual(["alpha", "beta"]);
+    expect(plan.flatMap((module) => module.features).sort()).toEqual(features);
   });
 });
