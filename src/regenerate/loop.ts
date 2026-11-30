@@ -35,9 +35,9 @@ import { describeSpecDiffConformance, renderSpecDiffConformance } from "./confor
 import { conformanceDirFor } from "./conformance.ts";
 import { modulesRoot, projectRootOf } from "./paths.ts";
 import { configForSpec, configModuleFor, moduleConfigFile, moduleConfigsOf, testDirOf, withConfigModule } from "../config.ts";
-import { describeSpecChange } from "./prompt.ts";
+import { describeSpecChange, type ChainEnd } from "./prompt.ts";
 import { resolveTemplateDirs } from "./paths.ts";
-import { builtTips, copyRequiredCode, copyRequiredTests, importingModules, isImportModule, newlyRequired, resolveRequiresChain, startFromScratch, type ChainEntry } from "./requires.ts";
+import { builtTips, chainsToTheEnd, copyRequiredCode, copyRequiredTests, importingModules, isImportModule, newlyRequired, resolveRequiresChain, startFromScratch, type ChainEntry } from "./requires.ts";
 import { describeSpecDiff, renderSpecDiff, specFilesOf, type SpecSnapshot } from "./regenerate.ts";
 import { locateDiffLines, type DiffWhere } from "./diff-where.ts";
 import { agentChanges, changeDiffInFiles } from "./change-view.ts";
@@ -460,6 +460,29 @@ export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
   });
   const tip = tipOf(chain);
   return { moduleName: tip.moduleName, plainFile: tip.plainFile, tree: chainTree(trees), chain };
+}
+
+/**
+ * The spec a codebase is on the way to, for its coding agent's future: for the last module of each branch to be built on
+ * it (`chainsToTheEnd`) - the codebase's own module when none is - that module's chain's spec, scenarios bound. Read from
+ * the .plain files, never from the plan, which holds only the codebase's own work. A chain that does not parse is left
+ * out; none that does, the codebase's own spec.
+ */
+export function specToTheEnd(spec: SpecSnapshot): ChainEnd[] {
+  let chains: ChainEntry[][];
+  try {
+    chains = chainsToTheEnd(spec.plainFile);
+  } catch {
+    chains = [];
+  }
+  const ends = chains.flatMap((chain): ChainEnd[] => {
+    try {
+      return [{ module: tipOf(chain).moduleName, tree: chainSpec(chain).tree }];
+    } catch {
+      return [];
+    }
+  });
+  return ends.length > 0 ? ends : [{ module: spec.moduleName, tree: spec.tree }];
 }
 
 /**
@@ -1036,13 +1059,13 @@ export function createWorkLoop(options: {
         // Nothing here yet, and nothing below: the codebase starts from its base folder, when the config names one.
         if (tip.requires === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
         // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from. A code job works
-        // to its step of it, and is shown the whole beside it: what comes after the pulse, and the scenarios, as context.
+        // to its step of it, and is shown the spec to the end of the chain beside it: the future, and the scenarios.
         const result = await (conformance ? runConformance : run)(
           {
             plainFile: tip.plainFile,
             moduleName: tip.moduleName,
             buildDir: tip.buildDir,
-            spec: conformance ? spec : { ...spec, tree: planned.step.tree, whole: spec.tree },
+            spec: conformance ? spec : { ...spec, tree: planned.step.tree, ahead: specToTheEnd(spec) },
             planned,
             model: state.model,
             cwd: options.cwd,
@@ -1724,7 +1747,7 @@ export function createWorkLoop(options: {
       if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.specKey !== keyOf(spec)) {
         return why("The ***plain changed since it was planned: regenerate would plan it again. Look ahead again to see the new plan.");
       }
-      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree, whole: spec.tree }, planned: job }));
+      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree, ahead: specToTheEnd(spec) }, planned: job }));
       return task !== undefined ? { ...pulse, task } : why("It has no prompt to show.");
     },
     async regenerateAgain(plainFile, given, request = {}) {

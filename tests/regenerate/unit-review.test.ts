@@ -110,7 +110,8 @@ describe("the unit test review", () => {
     expect(reviewerTasks[0]).toContain("A visitor registers with an email");
     // The scenarios it may be given are the conformance tests': no unit test is missing for one.
     expect(reviewerTasks[0]).toContain("but no unit test is to\n  carry a scenario out, and none is missing for one.");
-    expect(reviewerTasks[0]).toContain("nothing of it is asked of this work, and no code or test for it is missing.");
+    expect(reviewerTasks[0]).toContain("- <future>, where it has one, is the rest of the specification");
+    expect(reviewerTasks[0]).toContain("of it is asked of this work, and no code or test for it is missing.");
     // The next review checks what the last one found, first - the same reviewer, which read the work already.
     // Its own problems are its last submit_review, in its session: named, not sent again.
     expect(reviewPrompts[1]).toContain("Check first the problem your last review raised.");

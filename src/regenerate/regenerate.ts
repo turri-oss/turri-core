@@ -20,8 +20,8 @@ import { reportActivity, reportLogNote, reportStage, unitOf } from "./activity.t
 import { debugFailure, diagnosisText } from "./debugger.ts";
 import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "./codebase.ts";
 import { confinedTools } from "./confine.ts";
-import { buildSpecDiffPrompt, describeSpecChange, reviewedSpec, scenarioContext, sectionModules } from "./prompt.ts";
-import { codeWork, type JobCases } from "./drift.ts";
+import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
+import type { JobCases } from "./drift.ts";
 import { abandonWork, landWork, startWork } from "./lineage.ts";
 import { healing, record, signatureHash } from "./ledger.ts";
 import { createWorkLedger, SUBMIT_WORK_NOTE } from "./submit-work.ts";
@@ -184,10 +184,11 @@ export interface SpecSnapshot {
   /** The codebase's requires chain, bottom first; the last entry is the codebase itself. */
   chain: ChainEntry[];
   /**
-   * The whole spec, its scenarios bound, when `tree` is one pulse's step of it (loop.ts): what the work after the pulse
-   * does, and every functional spec's scenarios, are shown to its coding agent from it. Not given: `tree` is the whole.
+   * The spec to the end of the chain - for the last module of each branch to be built on this codebase's, its chain's
+   * spec, scenarios bound (loop.ts `specToTheEnd`). Its coding agent is shown the future, and every functional spec's
+   * scenarios, from it. Not given: `tree` is all there is.
    */
-  whole?: MarshalledPlainSource;
+  ahead?: ChainEnd[];
 }
 
 /** Parse the spec as it stands now, for a change to `plainFile`'s module. */
@@ -367,11 +368,11 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     const now = changesBetween(serializeTree(builtNow), serializeTree(options.steering.agent)).filter((change) => change.section !== TEST_REQUIREMENTS);
     return now.length > 0 ? describeSpecChange(now, moduleName) : undefined;
   };
-  // What comes after this change - from the spec this job records to the whole spec, as it is to the code - and the
+  // The future - the spec to the end of the chain, less what the code is built from with this change in it - and the
   // scenarios of every functional spec: context for the coding agent and its reviewer, kept apart from the change.
-  const whole = spec.whole ?? tree;
-  const future = codeWork(tree, whole);
-  const scenarios = scenarioContext(whole, moduleName, codingChanges, future);
+  const ahead = spec.ahead ?? [{ module: moduleName, tree }];
+  const future = futureOf(ahead, tree, moduleName);
+  const scenarios = scenarioContext(ahead, moduleName, codingChanges, future);
   const builtFuncIds = [...getFrids(builtNow)];
   const specificationsBefore: Specifications =
     builtFuncIds.length > 0

@@ -12,7 +12,7 @@ import {
 import { codeCopyOf, isCodeResource, type LoadedResource } from "./resources.ts";
 import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, testedSpecsOf, type Scenario, type TestedSpec } from "./test-kinds.ts";
 import { codeCasesBlock, conformanceCasesBlock } from "./cases.ts";
-import { identityOf, marksRegenerateAgain } from "./records.ts";
+import { marksRegenerateAgain } from "./records.ts";
 import type { JobCases } from "./drift.ts";
 import type { RequiredSpec } from "./state.ts";
 import { isMove, resourcesChanged, scenarioLines, type SpecChange } from "./spec-steps.ts";
@@ -72,7 +72,7 @@ export function functionalityOf(funcId: string, moduleName: string): string {
  *
  * `testReqs`: whether this agent is given the test reqs - the agents that write and judge the
  * conformance tests are, the ones that write code are not.
- * `context`: whether it is given what surrounds its change - <future spec change> and <scenarios> - as the coding
+ * `context`: whether it is given what surrounds its change - <future> and <scenarios> - as the coding
  * agent of a pulse and its reviewer are.
  */
 export function specPrimer(options: { testReqs: boolean; context?: boolean }): string {
@@ -127,9 +127,11 @@ export function specPrimer(options: { testReqs: boolean; context?: boolean }): s
     "  what it changes (before and now), and what it removes.",
     ...(options.context === true
       ? [
-          "- <future spec change>: what the work after this change does to the specification, told as <spec change> is:",
-          "  the functional specs still to be built, and what is still to change. It is not this work's - none of it is",
-          "  built now - and is there so the code is built knowing where it is going.",
+          "- <future>: the rest of the specification as it stands now, to the last module to be built on this one: its",
+          "  <definitions>, <implementation reqs> and <functional specs> still to be implemented after this change, in",
+          "  this module and in the modules to be built on its code, each section grouped by module as the rest are. It is",
+          "  the specification, not a plan: what is built next, and in what order, may change. None of it is built now,",
+          "  and none of it holds yet: it is there so the code is built knowing where it is going.",
           "- <scenarios>: under a functional spec, its conformance and acceptance scenarios, each under its",
           "  `# <scenario-id>`: the checks the conformance tests - black box, written apart from the code - make of it,",
           "  end to end. They are examples of what the functional spec says, with the same authority: the inputs, outputs,",
@@ -359,16 +361,101 @@ export interface SpecDiffPromptInput {
   modules?: SectionModules;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
   base?: { folder: string; files: string[] };
-  /** What the work after this change does, item by item - from the spec this job records to the whole spec: `<future spec change>`. */
-  future?: SpecChange[];
+  /** The rest of the specification, up to the end of the chain (`futureOf`): `<future>`. */
+  future?: FutureSpec;
   /** The scenarios of the functional specs, each marked with the part of the prompt its functional spec is in (`scenarioContext`). */
   scenarios?: ScenarioContext[];
 }
 
 /**
+ * The spec of a chain that ends in a last module built on the codebase's (requires.ts `chainsToTheEnd`): that module's
+ * name, and the spec of its whole requires chain, scenarios bound.
+ */
+export interface ChainEnd {
+  module: string;
+  tree: MarshalledPlainSource;
+}
+
+/**
+ * The future: what the specification still holds, up to the end of the chain, that the prompt gives nowhere else - each
+ * item with the module it belongs to, in the order the modules are built on one another.
+ */
+export interface FutureSpec {
+  definitions: Array<{ module: string; text: string }>;
+  reqs: Array<{ module: string; text: string }>;
+  functionalities: Array<{ module: string; funcId: string; spec: string }>;
+}
+
+/** An item of a tree as `futureOf` reads it: a definition or req may be its text alone. */
+type TreeItem = string | { markdown?: string; module?: string; id?: string };
+
+const itemsIn = (tree: MarshalledPlainSource, key: string): TreeItem[] => (tree[key] as TreeItem[] | undefined) ?? [];
+const textOf = (item: TreeItem): string => (typeof item === "string" ? item : (item.markdown ?? "")).trim();
+const moduleOf = (item: TreeItem, own: string): string => (typeof item === "string" ? own : (item.module ?? own));
+
+/** The functional specs of a tree, each by `<module>:<func-id>` - its own are `own`'s - with its text, the modules below first. */
+function functionalSpecsIn(tree: MarshalledPlainSource, own: string): Array<{ module: string; funcId: string; spec: string }> {
+  return [...itemsIn(tree, REQUIRED_FUNCTIONAL_SPECS), ...itemsIn(tree, FUNCTIONAL_REQUIREMENTS)].map((item) => ({
+    module: moduleOf(item, own),
+    funcId: typeof item === "string" ? "" : (item.id ?? ""),
+    spec: textOf(item),
+  }));
+}
+
+/**
+ * The future, from the specification itself - never from the plan: the spec to the end of the chain (`ends`, one a
+ * branch) less what the code is built from with this change in it (`step`, the spec the job records). What this module
+ * still has to build, whatever order it is done in, and the modules to be built on its code, which are planned only as
+ * they are built. A functional spec is in it when its text is not the step's - one still to change, as it will read; a
+ * definition or req when the step does not have its text.
+ */
+export function futureOf(ends: ChainEnd[], step: MarshalledPlainSource, moduleName: string): FutureSpec {
+  const section = (key: string): Array<{ module: string; text: string }> => {
+    const seen = new Set(itemsIn(step, key).map(textOf));
+    const out: Array<{ module: string; text: string }> = [];
+    for (const end of ends) {
+      for (const item of itemsIn(end.tree, key)) {
+        const text = textOf(item);
+        if (text === "" || seen.has(text)) continue;
+        seen.add(text);
+        out.push({ module: moduleOf(item, end.module), text });
+      }
+    }
+    return out;
+  };
+  const built = new Map(functionalSpecsIn(step, moduleName).map((spec) => [`${spec.module}:${spec.funcId}`, spec.spec]));
+  const seen = new Set<string>();
+  const functionalities = ends.flatMap((end) =>
+    functionalSpecsIn(end.tree, end.module).filter((spec) => {
+      const key = `${spec.module}:${spec.funcId}`;
+      if (seen.has(key) || built.get(key) === spec.spec) return false;
+      seen.add(key);
+      return true;
+    }),
+  );
+  return { definitions: section(DEFINITIONS), reqs: section(NON_FUNCTIONAL_REQUIREMENTS), functionalities };
+}
+
+/**
+ * The future in its tag: its definitions, implementation reqs and functional specs, each section grouped by module as
+ * the rest of the prompt is, every functional spec marked status="future". Null when nothing is left.
+ */
+export function futureBlock(future: FutureSpec | undefined, moduleName: string): string | null {
+  if (future === undefined) return null;
+  const grouped = (key: string, items: Array<{ module: string; text: string }>) =>
+    moduleSection(key, items.map((item) => item.text), moduleName, { [key]: items.map((item) => item.module) });
+  const parts = [
+    grouped(DEFINITIONS, future.definitions),
+    grouped(NON_FUNCTIONAL_REQUIREMENTS, future.reqs),
+    future.functionalities.length > 0 ? `<functional specs>\n${functionalitiesByModule(future.functionalities, moduleName, "future")}\n</functional specs>` : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length > 0 ? `<future>\n${parts.join("\n")}\n</future>` : null;
+}
+
+/**
  * A functional spec's scenarios, shown to the coding agent and its reviewer as context - never as tests to write. Its
  * status is the part of the prompt its functional spec is in: "implemented", in `<already implemented>` and untouched;
- * "now", in `<spec change>`; "future", in `<future spec change>`.
+ * "now", in `<spec change>`; "future", in `<future>`.
  */
 export interface ScenarioContext {
   module: string;
@@ -378,33 +465,37 @@ export interface ScenarioContext {
   acceptance: Scenario[];
 }
 
-/** The functional specs a change touches, by identity (`identityOf`): its own and those of the modules below - one only moved, none. */
-function touchedBy(changes: SpecChange[]): Set<string> {
+/** The functional specs a change touches, as `<module>:<func-id>` - the codebase's own are `moduleName`'s; one only moved, none. */
+function touchedBy(changes: SpecChange[], moduleName: string): Set<string> {
   return new Set(
     changes
       .filter((change) => (change.section === FUNCTIONAL_REQUIREMENTS || change.section === REQUIRED_FUNCTIONAL_SPECS) && !isMove(change))
       .flatMap((change) => [change.before, change.after])
       .map((line) => parsed(line) as { id?: string; module?: string } | undefined)
       .filter((item): item is { id?: string; module?: string } => item !== undefined && item !== null && typeof item === "object")
-      .map(identityOf),
+      .map((item) => `${item.module ?? moduleName}:${item.id ?? ""}`),
   );
 }
 
 /**
- * The scenarios of every functional spec of `whole` - the whole spec, scenarios bound - that has any, in its order, each
- * marked with the part its functional spec is in: touched by this change (`now`), else by the work after it (`future`),
- * else implemented. A functional spec taken out has none: `whole` no longer has it.
+ * The scenarios of every functional spec to the end of the chain that has any, in its order, each marked with the part
+ * its functional spec is in: touched by this change (`now`), else in the future (`future`), else implemented. A
+ * functional spec taken out has none: the spec no longer has it.
  */
-export function scenarioContext(whole: MarshalledPlainSource, moduleName: string, now: SpecChange[], future: SpecChange[]): ScenarioContext[] {
-  const touchedNow = touchedBy(now);
-  const touchedLater = touchedBy(future);
-  return testedSpecsOf(whole)
-    .filter((spec) => spec.conformance.length + spec.acceptance.length > 0)
-    .map((spec) => {
-      const identity = identityOf({ id: spec.funcId, ...(spec.module !== undefined ? { module: spec.module } : {}) });
-      const status = touchedNow.has(identity) ? "now" : touchedLater.has(identity) ? "future" : "implemented";
-      return { module: spec.module ?? moduleName, funcId: spec.funcId, status, conformance: spec.conformance, acceptance: spec.acceptance };
-    });
+export function scenarioContext(ends: ChainEnd[], moduleName: string, now: SpecChange[], future: FutureSpec): ScenarioContext[] {
+  const touchedNow = touchedBy(now, moduleName);
+  const later = new Set(future.functionalities.map((spec) => `${spec.module}:${spec.funcId}`));
+  const seen = new Set<string>();
+  return ends.flatMap((end) =>
+    testedSpecsOf(end.tree).flatMap((spec): ScenarioContext[] => {
+      const module = spec.module ?? end.module;
+      const key = `${module}:${spec.funcId}`;
+      if (seen.has(key) || spec.conformance.length + spec.acceptance.length === 0) return [];
+      seen.add(key);
+      const status = touchedNow.has(key) ? "now" : later.has(key) ? "future" : "implemented";
+      return [{ module, funcId: spec.funcId, status, conformance: spec.conformance, acceptance: spec.acceptance }];
+    }),
+  );
 }
 
 /** The scenarios as context, grouped by module as the functional specs are, each functional spec's under its tag with its status. */
@@ -421,17 +512,11 @@ export function scenariosSection(scenarios: ScenarioContext[] | undefined, modul
   return `<scenarios>\n${functionalitiesByModule(entries, moduleName)}\n</scenarios>`;
 }
 
-/** What the work after this change does, in its tag, section by section as `<spec change>` is told: null when nothing comes after it. */
-export function futureChangeBlock(future: SpecChange[] | undefined, moduleName: string): string | null {
-  const blocks = changeBlocks((future ?? []).filter((change) => !isMove(change)), moduleName);
-  return blocks.length > 0 ? `<future spec change>\n${blocks.join("\n\n")}\n</future spec change>` : null;
-}
-
 /**
  * The specification a review of some work is given: laid out exactly as the coding agent had it - how to read a
  * ***plain spec, the definitions, the implementation reqs, what was already implemented - and then what is new, in
- * a block of its own: the change the work made, section by section - and, apart from it, what the work after it does
- * and the scenarios, as the coding agent had them too. The reviewer reads what the coding agent read, and knows
+ * a block of its own: the change the work made, section by section - and, apart from it, the future and the scenarios,
+ * as the coding agent had them too. The reviewer reads what the coding agent read, and knows
  * exactly what this work was.
  */
 export function reviewedSpec(input: {
@@ -447,15 +532,15 @@ export function reviewedSpec(input: {
   modules?: SectionModules;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
   base?: { folder: string; files: string[] };
-  /** What the work after this one does, as the coding agent had it: `<future spec change>`. */
-  future?: SpecChange[];
+  /** The rest of the specification, as the coding agent had it: `<future>`. */
+  future?: FutureSpec;
   /** The scenarios, as the coding agent had them: `<scenarios>`. */
   scenarios?: ScenarioContext[];
 }): string {
   const { specifications } = input;
   const functionalities = specifications[FUNCTIONAL_REQUIREMENTS] ?? [];
   const required = input.required ?? [];
-  const future = futureChangeBlock(input.future, input.moduleName);
+  const future = futureBlock(input.future, input.moduleName);
   const scenarios = scenariosSection(input.scenarios, input.moduleName);
   return [
     specPrimer({ testReqs: false, context: future !== null || scenarios !== null }),
@@ -557,12 +642,6 @@ const parsed = (serialized: string | undefined): unknown => {
  * module below by its module; `moduleName` is the module whose codebase it is - whose own items carry no module.
  */
 export function describeSpecChange(changes: SpecChange[], moduleName?: string): string {
-  const blocks = changeBlocks(changes, moduleName);
-  return blocks.length > 0 ? blocks.join("\n\n") : "Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.";
-}
-
-/** A change's sections, each in its tag, as `describeSpecChange` tells them: none when nothing the code is built from changes. */
-function changeBlocks(changes: SpecChange[], moduleName?: string): string[] {
   const conceptOf = (text: string) => /^-\s+(:[^:\s]+:)/.exec(text)?.[1];
   const blocks: string[] = [];
   const known = new Set(CHANGE_SECTIONS.map((section) => section.key));
@@ -654,7 +733,7 @@ function changeBlocks(changes: SpecChange[], moduleName?: string): string[] {
     lines.push(`</${title}>`);
     blocks.push(lines.join("\n"));
   }
-  return blocks;
+  return blocks.length > 0 ? blocks.join("\n\n") : "Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.";
 }
 
 /**
@@ -674,7 +753,7 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
       spec,
     })),
   ];
-  const future = futureChangeBlock(input.future, input.moduleName);
+  const future = futureBlock(input.future, input.moduleName);
   const scenarios = scenariosSection(input.scenarios, input.moduleName);
   // With work after this change, this change is not the whole specification, even when nothing is built yet.
   const whole = future === null ? ", and the change is the whole specification" : "";
@@ -698,8 +777,9 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
     "   it adds, changes and removes - and nothing else.",
     ...(future !== null
       ? [
-          "3. To implement later - <future spec change>: what the work after yours does, once yours has landed. It is not",
-          "   your task: build none of it now. It is there so you know where the code is going - build what <spec change>",
+          "3. The future - <future>: the rest of the specification, to the last module to be built on this one - what is",
+          "   still to be implemented after your change, in this module and in the modules to be built on its code. It is",
+          "   not your task: build none of it now. It is there so you know where the code is going: build what your change",
           "   asks for so that it can grow there, rather than in a way it will have to be rebuilt for.",
         ]
       : []),
@@ -733,9 +813,8 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
     "- Everything the change does not touch must keep working, and its tests passing.",
     ...(future !== null
       ? [
-          "- Build nothing of <future spec change>: no code, stub, placeholder or test for it. What it adds or changes does",
-          "  not hold yet - its definitions and implementation reqs included - and a file only it links is not in",
-          "  <linked resources>.",
+          "- Build nothing of <future>: no code, stub, placeholder or test for it. None of it holds yet - its definitions",
+          "  and implementation reqs included - and a file only it links is not in <linked resources>.",
         ]
       : []),
     ...(scenarios !== null ? SCENARIO_RULES : []),
