@@ -79,21 +79,30 @@ export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; un
   for (const entry of sorted) {
     const mine = exposed.get(entry.id)!;
     const reachMine = reaches.get(entry.id)!;
-    // A command is a feature of its own: only an option, an argument or a setting is a facet of another entry.
-    if (broad.has(entry.id) || entry.type === "command" || entry.type === "route") continue;
+    // A command is a feature of its own; its options, arguments and settings go by their names (below). What is left -
+    // an export, an event - is a facet of another entry when all it sets off lies within that one's reach.
+    if (broad.has(entry.id) || ["command", "route", "option", "argument", "env", "other"].includes(entry.type ?? "")) continue;
     // A facet: what it exposes all lies within a narrower-than-broad entry's reach, and that one is not a facet of it.
     const host = sorted.find((other) => other.id !== entry.id && !broad.has(other.id) && (mine.size > 0 ? [...mine].every((id) => reaches.get(other.id)!.has(id)) : reachMine.size > 0 && [...reachMine].every((id) => reaches.get(other.id)!.has(id))) && reaches.get(other.id)!.size > reachMine.size);
-    // An entry that exposes nothing and reaches nothing joins the command it belongs to: `<int>` of `add`.
-    const command = mine.size === 0 && reachMine.size === 0 && entry.command !== undefined ? entries.find((other) => other.id !== entry.id && other.type === "command" && (other.name === entry.command || entry.command!.endsWith(` ${other.name}`))) : undefined;
-    const joined = host ?? command;
-    if (joined !== undefined) parent.set(find(entry.id), find(joined.id));
+    if (host !== undefined) parent.set(find(entry.id), find(host.id));
   }
-  // One option of several commands - `--config-name` of `check` and of `parse` - that sets off the same is one feature.
-  const byName = new Map<string, typeof entries>();
-  for (const entry of entries.filter((candidate) => candidate.type !== "command" && candidate.type !== "route")) byName.set(entry.name ?? entry.id, [...(byName.get(entry.name ?? entry.id) ?? []), entry]);
-  const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((id) => b.has(id));
-  for (const named of byName.values()) {
-    for (const other of named.slice(1)) if (find(other.id) === other.id && same(reaches.get(other.id)!, reaches.get(named[0]!.id)!)) parent.set(other.id, find(named[0]!.id));
+  // A command and its options are one feature. An option several commands take - `--template-dir` of `check` and of
+  // `parse` - and the config key or variable of its name are one feature of their own, which the commands refer to.
+  const normal = (name: string | undefined) => (name ?? "").replace(/^-+/, "").replace(/_/g, "-").toLowerCase();
+  const commandNamed = (name: string) => entries.find((other) => other.type === "command" && (other.name === name || name.endsWith(` ${other.name}`)));
+  const settings = new Map<string, typeof entries>();
+  for (const entry of entries.filter((candidate) => candidate.type === "option" || candidate.type === "env" || candidate.type === "other")) settings.set(normal(entry.name), [...(settings.get(normal(entry.name)) ?? []), entry]);
+  for (const named of settings.values()) {
+    const commands = new Set(named.filter((entry) => entry.command !== undefined).map((entry) => entry.command!));
+    const host = commands.size === 1 ? commandNamed([...commands][0]!) : undefined;
+    for (const entry of named) {
+      if (host !== undefined) parent.set(find(entry.id), find(host.id));
+      else if (entry !== named[0]) parent.set(find(entry.id), find(named[0]!.id));
+    }
+  }
+  for (const entry of entries.filter((candidate) => candidate.type === "argument" && candidate.command !== undefined)) {
+    const host = commandNamed(entry.command!);
+    if (host !== undefined) parent.set(find(entry.id), find(host.id));
   }
   const groups = new Map<string, string[]>();
   for (const entry of entries) groups.set(find(entry.id), [...(groups.get(find(entry.id)) ?? []), entry.id]);

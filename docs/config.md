@@ -141,7 +141,7 @@ Keys are written with dashes; underscores are read the same (`mutation_testing`)
 | `planner` | the conversation's side: the planner's agents. Unnamed, the chat's model |
 | `capture-exploration` | gathers the interface reference from the original code. Claude default: Haiku low |
 | `capture-analysis` | checks evidence and conventions, outlines areas and features, and trials scenarios on the original. Claude default: Sonnet low |
-| `capture` | reasons about requirements, writes and revises \*\*\*plain and writes custom runners. Claude default: Opus medium. `init-config` writes all three active [capture tiers](capture.md#models); setting one does not change the others |
+| `capture` | settles the overview, writes and revises \*\*\*plain and writes custom runners. Claude default: Sonnet high. `init-config` writes all three active [capture tiers](capture.md#models); setting one does not change the others |
 | `diagnosis` | the diagnosis of a job that failed for good: why it did not land, and what to do. Unnamed, the coding model the job ran on, thinking medium |
 | `launch` | the launch agent - the chat's `launch`, `turri launch` and launch-after-pulse's: it follows steps - a script, a start command - so it runs on the coding model, thinking low |
 | `coding` | the coding agent - the same as `coding-model`, which it wins over. `--model` on the command line, or a model a call to `regenerate` or `conform` names, wins over both |
@@ -153,7 +153,7 @@ Keys are written with dashes; underscores are read the same (`mutation_testing`)
 
 What an entry leaves out it takes from `default`: `reviewer: { thinking: low }` runs the default model, thinking little. A turn limit is the role's own, else `default`'s, else `turn-limit:`, else two minutes. A module's `config.turri.<module>.yaml` lays its own `models:` over the project's, role by role - all but `chat`, the project's alone.
 
-A role whose thinking nothing names - neither its entry, `default`'s, nor a `:level` on the model it runs on - thinks as its kind of work needs: **low** for `coding`, `conformance`, `launch` and `capture-analysis`, and **medium** for `reviewer`, `test-reviewer`, `arbiter`, `debugger`, `planner`, `capture` and `diagnosis`. Capture analysis and a reviewing role that falls back on the coding model take its model alone, not its thinking. The conversation keeps its own level, as [pi](https://pi.dev) sets it.
+A role whose thinking nothing names - neither its entry, `default`'s, nor a `:level` on the model it runs on - thinks as its kind of work needs: **low** for `coding`, `conformance`, `launch` and `capture-analysis`, **medium** for `reviewer`, `test-reviewer`, `arbiter`, `debugger`, `planner` and `diagnosis`, and **high** for `capture`. Capture analysis and a reviewing role that falls back on the coding model take its model alone, not its thinking. The conversation keeps its own level, as [pi](https://pi.dev) sets it.
 
 The thinking level reaches the model as each provider takes it. OpenAI's models on Bedrock are sent it as their reasoning effort (`none`, `low`, `medium`, `high`, `xhigh`) by turri itself, as [pi](https://pi.dev) sends them none.
 

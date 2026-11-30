@@ -19,7 +19,7 @@ import { evidenceOfChunk } from "./evidence.ts";
 import { applyOp, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures } from "./features.ts";
 import { filesStep } from "./files.ts";
 import type { FlowOptions, FlowStep } from "./flow.ts";
-import { edgeId, invariants } from "./graph.ts";
+import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
 import { entryId, interfaceFragment, interfaceStep, type TakenBatch } from "./interface-step.ts";
 import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
 import { overviewStep, type Overview } from "./overview.ts";
@@ -104,6 +104,8 @@ async function runLater(
   }
   state.interfaceTaken = parts.map((each) => each.name);
   graph.apply(interfaceFragment(batches, built.cards, partOfPath, graph.nodes));
+  // A library's public functions are its interface too: each export the cards name is an entry, as they say it.
+  graph.apply(exportEntries(built.cards, graph));
   if (ended("interface")) return { stopped: "interface" };
 
   // Checkpoint A: the graph and the overview's root.
@@ -310,6 +312,26 @@ async function runLater(
   });
   ended("files");
   return { result };
+}
+
+/** The cards' exports as interface entries: each exposes the behaviours its card says, and names its symbol. */
+function exportEntries(cards: Card[], g: Graph): Fragment {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  for (const card of cards) {
+    for (const lead of card.interface.filter((item) => item.type === "export")) {
+      const id = `entry:export:${lead.name}`;
+      if (g.node(id) !== undefined || nodes.some((node) => node.id === id)) continue;
+      nodes.push({ id, kind: "entry", made_by: `task:cards/${card.chunk}`, status: "active", type: "export", name: lead.name, where: `${lead.path}:${lead.line}` });
+      const symbol = g.all("symbol").find((node) => node.file === lead.path && node.name === lead.name.split(".").at(-1));
+      if (symbol !== undefined) edges.push({ id: edgeId("names", id, symbol.id), from: id, to: symbol.id, kind: "names", made_by: "code", status: "active" });
+      for (const behaviour of lead.behaviours) {
+        const found = card.behaviours.find((candidate) => candidate.id === behaviour);
+        if (found !== undefined) edges.push({ id: edgeId("exposes", id, `bhv:${found.evidence.path}:${found.evidence.line}`), from: id, to: `bhv:${found.evidence.path}:${found.evidence.line}`, kind: "exposes", made_by: "code", status: "active" });
+      }
+    }
+  }
+  return { nodes, edges };
 }
 
 /** What the steward changed, first in the report: a checker can be wrong too. */

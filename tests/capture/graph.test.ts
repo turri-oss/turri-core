@@ -208,6 +208,21 @@ describe("the graph capture's features", () => {
     expect(unreached).toEqual([]);
   });
 
+  it("makes one feature of a command and its options, and one of an option several commands take, with its config key", () => {
+    const graph = calcGraph();
+    graph.apply({
+      nodes: [
+        node("entry:option:add --quiet", "entry", { name: "--quiet", type: "option", command: "add" }),
+        node("entry:option:add --base", "entry", { name: "--base", type: "option", command: "add" }),
+        node("entry:option:calc --base", "entry", { name: "--base", type: "option", command: "calc" }),
+        node("entry:other:base", "entry", { name: "base", type: "other" }),
+      ],
+    });
+    const { features } = proposeFeatures(graph);
+    expect(features.find((feature) => feature.entries.includes("entry:command:add"))!.entries.sort()).toEqual(["entry:argument:add <int>", "entry:command:add", "entry:option:add --quiet"]);
+    expect(features.find((feature) => feature.entries.includes("entry:other:base"))!.entries.sort()).toEqual(["entry:option:add --base", "entry:option:calc --base", "entry:other:base"]);
+  });
+
   it("makes one feature of an option several commands take when it sets off the same", () => {
     const graph = calcGraph();
     graph.apply({
