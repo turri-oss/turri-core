@@ -4,7 +4,7 @@ import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_
 import { reportActivity } from "./activity.ts";
 import { record, type LedgerPlace } from "./ledger.ts";
 import { abandonWork, landWork, moduleDirOf, startWork } from "./lineage.ts";
-import { hasScenarios, marksRegenerateAgain, marksTestsAgain, writeCodeRecord, writeTestsRecord } from "./records.ts";
+import { marksRegenerateAgain, marksTestsAgain, writeCodeRecord, writeTestsRecord } from "./records.ts";
 import { listFiles } from "./testing.ts";
 
 /**
@@ -13,8 +13,8 @@ import { listFiles } from "./testing.ts";
  * the new name and relabels the tests itself, as one unit of work - no agent, no testing script, the code untouched.
  *
  * - A func-id renamed: in the trees, a functional spec taken out and one added, identical but for their func-id - its
- *   text, its links and its scenarios the same. Its test plain file's `func_id:` changes with it; where that file is
- *   is free.
+ *   text, its links and its scenarios the same; with no tests written for it (conformance off, or not yet), its text and
+ *   links. Its test plain file's `func_id:` changes with it; where that file is is free.
  * - A scenario-id renamed: under a functional spec otherwise unchanged, a scenario taken out and one of the same kind
  *   and text added.
  * - A rename together with any other change - the text, a scenario - stays a delete and an add, built anew. A module
@@ -93,12 +93,15 @@ export function pureRenames(code: MarshalledPlainSource | null, tests: Marshalle
       const testedItem = tested.find((item) => key(item) === key(gone));
       // Its tests, when it has them, written for it as it is built: the same text, not marked to be written again.
       if (testedItem !== undefined && (marksTestsAgain(testedItem) || codeOf(testedItem) !== codeOf(gone))) continue;
+      // Its scenarios the same as its tests were written for - when it has tests. With none written - conformance off,
+      // or not yet tested - the code record holds no scenarios: the code is built from the same text, and the tests are
+      // written for the new func-id as for any functional spec without them.
       const match = fresh.find(
         (item) =>
           !taken.has(item) &&
           moduleOf(item) === moduleOf(gone) &&
           codeOf(item) === codeOf(gone) &&
-          (testedItem !== undefined ? scenarioKeys(testedItem) === scenarioKeys(item) : !hasScenarios(item)),
+          (testedItem === undefined || scenarioKeys(testedItem) === scenarioKeys(item)),
       );
       if (match === undefined) continue;
       taken.add(match);
