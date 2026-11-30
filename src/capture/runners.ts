@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { PACKAGE_ROOT } from "../environment.ts";
 import { writeSetting } from "../config-edit.ts";
-import { filesOf } from "./area.ts";
 import type { CodeMap } from "./map.ts";
 import type { Part, ScriptOutcome } from "./state.ts";
 import type { ScriptKind } from "../regenerate/test-scripts.ts";
@@ -29,7 +28,8 @@ export function runnerChoices(value: unknown): Part["runners"] {
 export function reuseRunner(plainDir: string, map: CodeMap, part: Part, kind: ScriptKind, configModule?: string): ScriptOutcome | undefined {
   const choice = part.runners?.[kind];
   if (!choice || configModule) return undefined;
-  const files = filesOf(map, part.paths);
+  // Reused for a single part alone, which is the whole codebase: its tests are evidence wherever the overview put its paths.
+  const files = map.files;
   // The survey can list a single part's packages rather than ".". Its dependency manifest still belongs to the root.
   const pyproject = map.files.some(f => f.path === "pyproject.toml");
   const manifest = pyproject ? readFileSync(join(map.root, "pyproject.toml"), "utf8") : "";
