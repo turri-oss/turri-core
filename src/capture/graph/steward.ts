@@ -70,10 +70,8 @@ export function signalsA(graph: Graph, carried: string[]): Signal[] {
     const components = componentsOf(graph, chunks);
     if (components > 1) signals.push({ signal: "concept-unrelated", item: concept.id, measured: `${concept.name} is named by ${chunks.length} chunks in ${components} parts of the graph no edge joins: ${chunks.join(", ")}`, fixes: FIXES["concept-unrelated"] });
   }
-  for (const rule of graph.all("rule")) {
-    const disputes = graph.all("rule").length > 0 ? [...graph.nodes.values()].filter((node) => node.id === rule.id && node.status === "disputed").length : 0;
-    if (disputes >= 1 && rule.status === "disputed") signals.push({ signal: "rule-contradicted", item: rule.id, measured: `disputed: ${rule.why ?? ""}`, fixes: FIXES["rule-contradicted"] });
-  }
+  // A rule a writer disputed, with the line that shows it: the cards' patterns are not compared here.
+  for (const rule of graph.all("rule").filter((node) => node.status === "disputed")) signals.push({ signal: "rule-contradicted", item: rule.id, measured: `disputed: ${rule.why ?? ""}`, fixes: FIXES["rule-contradicted"] });
   return signals;
 }
 
