@@ -196,15 +196,24 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
       })
     : undefined;
   let exported: ExportResult | undefined;
+  /** Planned and not finished: what a signal ends. */
+  let underWay = false;
   report?.attach({
     jobs: () => jobs.list(),
     modules: () => moduleStates(loop.drift(plainFile)),
     completion: () => functionalityCompletion(plainFile),
-    atExit: () => (exported !== undefined ? { build_dir_export: exported } : undefined),
+    // A run a signal ended - SIGTERM, SIGHUP - exits before it finishes: its code is exported as the process exits, from
+    // the last commit, as a run that finished has it. The export reads the history, never the working tree a pulse was
+    // writing.
+    atExit: () => {
+      if (exportTo !== undefined && underWay && exported === undefined) exported = exportCode(plainFile, exportTo);
+      return exported !== undefined ? { build_dir_export: exported } : undefined;
+    },
   });
   const stopHearing = report !== undefined ? context.onFinish(() => report.write()) : () => {};
   const finish = (result: Omit<WorkResult, "plainFile" | "exported">): WorkResult => {
     stopHearing();
+    underWay = false;
     if (exportTo !== undefined) exported = exportCode(plainFile, exportTo);
     report?.end(result.status === "stopped" ? "interrupted" : result.status, result.reason);
     // Written as the run ends, not as the process does: a session outlives its runs.
@@ -215,9 +224,12 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
   let planned: ModuleStatus[];
   try {
     planned = await askLoop(loop, kind, { ...request, plainFile });
+    underWay = true;
   } catch (error) {
     stopHearing();
-    report?.crashed(error);
+    // Refused - a functional spec named wrongly, a module that does not parse - is no crash of turri's.
+    if (isTurriError(error)) report?.end("refused", error.message);
+    else report?.crashed(error);
     report?.write();
     throw error;
   }

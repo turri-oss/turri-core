@@ -117,7 +117,7 @@ A module that `requires` others is built in its own codebase on top of theirs: t
   },
   "started_at": "…", "finished_at": "…", "duration_seconds": 4351.4,
   "outcome": {
-    "status": "completed",  // completed | incomplete | failed | interrupted | crashed | running (written mid-run)
+    "status": "completed",  // completed | incomplete | failed | interrupted | refused | crashed | running (written mid-run)
     "exit_code": 0, "signal": null, "error": null,
     "modules": [{ "module": "app", "state": "complete" }]  // complete | incomplete | halted | start_over_needed | running, with "why"
   },
@@ -166,6 +166,8 @@ A module that `requires` others is built in its own codebase on top of theirs: t
   "logs": { "jobs_dir": ".turri/jobs", "debug_dir": ".turri/debug", "sessions_dir": ".turri/sessions" }  // null outside debug mode
 }
 ```
+
+**Outcome.** `refused`: turri refused the run before starting anything - a functional spec named that is not one, a module that does not parse, a setting that cannot hold - and `error` says why, as the command printed it. `crashed` is turri itself failing. A run a signal stopped is `interrupted`, with the signal.
 
 **Usage.** Every model response an agent gets counts, in a pulse or not. `total` is `in_pulses` plus `outside_pulses`, and `in_pulses` is the pulses' own usage added up - the figures their lines in the notes and the pulse logs print - so the totals can be checked by hand against them. `llm_calls` counts model responses, a compaction's included; `agent_turns` the harness's requests to an agent, each as many responses as it takes; `model_seconds` the time from each request to its response's end, added up - several agents working at once each count theirs, so it can exceed the run's duration. Tokens and cost are as the provider reports them to [pi](https://pi.dev). `by_model`, `by_role` and `by_pulse_kind` split the same calls; a role or model turri could not tell is `unknown`.
 

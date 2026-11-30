@@ -29,9 +29,17 @@ vi.mock("../src/pi.ts", async (importOriginal) => ({
   createExecutor: vi.fn(async (opts: { customTools?: StubSession["tools"] }) => ({ tools: opts.customTools ?? [], dispose: () => {}, abort: async () => {}, turns: 0 })),
   ask: vi.fn(scriptedAgent),
 }));
+/** What the last run report was made from: its atExit is what the process's exit runs, after a signal too. */
+const reports: { sources?: import("../src/run-report.ts").ReportSources } = {};
 vi.mock("../src/run-report.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/run-report.ts")>();
-  return { ...actual, startRunReport: (options: Parameters<typeof actual.startRunReport>[0]) => actual.startRunReport({ ...options, onExit: false }) };
+  return {
+    ...actual,
+    startRunReport: (options: Parameters<typeof actual.startRunReport>[0]) => {
+      const reporter = actual.startRunReport({ ...options, onExit: false });
+      return { ...reporter, attach: (sources: import("../src/run-report.ts").ReportSources) => ((reports.sources = sources), reporter.attach(sources)) };
+    },
+  };
 });
 
 const { runWork } = await import("../src/work.ts");
@@ -81,6 +89,25 @@ describe("a run of work", () => {
     expect(result.jobs.map((job) => job.status)).toEqual(["succeeded"]);
     expect(existsSync(join(dir, "out", "build", "app.py"))).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, "out", "report.json"), "utf8"))).toMatchObject({ outcome: { status: "completed" } });
+  });
+
+  it("exports the code as the process exits when a signal ends it before it finishes - from the last commit", async () => {
+    const app = spec("app", "Print one.");
+    await (await runWork(session(), "regenerate", { plainFile: app })).done;
+    spec("app", "Print one, and then two.");
+    const build = join(dir, "out", "build");
+    const run = await runWork(session(), "regenerate", { plainFile: app, report: join(dir, "out", "report.json"), exportTo: build });
+    // SIGTERM now: the process exits while the pulse is under way, and the report's last write runs atExit.
+    expect(reports.sources?.atExit?.()).toMatchObject({ build_dir_export: { exported: true, module: "app", dir: build } });
+    expect(existsSync(join(build, "app.py"))).toBe(true);
+    await run.done;
+  });
+
+  it("is refused, not crashed, in its report when it names a functional spec that is not one", async () => {
+    const app = spec("app", "Print one.");
+    const report = join(dir, "out", "report.json");
+    await expect(runWork(session(), "regenerate", { plainFile: app, funcIds: ["2"], report })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
+    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({ outcome: { status: "refused", error: expect.stringContaining("Name the functional spec as app:2") } });
   });
 
   it("refuses, as a TurriError, a config that does not parse and an export into the project", async () => {
