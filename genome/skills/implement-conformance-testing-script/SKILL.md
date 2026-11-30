@@ -127,7 +127,7 @@ The conformance tests are held to their language's formatter, linter and type ch
 
 The tools come from where the tests' dependencies come from - the build's dev dependencies installed in step 7, or what the script installs beside them for the tests (`uv pip install ruff mypy`, as it installs `pytest`). A checker the machine lacks, which nothing installs, is `69`. Every build artifact and cache the checks make goes in the working folder, never in `$2` - a Cargo or Maven project in `$2` is built with its target directory in the working folder.
 
-turri reads exit `80` as the tests' own: the conformance agent is sent the findings, and no judge is asked whether the code or the tests are wrong. So `80` is only ever "the suite passed and only the checks of the tests failed".
+turri reads exit `80` as the tests' own: the conformance agent is sent the findings as the tests' to fix, not the code's. So `80` is only ever "the suite passed and only the checks of the tests failed".
 
 ### "No tests discovered" detection
 

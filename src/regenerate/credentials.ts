@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 
 /**
  * Credentials are the person's: no agent writes them. A run that needs one and does not have it is told
- * so - by its judge, to the person - rather than given one an agent made up, which every later run then
+ * so - by the debugger, to the person - rather than given one an agent made up, which every later run then
  * fails on without anyone seeing why.
  *
  * A credential file is a `.env` or one of its variants (`.env.local`, `.env.test`); a template of one -

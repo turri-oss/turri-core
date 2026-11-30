@@ -116,8 +116,7 @@ const ROLE_ABOUT: Record<ModelRole, string> = {
   coding: "writes the code - as coding-model, which it wins over",
   conformance: "writes the conformance tests, and fixes the code they find wrong",
   reviewer: "reviews the code and its unit tests",
-  "test-reviewer": "reviews the conformance tests",
-  judge: "the test review's model - as judge-model, which it wins over",
+  "test-reviewer": "reviews the conformance tests - unnamed, on judge-model",
   arbiter: "weighs a second review",
   debugger: "a fresh look at tests that keep failing the same way",
 };
@@ -460,7 +459,7 @@ export function readConfigText(dir: string): string {
  */
 export function overriddenBy(dir: string, text: string, setting: Setting, module?: string): string[] {
   const notes: string[] = [];
-  const wins: Record<string, string> = { "harness-model": "models.chat", "coding-model": "models.coding", "judge-model": "models.judge" };
+  const wins: Record<string, string> = { "harness-model": "models.chat", "coding-model": "models.coding" };
   const over = wins[setting.key];
   if (over !== undefined && currentValue(text, over) !== undefined) notes.push(`${over} is set too, and wins over ${setting.key} - change it with /settings ${over}.`);
   if (setting.projectOnly === true || module !== undefined) return notes;

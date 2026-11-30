@@ -1,5 +1,5 @@
 import { resolve, sep } from "node:path";
-import { brokenConfig, inheritModel, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, ROLE_THINKING, splitModelSpec, type ProjectConfig } from "./config.ts";
+import { brokenConfig, inheritModel, modelOnly, modelSpec, projectModels, readProjectConfig, ROLE_THINKING, splitModelSpec, type ProjectConfig } from "./config.ts";
 import { checkModule } from "./module-check.ts";
 import { formatCheckResults } from "./plain/check.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceTestsOn } from "./conformance-switch.ts";
@@ -343,8 +343,8 @@ export function exportCode(plainFile: string, dir: string): ExportResult {
 export function reportModels(project: ProjectConfig, model: string | undefined): Record<"harness" | "coding" | "judge", { model?: string; thinking?: string }> {
   const coding = splitModelSpec(model);
   const harness = projectModels(project).harness ?? modelOnly(model);
-  // As the judge's agent finds it: its models: entry over judge-model over models.default, else the coding model's.
-  const judge = inheritModel(roleModel(project, "judge"), modelOnly(model)) ?? {};
+  // judge-model as the reviews find it: its own, else the coding model's.
+  const judge = inheritModel(project.judgeModel, modelOnly(model)) ?? {};
   const choice = (given: { model?: string; thinking?: string }, fallback: string | undefined) => ({
     ...(given.model !== undefined ? { model: given.model } : {}),
     ...((given.thinking ?? fallback) !== undefined ? { thinking: given.thinking ?? fallback } : {}),
@@ -352,6 +352,6 @@ export function reportModels(project: ProjectConfig, model: string | undefined):
   return {
     harness: choice(harness, ROLE_THINKING.planner),
     coding: choice(coding, ROLE_THINKING.coding),
-    judge: choice(judge, ROLE_THINKING.judge),
+    judge: choice(judge, ROLE_THINKING.reviewer),
   };
 }

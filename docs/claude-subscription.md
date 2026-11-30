@@ -60,7 +60,7 @@ The models are pi's Anthropic ones, under `claude-code/`, as far as your subscri
 | `claude-code/claude-haiku-4-5-20251001` | Haiku 4.5 - the fastest |
 | `claude-code/default` | whatever Claude Code itself recommends now |
 
-Each takes a thinking level, as any model in `config.turri.yaml` does - `claude-code/claude-sonnet-5:low` - which goes to Claude Code as its effort. Give Opus 5.5 and Sonnet 5 one of `low`, `medium`, `high`, `xhigh` or `max`: through Claude Code they refuse a request with thinking turned off, so `:off` and `:minimal` fail on them. A role under `models:` takes them as any model - `models: { judge: claude-code/claude-fable-5-1:high }` - and they mix with other providers' in one config.
+Each takes a thinking level, as any model in `config.turri.yaml` does - `claude-code/claude-sonnet-5:low` - which goes to Claude Code as its effort. Give Opus 5.5 and Sonnet 5 one of `low`, `medium`, `high`, `xhigh` or `max`: through Claude Code they refuse a request with thinking turned off, so `:off` and `:minimal` fail on them. A role under `models:` takes them as any model - `models: { test-reviewer: claude-code/claude-fable-5-1:high }` - and they mix with other providers' in one config.
 
 ## Check it yourself
 
