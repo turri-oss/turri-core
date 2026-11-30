@@ -99,7 +99,7 @@ What looks off is handled without asking anyone. **Code measures a signal**; a *
 | A carried folder nothing loads | no `loads` edge into it | re-sort it as evidence or left out, or keep it |
 | A card with almost nothing | fewer than one behaviour for 300 lines | redo the card on the writing tier |
 | One concept on unrelated code | its chunks in parts of the graph no edge joins | split it in the glossary |
-| A rule a writer disputes | a disputed rule | narrow it, or drop it |
+| A rule many cards contradict | two or more cards whose patterns say otherwise, as the overview's root counted them, or a rule a writer disputed | narrow it, or drop it |
 | A feature too large | more than 40 behaviours | split it |
 | Two features that are one | half their code shared | merge them |
 | Behaviours a user sees that no entry reaches | user-visible plumbing | a feature of their own, or plumbing with why |

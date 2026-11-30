@@ -306,6 +306,8 @@ describe("the graph capture's checks after the writers", () => {
     const graph = calcGraph();
     graph.apply({ edges: [1, 2, 3].map((at) => ({ id: `u${at}`, from: "bhv:calc/cli.py:6", kind: "uses" as const, made_by: "t", status: "unresolved" as const, why: `x${at}` })) });
     expect(signalsA(graph, []).map((signal) => signal.signal)).toEqual(["unresolved"]);
+    graph.apply({ nodes: [node("rule:calc:1", "rule", { text: "errors go to stderr", contradicted_by: ["chunk:source:a", "chunk:source:b"] }), node("rule:calc:2", "rule", { text: "exit 1", contradicted_by: ["chunk:source:a"] })] });
+    expect(signalsA(graph, []).map((signal) => `${signal.signal} ${signal.item}`)).toEqual(["unresolved the graph", "rule-contradicted rule:calc:1"]);
     graph.apply({ nodes: [node("bhv:calc/cli.py:11", "behaviour", { visible: "user", text: "usage", plumbing: "reached from no entry - a user sees it, so the steward looks at it" }), node("feature:a", "feature"), node("feature:b", "feature")], edges: [edge("owns", "feature:a", "bhv:calc/cli.py:6"), edge("owns", "feature:b", "bhv:calc/ops.py:3")] });
     graph.apply({ edges: [edge("uses", "bhv:calc/ops.py:3", "sym:calc/ops.py#total")] });
     const fired = signalsB(graph);

@@ -101,6 +101,8 @@ export interface GraphNode {
   phase?: "proposed" | "settled" | "written";
   // rule
   scope?: string;
+  /** rule: the cards whose patterns say otherwise, by chunk id - the steward's signal at checkpoint A. */
+  contradicted_by?: string[];
   // part
   stack?: string;
   test_reqs?: string[];

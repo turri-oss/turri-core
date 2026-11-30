@@ -42,7 +42,7 @@ const FIXES: Record<Signal["signal"], string[]> = {
 };
 
 /** Past these, a signal fires. */
-export const LIMITS = { unresolved: 3, thinLinesPerBehaviour: 300, thinMinLines: 150, featureBehaviours: 40, moduleBehaviours: 150, sameSymbols: 0.5 };
+export const LIMITS = { contradicting: 2, unresolved: 3, thinLinesPerBehaviour: 300, thinMinLines: 150, featureBehaviours: 40, moduleBehaviours: 150, sameSymbols: 0.5 };
 
 /** The signals of checkpoint A: measured on the graph and the overview, by code. */
 export function signalsA(graph: Graph, carried: string[]): Signal[] {
@@ -70,8 +70,11 @@ export function signalsA(graph: Graph, carried: string[]): Signal[] {
     const components = componentsOf(graph, chunks);
     if (components > 1) signals.push({ signal: "concept-unrelated", item: concept.id, measured: `${concept.name} is named by ${chunks.length} chunks in ${components} parts of the graph no edge joins: ${chunks.join(", ")}`, fixes: FIXES["concept-unrelated"] });
   }
-  // A rule a writer disputed, with the line that shows it: the cards' patterns are not compared here.
-  for (const rule of graph.all("rule").filter((node) => node.status === "disputed")) signals.push({ signal: "rule-contradicted", item: rule.id, measured: `disputed: ${rule.why ?? ""}`, fixes: FIXES["rule-contradicted"] });
+  // A rule many cards' patterns contradict, as the overview's root counted them - or one a writer disputed.
+  for (const rule of graph.all("rule")) {
+    const against = rule.contradicted_by ?? [];
+    if (against.length >= LIMITS.contradicting || rule.status === "disputed") signals.push({ signal: "rule-contradicted", item: rule.id, measured: rule.status === "disputed" ? `disputed: ${rule.why ?? ""}` : `${against.length} cards' patterns say otherwise: ${against.join(", ")}`, fixes: FIXES["rule-contradicted"] });
+  }
   return signals;
 }
 

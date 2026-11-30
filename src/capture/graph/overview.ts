@@ -34,6 +34,8 @@ export interface Rule {
   evidence: Evidence[];
   /** Behaviours that are nothing but a case of it, by node id: no feature describes them again. */
   instances: string[];
+  /** The cards whose patterns say otherwise, by chunk id. */
+  contradictedBy: string[];
 }
 
 export interface GlossaryEntry {
@@ -66,6 +68,7 @@ const RuleSchema = Type.Object({
   scope: Type.String({ description: "Where it holds: the part, or the folders." }),
   evidence: EvidenceList,
   instances: Type.Array(Type.String(), { description: "Behaviours (bhv:... ids) that are nothing but a case of this rule, which no feature describes again - only those." }),
+  contradicted_by: Type.Array(Type.String(), { description: "The cards (chunk ids) whose patterns say otherwise - a rule that does not hold everywhere. None when none." }),
 });
 
 const surveyPart = (SURVEY_TOOL.parameters.properties.parts as unknown as { items: { properties: Record<string, unknown> } }).items.properties;
@@ -91,7 +94,7 @@ export const OVERVIEW_TOOL = {
   convert: (params: Record<string, unknown>): Overview => {
     const parts = records(params.parts);
     const rules: Rule[] = parts.flatMap((part) =>
-      records(part.rules).map((rule) => ({ text: text(rule.text).replace(/^-\s+/, ""), part: text(part.name), scope: text(rule.scope), evidence: records(rule.evidence).map(evidenceOf), instances: strings(rule.instances) })),
+      records(part.rules).map((rule) => ({ text: text(rule.text).replace(/^-\s+/, ""), part: text(part.name), scope: text(rule.scope), evidence: records(rule.evidence).map(evidenceOf), instances: strings(rule.instances), contradictedBy: strings(rule.contradicted_by) })),
     );
     const survey: Survey = {
       parts: parts.map((part) => {
@@ -269,7 +272,7 @@ export function overviewFragment(overview: Overview, cards: Card[]): Fragment {
   }
   overview.rules.forEach((rule, at) => {
     const id = `rule:${rule.part}:${at + 1}`;
-    nodes.push({ id, kind: "rule", made_by, status: "active", text: rule.text, scope: rule.scope, part: rule.part, evidence: rule.evidence[0] });
+    nodes.push({ id, kind: "rule", made_by, status: "active", text: rule.text, scope: rule.scope, part: rule.part, evidence: rule.evidence[0], ...(rule.contradictedBy.length > 0 ? { contradicted_by: rule.contradictedBy } : {}) });
     for (const instance of rule.instances) edges.push({ id: edgeId("instance", id, instance), from: id, to: instance, kind: "instance", made_by, status: "active" });
   });
   return { nodes, edges };
