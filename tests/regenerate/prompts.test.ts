@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildConformancePrompt, buildSpecDiffPrompt, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
+import { buildConformancePrompt, buildSpecDiffPrompt, reviewedSpec, scenarioContext, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
+import { codeWork } from "../../src/regenerate/drift.ts";
+import { codeTree } from "../../src/regenerate/records.ts";
 import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
 import {
   ACCEPTANCE_TESTS,
@@ -49,7 +51,7 @@ describe("template directory resolution", () => {
 });
 
 describe("the coding agent's prompt", () => {
-  it("never shows the scenarios of a test plain file, even in a change given as the raw diff of the .plain files", () => {
+  it("leaves the test plain files out of a change given as the raw diff of the .plain files: scenarios reach it only in <scenarios>", () => {
     const testPlain = [
       "diff --git a/tests/demo/mine-two.plain b/tests/demo/mine-two.plain",
       "new file mode 100644",
@@ -127,6 +129,91 @@ describe("the coding agent's prompt", () => {
   });
 });
 
+describe("the coding agent's prompt, in parts: implemented so far, now, and later", () => {
+  // A module of three functional specs: add-task built, list-tasks this pulse's, tag-task - and the :Tag: it uses - the next pulse's.
+  const item = (id: string, markdown: string, scenarios: Array<[string, string]> = []) => ({ id, markdown, linked_resources: [], [CONFORMANCE_TESTS]: scenarios.map(([scenario, text]) => ({ id: scenario, text, linked_resources: [] })), [ACCEPTANCE_TESTS]: [] });
+  const whole = {
+    [DEFINITIONS]: ["- :Task: is a to-do item with a title.", "- :Tag: is a label on a :Task:."],
+    [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."],
+    [FUNCTIONAL_REQUIREMENTS]: [
+      item("add-task", "Add a :Task:.", [["adds", 'Adding "milk" lists "milk".']]),
+      item("list-tasks", "List every :Task:, oldest first.", [["in-order", "After adding a then b, the list is a, b."]]),
+      item("tag-task", "Give a :Task: a :Tag:.", [["tags", "Tagging milk with shop shows milk [shop]."]]),
+      item("clear", "Clear the list."),
+    ],
+  } as never;
+  const built = codeTree({ ...(whole as object), [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [FUNCTIONAL_REQUIREMENTS]: [item("add-task", "Add a :Task:.")] } as never);
+  const step = codeTree({ ...(whole as object), [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [FUNCTIONAL_REQUIREMENTS]: [item("add-task", "Add a :Task:."), item("list-tasks", "List every :Task:, oldest first.")] } as never);
+  const now = codeWork(built, step);
+  const future = codeWork(step, whole);
+  const prompt = codingPrompt({
+    moduleName: "todo",
+    changes: now,
+    specifications: { [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: ["Add a :Task:."], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] },
+    funcIds: ["add-task"],
+    cases: { fresh: false, add: [{ funcId: "list-tasks", text: "List every :Task:, oldest first." }], patch: [], again: [], delete: [], mechanical: false },
+    future,
+    scenarios: scenarioContext(whole, "todo", now, future),
+  });
+  const between = (open: string, close: string) => prompt.slice(prompt.indexOf(open), prompt.indexOf(close));
+
+  it("keeps what the pulses after this one do apart, in <future spec change>, and tells the agent to build none of it", () => {
+    expect(prompt).toContain("The specification reaches you in three parts, kept apart:\n1. Implemented so far");
+    expect(prompt).toContain("3. To implement later - <future spec change>: what the work after yours does");
+    const later = between("\n<future spec change>\n", "</future spec change>");
+    expect(later).toContain('<definitions change="1 added">\nAdded:\n  - :Tag: is a label on a :Task:.');
+    expect(later).toContain("functional spec `todo:tag-task`:\n  Give a :Task: a :Tag:.");
+    expect(later).toContain("functional spec `todo:clear`:\n  Clear the list.");
+    expect(later).not.toContain("list-tasks");
+    // What this pulse builds is in <spec change> alone; what is built, in <already implemented> alone.
+    const thisPulse = between("\n<spec change>\n", "</spec change>");
+    expect(thisPulse).toContain("functional spec `todo:list-tasks`:\n  List every :Task:, oldest first.");
+    expect(thisPulse).not.toContain("tag-task");
+    expect(between("<already implemented>\n", "</already implemented>")).not.toContain("tag-task");
+    expect(prompt).toContain("- Build nothing of <future spec change>: no code, stub, placeholder or test for it.");
+  });
+
+  it("shows every functional spec's scenarios, marked with the part it is in, as context - never as tests to write", () => {
+    const scenarios = between("<scenarios>\n", "</scenarios>");
+    expect(scenarios).toContain('<functionality module="todo" id="add-task" status="implemented">\n<conformance tests>\n# adds\nAdding "milk" lists "milk".\n</conformance tests>\n</functionality>');
+    expect(scenarios).toContain('<functionality module="todo" id="list-tasks" status="now">\n<conformance tests>\n# in-order\n');
+    expect(scenarios).toContain('<functionality module="todo" id="tag-task" status="future">\n<conformance tests>\n# tags\n');
+    // A functional spec with no scenarios has none to show.
+    expect(scenarios).not.toContain('id="clear"');
+    expect(prompt).toContain("never write a scenario out as a\n  unit test, and write no conformance test.");
+    // Not as the conformance agent's labels: they are not tests to label.
+    expect(prompt).not.toContain("conformance scenario adds of todo:add-task");
+  });
+
+  it("marks a functional spec by what touches it: this change, else the work after it, else built - one taken out has none", () => {
+    const tree = (specs: unknown[], below: unknown[] = []) => ({ [FUNCTIONAL_REQUIREMENTS]: specs, "required functional specs": below }) as never;
+    const base = item("log-in", "Log in.", [["logs-in", "It logs in."]]);
+    const wholeTree = tree([item("edit", "Edit it, now with undo.", [["edits", "It edits."]]), item("add", "Add one.", [["adds", "It adds."]])], [{ ...base, module: "base" }]);
+    const stepTree = codeTree(tree([item("edit", "Edit it."), item("gone", "Gone.", [["went", "It went."]]), item("add", "Add one.")], [{ ...base, module: "base" }]));
+    const changeNow = codeWork(codeTree(tree([item("edit", "Edit it."), item("gone", "Gone.")], [{ ...base, module: "base" }])), stepTree);
+    const statuses = scenarioContext(wholeTree, "app", changeNow, codeWork(stepTree, wholeTree)).map((spec) => `${spec.module}:${spec.funcId} ${spec.status}`);
+    expect(statuses).toEqual(["base:log-in implemented", "app:edit future", "app:add now"]);
+  });
+
+  it("is in two parts, with neither block, when nothing comes after the change and no functional spec has scenarios", () => {
+    const plain = codingPrompt();
+    expect(plain).toContain("The specification reaches you in two parts, kept apart:");
+    expect(plain).not.toContain("3. To implement later");
+    expect(plain).not.toContain("<future spec change>");
+    expect(plain).not.toContain("<scenarios>");
+    expect(codingPrompt({ empty: true, funcIds: [] })).toContain("Nothing is built yet: the working directory is empty, and the change is the whole specification.");
+    // With work after it, this change is not the whole specification.
+    expect(codingPrompt({ empty: true, funcIds: [], future })).toContain("Nothing is built yet: the working directory is empty.\n");
+  });
+
+  it("gives the reviewer the same parts, the work after it and the scenarios apart from what is new in this work", () => {
+    const spec = reviewedSpec({ moduleName: "todo", specifications: { [DEFINITIONS]: [], [NON_FUNCTIONAL_REQUIREMENTS]: [], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] }, funcIds: [], change: "(a change)", future, scenarios: scenarioContext(whole, "todo", now, future) });
+    expect(spec).toMatch(/<\/new in this work>\n<future spec change>\n[\s\S]*<\/future spec change>\n<scenarios>\n/);
+    expect(spec).toContain("- <future spec change>: ");
+    expect(reviewedSpec({ moduleName: "todo", specifications: { [DEFINITIONS]: [], [NON_FUNCTIONAL_REQUIREMENTS]: [], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] }, funcIds: [], change: "(a change)" })).not.toContain("<scenarios>");
+  });
+});
+
 describe("what the other agents are told is already implemented", () => {
   const specifications = {
     [DEFINITIONS]: ["- :App: is a console application."],
@@ -174,9 +261,15 @@ describe("how to read the specification", () => {
     for (const tag of ["<definitions>", "<implementation reqs>", "<test reqs>", "<functional specs>", "<linked resources>", "<spec change>"]) {
       expect(specPrimer({ testReqs: false })).toContain(`- ${tag}: `);
     }
-    // Scenarios are the conformance tests': only the agents that write and judge them are told of them.
+    // Scenarios are the conformance tests': only the agents that write and judge them are told of them as tests to write.
     expect(specPrimer({ testReqs: true })).toContain("- <conformance tests> and <acceptance tests>: ");
     expect(specPrimer({ testReqs: false })).not.toContain("<acceptance tests>");
+    // The coding agent of a pulse, and its reviewer, are told of them as context - and of the work after the pulse.
+    expect(specPrimer({ testReqs: false, context: true })).toContain("- <scenarios>: ");
+    expect(specPrimer({ testReqs: false, context: true })).toContain("They are not unit tests: no unit test carries one out.");
+    expect(specPrimer({ testReqs: false, context: true })).toContain("- <future spec change>: ");
+    expect(specPrimer({ testReqs: false })).not.toContain("<future spec change>");
+    expect(specPrimer({ testReqs: false })).not.toContain("<scenarios>");
     // A functional spec is known by its module and func-id, never by a number.
     expect(specPrimer({ testReqs: false })).toContain("`<module>:<func-id>`");
     expect(specPrimer({ testReqs: false })).not.toContain("from 1");

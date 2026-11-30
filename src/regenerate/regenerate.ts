@@ -20,11 +20,11 @@ import { reportActivity, reportLogNote, reportStage, unitOf } from "./activity.t
 import { debugFailure, diagnosisText } from "./debugger.ts";
 import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "./codebase.ts";
 import { confinedTools } from "./confine.ts";
-import { buildSpecDiffPrompt, describeSpecChange, reviewedSpec, sectionModules } from "./prompt.ts";
+import { buildSpecDiffPrompt, describeSpecChange, reviewedSpec, scenarioContext, sectionModules } from "./prompt.ts";
+import { codeWork, type JobCases } from "./drift.ts";
 import { abandonWork, landWork, startWork } from "./lineage.ts";
 import { healing, record, signatureHash } from "./ledger.ts";
 import { createWorkLedger, SUBMIT_WORK_NOTE } from "./submit-work.ts";
-import type { JobCases } from "./drift.ts";
 import { CODER_COMPACTION } from "./compaction.ts";
 import { gapMark, gapsSince, NOTES_TURN, notesForSession, passedOutcome, recordNote, withNotes, type SpecGap } from "./notes.ts";
 import {
@@ -183,6 +183,11 @@ export interface SpecSnapshot {
   tree: MarshalledPlainSource;
   /** The codebase's requires chain, bottom first; the last entry is the codebase itself. */
   chain: ChainEntry[];
+  /**
+   * The whole spec, its scenarios bound, when `tree` is one pulse's step of it (loop.ts): what the work after the pulse
+   * does, and every functional spec's scenarios, are shown to its coding agent from it. Not given: `tree` is the whole.
+   */
+  whole?: MarshalledPlainSource;
 }
 
 /** Parse the spec as it stands now, for a change to `plainFile`'s module. */
@@ -362,6 +367,11 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     const now = changesBetween(serializeTree(builtNow), serializeTree(options.steering.agent)).filter((change) => change.section !== TEST_REQUIREMENTS);
     return now.length > 0 ? describeSpecChange(now, moduleName) : undefined;
   };
+  // What comes after this change - from the spec this job records to the whole spec, as it is to the code - and the
+  // scenarios of every functional spec: context for the coding agent and its reviewer, kept apart from the change.
+  const whole = spec.whole ?? tree;
+  const future = codeWork(tree, whole);
+  const scenarios = scenarioContext(whole, moduleName, codingChanges, future);
   const builtFuncIds = [...getFrids(builtNow)];
   const specificationsBefore: Specifications =
     builtFuncIds.length > 0
@@ -389,6 +399,8 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     empty: listFiles(seen).length === 0,
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+    future,
+    scenarios,
   });
 
   const digestsBefore = digestFiles(buildDir);
@@ -652,7 +664,7 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
         what: `the spec change to module \`${moduleName}\``,
         // As the coding agent had it: the spec the code was built from, and the change.
         // Steered before the review, the change as the agent has it now.
-        spec: reviewedSpec({ moduleName, specifications: specificationsBefore, funcIds: builtFuncIds, modules: sectionModules(builtNow, moduleName), required: getInheritedFunctionalSpecs(builtNow), change: steeredChange() ?? codingText ?? changeText ?? options.diff, ...(startedFrom !== undefined ? { base: startedFrom } : {}) }),
+        spec: reviewedSpec({ moduleName, specifications: specificationsBefore, funcIds: builtFuncIds, modules: sectionModules(builtNow, moduleName), required: getInheritedFunctionalSpecs(builtNow), change: steeredChange() ?? codingText ?? changeText ?? options.diff, ...(startedFrom !== undefined ? { base: startedFrom } : {}), future, scenarios }),
         forChange: true,
         ...(options.cases !== undefined ? { cases: options.cases } : {}),
         label: `${moduleName} spec change`,
