@@ -29,7 +29,8 @@ export interface ResourceImage {
   mimeType: string;
 }
 
-const MAX_RESOURCE_CHARS = 8000;
+/** The longest a linked resource is shown in an agent's prompt: past it, it is cut short there, whole on disk. */
+export const MAX_RESOURCE_CHARS = 8000;
 
 /** The images a spec can link, by extension: a model reading images is sent them as they are. */
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };

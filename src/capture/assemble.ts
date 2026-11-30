@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { CONFIG_FILE, CONFIG_KEYS } from "../config.ts";
 import { withSetting } from "../config-edit.ts";
-import { referenceOf, referencePath, renderReference } from "./interface.ts";
+import { interfaceConcept, interfaceDefinition, referenceFiles, referenceOf, referenceText } from "./interface.ts";
 import { moduleConfigFile } from "../config.ts";
 import { conformanceOf } from "../stdlib.ts";
 import { covers } from "./area.ts";
@@ -408,6 +408,18 @@ export function writeCapture(plainDir: string, map: CodeMap, state: CaptureState
     writeFileSync(file, text);
     written.push(path);
   };
+  // Each part's interface reference, in as many files as it takes to be shown whole, and its concept linking each.
+  const references = (state.survey?.parts ?? []).flatMap((part) => {
+    const { entries } = referenceOf(state, part.name);
+    const api = state.pythonInterfaces?.[part.name];
+    if (entries.length === 0 && !api) return [];
+    const files = referenceFiles(part.name, referenceText(part.name, entries, api));
+    const concept = interfaceConcept(part.name);
+    for (const module of assembly.shared.filter((shared) => shared.part === part.name)) {
+      for (const definition of module.definitions) if (definition.concept === concept) definition.text = interfaceDefinition(part.name, files.length);
+    }
+    return files;
+  });
   for (const [path, text] of captureFiles(assembly)) put(path, text);
   const assets = assetsToCopy(map, state);
   for (const path of assets) {
@@ -416,12 +428,7 @@ export function writeCapture(plainDir: string, map: CodeMap, state: CaptureState
     copyFileSync(join(map.root, ...path.split("/")), target);
   }
   // Each part's interface reference, which its interface concept links: exact where the ***plain is prose.
-  for (const part of state.survey?.parts ?? []) {
-    const { entries } = referenceOf(state, part.name);
-    const api = state.pythonInterfaces?.[part.name];
-    // An extractor's list says its own heading; the Python helper's is its imports.
-    if (entries.length > 0 || api) put(referencePath(part.name), renderReference(part.name, entries) + (api ? (api.startsWith("## ") ? `\n${api}\n` : `\n## Public Python imports\n\n${api}\n`) : ""));
-  }
+  for (const [path, text] of references) put(path, text);
   const config = join(plainDir, CONFIG_FILE);
   const tested = withSetting(readFileSync(config, "utf8"), CONFIG_KEYS.conformanceTests, true);
   put(CONFIG_FILE, withSetting(tested, CONFIG_KEYS.baseFolder, assets.length > 0 ? "assets" : undefined));

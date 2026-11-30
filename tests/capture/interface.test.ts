@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Surface } from "../../src/capture/map.ts";
-import { interfaceConcept, interfaceDefinition, namedIn, optionsNotInReference, renderReference } from "../../src/capture/interface.ts";
+import { interfaceConcept, interfaceDefinition, namedIn, optionsNotInReference, referenceFiles, renderReference } from "../../src/capture/interface.ts";
+import { MAX_RESOURCE_CHARS } from "../../src/regenerate/resources.ts";
 import type { InterfaceEntry } from "../../src/capture/state.ts";
 
 const option = (name: string): Surface => ({ kind: "option", name });
@@ -89,6 +90,24 @@ describe("a part's interface reference", () => {
   it("is linked by a concept of the part's, named after it", () => {
     expect([interfaceConcept("httpie"), interfaceConcept("short-links")]).toEqual([":HttpieInterface:", ":ShortLinksInterface:"]);
     expect(interfaceDefinition("short-links")).toContain(":ShortLinksInterface: is every command, argument, option, route and environment variable of short-links a user, a client or a script calls, each exactly as [its interface reference](resources/interface/short-links.md) lists it");
+  });
+
+  it("is written in parts an agent is shown whole when it is longer than a linked resource is shown", () => {
+    const short = renderReference("httpie", HTTPIE);
+    expect(referenceFiles("httpie", short)).toEqual([["resources/interface/httpie.md", short]]);
+    const entries = (prefix: string, n: number) => Array.from({ length: n }, (_, at) => `- \`${prefix}_${at}(path: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]\` - ${"a public function of the library ".repeat(3).trimEnd()}`);
+    const long = ["# The interface of lib", "", "Every command.", "", "## `check`", "", "### Options", "", ...entries("opt", 30), "", "## Public Python imports", "", ...entries("plain_parser.plain_file.fn", 120)].join("\n") + "\n";
+    const files = referenceFiles("lib", long);
+    expect(files.length).toBeGreaterThan(2);
+    expect(files.map(([path]) => path).slice(0, 3)).toEqual(["resources/interface/lib.md", "resources/interface/lib-2.md", "resources/interface/lib-3.md"]);
+    for (const [, text] of files) expect(text.length).toBeLessThanOrEqual(MAX_RESOURCE_CHARS);
+    // Nothing is lost or repeated: every entry is in exactly one file, each later file says which part it is and what it goes on with.
+    const all = files.map(([, text]) => text).join("\n");
+    for (const line of long.split("\n").filter((line) => line.startsWith("- "))) expect(all.split(line).length - 1).toBe(1);
+    expect(files[0]![1]).toMatch(/^# The interface of lib, part 1 of \d+\n/);
+    expect(files[1]![1]).toMatch(/^# The interface of lib, part 2 of \d+\n\n## /);
+    expect(files.some(([, text]) => text.includes("## Public Python imports (continued)"))).toBe(true);
+    expect(interfaceDefinition("lib", 2)).toContain("each exactly as its interface reference lists it, in 2 parts ([its interface reference, part 1](resources/interface/lib.md), [its interface reference, part 2](resources/interface/lib-2.md)): every name");
   });
 
   it("finds the options the ***plain names that the code does not define", () => {

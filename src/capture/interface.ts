@@ -2,6 +2,7 @@ import { covers, filesOf } from "./area.ts";
 import type { Assembly } from "./assemble.ts";
 import { INTERFACE_KINDS, type CodeMap } from "./map.ts";
 import type { CapturedFeature, CaptureState, InterfaceEntry, InterfaceExclusion, InterfaceSurface } from "./state.ts";
+import { MAX_RESOURCE_CHARS } from "../regenerate/resources.ts";
 
 /**
  * The software's interface, as capture holds it: what a user, a client or a script calls by name - its commands,
@@ -116,9 +117,9 @@ export function entriesIn(entries: InterfaceEntry[], paths: string[]): Interface
   return entries.filter((entry) => [entryFile(entry), ...entry.also].some((file) => paths.some((path) => covers(path, file))));
 }
 
-/** Where a part's interface reference is, in the captured project - as the ***plain links it. */
-export function referencePath(part: string): string {
-  return `resources/interface/${part}.md`;
+/** Where a part's interface reference is, in the captured project - as the ***plain links it; a long one's later files after. */
+export function referencePath(part: string, file = 1): string {
+  return file === 1 ? `resources/interface/${part}.md` : `resources/interface/${part}-${file}.md`;
 }
 
 /** The concept a part's interface goes by - `:HttpieInterface:` - its definition linking the reference. */
@@ -127,12 +128,69 @@ export function interfaceConcept(part: string): string {
   return `:${words.map((word) => word[0]!.toUpperCase() + word.slice(1)).join("")}Interface:`;
 }
 
-/** The definition of a part's interface concept: what it is, and the reference that holds it exactly. */
-export function interfaceDefinition(part: string): string {
+/** The definition of a part's interface concept: what it is, and the reference that holds it exactly - each of its files. */
+export function interfaceDefinition(part: string, files = 1): string {
+  const links =
+    files <= 1
+      ? `[its interface reference](${referencePath(part)}) lists it`
+      : `its interface reference lists it, in ${files} parts (${Array.from({ length: files }, (_, at) => `[its interface reference, part ${at + 1}](${referencePath(part, at + 1)})`).join(", ")})`;
   return (
     `${interfaceConcept(part)} is every command, argument, option, route and environment variable of ${part} a user, a client or a script calls, ` +
-    `each exactly as [its interface reference](${referencePath(part)}) lists it: every name it has, what it takes, its choices, its default and its help.`
+    `each exactly as ${links}: every name it has, what it takes, its choices, its default and its help.`
   );
+}
+
+/** A part's whole interface reference: the entries its agents took, then the public interface an extractor listed. */
+export function referenceText(part: string, entries: InterfaceEntry[], api: string | undefined): string {
+  // An extractor's list says its own heading; the Python helper's is its imports.
+  return renderReference(part, entries) + (api ? (api.startsWith("## ") ? `\n${api}\n` : `\n## Public Python imports\n\n${api}\n`) : "");
+}
+
+/**
+ * A part's interface reference as the files it is written in. An agent that regenerates the code is shown a linked
+ * resource only so far (MAX_RESOURCE_CHARS) and the rest cut, so a longer one is written in parts short enough to be
+ * shown whole: its sections kept together where they fit, a longer one cut between its entries, its headings repeated.
+ */
+export function referenceFiles(part: string, text: string): Array<[string, string]> {
+  if (text.length <= MAX_RESOURCE_CHARS) return [[referencePath(part), text]];
+  // Room for the heading each later file opens with.
+  const limit = MAX_RESOURCE_CHARS - 200;
+  const sections: string[][] = [];
+  for (const line of text.trimEnd().split("\n")) {
+    if (sections.length === 0 || line.startsWith("## ")) sections.push([line]);
+    else sections[sections.length - 1]!.push(line);
+  }
+  const pieces: string[] = [];
+  for (const section of sections) {
+    if (section.join("\n").length <= limit) {
+      pieces.push(section.join("\n"));
+      continue;
+    }
+    const heading = section[0]!;
+    let sub: string | undefined;
+    let piece: string[] = [heading];
+    for (const line of section.slice(1)) {
+      const entry = line.startsWith("- ") || line.startsWith("### ");
+      if (entry && piece.length > 2 && [...piece, line].join("\n").length > limit) {
+        pieces.push(piece.join("\n"));
+        piece = [`${heading} (continued)`, "", ...(sub !== undefined && !line.startsWith("### ") ? [sub, ""] : [])];
+      }
+      if (line.startsWith("### ")) sub = line;
+      piece.push(line);
+    }
+    pieces.push(piece.join("\n"));
+  }
+  const bodies: string[] = [];
+  for (const piece of pieces) {
+    const last = bodies.length - 1;
+    if (last >= 0 && `${bodies[last]}\n${piece}`.length <= limit) bodies[last] = `${bodies[last]}\n${piece}`;
+    else bodies.push(piece);
+  }
+  const count = bodies.length;
+  return bodies.map((body, at) => {
+    const text = at === 0 ? body.replace(/^# .*$/m, (title) => `${title}, part 1 of ${count}`) : `# The interface of ${part}, part ${at + 1} of ${count}\n\n${body}`;
+    return [referencePath(part, at + 1), `${text.trimEnd()}\n`];
+  });
 }
 
 const quoted = (value: string) => `\`${value}\``;
