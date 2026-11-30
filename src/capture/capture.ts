@@ -52,6 +52,8 @@ export interface CaptureOptions {
   configFrom?: string;
   /** Stop after this step (`FLOW_STEPS`); a run after it goes on from there. */
   until?: string;
+  /** Tasks to run again, by a part of their name - `card src/cli.py`, `writer add` - every other result read back. */
+  again?: string[];
 }
 
 export interface CaptureResult {
@@ -130,6 +132,7 @@ export async function runCapture(options: CaptureOptions): Promise<CaptureResult
     ...(options.until !== undefined ? { until: options.until as FlowStep } : {}),
     ...(options.parallel !== undefined ? { parallel: options.parallel } : {}),
     ...(options.writeScript !== undefined ? { writeScript: options.writeScript } : {}),
+    ...(options.again !== undefined ? { again: options.again } : {}),
   });
   if ("stopped" in result) {
     return { plainDir, reportFile: reportFile(plainDir), summary: `Stopped after ${result.stopped}, as asked: the graph is in ${slashed(relative(plainDir, join(captureDir(plainDir), "graph")))}. Run the capture again to go on from there.`, modules: [], specs: 0, uncaptured: 0, failing: 0 };

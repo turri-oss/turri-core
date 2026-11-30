@@ -40,6 +40,8 @@ export interface FlowOptions {
   configFrom?: string;
   /** Writes a part's testing script: turri's skill for it unless given. */
   writeScript?: ScriptWriter;
+  /** Tasks to run again, by a part of their name, every other result read back. */
+  again?: string[];
 }
 
 export type FlowResult = { stopped: FlowStep } | LaterResult;
@@ -57,7 +59,7 @@ export async function runFlow(options: FlowOptions): Promise<FlowResult> {
     plainDir: options.plainDir,
     map: options.map,
     tracker: options.tracker,
-    store: new TaskStore(options.plainDir),
+    store: new TaskStore(options.plainDir, options.again ?? []),
     graph: new Graph(),
     tiers: options.tiers,
     pacer: paced.of,

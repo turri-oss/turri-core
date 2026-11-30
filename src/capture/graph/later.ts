@@ -42,6 +42,32 @@ type Ended = (step: FlowStep, check?: "cards" | "edges" | "overview" | "features
 
 const EARLY: FlowStep[] = ["sort", "cards", "edges"];
 
+/** Past this many behaviours, a feature's writers are sub-writers, a group of its behaviours each. */
+const SUB_WRITER_BEHAVIOURS = 20;
+
+/** A feature's behaviours in groups of about `size`, a file's kept together where it fits, in file and line order. */
+export function behaviourGroups(graph: Graph, behaviours: string[], size: number): string[][] {
+  const sorted = [...behaviours].sort((a, b) => {
+    const x = graph.node(a)?.evidence;
+    const y = graph.node(b)?.evidence;
+    return (x?.path ?? "").localeCompare(y?.path ?? "") || (x?.line ?? 0) - (y?.line ?? 0);
+  });
+  const groups: string[][] = [];
+  let open: string[] = [];
+  let path: string | undefined;
+  for (const id of sorted) {
+    const here = graph.node(id)?.evidence?.path;
+    if (open.length >= size || (open.length >= size / 2 && here !== path)) {
+      groups.push(open);
+      open = [];
+    }
+    open.push(id);
+    path = here;
+  }
+  if (open.length > 0) groups.push(open);
+  return groups;
+}
+
 export function laterSteps(context: FlowContext, options: FlowOptions, sorted: { sorted: Sorted; chunks: Chunk[]; carried: string[] }, hooks: { ended: Ended }): { published: (card: Card) => void; run: (built: { cards: Card[]; index: CardIndex }) => Promise<{ stopped: FlowStep } | LaterResult> } {
   const sources = sorted.chunks.filter((chunk) => chunk.type === "source");
   const deferred = new Map(sources.map((chunk) => {
@@ -225,6 +251,26 @@ async function runLater(
     state.features[key] = result.written !== undefined ? { key, captured: result.written.captured } : { key, failed: "what its writer handed over did not hold" };
     context.tracker.counted({ formed: graph.all("feature").length, written: Object.keys(state.features).length });
   };
+  // A feature too large for one writer: a sub-writer a group of its behaviours, each group the behaviours of a file or
+  // a few - the records put together as the feature's.
+  const writeSplit = async (feature: string, input: Omit<WriterInput, "part" | "feature">) => {
+    const owner = part(featureParts.get(feature) ?? parts[0]!.name);
+    const groups = behaviourGroups(graph, input.behaviours, SUB_WRITER_BEHAVIOURS);
+    const results = await Promise.all(groups.map((group, at) => writeFeature(context, built.index, shared, { part: owner, feature, ...input, behaviours: group, entries: input.entries.filter((entry) => group.some((id) => graph.node(id)?.evidence?.path === entry.where.replace(/:\d+$/, ""))) }, `writer ${feature.replace(/^feature:/, "")} ${at + 1} of ${groups.length}`)));
+    for (const result of results) graph.apply(result.fragment);
+    const written = results.map((result) => result.written).filter((item): item is NonNullable<typeof item> => item !== undefined);
+    const key = stateKey(owner.name, feature);
+    keyOf.set(key, feature);
+    const node = graph.node(feature)!;
+    const paths = [...new Set(input.behaviours.map((id) => graph.node(id)?.evidence?.path).filter((path): path is string => path !== undefined))];
+    const outline: FeatureOutline = { name: key.slice(key.indexOf("#") + 1), title: node.name ?? key, about: node.about ?? "", paths };
+    state.areas[owner.name]!.features = [...(state.areas[owner.name]!.features ?? []).filter((candidate) => candidate.name !== outline.name), outline];
+    state.features[key] =
+      written.length > 0
+        ? { key, captured: { specs: written.flatMap((item) => item.captured.specs), definitions: [], assumptions: written.flatMap((item) => item.captured.assumptions), uncertain: written.flatMap((item) => item.captured.uncertain), dropped: written.flatMap((item) => item.captured.dropped) } }
+        : { key, failed: "what its sub-writers handed over did not hold" };
+    context.tracker.counted({ formed: graph.all("feature").length, written: Object.keys(state.features).length });
+  };
   const entriesOf = (feature: string, behaviours: string[]) => {
     const seeded = graph.into(feature, "seeds").map((edge) => entries.get(edge.from)).filter((entry): entry is InterfaceEntry => entry !== undefined);
     const files = new Set(behaviours.map((id) => graph.node(id)?.evidence?.path));
@@ -238,7 +284,8 @@ async function runLater(
       .map((feature) => {
         const behaviours = ownedBy(graph, feature.id);
         const api = state.pythonInterfaces?.[featureParts.get(feature.id) ?? ""];
-        return writeOne(feature.id, { behaviours, entries: entriesOf(feature.id, behaviours), ...(api !== undefined ? { pythonApi: api } : {}) });
+        const input = { behaviours, entries: entriesOf(feature.id, behaviours), ...(api !== undefined ? { pythonApi: api } : {}) };
+        return behaviours.length > SUB_WRITER_BEHAVIOURS ? writeSplit(feature.id, input) : writeOne(feature.id, input);
       }),
   );
   await modules;

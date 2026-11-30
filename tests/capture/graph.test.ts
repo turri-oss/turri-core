@@ -13,6 +13,7 @@ import { buildOrder, modulePlanProblems, orderModules } from "../../src/capture/
 import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../../src/capture/graph/sort.ts";
 import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
+import { behaviourGroups } from "../../src/capture/graph/later.ts";
 import { newState } from "../../src/capture/state.ts";
 import { writeCodebase } from "./fixture.ts";
 
@@ -319,6 +320,26 @@ describe("the graph capture's results and pacing", () => {
     expect(again.value).toEqual({ said: "hi" });
     expect(changed.file).not.toBe(first.file);
     expect(JSON.parse(readFileSync(first.file, "utf8")).hash).toBe(hashOf({ step: "cards", task: "card a", model: "m", inputs: { task: "one" } }));
+  });
+
+  it("runs a task again when asked, by a part of its name, and reads every other result back", async () => {
+    const plainDir = mkdtempSync(join(tmpdir(), "turri-tasks-"));
+    roots.push(plainDir);
+    let runs = 0;
+    const work = async () => ({ value: (runs += 1) });
+    await new TaskStore(plainDir).run({ step: "cards", task: "card a", inputs: {} }, work);
+    await new TaskStore(plainDir).run({ step: "cards", task: "card b", inputs: {} }, work);
+    const again = new TaskStore(plainDir, ["card a"]);
+    expect((await again.run({ step: "cards", task: "card a", inputs: {} }, work)).cached).toBe(false);
+    expect((await again.run({ step: "cards", task: "card b", inputs: {} }, work)).cached).toBe(true);
+    expect(runs).toBe(3);
+  });
+
+  it("groups a large feature's behaviours for its sub-writers, a file's together where they fit", () => {
+    const graph = new Graph();
+    const ids = [...Array.from({ length: 6 }, (_, at) => `bhv:a.py:${at + 1}`), ...Array.from({ length: 3 }, (_, at) => `bhv:b.py:${at + 1}`)];
+    graph.apply({ nodes: ids.map((id) => node(id, "behaviour", { evidence: { path: id.split(":")[1]!, line: Number(id.split(":")[2]), quote: "x" } })) });
+    expect(behaviourGroups(graph, [...ids].reverse(), 4)).toEqual([["bhv:a.py:1", "bhv:a.py:2", "bhv:a.py:3", "bhv:a.py:4"], ["bhv:a.py:5", "bhv:a.py:6"], ["bhv:b.py:1", "bhv:b.py:2", "bhv:b.py:3"]]);
   });
 
   it("lets fewer agents of a model through at once once the provider pushes back", async () => {

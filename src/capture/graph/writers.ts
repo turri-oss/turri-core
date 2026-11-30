@@ -202,7 +202,7 @@ function writerTools(context: FlowContext, index: CardIndex, shared: WriterShare
 }
 
 /** What does not hold in a writer's record: the feature checks, every behaviour accounted for, func-ids free, tests real. */
-export function writtenProblems(context: FlowContext, shared: WriterShared, input: WriterInput, behaviours: string[], answer: WrittenFeature): string[] {
+export function writtenProblems(context: FlowContext, shared: WriterShared, input: WriterInput, behaviours: string[], answer: WrittenFeature, claimant: string = input.feature): string[] {
   const problems = featureProblems(answer.captured, shared.concepts(input.part.name), Number.POSITIVE_INFINITY, { uncapped: true, mayBeEmpty: input.surfaces !== undefined });
   const ids = new Set(answer.captured.specs.map((spec) => spec.funcId));
   const captured = new Set(Object.values(answer.captures).flat());
@@ -215,7 +215,7 @@ export function writtenProblems(context: FlowContext, shared: WriterShared, inpu
     if (!ids.has(test.funcId)) continue;
     if (context.graph.node(test.test)?.kind !== "test") problems.push(`Scenario ${test.scenarioId} of ${test.funcId}: ${test.test} is no test - give a test:... id, or none.`);
   }
-  problems.push(...shared.clashes(input.part.name, input.feature, [...ids]));
+  problems.push(...shared.clashes(input.part.name, claimant, [...ids]));
   if (input.surfaces !== undefined) problems.push(...gapProblems(answer.captured, input.surfaces));
   for (const funcId of ids) if (!isKebab(funcId)) problems.push(`${funcId} is not short kebab-case.`);
   return problems;
@@ -261,16 +261,17 @@ export async function writeFeature(context: FlowContext, index: CardIndex, share
     // those alone: never a module's frontmatter, its imports or its reqs, which code writes.
     const { answer } = await stepAgent(context, { label, tier: "capture", effort: "high", task, reads: true, rules: REVIEW_TEXT_RULES, tools, gate: "writers" }, meter, (session) =>
       session.untilHolds("", submit, (written) => {
-        const problems = writtenProblems(context, shared, input, [...input.behaviours, ...added.behaviours], written);
+        // A sub-writer claims as itself: two writers of one feature never share a func-id either.
+        const problems = writtenProblems(context, shared, input, [...input.behaviours, ...added.behaviours], written, label);
         // The first to claim a func-id keeps it: claimed as soon as a record holds.
-        if (problems.length === 0) shared.claim(input.part.name, input.feature, written.captured.specs.map((spec) => spec.funcId));
+        if (problems.length === 0) shared.claim(input.part.name, label, written.captured.specs.map((spec) => spec.funcId));
         return problems;
       }),
     );
     const fragment = writtenFragment(context, input, answer, added);
     return { value: answer, fragment, ok: answer !== undefined };
   });
-  if (made.cached && made.value !== undefined) shared.claim(input.part.name, input.feature, made.value.captured.specs.map((spec) => spec.funcId));
+  if (made.cached && made.value !== undefined) shared.claim(input.part.name, label, made.value.captured.specs.map((spec) => spec.funcId));
   return { ...(made.value !== undefined ? { written: made.value } : {}), fragment: made.fragment ?? {} };
 }
 

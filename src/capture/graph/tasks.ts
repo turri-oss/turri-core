@@ -63,9 +63,13 @@ export class TaskStore {
   /** Every task run or found in this capture, by its file: what the guide and the report read. */
   readonly records: Array<TaskRecord<unknown> & { cached: boolean; file: string }> = [];
 
-  constructor(plainDir: string) {
+  /** Tasks whose stored results are not read back but run again - by a part of their name, `card src/cli.py`. */
+  private readonly again: string[];
+
+  constructor(plainDir: string, again: string[] = []) {
     this.dir = join(captureDir(plainDir), "tasks");
     this.place = { project: plainDir };
+    this.again = again;
   }
 
   fileOf(spec: TaskSpec, hash: string): string {
@@ -77,7 +81,7 @@ export class TaskStore {
     const hash = hashOf({ step: spec.step, task: spec.task, model: spec.model ?? null, inputs: spec.inputs });
     const file = this.fileOf(spec, hash);
     const relative = slashed(file.slice(this.dir.length + 1));
-    if (existsSync(file)) {
+    if (existsSync(file) && !this.again.some((name) => spec.task.includes(name))) {
       try {
         const found = JSON.parse(readFileSync(file, "utf8")) as TaskRecord<T>;
         if (found.hash === hash) {
