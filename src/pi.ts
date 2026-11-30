@@ -989,17 +989,22 @@ export async function createJudge(opts: {
   task?: string;
 }): Promise<{ session: AgentSession; modelNote: string }> {
   const modelRuntime = opts.borrowAuthFrom.modelRuntime;
-  let model;
+  // The executor's model and level, unless the gate names a model pi knows - never pi's own default, which may be one
+  // the person has no access to.
+  let model = opts.borrowAuthFrom.model;
+  let thinking: ThinkingLevel | undefined = opts.borrowAuthFrom.thinkingLevel;
   let modelNote = "executor model";
 
   if (opts.modelSpec) {
-    const slash = opts.modelSpec.indexOf("/");
+    // `provider/model-id:level`: the level is how hard it thinks, not part of the model's id.
+    const chosen = splitModelSpec(opts.modelSpec);
+    const spec = chosen.model ?? "";
+    const slash = spec.indexOf("/");
     if (slash === -1) throw new Error(`gate model must be "provider/model-id", got "${opts.modelSpec}"`);
-    const provider = opts.modelSpec.slice(0, slash);
-    const modelId = opts.modelSpec.slice(slash + 1);
-    const found = new ModelRegistry(modelRuntime).find(provider, modelId);
+    const found = new ModelRegistry(modelRuntime).find(spec.slice(0, slash), spec.slice(slash + 1));
     if (found) {
       model = found;
+      thinking = chosen.thinking;
       modelNote = opts.modelSpec;
     } else {
       modelNote = `executor model (${opts.modelSpec} not configured)`;
@@ -1016,6 +1021,8 @@ export async function createJudge(opts: {
     // Judges assess specs against the rules, so they have them too.
     resourceLoader: await subAgentResources(opts.cwd, true, opts.task),
   });
+  // After the model: a model picks a thinking level of its own.
+  if (thinking !== undefined) session.setThinkingLevel(thinking);
   if (opts.task !== undefined) pendingTask.set(session, opts.task);
   return { session, modelNote };
 }

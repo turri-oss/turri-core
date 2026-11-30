@@ -1,6 +1,7 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { ask, BEGIN, createJudge } from "./pi.ts";
 import { renderPrompt } from "./prompts.ts";
+import { JobStoppedError } from "./regenerate/activity.ts";
 import { createVerdictTool, type Verdict } from "./tools.ts";
 import type { ReviewSpec } from "./skill.ts";
 
@@ -8,6 +9,8 @@ export interface JudgeResult {
   index: number;
   model: string;
   verdict: Verdict | undefined;
+  /** Why it gave no verdict, when its turn failed. */
+  error?: string;
 }
 
 export interface GateOutcome {
@@ -50,6 +53,11 @@ export async function runGate(opts: {
       opts.onJudgeStart?.(index, modelNote);
       try {
         await ask(session, BEGIN);
+      } catch (error) {
+        // Stopped: the run unwinds. Anything else - its model refused, the provider failed - is a judge that gave no
+        // verdict, which counts as a fail, not a run that ends.
+        if (error instanceof JobStoppedError) throw error;
+        return { index, model: modelNote, verdict: undefined, error: error instanceof Error ? error.message : String(error) };
       } finally {
         session.dispose();
       }
@@ -70,7 +78,10 @@ export async function runGate(opts: {
     ? ""
     : results
         .flatMap((r) => {
-          if (!r.verdict) return [`- judge ${r.index + 1} returned no verdict; treat as a failure and re-check the rubric yourself`];
+          if (!r.verdict) {
+            const why = r.error !== undefined ? ` - it failed: ${r.error.split("\n")[0]!.slice(0, 300)}` : "";
+            return [`- judge ${r.index + 1} returned no verdict${why}; treat as a failure and re-check the rubric yourself`];
+          }
           return r.verdict.violations.map((v) => `- [${v.criterion}] found: ${v.evidence} -> ${v.fix}`);
         })
         .filter((line, i, all) => all.indexOf(line) === i)

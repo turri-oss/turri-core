@@ -63,7 +63,7 @@ Each step is told where its skill's files are, so a path it names - `references/
 
 - **Whether review happens.** The gate is an edge. There is no prompt the executor can write that skips it.
 - **How many attempts.** `max_retries` is a counter in graph state. The executor is never asked how many tries it would like.
-- **What "fail" means.** Judges answer through a schema (`submit_verdict`), so the router branches on a value. A judge that returns no verdict counts as a fail - silence is not consent.
+- **What "fail" means.** Judges answer through a schema (`submit_verdict`), so the router branches on a value. A judge that returns no verdict counts as a fail - silence is not consent. So does one whose turn fails - its model refused, the provider down: the gate fails, the critique says why, and the run goes on to its retry or escalation rather than ending.
 - **What gets reviewed.** The executor's only write path for the artifact is `write_artifact`, pointed at a path the graph chose. A step that produces no artifact fails its gate without spending a single judge call. A step with no gate is asked for none: its reply is what it gives - an analysis's verdict (`COMPATIBLE`, or the pairs that conflict) is all it says - and the last step's is the skill's result. A skill that only reads is not told it changed nothing, as one that writes is.
 - **Who is judging.** Each judge is a fresh session given the artifact and the rubric and nothing else. It never sees the executor's transcript, because a judge that inherits the actor's reasoning inherits its rationalisations.
 
@@ -112,7 +112,7 @@ The gate machinery - the no-artifact rejection, the retry loop, escalation - is 
 | `on_fail: abort` | the first failure ends the run, exit 1 |
 | `quorum: any` | one passing judge is enough |
 | `judges: 3` | three sessions run concurrently |
-| `model: google/gemini-3-pro` | judges run on another provider; an unconfigured model falls back with a note |
+| `model: google/gemini-3-pro` | judges run on another provider - `provider/model-id:level` thinks at that level; an unconfigured model falls back to the executor's model and level, with a note |
 | `after: drafts` | rejected at load: `gate references unknown step 'drafts'` |
 
 A trace, with a rubric strict enough that the first draft fails:
