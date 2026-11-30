@@ -1089,6 +1089,11 @@ export type LedgerEvent = {
     item: string;
     fix?: string;
     held: boolean;
+} | {
+    kind: "capture.invariants";
+    step: string;
+    held: boolean;
+    problems: string[];
 };
 
 // @public

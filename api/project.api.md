@@ -77,6 +77,7 @@ export class CaptureError extends Error {
 
 // @public (undocumented)
 export interface CaptureOptions {
+    again?: string[];
     // (undocumented)
     codingModel?: string;
     configFrom?: string;
@@ -857,6 +858,11 @@ export type LedgerEvent = {
     item: string;
     fix?: string;
     held: boolean;
+} | {
+    kind: "capture.invariants";
+    step: string;
+    held: boolean;
+    problems: string[];
 };
 
 // @public (undocumented)
