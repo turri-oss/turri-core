@@ -26,6 +26,8 @@ export class WriterShared {
   readonly funcIds = new Map<string, Map<string, string>>();
   readonly glossary = new Map<string, Definition[]>();
   readonly proposed: Array<{ part: string; definition: Definition; by: string }> = [];
+  /** Each import path of the library by the one it is defined at: a re-export is the same operation. */
+  readonly importPaths = new Map<string, string>();
 
   concepts(part: string): Definition[] {
     return this.glossary.get(part) ?? [];
@@ -36,6 +38,11 @@ export class WriterShared {
     const known = this.concepts(part);
     const same = known.find((candidate) => candidate.concept.toLowerCase() === definition.concept.toLowerCase());
     if (same !== undefined) return `${same.concept} is in the glossary already: ${same.text} Use it.`;
+    // One operation of the library is one concept, whoever names it first, by whichever of its import paths.
+    const ours = (text: string) => importPathsIn(text).flatMap((path) => (this.importPaths.has(path) ? [this.importPaths.get(path)!] : []));
+    const paths = new Set(ours(definition.text));
+    const named = paths.size === 0 ? undefined : known.find((candidate) => ours(candidate.text).some((path) => paths.has(path)));
+    if (named !== undefined) return `${named.concept} names that already: ${named.text} Use it.`;
     const problems = definitionProblems([definition], new Set(known.map((candidate) => candidate.concept)));
     if (problems.length > 0) return `Not added: ${problems.join(" ")}`;
     this.glossary.set(part, [...known, definition]);
@@ -54,6 +61,11 @@ export class WriterShared {
     for (const id of ids) if (!taken.has(id)) taken.set(id, feature);
     this.funcIds.set(part, taken);
   }
+}
+
+/** The import paths a text names in code: `plain_parser.plain_file.plain_file_parser(...)`, `app.errors.NotFound`. */
+export function importPathsIn(text: string): string[] {
+  return [...text.matchAll(/`([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)(?=[`(\s])/g)].map((match) => match[1]!);
 }
 
 export interface WrittenFeature {
@@ -255,8 +267,9 @@ function writerContext(context: FlowContext, shared: WriterShared, input: Writer
   const docs = [...new Set(input.behaviours.flatMap((id) => graph.into(id, "documents").map((edge) => edge.from)))].map((id) => graph.node(id)).filter((doc): doc is GraphNode => doc !== undefined);
   const others = graph.all("feature").filter((other) => other.id !== input.feature);
   const concept = interfaceConcept(input.part.name);
-  // The library's operations the feature is reached through: the exports that seed it or make its behaviours happen.
-  const operations = [...new Set([...graph.into(input.feature, "seeds").map((edge) => edge.from), ...input.behaviours.flatMap((id) => graph.into(id, "exposes").map((edge) => edge.from))])]
+  // The library's operations the feature is reached through - the exports that seed it or make its behaviours happen -
+  // and what they raise or return: the exports attached to it.
+  const operations = [...new Set([...graph.into(input.feature, "seeds", "attaches").map((edge) => edge.from), ...input.behaviours.flatMap((id) => graph.into(id, "exposes").map((edge) => edge.from))])]
     .map((id) => graph.node(id))
     .filter((entry): entry is GraphNode => entry?.kind === "entry" && entry.type === "export");
   return [
@@ -270,7 +283,7 @@ function writerContext(context: FlowContext, shared: WriterShared, input: Writer
     input.surfaces !== undefined
       ? referenceBlock("the interface to capture", renderPrompt("capture/capture-gaps"), input.entries, input.surfaces.filter((surface) => !input.entries.some((entry) => entrySurface(entry).name === surface.name)))
       : referenceBlock("the interface of your feature", renderPrompt("capture/capture-reference-yours", { concept }), input.entries, []),
-    ...(operations.length > 0 ? [`<the library's operations of your feature>\n${operations.map((entry) => `- \`${entry.name}${entry.signature ?? ""}\` (${entry.where})`).join("\n")}\n</the library's operations of your feature>`] : []),
+    ...(operations.length > 0 ? [`<the library's operations of your feature>\n${operations.map((entry) => `- \`${entry.name}${entry.signature !== undefined && !entry.signature.startsWith("class ") ? entry.signature : ""}\`${entry.signature?.startsWith("class ") === true ? ` - \`${entry.signature}\`` : ""}${(entry.aliases ?? []).length > 0 ? `, also imported as ${entry.aliases!.map((alias) => `\`${alias}\``).join(", ")}` : ""} (${entry.where})`).join("\n")}\n</the library's operations of your feature>`] : []),
     ...(input.pythonApi !== undefined ? [renderPrompt("capture/capture-python-api", { concept, api: input.pythonApi.slice(0, 12_000) })] : []),
     `<its tests>\n${tests.map((test) => `- ${test.id} "${test.name}" (${test.through_public === true ? "through its interface" : "calls its code"}): ${graph.out(test.id, "tests").map((edge) => edge.to).join(", ")}`).join("\n") || "The original has no test of it."}\n</its tests>`,
     ...(docs.length > 0 ? [`<its docs>\n${docs.map((doc) => `- ${doc.id}: ${doc.text}`).join("\n")}\n</its docs>`] : []),

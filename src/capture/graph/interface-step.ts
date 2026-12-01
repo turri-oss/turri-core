@@ -201,7 +201,7 @@ export async function testNamedInterface(context: FlowContext, sorted: Sorted, u
   const entries = known.flatMap((item) => ("entries" in item.batch ? item.batch.entries : []));
   const excluded = known.flatMap((item) => ("entries" in item.batch ? item.batch.excluded : []));
   // An export is named by its import path; a test may use its own name alone.
-  const exports = new Set(context.graph.all("entry").filter((entry) => entry.type === "export").flatMap((entry) => [entry.name!, entry.name!.split(".").at(-1)!]));
+  const exports = new Set(context.graph.all("entry").filter((entry) => entry.type === "export").flatMap((entry) => [entry.name!, ...(entry.aliases ?? [])].flatMap((name) => [name, name.split(".").at(-1)!])));
   const missing = [...new Set(used)].filter((name) => !exports.has(name) && missedLeads([{ interface: [{ type: "lead", name, path: "", line: 0, behaviours: [] }] } as unknown as Card], entries, excluded).length > 0);
   if (missing.length === 0) return [];
   const captured = [...sorted.fates].filter(([, fate]) => fate.fate === "capture").map(([path]) => path);

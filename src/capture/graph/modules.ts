@@ -7,6 +7,7 @@ import { submitTool } from "./agent.ts";
 import { stepAgent, taskText, type FlowContext } from "./context.ts";
 import { ownedBy } from "./features.ts";
 import { edgeId, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
+import type { CodeMap } from "../map.ts";
 
 /**
  * Step 7 of the graph capture (docs/capture.md, "7. Modules"): the order is code - features sorted so each comes after
@@ -99,28 +100,105 @@ export function modulePlanProblems(plan: ModulePlan[], features: string[], cycle
 }
 
 /**
- * The modules in build order: each after every module one of its features builds on; a plan whose modules need each
- * other gathered into one. Each module requires the one before it, as turri builds a chain.
+ * The modules in build order: each after every module one of its features builds on - by the graph's `builds-on`, and by
+ * the code's own imports, a feature's files importing another's - and, where neither decides, in the order the plan
+ * gives, core first. A plan whose modules need each other keeps its own order between them. Each module requires the
+ * one before it, as turri builds a chain.
  */
-export function orderModules(graph: Graph, plan: ModulePlan[]): ModulePlan[] {
+export function orderModules(graph: Graph, plan: ModulePlan[], map?: CodeMap): ModulePlan[] {
   const moduleOf = new Map(plan.flatMap((module) => module.features.map((feature) => [feature, module.name] as const)));
   const pseudo = new Map<string, Set<string>>(plan.map((module) => [module.name, new Set<string>()]));
   for (const module of plan) for (const feature of module.features) for (const edge of graph.out(feature, "builds-on")) {
     const other = moduleOf.get(edge.to!);
     if (other !== undefined && other !== module.name) pseudo.get(module.name)!.add(other);
   }
+  if (map !== undefined) for (const [feature, others] of importDependencies(graph, map, [...moduleOf.keys()])) {
+    for (const other of others) {
+      const [mine, theirs] = [moduleOf.get(feature)!, moduleOf.get(other)!];
+      if (mine !== theirs) pseudo.get(mine)!.add(theirs);
+    }
+  }
+  // Each next module: the first in the plan's order whose modules before it are all placed - the plan's order kept
+  // wherever what builds on what does not decide. Modules that need each other: the first of them in the plan's order.
   const done: string[] = [];
-  const visiting = new Set<string>();
-  const visit = (name: string) => {
-    if (done.includes(name) || visiting.has(name)) return;
-    visiting.add(name);
-    for (const before of [...pseudo.get(name)!].sort()) visit(before);
-    visiting.delete(name);
-    done.push(name);
-  };
-  for (const module of plan) visit(module.name);
+  const left = plan.map((module) => module.name);
+  while (left.length > 0) {
+    const next = left.find((name) => [...pseudo.get(name)!].every((before) => done.includes(before))) ?? left[0]!;
+    done.push(next);
+    left.splice(left.indexOf(next), 1);
+  }
   const byName = new Map(plan.map((module) => [module.name, module]));
   return done.map((name) => byName.get(name)!);
+}
+
+/** The files a feature's code is in: where its behaviours are, and its exports - those that seed it and those attached. */
+export function featureFiles(graph: Graph, feature: string): Map<string, number> {
+  const files = new Map<string, number>();
+  const add = (path: string | undefined) => {
+    if (path !== undefined && path !== "") files.set(path, (files.get(path) ?? 0) + 1);
+  };
+  for (const id of ownedBy(graph, feature)) add(graph.node(id)?.evidence?.path);
+  for (const edge of graph.into(feature, "seeds", "attaches")) add(graph.node(edge.from)?.where?.replace(/:\d+$/, ""));
+  return files;
+}
+
+/**
+ * What each feature needs built before it, by the code's own imports: a feature whose files import a file another
+ * feature's code is mostly in. The import graph is there whatever the cards linked.
+ */
+export function importDependencies(graph: Graph, map: CodeMap, features: string[]): Map<string, Set<string>> {
+  const filesOf = new Map(features.map((feature) => [feature, featureFiles(graph, feature)]));
+  // Each file's feature: the one with most of its code there.
+  const ownerOfFile = new Map<string, { feature: string; count: number }>();
+  for (const [feature, files] of filesOf) for (const [path, count] of files) if ((ownerOfFile.get(path)?.count ?? 0) < count) ownerOfFile.set(path, { feature, count });
+  const imports = new Map(map.files.map((file) => [file.path, file.imports]));
+  const needs = new Map<string, Set<string>>();
+  for (const [feature, files] of filesOf) {
+    const found = new Set<string>();
+    for (const path of files.keys()) for (const target of imports.get(path) ?? []) {
+      const owner = ownerOfFile.get(target)?.feature;
+      if (owner !== undefined && owner !== feature) found.add(owner);
+    }
+    needs.set(feature, found);
+  }
+  return needs;
+}
+
+/**
+ * A feature whose ***plain calls what a later module builds - an operation of the library, a command - moved up to the
+ * module that builds the last of it, with what it builds on: a module is built and conformance tested before anything
+ * is built on it, so its scenarios can use only what it and the modules below it build. `provides` names each callable
+ * by the feature that builds it; `calls` gives what a feature's ***plain calls of them.
+ */
+export function placeByCalls(
+  plan: ModulePlan[],
+  provides: Map<string, string>,
+  calls: (feature: string) => string[],
+  buildsOn: (feature: string) => string[],
+): { plan: ModulePlan[]; moves: Array<{ feature: string; from: string; to: string; because: string[] }> } {
+  const modules = plan.map((module) => ({ ...module, features: [...module.features] }));
+  const moves: Array<{ feature: string; from: string; to: string; because: string[] }> = [];
+  const indexOf = () => new Map(modules.flatMap((module, at) => module.features.map((feature) => [feature, at] as const)));
+  // Each move only goes up the chain, so this ends: at most every feature to the last module.
+  for (let round = 0; round <= modules.length * modules.reduce((sum, module) => sum + module.features.length, 0); round += 1) {
+    const at = indexOf();
+    let moved = false;
+    for (const [feature, here] of at) {
+      const needed = [
+        ...calls(feature).flatMap((name) => (provides.has(name) && provides.get(name) !== feature && at.has(provides.get(name)!) ? [{ at: at.get(provides.get(name)!)!, why: `\`${name}\`` }] : [])),
+        ...buildsOn(feature).flatMap((other) => (at.has(other) ? [{ at: at.get(other)!, why: other }] : [])),
+      ];
+      const target = Math.max(here, ...needed.map((item) => item.at));
+      if (target <= here) continue;
+      modules[here]!.features = modules[here]!.features.filter((candidate) => candidate !== feature);
+      modules[target]!.features.push(feature);
+      moves.push({ feature, from: modules[here]!.name, to: modules[target]!.name, because: needed.filter((item) => item.at === target).map((item) => item.why) });
+      moved = true;
+      break;
+    }
+    if (!moved) break;
+  }
+  return { plan: modules.filter((module) => module.features.length > 0), moves };
 }
 
 /** The modules as nodes: `holds` their features, `requires` the one before. */
@@ -175,7 +253,7 @@ async function modulesTree(context: FlowContext, part: string, features: string[
     return { value: answer ?? proposed.map((module) => ({ name: module.name.replace(/@\d+$/, ""), concern: module.concern, from: [module.name] })), ok: answer !== undefined };
   });
   const plan = made.value.map((module) => ({ name: module.name, concern: module.concern, features: ordered.filter((feature) => proposed.some((group) => module.from.includes(group.name) && group.features.includes(feature))) }));
-  return orderModules(context.graph, uniqueNames(plan));
+  return orderModules(context.graph, uniqueNames(plan), context.map);
 }
 
 function uniqueNames(plan: ModulePlan[]): ModulePlan[] {
@@ -214,5 +292,5 @@ async function modulesOf(context: FlowContext, part: string, features: string[],
     // A plan that never held: one module, the part's - what the order alone gives.
     return { value: answer ?? [{ name: kebab(part) || "main", concern: `everything of ${part}`, features: ordered }], ok: answer !== undefined };
   });
-  return orderModules(graph, made.value.map((module) => ({ ...module, features: ordered.filter((feature) => module.features.includes(feature)) })));
+  return orderModules(graph, made.value.map((module) => ({ ...module, features: ordered.filter((feature) => module.features.includes(feature)) })), context.map);
 }

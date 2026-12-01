@@ -28,6 +28,7 @@ export type EdgeKind =
   | "owns"
   | "instance"
   | "seeds"
+  | "attaches"
   | "builds-on"
   | "drops"
   | "holds"

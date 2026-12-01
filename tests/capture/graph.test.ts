@@ -10,13 +10,13 @@ import { forgetFiles, quoteProblem } from "../../src/capture/graph/evidence-chec
 import { checkExpectations } from "../../src/capture/graph/expect.ts";
 import { applyOp, exposedInstances, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures, reach } from "../../src/capture/graph/features.ts";
 import { Graph, invariants, type GraphEdge, type GraphNode } from "../../src/capture/graph/graph.ts";
-import { buildOrder, modulePlanProblems, orderModules } from "../../src/capture/graph/modules.ts";
+import { buildOrder, modulePlanProblems, orderModules, placeByCalls } from "../../src/capture/graph/modules.ts";
 import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../../src/capture/graph/sort.ts";
 import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
-import { behaviourGroups } from "../../src/capture/graph/later.ts";
-import { resubmitted } from "../../src/capture/graph/writers.ts";
+import { behaviourGroups, exportEntries } from "../../src/capture/graph/later.ts";
+import { importPathsIn, resubmitted, WriterShared } from "../../src/capture/graph/writers.ts";
 import { newState } from "../../src/capture/state.ts";
 import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -291,6 +291,39 @@ describe("the graph capture's features", () => {
     expect(features.find((feature) => feature.entries.includes("entry:command:add"))!.behaviours).toEqual(["bhv:calc/cli.py:6"]);
   });
 
+  it("attaches an exception class to the feature whose code raises it, never a feature of its own", () => {
+    const graph = calcGraph();
+    graph.apply({
+      nodes: [
+        node("sym:calc/errors.py#NoNumbers", "symbol", { name: "NoNumbers", file: "calc/errors.py", lines: [1, 2] }),
+        node("entry:export:calc.errors.NoNumbers", "entry", { name: "calc.errors.NoNumbers", type: "export", signature: "class NoNumbers(ValueError)", where: "calc/errors.py:1" }),
+      ],
+      edges: [edge("names", "entry:export:calc.errors.NoNumbers", "sym:calc/errors.py#NoNumbers"), edge("uses", "bhv:calc/cli.py:6", "sym:calc/errors.py#NoNumbers")],
+    });
+    const proposal = proposeFeatures(graph);
+    expect(proposal.features.some((feature) => feature.entries.includes("entry:export:calc.errors.NoNumbers"))).toBe(false);
+    const add = proposal.features.find((feature) => feature.entries.includes("entry:command:add"))!;
+    expect(add.attached).toEqual(["entry:export:calc.errors.NoNumbers"]);
+    graph.apply(featureFragment(graph, proposal, "code"));
+    expect(graph.into(add.id, "attaches").map((item) => item.from)).toEqual(["entry:export:calc.errors.NoNumbers"]);
+    expect(invariants(graph, { owners: true })).toEqual([]);
+  });
+
+  it("makes one entry of a name and its re-export, named where it is defined, the other import path its alias", () => {
+    const graph = new Graph();
+    graph.apply({ nodes: [node("sym:pkg/core.py#parse", "symbol", { name: "parse", file: "pkg/core.py", lines: [3, 9] }), node("bhv:pkg/core.py:5", "behaviour", { text: "parses", visible: "user", evidence: { path: "pkg/core.py", line: 5, quote: "x" } })] });
+    const card = (chunk: string, lead: Card["interface"][number], behaviours: Card["behaviours"] = []): Card => ({ chunk, summary: "", symbols: [], states: [], behaviours, concepts: [], needs: [], interface: [lead], patterns: [] });
+    const fragment = exportEntries(
+      [
+        card("chunk:source:pkg/__init__.py", { type: "export", name: "pkg.parse", path: "pkg/__init__.py", line: 1, behaviours: [] }),
+        card("chunk:source:pkg/core.py", { type: "export", name: "pkg.core.parse", path: "pkg/core.py", line: 3, behaviours: ["b1"], signature: "(text: str) -> dict" }, [{ id: "b1", text: "parses", visible: "user", evidence: { path: "pkg/core.py", line: 5, quote: "x" }, links: [] }]),
+      ],
+      graph,
+    );
+    expect(fragment.nodes?.map((item) => [item.id, item.aliases, item.signature])).toEqual([["entry:export:pkg.core.parse", ["pkg.parse"], "(text: str) -> dict"]]);
+    expect(fragment.edges?.map((item) => `${item.kind} ${item.to}`).sort()).toEqual(["exposes bhv:pkg/core.py:5", "names sym:pkg/core.py#parse"]);
+  });
+
   it("says a feature builds on another when a behaviour it owns uses code another owns", () => {
     const graph = calcGraph();
     graph.apply({ nodes: [node("feature:a", "feature"), node("feature:b", "feature")], edges: [edge("owns", "feature:a", "bhv:calc/cli.py:13"), edge("owns", "feature:b", "bhv:calc/cli.py:6")] });
@@ -304,6 +337,20 @@ describe("the graph capture's glossary", () => {
     graph.apply({ edges: [{ ...edge("uses", "bhv:calc/cli.py:6", "sym:calc/ops.py#total"), carries: ["operand", "args", "the sum"] }] });
     const relabelled = relabelCarries(graph, [{ concept: ":Operand:", part: "calc", codeWords: ["args"], fromCards: ["operand"] }]);
     expect(relabelled.map((item) => item.carries)).toEqual([[":Operand:", "the sum"]]);
+  });
+});
+
+describe("the glossary the writers share", () => {
+  it("refuses a second concept for an operation of the library another names already, by either import path", () => {
+    const shared = new WriterShared();
+    shared.importPaths.set("calc_lib.sum", "calc_lib.ops.sum");
+    shared.importPaths.set("calc_lib.ops.sum", "calc_lib.ops.sum");
+    shared.glossary.set("calc", []);
+    expect(shared.propose("calc", { concept: ":SumOperation:", text: ":SumOperation: is the operation `calc_lib.sum(*numbers: int) -> int` of the library; it answers the sum." }, "a")).toContain("Added");
+    expect(shared.propose("calc", { concept: ":CalcSum:", text: ":CalcSum: is the operation `calc_lib.ops.sum(*numbers: int) -> int` of the library." }, "b")).toContain(":SumOperation: names that already");
+    // A dotted name that is not the library's is no reason to refuse.
+    expect(shared.propose("calc", { concept: ":Report:", text: ":Report: is what `json.dumps` writes." }, "c")).toContain("Added");
+    expect(importPathsIn("`a.b.c(x)` and `d.e` but not f.g")).toEqual(["a.b.c", "d.e"]);
   });
 });
 
@@ -342,6 +389,47 @@ describe("the graph capture's modules", () => {
     ]);
     const ordered = orderModules(graph, [{ name: "late", concern: "", features: ["feature:d"] }, { name: "early", concern: "", features: ["feature:a", "feature:b", "feature:c"] }]);
     expect(ordered.map((module) => module.name)).toEqual(["early", "late"]);
+  });
+
+  it("orders modules by the code's own imports where no feature builds on another, and keeps the plan's order where neither decides", () => {
+    const graph = new Graph();
+    graph.apply({
+      nodes: [
+        ...["cli", "parse", "errors", "docs"].map((name) => node(`feature:${name}`, "feature")),
+        node("bhv:cli.py:1", "behaviour", { evidence: { path: "app/cli.py", line: 1, quote: "" } }),
+        node("bhv:parse.py:1", "behaviour", { evidence: { path: "app/parse.py", line: 1, quote: "" } }),
+        node("bhv:errors.py:1", "behaviour", { evidence: { path: "app/errors.py", line: 1, quote: "" } }),
+        node("bhv:docs.py:1", "behaviour", { evidence: { path: "app/docs.py", line: 1, quote: "" } }),
+      ],
+      edges: [edge("owns", "feature:cli", "bhv:cli.py:1"), edge("owns", "feature:parse", "bhv:parse.py:1"), edge("owns", "feature:errors", "bhv:errors.py:1"), edge("owns", "feature:docs", "bhv:docs.py:1")],
+    });
+    const map = { root: "/", files: [
+      { path: "app/cli.py", kind: "source" as const, lines: 1, surfaces: [], imports: ["app/parse.py", "app/errors.py"] },
+      { path: "app/parse.py", kind: "source" as const, lines: 1, surfaces: [], imports: ["app/errors.py"] },
+      { path: "app/errors.py", kind: "source" as const, lines: 1, surfaces: [], imports: [] },
+      { path: "app/docs.py", kind: "source" as const, lines: 1, surfaces: [], imports: [] },
+    ] };
+    // The agent listed the command line first: the imports put it last; docs, which nothing decides, keeps its place.
+    const plan = ["cli", "docs", "parse", "errors"].map((name) => ({ name, concern: "", features: [`feature:${name}`] }));
+    expect(orderModules(graph, plan, map).map((module) => module.name)).toEqual(["docs", "errors", "parse", "cli"]);
+  });
+
+  it("moves a feature whose ***plain calls what a later module builds up to that module, and what builds on it with it", () => {
+    const plan = [
+      { name: "errors", concern: "", features: ["feature:frid-error", "feature:base"] },
+      { name: "parsing", concern: "", features: ["feature:frids"] },
+      { name: "cli", concern: "", features: ["feature:check"] },
+    ];
+    const provides = new Map([["get_frids_range", "feature:frids"], ["plain-parser check", "feature:check"]]);
+    const calls = (feature: string) => (feature === "feature:frid-error" ? ["get_frids_range"] : []);
+    const buildsOn = (feature: string) => (feature === "feature:base" ? ["feature:frid-error"] : []);
+    const placed = placeByCalls(plan, provides, calls, buildsOn);
+    expect(placed.plan.map((module) => [module.name, module.features])).toEqual([["parsing", ["feature:frids", "feature:frid-error", "feature:base"]], ["cli", ["feature:check"]]]);
+    expect(placed.moves).toEqual([
+      { feature: "feature:frid-error", from: "errors", to: "parsing", because: ["`get_frids_range`"] },
+      { feature: "feature:base", from: "errors", to: "parsing", because: ["feature:frid-error"] },
+    ]);
+    expect(placeByCalls(plan, provides, () => [], () => []).moves).toEqual([]);
   });
 });
 

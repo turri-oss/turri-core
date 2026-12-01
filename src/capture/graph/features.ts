@@ -54,6 +54,8 @@ export interface ProposedFeature {
   about: string;
   entries: string[];
   behaviours: string[];
+  /** A library's exports with nothing of their own to do - an exception class, a record type - that its behaviours raise, return or use. */
+  attached?: string[];
   /** Why code formed it so. */
   why: string;
 }
@@ -66,7 +68,12 @@ const BROAD = 0.8;
  * a facet of it (an option of its command) and joins it - then each behaviour given its owner.
  */
 export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; unreached: string[]; ruled: string[] } {
-  const entries = graph.all("entry").filter((entry) => entry.excluded === undefined);
+  const all = graph.all("entry").filter((entry) => entry.excluded === undefined);
+  // A library's export with nothing of its own to do - an exception class, a record type, one the cards link to no
+  // behaviour - is no feature: what it is raised for, or what its fields hold, is the contract of the code that raises or
+  // returns it. It is attached to the features whose behaviours use it (below), and seeds none.
+  const bare = new Set(all.filter((entry) => isBareExport(graph, entry)).map((entry) => entry.id));
+  const entries = all.filter((entry) => !bare.has(entry.id));
   const reaches = new Map(entries.map((entry) => [entry.id, reach(graph, entry.id)]));
   const exposed = new Map(entries.map((entry) => [entry.id, new Set(graph.out(entry.id, "exposes").map((edge) => edge.to!))]));
   const ruled = new Set(graph.edgesOf("instance").filter((edge) => graph.node(edge.from) !== undefined).map((edge) => edge.to!));
@@ -148,9 +155,31 @@ export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; un
     .all("behaviour")
     .map((node) => node.id)
     .filter((id) => !reachedBy.has(id) && !ruled.has(id));
+  // Each bare export, to the features whose behaviours use it - raise it, build it, return it.
+  const ownerOf = new Map([...features.values()].flatMap((feature) => feature.behaviours.map((id) => [id, feature] as const)));
+  for (const id of bare) {
+    const users = new Set(
+      graph
+        .out(id, "names")
+        .flatMap((edge) => graph.into(edge.to!, "uses"))
+        .map((edge) => ownerOf.get(edge.from))
+        .filter((feature): feature is ProposedFeature => feature !== undefined),
+    );
+    for (const feature of users) feature.attached = [...(feature.attached ?? []), id];
+  }
   const result = uniqueIds([...features.values()]);
   for (const feature of result) feature.about = aboutOf(graph, feature);
   return { features: result, unreached, ruled: [...ruled] };
+}
+
+/**
+ * Whether an export has nothing of its own to do: an exception class, whose behaviour is where it is raised; or one the
+ * cards set off no behaviour of - a record type, a constant.
+ */
+export function isBareExport(graph: Graph, entry: GraphNode): boolean {
+  if (entry.type !== "export") return false;
+  if (/^class\b[^(]*\((?:[\w.]*\.)?\w*(?:Exception|Error)\)/.test(entry.signature ?? "") || /(?:Error|Exception)$/.test(entry.name ?? "")) return true;
+  return reach(graph, entry.id).size === 0;
 }
 
 function sharedName(graph: Graph, behaviours: string[]): string {
@@ -191,6 +220,7 @@ export function featureFragment(graph: Graph, proposal: { features: ProposedFeat
   for (const feature of proposal.features) {
     nodes.push({ id: feature.id, kind: "feature", made_by, status: "active", name: feature.name, about: feature.about, phase: "proposed", why: feature.why });
     for (const entry of feature.entries) edges.push({ id: edgeId("seeds", entry, feature.id), from: entry, to: feature.id, kind: "seeds", made_by, status: "active" });
+    for (const entry of feature.attached ?? []) edges.push({ id: edgeId("attaches", entry, feature.id), from: entry, to: feature.id, kind: "attaches", made_by, status: "active", why: "an export with nothing of its own to do, used by this feature's behaviours" });
     for (const behaviour of feature.behaviours) edges.push({ id: edgeId("owns", feature.id, behaviour), from: feature.id, to: behaviour, kind: "owns", made_by, status: "active" });
   }
   for (const id of proposal.unreached) {
