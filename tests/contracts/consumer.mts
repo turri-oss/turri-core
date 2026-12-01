@@ -129,10 +129,10 @@ assert.equal(typeof startOver, "function");
 
 // turri's words for its data, for any front end to show.
 assert.equal(typeof rungOf, "function");
-const compact = capturePhases({ stage: "compact-writing", pipeline: "compact" });
-const staged = capturePhases({ stage: "capturing", pipeline: "staged" });
-assert.deepEqual([compact.current, compact.phases.length, compact.phases[compact.current]], [1, 5, "features"]);
-assert.deepEqual([staged.current, staged.phases.length, staged.phases[staged.current]], [2, 8, "features"]);
+const steward = capturePhases({ stage: "checkpoint-b" });
+const writing = capturePhases({ stage: "writers" });
+assert.deepEqual([steward.current, steward.phases.length, steward.phases[steward.current]], [3, 7, "features"]);
+assert.deepEqual([writing.current, writing.phases[writing.current]], [4, "writers"]);
 
 assert.throws(() => import.meta.resolve("@turri-dev/core/dist/extension.js"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
 for (const gone of ["host", "terminal", "startup", "commands", "config", "ledger", "cli-compat"]) {
