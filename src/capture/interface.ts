@@ -140,6 +140,20 @@ export function interfaceDefinition(part: string, files = 1): string {
   );
 }
 
+/** The modules an extractor's list of a library's public interface names - `plain_parser.project` - each a line of its own. */
+export function publicModules(api: string | undefined): string[] {
+  return [...(api ?? "").matchAll(/^- `([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)`$/gm)].map((match) => match[1]!);
+}
+
+/**
+ * The implementation req that keeps a library's modules where its clients import them from. The reference lists each
+ * module by its path, as names only: told only to keep the names, the coding agents laid the package out as they liked,
+ * and the original's tests could not import `plain_parser.plain_file`.
+ */
+export function modulesReq(part: string, modules: string[]): string {
+  return `The :Implementation:'s public modules are those ${interfaceConcept(part)} lists, each at that import path, its names in it: ${modules.map((module) => `\`${module}\``).join(", ")}.`;
+}
+
 /** A part's whole interface reference: the entries its agents took, then the public interface an extractor listed. */
 export function referenceText(part: string, entries: InterfaceEntry[], api: string | undefined): string {
   // An extractor's list says its own heading; the Python helper's is its imports.

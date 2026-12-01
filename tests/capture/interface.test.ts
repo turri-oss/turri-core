@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Surface } from "../../src/capture/map.ts";
-import { interfaceConcept, interfaceDefinition, namedIn, optionsNotInReference, referenceFiles, renderReference } from "../../src/capture/interface.ts";
+import { interfaceConcept, interfaceDefinition, modulesReq, namedIn, optionsNotInReference, publicModules, referenceFiles, renderReference } from "../../src/capture/interface.ts";
 import { MAX_RESOURCE_CHARS } from "../../src/regenerate/resources.ts";
 import type { InterfaceEntry } from "../../src/capture/state.ts";
 
@@ -108,6 +108,13 @@ describe("a part's interface reference", () => {
     expect(files[1]![1]).toMatch(/^# The interface of lib, part 2 of \d+\n\n## /);
     expect(files.some(([, text]) => text.includes("## Public Python imports (continued)"))).toBe(true);
     expect(interfaceDefinition("lib", 2)).toContain("each exactly as its interface reference lists it, in 2 parts ([its interface reference, part 1](resources/interface/lib.md), [its interface reference, part 2](resources/interface/lib-2.md)): every name");
+  });
+
+  it("keeps a library's modules at the paths its clients import them from, by an implementation req of their own", () => {
+    const api = ["- `plain_parser.cli`", "- `plain_parser.cli.main(argv: list[str] | None=None) -> int`", "- `class plain_parser.exceptions.PlainSyntaxError(Exception)`", "- `plain_parser.plain_file`", "- `plain_parser.get_filename_from_module_name(module_name: str) -> str`"].join("\n");
+    expect(publicModules(api)).toEqual(["plain_parser.cli", "plain_parser.plain_file"]);
+    expect(publicModules(undefined)).toEqual([]);
+    expect(modulesReq("plain-parser", ["plain_parser.cli", "plain_parser.plain_file"])).toBe("The :Implementation:'s public modules are those :PlainParserInterface: lists, each at that import path, its names in it: `plain_parser.cli`, `plain_parser.plain_file`.");
   });
 
   it("finds the options the ***plain names that the code does not define", () => {

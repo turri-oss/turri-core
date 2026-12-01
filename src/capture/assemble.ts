@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { CONFIG_FILE, CONFIG_KEYS } from "../config.ts";
 import { withSetting } from "../config-edit.ts";
-import { interfaceConcept, interfaceDefinition, referenceFiles, referenceOf, referenceText } from "./interface.ts";
+import { interfaceConcept, interfaceDefinition, modulesReq, publicModules, referenceFiles, referenceOf, referenceText } from "./interface.ts";
 import { moduleConfigFile } from "../config.ts";
 import { conformanceOf } from "../stdlib.ts";
 import { covers } from "./area.ts";
@@ -119,7 +119,12 @@ export function assemble(state: CaptureState, options: { trials?: boolean } = {}
       imports: part.stdlibStack !== undefined ? [part.stdlibStack, ...(part.stdlibConformance === true ? [conformanceOf(part.stdlibStack)] : [])] : [],
       definitions: placed.shared,
       // The conventions every feature follows are the part's to keep, as the stack's own are the stack's.
-      implementationReqs: [...part.implementationReqs, ...(part.conventions ?? []).map((convention) => convention.text)],
+      implementationReqs: [
+        ...part.implementationReqs,
+        ...(part.conventions ?? []).map((convention) => convention.text),
+        // A library's modules, where its clients import them from: taken from the extractor's list, by code.
+        ...(publicModules(state.pythonInterfaces?.[part.name]).length > 0 ? [modulesReq(part.name, publicModules(state.pythonInterfaces?.[part.name]))] : []),
+      ],
       testReqs: part.testReqs,
     });
     modules.push(...partModules);
