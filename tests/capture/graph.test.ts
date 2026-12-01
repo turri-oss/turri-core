@@ -16,7 +16,7 @@ import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups, exportEntries } from "../../src/capture/graph/later.ts";
-import { importPathsIn, resubmitted, WriterShared } from "../../src/capture/graph/writers.ts";
+import { importPathsIn, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
 import { newState } from "../../src/capture/state.ts";
 import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -347,10 +347,17 @@ describe("the glossary the writers share", () => {
     shared.importPaths.set("calc_lib.ops.sum", "calc_lib.ops.sum");
     shared.glossary.set("calc", []);
     expect(shared.propose("calc", { concept: ":SumOperation:", text: ":SumOperation: is the operation `calc_lib.sum(*numbers: int) -> int` of the library; it answers the sum." }, "a")).toContain("Added");
-    expect(shared.propose("calc", { concept: ":CalcSum:", text: ":CalcSum: is the operation `calc_lib.ops.sum(*numbers: int) -> int` of the library." }, "b")).toContain(":SumOperation: names that already");
+    expect(shared.propose("calc", { concept: ":CalcSum:", text: ":CalcSum: is the operation `calc_lib.ops.sum(*numbers: int) -> int` of the library." }, "b")).toContain(":SumOperation: is that already");
+    // A concept that only mentions the operation - the record it returns - is no reason to refuse the operation's own.
+    shared.importPaths.set("calc_lib.ops.total", "calc_lib.ops.total");
+    shared.importPaths.set("calc_lib.ops.Total", "calc_lib.ops.Total");
+    expect(shared.propose("calc", { concept: ":Total:", text: ":Total: is the record `calc_lib.ops.Total` that `calc_lib.ops.total` returns." }, "c")).toContain("Added");
+    expect(shared.propose("calc", { concept: ":TotalOperation:", text: ":TotalOperation: is the operation `calc_lib.ops.total(*numbers: int) -> Total` of the library." }, "d")).toContain("Added");
     // A dotted name that is not the library's is no reason to refuse.
-    expect(shared.propose("calc", { concept: ":Report:", text: ":Report: is what `json.dumps` writes." }, "c")).toContain("Added");
+    expect(shared.propose("calc", { concept: ":Report:", text: ":Report: is what `json.dumps` writes." }, "e")).toContain("Added");
     expect(importPathsIn("`a.b.c(x)` and `d.e` but not f.g")).toEqual(["a.b.c", "d.e"]);
+    expect(subjectPathOf(":X: is the exception class `pkg.errors.Bad` raised when ...")).toBe("pkg.errors.Bad");
+    expect(subjectPathOf(":X: is what `pkg.f` returns.")).toBeUndefined();
   });
 });
 

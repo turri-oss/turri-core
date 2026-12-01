@@ -38,11 +38,15 @@ export class WriterShared {
     const known = this.concepts(part);
     const same = known.find((candidate) => candidate.concept.toLowerCase() === definition.concept.toLowerCase());
     if (same !== undefined) return `${same.concept} is in the glossary already: ${same.text} Use it.`;
-    // One operation of the library is one concept, whoever names it first, by whichever of its import paths.
-    const ours = (text: string) => importPathsIn(text).flatMap((path) => (this.importPaths.has(path) ? [this.importPaths.get(path)!] : []));
-    const paths = new Set(ours(definition.text));
-    const named = paths.size === 0 ? undefined : known.find((candidate) => ours(candidate.text).some((path) => paths.has(path)));
-    if (named !== undefined) return `${named.concept} names that already: ${named.text} Use it.`;
+    // One operation of the library is one concept, whoever names it first, by whichever of its import paths: two
+    // concepts that each are it - ":X: is the operation `pkg.mod.fn(...)`" - never one that only mentions it.
+    const subject = (text: string) => {
+      const path = subjectPathOf(text);
+      return path !== undefined && this.importPaths.has(path) ? this.importPaths.get(path) : undefined;
+    };
+    const mine = subject(definition.text);
+    const named = mine === undefined ? undefined : known.find((candidate) => subject(candidate.text) === mine);
+    if (named !== undefined) return `${named.concept} is that already: ${named.text} Use it.`;
     const problems = definitionProblems([definition], new Set(known.map((candidate) => candidate.concept)));
     if (problems.length > 0) return `Not added: ${problems.join(" ")}`;
     this.glossary.set(part, [...known, definition]);
@@ -66,6 +70,11 @@ export class WriterShared {
 /** The import paths a text names in code: `plain_parser.plain_file.plain_file_parser(...)`, `app.errors.NotFound`. */
 export function importPathsIn(text: string): string[] {
   return [...text.matchAll(/`([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)(?=[`(\s])/g)].map((match) => match[1]!);
+}
+
+/** The import path a concept's definition says it is - ":X: is the operation `pkg.mod.fn(...)`", "is the record `pkg.R`" - if it says one. */
+export function subjectPathOf(text: string): string | undefined {
+  return /^\s*:[^:\s]+:\s+is\s+(?:the|an?)\s+[^`]{0,40}?`([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)/.exec(text)?.[1];
 }
 
 export interface WrittenFeature {
