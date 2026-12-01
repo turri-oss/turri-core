@@ -9,7 +9,7 @@ import { covers } from "./area.ts";
 import { conceptsIn } from "./checks.ts";
 import { applyTrials, trialTestReqs } from "./trial.ts";
 import type { CodeMap } from "./map.ts";
-import type { AreaState, CapturedSpec, CaptureState, Definition, FeatureOutline, Part, PartModules } from "./state.ts";
+import type { AreaState, CapturedSpec, CaptureState, Definition, FeatureOutline, Part, PartModules, SpecMerge } from "./state.ts";
 
 /**
  * What a capture's answers become: for each part, an import module in `template/` with what every module of the part
@@ -132,6 +132,8 @@ export function assemble(state: CaptureState, options: { trials?: boolean } = {}
   // The readability pass's new texts, where it rewrote a functional spec; the interface check's corrections over them;
   // and last what trying the scenarios on the original found.
   for (const module of modules) {
+    // The editor's folds first: what the passes after it read and correct is the module as folded.
+    for (const merge of state.merges?.[module.name] ?? []) foldSpecs(module, merge);
     const specs = module.features.flatMap((feature) => feature.specs);
     const edits = state.edits[module.name] ?? {};
     for (const spec of specs) if (edits[spec.funcId] !== undefined) spec.text = edits[spec.funcId]!;
@@ -204,6 +206,27 @@ function moduleFeature(state: CaptureState, leaf: AreaState, feature: FeatureOut
       })),
     },
   ];
+}
+
+/**
+ * Functional specs folded into one: each of `from` taken out of its feature, its scenarios moved into `into` - a
+ * scenario-id it has already numbered on - and `into`'s text the fold's.
+ */
+export function foldSpecs(module: AssembledModule, merge: SpecMerge): void {
+  const specs = module.features.flatMap((feature) => feature.specs);
+  const target = specs.find((spec) => spec.funcId === merge.into);
+  if (target === undefined) return;
+  const taken = new Set([...target.conformance, ...target.acceptance].map((scenario) => scenario.id));
+  for (const id of merge.from) {
+    const feature = module.features.find((candidate) => candidate.specs.some((spec) => spec.funcId === id));
+    const folded = feature?.specs.find((spec) => spec.funcId === id);
+    if (feature === undefined || folded === undefined || folded === target) continue;
+    for (const [list, into] of [[folded.conformance, target.conformance], [folded.acceptance, target.acceptance]] as const) {
+      for (const scenario of list) into.push({ ...scenario, id: unique(scenario.id, taken) });
+    }
+    feature.specs = feature.specs.filter((spec) => spec !== folded);
+  }
+  target.text = merge.text;
 }
 
 /** Func-ids made unique in their module: a second `add-item` is `add-item-2`. */

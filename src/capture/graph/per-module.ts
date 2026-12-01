@@ -1,4 +1,5 @@
 import { rmSync } from "node:fs";
+import { Type } from "typebox";
 import { join } from "node:path";
 import { renderPrompt } from "../../prompts.ts";
 import { slashed } from "../../regenerate/paths.ts";
@@ -7,9 +8,9 @@ import { CORRECTIONS_TOOL, EDITS_TOOL, records, REVIEW_TEXT_RULES, strings, text
 import { renderArea } from "../area.ts";
 import { assemble, type AssembledModule, type Assembly } from "../assemble.ts";
 import { checkedModule, readabilityContext, referenceBlock, stackBlock, trialSummary } from "../answers.ts";
-import { correctionProblems, editProblems, trialProblems } from "../checks.ts";
+import { correctionProblems, editProblems, mergeProblems, trialProblems } from "../checks.ts";
 import { entriesIn, interfaceConcept, interfaceIn, leftOutPaths, namedExactly, namedIn, entrySurface, optionsNotInReference, referenceOf } from "../interface.ts";
-import { captureDir, type CaptureState, type Correction, type Part, type TrialBatch, type TrialOutcome } from "../state.ts";
+import { captureDir, type CaptureState, type Correction, type Part, type SpecMerge, type TrialBatch, type TrialOutcome } from "../state.ts";
 import { copyOriginal, SCENARIOS_PER_TRIAL, trialBatches, trialTestReqs, type TrialScenario } from "../trial.ts";
 import { submitTool } from "./agent.ts";
 import { codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
@@ -38,6 +39,7 @@ export async function perModuleStep(context: FlowContext, state: CaptureState, p
     modules.map(async (module) => {
       // Each pass improves or corrects; one that fails outright leaves the module as it was, and the next runs.
       const pass = (what: string, work: () => Promise<void>) => work().catch((error: unknown) => context.tracker.said(`${what} of ${module.name} failed: ${error instanceof Error ? error.message : String(error)} - left as it was`));
+      await pass("the editor", () => editor(context, state, part(module.part), module.name));
       await pass("readability", () => readability(context, state, part(module.part), module.name));
       await pass("the interface check", () => verify(context, state, part(module.part), module.name, pathsOf));
       await pass("the trials", () => trials(context, state, part(module.part), module.name));
@@ -49,6 +51,51 @@ export async function perModuleStep(context: FlowContext, state: CaptureState, p
 function moduleNamed(state: CaptureState, name: string, options: { trials?: boolean } = {}): { module: AssembledModule; assembly: Assembly } {
   const assembly = assemble(state, options);
   return { module: assembly.modules.find((candidate) => candidate.name === name)!, assembly };
+}
+
+/** The editor's tool: the folds of a module's functional specs - each kept one's new text and what goes into it. */
+export const MERGES_TOOL = {
+  name: "submit_capture_merges",
+  label: "Submit the folds",
+  description: "The module's functional specs folded: each fold keeps one functional spec (into), folds others into it (from) - their scenarios moved whole - and gives the kept one's whole new text. None when no functional spec restates or splits another.",
+  parameters: Type.Object({
+    merges: Type.Array(
+      Type.Object({
+        into: Type.String({ description: "The func-id kept: the capability's own." }),
+        from: Type.Array(Type.String(), { description: "The func-ids folded into it." }),
+        text: Type.String({ description: "The kept functional spec's whole new text, every fact of each folded one in it, said once." }),
+        why: Type.String({ description: "A line: what they restate or split." }),
+      }),
+    ),
+  }),
+  convert: (params: Record<string, unknown>): SpecMerge[] => records(params.merges).map((item) => ({ into: text(item.into), from: strings(item.from), text: text(item.text), why: text(item.why) })),
+};
+
+/**
+ * The editor: an agent reads the module's ***plain, never the code, and folds the functional specs side-by-side writers
+ * wrote of one capability - one written from two sides, one split into its cases - into one each, their scenarios with
+ * them. Before the passes that read the module's text, so they read it folded.
+ */
+async function editor(context: FlowContext, state: CaptureState, part: Part, name: string): Promise<void> {
+  const { module, assembly } = moduleNamed(state, name);
+  const specs = module.features.flatMap((feature) => feature.specs);
+  if (specs.length < 2) return;
+  const sharedModule = assembly.shared.find((candidate) => candidate.name === module.shared)!;
+  const known = new Set([...sharedModule.definitions, ...module.definitions].map((definition) => definition.concept));
+  const ids = new Set(specs.map((spec) => spec.funcId));
+  const task = taskText("writer", renderPrompt("capture/editor"), [readabilityContext(module, sharedModule.definitions, specs, stackBlock(part))]);
+  const label = `editor ${name}`;
+  const made = await context.store.run({ step: "per-module", task: label, inputs: { task }, model: context.tiers.capture }, async (meter) => {
+    const submit = submitTool(MERGES_TOOL);
+    const { answer } = await stepAgent(context, { label, tier: "capture", effort: "high", task, reads: false, rules: REVIEW_TEXT_RULES, tools: [submit.tool], gate: "editor" }, meter, (session) =>
+      session.untilHolds("", submit, (given) => mergeProblems(given, ids, known)),
+    );
+    return { value: answer ?? [], ok: answer !== undefined };
+  });
+  // Folds that did not hold leave the module as the writers had it: the editor is an optimiser, never a gate.
+  const merges = mergeProblems(made.value, ids, known).length === 0 ? made.value : [];
+  (state.merges ??= {})[name] = merges;
+  if (merges.length > 0) context.tracker.said(`the editor folded ${merges.reduce((sum, merge) => sum + merge.from.length, 0)} functional specs of ${name} into ${merges.length}: ${merges.map((merge) => `${merge.from.join(", ")} into ${merge.into}`).join("; ")}`);
 }
 
 /** Readability: an agent reads the module's ***plain, never the code, and rewrites what reads as code or restates a default. */

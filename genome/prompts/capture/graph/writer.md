@@ -16,7 +16,7 @@ Start at the feature's paths and its surfaces. Follow each route, command or scr
 
 ## Then write the functional specs
 
-- As many functional specs as the feature needs, in build order - each only builds on those before it. A feature that turns out to need very many is two: say so in `uncertain`.
+- One functional spec per capability a caller invokes - a command, a route, a screen, an operation of the library - in build order, each building only on those before it. Its refusals, edge cases and errors are its bullets and its scenarios, never functional specs of their own: `add` refusing no arguments and refusing a word that is no integer is one functional spec, `add`, with a scenario each. A record with more functional specs than its feature has capabilities is sent back to fold them. A feature that turns out to need very many is two: say so in `uncertain`.
 - `func_id`: short kebab-case from what it does (`add-task`), unique in the part: the first writer to claim one keeps it, and a clash is sent back.
 - `text`: what the software does once built, as a statement of fact with a concrete subject - `A :User: can archive a :List:.` - its first line the behaviour, then the detail that matters: inputs, outputs, boundaries, and the errors the stack does not settle. No line starts with `# ` or `***`.
 - Each implies about two hundred lines of code at most: a larger one is two functional specs.

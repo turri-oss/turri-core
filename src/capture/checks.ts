@@ -7,7 +7,7 @@ import { isStack, stdlibTemplates } from "../stdlib.ts";
 import { covers, filesOf } from "./area.ts";
 import { existsInMap, type CodeMap } from "./map.ts";
 import { entrySurface, featureText, interfaceIn, namedExactly, namedIn, shownSurface } from "./interface.ts";
-import type { CapturedFeature, CapturedSpec, Convention, Correction, Definition, FeatureOutline, GatheredModule, InterfaceEntry, InterfaceExclusion, InterfaceSurface, LeftOut, ModuleRewrite, Survey, TrialResult } from "./state.ts";
+import type { CapturedFeature, CapturedSpec, Convention, Correction, Definition, FeatureOutline, GatheredModule, InterfaceEntry, InterfaceExclusion, InterfaceSurface, LeftOut, ModuleRewrite, SpecMerge, Survey, TrialResult } from "./state.ts";
 
 /**
  * What the harness checks of each answer a capture agent hands over, before it is kept: what would make ***plain that
@@ -42,7 +42,7 @@ export function conceptsIn(text: string): string[] {
 }
 
 /** What is wrong with a piece of ***plain text, as a functional spec's body or a scenario's - its lines the parser would read as something else. */
-function badLines(what: string, text: string): string[] {
+export function badLines(what: string, text: string): string[] {
   const problems: string[] = [];
   if (text.trim() === "") problems.push(`${what} is empty.`);
   if (/^#\s/m.test(text)) problems.push(`${what} has a line starting with "# ", which would start a new functional spec or scenario.`);
@@ -428,3 +428,21 @@ export function editProblems(funcId: string, edited: string, original: string | 
   if (edited.length > Math.max(original.length * 1.2, original.length + 80)) problems.push(`${what} is longer than the original: a rewrite for readability says the same in fewer words.`);
   return problems;
 }
+
+/** What does not hold in the editor's folds: a func-id the module lacks, one folded twice or into itself, a text that is no functional spec's. */
+export function mergeProblems(merges: SpecMerge[], ids: Set<string>, known: Set<string>): string[] {
+  const problems: string[] = [];
+  const used = new Set<string>();
+  for (const merge of merges) {
+    for (const id of [merge.into, ...merge.from]) {
+      if (!ids.has(id)) problems.push(`There is no functional spec ${id} in the module.`);
+      else if (used.has(id)) problems.push(`${id} is in two folds: each functional spec is in one at most.`);
+      used.add(id);
+    }
+    if (merge.from.length === 0) problems.push(`The fold into ${merge.into} folds nothing in: name what it folds in \`from\`, or leave it out.`);
+    if (merge.text.trim() === "") problems.push(`Give the whole new text of ${merge.into}.`);
+    problems.push(...badLines(`The new text of ${merge.into}`, merge.text), ...undefinedConcepts(`The new text of ${merge.into}`, merge.text, known));
+  }
+  return problems;
+}
+

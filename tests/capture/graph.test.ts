@@ -16,7 +16,9 @@ import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups, exportEntries } from "../../src/capture/graph/later.ts";
-import { importPathsIn, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
+import { importPathsIn, mostSpecs, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
+import { foldSpecs, type AssembledModule } from "../../src/capture/assemble.ts";
+import { mergeProblems } from "../../src/capture/checks.ts";
 import { newState } from "../../src/capture/state.ts";
 import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -309,6 +311,33 @@ describe("the graph capture's features", () => {
     expect(invariants(graph, { owners: true })).toEqual([]);
   });
 
+  it("gives a command that owns no behaviour no feature of its own: it joins the feature that owns the code where it is defined", () => {
+    const graph = calcGraph();
+    graph.apply({ nodes: [node("entry:command:multiply", "entry", { name: "multiply", type: "command", where: "calc/cli.py:12" })] });
+    const { features } = proposeFeatures(graph);
+    expect(features.some((feature) => feature.entries.length === 1 && feature.entries[0] === "entry:command:multiply")).toBe(false);
+    // calc/cli.py:11 - the usage - is the nearest behaviour: the whole program's feature holds it.
+    expect(features.find((feature) => feature.entries.includes("entry:command:calc"))!.entries).toContain("entry:command:multiply");
+  });
+
+  it("never joins a library's export to another package's, however much of it that one reaches", () => {
+    const graph = new Graph();
+    graph.apply({
+      nodes: [
+        node("entry:export:calc_cli.cli.main", "entry", { name: "calc_cli.cli.main", type: "export", signature: "(argv)" }),
+        node("entry:export:calc_lib.sum", "entry", { name: "calc_lib.sum", type: "export", signature: "(*numbers)" }),
+        node("entry:export:calc_cli.cli.parse_integers", "entry", { name: "calc_cli.cli.parse_integers", type: "export", signature: "(args)" }),
+        node("bhv:main", "behaviour", { text: "runs", visible: "user" }),
+        node("bhv:sum", "behaviour", { text: "sums", visible: "user" }),
+        node("bhv:parse", "behaviour", { text: "parses", visible: "user" }),
+      ],
+      edges: [edge("exposes", "entry:export:calc_cli.cli.main", "bhv:main"), edge("exposes", "entry:export:calc_cli.cli.main", "bhv:sum"), edge("exposes", "entry:export:calc_cli.cli.main", "bhv:parse"), edge("exposes", "entry:export:calc_lib.sum", "bhv:sum"), edge("exposes", "entry:export:calc_cli.cli.parse_integers", "bhv:parse")],
+    });
+    const { features } = proposeFeatures(graph);
+    expect(features.find((feature) => feature.entries.includes("entry:export:calc_cli.cli.main"))!.entries.sort()).toEqual(["entry:export:calc_cli.cli.main", "entry:export:calc_cli.cli.parse_integers"]);
+    expect(features.find((feature) => feature.entries.includes("entry:export:calc_lib.sum"))!.behaviours).toEqual(["bhv:sum"]);
+  });
+
   it("makes one entry of a name and its re-export, named where it is defined, the other import path its alias", () => {
     const graph = new Graph();
     graph.apply({ nodes: [node("sym:pkg/core.py#parse", "symbol", { name: "parse", file: "pkg/core.py", lines: [3, 9] }), node("bhv:pkg/core.py:5", "behaviour", { text: "parses", visible: "user", evidence: { path: "pkg/core.py", line: 5, quote: "x" } })] });
@@ -358,6 +387,74 @@ describe("the glossary the writers share", () => {
     expect(importPathsIn("`a.b.c(x)` and `d.e` but not f.g")).toEqual(["a.b.c", "d.e"]);
     expect(subjectPathOf(":X: is the exception class `pkg.errors.Bad` raised when ...")).toBe("pkg.errors.Bad");
     expect(subjectPathOf(":X: is what `pkg.f` returns.")).toBeUndefined();
+  });
+
+  it("refuses a concept whose definition closes a circle with the glossary", () => {
+    const shared = new WriterShared();
+    shared.glossary.set("p", [{ concept: ":Result:", text: ":Result: is the record answered by :Parse:." }]);
+    expect(shared.propose("p", { concept: ":Parse:", text: ":Parse: is the operation that answers a :Result:." }, "a")).toContain("use each other in a circle");
+  });
+});
+
+describe("how many functional specs a feature is written as", () => {
+  it("allows one per capability a caller invokes - a command, an operation - else one per four behaviours, at least one", () => {
+    const graph = new Graph();
+    graph.apply({
+      nodes: [
+        node("feature:cli", "feature"),
+        node("entry:command:add", "entry", { name: "add", type: "command" }),
+        node("entry:command:multiply", "entry", { name: "multiply", type: "command" }),
+        node("entry:argument:add <int>", "entry", { name: "<int>", type: "argument" }),
+        node("entry:export:calc_cli.cli.main", "entry", { name: "calc_cli.cli.main", type: "export", signature: "(argv) -> int" }),
+        node("entry:export:calc_cli.cli.HELP_TEXT", "entry", { name: "calc_cli.cli.HELP_TEXT", type: "export" }),
+      ],
+      edges: ["entry:command:add", "entry:command:multiply", "entry:argument:add <int>", "entry:export:calc_cli.cli.main", "entry:export:calc_cli.cli.HELP_TEXT"].map((id) => edge("seeds", id, "feature:cli")),
+    });
+    expect(mostSpecs(graph, "feature:cli", 5)).toBe(3);
+    expect(mostSpecs(graph, "feature:shared", 9)).toBe(3);
+    expect(mostSpecs(graph, "feature:shared", 0)).toBe(1);
+  });
+});
+
+describe("the editor's folds", () => {
+  const module = (): AssembledModule => ({
+    name: "cli",
+    part: "calc",
+    about: "",
+    shared: "calc-shared",
+    definitions: [],
+    features: [
+      { key: "a", title: "", specs: [{ funcId: "add-command", text: "add sums.", conformance: [{ id: "sums", text: "1 2 gives 3" }], acceptance: [] }] },
+      { key: "b", title: "", specs: [{ funcId: "add-no-arguments", text: "add refuses none.", conformance: [], acceptance: [{ id: "none", text: "nothing gives an error" }] }, { funcId: "cli-add", text: "main add sums.", conformance: [{ id: "sums", text: "main 1 2 gives 3" }], acceptance: [] }] },
+    ],
+  });
+
+  it("folds functional specs into one, their scenarios moved whole and renumbered where taken, the kept one's text the fold's", () => {
+    const folded = module();
+    foldSpecs(folded, { into: "add-command", from: ["add-no-arguments", "cli-add"], text: "add sums; with none it refuses.", why: "cases of add" });
+    const specs = folded.features.flatMap((feature) => feature.specs);
+    expect(specs.map((spec) => spec.funcId)).toEqual(["add-command"]);
+    expect(specs[0]!.text).toBe("add sums; with none it refuses.");
+    expect(specs[0]!.conformance.map((scenario) => scenario.id)).toEqual(["sums", "sums-2"]);
+    expect(specs[0]!.acceptance.map((scenario) => scenario.id)).toEqual(["none"]);
+  });
+
+  it("refuses a fold of a func-id the module lacks, one folded twice, one that folds nothing, and a text with an undefined concept", () => {
+    const ids = new Set(["add-command", "add-no-arguments", "cli-add"]);
+    expect(mergeProblems([{ into: "add-command", from: ["add-no-arguments"], text: "add sums.", why: "" }], ids, new Set())).toEqual([]);
+    const problems = mergeProblems(
+      [
+        { into: "add-command", from: ["nope"], text: "add sums a :Total:.", why: "" },
+        { into: "cli-add", from: [], text: "x", why: "" },
+        { into: "add-no-arguments", from: ["add-command"], text: "y", why: "" },
+      ],
+      ids,
+      new Set(),
+    ).join("\n");
+    expect(problems).toContain("There is no functional spec nope in the module.");
+    expect(problems).toContain(":Total:");
+    expect(problems).toContain("The fold into cli-add folds nothing in");
+    expect(problems).toContain("add-command is in two folds");
   });
 });
 

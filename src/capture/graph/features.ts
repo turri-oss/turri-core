@@ -89,8 +89,10 @@ export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; un
     // A command is a feature of its own; its options, arguments and settings go by their names (below). What is left -
     // an export, an event - is a facet of another entry when all it sets off lies within that one's reach.
     if (broad.has(entry.id) || ["command", "route", "option", "argument", "env", "other"].includes(entry.type ?? "")) continue;
-    // A facet: what it exposes all lies within a narrower-than-broad entry's reach, and that one is not a facet of it.
-    const host = sorted.find((other) => other.id !== entry.id && !broad.has(other.id) && (mine.size > 0 ? [...mine].every((id) => reaches.get(other.id)!.has(id)) : reachMine.size > 0 && [...reachMine].every((id) => reaches.get(other.id)!.has(id))) && reaches.get(other.id)!.size > reachMine.size);
+    // A facet: what it exposes all lies within a narrower-than-broad entry's reach, and that one is not a facet of it. A
+    // library's export never joins another package's: `calc_lib.sum` is the library's, however much of it `calc_cli`'s
+    // main reaches - the layers stay apart.
+    const host = sorted.find((other) => other.id !== entry.id && !broad.has(other.id) && samePackage(entry, other) && (mine.size > 0 ? [...mine].every((id) => reaches.get(other.id)!.has(id)) : reachMine.size > 0 && [...reachMine].every((id) => reaches.get(other.id)!.has(id))) && reaches.get(other.id)!.size > reachMine.size);
     if (host !== undefined) parent.set(find(entry.id), find(host.id));
   }
   // A command and its options are one feature. An option several commands take - `--template-dir` of `check` and of
@@ -155,6 +157,21 @@ export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; un
     .all("behaviour")
     .map((node) => node.id)
     .filter((id) => !reachedBy.has(id) && !ruled.has(id));
+  // A feature that owns no behaviour has nothing of its own to write: its entries join the feature that owns what they
+  // reach - a command whose code another entry's feature holds is written there, once, not again from outside.
+  for (const [root, feature] of [...features]) {
+    if (feature.behaviours.length > 0 || feature.entries.length === 0) continue;
+    const owners = new Map<ProposedFeature, number>();
+    for (const member of feature.entries) for (const id of reaches.get(member) ?? []) {
+      const owner = [...features.values()].find((candidate) => candidate !== feature && candidate.behaviours.includes(id));
+      if (owner !== undefined) owners.set(owner, (owners.get(owner) ?? 0) + 1);
+    }
+    const host = [...owners].sort((a, b) => b[1] - a[1])[0]?.[0] ?? nearestOwner(graph, feature, [...features.values()]);
+    if (host === undefined) continue;
+    host.entries.push(...feature.entries);
+    host.why = `${host.why}; joined by ${feature.entries.join(", ")}, which own nothing of their own`;
+    features.delete(root);
+  }
   // Each bare export, to the features whose behaviours use it - raise it, build it, return it.
   const ownerOf = new Map([...features.values()].flatMap((feature) => feature.behaviours.map((id) => [id, feature] as const)));
   for (const id of bare) {
@@ -170,6 +187,34 @@ export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; un
   const result = uniqueIds([...features.values()]);
   for (const feature of result) feature.about = aboutOf(graph, feature);
   return { features: result, unreached, ruled: [...ruled] };
+}
+
+/** Whether two entries may be one feature: any two but exports of different packages - a library's and its client's. */
+function samePackage(a: GraphNode, b: GraphNode): boolean {
+  if (a.type !== "export" || b.type !== "export") return true;
+  return (a.name ?? "").split(".")[0] === (b.name ?? "").split(".")[0];
+}
+
+/**
+ * The feature that owns the behaviour nearest where an empty feature's entries are defined, in the same file: a command
+ * `if args[0] == "add":` whose branch the card linked to no entry is the feature's that owns that branch's code.
+ */
+function nearestOwner(graph: Graph, feature: ProposedFeature, features: ProposedFeature[]): ProposedFeature | undefined {
+  let best: { owner: ProposedFeature; distance: number } | undefined;
+  for (const member of feature.entries) {
+    const [path, line] = (graph.node(member)?.where ?? "").split(/:(?=\d+$)/);
+    if (path === undefined || line === undefined) continue;
+    for (const owner of features) {
+      if (owner === feature) continue;
+      for (const id of owner.behaviours) {
+        const evidence = graph.node(id)?.evidence;
+        if (evidence?.path !== path) continue;
+        const distance = Math.abs(evidence.line - Number(line));
+        if (best === undefined || distance < best.distance) best = { owner, distance };
+      }
+    }
+  }
+  return best?.owner;
 }
 
 /**

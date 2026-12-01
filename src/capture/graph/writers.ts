@@ -3,7 +3,7 @@ import { renderPrompt } from "../../prompts.ts";
 import { records, REVIEW_TEXT_RULES, strings, text } from "../agents.ts";
 import { featureKey } from "../assemble.ts";
 import { capturedOf, referenceBlock, stackBlock } from "../answers.ts";
-import { definitionProblems, featureProblems, gapProblems, isKebab } from "../checks.ts";
+import { definitionCycles, definitionProblems, featureProblems, gapProblems, isKebab } from "../checks.ts";
 import { entrySurface, interfaceConcept } from "../interface.ts";
 import type { CapturedFeature, Definition, InterfaceEntry, InterfaceSurface, Part } from "../state.ts";
 import { graphTool, submitTool } from "./agent.ts";
@@ -11,7 +11,7 @@ import { evidenceOf, type CardIndex } from "./cards.ts";
 import { briefBlock, codebaseBlock, stepAgent, taskText, type FlowContext } from "./context.ts";
 import { quoteProblem } from "./evidence-check.ts";
 import { ownedBy } from "./features.ts";
-import { edgeId, LINK_KINDS, type Fragment, type GraphEdge, type GraphNode, type LinkKind } from "./graph.ts";
+import { edgeId, LINK_KINDS, type Fragment, type Graph, type GraphEdge, type GraphNode, type LinkKind } from "./graph.ts";
 
 /**
  * Step 9 of the graph capture (docs/capture.md, "9. Writers"): one writer per feature, all at once, each given its
@@ -49,6 +49,10 @@ export class WriterShared {
     if (named !== undefined) return `${named.concept} is that already: ${named.text} Use it.`;
     const problems = definitionProblems([definition], new Set(known.map((candidate) => candidate.concept)));
     if (problems.length > 0) return `Not added: ${problems.join(" ")}`;
+    // A definition that closes a circle with the glossary - a record "answered by" the operation that answers it - is
+    // one ***plain refuses: every module would fail to parse.
+    const circle = definitionCycles([...known, definition]);
+    if (circle.length > 0) return `Not added: ${circle.join(" ")}`;
     this.glossary.set(part, [...known, definition]);
     this.proposed.push({ part, definition, by });
     return `Added ${definition.concept} to the glossary, for every writer.`;
@@ -65,6 +69,21 @@ export class WriterShared {
     for (const id of ids) if (!taken.has(id)) taken.set(id, feature);
     this.funcIds.set(part, taken);
   }
+}
+
+/**
+ * The most functional specs a writer's record may hold: one for each capability a caller invokes that its feature is
+ * seeded by - a command, a route, a screen, an operation of the library - and, for a feature reached from several, or
+ * a sub-writer's share of a large one, one for every four behaviours; at least one.
+ */
+export function mostSpecs(graph: Graph, feature: string, behaviours: number): number {
+  const capabilities = graph.into(feature, "seeds").filter((edge) => {
+    const entry = graph.node(edge.from);
+    if (entry === undefined) return false;
+    if (entry.type === "export") return (entry.signature ?? "").startsWith("(");
+    return ["command", "route", "screen"].includes(entry.type ?? "");
+  }).length;
+  return Math.max(1, capabilities, Math.ceil(behaviours / 4));
 }
 
 /** The import paths a text names in code: `plain_parser.plain_file.plain_file_parser(...)`, `app.errors.NotFound`. */
@@ -258,6 +277,12 @@ export function writtenProblems(context: FlowContext, shared: WriterShared, inpu
     if (!ids.has(test.funcId)) continue;
     if (context.graph.node(test.test)?.kind !== "test") problems.push(`Scenario ${test.scenarioId} of ${test.funcId}: ${test.test} is no test - give a test:... id, or none.`);
   }
+  // One functional spec per capability a caller invokes, its cases its bullets and scenarios: never more specs than that.
+  const most = mostSpecs(context.graph, input.feature, behaviours.length);
+  if (input.surfaces === undefined && answer.captured.specs.length > most)
+    problems.push(
+      `Your record has ${answer.captured.specs.length} functional specs, and your feature ${most === 1 ? "one capability" : `${most} capabilities`} a caller invokes: one functional spec each - fold the rest into them, their refusals, edge cases and errors as bullets and scenarios of the capability they are of.`,
+    );
   problems.push(...shared.clashes(input.part.name, claimant, [...ids]));
   if (input.surfaces !== undefined) problems.push(...gapProblems(answer.captured, input.surfaces));
   for (const funcId of ids) if (!isKebab(funcId)) problems.push(`${funcId} is not short kebab-case.`);

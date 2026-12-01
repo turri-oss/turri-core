@@ -144,6 +144,14 @@ export interface Scenario {
   text: string;
 }
 
+/** Functional specs folded into one: `from`'s scenarios moved into `into`, whose text becomes `text`. */
+export interface SpecMerge {
+  into: string;
+  from: string[];
+  text: string;
+  why: string;
+}
+
 export interface CapturedSpec {
   funcId: string;
   text: string;
@@ -259,6 +267,8 @@ export interface CaptureState {
   gathered?: Record<string, PartModules>;
   /** Concepts defined twice with different texts, as reconciled - by concept, a part's. */
   reconciled: Record<string, Record<string, string>>;
+  /** The editor's folds, by module: functional specs that restate another or are a case of it, folded into it. */
+  merges?: Record<string, SpecMerge[]>;
   /** The readability pass's new texts, by module and func-id. */
   edits: Record<string, Record<string, string>>;
   /** Modules whose readability pass ran - edited or not. */
