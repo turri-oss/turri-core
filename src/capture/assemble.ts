@@ -132,7 +132,10 @@ export function assemble(state: CaptureState, options: { trials?: boolean } = {}
   // The readability pass's new texts, where it rewrote a functional spec; the interface check's corrections over them;
   // and last what trying the scenarios on the original found.
   // The editor's folds first, across each part's modules: what the passes after it read and correct is the part as folded.
-  for (const [part, merges] of Object.entries(state.merges ?? {})) for (const merge of merges) foldSpecs(modules.filter((module) => module.part === part), merge);
+  for (const [part, merges] of Object.entries(state.merges ?? {})) {
+    for (const merge of merges) foldSpecs(modules.filter((module) => module.part === part), merge);
+    dropEmptied(modules, part);
+  }
   for (const module of modules) {
     const specs = module.features.flatMap((feature) => feature.specs);
     const edits = state.edits[module.name] ?? {};
@@ -227,6 +230,28 @@ export function foldSpecs(modules: AssembledModule[], merge: SpecMerge): void {
     feature.specs = feature.specs.filter((spec) => spec !== folded);
   }
   target.text = merge.text;
+}
+
+/**
+ * A module the folds left with no functional spec, out of its part's chain: ***plain refuses a module with an empty
+ * functional specs section. Its definitions go to the module built after it - before it, when it was the last - and the
+ * module that required it requires what it required.
+ */
+export function dropEmptied(modules: AssembledModule[], part: string): void {
+  const has = (module: AssembledModule) => module.features.some((feature) => feature.specs.length > 0);
+  for (const module of modules.filter((candidate) => candidate.part === part && !has(candidate))) {
+    const mine = modules.filter((candidate) => candidate.part === part);
+    const at = mine.indexOf(module);
+    const heir = mine.slice(at + 1).find(has) ?? mine.slice(0, at).reverse().find(has);
+    if (heir === undefined) continue;
+    heir.definitions = [...heir.definitions, ...module.definitions.filter((definition) => !heir.definitions.some((own) => own.concept === definition.concept))];
+    for (const other of modules) {
+      if (other.requires !== module.name) continue;
+      if (module.requires !== undefined) other.requires = module.requires;
+      else delete other.requires;
+    }
+    modules.splice(modules.indexOf(module), 1);
+  }
 }
 
 /** Func-ids made unique in their module: a second `add-item` is `add-item-2`. */

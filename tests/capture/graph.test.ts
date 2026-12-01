@@ -17,7 +17,7 @@ import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups, callsIn, exportEntries } from "../../src/capture/graph/later.ts";
 import { importPathsIn, mostSpecs, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
-import { foldSpecs, type AssembledModule } from "../../src/capture/assemble.ts";
+import { dropEmptied as dropEmptiedForTests, foldSpecs, type AssembledModule } from "../../src/capture/assemble.ts";
 import { mergeProblems } from "../../src/capture/checks.ts";
 import { newState } from "../../src/capture/state.ts";
 import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
@@ -470,6 +470,20 @@ describe("the editor's folds", () => {
     const order = new Map([["add-command", 0], ["add-no-arguments", 1], ["cli-add", 1]]);
     expect(mergeProblems([{ into: "add-command", from: ["cli-add"], text: "add sums.", why: "" }], ids, new Set(), order)).toEqual(["add-command is built before cli-add: keep the one built last - its module comes later - and fold the others into it."]);
     expect(mergeProblems([{ into: "cli-add", from: ["add-command"], text: "add sums.", why: "" }], ids, new Set(), order)).toEqual([]);
+  });
+
+  it("takes a module the folds emptied out of the chain, its definitions to the module after it", () => {
+    const state = newState("/tmp/x");
+    expect(state.merges).toBeUndefined();
+    const modules: AssembledModule[] = [
+      { name: "lib", part: "calc", about: "", shared: "calc-shared", definitions: [], features: [{ key: "l", title: "", specs: [{ funcId: "sum", text: "sums.", conformance: [], acceptance: [] }] }] },
+      { name: "parsing", part: "calc", about: "", shared: "calc-shared", requires: "lib", definitions: [{ concept: ":Integer:", text: ":Integer: is a whole number." }], features: [{ key: "p", title: "", specs: [{ funcId: "is-valid-integer", text: "checks.", conformance: [], acceptance: [] }] }] },
+      { name: "cli", part: "calc", about: "", shared: "calc-shared", requires: "parsing", definitions: [], features: [{ key: "c", title: "", specs: [{ funcId: "main", text: "runs.", conformance: [], acceptance: [] }] }] },
+    ];
+    foldSpecs(modules, { into: "main", from: ["is-valid-integer"], text: "runs, each :Integer: checked.", why: "a helper" });
+    dropEmptiedForTests(modules, "calc");
+    expect(modules.map((module) => [module.name, module.requires])).toEqual([["lib", undefined], ["cli", "lib"]]);
+    expect(modules[1]!.definitions.map((definition) => definition.concept)).toEqual([":Integer:"]);
   });
 
   it("folds across a part's modules", () => {
