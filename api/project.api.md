@@ -60,7 +60,7 @@ interface BuildingSpec {
 }
 
 // @public
-const CAPTURE_STAGES: readonly ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"];
+const CAPTURE_STAGES: readonly ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "shape", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"];
 
 // @public (undocumented)
 interface CaptureAgentStatus {

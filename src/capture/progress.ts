@@ -20,7 +20,7 @@ import type { AgentWatch } from "./agents.ts";
  */
 
 /** Where a graph capture is: its steps (graph/flow.ts), each a stage. */
-export const CAPTURE_STAGES = ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"] as const;
+export const CAPTURE_STAGES = ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "shape", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"] as const;
 export type CaptureStage = (typeof CAPTURE_STAGES)[number];
 
 export interface CaptureAgentStatus {
@@ -61,6 +61,7 @@ export function phaseOf(stage: CaptureStage): number {
     case "checkpoint-a":
       return 2;
     case "features":
+    case "shape":
     case "checkpoint-b":
     case "modules":
     case "tests":
@@ -232,6 +233,8 @@ export function captureStageText(status: CaptureStatus, work: { total: number; d
       return "the steward is looking at what looks off";
     case "features":
       return "forming the features from the interface, along the graph";
+    case "shape":
+      return "shaping the graph: one feature for each capability, nothing said twice";
     case "modules":
       return "gathering the features into modules by concern";
     case "tests":

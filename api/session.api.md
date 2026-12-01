@@ -74,7 +74,7 @@ export interface BuildingSpec {
 export const CAPTURE_PHASES: string[];
 
 // @public
-export const CAPTURE_STAGES: readonly ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"];
+export const CAPTURE_STAGES: readonly ["sort", "cards", "edges", "overview", "interface", "checkpoint-a", "features", "shape", "checkpoint-b", "modules", "tests", "writers", "coverage", "per-module", "files"];
 
 // @public (undocumented)
 export interface CaptureAgentStatus {

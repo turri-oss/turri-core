@@ -23,6 +23,7 @@ import type { FlowOptions, FlowStep } from "./flow.ts";
 import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
 import { entryId, interfaceFragment, interfaceStep, testNamedInterface, type TakenBatch } from "./interface-step.ts";
 import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
+import { shapeStep, type ShapeConcepts } from "./shape.ts";
 import { overviewStep, relabelCarries, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
@@ -221,6 +222,19 @@ async function runLater(
   if (broken.length > 0) context.tracker.said(`invariants after the features: ${broken.slice(0, 5).join("; ")}`);
   if (ended("features", "features")) return { stopped: "features" };
 
+  // Step 7b: the shaper molds the graph - one feature per capability, nothing said twice - before anything is decided
+  // from it: the steward's checks, the modules, the writers.
+  // An optimiser, never a gate: a shaper that failed leaves the graph as code formed it.
+  const shaped = await shapeStep(context, shapeConcepts(graph, parts), parts.flatMap((each) => each.definitions.map((definition) => definition.text))).catch((error: unknown) => {
+    context.tracker.said(`the shaper failed: ${error instanceof Error ? error.message : String(error)} - the graph is left as code formed it`);
+    return { applied: 0, refused: [] as string[] };
+  });
+  if (shaped.applied > 0 || shaped.refused.length > 0) {
+    context.tracker.said(`the shaper applied ${shaped.applied} operation${shaped.applied === 1 ? "" : "s"}${shaped.refused.length > 0 ? `; refused, as they would break the graph: ${shaped.refused.slice(0, 3).join(" | ")}` : ""}`);
+  }
+  graph.apply({ edges: featureEdges(graph) });
+  if (ended("shape")) return { stopped: "shape" };
+
   // Checkpoint B: the features, before any writer.
   steward.push(...(await checkpoint(context, "B", () => signalsB(graph), env)));
   graph.apply({ edges: featureEdges(graph) });
@@ -409,6 +423,27 @@ async function runLater(
   });
   ended("files");
   return { result };
+}
+
+/**
+ * The parts' glossary, for the shaper to merge concepts that are one: the merged ones' definitions gone, every use of
+ * them - in a definition, a req, a convention - the kept one's, and the kept one's definition the shaper's when it gave one.
+ */
+function shapeConcepts(graph: Graph, parts: Part[]): ShapeConcepts {
+  return {
+    known: new Set(parts.flatMap((each) => each.definitions.map((definition) => definition.concept))),
+    merge(keep, merged, text) {
+      const swap = (line: string) => merged.reduce((out, concept) => out.split(concept).join(keep), line);
+      for (const each of parts) {
+        if (!each.definitions.some((definition) => definition.concept === keep || merged.includes(definition.concept))) continue;
+        each.definitions = each.definitions.filter((definition) => !merged.includes(definition.concept) || definition.concept === keep).map((definition) => ({ ...definition, text: definition.concept === keep && text !== undefined ? text : swap(definition.text) }));
+        each.implementationReqs = each.implementationReqs.map(swap);
+        each.testReqs = each.testReqs.map(swap);
+        each.conventions = (each.conventions ?? []).map((convention) => ({ ...convention, text: swap(convention.text) }));
+      }
+      for (const node of graph.all("concept").filter((candidate) => merged.includes(candidate.name ?? "") && candidate.name !== keep)) graph.apply({ nodes: [{ ...node, status: "removed", why: `the same idea as ${keep}: merged by the shaper` }] });
+    },
+  };
 }
 
 /**

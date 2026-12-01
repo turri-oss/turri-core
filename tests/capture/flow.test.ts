@@ -95,6 +95,8 @@ function answerFor(label: string, told: string): { tool: string; params: Record<
       },
     };
   }
+  if (label === "capture shaper") return { tool: "submit_capture_shape", params: { ops: [] } };
+  if (label.startsWith("capture editor ")) return { tool: "submit_capture_merges", params: { merges: [] } };
   if (label.startsWith("capture readability ")) return { tool: "submit_capture_edits", params: { edits: [] } };
   if (label.startsWith("capture verify ")) return { tool: "submit_capture_corrections", params: { corrections: [] } };
   if (label.startsWith("capture trial ")) {
