@@ -1,5 +1,5 @@
-import { mkdirSync } from "node:fs";
-import { basename, extname, relative, resolve } from "node:path";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { ask, BEGIN, createExecutor, refuseIfModelIsBlind, type TurnOptions } from "../pi.ts";
 import { PLAIN_SOURCE_FILE_EXTENSION, plainFileParser } from "../plain/parser.ts";
 import {
@@ -51,7 +51,7 @@ import { resolveRequiresChain } from "./requires.ts";
 import { ATTEMPTS } from "./stop-report.ts";
 import { ARBITER_AFTER, arbitrateReview, dismissedNote, REVIEW_LIMIT } from "./arbiter.ts";
 import { sectionsOf, type RequiredSpec } from "./state.ts";
-import { configForSpec, inheritModel, modelOnly, modelSpec, testDirOf } from "../config.ts";
+import { configForSpec, inheritModel, modelOnly, modelSpec, requiredModulesOf, testDirOf } from "../config.ts";
 import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs } from "./paths.ts";
 import { renderPrompt } from "../prompts.ts";
 import { buildConformancePrompt, functionalitiesByModule, moduleSection, scenariosBlock, section, sectionModules, specChangeBlock, type SectionModules } from "./prompt.ts";
@@ -153,7 +153,15 @@ export interface RenderConformanceTestsResult {
    * The run failed the same way round after round - and again after the debugger looked at it - or the agent's fixes
    * changed nothing. It stopped rather than spend its attempts on it.
    */
-  stuck?: { failure: string; rounds: number; error: string; times: number; changedNothing?: boolean };
+  stuck?: {
+    failure: string;
+    rounds: number;
+    error: string;
+    times: number;
+    changedNothing?: boolean;
+    /** The tests import what modules built on this one build: no round on this module's code would pass them. */
+    later?: { names: string[]; modules: string[] };
+  };
   /** The tests were sent back to be written and labelled, and never were: what was missing the last time. */
   unlabelled?: string[];
   /** The tests were optimised as far as REVIEW_ROUNDS reviews could take them: what the last one still suggested. */
@@ -622,6 +630,16 @@ export async function renderConformanceTests(
         if (start !== undefined) abandonWork(start, moduleName, "the conformance testing script could not run");
         throw lacking;
       }
+      // The tests import what only a module built on this one builds: a module is conformance tested before anything is
+      // built on it, so no fix to its code or its tests passes them. Said once the agent's first fix left it as it was,
+      // rather than after every round and a debugger - a name the code itself was to build, the agent adds at its first.
+      const later = recheck.exitCode !== 0 && (seenFailures.get(signature!) ?? 0) >= 1 ? importsFromLaterModules(recheck.output, laterModuleTexts(buildDir, moduleName)) : undefined;
+      if (later !== undefined) {
+        stuck = { failure: truncateOutput(recheck.output, undefined).slice(-4000), rounds, error: failureLine(recheck), times: 1, later };
+        stage(`the conformance tests import ${later.names.map((name) => `\`${name}\``).join(", ")}, which ${later.modules.join(", ")} build - modules built on this one - stopping`);
+        recordNote(conformanceDir, "pitfalls", `the conformance tests import ${later.names.join(", ")}, built by ${later.modules.join(", ")}, later in the chain`, `${label} conformance`);
+        break;
+      }
       if (recheck.exitCode !== 0) {
         // The same failure, round after round - counted in a row or not - or the agent going round in circles in its
         // own runs, or a run the time limit stopped: a debugger looks at it with fresh eyes, once a run. When a failure
@@ -1028,4 +1046,47 @@ export function buildingSpec(
     label: `${moduleName}:${funcId}, functional spec of ${total}`,
     text: [(specifications["functional specs"].at(-1) ?? "").trim(), ...kind("conformance tests", specifications[CONFORMANCE_TESTS]), ...kind("acceptance tests", specifications[ACCEPTANCE_TESTS])].join("\n"),
   };
+}
+
+/**
+ * What a failed run could not import - a name from a module, or a module - that a module built on this one names in its
+ * spec, and which: undefined when nothing it lacks is one. Python's import errors; a run that fails otherwise is not one.
+ */
+export function importsFromLaterModules(output: string, later: Array<{ module: string; text: string }>): { names: string[]; modules: string[] } | undefined {
+  const missing = new Set([
+    ...[...output.matchAll(/cannot import name '([A-Za-z_]\w*)' from '([\w.]+)'/g)].map((match) => match[1]!),
+    ...[...output.matchAll(/No module named '([\w.]+)'/g)].map((match) => match[1]!),
+  ]);
+  const names: string[] = [];
+  const modules = new Set<string>();
+  for (const name of missing) {
+    const word = new RegExp(`(?<![\\w])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`);
+    const holders = later.filter((module) => word.test(module.text)).map((module) => module.module);
+    if (holders.length === 0) continue;
+    names.push(name);
+    for (const holder of holders) modules.add(holder);
+  }
+  return names.length > 0 ? { names, modules: [...modules] } : undefined;
+}
+
+/** The specs of the modules of a build's project that require this one - built on it, later in its chain. */
+function laterModuleTexts(buildDir: string, moduleName: string): Array<{ module: string; text: string }> {
+  const parts = resolve(buildDir).split(sep);
+  const at = parts.lastIndexOf("plain_modules");
+  if (at <= 0) return [];
+  const root = parts.slice(0, at).join(sep);
+  let files: string[];
+  try {
+    files = readdirSync(root).filter((name) => name.endsWith(".plain"));
+  } catch {
+    return [];
+  }
+  return files.flatMap((name) => {
+    const file = join(root, name);
+    try {
+      return requiredModulesOf(file).includes(moduleName) ? [{ module: basename(name, ".plain"), text: readFileSync(file, "utf8") }] : [];
+    } catch {
+      return [];
+    }
+  });
 }

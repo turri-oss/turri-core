@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- **A conformance run whose tests import what a module built later in the chain builds stops at once,** saying which names and modules, and to move the functional specs that call them: it was sent round after round, and to the debugger, though no fix to the module's code or tests could pass it.
+
 - **`/regenerate` on a module with nothing to build says it is up to date.** Its answer was read while the module still showed as being planned, so it said "the work - being planned into pulses" and the chat that pulses were regenerating it, and nothing came. Regenerating functional specs again and from scratch answered the same way.
 - **"conformance tests ... planned once the code is built" lists only the functional specs whose tests are behind.** It compared the tests record, read back from disk, with the spec key by key in order, and the two order their keys differently, so it listed every functional spec with scenarios.
 

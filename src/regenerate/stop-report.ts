@@ -103,6 +103,16 @@ export function describeStop(facts: StopFacts): string {
       "its conformance tests were never written and labelled as the scenarios they carry out - each conformance and acceptance scenario - " +
       `though they were sent back for it again and again. Still missing:\n${facts.conformance.unlabelled.map((line) => `    - ${line}`).join("\n")}`;
     todo = ["If the test reqs leave open where the tests go or how they are built, say so exactly - the folder, the files, the build."];
+  } else if (facts.at === "conformance" && facts.conformance?.stuck?.later !== undefined) {
+    const { names, modules } = facts.conformance.stuck.later;
+    why =
+      `its conformance tests import ${names.map((name) => `\`${name}\``).join(", ")}, which ${modules.map((module) => `${module}.plain`).join(", ")} build - ` +
+      "modules built on this one. A module is built and conformance tested before anything is built on it, so its scenarios can use only " +
+      "what it and the modules below it build: no fix to its code or its tests would pass them.";
+    todo = [
+      "Move the functional specs whose scenarios call them - their test plain files with them - into the module that builds what they call, " +
+        "or have those scenarios check what this module itself builds.",
+    ];
   } else if (facts.at === "conformance" && facts.conformance?.stuck !== undefined) {
     const { error, times, rounds, changedNothing } = facts.conformance.stuck;
     why =
