@@ -46,6 +46,7 @@ export type SettingValues = {
   "max-specs-per-pulse": number;
   "max-lines-per-pulse": number;
   "turn-limit": number;
+  "command-timeout": number;
   "compact-at": number;
   "rules-off": string[];
   "agent-env.files": string[];
@@ -169,6 +170,7 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
     "max-specs-per-pulse": { about: "the most functional specs the planner groups into one pulse", kind: "number", options: ["1", "2", "3", "4", "5", "6"], min: 1, unset: "3", effect: "next-plan" },
     "max-lines-per-pulse": { about: "the most lines of ***plain in one pulse before a group is split", kind: "number", options: ["60", "120", "200", "300"], min: 1, unset: "120", effect: "next-plan" },
     "turn-limit": { about: "seconds each agent turn has, for every role without its own - 0 for none", kind: "number", options: SECONDS, min: 0, unset: "120", effect: "next-pulse" },
+    "command-timeout": { about: "seconds a command may run before it is stopped - an agent's own, and each test run, which counts as failed when stopped; TURRI_COMMAND_TIMEOUT wins over it", kind: "number", options: ["120", "300", "600", "1200"], min: 1, unset: "120", effect: "next-pulse" },
     "compact-at": { about: "tokens of work an agent holds before it is compacted between turns", kind: "number", options: ["50000", "100000", "150000", "200000"], min: 1000, unset: "100000", effect: "next-pulse", projectOnly: true },
     "rules-off": { about: "***plain rules left out of the prompts of the agents that write ***plain", kind: "list", options: rules, unset: "none", effect: "next-message", projectOnly: true, personOnly: true },
     "agent-env.files": { about: "dotenv files whose variables the agents' commands get", kind: "list", unset: "none", effect: "next-pulse", projectOnly: true, personOnly: true },

@@ -45,9 +45,10 @@ export interface RunOptions {
 }
 
 /**
- * How long a command may run before it is stopped - an agent's own, its tests, the harness's runs. Nothing an agent
- * starts may hang a build: a server started in the foreground, a watcher, a prompt waiting for input would otherwise
- * hold the agent's turn, and the job, forever. TURRI_COMMAND_TIMEOUT sets it, in seconds.
+ * How long a command may run before it is stopped when no project's `command-timeout` applies (`commandTimeoutMs` in
+ * config.ts gives a project's: an agent's own commands, its tests). Nothing an agent starts may hang a build: a server
+ * started in the foreground, a watcher, a prompt waiting for input would otherwise hold the agent's turn, and the job,
+ * forever. TURRI_COMMAND_TIMEOUT sets it, in seconds.
  */
 export const COMMAND_TIMEOUT_MS = Number(process.env.TURRI_COMMAND_TIMEOUT ?? 120) * 1000;
 

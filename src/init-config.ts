@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, LEGACY_CONFIG_FILE, ROLE_THINKING, type AgentRole } from "./config.ts";
+import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, DEFAULT_COMMAND_TIMEOUT_S, globalConfigDir, LEGACY_CONFIG_FILE, ROLE_THINKING, shownGlobalConfigFile, type AgentRole } from "./config.ts";
 import { currentValue, withSetting, withTopLevelValue } from "./config-edit.ts";
 import { closestModels, piModelCatalogue, type CatalogueModel, type ModelCatalogue } from "./model-check.ts";
 import { EXTENSION_PROVIDERS } from "./installed-providers.ts";
@@ -315,6 +315,7 @@ export const DEFAULTS = {
   sentinel: "ask",
   testingScriptsRunOn: "in-place",
   turnLimit: 120,
+  commandTimeout: DEFAULT_COMMAND_TIMEOUT_S,
   compactAt: 100000,
   maxSpecsPerPulse: 3,
   maxLinesPerPulse: 120,
@@ -369,6 +370,10 @@ export function quickStartConfig(vendor: Vendor = "other", bedrock?: BedrockChoi
     "",
     "# Seconds each agent turn has, for every role without its own; 0 for none.",
     `turn-limit: ${DEFAULTS.turnLimit}`,
+    "",
+    "# Seconds a command may run before it is stopped - an agent's own, and each run of a testing script, which counts as",
+    "# failed when stopped. Raise it for a suite that installs or builds a lot on every run. TURRI_COMMAND_TIMEOUT wins over it.",
+    `command-timeout: ${DEFAULTS.commandTimeout}`,
     "",
     "# How many pulses run at once, on modules that share nothing - half this machine's cores, one to four.",
     `parallel-jobs: ${defaultParallel()}`,
@@ -695,6 +700,11 @@ export interface InitConfigOptions {
   catalogue?: ModelCatalogue;
   /** How the message is coloured: plain unless given - `turri init-config` gives turri's colours for a terminal. */
   paint?: Paint;
+  /**
+   * Write the person's global config, `~/.turri/config.turri.yaml`, not the project's: read under every project's
+   * config.turri.yaml, which overrides any key of it. `dir` is not read.
+   */
+  global?: boolean;
 }
 
 /**
@@ -707,15 +717,17 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
   if ("problem" in chosen) return { written: false, message: chosen.problem };
   const paint = options.paint ?? PLAIN_PAINT;
   const { vendor, bedrock, models, given } = chosen;
-  const folder = resolve(dir);
+  const global = options.global === true;
+  const folder = global ? globalConfigDir() : resolve(dir);
+  if (global) mkdirSync(folder, { recursive: true });
   // The modules' old files, config.<module>.yaml, copied to their new names; config.turri.yaml is written below.
-  adoptLegacyConfig(folder, { projectFile: false });
+  else adoptLegacyConfig(folder, { projectFile: false });
   const path = join(folder, CONFIG_FILE);
   const existing = existsSync(path) && options.force !== true;
   const { harness, coding } = models;
   const lines = modelLines(harness, coding);
   // A new file takes what a config.yaml beside it - another tool's, say - says that turri reads too: its testing scripts, say.
-  const shared = existing ? { carried: [], left: [] } : sharedWithLegacy(folder);
+  const shared = existing || global ? { carried: [], left: [] } : sharedWithLegacy(folder);
   let config = existing
     ? withModels(readFileSync(path, "utf8"), lines)
     : shared.carried.reduce((text, [key, value]) => withTopLevelValue(text, key, value), quickStartConfig(vendor, bedrock, models));
@@ -731,13 +743,14 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     if (currentValue(config, key) !== value) config = withSetting(config, key, value);
   }
   writeFileSync(path, config);
-  const here = resolve(process.cwd()) === folder;
+  const here = global || resolve(process.cwd()) === folder;
+  const shownPath = global ? shownGlobalConfigFile() : path;
   const [talk, code] = [harness, coding].map((model, at) => `${model}:${at === 0 ? HARNESS_THINKING : ROLE_THINKING.coding}`);
   return {
     written: true,
     message: [
       "",
-      `${paint.success("✓")} ${existing ? `Set the project and capture models in ${paint.bold(path)}` : `Wrote ${paint.bold(path)}`}`,
+      `${paint.success("✓")} ${existing ? `Set the project and capture models in ${paint.bold(shownPath)}` : `Wrote ${paint.bold(shownPath)}`}`,
       `  ${paint.muted(`with ${whose(vendor, models, given)}${existing ? " - everything else in it left as it was (--force writes it all again)" : ""}`)}`,
       "",
       `  ${paint.muted("you talk to")}   ${talk}`,
@@ -760,7 +773,11 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
       `  ${paint.accent("turri doctor")}   ${paint.muted("validates your login, and checks everything else turri needs")}`,
       `  ${paint.accent("turri")}`,
       "",
-      paint.muted(`turri reads this config when it starts in ${here ? "this folder" : folder} or one below it.`),
+      paint.muted(
+        global
+          ? "turri reads this config under every project's config.turri.yaml: a project's own file overrides any key of it."
+          : `turri reads this config when it starts in ${here ? "this folder" : folder} or one below it, over your global ${shownGlobalConfigFile()} when you have one.`,
+      ),
       paint.muted(`Every other setting is in the file at its default - docs/config.md has them all.`),
       "",
     ].join("\n"),

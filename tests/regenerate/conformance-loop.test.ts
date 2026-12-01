@@ -693,7 +693,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     const said = describeEnvironmentError(error as InstanceType<typeof EnvironmentError>);
     expect(said).toContain("the environment lacks more time for a test run than its 2s limit");
     expect(said).toContain("the suite needs more than 2s");
-    expect(said).toContain("TURRI_COMMAND_TIMEOUT");
+    expect(said).toContain("raise `command-timeout`, in seconds, above 2 (e.g. `command-timeout: 6`) in config.turri.yaml");
     // Rolled back: the tests it wrote are gone.
     expect(existsSync(join(testsDir, "test_conformance_hello.py"))).toBe(false);
   });

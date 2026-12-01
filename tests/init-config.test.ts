@@ -61,6 +61,7 @@ describe("turri init-config", () => {
       sentinel: "ask",
       testingScriptsRunOn: "in-place",
       turnLimit: DEFAULTS.turnLimit,
+      commandTimeout: 120,
       parallelJobs: defaultParallelJobs(),
       compactAt: DEFAULTS.compactAt,
       maxSpecsPerPulse: DEFAULTS.maxSpecsPerPulse,
@@ -87,6 +88,18 @@ describe("turri init-config", () => {
     // agent-env is written out empty - its examples in its comment - so it alone has no value.
     for (const key of Object.keys(CONFIG_KEYS).filter((key) => key !== "agentEnv")) expect(config[key as keyof typeof config], key).toBeDefined();
     expect(Object.keys(config.models ?? {}).sort()).toEqual(["default", ...AGENT_ROLES].sort());
+  });
+
+  it("writes the person's global config with --global, in ~/.turri, and leaves the folder it was run in alone", async () => {
+    const result = await initConfig(dir, { global: true });
+    expect(result.written).toBe(true);
+    const global = join(process.env.TURRI_HOME!, "config.turri.yaml");
+    expect(readFileSync(global, "utf8")).toBe(QUICK_START_CONFIG);
+    expect(existsSync(join(dir, "config.turri.yaml"))).toBe(false);
+    expect(result.message).toContain("under every project's config.turri.yaml: a project's own file overrides any key of it");
+    // Read under a project that has no config of its own.
+    expect(readProjectConfig(dir)).toMatchObject({ commandTimeout: 120, review: false });
+    rmSync(global);
   });
 
   it("sets the project and capture models in an existing config without resetting its other settings", async () => {
@@ -263,7 +276,7 @@ describe("turri init-config", () => {
     expect(message).toMatch(/it codes +openai\/gpt-6-luna:low/);
     expect(message).toContain("export OPENAI_API_KEY=...");
     expect(message).toContain("type /login");
-    expect(message).toContain(`turri reads this config when it starts in ${dir} or one below it.`);
+    expect(message).toContain(`turri reads this config when it starts in ${dir} or one below it, over your global`);
     expect(message).toContain(`Then\n  cd ${dir}\n  turri doctor   validates your login, and checks everything else turri needs\n  turri`);
     // Written to a pipe, as here, it has no colours.
     expect(message).not.toContain("\x1b[");

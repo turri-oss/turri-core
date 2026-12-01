@@ -14,6 +14,9 @@
 
 ### Added
 
+- **A global config, `~/.turri/config.turri.yaml`,** read under every project's: the project's `config.turri.yaml` overrides any key of it, a module's own file over both. `turri init-config --global` writes it (`initConfig(dir, { global: true })`); `/settings` and the chat still write the project's file. `TURRI_HOME` names another folder for it. `globalConfigDir`, `globalConfigFile` and `shownGlobalConfigFile` are exported.
+- **`command-timeout`**, seconds a command may run before it is stopped - an agent's own and every testing script run - in the config and in `/settings`, written by `init-config` at its default, 120. `TURRI_COMMAND_TIMEOUT` still wins over it; a test run stopped at the limit now says to raise `command-timeout`.
+
 - **A capture is debugged from what it writes:** each task's result in a file of its own under the hash of its inputs, a `capture.*` fact a task, step, expectation, operation, fix and invariant check in the ledger, the graph in `.turri/capture/graph/` after each step, `.turri/capture/expect.yaml` checked after the step that could break it, and `turri capture --until <step>` and `--again <task>`.
 - **The chat's `capture` tool** answers about a capture running or finished - its progress, rules and glossary, features, where a line of the original went, which code a functional spec comes from, what the steward changed, and the review in the order mistakes cost most. `/capture` compiles the capture's brief from the codebase's README and AGENTS.md, its docs and what the person said; each checkpoint says in a line what the steward found and did.
 

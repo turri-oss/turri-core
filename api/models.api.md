@@ -195,6 +195,7 @@ export interface ProjectConfig {
     baseFolder?: string;
     cacheKeep?: number;
     codingModel?: ModelChoice;
+    commandTimeout?: number;
     compactAt?: number;
     conformanceTests?: boolean;
     conformanceTestsScript?: string;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, posix, relative, resolve, sep } from "node:path";
-import { CONFIG_FILE, CONFIG_KEYS, configModuleFor, configModuleOf, configModulePinned, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readProjectConfig } from "../config.ts";
+import { commandTimeoutMs, CONFIG_FILE, CONFIG_KEYS, configModuleFor, configModuleOf, configModulePinned, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readProjectConfig } from "../config.ts";
 import { reportActivity, reportLogNote, reportNote } from "./activity.ts";
 import { record, signatureHash } from "./ledger.ts";
 import { ensureInModulesScratch, isWithin, modulesScratchDir, slashed } from "./paths.ts";
@@ -11,7 +11,7 @@ import { renderPrompt } from "../prompts.ts";
 import { keepTestOutput, listFiles, shownTestOutput, type TestRun } from "./testing.ts";
 import { digestFiles } from "./codebase.ts";
 import { NOTES_FILE } from "./notes.ts";
-import { COMMAND_TIMEOUT_MS, runCommand } from "./shell.ts";
+import { runCommand } from "./shell.ts";
 
 /**
  * The project's testing scripts, and the harness's runs of them.
@@ -390,12 +390,12 @@ function shown(script: string): string {
   return isWithin(script, parent) ? relative(parent, script) : basename(script);
 }
 
-/** How long a test run may take: the command time limit. Over it, the run counts as failed. */
-let scriptTimeoutMs = COMMAND_TIMEOUT_MS;
+/** For tests: a shorter limit than the project's. Unset, a test run has the project's command time limit (`command-timeout`). */
+let scriptTimeoutMs: number | undefined;
 
 /** For tests: a shorter limit than two minutes. */
 export function setScriptTimeoutForTests(ms: number | undefined): void {
-  scriptTimeoutMs = ms ?? COMMAND_TIMEOUT_MS;
+  scriptTimeoutMs = ms;
 }
 
 /**
@@ -430,7 +430,8 @@ function scriptEnv(): NodeJS.ProcessEnv {
  * in its output, shown as the project's script.
  */
 async function runScript(cwd: string, script: string, args: string[], logDir: string, options: { limitMs?: number; named?: string; mutated?: boolean } = {}): Promise<ScriptRun> {
-  const timeoutMs = options.limitMs ?? scriptTimeoutMs;
+  // How long a test run may take: the project's command time limit (`command-timeout`). Over it, the run counts as failed.
+  const timeoutMs = options.limitMs ?? scriptTimeoutMs ?? commandTimeoutMs(projectOfBuild(logDir).root);
   const started = Date.now();
   // Where and how it runs, for the log: how it ended is what the activity says.
   reportLogNote(`  ▶ ${shown(script)} on this machine, ${options.named !== undefined ? "on a fresh copy of the code" : `in place, from ${cwd}`} (limit ${Math.round(timeoutMs / 1000)}s)`);

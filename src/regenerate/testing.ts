@@ -8,7 +8,6 @@ import { NOTES_FILE } from "./notes.ts";
 import { modulesScratchDir, slashed } from "./paths.ts";
 import { BASE_RECORD_FILE, RECORD_FILE } from "./paths.ts";
 import { missingToolchain, runUnitScript, scriptFailure, type ScriptRun } from "./test-scripts.ts";
-import { COMMAND_TIMEOUT_MS } from "./shell.ts";
 import { pulseWrote } from "./pulse-files.ts";
 
 /** Shared test-running and test-preservation machinery for both render tools. */
@@ -20,8 +19,6 @@ export interface TestRun {
 
 /** Up to this much of a run's output is shown: all of it when it fits, otherwise its end. */
 const MAX_OUTPUT_CHARS = 60_000;
-/** A test run has the same time limit as any command: see COMMAND_TIMEOUT_MS. */
-export const RUN_TIMEOUT_MS = COMMAND_TIMEOUT_MS;
 
 /** Full outputs kept per project, newest first; older ones are removed. */
 const MAX_LOGS = 100;
