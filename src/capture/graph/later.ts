@@ -359,7 +359,8 @@ async function runLater(
       applyOp(graph, featureOps.create(graph, name, "the interface no feature named", [], "coverage", "named in no functional spec"));
       featureParts.set(`feature:${kebab(name)}`, each.name);
       const groupEntries = group.map((surface) => [...entries.values()].find((entry) => entry.name === surface.name)).filter((entry): entry is InterfaceEntry => entry !== undefined);
-      gaps.push(writeOne(`feature:${kebab(name)}`, { behaviours: [], entries: groupEntries, surfaces: group }, `gap writer ${name}`));
+      const api = state.pythonInterfaces?.[each.name];
+      gaps.push(writeOne(`feature:${kebab(name)}`, { behaviours: [], entries: groupEntries, surfaces: group, ...(api !== undefined ? { pythonApi: api } : {}) }, `gap writer ${name}`));
     }
   }
   await Promise.all(gaps);
@@ -413,7 +414,7 @@ function exportEntries(cards: Card[], g: Graph): Fragment {
     for (const lead of card.interface.filter((item) => item.type === "export")) {
       const id = `entry:export:${lead.name}`;
       if (g.node(id) !== undefined || nodes.some((node) => node.id === id)) continue;
-      nodes.push({ id, kind: "entry", made_by: `task:cards/${card.chunk}`, status: "active", type: "export", name: lead.name, where: `${lead.path}:${lead.line}` });
+      nodes.push({ id, kind: "entry", made_by: `task:cards/${card.chunk}`, status: "active", type: "export", name: lead.name, where: `${lead.path}:${lead.line}`, ...(lead.signature !== undefined ? { signature: lead.signature } : {}) });
       const symbol = g.all("symbol").find((node) => node.file === lead.path && node.name === lead.name.split(".").at(-1));
       if (symbol !== undefined) edges.push({ id: edgeId("names", id, symbol.id), from: id, to: symbol.id, kind: "names", made_by: "code", status: "active" });
       for (const behaviour of lead.behaviours) {

@@ -95,6 +95,8 @@ export interface GraphNode {
   where?: string;
   part?: string;
   excluded?: string;
+  /** A library's export: its parameters and result as the code declares them, as its card gave them. */
+  signature?: string;
   // feature
   about?: string;
   /** feature: proposed, settled or written - which operations are still allowed. */

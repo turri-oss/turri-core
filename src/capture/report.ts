@@ -47,8 +47,8 @@ export function uncaptured(state: CaptureState): string[] {
 
 /**
  * The interface of the code its ***plain names nowhere, each with why a writer dropped it when one did: an option, a
- * command, a route, a screen or an environment variable a user could reach in the original and not in what is
- * regenerated, unless the ***plain says it in other words.
+ * command, a route, a screen, an environment variable or a library's public name a user or a client could reach in the
+ * original and not in what is regenerated, unless the ***plain says it in other words.
  */
 export function gapLines(map: CodeMap, state: CaptureState, assembly: Assembly): Array<{ line: string; dropped: boolean }> {
   return interfaceGaps(map, state, assembly).map((surface) => {

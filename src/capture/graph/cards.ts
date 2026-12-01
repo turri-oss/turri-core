@@ -4,6 +4,7 @@ import type { CodeMap } from "../map.ts";
 import { graphTool, submitTool, type Submit } from "./agent.ts";
 import { inFiles, linesOfFile, nearLine, quoteProblem } from "./evidence-check.ts";
 import { edgeId, LINK_KINDS, type Evidence, type Fragment, type GraphEdge, type GraphNode, type LinkKind } from "./graph.ts";
+import type { LibraryName } from "./library.ts";
 import type { Chunk } from "./sort.ts";
 
 /**
@@ -40,7 +41,8 @@ export interface Card {
   behaviours: CardBehaviour[];
   concepts: Array<{ name: string; definition: string; codeWords: string[] }>;
   needs: Array<{ behaviour: string; kind: LinkKind; what: string; why: string; evidence: Evidence }>;
-  interface: Array<{ type: string; name: string; path: string; line: number; behaviours: string[] }>;
+  /** For a library's export, `signature` is its parameters and result as the code declares them. */
+  interface: Array<{ type: string; name: string; path: string; line: number; behaviours: string[]; signature?: string }>;
   patterns: Array<{ text: string; evidence: Evidence }>;
 }
 
@@ -116,10 +118,11 @@ export const CARD_TOOL = {
     interface: Type.Array(
       Type.Object({
         type: Type.String({ description: "command, argument, option, route, env, config, event, export or other." }),
-        name: Type.String({ description: "Exactly as the code has it." }),
+        name: Type.String({ description: "Exactly as the code has it; a library's export by the import path its clients use: `app.settings.load_settings`." }),
         path: Type.String(),
         line: Type.Number(),
-        behaviours: Type.Array(Type.String(), { description: "The behaviours using it makes happen: b1, b3." }),
+        behaviours: Type.Array(Type.String(), { description: "The behaviours using it makes happen: b1, b3. For an export, what calling it does, returns and raises." }),
+        signature: Type.Optional(Type.String({ description: "For an export: its parameters and what it returns, as the code declares them - `(path: str, strict: bool = False) -> Settings`; a class's fields." })),
       }),
       { description: "What a user or client calls or sets here." },
     ),
@@ -141,7 +144,7 @@ export const CARD_TOOL = {
     })),
     concepts: records(params.concepts).map((item) => ({ name: text(item.name), definition: text(item.definition), codeWords: strings(item.code_words) })),
     needs: records(params.needs).map((item) => ({ behaviour: text(item.behaviour), kind: text(item.kind) as LinkKind, what: text(item.what), why: text(item.why), evidence: evidenceOf(item.evidence) })),
-    interface: records(params.interface).map((item) => ({ type: text(item.type), name: text(item.name), path: text(item.path), line: Number(item.line), behaviours: strings(item.behaviours) })),
+    interface: records(params.interface).map((item) => ({ type: text(item.type), name: text(item.name), path: text(item.path), line: Number(item.line), behaviours: strings(item.behaviours), ...(text(item.signature) !== "" ? { signature: text(item.signature) } : {}) })),
     patterns: records(params.patterns).map((item) => ({ text: text(item.text), evidence: evidenceOf(item.evidence) })),
   }),
 };
@@ -171,7 +174,7 @@ function linkTarget(card: Omit<Card, "chunk">, link: CardLink, map: CodeMap): st
 }
 
 /** What does not hold on a card: a quote not at its line, a link to nothing on the card, a code word the chunk lacks. */
-export function cardProblems(root: string, map: CodeMap, chunk: Chunk, card: Omit<Card, "chunk">): string[] {
+export function cardProblems(root: string, map: CodeMap, chunk: Chunk, card: Omit<Card, "chunk">, library: LibraryName[] = []): string[] {
   const problems: string[] = [];
   const paths = chunk.files.map((file) => file.path);
   const kinds = new Set<string>(LINK_KINDS);
@@ -210,9 +213,14 @@ export function cardProblems(root: string, map: CodeMap, chunk: Chunk, card: Omi
     const wrong = quoteProblem(root, need.evidence);
     if (wrong !== undefined) problems.push(`Need \`${need.what}\`: ${wrong}.`);
   }
+  // What the library's clients import from this chunk: each an export of the card's interface.
+  const exports = card.interface.filter((lead) => lead.type === "export");
+  const unlisted = library.filter((item) => !exports.some((lead) => lead.name === item.name || item.name.endsWith(`.${lead.name}`)));
+  if (unlisted.length > 0) problems.push(`The library's clients import ${unlisted.map((item) => `\`${item.name}\` (${item.path}:${item.line})`).join(", ")} from your chunk, which your card's interface does not list: put each there as an export, by that import path, with its signature and the behaviours calling it makes happen.`);
   for (const lead of card.interface) {
-    // `plain-parser parse` is defined where `parse` is: the last word of a name is what the code has.
-    const word = lead.name.trim().split(/\s+/).at(-1)!.replace(/^-+/, "").split("=")[0]!;
+    // `plain-parser parse` is defined where `parse` is: the last word of a name is what the code has; an export's import path ends in its own name.
+    const last = lead.name.trim().split(/\s+/).at(-1)!.replace(/^-+/, "").split("=")[0]!;
+    const word = lead.type === "export" ? last.split(".").at(-1)! : last;
     if (!nearLine(root, lead.path, lead.line, word, 3)) problems.push(`Interface \`${lead.name}\`: \`${word}\` is not near ${lead.path}:${lead.line}.`);
     for (const id of lead.behaviours) if (!ids.has(id)) problems.push(`Interface \`${lead.name}\` names ${id}, which is no behaviour of the card.`);
   }

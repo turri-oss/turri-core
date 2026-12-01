@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Surface } from "../../src/capture/map.ts";
-import { interfaceConcept, interfaceDefinition, librarySpecs, modulesReq, namedIn, optionsNotInReference, publicModules, referenceFiles, renderReference } from "../../src/capture/interface.ts";
+import { interfaceConcept, interfaceDefinition, libraryNames, modulesReq, namedIn, optionsNotInReference, publicModules, referenceFiles, renderReference } from "../../src/capture/interface.ts";
 import { MAX_RESOURCE_CHARS } from "../../src/regenerate/resources.ts";
 import type { InterfaceEntry } from "../../src/capture/state.ts";
 
@@ -117,35 +117,25 @@ describe("a part's interface reference", () => {
     expect(modulesReq("plain-parser", ["plain_parser.cli", "plain_parser.plain_file"])).toBe("The :Implementation:'s public modules are those :PlainParserInterface: lists, each at that import path, its names in it: `plain_parser.cli`, `plain_parser.plain_file`.");
   });
 
-  it("asks for a library's public names by functional specs, one a module, each name under the module it is in", () => {
+  it("holds the ***plain to a library's public names, each by its own name in the module it is in", () => {
     const api = [
       "- `class plain_parser.PlainFileParseResult - fields: plain_source: dict`",
-      "- `module plain_parser.loaders`",
       "- `module plain_parser.plain_file`",
       "- `plain_parser.plain_file.plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]`",
-      "- `module plain_parser.test_plain_file`",
+      "- `plain_parser.plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]`",
       "- `class plain_parser.test_plain_file.Scenario - fields: id: str`",
       "- `plain_parser.test_plain_file.Scenario.to_dict(self) -> dict`",
-      "- `plain_parser.test_plain_file.Scenario.text (property) -> str`",
+      "- `calc_cli.cli.HELP_TEXT`",
     ].join("\n");
-    const specs = librarySpecs(api);
-    expect(specs.map((spec) => spec.funcId)).toEqual(["library-plain-parser", "library-plain-parser-plain-file", "library-plain-parser-test-plain-file", "library-modules"]);
-    expect(specs[0]!.text).toBe("The library's package `plain_parser`, which its clients import, has these names, each with the signature given, doing what the functional specs before this one describe - built on their code, not beside it:\n- `class PlainFileParseResult - fields: plain_source: dict`");
-    expect(specs[1]!.text).toContain("The library's module `plain_parser.plain_file`, which its clients import from that path, has these names");
-    expect(specs[1]!.text).toContain("- `plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]`");
-    expect(specs[2]!.text.split("\n").slice(1)).toEqual(["- `class Scenario - fields: id: str`", "- `Scenario.to_dict(self) -> dict`", "- `Scenario.text (property) -> str`"]);
-    expect(specs[3]!.text).toBe("`plain_parser.loaders` is a module of the library its clients import from that path.");
-    expect(specs.every((spec) => spec.conformance.length === 0 && spec.acceptance.length === 0)).toBe(true);
-    expect(librarySpecs(undefined)).toEqual([]);
-  });
-
-  it("takes a name alone for a name of its module, not for a module, and keeps every package's names", () => {
-    const api = ["- `calc_cli.cli.HELP_TEXT`", "- `calc_cli.cli.main(argv: List[str]) -> int`", "- `calc_lib.sum(*numbers: int) -> int`"].join("\n");
-    const specs = librarySpecs(api);
-    expect(specs.map((spec) => spec.funcId)).toEqual(["library-calc-cli-cli", "library-calc-lib"]);
-    expect(specs[0]!.text.split("\n").slice(1)).toEqual(["- `HELP_TEXT`", "- `main(argv: List[str]) -> int`"]);
-    expect(specs[1]!.text).toContain("The library's package `calc_lib`, which its clients import, has these names");
-    expect(publicModules(api)).toEqual([]);
+    expect(libraryNames(api)).toEqual([
+      { path: "plain_parser", kind: "export", name: "PlainFileParseResult" },
+      { path: "plain_parser.plain_file", kind: "export", name: "plain_file_parser" },
+      { path: "plain_parser.test_plain_file", kind: "export", name: "Scenario" },
+      { path: "calc_cli.cli", kind: "export", name: "HELP_TEXT" },
+    ]);
+    expect(namedIn(libraryNames(api)[1]!, "``:PlainFileParser: is the operation `plain_file.plain_file_parser(name, dirs)` of the library.``")).toBe(true);
+    expect(namedIn(libraryNames(api)[1]!, "`plain_file_parser_v2` reads it.")).toBe(false);
+    expect(libraryNames(undefined)).toEqual([]);
   });
 
   it("finds the options the ***plain names that the code does not define", () => {

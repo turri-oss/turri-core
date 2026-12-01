@@ -5,6 +5,7 @@ import { submitTool } from "./agent.ts";
 import type { Fragment, GraphNode } from "./graph.ts";
 import { carry, chunkFiles, chunkText, folderTree, SORT_TOOL, sortFiles, sortProblems, type Chunk, type Sorted, type SortRule } from "./sort.ts";
 import type { Meter } from "./tasks.ts";
+import { chunkLibrary, libraryOf } from "./library.ts";
 
 /**
  * Steps 1 to 3 of the graph capture: the files sorted, the carried ones copied, the rest chunked; a card per source chunk;
@@ -70,6 +71,7 @@ async function cardOf(context: FlowContext, chunk: Chunk, index: CardIndex, wait
     codebaseBlock(context.root),
     `<your chunk ${chunk.id}>\n${chunkText(context.root, chunk)}\n</your chunk ${chunk.id}>`,
     definitionsBlock(context.root, chunk),
+    libraryBlock(context, chunk),
     `<the codebase's folders>\n${folderTree(context.map)}\n</the codebase's folders>`,
   ]);
   const model = context.tiers["capture-analysis"];
@@ -96,7 +98,7 @@ async function cardOf(context: FlowContext, chunk: Chunk, index: CardIndex, wait
   try {
     await stepAgent(context, { label, tier: "capture-analysis", effort: "medium", task, reads: true, rules: false, tools, paced: false, gate: "cards" }, session, async (agent) => {
       const made = await context.store.run({ step: "cards", task: label, inputs: { task }, model }, async (meter) => {
-        const { answer } = await phase(meter, () => agent.untilHolds("", submit, (given) => cardProblems(context.root, context.map, chunk, given), wait.cross ? [submit.name] : undefined));
+        const { answer } = await phase(meter, () => agent.untilHolds("", submit, (given) => cardProblems(context.root, context.map, chunk, given, chunkLibrary(context.root, libraryOf(context.map), chunk)), wait.cross ? [submit.name] : undefined));
         const value: Card = answer !== undefined ? { ...answer, chunk: chunk.id } : empty("its card did not hold");
         return { value, fragment: cardFragment(value, chunk, `task:cards/${label}`, context.map), ok: answer !== undefined };
       });
@@ -130,6 +132,12 @@ function definitionsBlock(root: string, chunk: Chunk): string {
   return found.length === 0 ? "" : `<what your chunk defines, as the harness found it>\n${found.map((item) => `- \`${item.name}\` (${item.path}:${item.line})`).join("\n")}\nEach goes in your card's symbols, with its lines.\n</what your chunk defines, as the harness found it>`;
 }
 
+/** The library's public names the chunk defines: each goes on its card as an export - the check that sends a card back for one left out, said up front. */
+function libraryBlock(context: FlowContext, chunk: Chunk): string {
+  const found = chunkLibrary(context.root, libraryOf(context.map), chunk);
+  return found.length === 0 ? "" : renderPrompt("capture/graph/card-library", { names: found.map((item) => `- \`${item.row}\` (${item.path}:${item.line})`).join("\n") });
+}
+
 /** Step 1 whole: sorted, carried and chunked. */
 export async function sortCarryChunk(context: FlowContext): Promise<{ sorted: Sorted; chunks: Chunk[]; carried: string[]; leftOut: Array<{ path: string; why: string }> }> {
   const { sorted } = await sortStep(context);
@@ -148,12 +156,13 @@ export async function redoCard(context: FlowContext, chunk: Chunk, note: string)
   const task = taskText("facts", renderPrompt("capture/graph/card"), [
     codebaseBlock(context.root),
     `<your chunk ${chunk.id}>\n${chunkText(context.root, chunk)}\n</your chunk ${chunk.id}>`,
+    libraryBlock(context, chunk),
     `<what the steward saw>\nAn earlier card of this chunk looked off: ${note}\n</what the steward saw>`,
   ]);
   const made = await context.store.run({ step: "cards", task: label, inputs: { task }, model: context.tiers.capture }, async (meter) => {
     const submit = submitTool(CARD_TOOL);
     const { answer } = await stepAgent(context, { label, tier: "capture", effort: "medium", task, reads: true, rules: false, tools: [submit.tool] }, meter, (session) =>
-      session.untilHolds("", submit, (given) => cardProblems(context.root, context.map, chunk, given)),
+      session.untilHolds("", submit, (given) => cardProblems(context.root, context.map, chunk, given, chunkLibrary(context.root, libraryOf(context.map), chunk))),
     );
     if (answer === undefined) return { value: undefined, ok: false };
     const value: Card = { ...answer, chunk: chunk.id };

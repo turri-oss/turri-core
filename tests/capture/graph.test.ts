@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildMap } from "../../src/capture/map.ts";
 import { cardFragment, cardProblems, definitionsIn, inEdges, type Card } from "../../src/capture/graph/cards.ts";
+import { chunkLibrary } from "../../src/capture/graph/library.ts";
 import { coverage } from "../../src/capture/graph/coverage.ts";
 import { forgetFiles, quoteProblem } from "../../src/capture/graph/evidence-check.ts";
 import { checkExpectations } from "../../src/capture/graph/expect.ts";
@@ -164,6 +165,27 @@ describe("the graph capture's cards", () => {
     expect(problems.some((problem) => problem.startsWith("Behaviour b1: `print(total(args))` is not at calc/cli.py:2"))).toBe(true);
     expect(problems.some((problem) => problem.includes("`nothing`: that is no symbol or state on your card"))).toBe(true);
     expect(problems.some((problem) => problem.includes("`total` (calc/ops.py:1), which your card does not list"))).toBe(true);
+  });
+
+  it("finds the library's public names a chunk defines, each at its line, a method with its class", () => {
+    const root = codebase();
+    const api = ["- `module calc.ops`", "- `calc.cli.main(argv)`", "- `calc.ops.total(args)`", "- `class calc.ops.Missing`", "- `calc.ops.Missing.value(self) -> int`", "- `other.thing()`"].join("\n");
+    expect(chunkLibrary(root, api, chunk)).toEqual([
+      { name: "calc.cli.main", row: "calc.cli.main(argv)", path: "calc/cli.py", line: 9 },
+      { name: "calc.ops.total", row: "calc.ops.total(args)", path: "calc/ops.py", line: 1 },
+    ]);
+    expect(chunkLibrary(root, api, { ...chunk, files: [{ path: "calc/cli.py", from: 1, to: 8 }] })).toEqual([]);
+    expect(chunkLibrary(root, undefined, chunk)).toEqual([]);
+  });
+
+  it("sends a card back until each public name its chunk defines is an export, by its import path", () => {
+    const root = codebase();
+    const library = [{ name: "calc.ops.total", row: "calc.ops.total(args)", path: "calc/ops.py", line: 1 }];
+    expect(cardProblems(root, buildMap(root), chunk, card(), library)).toEqual([
+      "The library's clients import `calc.ops.total` (calc/ops.py:1) from your chunk, which your card's interface does not list: put each there as an export, by that import path, with its signature and the behaviours calling it makes happen.",
+    ]);
+    const exported = card({ interface: [...card().interface, { type: "export", name: "calc.ops.total", path: "calc/ops.py", line: 1, behaviours: ["b1"], signature: "(args)" }] });
+    expect(cardProblems(root, buildMap(root), chunk, exported, library)).toEqual([]);
   });
 
   it("finds a chunk's public top-level definitions by its language", () => {

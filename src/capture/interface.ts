@@ -1,7 +1,7 @@
 import { covers, filesOf } from "./area.ts";
 import type { Assembly } from "./assemble.ts";
 import { INTERFACE_KINDS, type CodeMap } from "./map.ts";
-import type { CapturedFeature, CapturedSpec, CaptureState, InterfaceEntry, InterfaceExclusion, InterfaceSurface } from "./state.ts";
+import type { CapturedFeature, CaptureState, InterfaceEntry, InterfaceExclusion, InterfaceSurface } from "./state.ts";
 import { MAX_RESOURCE_CHARS } from "../regenerate/resources.ts";
 
 /**
@@ -68,7 +68,7 @@ export function namedExactly(named: Named, line: string): boolean {
   return namedIn(named, line);
 }
 
-const KIND_WORDS: Record<string, string> = { env: "environment variable" };
+const KIND_WORDS: Record<string, string> = { env: "environment variable", export: "public name of the library" };
 
 /** A piece of the interface as a person and an agent read it: `--proxy` (option, httpie/cli/definition.py). */
 export function shownSurface(surface: InterfaceSurface): string {
@@ -155,49 +155,26 @@ export function modulesReq(part: string, modules: string[]): string {
 }
 
 /**
- * A library's public names as functional specs, one a public module and one for the package's own names, each listing
- * its names with their signatures. A coding agent builds what the functional specs ask for and reads a linked resource
- * as context: given the names only in the reference, and the modules by an implementation req, it built the modules
- * but functions of its own in them, and the original's tests could not call `plain_file.plain_file_parser`. Written
- * last in the part's last module, they are built on the code of every functional spec before them.
+ * A library's public names - each function, class and constant its clients import, by its own name, in the module it
+ * is in: what coverage holds the ***plain to where the part is a library. A method or a field is its class's.
  */
-export function librarySpecs(api: string | undefined): CapturedSpec[] {
+export function libraryNames(api: string | undefined): InterfaceSurface[] {
   const rows = [...(api ?? "").matchAll(/^- `([^`\n]+)`$/gm)].map((match) => match[1]!);
   // The dotted name a row declares, before its signature or fields.
   const pathOf = (row: string) => row.replace(/^class /, "").split(/[ (]/)[0]!;
   const classes = new Set(rows.filter((row) => row.startsWith("class ")).map(pathOf));
-  const names = new Map<string, string[]>(publicModules(api).map((module): [string, string[]] => [module, []]));
-  for (const row of rows) {
-    if (row.startsWith("module ")) continue;
+  const seen = new Set<string>();
+  return rows.flatMap((row) => {
     const path = pathOf(row);
-    // A method's or a field's owner is its class's module.
-    let owner = path;
-    do owner = owner.includes(".") ? owner.slice(0, owner.lastIndexOf(".")) : "";
-    while (classes.has(owner));
-    if (owner === "") continue;
-    const klass = row.startsWith("class ");
-    names.set(owner, [...(names.get(owner) ?? []), `${klass ? "class " : ""}${row.slice((klass ? "class ".length : 0) + owner.length + 1)}`]);
-  }
-  const listed = (list: string[]) => list.map((name) => `- \`${name}\``).join("\n");
-  const owners = [...names.keys()].sort();
-  const specs: CapturedSpec[] = owners
-    .filter((owner) => names.get(owner)!.length > 0)
-    .map((owner) => ({
-      funcId: `library-${owner.replace(/[._]/g, "-")}`,
-      text: `The library's ${owner.includes(".") ? `module \`${owner}\`, which its clients import from that path,` : `package \`${owner}\`, which its clients import,`} has these names, each with the signature given, doing what the functional specs before this one describe - built on their code, not beside it:\n${listed(names.get(owner)!)}`,
-      conformance: [],
-      acceptance: [],
-    }));
-  const bare = owners.filter((owner) => names.get(owner)!.length === 0);
-  if (bare.length > 0) {
-    specs.push({
-      funcId: "library-modules",
-      text: `${bare.map((module) => `\`${module}\``).join(", ")} ${bare.length === 1 ? "is a module of the library its clients import from that path" : "are modules of the library its clients import from those paths"}.`,
-      conformance: [],
-      acceptance: [],
-    });
-  }
-  return specs;
+    if (row.startsWith("module ") || !path.includes(".")) return [];
+    const owner = path.slice(0, path.lastIndexOf("."));
+    // A method or a field is named with its class; the class is the name coverage asks for.
+    if (classes.has(owner)) return [];
+    const name = path.slice(owner.length + 1);
+    if (seen.has(name)) return [];
+    seen.add(name);
+    return [{ path: owner, kind: "export" as const, name }];
+  });
 }
 
 /** A part's whole interface reference: the entries its agents took, then the public interface an extractor listed. */
@@ -324,7 +301,8 @@ export function interfaceGaps(map: CodeMap, state: CaptureState, assembly: Assem
   return (state.survey?.parts ?? []).flatMap((part) => {
     const text = plainTextOf(assembly, part.name);
     const { entries } = referenceOf(state, part.name);
-    const surfaces = entries.length > 0 ? entries.map(entrySurface) : interfaceIn(map, part.paths, leftOut);
+    // A library's public names too: what its clients import is its interface.
+    const surfaces = [...(entries.length > 0 ? entries.map(entrySurface) : interfaceIn(map, part.paths, leftOut)), ...libraryNames(state.pythonInterfaces?.[part.name])];
     return surfaces.filter((surface) => !namedIn(surface, text)).map((surface) => ({ ...surface, part: part.name }));
   });
 }
