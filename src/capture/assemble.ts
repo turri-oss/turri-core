@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { CONFIG_FILE, CONFIG_KEYS } from "../config.ts";
 import { withSetting } from "../config-edit.ts";
-import { interfaceConcept, interfaceDefinition, modulesReq, publicModules, referenceFiles, referenceOf, referenceText } from "./interface.ts";
+import { interfaceConcept, interfaceDefinition, librarySpecs, modulesReq, publicModules, referenceFiles, referenceOf, referenceText } from "./interface.ts";
 import { moduleConfigFile } from "../config.ts";
 import { conformanceOf } from "../stdlib.ts";
 import { covers } from "./area.ts";
@@ -127,6 +127,10 @@ export function assemble(state: CaptureState, options: { trials?: boolean } = {}
       ],
       testReqs: part.testReqs,
     });
+    // A library's public names, asked for as functional specs, last in the part's last module.
+    const library = librarySpecs(state.pythonInterfaces?.[part.name]);
+    const top = partModules.at(-1);
+    if (top !== undefined && library.length > 0) top.features = withUniqueIds([...top.features, { key: `${part.name}#library`, title: "The library's public names", specs: library }]);
     modules.push(...partModules);
   }
   // The readability pass's new texts, where it rewrote a functional spec; the interface check's corrections over them;
