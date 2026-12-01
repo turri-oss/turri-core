@@ -3,7 +3,7 @@ import { renderPrompt } from "../../prompts.ts";
 import { records, REVIEW_TEXT_RULES, strings, text } from "../agents.ts";
 import { featureKey } from "../assemble.ts";
 import { capturedOf, referenceBlock, stackBlock } from "../answers.ts";
-import { definitionCycles, definitionProblems, featureProblems, gapProblems, isKebab } from "../checks.ts";
+import { definitionCycles, definitionProblems, featureProblems, gapProblems, isKebab, undefinedConcepts } from "../checks.ts";
 import { entrySurface, interfaceConcept } from "../interface.ts";
 import type { CapturedFeature, Definition, InterfaceEntry, InterfaceSurface, Part } from "../state.ts";
 import { graphTool, submitTool } from "./agent.ts";
@@ -50,6 +50,9 @@ export class WriterShared {
     if (named !== undefined) return `${named.concept} is that already: ${named.text} Use it.`;
     const problems = definitionProblems([definition], new Set(known.map((candidate) => candidate.concept)));
     if (problems.length > 0) return `Not added: ${problems.join(" ")}`;
+    // A definition that names a concept the glossary has not: every module would fail to parse - the glossary stays whole.
+    const missing = undefinedConcepts(`The definition of ${definition.concept}`, definition.text, new Set([...known.map((candidate) => candidate.concept), definition.concept]));
+    if (missing.length > 0) return `Not added: ${missing.join(" ")} Propose each first, or say it without them.`;
     // A definition that closes a circle with the glossary - a record "answered by" the operation that answers it - is
     // one ***plain refuses: every module would fail to parse.
     const circle = definitionCycles([...known, definition]);

@@ -400,6 +400,14 @@ describe("the glossary the writers share", () => {
     expect(subjectPathOf(":X: is what `pkg.f` returns.")).toBeUndefined();
   });
 
+  it("refuses a concept whose definition uses one the glossary has not", () => {
+    const shared = new WriterShared();
+    shared.glossary.set("p", [{ concept: ":Parse:", text: ":Parse: is the operation that parses." }]);
+    expect(shared.propose("p", { concept: ":Marshal:", text: ":Marshal: turns a :Result: of :Parse: into a dict." }, "a")).toContain(":Result:, which is not defined");
+    expect(shared.propose("p", { concept: ":Result:", text: ":Result: is what :Parse: answers." }, "b")).toContain("Added");
+    expect(shared.propose("p", { concept: ":Marshal:", text: ":Marshal: turns a :Result: of :Parse: into a dict." }, "a")).toContain("Added");
+  });
+
   it("refuses a concept whose definition closes a circle with the glossary", () => {
     const shared = new WriterShared();
     shared.glossary.set("p", [{ concept: ":Result:", text: ":Result: is the record answered by :Parse:." }]);
@@ -464,6 +472,9 @@ describe("the editor", () => {
     expect(problems).toContain("links `resources/none.md`, which is no file of the ***plain");
     expect(problems).toContain("use each other in a circle");
     expect(problems).toContain("never in resources/interface");
+    // The glossary it ends with is whole, given or not: one that names a concept no definition gives is the editor's to fix.
+    const kept = { modules: [], resources: [], changes: "" };
+    expect(editedProblems(kept, ["cli"], written, [{ concept: ":Marshal:", text: ":Marshal: turns a :Result: into a dict." }], new Set()).join("\n")).toContain(":Result:, which is not defined");
   });
 
   it("takes a module it left with no functional spec out of the chain, its definitions to the module after it", () => {

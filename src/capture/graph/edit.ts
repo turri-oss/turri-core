@@ -90,7 +90,10 @@ export function editedProblems(answer: EditedAnswer, modules: string[], written:
   const problems: string[] = [];
   const definitions = answer.definitions ?? glossary;
   const known = new Set(definitions.map((definition) => definition.concept));
-  if (answer.definitions !== undefined) problems.push(...definitionProblems(answer.definitions, new Set()), ...definitionCycles(answer.definitions));
+  if (answer.definitions !== undefined) problems.push(...definitionProblems(answer.definitions, new Set()));
+  // The glossary the part ends with, given or as it was, whole: every concept its definitions use defined, none in a circle.
+  problems.push(...definitionCycles(definitions));
+  for (const definition of definitions) problems.push(...undefinedConcepts(`The definition of ${definition.concept}`, definition.text, known));
   const resources = new Set([...files, ...answer.resources.map((resource) => resource.path)]);
   for (const resource of answer.resources) {
     if (!/^resources\/(?!interface\/)[\w./-]+\.(md|txt|json|yaml|yml|csv)$/.test(resource.path)) problems.push(`A resource goes at \`resources/<name>.md\` (or .txt, .json, .yaml, .csv), never in resources/interface: \`${resource.path}\`.`);
