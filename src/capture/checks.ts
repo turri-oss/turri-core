@@ -430,8 +430,13 @@ export function editProblems(funcId: string, edited: string, original: string | 
 }
 
 /** What does not hold in the editor's folds: a func-id the module lacks, one folded twice or into itself, a text that is no functional spec's. */
-export function mergeProblems(merges: SpecMerge[], ids: Set<string>, known: Set<string>): string[] {
+export function mergeProblems(merges: SpecMerge[], ids: Set<string>, known: Set<string>, order: Map<string, number> = new Map()): string[] {
   const problems: string[] = [];
+  // Kept where everything it now says can be built: the module built last of those it folds.
+  for (const merge of merges) {
+    const late = merge.from.filter((id) => (order.get(id) ?? 0) > (order.get(merge.into) ?? 0));
+    if (late.length > 0) problems.push(`${merge.into} is built before ${late.join(", ")}: keep the one built last - its module comes later - and fold the others into it.`);
+  }
   const used = new Set<string>();
   for (const merge of merges) {
     for (const id of [merge.into, ...merge.from]) {

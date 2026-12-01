@@ -320,6 +320,17 @@ describe("the graph capture's features", () => {
     expect(features.find((feature) => feature.entries.includes("entry:command:calc"))!.entries).toContain("entry:command:multiply");
   });
 
+  it("attaches a constant to the feature that uses it, whatever the cards linked to it", () => {
+    const graph = calcGraph();
+    graph.apply({
+      nodes: [node("sym:calc/cli.py#HELP", "symbol", { name: "HELP", file: "calc/cli.py", lines: [1, 1] }), node("entry:export:calc.cli.HELP", "entry", { name: "calc.cli.HELP", type: "export", where: "calc/cli.py:1" })],
+      edges: [edge("names", "entry:export:calc.cli.HELP", "sym:calc/cli.py#HELP"), edge("exposes", "entry:export:calc.cli.HELP", "bhv:calc/cli.py:11"), edge("uses", "bhv:calc/cli.py:11", "sym:calc/cli.py#HELP")],
+    });
+    const { features } = proposeFeatures(graph);
+    expect(features.some((feature) => feature.entries.includes("entry:export:calc.cli.HELP"))).toBe(false);
+    expect(features.find((feature) => feature.entries.includes("entry:command:calc"))!.attached).toEqual(["entry:export:calc.cli.HELP"]);
+  });
+
   it("never joins a library's export to another package's, however much of it that one reaches", () => {
     const graph = new Graph();
     graph.apply({
@@ -431,7 +442,7 @@ describe("the editor's folds", () => {
 
   it("folds functional specs into one, their scenarios moved whole and renumbered where taken, the kept one's text the fold's", () => {
     const folded = module();
-    foldSpecs(folded, { into: "add-command", from: ["add-no-arguments", "cli-add"], text: "add sums; with none it refuses.", why: "cases of add" });
+    foldSpecs([folded], { into: "add-command", from: ["add-no-arguments", "cli-add"], text: "add sums; with none it refuses.", why: "cases of add" });
     const specs = folded.features.flatMap((feature) => feature.specs);
     expect(specs.map((spec) => spec.funcId)).toEqual(["add-command"]);
     expect(specs[0]!.text).toBe("add sums; with none it refuses.");
@@ -455,6 +466,18 @@ describe("the editor's folds", () => {
     expect(problems).toContain(":Total:");
     expect(problems).toContain("The fold into cli-add folds nothing in");
     expect(problems).toContain("add-command is in two folds");
+    // Kept where all it says can be built: the one in the module built last.
+    const order = new Map([["add-command", 0], ["add-no-arguments", 1], ["cli-add", 1]]);
+    expect(mergeProblems([{ into: "add-command", from: ["cli-add"], text: "add sums.", why: "" }], ids, new Set(), order)).toEqual(["add-command is built before cli-add: keep the one built last - its module comes later - and fold the others into it."]);
+    expect(mergeProblems([{ into: "cli-add", from: ["add-command"], text: "add sums.", why: "" }], ids, new Set(), order)).toEqual([]);
+  });
+
+  it("folds across a part's modules", () => {
+    const first = module();
+    const second: AssembledModule = { ...module(), name: "lib", features: [{ key: "c", title: "", specs: [{ funcId: "lib-sum", text: "sum sums.", conformance: [{ id: "sums", text: "sum(1, 2) is 3" }], acceptance: [] }] }] };
+    foldSpecs([second, first], { into: "add-command", from: ["lib-sum"], text: "add sums, by sum.", why: "" });
+    expect(second.features[0]!.specs).toEqual([]);
+    expect(first.features[0]!.specs[0]!.conformance.map((scenario) => scenario.id)).toEqual(["sums", "sums-2"]);
   });
 });
 

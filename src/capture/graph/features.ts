@@ -166,7 +166,9 @@ export function proposeFeatures(graph: Graph): { features: ProposedFeature[]; un
       const owner = [...features.values()].find((candidate) => candidate !== feature && candidate.behaviours.includes(id));
       if (owner !== undefined) owners.set(owner, (owners.get(owner) ?? 0) + 1);
     }
-    const host = [...owners].sort((a, b) => b[1] - a[1])[0]?.[0] ?? nearestOwner(graph, feature, [...features.values()]);
+    // An owner of its own package first: the CLI's main never joins the library it calls.
+    const own = (candidate: ProposedFeature) => candidate.entries.some((id) => feature.entries.some((member) => samePackage(graph.node(id)!, graph.node(member)!) && graph.node(id)?.type === "export" && graph.node(member)?.type === "export"));
+    const host = [...owners].sort((a, b) => Number(own(b[0])) - Number(own(a[0])) || b[1] - a[1])[0]?.[0] ?? nearestOwner(graph, feature, [...features.values()]);
     if (host === undefined) continue;
     host.entries.push(...feature.entries);
     host.why = `${host.why}; joined by ${feature.entries.join(", ")}, which own nothing of their own`;
@@ -224,6 +226,9 @@ function nearestOwner(graph: Graph, feature: ProposedFeature, features: Proposed
 export function isBareExport(graph: Graph, entry: GraphNode): boolean {
   if (entry.type !== "export") return false;
   if (/^class\b[^(]*\((?:[\w.]*\.)?\w*(?:Exception|Error)\)/.test(entry.signature ?? "") || /(?:Error|Exception)$/.test(entry.name ?? "")) return true;
+  // A constant - no call, no class - holds what a capability uses: `HELP_TEXT` is the help command's.
+  const signature = entry.signature?.trim() ?? "";
+  if (!signature.startsWith("(") && !signature.startsWith("class") && !/^[\w.]+\s*\(/.test(signature)) return true;
   return reach(graph, entry.id).size === 0;
 }
 

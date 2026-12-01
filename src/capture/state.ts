@@ -267,7 +267,7 @@ export interface CaptureState {
   gathered?: Record<string, PartModules>;
   /** Concepts defined twice with different texts, as reconciled - by concept, a part's. */
   reconciled: Record<string, Record<string, string>>;
-  /** The editor's folds, by module: functional specs that restate another or are a case of it, folded into it. */
+  /** The editor's folds, by part: functional specs that restate another or are a case of it, folded into it - across its modules. */
   merges?: Record<string, SpecMerge[]>;
   /** The readability pass's new texts, by module and func-id. */
   edits: Record<string, Record<string, string>>;
