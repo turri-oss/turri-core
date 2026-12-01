@@ -7,7 +7,7 @@ import { covers, kebab } from "../area.ts";
 import { featureKey } from "../assemble.ts";
 import { CaptureError } from "../answers.ts";
 import type { CaptureResult } from "../capture.ts";
-import { featureText, interfaceConcept, interfaceDefinition, referenceOf } from "../interface.ts";
+import { interfaceConcept, interfaceDefinition, referenceOf } from "../interface.ts";
 import { pythonInterface } from "../python-interface.ts";
 import { typescriptInterface } from "../typescript-interface.ts";
 import type { CaptureState, FeatureOutline, InterfaceEntry, Part } from "../state.ts";
@@ -22,12 +22,12 @@ import { filesStep } from "./files.ts";
 import type { FlowOptions, FlowStep } from "./flow.ts";
 import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
 import { entryId, interfaceFragment, interfaceStep, testNamedInterface, type TakenBatch } from "./interface-step.ts";
-import { moduleFragment, modulesStep, placeByCalls, type ModulePlan } from "./modules.ts";
+import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
 import { overviewStep, relabelCarries, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
 import { checkpoint, resolveNeeds, signalsA, signalsB, signalsModules, type StewardEnv, type StewardLine } from "./steward.ts";
-import { stateKey, WriterShared, writeFeature, type WriterInput, type WrittenFeature } from "./writers.ts";
+import { stateKey, WriterShared, writeFeature, type WriterInput, type WriterModule, type WrittenFeature } from "./writers.ts";
 import { CAPTURE_STAGES } from "../progress.ts";
 
 /** Whether a run told to stop after `until` gets as far as `step`. */
@@ -239,7 +239,9 @@ async function runLater(
     }),
   );
 
-  // Step 7, beside the writers: concerns by agents, the order by code; a module too large split as soon as it is known.
+  // Step 7, before the writers: concerns by agents, the order by code; a module too large split as soon as it is known.
+  // Each writer is told its module and what the modules before it build: a module is built and conformance tested
+  // before any after it, so its scenarios use only what it and those before it build.
   const modules = (async () => {
     for (const each of parts) {
       const plan = await modulesStep(context, each.name, graph.all("feature").filter((feature) => featureParts.get(feature.id) === each.name).map((feature) => feature.id));
@@ -254,9 +256,10 @@ async function runLater(
     return { stopped: "modules" };
   }
 
-  // Step 8 done: the writers need each feature's tests.
+  // Step 8 done: the writers need each feature's tests, and their modules.
   await evidence;
   if (ended("tests")) return { stopped: "tests" };
+  await modules;
 
   // Step 9: one writer per feature, all at once.
   context.tracker.counted({ formed: graph.all("feature").length, written: 0 });
@@ -317,11 +320,11 @@ async function runLater(
       .map((feature) => {
         const behaviours = ownedBy(graph, feature.id);
         const api = state.pythonInterfaces?.[featureParts.get(feature.id) ?? ""];
-        const input = { behaviours, entries: entriesOf(feature.id, behaviours), ...(api !== undefined ? { pythonApi: api } : {}) };
+        const module = writerModule(graph, modulePlans.get(featureParts.get(feature.id) ?? "") ?? [], feature.id);
+        const input = { behaviours, entries: entriesOf(feature.id, behaviours), ...(api !== undefined ? { pythonApi: api } : {}), ...(module !== undefined ? { module } : {}) };
         return behaviours.length > SUB_WRITER_BEHAVIOURS ? writeSplit(feature.id, input) : writeOne(feature.id, input);
       }),
   );
-  await modules;
   if (ended("writers")) return { stopped: "writers" };
 
   // What the tests named that no entry had, now in the reference: coverage holds the ***plain to it too.
@@ -377,27 +380,6 @@ async function runLater(
     else if (loose.length > 0) plan.push({ name: kebab(each.name), concern: each.about, features: loose });
     modulePlans.set(each.name, plan);
   }
-  // A module is built and conformance tested before anything is built on it: a feature whose ***plain calls what a later
-  // module builds goes up to that module.
-  for (const each of parts) {
-    const plan = modulePlans.get(each.name) ?? [];
-    const written = (feature: string) => {
-      const captured = state.features[stateKey(each.name, feature)]?.captured;
-      return captured !== undefined ? featureText(captured) : "";
-    };
-    const provides = callables(graph, plan);
-    const placed = placeByCalls(plan, provides, (feature: string) => callsIn(provides, written(feature), feature), (feature: string) => graph.out(feature, "builds-on").map((edge) => edge.to!));
-    for (const move of placed.moves) {
-      context.tracker.said(`${move.feature} moved from ${move.from} to ${move.to}: its ***plain calls ${move.because.join(", ")}, built there`);
-      const held = graph.into(move.feature, "holds").filter((edge) => edge.status === "active");
-      graph.apply({ edges: [...held.map((edge) => ({ ...edge, status: "removed" as const, why: `moved to ${move.to}: its ***plain calls ${move.because.join(", ")}` })), { id: edgeId("holds", `module:${move.to}`, move.feature), from: `module:${move.to}`, to: move.feature, kind: "holds", made_by: "code", status: "active" }], ops: [{ op: "move", by: "code", why: `from module ${move.from}: its ***plain calls ${move.because.join(", ")}, built in ${move.to}`, feature: move.feature, into: `module:${move.to}` }] });
-    }
-    for (const module of plan.filter((candidate) => !placed.plan.some((kept: ModulePlan) => kept.name === candidate.name))) {
-      const node = graph.node(`module:${module.name}`);
-      if (node !== undefined) graph.apply({ nodes: [{ ...node, status: "removed", why: "every feature of it moved up the chain" }] });
-    }
-    modulePlans.set(each.name, placed.plan);
-  }
   placeModules();
   // The concepts the writers proposed, for every module of their part.
   for (const proposal of shared.proposed) {
@@ -430,37 +412,28 @@ async function runLater(
 }
 
 /**
- * What the features of a part build that the ***plain calls by name: each operation of the library its exports name -
- * its own name, and each import path - and each command of more than one word, by the feature it seeds.
+ * Where a feature's module sits, for its writer: its place in the part's chain, and what the modules before it build -
+ * the capabilities their features are seeded by, a command by its name, an operation of the library by its import path.
+ * What is built after it is not there when its module is conformance tested.
  */
-function callables(graph: Graph, plan: ModulePlan[]): Map<string, string> {
-  const provides = new Map<string, string>();
-  for (const feature of plan.flatMap((module) => module.features)) {
-    for (const edge of graph.into(feature, "seeds")) {
-      const entry = graph.node(edge.from);
-      if (entry?.type === "export" && !(entry.signature ?? "").startsWith("class ")) {
-        for (const name of [entry.name!, ...(entry.aliases ?? [])]) for (const each of [name, name.split(".").at(-1)!]) if (!provides.has(each)) provides.set(each, feature);
-      }
-      if (entry?.type === "command" && /\s/.test(entry.name ?? "") && !provides.has(entry.name!)) provides.set(entry.name!, feature);
-    }
-  }
-  return provides;
-}
-
-/**
- * What of the callables a feature's ***plain calls: an operation called - `parse(`, `pkg.mod.parse(` - or named by its
- * whole import path, a command run. A name alone in backticks is no call: `main` is as often a functional spec of the
- * test data as the CLI's function.
- */
-export function callsIn(provides: Map<string, string>, text: string, feature: string): string[] {
-  if (text === "") return [];
-  return [...provides.keys()].filter((name) => {
-    if (provides.get(name) === feature) return false;
-    if (/\s/.test(name)) return text.includes(name);
-    const word = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const called = new RegExp(`(?<![\\w-])(?:[\\w.]*\\.)?${word}\\s*\\(`).test(text);
-    return called || (name.includes(".") && new RegExp(`(?<![\\w.])${word}(?![\\w])`).test(text));
-  });
+export function writerModule(graph: Graph, plan: ModulePlan[], feature: string): WriterModule | undefined {
+  const at = plan.findIndex((module) => module.features.includes(feature));
+  if (at === -1) return undefined;
+  const builds = (module: ModulePlan) =>
+    module.features
+      .flatMap((id) => graph.into(id, "seeds").map((edge) => graph.node(edge.from)))
+      .filter((entry): entry is GraphNode => entry !== undefined && (["command", "route", "screen"].includes(entry.type ?? "") || (entry.type === "export" && (entry.signature ?? "").startsWith("("))))
+      .map((entry) => entry.name!)
+      .slice(0, 20);
+  return {
+    name: plan[at]!.name,
+    concern: plan[at]!.concern,
+    at: at + 1,
+    of: plan.length,
+    builds: builds(plan[at]!),
+    before: plan.slice(0, at).map((module) => ({ name: module.name, concern: module.concern, builds: builds(module) })),
+    after: plan.slice(at + 1).map((module) => module.name),
+  };
 }
 
 /**

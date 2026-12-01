@@ -164,43 +164,6 @@ export function importDependencies(graph: Graph, map: CodeMap, features: string[
   return needs;
 }
 
-/**
- * A feature whose ***plain calls what a later module builds - an operation of the library, a command - moved up to the
- * module that builds the last of it, with what it builds on: a module is built and conformance tested before anything
- * is built on it, so its scenarios can use only what it and the modules below it build. `provides` names each callable
- * by the feature that builds it; `calls` gives what a feature's ***plain calls of them.
- */
-export function placeByCalls(
-  plan: ModulePlan[],
-  provides: Map<string, string>,
-  calls: (feature: string) => string[],
-  buildsOn: (feature: string) => string[],
-): { plan: ModulePlan[]; moves: Array<{ feature: string; from: string; to: string; because: string[] }> } {
-  const modules = plan.map((module) => ({ ...module, features: [...module.features] }));
-  const moves: Array<{ feature: string; from: string; to: string; because: string[] }> = [];
-  const indexOf = () => new Map(modules.flatMap((module, at) => module.features.map((feature) => [feature, at] as const)));
-  // Each move only goes up the chain, so this ends: at most every feature to the last module.
-  for (let round = 0; round <= modules.length * modules.reduce((sum, module) => sum + module.features.length, 0); round += 1) {
-    const at = indexOf();
-    let moved = false;
-    for (const [feature, here] of at) {
-      const needed = [
-        ...calls(feature).flatMap((name) => (provides.has(name) && provides.get(name) !== feature && at.has(provides.get(name)!) ? [{ at: at.get(provides.get(name)!)!, why: `\`${name}\`` }] : [])),
-        ...buildsOn(feature).flatMap((other) => (at.has(other) ? [{ at: at.get(other)!, why: other }] : [])),
-      ];
-      const target = Math.max(here, ...needed.map((item) => item.at));
-      if (target <= here) continue;
-      modules[here]!.features = modules[here]!.features.filter((candidate) => candidate !== feature);
-      modules[target]!.features.push(feature);
-      moves.push({ feature, from: modules[here]!.name, to: modules[target]!.name, because: needed.filter((item) => item.at === target).map((item) => item.why) });
-      moved = true;
-      break;
-    }
-    if (!moved) break;
-  }
-  return { plan: modules.filter((module) => module.features.length > 0), moves };
-}
-
 /** The modules as nodes: `holds` their features, `requires` the one before. */
 export function moduleFragment(plan: ModulePlan[], made_by: string): Fragment {
   const nodes: GraphNode[] = [];

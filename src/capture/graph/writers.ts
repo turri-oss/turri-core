@@ -170,6 +170,33 @@ export interface WriterInput {
   /** For a gap writer of the interface: surfaces it captures or drops by name. */
   surfaces?: InterfaceSurface[];
   pythonApi?: string;
+  /** The module its feature is in, and what the modules before it build: its scenarios use only that. */
+  module?: WriterModule;
+}
+
+/** A feature's module, as its writer is told it: its place in the chain, what it and the modules before it build. */
+export interface WriterModule {
+  name: string;
+  concern: string;
+  /** Its place in the part's chain, from 1, of how many. */
+  at: number;
+  of: number;
+  /** The capabilities its features are seeded by: commands by their names, operations by their import paths. */
+  builds: string[];
+  before: Array<{ name: string; concern: string; builds: string[] }>;
+  after: string[];
+}
+
+/** Where the feature's module sits, for its writer: what is built when its scenarios run, and what is not yet. */
+function moduleBlock(module: WriterModule): string {
+  const builds = (list: string[]) => (list.length > 0 ? `: ${list.map((name) => `\`${name}\``).join(", ")}` : "");
+  return [
+    `<your module>`,
+    `${module.name} - ${module.concern} - module ${module.at} of ${module.of}${builds(module.builds)}.`,
+    ...(module.before.length > 0 ? ["Built before it, there when its scenarios run:", ...module.before.map((before) => `- ${before.name} - ${before.concern}${builds(before.builds)}`)] : ["Nothing is built before it."]),
+    ...(module.after.length > 0 ? [`Built after it, not there when its scenarios run: ${module.after.join(", ")}.`] : []),
+    `</your module>`,
+  ].join("\n");
 }
 
 /** What the writer's tools can reach and record: the cards, the graph, and what it writes back. */
@@ -310,6 +337,7 @@ function writerContext(context: FlowContext, shared: WriterShared, input: Writer
     codebaseBlock(context.root),
     briefBlock(context),
     `<part>\n${input.part.name} - ${input.part.about}\n</part>`,
+    ...(input.module !== undefined ? [moduleBlock(input.module)] : []),
     stackBlock(input.part),
     `<concepts>\n${shared.concepts(input.part.name).map((definition) => `- ${definition.text}`).join("\n") || "None given."}\n</concepts>`,
     `<the other features>\n${others.map((other) => `- ${other.id} - ${other.about ?? ""}`).join("\n") || "None."}\n</the other features>`,

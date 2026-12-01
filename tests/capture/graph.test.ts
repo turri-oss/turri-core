@@ -10,12 +10,12 @@ import { forgetFiles, quoteProblem } from "../../src/capture/graph/evidence-chec
 import { checkExpectations } from "../../src/capture/graph/expect.ts";
 import { applyOp, exposedInstances, featureEdges, featureFragment, featureOps, ownedBy, proposeFeatures, reach } from "../../src/capture/graph/features.ts";
 import { Graph, invariants, type GraphEdge, type GraphNode } from "../../src/capture/graph/graph.ts";
-import { buildOrder, modulePlanProblems, orderModules, placeByCalls } from "../../src/capture/graph/modules.ts";
+import { buildOrder, modulePlanProblems, orderModules } from "../../src/capture/graph/modules.ts";
 import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../../src/capture/graph/sort.ts";
 import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
-import { behaviourGroups, callsIn, exportEntries } from "../../src/capture/graph/later.ts";
+import { behaviourGroups, exportEntries, writerModule } from "../../src/capture/graph/later.ts";
 import { importPathsIn, mostSpecs, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
 import { dropEmptied as dropEmptiedForTests, foldSpecs, type AssembledModule } from "../../src/capture/assemble.ts";
 import { mergeProblems } from "../../src/capture/checks.ts";
@@ -532,6 +532,35 @@ describe("the graph capture's modules", () => {
     expect(ordered.map((module) => module.name)).toEqual(["early", "late"]);
   });
 
+  it("tells a writer its feature's module, what the modules before it build, and which come after", () => {
+    const graph = new Graph();
+    graph.apply({
+      nodes: [
+        ...["sum", "parse", "cli"].map((name) => node(`feature:${name}`, "feature")),
+        node("entry:export:calc_lib.sum", "entry", { name: "calc_lib.sum", type: "export", signature: "(*numbers)" }),
+        node("entry:export:calc_lib.HELP", "entry", { name: "calc_lib.HELP", type: "export" }),
+        node("entry:command:add", "entry", { name: "add", type: "command" }),
+      ],
+      edges: [edge("seeds", "entry:export:calc_lib.sum", "feature:sum"), edge("seeds", "entry:export:calc_lib.HELP", "feature:sum"), edge("seeds", "entry:command:add", "feature:cli")],
+    });
+    const plan = [
+      { name: "calculation", concern: "the arithmetic", features: ["feature:sum"] },
+      { name: "parsing", concern: "the arguments", features: ["feature:parse"] },
+      { name: "cli", concern: "the commands", features: ["feature:cli"] },
+    ];
+    expect(writerModule(graph, plan, "feature:parse")).toEqual({
+      name: "parsing",
+      concern: "the arguments",
+      at: 2,
+      of: 3,
+      builds: [],
+      before: [{ name: "calculation", concern: "the arithmetic", builds: ["calc_lib.sum"] }],
+      after: ["cli"],
+    });
+    expect(writerModule(graph, plan, "feature:cli")?.builds).toEqual(["add"]);
+    expect(writerModule(graph, plan, "feature:none")).toBeUndefined();
+  });
+
   it("orders modules by the code's own imports where no feature builds on another, and keeps the plan's order where neither decides", () => {
     const graph = new Graph();
     graph.apply({
@@ -553,33 +582,6 @@ describe("the graph capture's modules", () => {
     // The agent listed the command line first: the imports put it last; docs, which nothing decides, keeps its place.
     const plan = ["cli", "docs", "parse", "errors"].map((name) => ({ name, concern: "", features: [`feature:${name}`] }));
     expect(orderModules(graph, plan, map).map((module) => module.name)).toEqual(["docs", "errors", "parse", "cli"]);
-  });
-
-  it("moves a feature whose ***plain calls what a later module builds up to that module, and what builds on it with it", () => {
-    const plan = [
-      { name: "errors", concern: "", features: ["feature:frid-error", "feature:base"] },
-      { name: "parsing", concern: "", features: ["feature:frids"] },
-      { name: "cli", concern: "", features: ["feature:check"] },
-    ];
-    const provides = new Map([["get_frids_range", "feature:frids"], ["plain-parser check", "feature:check"]]);
-    const calls = (feature: string) => (feature === "feature:frid-error" ? ["get_frids_range"] : []);
-    const buildsOn = (feature: string) => (feature === "feature:base" ? ["feature:frid-error"] : []);
-    const placed = placeByCalls(plan, provides, calls, buildsOn);
-    expect(placed.plan.map((module) => [module.name, module.features])).toEqual([["parsing", ["feature:frids", "feature:frid-error", "feature:base"]], ["cli", ["feature:check"]]]);
-    expect(placed.moves).toEqual([
-      { feature: "feature:frid-error", from: "errors", to: "parsing", because: ["`get_frids_range`"] },
-      { feature: "feature:base", from: "errors", to: "parsing", because: ["feature:frid-error"] },
-    ]);
-    expect(placeByCalls(plan, provides, () => [], () => []).moves).toEqual([]);
-  });
-
-  it("reads a call in ***plain as a call or a whole import path, never a name alone in backticks", () => {
-    const provides = new Map([["main", "feature:cli"], ["plain_parser.cli.main", "feature:cli"], ["parse_project", "feature:project"], ["plain-parser check", "feature:cli"]]);
-    expect(callsIn(provides, "A module with functional spec `main` and no implementation reqs is refused.", "feature:parse")).toEqual([]);
-    expect(callsIn(provides, "Calling `main(['check', 'x.plain'])` prints OK.", "feature:parse")).toEqual(["main"]);
-    expect(callsIn(provides, "`plain_parser.cli.main` is the command line.", "feature:parse")).toEqual(["plain_parser.cli.main"]);
-    expect(callsIn(provides, "`plain-parser check x.plain` and `parse_project(x)`.", "feature:parse")).toEqual(["parse_project", "plain-parser check"]);
-    expect(callsIn(provides, "`parse_project(x)`", "feature:project")).toEqual([]);
   });
 });
 
