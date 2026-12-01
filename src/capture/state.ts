@@ -144,12 +144,19 @@ export interface Scenario {
   text: string;
 }
 
-/** Functional specs folded into one: `from`'s scenarios moved into `into`, whose text becomes `text`. */
-export interface SpecMerge {
-  into: string;
-  from: string[];
-  text: string;
-  why: string;
+/**
+ * A part's ***plain as the editor hands it back, once the writers are done: the functional specs of each of its
+ * modules, in order - written anew where it judged so - and the linked resources it made for them.
+ */
+export interface EditedPart {
+  /** The features whose specs it holds, by key: theirs are replaced; a feature written after it - a gap's - stays beside. */
+  features: string[];
+  /** Each module's functional specs, by module name, in order. */
+  modules: Record<string, CapturedSpec[]>;
+  /** Linked resources it made, by path from the ***plain's folder - `resources/messages.md`. */
+  resources: Array<{ path: string; text: string }>;
+  /** What it changed, in a few lines, for the report. */
+  changes: string;
 }
 
 export interface CapturedSpec {
@@ -267,12 +274,8 @@ export interface CaptureState {
   gathered?: Record<string, PartModules>;
   /** Concepts defined twice with different texts, as reconciled - by concept, a part's. */
   reconciled: Record<string, Record<string, string>>;
-  /** The editor's folds, by part: functional specs that restate another or are a case of it, folded into it - across its modules. */
-  merges?: Record<string, SpecMerge[]>;
-  /** The readability pass's new texts, by module and func-id. */
-  edits: Record<string, Record<string, string>>;
-  /** Modules whose readability pass ran - edited or not. */
-  edited: string[];
+  /** The editor's ***plain of each part, by part: what the writers wrote, as it reads best. */
+  editedParts?: Record<string, EditedPart>;
   /** The interface check's corrections, by module, applied over the readability pass's texts. */
   corrections?: Record<string, Correction[]>;
   /** Modules whose interface was checked against the code - corrected or not. */
@@ -319,7 +322,7 @@ export function readState(plainDir: string): CaptureState | undefined {
 }
 
 export function newState(root: string): CaptureState {
-  return { version: STATE_VERSION, root, started: new Date().toISOString(), areas: {}, features: {}, reconciled: {}, edits: {}, edited: [] };
+  return { version: STATE_VERSION, root, started: new Date().toISOString(), areas: {}, features: {}, reconciled: {} };
 }
 
 /** Save the state whole, through a file beside it: a capture stopped mid-write leaves the last state as it was. */

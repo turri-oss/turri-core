@@ -7,7 +7,7 @@ import { isStack, stdlibTemplates } from "../stdlib.ts";
 import { covers, filesOf } from "./area.ts";
 import { existsInMap, type CodeMap } from "./map.ts";
 import { entrySurface, featureText, interfaceIn, namedExactly, namedIn, shownSurface } from "./interface.ts";
-import type { CapturedFeature, CapturedSpec, Convention, Correction, Definition, FeatureOutline, GatheredModule, InterfaceEntry, InterfaceExclusion, InterfaceSurface, LeftOut, ModuleRewrite, SpecMerge, Survey, TrialResult } from "./state.ts";
+import type { CapturedFeature, CapturedSpec, Convention, Correction, Definition, FeatureOutline, GatheredModule, InterfaceEntry, InterfaceExclusion, InterfaceSurface, LeftOut, ModuleRewrite, Survey, TrialResult } from "./state.ts";
 
 /**
  * What the harness checks of each answer a capture agent hands over, before it is kept: what would make ***plain that
@@ -41,13 +41,16 @@ export function conceptsIn(text: string): string[] {
   return [...new Set(extractConceptsFromSpecText(text))];
 }
 
-/** What is wrong with a piece of ***plain text, as a functional spec's body or a scenario's - its lines the parser would read as something else. */
-export function badLines(what: string, text: string): string[] {
+/**
+ * What is wrong with a piece of ***plain text, as a functional spec's body or a scenario's - its lines the parser would
+ * read as something else. `linkable`: the files of the ***plain a link may name - the editor's resources; none else.
+ */
+export function badLines(what: string, text: string, linkable: Set<string> = new Set()): string[] {
   const problems: string[] = [];
   if (text.trim() === "") problems.push(`${what} is empty.`);
   if (/^#\s/m.test(text)) problems.push(`${what} has a line starting with "# ", which would start a new functional spec or scenario.`);
   if (/^\*\*\*/m.test(text)) problems.push(`${what} has a line starting with ***, which would start a section.`);
-  return [...problems, ...links(what, text)];
+  return [...problems, ...links(what, text, linkable)];
 }
 
 /** What is wrong with a bullet: it is one line, and not empty. */
@@ -59,11 +62,11 @@ function badBullet(what: string, bullet: string): string[] {
 }
 
 /**
- * The links in a text, as Markdown reads them - `<https://...>`, `[text](target)` - each a problem: a link in ***plain
- * names a file of the project, linked to the module, and the parser refuses any other. A capture links no file.
+ * The links in a text, as Markdown reads them - `<https://...>`, `[text](target)` - each a problem but one to a file of
+ * the ***plain it may link (`linkable`): a link in ***plain names a file of the project, and the parser refuses any other.
  */
-function links(what: string, text: string): string[] {
-  return traverse(parseMarkdown(text), "link").map((link) => {
+function links(what: string, text: string, linkable: Set<string> = new Set()): string[] {
+  return traverse(parseMarkdown(text), "link").filter((link) => !linkable.has(String(link.url ?? ""))).map((link) => {
     const target = String(link.url ?? "");
     const start = link.position?.start.offset;
     const end = link.position?.end.offset;
@@ -419,35 +422,3 @@ export function featureProblems(captured: CapturedFeature, givenDefinitions: Def
   }
   return problems;
 }
-
-/** What is wrong with one edit of the readability pass. */
-export function editProblems(funcId: string, edited: string, original: string | undefined, known: Set<string>): string[] {
-  if (original === undefined) return [`There is no functional spec ${funcId} in the module.`];
-  const what = `The new text of ${funcId}`;
-  const problems = [...badLines(what, edited), ...undefinedConcepts(what, edited, known)];
-  if (edited.length > Math.max(original.length * 1.2, original.length + 80)) problems.push(`${what} is longer than the original: a rewrite for readability says the same in fewer words.`);
-  return problems;
-}
-
-/** What does not hold in the editor's folds: a func-id the module lacks, one folded twice or into itself, a text that is no functional spec's. */
-export function mergeProblems(merges: SpecMerge[], ids: Set<string>, known: Set<string>, order: Map<string, number> = new Map()): string[] {
-  const problems: string[] = [];
-  // Kept where everything it now says can be built: the module built last of those it folds.
-  for (const merge of merges) {
-    const late = merge.from.filter((id) => (order.get(id) ?? 0) > (order.get(merge.into) ?? 0));
-    if (late.length > 0) problems.push(`${merge.into} is built before ${late.join(", ")}: keep the one built last - its module comes later - and fold the others into it.`);
-  }
-  const used = new Set<string>();
-  for (const merge of merges) {
-    for (const id of [merge.into, ...merge.from]) {
-      if (!ids.has(id)) problems.push(`There is no functional spec ${id} in the module.`);
-      else if (used.has(id)) problems.push(`${id} is in two folds: each functional spec is in one at most.`);
-      used.add(id);
-    }
-    if (merge.from.length === 0) problems.push(`The fold into ${merge.into} folds nothing in: name what it folds in \`from\`, or leave it out.`);
-    if (merge.text.trim() === "") problems.push(`Give the whole new text of ${merge.into}.`);
-    problems.push(...badLines(`The new text of ${merge.into}`, merge.text), ...undefinedConcepts(`The new text of ${merge.into}`, merge.text, known));
-  }
-  return problems;
-}
-

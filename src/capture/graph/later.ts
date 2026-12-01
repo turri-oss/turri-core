@@ -7,7 +7,7 @@ import { covers, kebab } from "../area.ts";
 import { featureKey } from "../assemble.ts";
 import { CaptureError } from "../answers.ts";
 import type { CaptureResult } from "../capture.ts";
-import { interfaceConcept, interfaceDefinition, referenceOf } from "../interface.ts";
+import { interfaceConcept, interfaceDefinition, modulesReq, publicModules, referenceFiles, referenceOf, referenceText } from "../interface.ts";
 import { pythonInterface } from "../python-interface.ts";
 import { typescriptInterface } from "../typescript-interface.ts";
 import type { CaptureState, FeatureOutline, InterfaceEntry, Part } from "../state.ts";
@@ -23,7 +23,8 @@ import type { FlowOptions, FlowStep } from "./flow.ts";
 import { edgeId, invariants, type Fragment, type Graph, type GraphEdge, type GraphNode } from "./graph.ts";
 import { entryId, interfaceFragment, interfaceStep, testNamedInterface, type TakenBatch } from "./interface-step.ts";
 import { moduleFragment, modulesStep, type ModulePlan } from "./modules.ts";
-import { shapeStep, type ShapeConcepts } from "./shape.ts";
+import { capabilitiesOf, shapeStep, type ShapeConcepts } from "./shape.ts";
+import { editPart } from "./edit.ts";
 import { overviewStep, relabelCarries, type Overview } from "./overview.ts";
 import { perModuleStep } from "./per-module.ts";
 import type { Chunk, Sorted } from "./sort.ts";
@@ -355,6 +356,22 @@ async function runLater(
     }
   };
   placeModules();
+  // The concepts the writers proposed, for every module of their part: the editor reads them in the glossary.
+  for (const proposal of shared.proposed) {
+    const owner = part(proposal.part);
+    if (!owner.definitions.some((definition) => definition.concept === proposal.definition.concept)) owner.definitions.push(proposal.definition);
+  }
+
+  // Step 10b: the editor - the part's ***plain read whole and handed back as it reads best - before coverage asks what it
+  // leaves out. An optimiser, never a gate: an editor that failed leaves the part as the writers wrote it.
+  for (const each of parts) {
+    const api = state.pythonInterfaces?.[each.name];
+    const files = referenceFiles(each.name, referenceText(each.name, referenceOf(state, each.name).entries, api)).map(([path]) => path);
+    const codeReqs = publicModules(api).length > 0 ? [modulesReq(each.name, publicModules(api))] : [];
+    await editPart(context, state, each, (key) => capabilitiesLine(graph, keyOf.get(key)), files, codeReqs).catch((error: unknown) => context.tracker.said(`the editor of ${each.name} failed: ${error instanceof Error ? error.message : String(error)} - left as the writers wrote it`));
+  }
+  if (ended("editor")) return { stopped: "editor" };
+
   const found = coverage(graph, state, context.map);
   const gaps: Array<Promise<void>> = [];
   const uncaptured = found.uncaptured.filter((id) => graph.node(id)?.visible === "user");
@@ -423,6 +440,14 @@ async function runLater(
   });
   ended("files");
   return { result };
+}
+
+/** A feature's capabilities and helpers, as the editor is shown them beside its functional specs. */
+function capabilitiesLine(graph: Graph, feature: string | undefined): string {
+  if (feature === undefined) return "";
+  const { capabilities, helpers } = capabilitiesOf(graph, feature);
+  const named = (entries: GraphNode[]) => entries.map((entry) => `\`${entry.name}\``).join(", ");
+  return `${capabilities.length > 0 ? ` - capabilities: ${named(capabilities)}` : ""}${helpers.length > 0 ? `; helpers, part of them: ${named(helpers)}` : ""}`;
 }
 
 /**

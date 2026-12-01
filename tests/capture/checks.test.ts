@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { correctionProblems, editProblems, featureProblems, gapProblems, referenceProblems, surveyProblems, trialProblems } from "../../src/capture/checks.ts";
+import { correctionProblems, featureProblems, gapProblems, referenceProblems, surveyProblems, trialProblems } from "../../src/capture/checks.ts";
 import { buildMap } from "../../src/capture/map.ts";
 import type { CapturedFeature, InterfaceEntry, Survey } from "../../src/capture/state.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -95,7 +95,6 @@ describe("what capture checks of an answer", () => {
       "Functional spec manager-help has a link, <https://httpie.io/docs#manager>, which ***plain refuses: its links name files of the project. Write the address as code instead: `https://httpie.io/docs#manager`.",
       "Functional spec manager-help, scenario docs-link has a link, [the docs](https://httpie.io/docs), which ***plain refuses: its links name files of the project. Write the address as code instead: `https://httpie.io/docs`.",
     ]);
-    expect(editProblems("manager-help", "Names <https://httpie.io/docs#manager>.", "`httpie --help` names the manager's docs.", new Set())[0]).toMatch(/^The new text of manager-help has a link/);
   });
 
   it("takes an interface reference only as the code has it - every name, choice, default and help found where it cites - and whole", () => {
@@ -190,11 +189,6 @@ describe("what capture checks of an answer", () => {
     expect(surveyProblems(map(), survey)).toEqual(["Part notes: The definitions of :Link:, :LinkCode: use each other in a circle, which ***plain refuses: define one without naming the other."]);
     const feature: CapturedFeature = { specs: [{ funcId: "add-note", text: "A :Note: has a :NoteTag:.", conformance: [], acceptance: [] }], definitions: [{ concept: ":NoteTag:", text: ":NoteTag: labels one :Note:." }], assumptions: [], uncertain: [], dropped: [] };
     expect(featureProblems(feature, [{ concept: ":Note:", text: ":Note: is a short text with a :NoteTag:." }]).join("\n")).toContain("The definitions of");
-  });
-
-  it("refuses a readability edit that makes a functional spec longer", () => {
-    expect(editProblems("add-note", "A :Note: is added, and kept, and shown, and counted, and sorted, and filtered, and so on and on and on.", "A :Note: is added.", new Set([":Note:"]))[0]).toMatch(/longer than the original/);
-    expect(editProblems("add-note", "A :Note: is added.", "Any :Note: can be added by anyone.", new Set([":Note:"]))).toEqual([]);
   });
 });
 

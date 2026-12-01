@@ -46,9 +46,19 @@ export function coverage(graph: Graph, state: CaptureState, map: CodeMap): Cover
   const loads = graph.edgesOf("loads").map((edge) => edge.to!.replace(/^file:/, ""));
   const plain = assembly.modules.flatMap((module) => module.features.flatMap((feature) => feature.specs.flatMap((spec) => [spec.text, ...spec.conformance.map((scenario) => scenario.text), ...spec.acceptance.map((scenario) => scenario.text)]))).join("\n");
   const unusedConcepts = (state.survey?.parts ?? []).flatMap((part) => part.definitions.map((definition) => definition.concept)).filter((concept) => !plain.includes(concept));
+  // A library's name that is an entry of a written feature is covered by it: a helper is written as part of its capability,
+  // whether its own name is in the ***plain or not - never a gap writer's to write again.
+  const writtenHelpers = new Set(
+    graph
+      .all("feature")
+      .filter((feature) => feature.phase === "written")
+      .flatMap((feature) => graph.into(feature.id, "seeds", "attaches").map((edge) => graph.node(edge.from)))
+      .filter((entry): entry is NonNullable<typeof entry> => entry?.type === "export")
+      .flatMap((entry) => [entry.name!, ...(entry.aliases ?? [])].map((name) => name.split(".").at(-1)!)),
+  );
   return {
     uncaptured,
-    interface: interfaceGaps(map, state, assembly),
+    interface: interfaceGaps(map, state, assembly).filter((surface) => !(surface.kind === "export" && writtenHelpers.has(surface.name))),
     undocumented,
     spanning,
     unresolved: graph.unresolved().length,

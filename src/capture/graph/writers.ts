@@ -12,6 +12,7 @@ import { briefBlock, codebaseBlock, stepAgent, taskText, type FlowContext } from
 import { quoteProblem } from "./evidence-check.ts";
 import { ownedBy } from "./features.ts";
 import { edgeId, LINK_KINDS, type Fragment, type Graph, type GraphEdge, type GraphNode, type LinkKind } from "./graph.ts";
+import { capabilitiesOf } from "./shape.ts";
 
 /**
  * Step 9 of the graph capture (docs/capture.md, "9. Writers"): one writer per feature, all at once, each given its
@@ -77,13 +78,10 @@ export class WriterShared {
  * a sub-writer's share of a large one, one for every four behaviours; at least one.
  */
 export function mostSpecs(graph: Graph, feature: string, behaviours: number): number {
-  const capabilities = graph.into(feature, "seeds").filter((edge) => {
-    const entry = graph.node(edge.from);
-    if (entry === undefined) return false;
-    if (entry.type === "export") return (entry.signature ?? "").startsWith("(");
-    return ["command", "route", "screen"].includes(entry.type ?? "");
-  }).length;
-  return Math.max(1, capabilities, Math.ceil(behaviours / 4));
+  const { capabilities } = capabilitiesOf(graph, feature);
+  // The shaper's capabilities bind: a feature it named them for is written as that many, whatever its behaviours.
+  if (graph.node(feature)?.capabilities !== undefined) return Math.max(1, capabilities.length);
+  return Math.max(1, capabilities.length, Math.ceil(behaviours / 4));
 }
 
 /** The import paths a text names in code: `plain_parser.plain_file.plain_file_parser(...)`, `app.errors.NotFound`. */
@@ -185,6 +183,19 @@ export interface WriterModule {
   builds: string[];
   before: Array<{ name: string; concern: string; builds: string[] }>;
   after: string[];
+}
+
+/** A feature's capabilities - one functional spec each - and their helpers, written as part of them. */
+function capabilitiesBlock(graph: Graph, feature: string): string {
+  const { capabilities, helpers } = capabilitiesOf(graph, feature);
+  if (capabilities.length === 0 && helpers.length === 0) return "";
+  const named = (entries: GraphNode[]) => entries.map((entry) => `\`${entry.name}\``).join(", ");
+  return [
+    `<capabilities of your feature>`,
+    capabilities.length > 0 ? `One functional spec each: ${named(capabilities)}.` : "No entry of its own: one functional spec for what its behaviours do.",
+    ...(helpers.length > 0 ? [`Helpers of them, written as part of them and never specs of their own: ${named(helpers)}.`] : []),
+    `</capabilities of your feature>`,
+  ].join("\n");
 }
 
 /** Where the feature's module sits, for its writer: what is built when its scenarios run, and what is not yet. */
@@ -338,6 +349,7 @@ function writerContext(context: FlowContext, shared: WriterShared, input: Writer
     briefBlock(context),
     `<part>\n${input.part.name} - ${input.part.about}\n</part>`,
     ...(input.module !== undefined ? [moduleBlock(input.module)] : []),
+    capabilitiesBlock(graph, input.feature),
     stackBlock(input.part),
     `<concepts>\n${shared.concepts(input.part.name).map((definition) => `- ${definition.text}`).join("\n") || "None given."}\n</concepts>`,
     `<the other features>\n${others.map((other) => `- ${other.id} - ${other.about ?? ""}`).join("\n") || "None."}\n</the other features>`,

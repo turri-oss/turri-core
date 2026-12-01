@@ -12,4 +12,6 @@ Code cannot tell those apart. You can. Shape the graph as you judge right - you 
 - **A concept is one**: two concepts of the glossary that are the same idea are merged into one, the kept one's definition saying it whole.
 - **Named for what it is**: rename a feature whose name or line says what code saw rather than the capability.
 
+Then name each feature's **capabilities**, as it ends up: the entries a caller invokes it by. Its writer writes one functional spec for each, and its other entries - helpers, an entry point that dispatches, a constant - as part of them, never specs of their own; coverage counts them covered once the feature is written.
+
 Leave alone what is right - most of it may be. Nothing is lost: every behaviour ends owned by one feature, dropped with why, or a rule's case. Code applies your operations in the order you give them, and refuses one that would leave a behaviour with no owner, or two. Features and behaviours are named by their ids as listed; `read_feature` shows a feature whole, and the code is there to read where the graph leaves you unsure. Call `submit_capture_shape` once, with every operation and why - none when the graph is right.

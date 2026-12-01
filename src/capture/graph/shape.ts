@@ -39,11 +39,17 @@ export interface ShapeOp {
 
 export const SHAPE_OPS = ["merge-features", "split-feature", "create-feature", "drop-feature", "rename-feature", "move-behaviours", "merge-behaviours", "drop-behaviours", "move-entries", "merge-concepts"] as const;
 
+/** What the shaper hands over: its operations, and each feature's capabilities - the entries a caller invokes it by. */
+export interface Shape {
+  ops: ShapeOp[];
+  capabilities: Array<{ feature: string; entries: string[] }>;
+}
+
 export const SHAPE_TOOL = {
   name: "submit_capture_shape",
   label: "Submit the shape",
   description:
-    "The operations that shape the graph, in the order to apply them - none when it is right. Each names its op and why, and the fields its op takes: " +
+    "The operations that shape the graph, in the order to apply them - none when it is right - and each feature's capabilities as it ends up: the entries a caller invokes it by, one functional spec each, its other entries their helpers. Each operation names its op and why, and the fields its op takes: " +
     "merge-features (features, into, and name or about to rename what they become); split-feature (feature, groups - each a name, about, behaviours, entries); " +
     "create-feature (name, about, behaviours, entries); drop-feature (feature: its behaviours become incidental); rename-feature (feature, name, about); " +
     "move-behaviours (behaviours, to); merge-behaviours (keep, behaviours: the others said the same fact); drop-behaviours (behaviours: incidental, nothing relies on them); " +
@@ -67,9 +73,18 @@ export const SHAPE_TOOL = {
         text: Type.Optional(Type.String()),
       }),
     ),
+    capabilities: Type.Optional(
+      Type.Array(
+        Type.Object({
+          feature: Type.String({ description: "The feature, by its id once the operations are applied." }),
+          entries: Type.Array(Type.String(), { description: "The entries a caller invokes it by - a command, a route, a screen, an operation another package calls - by their ids. Its other entries are helpers of these." }),
+        }),
+      ),
+    ),
   }),
-  convert: (params: Record<string, unknown>): ShapeOp[] =>
-    records(params.ops).map((item) => ({
+  convert: (params: Record<string, unknown>): Shape => ({
+    capabilities: records(params.capabilities).map((item) => ({ feature: text(item.feature), entries: strings(item.entries) })),
+    ops: records(params.ops).map((item) => ({
       op: text(item.op),
       why: text(item.why),
       ...(item.features !== undefined ? { features: strings(item.features) } : {}),
@@ -85,6 +100,7 @@ export const SHAPE_TOOL = {
       ...(item.concepts !== undefined ? { concepts: strings(item.concepts) } : {}),
       ...(text(item.text) !== "" ? { text: text(item.text) } : {}),
     })),
+  }),
 };
 
 /** What does not hold in the shaper's operations before any is applied: an op there is none of, an id of the wrong kind, a field it lacks. */
@@ -289,13 +305,13 @@ export async function shapeStep(context: FlowContext, concepts: ShapeConcepts, g
   const made = await context.store.run({ step: "shape", task: "shaper", inputs: { task }, model: context.tiers.harness }, async (meter) => {
     const submit = submitTool(SHAPE_TOOL);
     const { answer } = await stepAgent(context, { label: "shaper", tier: "harness", task, reads: true, rules: false, tools: [readFeatureTool(graph), submit.tool] }, meter, (session) =>
-      session.untilHolds("", submit, (ops) => shapeProblems(graph, ops, concepts.known)),
+      session.untilHolds("", submit, (shape) => [...shapeProblems(graph, shape.ops, concepts.known), ...shape.capabilities.flatMap((item) => item.entries.filter((id) => graph.node(id)?.kind !== "entry").map((id) => `Capabilities of ${item.feature}: ${id} is no entry of the graph.`))]),
     );
-    return { value: answer ?? [], ok: answer !== undefined };
+    return { value: answer ?? { ops: [], capabilities: [] }, ok: answer !== undefined };
   });
   let applied = 0;
   const refused: string[] = [];
-  for (const op of made.value) {
+  for (const op of made.value.ops) {
     if (op.op === "merge-concepts") {
       concepts.merge(op.keep!, op.concepts ?? [], op.text);
       applied += 1;
@@ -314,5 +330,21 @@ export async function shapeStep(context: FlowContext, concepts: ShapeConcepts, g
     if (broken.length > 0) refused.push(`${op.op} (${op.why}): ${broken.slice(0, 3).join("; ")}`);
     else applied += 1;
   }
+  // Each feature's capabilities, on the feature as it ends up: what its writer writes a functional spec for, each.
+  for (const item of made.value.capabilities) {
+    const node = graph.node(item.feature);
+    if (node?.kind === "feature" && item.entries.length > 0) graph.apply({ nodes: [{ ...node, capabilities: item.entries }] });
+  }
   return { applied, refused };
+}
+
+/**
+ * A feature's capabilities and their helpers: the shaper's naming when it gave one, else every entry a caller invokes
+ * - a command, a route, a screen, a callable export - a capability, and the rest of its entries helpers.
+ */
+export function capabilitiesOf(graph: Graph, feature: string): { capabilities: GraphNode[]; helpers: GraphNode[] } {
+  const entries = graph.into(feature, "seeds", "attaches").map((edge) => graph.node(edge.from)).filter((entry): entry is GraphNode => entry !== undefined);
+  const named = graph.node(feature)?.capabilities;
+  const invoked = (entry: GraphNode) => (named !== undefined ? named.includes(entry.id) : ["command", "route", "screen"].includes(entry.type ?? "") || (entry.type === "export" && (entry.signature ?? "").startsWith("(")));
+  return { capabilities: entries.filter(invoked), helpers: entries.filter((entry) => !invoked(entry)) };
 }

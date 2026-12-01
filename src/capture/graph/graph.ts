@@ -100,6 +100,8 @@ export interface GraphNode {
   signature?: string;
   // feature
   about?: string;
+  /** feature: the entries a caller invokes it by, as the shaper named them - one functional spec each; its other entries are their helpers. */
+  capabilities?: string[];
   /** feature: proposed, settled or written - which operations are still allowed. */
   phase?: "proposed" | "settled" | "written";
   // rule

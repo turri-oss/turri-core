@@ -251,11 +251,5 @@ export const TRIAL_TOOL = {
 };
 
 
-export const EDITS_TOOL = {
-  name: "submit_capture_edits",
-  label: "Submit the edits",
-  description: "The new text of each functional spec you rewrote, by its func-id - none when none needs it.",
-  parameters: Type.Object({ edits: Type.Array(Type.Object({ func_id: Type.String(), text: Type.String() })) }),
-};
 
 export { records, text };

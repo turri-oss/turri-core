@@ -17,8 +17,8 @@ import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
 import { behaviourGroups, exportEntries, writerModule } from "../../src/capture/graph/later.ts";
 import { importPathsIn, mostSpecs, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
-import { dropEmptied as dropEmptiedForTests, foldSpecs, type AssembledModule } from "../../src/capture/assemble.ts";
-import { mergeProblems } from "../../src/capture/checks.ts";
+import { dropEmptied as dropEmptiedForTests, type AssembledModule } from "../../src/capture/assemble.ts";
+import { editedProblems } from "../../src/capture/graph/edit.ts";
 import { newState } from "../../src/capture/state.ts";
 import { exportedNames, typescriptInterface } from "../../src/capture/typescript-interface.ts";
 import { writeCodebase } from "./fixture.ts";
@@ -427,71 +427,54 @@ describe("how many functional specs a feature is written as", () => {
   });
 });
 
-describe("the editor's folds", () => {
-  const module = (): AssembledModule => ({
-    name: "cli",
-    part: "calc",
-    about: "",
-    shared: "calc-shared",
-    definitions: [],
-    features: [
-      { key: "a", title: "", specs: [{ funcId: "add-command", text: "add sums.", conformance: [{ id: "sums", text: "1 2 gives 3" }], acceptance: [] }] },
-      { key: "b", title: "", specs: [{ funcId: "add-no-arguments", text: "add refuses none.", conformance: [], acceptance: [{ id: "none", text: "nothing gives an error" }] }, { funcId: "cli-add", text: "main add sums.", conformance: [{ id: "sums", text: "main 1 2 gives 3" }], acceptance: [] }] },
-    ],
-  });
+describe("the editor", () => {
+  const written = new Map([
+    ["add", { funcId: "add", text: "add sums.", conformance: [{ id: "sums", text: "1 2 gives 3" }], acceptance: [] }],
+    ["is-valid-integer", { funcId: "is-valid-integer", text: "checks an :Integer:.", conformance: [], acceptance: [] }],
+  ]);
+  const glossary = [{ concept: ":Integer:", text: ":Integer: is a whole number." }];
 
-  it("folds functional specs into one, their scenarios moved whole and renumbered where taken, the kept one's text the fold's", () => {
-    const folded = module();
-    foldSpecs([folded], { into: "add-command", from: ["add-no-arguments", "cli-add"], text: "add sums; with none it refuses.", why: "cases of add" });
-    const specs = folded.features.flatMap((feature) => feature.specs);
-    expect(specs.map((spec) => spec.funcId)).toEqual(["add-command"]);
-    expect(specs[0]!.text).toBe("add sums; with none it refuses.");
-    expect(specs[0]!.conformance.map((scenario) => scenario.id)).toEqual(["sums", "sums-2"]);
-    expect(specs[0]!.acceptance.map((scenario) => scenario.id)).toEqual(["none"]);
-  });
-
-  it("refuses a fold of a func-id the module lacks, one folded twice, one that folds nothing, and a text with an undefined concept", () => {
-    const ids = new Set(["add-command", "add-no-arguments", "cli-add"]);
-    expect(mergeProblems([{ into: "add-command", from: ["add-no-arguments"], text: "add sums.", why: "" }], ids, new Set())).toEqual([]);
-    const problems = mergeProblems(
-      [
-        { into: "add-command", from: ["nope"], text: "add sums a :Total:.", why: "" },
-        { into: "cli-add", from: [], text: "x", why: "" },
-        { into: "add-no-arguments", from: ["add-command"], text: "y", why: "" },
+  it("takes a part written anew, merged, moved and kept - its only checks what keeps the files from parsing", () => {
+    const answer = {
+      modules: [
+        { name: "cli", specs: [{ funcId: "add", keep: false, text: "add sums each :Integer:; the messages are in [messages](resources/messages.md).", conformance: [{ id: "sums", text: "1 2 gives 3" }, { id: "not-a-number", text: "x is refused" }], acceptance: [] }] },
+        { name: "lib", specs: [{ funcId: "is-valid-integer", keep: true, text: "", conformance: [], acceptance: [] }] },
       ],
-      ids,
-      new Set(),
-    ).join("\n");
-    expect(problems).toContain("There is no functional spec nope in the module.");
-    expect(problems).toContain(":Total:");
-    expect(problems).toContain("The fold into cli-add folds nothing in");
-    expect(problems).toContain("add-command is in two folds");
-    // Kept where all it says can be built: the one in the module built last.
-    const order = new Map([["add-command", 0], ["add-no-arguments", 1], ["cli-add", 1]]);
-    expect(mergeProblems([{ into: "add-command", from: ["cli-add"], text: "add sums.", why: "" }], ids, new Set(), order)).toEqual(["add-command is built before cli-add: keep the one built last - its module comes later - and fold the others into it."]);
-    expect(mergeProblems([{ into: "cli-add", from: ["add-command"], text: "add sums.", why: "" }], ids, new Set(), order)).toEqual([]);
+      resources: [{ path: "resources/messages.md", text: "| case | message |" }],
+      changes: "folded the validator into add",
+    };
+    expect(editedProblems(answer, ["lib", "cli"], written, glossary, new Set())).toEqual([]);
   });
 
-  it("takes a module the folds emptied out of the chain, its definitions to the module after it", () => {
-    const state = newState("/tmp/x");
-    expect(state.merges).toBeUndefined();
+  it("refuses only what would not parse: a module there is none of, a func-id twice, a kept one never written, an undefined concept, a link to nothing", () => {
+    const answer = {
+      modules: [
+        { name: "nowhere", specs: [{ funcId: "add", keep: false, text: "add sums a :Total:, see [it](resources/none.md).", conformance: [], acceptance: [] }] },
+        { name: "cli", specs: [{ funcId: "add", keep: true, text: "", conformance: [], acceptance: [] }, { funcId: "made-up", keep: true, text: "", conformance: [], acceptance: [] }] },
+      ],
+      definitions: [{ concept: ":A:", text: ":A: is an :B:." }, { concept: ":B:", text: ":B: is an :A:." }],
+      resources: [{ path: "resources/interface/x.md", text: "x" }],
+      changes: "",
+    };
+    const problems = editedProblems(answer, ["cli"], written, glossary, new Set()).join("\n");
+    expect(problems).toContain("There is no module nowhere");
+    expect(problems).toContain("add is used twice");
+    expect(problems).toContain("made-up is kept, but no writer wrote it");
+    expect(problems).toContain(":Total:");
+    expect(problems).toContain("links `resources/none.md`, which is no file of the ***plain");
+    expect(problems).toContain("use each other in a circle");
+    expect(problems).toContain("never in resources/interface");
+  });
+
+  it("takes a module it left with no functional spec out of the chain, its definitions to the module after it", () => {
     const modules: AssembledModule[] = [
       { name: "lib", part: "calc", about: "", shared: "calc-shared", definitions: [], features: [{ key: "l", title: "", specs: [{ funcId: "sum", text: "sums.", conformance: [], acceptance: [] }] }] },
-      { name: "parsing", part: "calc", about: "", shared: "calc-shared", requires: "lib", definitions: [{ concept: ":Integer:", text: ":Integer: is a whole number." }], features: [{ key: "p", title: "", specs: [{ funcId: "is-valid-integer", text: "checks.", conformance: [], acceptance: [] }] }] },
+      { name: "parsing", part: "calc", about: "", shared: "calc-shared", requires: "lib", definitions: [{ concept: ":Integer:", text: ":Integer: is a whole number." }], features: [{ key: "p", title: "", specs: [] }] },
       { name: "cli", part: "calc", about: "", shared: "calc-shared", requires: "parsing", definitions: [], features: [{ key: "c", title: "", specs: [{ funcId: "main", text: "runs.", conformance: [], acceptance: [] }] }] },
     ];
-    foldSpecs(modules, { into: "main", from: ["is-valid-integer"], text: "runs, each :Integer: checked.", why: "a helper" });
     dropEmptiedForTests(modules, "calc");
     expect(modules.map((module) => [module.name, module.requires])).toEqual([["lib", undefined], ["cli", "lib"]]);
     expect(modules[1]!.definitions.map((definition) => definition.concept)).toEqual([":Integer:"]);
-  });
-
-  it("folds across a part's modules", () => {
-    const first = module();
-    const second: AssembledModule = { ...module(), name: "lib", features: [{ key: "c", title: "", specs: [{ funcId: "lib-sum", text: "sum sums.", conformance: [{ id: "sums", text: "sum(1, 2) is 3" }], acceptance: [] }] }] };
-    foldSpecs([second, first], { into: "add-command", from: ["lib-sum"], text: "add sums, by sum.", why: "" });
-    expect(second.features[0]!.specs).toEqual([]);
-    expect(first.features[0]!.specs[0]!.conformance.map((scenario) => scenario.id)).toEqual(["sums", "sums-2"]);
   });
 });
 

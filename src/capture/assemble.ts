@@ -9,7 +9,7 @@ import { covers } from "./area.ts";
 import { conceptsIn } from "./checks.ts";
 import { applyTrials, trialTestReqs } from "./trial.ts";
 import type { CodeMap } from "./map.ts";
-import type { AreaState, CapturedSpec, CaptureState, Definition, FeatureOutline, Part, PartModules, SpecMerge } from "./state.ts";
+import type { AreaState, CapturedSpec, CaptureState, Definition, FeatureOutline, Part, PartModules } from "./state.ts";
 
 /**
  * What a capture's answers become: for each part, an import module in `template/` with what every module of the part
@@ -129,17 +129,17 @@ export function assemble(state: CaptureState, options: { trials?: boolean } = {}
     });
     modules.push(...partModules);
   }
-  // The readability pass's new texts, where it rewrote a functional spec; the interface check's corrections over them;
-  // and last what trying the scenarios on the original found.
-  // The editor's folds first, across each part's modules: what the passes after it read and correct is the part as folded.
-  for (const [part, merges] of Object.entries(state.merges ?? {})) {
-    for (const merge of merges) foldSpecs(modules.filter((module) => module.part === part), merge);
+  // The editor's ***plain of each part in place of what the writers wrote - a feature written after it, a gap's, kept
+  // beside - then the interface check's corrections over it, and last what trying the scenarios on the original found.
+  for (const [part, edited] of Object.entries(state.editedParts ?? {})) {
+    for (const module of modules.filter((candidate) => candidate.part === part)) {
+      const kept = module.features.filter((feature) => !edited.features.includes(feature.key));
+      module.features = [{ key: `${part}#edited:${module.name}`, title: module.about, specs: structuredClone(edited.modules[module.name] ?? []) }, ...kept];
+    }
     dropEmptied(modules, part);
   }
   for (const module of modules) {
     const specs = module.features.flatMap((feature) => feature.specs);
-    const edits = state.edits[module.name] ?? {};
-    for (const spec of specs) if (edits[spec.funcId] !== undefined) spec.text = edits[spec.funcId]!;
     for (const correction of state.corrections?.[module.name] ?? []) {
       const spec = specs.find((candidate) => candidate.funcId === correction.funcId);
       if (spec === undefined) continue;
@@ -212,28 +212,7 @@ function moduleFeature(state: CaptureState, leaf: AreaState, feature: FeatureOut
 }
 
 /**
- * Functional specs folded into one, across a part's modules: each of `from` taken out of its feature, its scenarios
- * moved into `into` - a scenario-id it has already numbered on - and `into`'s text the fold's.
- */
-export function foldSpecs(modules: AssembledModule[], merge: SpecMerge): void {
-  const features = modules.flatMap((module) => module.features);
-  const target = features.flatMap((feature) => feature.specs).find((spec) => spec.funcId === merge.into);
-  if (target === undefined) return;
-  const taken = new Set([...target.conformance, ...target.acceptance].map((scenario) => scenario.id));
-  for (const id of merge.from) {
-    const feature = features.find((candidate) => candidate.specs.some((spec) => spec.funcId === id));
-    const folded = feature?.specs.find((spec) => spec.funcId === id);
-    if (feature === undefined || folded === undefined || folded === target) continue;
-    for (const [list, into] of [[folded.conformance, target.conformance], [folded.acceptance, target.acceptance]] as const) {
-      for (const scenario of list) into.push({ ...scenario, id: unique(scenario.id, taken) });
-    }
-    feature.specs = feature.specs.filter((spec) => spec !== folded);
-  }
-  target.text = merge.text;
-}
-
-/**
- * A module the folds left with no functional spec, out of its part's chain: ***plain refuses a module with an empty
+ * A module the editor left with no functional spec, out of its part's chain: ***plain refuses a module with an empty
  * functional specs section. Its definitions go to the module built after it - before it, when it was the last - and the
  * module that required it requires what it required.
  */
@@ -482,6 +461,8 @@ export function writeCapture(plainDir: string, map: CodeMap, state: CaptureState
   }
   // Each part's interface reference, which its interface concept links: exact where the ***plain is prose.
   for (const [path, text] of references) put(path, text);
+  // The linked resources the editor made: catalogues and texts the ***plain links rather than says.
+  for (const edited of Object.values(state.editedParts ?? {})) for (const resource of edited.resources) put(resource.path, resource.text.endsWith("\n") ? resource.text : `${resource.text}\n`);
   const config = join(plainDir, CONFIG_FILE);
   const tested = withSetting(readFileSync(config, "utf8"), CONFIG_KEYS.conformanceTests, true);
   put(CONFIG_FILE, withSetting(tested, CONFIG_KEYS.baseFolder, assets.length > 0 ? "assets" : undefined));
