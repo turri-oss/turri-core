@@ -19,6 +19,7 @@ it.runIf(spawnSync("python3", ["-V"]).status === 0)("preserves explicit re-expor
     expect(text).toContain("tiny.api.other() -> bool");
     expect(text).toContain("tiny.api.Result - fields: value: int");
     expect(text).toContain("tiny.api.Result.number (property) -> int");
+    expect(text).toContain("- `module tiny.api`");
     expect(text).not.toContain("internal");
     expect(existsSync(join(root, "IMPORTED"))).toBe(false);
   } finally { rmSync(root, { recursive: true, force: true }); }

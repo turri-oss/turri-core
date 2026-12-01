@@ -103,7 +103,8 @@ def public_reference(root, paths):
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             rows.append(f'{name}({ast.unparse(node.args)})' + (' -> ' + ast.unparse(node.returns) if node.returns else ''))
         else:
-            rows.append(name)
+            # A module is said so: a name alone may be a constant as well.
+            rows.append(('module ' if name in modules or target in modules else '') + name)
     return '\n'.join('- `' + row + '`' for row in rows)
 
 

@@ -111,32 +111,41 @@ describe("a part's interface reference", () => {
   });
 
   it("keeps a library's modules at the paths its clients import them from, by an implementation req of their own", () => {
-    const api = ["- `plain_parser.cli`", "- `plain_parser.cli.main(argv: list[str] | None=None) -> int`", "- `class plain_parser.exceptions.PlainSyntaxError(Exception)`", "- `plain_parser.plain_file`", "- `plain_parser.get_filename_from_module_name(module_name: str) -> str`"].join("\n");
+    const api = ["- `module plain_parser.cli`", "- `plain_parser.cli.main(argv: list[str] | None=None) -> int`", "- `class plain_parser.exceptions.PlainSyntaxError(Exception)`", "- `module plain_parser.plain_file`", "- `plain_parser.get_filename_from_module_name(module_name: str) -> str`", "- `calc_cli.cli.HELP_TEXT`"].join("\n");
     expect(publicModules(api)).toEqual(["plain_parser.cli", "plain_parser.plain_file"]);
     expect(publicModules(undefined)).toEqual([]);
     expect(modulesReq("plain-parser", ["plain_parser.cli", "plain_parser.plain_file"])).toBe("The :Implementation:'s public modules are those :PlainParserInterface: lists, each at that import path, its names in it: `plain_parser.cli`, `plain_parser.plain_file`.");
   });
 
-  it("asks for a library's public names by functional specs, one a module and one for the package's own", () => {
+  it("asks for a library's public names by functional specs, one a module, each name under the module it is in", () => {
     const api = [
       "- `class plain_parser.PlainFileParseResult - fields: plain_source: dict`",
-      "- `plain_parser.loaders`",
-      "- `plain_parser.plain_file`",
+      "- `module plain_parser.loaders`",
+      "- `module plain_parser.plain_file`",
       "- `plain_parser.plain_file.plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]`",
-      "- `plain_parser.test_plain_file`",
+      "- `module plain_parser.test_plain_file`",
       "- `class plain_parser.test_plain_file.Scenario - fields: id: str`",
       "- `plain_parser.test_plain_file.Scenario.to_dict(self) -> dict`",
+      "- `plain_parser.test_plain_file.Scenario.text (property) -> str`",
     ].join("\n");
     const specs = librarySpecs(api);
-    expect(specs.map((spec) => spec.funcId)).toEqual(["library-package", "library-plain-file", "library-test-plain-file"]);
-    expect(specs[0]!.text).toContain("- `class PlainFileParseResult - fields: plain_source: dict`");
-    expect(specs[0]!.text).toContain("`plain_parser.loaders` is a module of the library its clients import from that path.");
+    expect(specs.map((spec) => spec.funcId)).toEqual(["library-plain-parser", "library-plain-parser-plain-file", "library-plain-parser-test-plain-file", "library-modules"]);
+    expect(specs[0]!.text).toBe("The library's package `plain_parser`, which its clients import, has these names, each with the signature given, doing what the functional specs before this one describe - built on their code, not beside it:\n- `class PlainFileParseResult - fields: plain_source: dict`");
     expect(specs[1]!.text).toContain("The library's module `plain_parser.plain_file`, which its clients import from that path, has these names");
     expect(specs[1]!.text).toContain("- `plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]`");
-    expect(specs[2]!.text.split("\n").slice(1)).toEqual(["- `class Scenario - fields: id: str`", "- `Scenario.to_dict(self) -> dict`"]);
+    expect(specs[2]!.text.split("\n").slice(1)).toEqual(["- `class Scenario - fields: id: str`", "- `Scenario.to_dict(self) -> dict`", "- `Scenario.text (property) -> str`"]);
+    expect(specs[3]!.text).toBe("`plain_parser.loaders` is a module of the library its clients import from that path.");
     expect(specs.every((spec) => spec.conformance.length === 0 && spec.acceptance.length === 0)).toBe(true);
     expect(librarySpecs(undefined)).toEqual([]);
-    expect(librarySpecs("- `plain_parser.main() -> int`")).toEqual([]);
+  });
+
+  it("takes a name alone for a name of its module, not for a module, and keeps every package's names", () => {
+    const api = ["- `calc_cli.cli.HELP_TEXT`", "- `calc_cli.cli.main(argv: List[str]) -> int`", "- `calc_lib.sum(*numbers: int) -> int`"].join("\n");
+    const specs = librarySpecs(api);
+    expect(specs.map((spec) => spec.funcId)).toEqual(["library-calc-cli-cli", "library-calc-lib"]);
+    expect(specs[0]!.text.split("\n").slice(1)).toEqual(["- `HELP_TEXT`", "- `main(argv: List[str]) -> int`"]);
+    expect(specs[1]!.text).toContain("The library's package `calc_lib`, which its clients import, has these names");
+    expect(publicModules(api)).toEqual([]);
   });
 
   it("finds the options the ***plain names that the code does not define", () => {

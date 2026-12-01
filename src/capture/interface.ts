@@ -140,9 +140,9 @@ export function interfaceDefinition(part: string, files = 1): string {
   );
 }
 
-/** The modules an extractor's list of a library's public interface names - `plain_parser.project` - each a line of its own. */
+/** The modules an extractor's list of a library's public interface names - `module plain_parser.project` - each a line of its own. */
 export function publicModules(api: string | undefined): string[] {
-  return [...(api ?? "").matchAll(/^- `([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)`$/gm)].map((match) => match[1]!);
+  return [...(api ?? "").matchAll(/^- `module ([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)`$/gm)].map((match) => match[1]!);
 }
 
 /**
@@ -162,38 +162,37 @@ export function modulesReq(part: string, modules: string[]): string {
  * last in the part's last module, they are built on the code of every functional spec before them.
  */
 export function librarySpecs(api: string | undefined): CapturedSpec[] {
-  const modules = publicModules(api);
-  if (modules.length === 0) return [];
-  const root = modules[0]!.split(".")[0]!;
-  const names = new Map<string, string[]>([[root, []], ...modules.map((module): [string, string[]] => [module, []])]);
-  for (const [, entry] of (api ?? "").matchAll(/^- `([^`\n]+)`$/gm)) {
-    const klass = entry!.startsWith("class ");
-    const path = klass ? entry!.slice("class ".length) : entry!;
-    if (names.has(path)) continue;
-    const owner = [...modules].sort((a, b) => b.length - a.length).find((module) => path.startsWith(`${module}.`)) ?? (path.startsWith(`${root}.`) ? root : undefined);
-    if (owner === undefined) continue;
-    names.get(owner)!.push(`${klass ? "class " : ""}${path.slice(owner.length + 1)}`);
+  const rows = [...(api ?? "").matchAll(/^- `([^`\n]+)`$/gm)].map((match) => match[1]!);
+  // The dotted name a row declares, before its signature or fields.
+  const pathOf = (row: string) => row.replace(/^class /, "").split(/[ (]/)[0]!;
+  const classes = new Set(rows.filter((row) => row.startsWith("class ")).map(pathOf));
+  const names = new Map<string, string[]>(publicModules(api).map((module): [string, string[]] => [module, []]));
+  for (const row of rows) {
+    if (row.startsWith("module ")) continue;
+    const path = pathOf(row);
+    // A method's or a field's owner is its class's module.
+    let owner = path;
+    do owner = owner.includes(".") ? owner.slice(0, owner.lastIndexOf(".")) : "";
+    while (classes.has(owner));
+    if (owner === "") continue;
+    const klass = row.startsWith("class ");
+    names.set(owner, [...(names.get(owner) ?? []), `${klass ? "class " : ""}${row.slice((klass ? "class ".length : 0) + owner.length + 1)}`]);
   }
   const listed = (list: string[]) => list.map((name) => `- \`${name}\``).join("\n");
-  const bare = modules.filter((module) => names.get(module)!.length === 0);
-  const specs: CapturedSpec[] = [];
-  const rootNames = names.get(root)!;
-  if (rootNames.length > 0 || bare.length > 0) {
-    specs.push({
-      funcId: "library-package",
-      text: [
-        ...(rootNames.length > 0 ? [`The library's package \`${root}\`, which its clients import, has these names itself, each with the signature given, doing what the functional specs before this one describe - built on their code, not beside it:`, listed(rootNames)] : []),
-        ...(bare.length > 0 ? [`${bare.map((module) => `\`${module}\``).join(", ")} ${bare.length === 1 ? "is a module" : "are modules"} of the library its clients import from ${bare.length === 1 ? "that path" : "those paths"}.`] : []),
-      ].join("\n"),
+  const owners = [...names.keys()].sort();
+  const specs: CapturedSpec[] = owners
+    .filter((owner) => names.get(owner)!.length > 0)
+    .map((owner) => ({
+      funcId: `library-${owner.replace(/[._]/g, "-")}`,
+      text: `The library's ${owner.includes(".") ? `module \`${owner}\`, which its clients import from that path,` : `package \`${owner}\`, which its clients import,`} has these names, each with the signature given, doing what the functional specs before this one describe - built on their code, not beside it:\n${listed(names.get(owner)!)}`,
       conformance: [],
       acceptance: [],
-    });
-  }
-  for (const module of modules) {
-    if (names.get(module)!.length === 0) continue;
+    }));
+  const bare = owners.filter((owner) => names.get(owner)!.length === 0);
+  if (bare.length > 0) {
     specs.push({
-      funcId: `library-${module.split(".").slice(1).join("-").replace(/_/g, "-")}`,
-      text: `The library's module \`${module}\`, which its clients import from that path, has these names, each with the signature given, doing what the functional specs before this one describe - built on their code, not beside it:\n${listed(names.get(module)!)}`,
+      funcId: "library-modules",
+      text: `${bare.map((module) => `\`${module}\``).join(", ")} ${bare.length === 1 ? "is a module of the library its clients import from that path" : "are modules of the library its clients import from those paths"}.`,
       conformance: [],
       acceptance: [],
     });
