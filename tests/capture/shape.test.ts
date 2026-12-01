@@ -85,7 +85,7 @@ describe("the shaper's view and checks", () => {
   it("shows each feature with its entries, files and behaviours, and the glossary", () => {
     const view = shapeView(calc(), [":Integer: is a whole number."]).join("\n");
     expect(view).toContain("- feature:main - export `calc_cli.cli.main`");
-    expect(view).toContain("entries: export `calc_cli.cli.main` (argv) -> int");
+    expect(view).toContain("entries: entry:export:calc_cli.cli.main (export `calc_cli.cli.main` (argv) -> int)");
     expect(view).toContain("  - bhv:dispatch (user): main runs the command named first");
     expect(view).toContain("- :Integer: is a whole number.");
   });

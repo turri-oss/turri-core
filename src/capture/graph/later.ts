@@ -228,8 +228,9 @@ async function runLater(
   // An optimiser, never a gate: a shaper that failed leaves the graph as code formed it.
   const shaped = await shapeStep(context, shapeConcepts(graph, parts), parts.flatMap((each) => each.definitions.map((definition) => definition.text))).catch((error: unknown) => {
     context.tracker.said(`the shaper failed: ${error instanceof Error ? error.message : String(error)} - the graph is left as code formed it`);
-    return { applied: 0, refused: [] as string[] };
+    return { applied: 0, refused: [] as string[], held: undefined as boolean | undefined };
   });
+  if (shaped.held === false) context.tracker.said("the shaper's answer did not hold - the graph is left as code formed it");
   if (shaped.applied > 0 || shaped.refused.length > 0) {
     context.tracker.said(`the shaper applied ${shaped.applied} operation${shaped.applied === 1 ? "" : "s"}${shaped.refused.length > 0 ? `; refused, as they would break the graph: ${shaped.refused.slice(0, 3).join(" | ")}` : ""}`);
   }

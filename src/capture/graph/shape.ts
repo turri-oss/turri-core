@@ -252,7 +252,7 @@ function joined(fragments: Fragment[]): Fragment {
 
 /** The graph as the shaper sees it: each feature with its entries, what it owns, what it builds on; the glossary; what no feature owns. */
 export function shapeView(graph: Graph, glossary: string[]): string[] {
-  const entryLine = (entry: GraphNode) => `${entry.type} \`${entry.name}\`${entry.signature !== undefined ? ` ${entry.signature}` : ""}`;
+  const entryLine = (entry: GraphNode) => `${entry.id} (${entry.type} \`${entry.name}\`${entry.signature !== undefined ? ` ${entry.signature}` : ""})`;
   const features = graph.all("feature").map((feature) => {
     const owned = ownedBy(graph, feature.id);
     const seeds = graph.into(feature.id, "seeds").map((edge) => graph.node(edge.from)).filter((node): node is GraphNode => node !== undefined);
@@ -298,17 +298,19 @@ function readFeatureTool(graph: Graph) {
 }
 
 /** Step 7b: the shaper molds the graph; code applies each operation, keeping what must hold. */
-export async function shapeStep(context: FlowContext, concepts: ShapeConcepts, glossary: string[]): Promise<{ applied: number; refused: string[] }> {
+export async function shapeStep(context: FlowContext, concepts: ShapeConcepts, glossary: string[]): Promise<{ applied: number; refused: string[]; held?: boolean }> {
   const graph = context.graph;
   if (graph.all("feature").length < 2 && graph.all("behaviour").length < 2) return { applied: 0, refused: [] };
   const task = taskText("writer", renderPrompt("capture/graph/shaper"), [codebaseBlock(context.root), ...shapeView(graph, glossary)]);
   const made = await context.store.run({ step: "shape", task: "shaper", inputs: { task }, model: context.tiers.harness }, async (meter) => {
     const submit = submitTool(SHAPE_TOOL);
     const { answer } = await stepAgent(context, { label: "shaper", tier: "harness", task, reads: true, rules: false, tools: [readFeatureTool(graph), submit.tool] }, meter, (session) =>
-      session.untilHolds("", submit, (shape) => [...shapeProblems(graph, shape.ops, concepts.known), ...shape.capabilities.flatMap((item) => item.entries.filter((id) => graph.node(id)?.kind !== "entry").map((id) => `Capabilities of ${item.feature}: ${id} is no entry of the graph.`))]),
+      session.untilHolds("", submit, (shape) => [...shapeProblems(graph, shape.ops, concepts.known), ...shape.capabilities.flatMap((item) => item.entries.filter((id) => entryNamed(graph, id) === undefined).map((id) => `Capabilities of ${item.feature}: ${id} is no entry of the graph - name it by its id as listed.`))]),
     );
     return { value: answer ?? { ops: [], capabilities: [] }, ok: answer !== undefined };
   });
+  // An answer that never held shapes nothing: the graph stays as code formed it, and the progress says so.
+  if (made.ok === false) return { applied: 0, refused: [], held: false };
   let applied = 0;
   const refused: string[] = [];
   for (const op of made.value.ops) {
@@ -333,9 +335,17 @@ export async function shapeStep(context: FlowContext, concepts: ShapeConcepts, g
   // Each feature's capabilities, on the feature as it ends up: what its writer writes a functional spec for, each.
   for (const item of made.value.capabilities) {
     const node = graph.node(item.feature);
-    if (node?.kind === "feature" && item.entries.length > 0) graph.apply({ nodes: [{ ...node, capabilities: item.entries }] });
+    const entries = item.entries.map((id) => entryNamed(graph, id)).filter((id): id is string => id !== undefined);
+    if (node?.kind === "feature" && entries.length > 0) graph.apply({ nodes: [{ ...node, capabilities: entries }] });
   }
   return { applied, refused };
+}
+
+/** An entry by its id, or by its name alone - `calc_cli.cli.main`, `add` - when one entry has it. */
+function entryNamed(graph: Graph, given: string): string | undefined {
+  if (graph.node(given)?.kind === "entry") return given;
+  const named = graph.all("entry").filter((entry) => entry.name === given.trim() || entry.name === given.trim().replace(/^`|`$/g, ""));
+  return named.length === 1 ? named[0]!.id : undefined;
 }
 
 /**
