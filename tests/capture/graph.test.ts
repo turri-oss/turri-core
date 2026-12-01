@@ -15,7 +15,7 @@ import { chunkFiles, chunkText, globPattern, sortFiles, sortProblems } from "../
 import { signalsA, signalsB } from "../../src/capture/graph/steward.ts";
 import { relabelCarries } from "../../src/capture/graph/overview.ts";
 import { hashOf, Pacer, TaskStore } from "../../src/capture/graph/tasks.ts";
-import { behaviourGroups, exportEntries } from "../../src/capture/graph/later.ts";
+import { behaviourGroups, callsIn, exportEntries } from "../../src/capture/graph/later.ts";
 import { importPathsIn, mostSpecs, resubmitted, subjectPathOf, WriterShared } from "../../src/capture/graph/writers.ts";
 import { foldSpecs, type AssembledModule } from "../../src/capture/assemble.ts";
 import { mergeProblems } from "../../src/capture/checks.ts";
@@ -557,6 +557,15 @@ describe("the graph capture's modules", () => {
       { feature: "feature:base", from: "errors", to: "parsing", because: ["feature:frid-error"] },
     ]);
     expect(placeByCalls(plan, provides, () => [], () => []).moves).toEqual([]);
+  });
+
+  it("reads a call in ***plain as a call or a whole import path, never a name alone in backticks", () => {
+    const provides = new Map([["main", "feature:cli"], ["plain_parser.cli.main", "feature:cli"], ["parse_project", "feature:project"], ["plain-parser check", "feature:cli"]]);
+    expect(callsIn(provides, "A module with functional spec `main` and no implementation reqs is refused.", "feature:parse")).toEqual([]);
+    expect(callsIn(provides, "Calling `main(['check', 'x.plain'])` prints OK.", "feature:parse")).toEqual(["main"]);
+    expect(callsIn(provides, "`plain_parser.cli.main` is the command line.", "feature:parse")).toEqual(["plain_parser.cli.main"]);
+    expect(callsIn(provides, "`plain-parser check x.plain` and `parse_project(x)`.", "feature:parse")).toEqual(["parse_project", "plain-parser check"]);
+    expect(callsIn(provides, "`parse_project(x)`", "feature:project")).toEqual([]);
   });
 });
 

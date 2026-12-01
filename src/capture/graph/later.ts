@@ -385,7 +385,8 @@ async function runLater(
       const captured = state.features[stateKey(each.name, feature)]?.captured;
       return captured !== undefined ? featureText(captured) : "";
     };
-    const placed = placeByCalls(plan, callables(graph, plan), (feature: string) => callsIn(graph, plan, written(feature), feature), (feature: string) => graph.out(feature, "builds-on").map((edge) => edge.to!));
+    const provides = callables(graph, plan);
+    const placed = placeByCalls(plan, provides, (feature: string) => callsIn(provides, written(feature), feature), (feature: string) => graph.out(feature, "builds-on").map((edge) => edge.to!));
     for (const move of placed.moves) {
       context.tracker.said(`${move.feature} moved from ${move.from} to ${move.to}: its ***plain calls ${move.because.join(", ")}, built there`);
       const held = graph.into(move.feature, "holds").filter((edge) => edge.status === "active");
@@ -446,15 +447,19 @@ function callables(graph: Graph, plan: ModulePlan[]): Map<string, string> {
   return provides;
 }
 
-/** What of the callables a feature's ***plain calls: an operation called or named in code, a command run. */
-function callsIn(graph: Graph, plan: ModulePlan[], text: string, feature: string): string[] {
+/**
+ * What of the callables a feature's ***plain calls: an operation called - `parse(`, `pkg.mod.parse(` - or named by its
+ * whole import path, a command run. A name alone in backticks is no call: `main` is as often a functional spec of the
+ * test data as the CLI's function.
+ */
+export function callsIn(provides: Map<string, string>, text: string, feature: string): string[] {
   if (text === "") return [];
-  const provides = callables(graph, plan);
   return [...provides.keys()].filter((name) => {
     if (provides.get(name) === feature) return false;
     if (/\s/.test(name)) return text.includes(name);
     const word = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?<![\\w-])(?:[\\w.]*\\.)?${word}\\s*\\(|\`(?:[\\w.]*\\.)?${word}\``).test(text);
+    const called = new RegExp(`(?<![\\w-])(?:[\\w.]*\\.)?${word}\\s*\\(`).test(text);
+    return called || (name.includes(".") && new RegExp(`(?<![\\w.])${word}(?![\\w])`).test(text));
   });
 }
 
