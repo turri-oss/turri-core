@@ -82,7 +82,6 @@ export const NOTICE_ENTRY = "turri_notice";
 export const NOTICE_OVER_ENTRY = "turri_notice_over";
 export const CONCLUDED_ENTRY = "turri_sentinel_concluded";
 export const SKILL_RUN_ENTRY = "turri_skill_run";
-export const SKILL_REPORT_ENTRY = "turri_skill_report";
 
 /** Messages turri sends a chat's agent, unseen by the person: a spec conflict a conformance run found, to decide. */
 export const SPEC_CONFLICT_MESSAGE = "turri_spec_conflict";
@@ -98,6 +97,8 @@ export const JOB_LANDED_MESSAGE = "turri_job_landed";
 export const NOTICE_ANSWER_MESSAGE = "turri_notice_answer";
 /** A launch this chat is to hear of ended. */
 export const LAUNCH_MESSAGE = "turri_launch";
+/** The capture the person started with /capture: its brief, for the chat's agent to carry out. */
+export const CAPTURE_MESSAGE = "turri_capture";
 
 /** Each custom entry turri appends to a chat, by its `customType`: the data it carries. */
 export interface ChatEntryMap {
@@ -125,7 +126,6 @@ export interface ChatMessageMap {
   [JOB_ENTRY]: JobRef;
   [CONCLUDED_ENTRY]: { jobId?: string; checkId?: string; verdict: Conclusion["verdict"] };
   [SKILL_RUN_ENTRY]: { skills: string[]; runs: { skill: string; kind?: ScriptKind; plainFile?: string }[] };
-  [SKILL_REPORT_ENTRY]: { skills: string[] };
   [SPEC_CONFLICT_MESSAGE]: { jobId: string };
   [SENTINEL_PULSE_MESSAGE]: JobRef;
   [SENTINEL_CHECK_MESSAGE]: { checkId: string; module: string; funcIds: string[] };
@@ -133,6 +133,7 @@ export interface ChatMessageMap {
   [JOB_LANDED_MESSAGE]: JobRef;
   [NOTICE_ANSWER_MESSAGE]: undefined;
   [LAUNCH_MESSAGE]: { launch: string; status: LaunchStatus; replacedBy?: string };
+  [CAPTURE_MESSAGE]: { root: string; plainDir: string };
 }
 
 /** A custom entry turri appended, by its type. */
@@ -202,7 +203,6 @@ const MESSAGE_SCHEMAS = {
   [JOB_ENTRY]: JobRefSchema,
   [CONCLUDED_ENTRY]: Type.Object({ jobId: Opt(Str), checkId: Opt(Str), verdict: Verdict }),
   [SKILL_RUN_ENTRY]: Type.Object({ skills: Type.Array(Str), runs: Type.Array(Type.Object({ skill: Str, kind: Opt(Type.Enum(["unit", "conformance"])), plainFile: Opt(Str) })) }),
-  [SKILL_REPORT_ENTRY]: Type.Object({ skills: Type.Array(Str) }),
   [SPEC_CONFLICT_MESSAGE]: Type.Object({ jobId: Str }),
   [SENTINEL_PULSE_MESSAGE]: JobRefSchema,
   [SENTINEL_CHECK_MESSAGE]: Type.Object({ checkId: Str, module: Str, funcIds: Type.Array(Str) }),
@@ -210,6 +210,7 @@ const MESSAGE_SCHEMAS = {
   [JOB_LANDED_MESSAGE]: JobRefSchema,
   [NOTICE_ANSWER_MESSAGE]: undefined,
   [LAUNCH_MESSAGE]: Type.Object({ launch: Str, status: Type.Enum(["waiting", "running", "launched", "failed", "stopped", "superseded"]), replacedBy: Opt(Str) }),
+  [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str }),
 };
 
 /**
@@ -229,8 +230,8 @@ const entriesMatch: { [K in keyof ChatEntryMap]: Same<StaticOf<(typeof ENTRY_SCH
   turri_history: true, turri_milestone: true, turri_jobs: true, turri_notice: true, turri_notice_over: true, turri_sentinel_concluded: true, turri_skill_run: true,
 };
 const messagesMatch: { [K in keyof ChatMessageMap]: Same<StaticOf<(typeof MESSAGE_SCHEMAS)[K]>, ChatMessageMap[K]> } = {
-  turri_command_outcome: true, turri_job: true, turri_sentinel_concluded: true, turri_skill_run: true, turri_skill_report: true, turri_spec_conflict: true,
-  turri_sentinel_pulse: true, turri_sentinel_check: true, turri_sentinel_resume: true, turri_job_landed: true, turri_notice_answer: true, turri_launch: true,
+  turri_command_outcome: true, turri_job: true, turri_sentinel_concluded: true, turri_skill_run: true, turri_spec_conflict: true,
+  turri_sentinel_pulse: true, turri_sentinel_check: true, turri_sentinel_resume: true, turri_job_landed: true, turri_notice_answer: true, turri_launch: true, turri_capture: true,
 };
 void entriesMatch;
 void messagesMatch;

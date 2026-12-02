@@ -1,2 +1,0 @@
-{{!-- `concept`: the part's interface concept, whose reference lists the entries below. --}}
-Taken from the code, every literal checked against it: {{concept}}'s reference, which every functional spec using {{concept}} carries. Of these, capture what each your feature owns does - by its exact name, using {{concept}}. What one takes, its choices, its default and its help are the reference's: say them only where a behaviour turns on them, and never otherwise than here.

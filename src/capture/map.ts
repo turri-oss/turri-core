@@ -1,547 +1,955 @@
-import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { posix } from "node:path";
-import { isWithin, slashed } from "../regenerate/paths.ts";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, posix, resolve } from "node:path";
+import type { Language, Node, Parser } from "@vscode/tree-sitter-wasm";
+import { inventory, inventoryText, type Inventory, type InventoryFile } from "./inventory.ts";
 
 /**
- * The map of a codebase capture works from, built with no model: every file it holds, what kind each is, its size, the
- * surfaces it shows - routes, commands, screens, tables, test names, exports - and which of the codebase's files it
- * imports. Linear in the code, but cheap: patterns, never tokens. No agent reads the codebase whole; each is shown a part
- * of this map, folded to fit its budget (area.ts), and looks at the code only to follow a surface.
+ * The map of a codebase, made by code with no model before a capture's agent reads a line of it (docs/capture.md): every
+ * file sorted into code, tests and the rest; each code file parsed with Tree-sitter - its definitions with their
+ * signatures and lines, the code it uses and the tests that use it; the code in the order it is built, each file after
+ * the files it uses, cut into proposed modules and slices; and the budget the capture is sized by. It is a hint, never a
+ * gate: a file no grammar reads, or one that parses badly, is listed as such for the agent to read instead.
  */
 
-/** What a file is to capture. */
-export type FileKind = "source" | "test" | "doc" | "asset" | "contract" | "manifest" | "other";
-
-/** What a surface is: what a user or a client can reach, or what shows what the code does. */
-export type SurfaceKind = "route" | "command" | "option" | "screen" | "env" | "table" | "test" | "export";
-
+/** About how many lines of code a module of the ***plain covers. */
+export const MODULE_LINES = 400;
 /**
- * The surfaces that are the software's interface - what a user, a client or a script calls by name: its routes, commands,
- * options, screens and the environment variables it reads. Capture names every one in its ***plain, or says why not.
+ * About how many lines of code a writer - one sub-agent - captures: a slice of consecutive modules. Small, so its
+ * conversation stays small - every call reads it all again - and the writers, eight at a time, finish together soon.
  */
-export const INTERFACE_KINDS: ReadonlySet<SurfaceKind> = new Set(["route", "command", "option", "screen", "env"]);
+export const SLICE_LINES = 1000;
+/** About how many lines of code a functional spec covers - and the few more any software's interface needs. */
+export const LINES_PER_SPEC = 50;
+const BASE_SPECS = 3;
 
-export interface Surface {
-  kind: SurfaceKind;
-  /** `GET /todos`, `add`, `-v, --verbose`, `/settings`, `TODO_DB`, `todos`, `test_add_todo`, `createTodo`. */
+/** About how many functional specs capture so many lines of code: one for each LINES_PER_SPEC, and BASE_SPECS more. */
+export function specsFor(codeLines: number): number {
+  return Math.round(codeLines / LINES_PER_SPEC) + BASE_SPECS;
+}
+
+export type FileKind = "code" | "test" | "other";
+
+export interface Definition {
+  /** Its name - a member's with its container's: `Parser.parse`. */
   name: string;
+  kind: string;
+  /** Its lines, from 1, inclusive. */
+  start: number;
+  end: number;
+  /** Its header - the text up to its body - on one line. */
+  signature: string;
 }
 
 export interface MapFile {
-  /** Relative to the codebase, with `/` on every OS. */
+  /** Its path in the codebase, with `/` on every OS. */
   path: string;
-  kind: FileKind;
   lines: number;
-  surfaces: Surface[];
-  /** The codebase's files it imports, as paths like its own. */
-  imports: string[];
+  kind: FileKind;
+  binary: boolean;
+  /** The grammar it is parsed with, for code and test code. */
+  language?: string;
+  /** For code and test code: parsed whole, parsed around errors, or not parsed - `why` says why. */
+  parsed?: "ok" | "errors" | "no";
+  why?: string;
+  /** The lines it could not parse. */
+  errors?: Array<[number, number]>;
+  definitions?: Definition[];
+  /** The code files it uses, and those that use it - code files only. */
+  uses?: string[];
+  usedBy?: string[];
+  /** The test files that use it - code files only. */
+  tests?: string[];
+}
+
+export interface ProposedModule {
+  files: string[];
+  lines: number;
 }
 
 export interface CodeMap {
   root: string;
   files: MapFile[];
+  lines: { code: number; test: number; other: number };
+  /** The code files in the order they are built: each after the files it uses. */
+  order: string[];
+  modules: ProposedModule[];
+  /** Consecutive modules, by their index in `modules`, of about SLICE_LINES each: a writer's. */
+  slices: Array<{ modules: number[]; lines: number }>;
+  /** Files that use each other in a loop, largest first: ordered by how few of the others each uses. */
+  loops: Array<{ files: string[]; lines: number }>;
+  /** A loop too large to order by what uses what: more than half the code, in ten files or more. */
+  knot?: { files: string[]; lines: number };
+  budget: { specs: number; specsLow: number; specsHigh: number; modules: number };
 }
 
-/** Folders never part of what is captured: dependencies, caches, histories, build output, turri's own. */
-const SKIPPED_DIRS = new Set([
-  ".git",
-  ".hg",
-  ".svn",
-  "node_modules",
-  ".venv",
-  "venv",
-  "__pycache__",
-  ".mypy_cache",
-  ".pytest_cache",
-  ".ruff_cache",
-  ".tox",
-  ".nox",
-  ".next",
-  ".nuxt",
-  ".svelte-kit",
-  ".turri",
-  ".plaingit",
-  "plain_modules",
-  ".gradle",
-  ".idea",
-  ".vscode",
-  "target",
-  "coverage",
-]);
-
-/** Lock files: the versions the dependencies are pinned to, which say nothing about what the software does. */
-export const LOCK_FILES = new Set([
-  "package-lock.json",
-  "yarn.lock",
-  "pnpm-lock.yaml",
-  "bun.lockb",
-  "poetry.lock",
-  "uv.lock",
-  "Pipfile.lock",
-  "go.sum",
-  "Cargo.lock",
-  "composer.lock",
-  "Gemfile.lock",
-]);
-
-/** Files that say nothing about what the software does: lock files and the like. */
-const SKIPPED_FILES = new Set([...LOCK_FILES, ".DS_Store"]);
-
-const SOURCE_EXTENSIONS = new Set([
-  "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "go", "rs", "java", "kt", "kts", "scala", "rb", "php", "cs", "fs",
-  "swift", "c", "h", "cc", "cpp", "hpp", "m", "mm", "ex", "exs", "erl", "clj", "cljs", "dart", "lua", "vue", "svelte", "astro",
-  "html", "htm", "jinja", "jinja2", "j2", "hbs", "handlebars", "ejs", "erb", "twig", "css", "scss", "sass", "less", "sql", "sh",
-  "bash", "zsh", "ps1", "r", "jl", "elm", "hs", "ml", "zig", "nim",
-]);
-
-const DOC_EXTENSIONS = new Set(["md", "mdx", "rst", "adoc", "txt"]);
-
-const ASSET_EXTENSIONS = new Set([
-  "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp", "avif", "tif", "tiff", "woff", "woff2", "ttf", "otf", "eot", "mp3",
-  "wav", "ogg", "flac", "m4a", "mp4", "webm", "mov", "avi",
-]);
-
-const MANIFEST_FILES = new Set([
-  "package.json", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "go.mod", "Cargo.toml", "pom.xml", "build.gradle",
-  "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "Gemfile", "composer.json", "mix.exs", "deno.json", "Dockerfile",
-  "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "Makefile", "tsconfig.json", "vite.config.ts",
-  "vite.config.js", "next.config.js", "next.config.mjs", "angular.json", "manage.py",
-]);
-
-/** The folders tests live in, by name. */
-const TEST_DIRS = new Set(["test", "tests", "__tests__", "spec", "specs", "e2e", "cypress", "playwright", "integration_tests"]);
-
-const TEST_FILE = /(^test_.*\.py$)|(_test\.(py|go)$)|(\.(test|spec)\.[cm]?[jt]sx?$)|(Tests?\.(java|kt|cs)$)|(_spec\.rb$)|(^conftest\.py$)/;
-
-/** A file larger than this has its lines counted, and no surfaces looked for: generated, minified or data. */
-const MAX_SCANNED_BYTES = 512 * 1024;
-
-/**
- * How many tests, exports or tables a file keeps: enough to show what it does, never a generated file's thousands. Its
- * interface is kept whole - a file defining seventy options has seventy - since capture checks every one.
- */
-const MAX_SURFACES_PER_KIND = 60;
-
-function extensionOf(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
+interface Grammar {
+  /** Its file in @vscode/tree-sitter-wasm's wasm folder. */
+  wasm: string;
+  /** The node types that define something named, with what they define. */
+  defs: Record<string, string>;
+  /** The node types that call or make something, with the fields that name what. */
+  calls: Record<string, string[]>;
+  /**
+   * Whether a file names in its imports everything it uses from the codebase's other files - Python, JavaScript,
+   * TypeScript: then only its imports link it to them. Otherwise - a Go package, a Java one, Ruby, C - what it calls
+   * by name does too.
+   */
+  explicit: boolean;
 }
 
-/** What kind of file a path is, by its name and folders alone. */
-export function kindOf(path: string): FileKind {
-  const parts = path.split("/");
-  const name = parts.at(-1)!;
-  const extension = extensionOf(name);
-  if (MANIFEST_FILES.has(name) || /^requirements.*\.txt$/.test(name) || /\.(csproj|sln|cabal|gemspec)$/.test(name)) return "manifest";
-  if (ASSET_EXTENSIONS.has(extension)) return "asset";
-  if (isContract(path, name, extension)) return "contract";
-  if (TEST_FILE.test(name) || parts.slice(0, -1).some((part) => TEST_DIRS.has(part))) return SOURCE_EXTENSIONS.has(extension) ? "test" : "other";
-  if (SOURCE_EXTENSIONS.has(extension)) return "source";
-  if (DOC_EXTENSIONS.has(extension)) return "doc";
-  return "other";
-}
+const JS_DEFS = {
+  function_declaration: "function",
+  generator_function_declaration: "function",
+  class_declaration: "class",
+  method_definition: "method",
+  variable_declarator: "function",
+};
+const JS_CALLS = { call_expression: ["function"], new_expression: ["constructor"] };
+const EXPLICIT = { explicit: true };
+const IMPLICIT = { explicit: false };
+const TS_DEFS = { ...JS_DEFS, abstract_class_declaration: "class", interface_declaration: "interface", enum_declaration: "enum", type_alias_declaration: "type", internal_module: "module" };
 
-function isContract(path: string, name: string, extension: string): boolean {
-  if (/^(openapi|swagger)[^/]*\.(ya?ml|json)$/i.test(name)) return true;
-  if (["graphql", "gql", "proto", "avsc", "prisma"].includes(extension)) return true;
-  if (/\.schema\.json$/i.test(name)) return true;
-  if (extension === "sql" && path.split("/").some((part) => /^(migrations?|schema|db)$/i.test(part))) return true;
-  if (/^schema\.sql$/i.test(name)) return true;
-  return false;
-}
+const GRAMMARS: Record<string, Grammar> = {
+  python: { wasm: "tree-sitter-python.wasm", defs: { function_definition: "function", class_definition: "class" }, calls: { call: ["function"] }, ...EXPLICIT },
+  javascript: { wasm: "tree-sitter-javascript.wasm", defs: JS_DEFS, calls: JS_CALLS, ...EXPLICIT },
+  typescript: { wasm: "tree-sitter-typescript.wasm", defs: TS_DEFS, calls: JS_CALLS, ...EXPLICIT },
+  tsx: { wasm: "tree-sitter-tsx.wasm", defs: TS_DEFS, calls: JS_CALLS, ...EXPLICIT },
+  go: { wasm: "tree-sitter-go.wasm", defs: { function_declaration: "function", method_declaration: "method", type_spec: "type" }, calls: { call_expression: ["function"] }, ...IMPLICIT },
+  java: {
+    wasm: "tree-sitter-java.wasm",
+    defs: { class_declaration: "class", interface_declaration: "interface", enum_declaration: "enum", record_declaration: "record", annotation_type_declaration: "interface", method_declaration: "method", constructor_declaration: "constructor" },
+    calls: { method_invocation: ["name"], object_creation_expression: ["type"] },
+    ...IMPLICIT,
+  },
+  "c-sharp": {
+    wasm: "tree-sitter-c-sharp.wasm",
+    defs: { class_declaration: "class", struct_declaration: "struct", interface_declaration: "interface", enum_declaration: "enum", record_declaration: "record", method_declaration: "method", constructor_declaration: "constructor", delegate_declaration: "type" },
+    calls: { invocation_expression: ["function"], object_creation_expression: ["type"] },
+    ...IMPLICIT,
+  },
+  rust: {
+    wasm: "tree-sitter-rust.wasm",
+    defs: { function_item: "function", struct_item: "struct", enum_item: "enum", union_item: "struct", trait_item: "trait", type_item: "type", mod_item: "module", macro_definition: "macro", impl_item: "impl" },
+    calls: { call_expression: ["function"], macro_invocation: ["macro"] },
+    ...IMPLICIT,
+  },
+  ruby: { wasm: "tree-sitter-ruby.wasm", defs: { method: "method", singleton_method: "method", class: "class", module: "module" }, calls: { call: ["method"] }, ...IMPLICIT },
+  php: {
+    wasm: "tree-sitter-php.wasm",
+    defs: { function_definition: "function", class_declaration: "class", interface_declaration: "interface", trait_declaration: "trait", enum_declaration: "enum", method_declaration: "method" },
+    calls: { function_call_expression: ["function"], member_call_expression: ["name"], scoped_call_expression: ["name"], object_creation_expression: [] },
+    ...IMPLICIT,
+  },
+  cpp: { wasm: "tree-sitter-cpp.wasm", defs: { function_definition: "function", class_specifier: "class", struct_specifier: "struct", enum_specifier: "enum" }, calls: { call_expression: ["function"] }, ...IMPLICIT },
+  bash: { wasm: "tree-sitter-bash.wasm", defs: { function_definition: "function" }, calls: { command: ["name"] }, ...IMPLICIT },
+  powershell: { wasm: "tree-sitter-powershell.wasm", defs: { function_statement: "function", class_statement: "class", class_method_definition: "method" }, calls: { command: ["command_name"] }, ...IMPLICIT },
+};
 
-/** The files of a codebase: what git sees - tracked, and untracked but not ignored - in a repo; every file but the skipped ones elsewhere. */
-export function listFiles(root: string, exclude: string[] = []): string[] {
-  const excluded = exclude.map((path) => resolve(path));
-  const kept = (path: string) => {
-    const parts = path.split("/");
-    if (parts.slice(0, -1).some((part) => SKIPPED_DIRS.has(part)) || SKIPPED_FILES.has(parts.at(-1)!)) return false;
-    const absolute = join(root, ...parts);
-    return !excluded.some((dir) => isWithin(absolute, dir));
-  };
-  const fromGit = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (fromGit.status === 0) {
-    return [...new Set(fromGit.stdout.split("\0").filter((path) => path !== ""))]
-      .filter(kept)
-      .filter((path) => {
-        try {
-          return statSync(join(root, ...path.split("/"))).isFile();
-        } catch {
-          // Deleted, and not yet committed as deleted.
-          return false;
-        }
-      })
-      .sort();
-  }
-  const found: string[] = [];
-  const walk = (dir: string) => {
-    let entries;
+/** The grammar each extension is parsed with. */
+const LANGUAGE_OF: Record<string, string> = {
+  ".py": "python",
+  ".pyi": "python",
+  ".js": "javascript",
+  ".mjs": "javascript",
+  ".cjs": "javascript",
+  ".jsx": "javascript",
+  ".ts": "typescript",
+  ".mts": "typescript",
+  ".cts": "typescript",
+  ".tsx": "tsx",
+  ".go": "go",
+  ".java": "java",
+  ".cs": "c-sharp",
+  ".rs": "rust",
+  ".rb": "ruby",
+  ".php": "php",
+  ".c": "cpp",
+  ".h": "cpp",
+  ".cc": "cpp",
+  ".cpp": "cpp",
+  ".cxx": "cpp",
+  ".hpp": "cpp",
+  ".hh": "cpp",
+  ".hxx": "cpp",
+  ".sh": "bash",
+  ".bash": "bash",
+  ".ps1": "powershell",
+  ".psm1": "powershell",
+};
+
+/** Code in a language no grammar here reads: listed as code, with its lines, for the agent to read. */
+const OTHER_CODE = new Set(
+  ".kt .kts .swift .scala .sc .dart .ex .exs .erl .hrl .lua .pl .pm .r .m .mm .clj .cljs .hs .ml .fs .fsx .vb .cob .cbl .cpy .pas .f .f90 .groovy .jl .zig .nim .vue .svelte .sql .tcl .awk .bat .cmd .asm .s .elm .coffee .cr .sol .astro".split(" "),
+);
+
+/** What defines a container whose members are named after it; what defines code that runs, whose inner definitions are its own. */
+const CONTAINER_KINDS = new Set(["class", "interface", "struct", "trait", "module", "enum", "record", "impl"]);
+const FUNCTION_KINDS = new Set(["function", "method", "constructor"]);
+/** The node types that name something. */
+const NAME_TYPES = new Set(["identifier", "type_identifier", "field_identifier", "property_identifier", "constant", "name", "simple_name", "function_name", "command_name", "word", "qualified_identifier", "destructor_name", "operator_name", "scoped_identifier"]);
+/** The node types that bring in what is defined elsewhere: what they name is resolved to the codebase's files, as the language would. */
+const IMPORTS = /^(import_statement|import_from_statement|future_import_statement|import_declaration|import_spec|use_declaration|namespace_use_clause|preproc_include|using_directive|export_statement)$/;
+/** The node types that extend or decorate with what is named elsewhere: every name in them is used. */
+const EXTENDS = /heritage|^superclass$|^super_interfaces$|^base_class_clause$|^base_list$|^decorator$/;
+/** Names too common to tell which definition they mean: a call of one links no files. */
+const COMMON_NAMES = new Set(
+  "get set add remove update append extend items keys values pop push map filter reduce join split format strip lower upper replace len str int float bool list dict tuple print open close read write then catch toString valueOf length has includes forEach apply call bind log error info warn debug exists isinstance super self this cls init new __init__ __call__ __str__ __repr__ __eq__ __hash__ constructor main run start stop next iter copy clear sort find index count send emit on off test setUp tearDown String Error Exception Object List Map Set Promise".split(" "),
+);
+const TEST_PATH = /(^|\/)(tests?|__tests__|specs?|testing|e2e|[\w-]+_tests?)\//i;
+const TEST_FILE = /(^test_[^/]*\.\w+$|_test\.\w+$|\.(test|spec)\.\w+$|^conftest\.py$|Tests?\.(java|cs|kt)$|_spec\.rb$)/;
+/** What a test holds, whatever its language: a file named like one, without any, is code - `test_plain_file.py` may parse test plain files. */
+const TEST_MARKS = /^\s*def test_\w*\(|^\s*(import pytest|from pytest |import unittest|from unittest )|unittest\.TestCase|^\s*(describe|it|test)\s*\(|@Test\b|^func Test[A-Z_]|#\[test\]|\[(Fact|Test|TestMethod)\]/m;
+/** A package's entry files: what naming its folder brings in. */
+const PACKAGE_ENTRIES = ["__init__", "index", "mod", "lib"];
+/** Names many files have, which say nothing of which file they mean. */
+const COMMON_STEMS = new Set(["__init__", "__main__", "index", "main", "mod", "lib", "init", "setup", "conftest", "types", "utils", "util", "helpers", "common", "constants", "config"]);
+
+/** Past it, or with longer lines on average, a file is not parsed: minified or generated. */
+const MAX_PARSED_BYTES = 1024 * 1024;
+const MAX_AVERAGE_LINE = 300;
+
+function kindOf(file: InventoryFile, base: string): FileKind {
+  const ext = posix.extname(file.path).toLowerCase();
+  if (TEST_PATH.test(file.path)) return "test";
+  const isCode = !file.binary && (LANGUAGE_OF[ext] !== undefined || OTHER_CODE.has(ext));
+  if (TEST_FILE.test(posix.basename(file.path))) {
+    if (!isCode) return "test";
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      return TEST_MARKS.test(readFileSync(join(base, ...file.path.split("/")), "utf8")) ? "test" : "code";
     } catch {
-      return;
+      return "test";
     }
-    for (const entry of entries) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!SKIPPED_DIRS.has(entry.name) && !excluded.some((skip) => isWithin(path, skip))) walk(path);
-      } else if (entry.isFile()) {
-        found.push(slashed(relative(root, path)));
+  }
+  return isCode ? "code" : "other";
+}
+
+let parsing: Promise<{ parser: Parser; load: (language: string) => Promise<Language> }> | undefined;
+
+/** Tree-sitter, loaded once and only when a map is made: its runtime and grammars are WebAssembly, the same on every OS. */
+function treeSitter() {
+  parsing ??= (async () => {
+    const require = createRequire(import.meta.url);
+    const main = require.resolve("@vscode/tree-sitter-wasm");
+    const ts = require("@vscode/tree-sitter-wasm") as typeof import("@vscode/tree-sitter-wasm");
+    const wasmDir = dirname(main);
+    await ts.Parser.init({ locateFile: (file: string) => join(wasmDir, file) });
+    const loaded = new Map<string, Promise<Language>>();
+    return {
+      parser: new ts.Parser(),
+      load: (language: string) => {
+        let grammar = loaded.get(language);
+        if (grammar === undefined) {
+          grammar = ts.Language.load(join(wasmDir, GRAMMARS[language]!.wasm));
+          loaded.set(language, grammar);
+        }
+        return grammar;
+      },
+    };
+  })();
+  return parsing;
+}
+
+/** The rightmost name in a node: `a.b.c()` calls `c`. */
+function lastName(node: Node, depth = 0): string | undefined {
+  if (NAME_TYPES.has(node.type) && node.namedChildCount === 0) return node.text;
+  if (depth > 6) return undefined;
+  for (let at = node.namedChildCount - 1; at >= 0; at -= 1) {
+    const found = lastName(node.namedChild(at)!, depth + 1);
+    if (found !== undefined) return found;
+  }
+  return NAME_TYPES.has(node.type) ? node.text : undefined;
+}
+
+function namesIn(node: Node, into: Set<string>, limit = 64): void {
+  const stack = [node];
+  let seen = 0;
+  while (stack.length > 0 && seen < limit) {
+    const at = stack.pop()!;
+    if (NAME_TYPES.has(at.type) && at.namedChildCount === 0) {
+      into.add(at.text);
+      seen += 1;
+    } else for (const child of at.namedChildren) if (child !== null) stack.push(child);
+  }
+}
+
+/** The name a definition gives: its `name` field; a C function's, deep in its declarator; else its first name. */
+function definedName(node: Node): string | undefined {
+  const named = node.childForFieldName("name");
+  if (named !== null) return named.text;
+  if (node.type === "impl_item") return node.childForFieldName("type")?.text;
+  let declarator = node.childForFieldName("declarator");
+  for (let depth = 0; declarator !== null && depth < 8; depth += 1) {
+    if (NAME_TYPES.has(declarator.type)) return declarator.text;
+    declarator = declarator.childForFieldName("declarator") ?? declarator.namedChildren.find((child) => child !== null && NAME_TYPES.has(child.type)) ?? null;
+  }
+  return node.namedChildren.find((child) => child !== null && NAME_TYPES.has(child.type))?.text;
+}
+
+const FUNCTION_VALUES = new Set(["arrow_function", "function_expression", "function", "generator_function", "class"]);
+
+function signatureOf(node: Node): string {
+  const value = node.type === "variable_declarator" ? node.childForFieldName("value") : null;
+  const body = (value ?? node).childForFieldName("body");
+  const text = node.text;
+  const cut = body !== null ? text.lastIndexOf(body.text) : -1;
+  const head = (cut > 0 ? text.slice(0, cut) : text.split("\n")[0]!).replace(/\s+/g, " ").trim();
+  const trimmed = head.replace(/\s*(\{|:|=>)\s*$/, "").trim();
+  return trimmed.length > 200 ? `${trimmed.slice(0, 199)}…` : trimmed;
+}
+
+interface Parsed {
+  definitions: Definition[];
+  /** The names it uses: what it calls by name, makes, imports, extends and types with. */
+  uses: Set<string>;
+  /** What it calls on something - `token.parse()`: a member of that name is meant, or - on a module, `calc_lib.sum()` - its definition. */
+  members: Array<{ on: string; name: string }>;
+  /** Its imports: what each names - a path, a module, a package; `fallback` when none of those is the codebase's - and the names it brings in. */
+  imports: Array<{ specs: string[]; fallback?: string; names: Set<string> }>;
+  errors: Array<[number, number]>;
+}
+
+/** A callee that is a member of something: `a.b`, `a->b`, `a::b` is not - a path names a definition. */
+const MEMBER_ACCESS = /^(attribute|member_expression|selector_expression|field_expression|member_access_expression)$/;
+/** The fields that hold what a member is called on. */
+const RECEIVER_FIELDS = ["object", "operand", "value", "receiver", "expression", "argument"];
+
+function lineOf(row: number): number {
+  return row + 1;
+}
+
+function endLine(node: Node): number {
+  return node.endPosition.column === 0 && node.endPosition.row > node.startPosition.row ? node.endPosition.row : node.endPosition.row + 1;
+}
+
+/** One file's definitions and the names it uses, from its syntax tree. */
+function readTree(root: Node, grammar: Grammar): Parsed {
+  const definitions: Definition[] = [];
+  const uses = new Set<string>();
+  const members: Parsed["members"] = [];
+  const imports: Parsed["imports"] = [];
+  const errors: Array<[number, number]> = [];
+  const visit = (node: Node, container: string | undefined, inFunction: boolean): void => {
+    let innerContainer = container;
+    let innerFunction = inFunction;
+    const defines = grammar.defs[node.type];
+    const isDefinition =
+      defines !== undefined &&
+      (node.type !== "variable_declarator" || FUNCTION_VALUES.has(node.childForFieldName("value")?.type ?? "")) &&
+      (!/_specifier$/.test(node.type) || node.childForFieldName("body") !== null);
+    if (isDefinition) {
+      const name = definedName(node);
+      if (name !== undefined && !inFunction) {
+        const kind = defines === "function" && container !== undefined ? "method" : defines;
+        const shown = container !== undefined && kind !== "impl" ? `${container}.${name}` : name;
+        // A decorated Python definition starts at its first decorator.
+        const from = node.parent?.type === "decorated_definition" ? node.parent : node;
+        if (kind !== "impl") definitions.push({ name: shown, kind, start: lineOf(from.startPosition.row), end: endLine(node), signature: signatureOf(node) });
+        if (CONTAINER_KINDS.has(defines)) innerContainer = shown;
+      }
+      if (FUNCTION_KINDS.has(defines) || (defines === "function" && node.type === "variable_declarator")) innerFunction = true;
+      if (node.type === "class_definition") {
+        const bases = node.childForFieldName("superclasses");
+        if (bases !== null) namesIn(bases, uses);
       }
     }
+    const fields = grammar.calls[node.type];
+    if (fields !== undefined) {
+      const target = fields.map((field) => node.childForFieldName(field)).find((child) => child !== null) ?? node.namedChild(0);
+      const name = target !== null ? lastName(target) : undefined;
+      // Called on something - `loaders.open_from()`, `token.parse()`, `obj.method()` in Java or Ruby: the name is a member's,
+      // and what it is called on may name a definition or a file.
+      const receiver = MEMBER_ACCESS.test(target?.type ?? "") ? target! : node;
+      const on = RECEIVER_FIELDS.map((field) => receiver.childForFieldName(field)).find((child) => child !== null);
+      if (name !== undefined && on !== undefined) {
+        const first = on.namedChildCount === 0 ? on : on.namedChild(0);
+        const receiver = first !== null && NAME_TYPES.has(first.type) ? first.text : "";
+        if (members.length < 5000) members.push({ on: receiver, name });
+      } else if (name !== undefined) uses.add(name);
+    } else if (node.type === "type_identifier") {
+      uses.add(node.text);
+    } else if (IMPORTS.test(node.type) && (node.type !== "export_statement" || node.childForFieldName("source") !== null)) {
+      const names = new Set<string>();
+      namesIn(node, names);
+      imports.push({ ...importSpecs(node), names });
+      return;
+    } else if (EXTENDS.test(node.type)) {
+      namesIn(node, uses);
+      return;
+    }
+    for (const child of node.namedChildren) if (child !== null) visit(child, innerContainer, innerFunction);
   };
-  walk(root);
-  return found.filter(kept).sort();
+  visit(root, undefined, false);
+  // What it could not parse: the errors and the tokens it took as missing - anonymous ones among them - down the branches that hold them.
+  const stack = root.hasError ? [root] : [];
+  while (stack.length > 0 && errors.length < 50) {
+    const at = stack.pop()!;
+    if (at.type === "ERROR" || at.isMissing) errors.push([lineOf(at.startPosition.row), endLine(at)]);
+    else for (const child of at.children) if (child !== null && (child.hasError || child.isMissing)) stack.push(child);
+  }
+  return { definitions, uses, members, imports, errors: mergeRanges(errors) };
 }
 
-/** Whether a file's start holds a NUL byte - binary, however it is named. */
-function looksBinary(path: string): boolean {
-  let fd: number | undefined;
-  try {
-    fd = openSync(path, "r");
-    const buffer = Buffer.alloc(8000);
-    const read = readSync(fd, buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, read).includes(0);
-  } catch {
-    return true;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
+const STRINGS = new Set(["string", "string_literal", "interpreted_string_literal", "raw_string_literal", "system_lib_string"]);
+
+/**
+ * What an import names, as written: `./format`, `.loaders`, `plain_parser.loaders`, `crate::store::db`,
+ * `github.com/acme/app/store`, `com.acme.Store`, `App\Models\User` - resolved to files by resolveImport.
+ */
+function importSpecs(node: Node): { specs: string[]; fallback?: string } {
+  const specs: string[] = [];
+  let fallback: string | undefined;
+  const stack = [node];
+  while (stack.length > 0) {
+    const at = stack.pop()!;
+    if (STRINGS.has(at.type)) {
+      if (at.type !== "system_lib_string") specs.push(at.text.replace(/^[a-z]*['"`<]+|['"`>]+$/gi, ""));
+    } else for (const child of at.namedChildren) if (child !== null) stack.push(child);
   }
+  if (node.type === "import_from_statement") {
+    const module = node.childForFieldName("module_name")?.text ?? "";
+    // `from pkg import loaders, open_from`: each name may be a module of the package - else it is the package's.
+    const separator = /^\.+$/.test(module) ? "" : ".";
+    for (const name of node.childrenForFieldName("name")) if (name !== null) specs.push(`${module}${separator}${name.text.split(" ")[0]}`);
+    if (module !== "" && !/^\.+$/.test(module)) fallback = module;
+  } else if (node.type === "import_statement" && specs.length === 0) {
+    for (const child of node.namedChildren) if (child !== null && /dotted_name|aliased_import/.test(child.type)) specs.push(child.text.split(" ")[0]!);
+  } else if (node.type === "use_declaration") {
+    specs.push((node.childForFieldName("argument")?.text ?? "").replace(/::\{[\s\S]*$/, "").replace(/\s+as\s+\w+$/, ""));
+  } else if (node.type === "import_declaration" && specs.length === 0) {
+    specs.push(node.text.replace(/^import\s+(static\s+)?/, "").replace(/[;\s]/g, "").replace(/\.\*$/, ""));
+  } else if (node.type === "namespace_use_clause") {
+    specs.push(node.text.split(/\s+as\s+/)[0]!.trim());
+  }
+  return { specs: specs.filter((spec) => spec !== ""), ...(fallback !== undefined ? { fallback } : {}) };
 }
 
-function countLines(text: string): number {
-  if (text === "") return 0;
-  let lines = 1;
-  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) lines += 1;
-  return text.endsWith("\n") ? lines - 1 : lines;
-}
-
-/** Build the map of the codebase at `root`, leaving out what `exclude` names - capture's own output above all. */
-export function buildMap(root: string, options: { exclude?: string[] } = {}): CodeMap {
-  const absoluteRoot = resolve(root);
-  const paths = withoutPlainProjects(listFiles(absoluteRoot, options.exclude ?? []));
-  const texts = new Map<string, string>();
-  const files: MapFile[] = paths.map((path) => {
-    const kind = kindOf(path);
-    const disk = join(absoluteRoot, ...path.split("/"));
-    if (kind === "asset") return { path, kind, lines: 0, surfaces: [], imports: [] };
-    let size = 0;
-    try {
-      size = statSync(disk).size;
-    } catch {
-      return { path, kind, lines: 0, surfaces: [], imports: [] };
-    }
-    if (looksBinary(disk)) return { path, kind: "other" as const, lines: 0, surfaces: [], imports: [] };
-    let text = "";
-    try {
-      text = readFileSync(disk, "utf8");
-    } catch {
-      return { path, kind, lines: 0, surfaces: [], imports: [] };
-    }
-    const lines = countLines(text);
-    if (size <= MAX_SCANNED_BYTES && (kind === "source" || kind === "test" || kind === "contract")) texts.set(path, text);
-    return { path, kind, lines, surfaces: [], imports: [] };
-  });
-  const resolver = importResolver(absoluteRoot, paths);
-  for (const file of files) {
-    const text = texts.get(file.path);
-    if (text === undefined) continue;
-    file.surfaces = surfacesOf(file.path, text, file.kind);
-    file.imports = resolver(file.path, text).filter((target) => target !== file.path);
-  }
-  // File-routed frameworks: the route is the file's own path.
-  for (const file of files) {
-    const route = fileRoute(file.path);
-    if (route !== undefined && !file.surfaces.some((surface) => surface.kind === "screen" && surface.name === route)) file.surfaces.unshift({ kind: "screen", name: route });
-  }
-  return { root: absoluteRoot, files };
+/** A path with its extension taken off: `src/a/b.ts` - `src/a/b`. */
+function withoutExtension(path: string): string {
+  return path.replace(/\.[^./]+$/, "");
 }
 
 /**
- * The files outside the turri projects in the codebase - a folder with a `config.turri.yaml` or a module's own file,
- * an earlier capture's: its ***plain is not the code, and capture never reads what it wrote itself.
+ * The files of the codebase an import names: a relative path from the importing file, a Python module (`.loaders`,
+ * `pkg.loaders`), a Rust or PHP path, a Go package's folder - a package naming its entry file, `__init__.py`, `index.ts`
+ * - or none, for a library's.
  */
-export function withoutPlainProjects(paths: string[]): string[] {
-  const projects = paths.filter((path) => /^config\.turri(\.[^/]+)?\.yaml$/.test(posix.basename(path)) && path.includes("/")).map((path) => posix.dirname(path));
-  return paths.filter((path) => !projects.some((project) => path.startsWith(`${project}/`)));
-}
-
-/** A page of Next.js, Nuxt, SvelteKit or Astro, whose route is where the file is. */
-export function fileRoute(path: string): string | undefined {
-  const pages = /(?:^|\/)(?:src\/)?pages\/(.+)\.(?:tsx|jsx|ts|js|vue|astro|md|mdx)$/.exec(path);
-  if (pages !== null) {
-    const route = pages[1]!.replace(/(^|\/)index$/, "");
-    // The app's frame and its API routes are not pages anyone visits.
-    if (/(^|\/)_(app|document|error)$/.test(route) || pages[1]!.startsWith("api/")) return undefined;
-    return `/${route}`;
+function importResolver(code: string[]): (spec: string, from: string) => string[] {
+  const byBase = new Map<string, string[]>();
+  const byFolder = new Map<string, string[]>();
+  for (const path of code) {
+    const key = withoutExtension(path).toLowerCase();
+    byBase.set(key, [...(byBase.get(key) ?? []), path]);
+    byFolder.set(posix.dirname(path).toLowerCase(), [...(byFolder.get(posix.dirname(path).toLowerCase()) ?? []), path]);
   }
-  const app = /(?:^|\/)(?:src\/)?app\/(?:(.+)\/)?page\.(?:tsx|jsx|ts|js|mdx)$/.exec(path);
-  if (app !== null) return `/${(app[1] ?? "").split("/").filter((part) => !/^\(.*\)$/.test(part)).join("/")}`;
-  const svelte = /(?:^|\/)src\/routes\/(?:(.+)\/)?\+page\.svelte$/.exec(path);
-  if (svelte !== null) return `/${(svelte[1] ?? "").split("/").filter((part) => !/^\(.*\)$/.test(part)).join("/")}`;
-  return undefined;
+  const at = (path: string): string[] => {
+    const key = withoutExtension(posix.normalize(path)).toLowerCase();
+    const exact = byBase.get(key) ?? byBase.get(posix.normalize(path).toLowerCase());
+    if (exact !== undefined) return exact;
+    for (const entry of PACKAGE_ENTRIES) {
+      const found = byBase.get(`${key}/${entry}`);
+      if (found !== undefined) return found;
+    }
+    // A Go package: its folder's files.
+    const folder = byFolder.get(key);
+    return folder !== undefined && folder.every((file) => file.endsWith(".go")) ? folder.slice(0, 20) : [];
+  };
+  const ending = (tail: string): string[] => {
+    const key = tail.toLowerCase().replace(/^\/+/, "");
+    if (key === "") return [];
+    const found = new Set<string>();
+    for (const [base, paths] of byBase) {
+      if (base === key || base.endsWith(`/${key}`) || PACKAGE_ENTRIES.some((entry) => base === `${key}/${entry}` || base.endsWith(`/${key}/${entry}`))) for (const path of paths) found.add(path);
+    }
+    for (const [folder, paths] of byFolder) if ((folder === key || folder.endsWith(`/${key}`)) && paths.every((file) => file.endsWith(".go"))) for (const path of paths) found.add(path);
+    return found.size <= 20 ? [...found] : [];
+  };
+  return (spec, from) => {
+    const dir = posix.dirname(from);
+    if (spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..") return at(posix.join(dir, spec));
+    const dots = /^\.+/.exec(spec)?.[0].length ?? 0;
+    if (dots > 0) {
+      let parent = dir;
+      for (let up = 1; up < dots; up += 1) parent = posix.dirname(parent);
+      return at(posix.join(parent, spec.slice(dots).replace(/\./g, "/")));
+    }
+    const rust = /^(crate|super|self)::/.exec(spec);
+    const path = spec
+      .replace(/^(crate|self)::/, "")
+      .replace(/^super::/, "../")
+      .replace(/::|\\/g, "/")
+      .replace(/^([\w-]+(\.[\w-]+)+)$/, (dotted) => (/\.(js|ts|py|go|rb|php|h|hpp|rs)$/.test(dotted) ? dotted : dotted.replace(/\./g, "/")));
+    if (rust?.[1] === "super" || rust?.[1] === "self") return at(posix.join(dir, path));
+    // An item named after its module - `pkg.loaders.open_from`, `com.acme.Store` - drops its last segments in turn.
+    const segments = path.split("/");
+    for (let keep = segments.length; keep > 0 && keep >= segments.length - 2; keep -= 1) {
+      const found = ending(segments.slice(0, keep).join("/"));
+      if (found.length > 0) return found;
+    }
+    return [];
+  };
 }
 
-interface Pattern {
-  kind: SurfaceKind;
-  /** Global, line-anchored where it needs to be; the name is built from its groups. */
-  regex: RegExp;
-  name: (match: RegExpExecArray) => string | undefined;
-  /** Only in files whose extension is one of these. */
-  extensions?: string[];
-  /** Only in files of these kinds. */
-  kinds?: FileKind[];
+function mergeRanges(ranges: Array<[number, number]>): Array<[number, number]> {
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const [start, end] of sorted) {
+    const last = merged.at(-1);
+    if (last !== undefined && start <= last[1] + 1) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
 }
 
-const PY = ["py"];
-const JS = ["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "vue", "svelte"];
-const HTTP_METHODS = "get|post|put|patch|delete|head|options|all";
+function stemOf(path: string): string {
+  return posix.basename(path).replace(/\.[^.]+$/, "");
+}
 
-const upper = (text: string | undefined) => (text ?? "").toUpperCase();
+/** What a test file's name says it tests: `test_loaders.py`, `loaders_test.go`, `loaders.spec.ts`, `LoadersTest.java` - `loaders`. */
+function testedStem(path: string): string {
+  return stemOf(path)
+    .replace(/^test_/, "")
+    .replace(/(_test|\.test|\.spec|_spec|Tests?)$/, "")
+    .toLowerCase();
+}
 
-/** An option's names as its definition lists them, quotes gone: `"-v", "--verbose"` is `-v, --verbose`. */
-const optionNames = (list: string | undefined) => (list ?? "").split(",").map((name) => name.trim().replace(/^["']|["']$/g, "")).join(", ");
-
-const PATTERNS: Pattern[] = [
-  // Flask, FastAPI, Starlette, Sanic, aiohttp - a decorator with the path.
-  {
-    kind: "route",
-    regex: /@[\w.]+\.(route|get|post|put|patch|delete|head|options|websocket|api_route)\(\s*f?["']([^"']*)["']([^\n]*)/g,
-    extensions: PY,
-    name: (m) => {
-      const methods = /methods\s*=\s*[[(]([^\])]*)[\])]/.exec(m[3] ?? "")?.[1];
-      const method = m[1] === "route" || m[1] === "api_route" ? (methods !== undefined ? methods.replace(/["'\s]/g, "").toUpperCase() : "GET") : upper(m[1]);
-      return `${method} ${m[2]}`;
-    },
-  },
-  // Django.
-  { kind: "route", regex: /\b(?:re_)?path\(\s*r?["']([^"']*)["']/g, extensions: PY, name: (m) => `/${m[1]!.replace(/^\^|\$$/g, "")}` },
-  // Express, Fastify, Koa, Hono.
-  {
-    kind: "route",
-    regex: new RegExp(`\\b(?:app|router|server|api|fastify|routes|r)\\.(${HTTP_METHODS})\\(\\s*["'\`]([^"'\`]+)["'\`]`, "g"),
-    extensions: JS,
-    name: (m) => `${upper(m[1])} ${m[2]}`,
-  },
-  // NestJS.
-  { kind: "route", regex: /@(Get|Post|Put|Patch|Delete|All)\(\s*(?:["'`]([^"'`]*)["'`])?\s*\)/g, extensions: ["ts", "js"], name: (m) => `${upper(m[1])} ${m[2] ?? ""}`.trim() },
-  // Spring.
-  {
-    kind: "route",
-    regex: /@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?\{?\s*"([^"]*)"/g,
-    extensions: ["java", "kt"],
-    name: (m) => `${m[1] === "Request" ? "ANY" : upper(m[1])} ${m[2]}`,
-  },
-  // Go: net/http, gin, echo, chi, fiber.
-  { kind: "route", regex: /\.(?:HandleFunc|Handle)\(\s*"([^"]+)"/g, extensions: ["go"], name: (m) => m[1] },
-  { kind: "route", regex: /\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)\(\s*"([^"]+)"/g, extensions: ["go"], name: (m) => `${upper(m[1])} ${m[2]}` },
-  // Rails.
-  { kind: "route", regex: /^\s*(get|post|put|patch|delete)\s+["']([^"']+)["']/gm, extensions: ["rb"], name: (m) => `${upper(m[1])} ${m[2]}` },
-  { kind: "route", regex: /^\s*resources?\s+:(\w+)/gm, extensions: ["rb"], name: (m) => `resources ${m[1]}` },
-  // axum, actix.
-  { kind: "route", regex: /\.route\(\s*"([^"]+)"\s*,\s*(get|post|put|patch|delete)/g, extensions: ["rs"], name: (m) => `${upper(m[2])} ${m[1]}` },
-  { kind: "route", regex: /#\[(get|post|put|patch|delete)\(\s*"([^"]+)"/g, extensions: ["rs"], name: (m) => `${upper(m[1])} ${m[2]}` },
-  // Commands: click, typer, argparse, cobra, commander, yargs, picocli, clap.
-  {
-    kind: "command",
-    regex: /@[\w.]*command\(\s*(?:name\s*=\s*)?(?:["']([^"']+)["'])?[^\n]*\n(?:\s*@[^\n]*\n)*\s*(?:async\s+)?def\s+(\w+)/g,
-    extensions: PY,
-    name: (m) => m[1] ?? m[2]!.replace(/_/g, "-"),
-  },
-  { kind: "command", regex: /add_parser\(\s*["']([^"']+)["']/g, extensions: PY, name: (m) => m[1] },
-  // An option with every name it has: `add_argument("-v", "--verbose", ...)` is `-v, --verbose`.
-  { kind: "option", regex: /add_argument\(\s*((?:["']--?[\w-]+["']\s*,\s*)*["']--?[\w-]+["'])/g, extensions: PY, name: (m) => optionNames(m[1]) },
-  { kind: "option", regex: /@click\.option\(\s*((?:["']--?[\w-]+["']\s*,\s*)*["']--?[\w-]+["'])/g, extensions: PY, name: (m) => optionNames(m[1]) },
-  { kind: "command", regex: /\bUse:\s*"([^"\s]+)/g, extensions: ["go"], name: (m) => m[1] },
-  { kind: "command", regex: /\.command\(\s*["'`]([^"'`\s<[]+)/g, extensions: JS, name: (m) => m[1] },
-  { kind: "option", regex: /\.(?:option|requiredOption)\(\s*["'`]((?:-\w,\s*)?--?[\w-]+)/g, extensions: JS, name: (m) => m[1] },
-  { kind: "command", regex: /@Command\(\s*name\s*=\s*"([^"]+)"/g, extensions: ["java", "kt"], name: (m) => m[1] },
-  { kind: "command", regex: /(?:Command::new|SubCommand::with_name)\(\s*"([^"]+)"/g, extensions: ["rs"], name: (m) => m[1] },
-  // Environment variables read, by name in capitals.
-  { kind: "env", regex: /\b(?:os\.)?(?:environ\.get|getenv|environ\.setdefault)\(\s*["']([A-Z][A-Z0-9_]*)["']/g, extensions: PY, kinds: ["source"], name: (m) => m[1] },
-  { kind: "env", regex: /\b(?:os\.)?environ\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]/g, extensions: PY, kinds: ["source"], name: (m) => m[1] },
-  { kind: "env", regex: /\bprocess\.env(?:\.([A-Z][A-Z0-9_]*)\b|\[\s*["'`]([A-Z][A-Z0-9_]*)["'`]\s*\])/g, extensions: JS, kinds: ["source"], name: (m) => m[1] ?? m[2] },
-  { kind: "env", regex: /\bos\.(?:Getenv|LookupEnv)\(\s*"([A-Z][A-Z0-9_]*)"/g, extensions: ["go"], kinds: ["source"], name: (m) => m[1] },
-  { kind: "env", regex: /\benv::var(?:_os)?\(\s*"([A-Z][A-Z0-9_]*)"/g, extensions: ["rs"], kinds: ["source"], name: (m) => m[1] },
-  { kind: "env", regex: /\bSystem\.getenv\(\s*"([A-Z][A-Z0-9_]*)"/g, extensions: ["java", "kt"], kinds: ["source"], name: (m) => m[1] },
-  { kind: "env", regex: /\bENV(?:\[\s*|\.fetch\(\s*)["']([A-Z][A-Z0-9_]*)["']/g, extensions: ["rb"], kinds: ["source"], name: (m) => m[1] },
-  // An environment variable named by a constant - `ENV_HTTPIE_CONFIG_DIR = 'HTTPIE_CONFIG_DIR'` - and read through it.
-  { kind: "env", regex: /^\s*(?:export\s+)?(?:const\s+|let\s+|var\s+|static\s+final\s+String\s+|pub\s+const\s+)?(?:\w*_)?ENV(?:_\w+)?(?:\s*:\s*\w+)?\s*:?=\s*["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/gm, kinds: ["source"], name: (m) => m[1] },
-  // Screens: React Router, Vue Router, Angular.
-  { kind: "screen", regex: /<Route\b[^>]*\bpath=\{?["'`]([^"'`]+)["'`]/g, extensions: JS, name: (m) => m[1] },
-  { kind: "screen", regex: /\bpath:\s*["'`](\/?[\w\-/:*.]*)["'`]\s*,\s*(?:component|element|loadComponent|loadChildren|children|name|redirectTo|lazy)/g, extensions: JS, name: (m) => (m[1]!.startsWith("/") ? m[1] : `/${m[1]}`) },
-  // Tables and models.
-  { kind: "table", regex: /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"[]?(?:\w+\.)?(\w+)/gi, name: (m) => m[1] },
-  { kind: "table", regex: /__tablename__\s*=\s*["'](\w+)["']/g, extensions: PY, name: (m) => m[1] },
-  { kind: "table", regex: /^class\s+(\w+)\((?:[\w.]*\bBase|db\.Model|SQLModel|models\.Model|Document|Model)\b[^)]*\)/gm, extensions: PY, name: (m) => m[1] },
-  { kind: "table", regex: /^model\s+(\w+)\s*\{/gm, extensions: ["prisma"], name: (m) => m[1] },
-  { kind: "table", regex: /@Entity\b[^\n]*\n(?:\s*@[^\n]*\n)*\s*(?:export\s+)?(?:public\s+)?class\s+(\w+)/g, extensions: ["ts", "java", "kt"], name: (m) => m[1] },
-  { kind: "table", regex: /\bmodel\(\s*["'](\w+)["']\s*,/g, extensions: JS, name: (m) => m[1] },
-  { kind: "table", regex: /^type\s+(\w+)\s+struct\s*\{[^}]*gorm/gm, extensions: ["go"], name: (m) => m[1] },
-  // Test names.
-  { kind: "test", regex: /^\s*(?:async\s+)?def\s+(test_\w+)/gm, extensions: PY, kinds: ["test"], name: (m) => m[1] },
-  { kind: "test", regex: /\b(?:it|test)(?:\.(?:only|skip|each\([^)]*\)))?\(\s*["'`]([^"'`]+)["'`]/g, extensions: JS, kinds: ["test"], name: (m) => m[1] },
-  { kind: "test", regex: /^func\s+(Test\w+)\(/gm, extensions: ["go"], kinds: ["test"], name: (m) => m[1] },
-  { kind: "test", regex: /@Test\b[^\n]*\n(?:\s*@[^\n]*\n)*\s*(?:public\s+)?(?:void|fun)\s+(\w+)/g, extensions: ["java", "kt"], kinds: ["test"], name: (m) => m[1] },
-  { kind: "test", regex: /#\[(?:tokio::)?test\][^\n]*\n\s*(?:async\s+)?fn\s+(\w+)/g, extensions: ["rs"], name: (m) => m[1] },
-  { kind: "test", regex: /^\s*it\s+["']([^"']+)["']/gm, extensions: ["rb"], kinds: ["test"], name: (m) => m[1] },
-  // Exports: what a library offers.
-  { kind: "export", regex: /^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|interface|type|enum)\s+(\w+)/gm, extensions: JS, kinds: ["source"], name: (m) => m[1] },
-  { kind: "export", regex: /^(?:async\s+)?def\s+([a-zA-Z]\w*)\s*\(|^class\s+([A-Z]\w*)/gm, extensions: PY, kinds: ["source"], name: (m) => m[1] ?? m[2] },
-  { kind: "export", regex: /^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)|^type\s+([A-Z]\w*)/gm, extensions: ["go"], kinds: ["source"], name: (m) => m[1] ?? m[2] },
-  { kind: "export", regex: /^pub\s+(?:async\s+)?(?:fn|struct|enum|trait)\s+(\w+)/gm, extensions: ["rs"], kinds: ["source"], name: (m) => m[1] },
-  { kind: "export", regex: /^public\s+(?:final\s+|abstract\s+)?(?:class|interface|enum|record)\s+(\w+)/gm, extensions: ["java"], kinds: ["source"], name: (m) => m[1] },
-];
-
-/** The surfaces a file shows, by the patterns that apply to it - each kind kept to a few dozen. */
-export function surfacesOf(path: string, text: string, kind: FileKind): Surface[] {
-  const extension = extensionOf(path.split("/").at(-1)!);
-  const found: Surface[] = [];
-  const seen = new Set<string>();
-  const counts = new Map<SurfaceKind, number>();
-  for (const pattern of PATTERNS) {
-    if (pattern.extensions !== undefined && !pattern.extensions.includes(extension)) continue;
-    if (pattern.kinds !== undefined && !pattern.kinds.includes(kind)) continue;
-    // A table pattern written for SQL applies to SQL files, and to source that embeds it.
-    pattern.regex.lastIndex = 0;
-    for (let match = pattern.regex.exec(text); match !== null; match = pattern.regex.exec(text)) {
-      if (match[0] === "") pattern.regex.lastIndex += 1;
-      const name = pattern.name(match)?.trim();
-      if (name === undefined || name === "") continue;
-      const key = `${pattern.kind} ${name}`;
-      if (seen.has(key)) continue;
-      const count = counts.get(pattern.kind) ?? 0;
-      if (count >= MAX_SURFACES_PER_KIND && !INTERFACE_KINDS.has(pattern.kind)) continue;
-      seen.add(key);
-      counts.set(pattern.kind, count + 1);
-      found.push({ kind: pattern.kind, name });
+/** The map of the codebase at `root`, leaving out what `exclude` names - the capture's own folder above all. */
+export async function mapCodebase(root: string, exclude: string[] = []): Promise<CodeMap> {
+  const base = resolve(root);
+  const inv: Inventory = inventory(base, exclude);
+  const files: MapFile[] = inv.files.map((file) => ({ path: file.path, lines: file.lines, kind: kindOf(file, base), binary: file.binary }));
+  const parsed = new Map<string, Parsed>();
+  const { parser, load } = await treeSitter();
+  for (const file of files) {
+    if (file.kind === "other") continue;
+    const language = LANGUAGE_OF[posix.extname(file.path).toLowerCase()];
+    if (language === undefined) {
+      if (file.kind === "code") Object.assign(file, { parsed: "no", why: "no grammar for its language" });
+      continue;
+    }
+    file.language = language;
+    let text: string;
+    try {
+      text = readFileSync(join(base, ...file.path.split("/")), "utf8");
+    } catch {
+      Object.assign(file, { parsed: "no", why: "unreadable" });
+      continue;
+    }
+    if (Buffer.byteLength(text) > MAX_PARSED_BYTES || (file.lines > 0 && text.length / file.lines > MAX_AVERAGE_LINE)) {
+      Object.assign(file, { parsed: "no", why: "too large or minified" });
+      continue;
+    }
+    parser.setLanguage(await load(language));
+    const tree = parser.parse(text);
+    if (tree === null) {
+      Object.assign(file, { parsed: "no", why: "the parser gave up" });
+      continue;
+    }
+    try {
+      const read = readTree(tree.rootNode, GRAMMARS[language]!);
+      parsed.set(file.path, read);
+      file.parsed = read.errors.length > 0 ? "errors" : "ok";
+      if (read.errors.length > 0) file.errors = read.errors;
+      if (file.kind === "code") file.definitions = read.definitions;
+    } finally {
+      tree.delete();
     }
   }
-  // A source file with routes, commands, options or screens: what it exports is how they are built, not what it offers.
-  if (found.some((surface) => INTERFACE_KINDS.has(surface.kind) && surface.kind !== "env")) return found.filter((surface) => surface.kind !== "export");
+
+  const code = files.filter((file) => file.kind === "code");
+  // Which code files define each name - and, apart, each member's: for the languages whose files use what they do not import.
+  const definers = new Map<string, Set<string>>();
+  const memberDefiners = new Map<string, Set<string>>();
+  const addDefiner = (index: Map<string, Set<string>>, name: string, path: string) => {
+    const set = index.get(name) ?? new Set<string>();
+    set.add(path);
+    index.set(name, set);
+  };
+  for (const file of code) {
+    for (const definition of file.definitions ?? []) {
+      const name = definition.name.split(".").at(-1)!;
+      addDefiner(definers, name, file.path);
+      if (definition.name.includes(".")) addDefiner(memberDefiners, name, file.path);
+    }
+  }
+  const resolveImport = importResolver(code.map((file) => file.path));
+  const linked = (path: string, language: string | undefined): Set<string> => {
+    const found = new Set<string>();
+    const own = parsed.get(path);
+    if (own === undefined || language === undefined) return found;
+    const imported = new Set<string>();
+    for (const group of own.imports) {
+      let resolved = group.specs.flatMap((spec) => resolveImport(spec, path));
+      if (resolved.length === 0 && group.fallback !== undefined) resolved = resolveImport(group.fallback, path);
+      for (const other of resolved) if (other !== path) found.add(other);
+      for (const name of group.names) imported.add(name);
+    }
+    if (GRAMMARS[language]!.explicit) return found;
+    const ownNames = new Set(own.definitions.map((definition) => definition.name.split(".").at(-1)!));
+    const link = (names: Iterable<string>, index: Map<string, Set<string>>) => {
+      for (const name of names) {
+        if (COMMON_NAMES.has(name) || name.length < 2 || ownNames.has(name)) continue;
+        const at = index.get(name);
+        if (at === undefined || at.size > 3) continue;
+        for (const other of at) if (other !== path) found.add(other);
+      }
+    };
+    link(own.uses, definers);
+    link(
+      own.members.map((member) => member.name),
+      memberDefiners,
+    );
+    // Called on a type or an import - `Store.open()`, `store.Open()` - not on a variable: that name is a definition of the codebase's.
+    link(
+      own.members.filter((member) => imported.has(member.on) || /^[A-Z]/.test(member.on)).flatMap((member) => [member.on, member.name]),
+      definers,
+    );
+    return found;
+  };
+  const uses = new Map<string, Set<string>>();
+  for (const file of code) uses.set(file.path, linked(file.path, file.language));
+  const byStem = new Map<string, string[]>();
+  for (const file of code) {
+    const stem = stemOf(file.path).toLowerCase();
+    if (!COMMON_STEMS.has(stem)) byStem.set(stem, [...(byStem.get(stem) ?? []), file.path]);
+  }
+  const testsOf = new Map<string, Set<string>>();
+  for (const file of files.filter((each) => each.kind === "test")) {
+    const tested = linked(file.path, file.language);
+    const named = byStem.get(testedStem(file.path));
+    if (named !== undefined && named.length === 1) tested.add(named[0]!);
+    for (const path of tested) testsOf.set(path, (testsOf.get(path) ?? new Set()).add(file.path));
+  }
+  for (const file of code) {
+    file.uses = [...uses.get(file.path)!].sort();
+    file.usedBy = code.filter((other) => uses.get(other.path)!.has(file.path)).map((other) => other.path);
+    file.tests = [...(testsOf.get(file.path) ?? [])].sort();
+  }
+
+  const linesOf = new Map(code.map((file) => [file.path, file.lines]));
+  const { order, loops, knot } = buildOrder(code, uses, linesOf);
+  const modules = proposeModules(order, linesOf);
+  const slices = proposeSlices(modules);
+  const sum = (kind: FileKind) => files.filter((file) => file.kind === kind).reduce((total, file) => total + file.lines, 0);
+  const codeLines = sum("code");
+  return {
+    root: base,
+    files,
+    lines: { code: codeLines, test: sum("test"), other: sum("other") },
+    order,
+    modules,
+    slices,
+    loops,
+    ...(knot !== undefined ? { knot } : {}),
+    budget: {
+      specs: specsFor(codeLines),
+      specsLow: Math.max(1, Math.round(specsFor(codeLines) * 0.8)),
+      specsHigh: Math.max(2, Math.round(specsFor(codeLines) * 1.25)),
+      modules: Math.max(1, Math.round(codeLines / MODULE_LINES)),
+    },
+  };
+}
+
+/**
+ * The code in the order it is built: each file after the files it uses - files that use each other in a loop together -
+ * reached from what nothing uses, the files under it kept near. A file no grammar read follows the last file of its folder.
+ */
+function buildOrder(code: MapFile[], uses: Map<string, Set<string>>, linesOf: Map<string, number>): { order: string[]; loops: CodeMap["loops"]; knot?: CodeMap["knot"] } {
+  const readable = code.filter((file) => file.parsed !== "no").map((file) => file.path).sort();
+  // Tarjan's strongly connected components: the loops.
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const components: string[][] = [];
+  let counter = 0;
+  const connect = (path: string) => {
+    index.set(path, counter);
+    low.set(path, counter);
+    counter += 1;
+    stack.push(path);
+    onStack.add(path);
+    for (const next of [...(uses.get(path) ?? [])].sort()) {
+      if (!index.has(next)) {
+        connect(next);
+        low.set(path, Math.min(low.get(path)!, low.get(next)!));
+      } else if (onStack.has(next)) low.set(path, Math.min(low.get(path)!, index.get(next)!));
+    }
+    if (low.get(path) === index.get(path)) {
+      const component: string[] = [];
+      let member: string;
+      do {
+        member = stack.pop()!;
+        onStack.delete(member);
+        component.push(member);
+      } while (member !== path);
+      components.push(loopOrder(component, uses));
+    }
+  };
+  for (const path of readable) if (!index.has(path)) connect(path);
+  const componentOf = new Map<string, number>();
+  components.forEach((component, at) => component.forEach((path) => componentOf.set(path, at)));
+  const dependsOn = components.map(() => new Set<number>());
+  const dependedOn = components.map(() => 0);
+  for (const path of readable) {
+    for (const next of uses.get(path) ?? []) {
+      const from = componentOf.get(path)!;
+      const to = componentOf.get(next);
+      if (to === undefined || to === from || dependsOn[from]!.has(to)) continue;
+      dependsOn[from]!.add(to);
+      dependedOn[to]! += 1;
+    }
+  }
+  const first = (at: number) => components[at]![0]!;
+  const order: string[] = [];
+  const placed = new Set<number>();
+  const place = (at: number) => {
+    if (placed.has(at)) return;
+    placed.add(at);
+    for (const next of [...dependsOn[at]!].sort((a, b) => first(a).localeCompare(first(b)))) place(next);
+    order.push(...components[at]!);
+  };
+  const roots = components.map((_, at) => at).filter((at) => dependedOn[at] === 0);
+  for (const at of roots.sort((a, b) => first(a).localeCompare(first(b)))) place(at);
+  for (let at = 0; at < components.length; at += 1) place(at);
+  for (const file of code.filter((each) => each.parsed === "no").sort((a, b) => a.path.localeCompare(b.path))) {
+    const folder = posix.dirname(file.path);
+    const last = order.findLastIndex((path) => posix.dirname(path) === folder);
+    order.splice(last === -1 ? order.length : last + 1, 0, file.path);
+  }
+  const total = code.reduce((sum, file) => sum + file.lines, 0);
+  const loops = components
+    .filter((component) => component.length > 1)
+    .map((component) => ({ files: component, lines: component.reduce((sum, path) => sum + (linesOf.get(path) ?? 0), 0) }))
+    .sort((a, b) => b.lines - a.lines);
+  const largest = loops[0];
+  return { order, loops, ...(largest !== undefined && largest.files.length >= 10 && largest.lines * 2 > total ? { knot: largest } : {}) };
+}
+
+/** Files that use each other in a loop, in an order still: first the one using fewest of the others not yet placed. */
+function loopOrder(component: string[], uses: Map<string, Set<string>>): string[] {
+  const left = new Set(component);
+  const order: string[] = [];
+  while (left.size > 0) {
+    const waiting = (path: string) => [...(uses.get(path) ?? [])].filter((other) => left.has(other) && other !== path).length;
+    const next = [...left].sort((a, b) => waiting(a) - waiting(b) || a.localeCompare(b))[0]!;
+    order.push(next);
+    left.delete(next);
+  }
+  return order;
+}
+
+/** The build order cut into modules of about MODULE_LINES at file boundaries; a file of more than two modules' lines alone. */
+function proposeModules(order: string[], linesOf: Map<string, number>): ProposedModule[] {
+  const modules: ProposedModule[] = [];
+  let current: ProposedModule = { files: [], lines: 0 };
+  const close = () => {
+    if (current.files.length > 0) modules.push(current);
+    current = { files: [], lines: 0 };
+  };
+  for (const path of order) {
+    const lines = linesOf.get(path) ?? 0;
+    if (lines > 2 * MODULE_LINES) {
+      close();
+      current = { files: [path], lines };
+      close();
+      continue;
+    }
+    current.files.push(path);
+    current.lines += lines;
+    if (current.lines >= MODULE_LINES) close();
+  }
+  close();
+  return modules;
+}
+
+/** Consecutive modules of about SLICE_LINES: a writer's each. */
+function proposeSlices(modules: ProposedModule[]): Array<{ modules: number[]; lines: number }> {
+  const slices: Array<{ modules: number[]; lines: number }> = [];
+  let current = { modules: [] as number[], lines: 0 };
+  modules.forEach((module, at) => {
+    if (current.modules.length > 0 && current.lines + module.lines > SLICE_LINES * 1.15) {
+      slices.push(current);
+      current = { modules: [], lines: 0 };
+    }
+    current.modules.push(at);
+    current.lines += module.lines;
+  });
+  if (current.modules.length > 0) slices.push(current);
+  return slices;
+}
+
+/** A number with thousands grouped: 46,470. */
+function n(value: number): string {
+  return value.toLocaleString("en-GB");
+}
+
+/** So many of a thing: `1 file`, `2 files`. */
+function count(value: number, thing: string): string {
+  return `${n(value)} ${thing}${value === 1 ? "" : "s"}`;
+}
+
+function moduleLine(map: CodeMap, at: number, full: boolean): string {
+  const module = map.modules[at]!;
+  const byPath = new Map(map.files.map((file) => [file.path, file]));
+  const shown = (path: string) => {
+    const file = byPath.get(path)!;
+    const notes = [file.parsed === "no" ? "not parsed" : undefined, file.lines > 2 * MODULE_LINES ? "split it by its definitions" : undefined].filter((note) => note !== undefined);
+    return `${path} (${n(file.lines)}${notes.length > 0 ? `, ${notes.join(", ")}` : ""})`;
+  };
+  const files = full || module.files.length <= 6 ? module.files.map(shown) : [...module.files.slice(0, 3).map(shown), `… ${module.files.length - 3} more`];
+  return `- module ${at + 1}, ~${n(module.lines)} lines: ${files.join(", ")}`;
+}
+
+/** The proposed order: slices, their modules, their files - every file in `full`, else a few a module. */
+function orderText(map: CodeMap, full: boolean): string[] {
+  const lines: string[] = [];
+  map.slices.forEach((slice, at) => {
+    lines.push(`Slice ${at + 1}, ~${n(slice.lines)} lines:`);
+    for (const module of slice.modules) lines.push(moduleLine(map, module, full));
+  });
+  return lines;
+}
+
+/**
+ * The map's summary, for the brief: the counts, the budget, what was not read, the proposed order - a few files a module,
+ * every one in `full` - and the files that are not code.
+ */
+export function mapSummary(map: CodeMap, full = false): string {
+  const code = map.files.filter((file) => file.kind === "code");
+  const notParsed = code.filter((file) => file.parsed === "no");
+  const withErrors = code.filter((file) => file.parsed === "errors");
+  const definitions = code.reduce((sum, file) => sum + (file.definitions?.length ?? 0), 0);
+  const tests = map.files.filter((file) => file.kind === "test");
+  const lines = [
+    `Code: ${count(code.length, "file")}, ${count(map.lines.code, "line")}, ${count(definitions, "definition")}. Tests: ${count(tests.length, "file")}, ${count(map.lines.test, "line")}. Not code: ${count(map.files.length - code.length - tests.length, "file")}, ${count(map.lines.other, "line")}.`,
+    `Budget, from the code's lines alone: about ${count(map.budget.specs, "functional spec")} (${n(map.budget.specsLow)}-${n(map.budget.specsHigh)}: one for about ${LINES_PER_SPEC} lines of code, and ${BASE_SPECS} more), about ${count(map.budget.modules, "module")} (one for about ${MODULE_LINES} lines).`,
+  ];
+  if (notParsed.length > 0) lines.push(`Not parsed - read these yourself or have a sub-agent read them: ${notParsed.map((file) => `${file.path} (${file.why})`).join(", ")}.`);
+  if (withErrors.length > 0) lines.push(`Parsed around errors, the lines it could not read listed in the map: ${withErrors.map((file) => file.path).join(", ")}.`);
+  if (map.knot !== undefined) {
+    lines.push(
+      `A knot: ${n(map.knot.files.length)} files, ${n(map.knot.lines)} lines - more than half the code - all use each other, so the order below cannot come from what uses what. Order those by the software's entry points instead: each command, route or export, and what it reaches.`,
+    );
+  } else if (map.loops.length > 0) {
+    const shown = map.loops.slice(0, 5).map((loop) => loop.files.join(", "));
+    lines.push(`Files that use each other in a loop - ordered by how few of the others each uses; settle their order by what is built first: ${shown.join("; ")}${map.loops.length > 5 ? `; and ${map.loops.length - 5} more loops` : ""}.`);
+  }
+  lines.push("", "The proposed build order - each file after the files it uses - cut into modules, and into slices for writers, if you have them:", ...orderText(map, full));
+  const others = map.files.filter((file) => file.kind === "other");
+  if (others.length > 0) {
+    const inv: Inventory = {
+      root: map.root,
+      files: others.map((file) => ({ path: file.path, lines: file.lines, binary: file.binary })),
+      folders: [],
+      lines: map.lines.other,
+    };
+    const folders = new Map<string, { path: string; files: number; lines: number }>();
+    for (const file of inv.files) {
+      for (let dir = posix.dirname(file.path); dir !== "."; dir = posix.dirname(dir)) {
+        const folder = folders.get(dir) ?? { path: dir, files: 0, lines: 0 };
+        folder.files += 1;
+        folder.lines += file.lines;
+        folders.set(dir, folder);
+      }
+    }
+    inv.folders = [...folders.values()].sort((a, b) => a.path.localeCompare(b.path));
+    lines.push("", "The files that are not code nor tests - what the software reads as it runs goes into the base folder:", inventoryText(inv).split("\n").slice(2).join("\n"));
+  }
+  return lines.join("\n");
+}
+
+/** The whole map as the agents read it: the summary, then every code file with its definitions, links and tests. */
+export function mapText(map: CodeMap): string {
+  const lines = [`# The map of ${map.root}`, "", "Made by code, with no model: a hint, never the truth - a call made by name at runtime is not seen.", ""];
+  const code = map.files.filter((file) => file.kind === "code");
+  lines.push(mapSummary(map, true));
+  const unused = code.filter((file) => (file.usedBy ?? []).length === 0).map((file) => file.path);
+  if (unused.length > 0) lines.push("", `Used by no other code - entry points, code a framework calls, or dead code: ${unused.join(", ")}.`);
+  lines.push("", "## Code files, in build order", "");
+  const byPath = new Map(code.map((file) => [file.path, file]));
+  for (const path of map.order) {
+    const file = byPath.get(path)!;
+    const facts = [
+      `${n(file.lines)} lines`,
+      file.language ?? "no grammar",
+      file.parsed === "no" ? `not parsed: ${file.why}` : undefined,
+      file.errors !== undefined ? `could not parse lines ${file.errors.map(([start, end]) => (start === end ? `${start}` : `${start}-${end}`)).join(", ")}` : undefined,
+    ].filter((fact) => fact !== undefined);
+    lines.push(`### ${path} - ${facts.join(", ")}`);
+    if ((file.uses ?? []).length > 0) lines.push(`uses: ${file.uses!.join(", ")}`);
+    if ((file.usedBy ?? []).length > 0) lines.push(`used by: ${file.usedBy!.join(", ")}`);
+    if ((file.tests ?? []).length > 0) lines.push(`tests: ${file.tests!.join(", ")}`);
+    for (const definition of file.definitions ?? []) lines.push(`- ${definition.start}-${definition.end} ${definition.kind} ${definition.signature}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+interface Range {
+  start: number;
+  end: number;
+}
+
+/** Every `path` and `path:start-end` a text names, by the codebase's code files: what it accounts for. */
+export function namedRanges(text: string, map: CodeMap): Map<string, Range[]> {
+  const code = new Map(map.files.filter((file) => file.kind === "code").map((file) => [file.path, file]));
+  const ranges = new Map<string, Range[]>();
+  const rootPrefix = `${map.root.split("\\").join("/")}/`;
+  for (const match of text.matchAll(/([\w./@+-]+\.[A-Za-z0-9]+)(?::(\d+)(?:\s*-\s*(\d+))?)?/g)) {
+    let path = match[1]!.replace(/^\.\//, "");
+    if (path.startsWith(rootPrefix)) path = path.slice(rootPrefix.length);
+    // A path in a copy of the codebase - a writer's - ends with the codebase's own.
+    if (!code.has(path)) path = [...code.keys()].filter((known) => path.endsWith(`/${known}`)).sort((a, b) => b.length - a.length)[0] ?? path;
+    const file = code.get(path);
+    if (file === undefined) continue;
+    const start = match[2] !== undefined ? Number(match[2]) : 1;
+    const end = match[3] !== undefined ? Number(match[3]) : match[2] !== undefined ? start : Math.max(1, file.lines);
+    ranges.set(path, [...(ranges.get(path) ?? []), { start: Math.min(start, end), end: Math.max(start, end) }]);
+  }
+  return ranges;
+}
+
+function covered(ranges: Range[] | undefined, start: number, end: number): number {
+  if (ranges === undefined) return 0;
+  let lines = 0;
+  for (let line = start; line <= end; line += 1) if (ranges.some((range) => range.start <= line && line <= range.end)) lines += 1;
+  return lines;
+}
+
+/** The stretches of a file no range covers. */
+function gaps(ranges: Range[] | undefined, lines: number): Range[] {
+  const found: Range[] = [];
+  let open: number | undefined;
+  for (let line = 1; line <= lines + 1; line += 1) {
+    const inside = line > lines || (ranges ?? []).some((range) => range.start <= line && line <= range.end);
+    if (!inside && open === undefined) open = line;
+    if (inside && open !== undefined) {
+      found.push({ start: open, end: line - 1 });
+      open = undefined;
+    }
+  }
   return found;
 }
 
-/**
- * What resolves a file's imports to the codebase's own files - relative ones in JavaScript, Python's modules, Go's
- * packages under go.mod's module, Java's packages, Rust's crate paths. Best effort: what it cannot place is left out,
- * and an import of a library is not the codebase's.
- */
-function importResolver(root: string, paths: string[]): (path: string, text: string) => string[] {
-  const all = new Set(paths);
-  const dirs = new Set<string>();
-  for (const path of paths) for (let dir = posix.dirname(path); dir !== "."; dir = posix.dirname(dir)) dirs.add(dir);
-
-  // Python: a module by its dotted name, from the root and from each folder that holds packages (src/ and the like).
-  const pythonModules = new Map<string, string>();
-  for (const path of paths.filter((path) => path.endsWith(".py"))) {
-    const dotted = path.replace(/\.py$/, "").replace(/\/__init__$/, "").split("/");
-    for (let start = 0; start < dotted.length; start += 1) {
-      const name = dotted.slice(start).join(".");
-      if (!pythonModules.has(name)) pythonModules.set(name, path);
+/** How much of the code a text accounts for, and what it leaves: the definitions - or, in a file with none, the lines. */
+export function accountedFor(text: string, map: CodeMap, limit = 80): { lines: number; total: number; missing: string[]; more: number } {
+  const ranges = namedRanges(text, map);
+  const missing: string[] = [];
+  let lines = 0;
+  let total = 0;
+  for (const path of map.order) {
+    const file = map.files.find((each) => each.path === path)!;
+    total += file.lines;
+    lines += covered(ranges.get(path), 1, file.lines);
+    const definitions = file.definitions ?? [];
+    const uncited = definitions.filter((definition) => covered(ranges.get(path), definition.start, definition.end) === 0);
+    if (definitions.length > 0) {
+      if (uncited.length > 0) missing.push(`${path}: ${uncited.map((definition) => `${definition.name} (${definition.start}-${definition.end})`).join(", ")}`);
+    } else {
+      const left = gaps(ranges.get(path), file.lines).filter((gap) => gap.end - gap.start >= 4);
+      if (left.length > 0) missing.push(`${path}: lines ${left.map((gap) => `${gap.start}-${gap.end}`).join(", ")}`);
     }
   }
-  // Go: the module path go.mod declares.
-  let goModule: string | undefined;
-  try {
-    goModule = /^module\s+(\S+)/m.exec(readFileSync(join(root, "go.mod"), "utf8"))?.[1];
-  } catch {
-    goModule = undefined;
-  }
-  // Java and Kotlin: a package by the folder it is in.
-  const packageDirs = new Map<string, string>();
-  for (const dir of dirs) {
-    const parts = dir.split("/");
-    for (let start = 0; start < parts.length; start += 1) {
-      const name = parts.slice(start).join(".");
-      if (!packageDirs.has(name)) packageDirs.set(name, dir);
-    }
-  }
-  const filesIn = (dir: string) => paths.filter((path) => posix.dirname(path) === dir);
-
-  const resolveRelative = (from: string, target: string): string | undefined => {
-    const base = target.startsWith("@/") ? posix.join(dirs.has("src") ? "src" : ".", target.slice(2)) : posix.join(posix.dirname(from), target);
-    const normal = posix.normalize(base);
-    const candidates = [normal, ...["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "vue", "svelte", "json"].flatMap((ext) => [`${normal}.${ext}`, `${normal}/index.${ext}`])];
-    // TypeScript written with .js imports of .ts files.
-    if (/\.js$/.test(normal)) candidates.push(normal.replace(/\.js$/, ".ts"), normal.replace(/\.js$/, ".tsx"));
-    return candidates.find((candidate) => all.has(candidate));
-  };
-
-  return (path, text) => {
-    const found = new Set<string>();
-    const extension = extensionOf(path);
-    if (JS.includes(extension)) {
-      for (const match of text.matchAll(/(?:from\s+|require\(\s*|import\(\s*|import\s+)["'`]((?:\.{1,2}\/|@\/)[^"'`]+)["'`]/g)) {
-        const target = resolveRelative(path, match[1]!);
-        if (target !== undefined) found.add(target);
-      }
-    } else if (extension === "py") {
-      // `from x import a, b` on one line, or `from x import (a,\n b)` over several - never into the next line's import.
-      for (const match of text.matchAll(/^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+(\([^)]*\)|[\w, \t*]+)|^[ \t]*import[ \t]+([\w.]+)/gm)) {
-        let name: string;
-        if (match[4] !== undefined) {
-          name = match[4];
-        } else if (match[1] !== "") {
-          // Relative: from the file's own package up.
-          const levels = match[1]!.length;
-          const pkg = posix.dirname(path).split("/").filter((part) => part !== ".");
-          const base = pkg.slice(0, Math.max(0, pkg.length - (levels - 1)));
-          name = [...base, ...(match[2] !== "" ? match[2]!.split(".") : [])].join(".");
-        } else {
-          name = match[2]!;
-        }
-        // The longest dotted prefix that is one of the codebase's modules.
-        const parts = name.split(".");
-        for (let end = parts.length; end > 0; end -= 1) {
-          const module = pythonModules.get(parts.slice(0, end).join("."));
-          if (module !== undefined) {
-            found.add(module);
-            break;
-          }
-        }
-        // `from pkg import module`: each name may be a module of the package.
-        if (match[3] !== undefined) {
-          for (const imported of match[3].replace(/[()]/g, "").split(",").map((name) => name.trim().split(/\s+/)[0]!)) {
-            const module = pythonModules.get(`${name}.${imported}`);
-            if (module !== undefined) found.add(module);
-          }
-        }
-      }
-    } else if (extension === "go" && goModule !== undefined) {
-      for (const match of text.matchAll(/"([^"\s]+)"/g)) {
-        const target = match[1]!;
-        if (!target.startsWith(`${goModule}/`)) continue;
-        const dir = target.slice(goModule.length + 1);
-        for (const file of filesIn(dir)) if (file.endsWith(".go")) found.add(file);
-      }
-    } else if (extension === "java" || extension === "kt") {
-      for (const match of text.matchAll(/^import\s+(?:static\s+)?([\w.]+?)(?:\.\*|\.[A-Z]\w*)*\s*;?$/gm)) {
-        const dir = packageDirs.get(match[1]!);
-        if (dir === undefined) continue;
-        const className = /\.([A-Z]\w*)/.exec(match[0])?.[1];
-        const files = filesIn(dir).filter((file) => className === undefined || posix.basename(file).startsWith(`${className}.`));
-        for (const file of files) found.add(file);
-      }
-    } else if (extension === "rs") {
-      for (const match of text.matchAll(/\buse\s+crate::(\w+)/g)) {
-        const srcDir = path.includes("/") ? path.slice(0, path.indexOf("/")) : ".";
-        for (const candidate of [posix.join(srcDir, `${match[1]}.rs`), posix.join(srcDir, match[1]!, "mod.rs")]) if (all.has(candidate)) found.add(candidate);
-      }
-    }
-    return [...found].sort();
-  };
-}
-
-/** Whether the map has a file or folder at a path - `.` being the whole codebase. */
-export function existsInMap(map: CodeMap, path: string): boolean {
-  if (path === "." || path === "") return true;
-  return map.files.some((file) => file.path === path || file.path.startsWith(`${path}/`));
-}
-
-/** Whether a folder named on the codebase's disk is there - for paths an agent gives that the map leaves out. */
-export function existsOnDisk(map: CodeMap, path: string): boolean {
-  return existsSync(join(map.root, ...path.split("/")));
+  return { lines, total, missing: missing.slice(0, limit), more: Math.max(0, missing.length - limit) };
 }

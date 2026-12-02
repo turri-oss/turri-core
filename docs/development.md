@@ -80,9 +80,9 @@ The workflow signs in to npm with npm's trusted publishing (OIDC), not a token: 
 | `src/regenerate/pulse-files.ts` | what a pulse writes only for a person - its logs, outputs, temporary files, its chain's installed dependencies - removed as it ends outside debug mode |
 | `src/regenerate/failure-reports.ts` | why a pulse that failed or finished without landing did - what `pulses` says of it - kept in `.turri/pulses/<id>.md` whatever the debug setting, for a later session |
 | `src/regenerate/ledger.ts`, `src/regenerate/ledger-view.ts` | the ledger: what turri did, as typed facts, in `.turri/ledger/` - `record()`, read back for `pulses` - see [the ledger](using.md#the-ledger) |
-| `src/capture/` | [capture](capture.md): the map, areas folded to a budget, the agents and the checks of what they hand over, assembling the modules, the testing scripts, the report, resuming, its status while it runs - `turri capture` is turri's CLI's |
+| `src/capture/` | [capture](capture.md): `/capture`'s checks, the project it writes and its config, the map of the code (`map.ts`, Tree-sitter) and the brief the chat's agent carries out, `capture_coverage`'s check; `subagent`, the chat's writers - `turri capture` is turri's CLI's |
 | `src/prompts.ts` | the prompts of `genome/prompts/`, rendered - see [prompts](#prompts) |
-| `genome/` | what turri knows and can do: `genome/skills/`, the skill library, `genome/rules/`, the \*\*\*plain authoring rules, `genome/prompts/`, what turri's agents are told, and `genome/capture/`, the scripts capture runs |
+| `genome/` | what turri knows and can do: `genome/skills/`, the skill library, `genome/rules/`, the \*\*\*plain authoring rules, and `genome/prompts/`, what turri's agents are told |
 
 ## Prompts
 

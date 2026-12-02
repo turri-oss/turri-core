@@ -7,7 +7,7 @@ import { renderPrompt } from "./prompts.ts";
 export const NEW_PROJECT = renderPrompt("chat/new-project");
 
 /**
- * Bringing an existing codebase under ***plain: the person starts /capture, never the chat - it runs a while, and turns
- * conformance tests on in the project it writes.
+ * Bringing an existing codebase under ***plain: the person starts /capture, never the chat's agent - it turns conformance
+ * tests on in the project it writes - and the chat's agent then does the capture.
  */
 export const CAPTURE_HINT = renderPrompt("chat/new-project-capture");

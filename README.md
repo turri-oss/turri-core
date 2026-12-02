@@ -17,7 +17,7 @@ turri doctor
 | --- | --- |
 | `@turri-dev/core` | `createTurri`: the session for any front end - its chats, work, launches, sentinel, settings and skills, its typed events and data |
 | `@turri-dev/core/plain` | the \*\*\*plain language: parse, check, graph, concepts, highlighting, the standard library |
-| `@turri-dev/core/project` | a project on disk with no session: config and settings, a first config, standing and drift, history, the ledger, capture |
+| `@turri-dev/core/project` | a project on disk with no session: config and settings, a first config, standing and drift, history, the ledger |
 | `@turri-dev/core/models` | vendors, Amazon Bedrock, pi's model catalogue, the providers signed in to |
 | `@turri-dev/core/system` | the machine: `doctor`, the Node check, the core's version |
 

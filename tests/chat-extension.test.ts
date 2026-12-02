@@ -1,9 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskUser, AskUserIO } from "../src/ask.ts";
-import type { CaptureStatus } from "../src/capture/progress.ts";
 import type { TurriCore, TurriHost } from "../src/chats.ts";
 import type { SessionEvent, SkillProgress } from "../src/session-events.ts";
 import type { Job } from "../src/regenerate/jobs.ts";
@@ -19,21 +18,18 @@ vi.mock("../src/regenerate/diagnose.ts", async (importOriginal) => ({
   diagnoseFailure: async () => undefined,
 }));
 
-/** What /capture runs, scripted: one status watched, then its end. */
-const watched: CaptureStatus = { root: "codebase", started: 10, stage: "surveying", features: { outlined: 0, done: 0 }, outlining: 0, work: { done: 0, total: 1 }, agents: [], cost: 0 };
-vi.mock("../src/capture/capture.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/capture/capture.ts")>()),
-  runCapture: vi.fn(async (options: { root: string; watch?: (status: CaptureStatus) => void }) => {
-    options.watch?.(watched);
-    return { plainDir: join(options.root, "plain"), reportFile: join(options.root, "plain", "report.md"), summary: "1 module.", modules: ["app"], specs: 1, uncaptured: 0, failing: 0 };
-  }),
-}));
-
 /** What cultivate runs, scripted: a skill whose interview asks one question, its answer its artifact. */
 vi.mock("../src/genome.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/genome.ts")>()),
   runSkill: vi.fn(async (options: { askUser: AskUser }) => ({ ok: true, artifacts: {}, output: await options.askUser({ question: "Which stack?", options: ["Flask", "Django"] }) })),
 }));
+
+/** What each chat's subagent tool is given: its sub-agents' model among it. */
+const subagentDeps: Array<{ cwd: string; model: (ctx: never) => string | undefined }> = [];
+vi.mock("../src/capture/subagent.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/capture/subagent.ts")>();
+  return { ...actual, subagentTool: (deps: (typeof subagentDeps)[number]) => (subagentDeps.push(deps), actual.subagentTool(deps as never)) };
+});
 
 const { askUserVia, chatAskUserTool, createTurriCore } = await import("../src/extension.ts");
 const { currentChat } = await import("../src/chat-scope.ts");
@@ -174,79 +170,129 @@ describe("/pulses", () => {
   });
 });
 
-describe("a capture's progress", () => {
-  it("gives a front end snapshots and one outcome in the chat that started it", async () => {
-    const events: Extract<SessionEvent, { type: "captureProgress" | "captureEnded" }>[] = [];
-    const { session, pis } = withChats({ onEvent(event) {
-      if (event.type === "captureProgress" || event.type === "captureEnded") events.push(event);
-    } });
+describe("/capture", () => {
+  /** A chat whose messages to its agent are kept: what /capture sends, and with which options. */
+  const captureChat = async () => {
+    const sent: Array<{ message: { customType: string; content: string; details?: unknown }; options?: { triggerTurn?: boolean } }> = [];
+    const session = createTurriCore({});
+    const chat = recordingPi({ sendMessage: (message: never, options: never) => void sent.push({ message, options }) });
+    await session.extension(chat.pi);
+    const capture = (args: string, ctx: Record<string, unknown> = {}) => chat.commands.get("capture")!.handler(args, { ...contextOf(true), mode: "tui", ...ctx });
+    const briefs = () => sent.filter((each) => each.message.customType === "turri_capture");
+    return { session, chat, sent, capture, briefs };
+  };
+  const codebase = () => {
+    const root = join(project, "app");
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "main.py"), "import sys\n\nprint(sys.argv)\n");
+    writeFileSync(join(root, "README.md"), "# app\n");
+    return root;
+  };
+
+  it("makes the project it writes - the config in use, conformance tests on - and briefs the chat's agent with the codebase counted", async () => {
+    writeFileSync(join(project, "config.turri.yaml"), "conformance-tests: false\nmodule: old.plain\nharness-model: p/talk:high\n");
+    const root = codebase();
+    const { session, capture, briefs } = await captureChat();
     try {
-      await session.open();
-      const second = await session.open({ hidden: true });
-      const run = vi.mocked((await import("../src/capture/capture.ts")).runCapture);
-      run.mockImplementationOnce(async ({ root, watch }) => {
-        const status = structuredClone({ ...watched, root });
-        watch?.(status);
-        status.work.done++;
-        watch?.(status);
-        return { plainDir: join(root, "plain"), reportFile: join(root, "plain", "report.md"), summary: "1 module.", modules: ["app"], specs: 1, uncaptured: 0, failing: 0 };
-      });
-      const command = pis[1]!.commands.get("capture")!;
-      await command.handler("", contextOf(false));
-      await vi.waitFor(() => expect(events).toHaveLength(3));
-      expect(events).toMatchObject([
-        { type: "captureProgress", chat: second.id, status: { work: { done: 0 } } },
-        { type: "captureProgress", chat: second.id, status: { work: { done: 1 } } },
-        { type: "captureEnded", chat: second.id, root: project, state: "completed", result: { plainDir: join(project, "plain") } },
-      ]);
-      run.mockRejectedValueOnce(new Error("writer failed"));
-      await command.handler("", contextOf(false));
-      await vi.waitFor(() => expect(events.at(-1)).toEqual({ type: "captureEnded", chat: second.id, root: project, state: "failed", error: "writer failed" }));
-      run.mockImplementationOnce(({ signal }) => new Promise((_resolve, reject) => signal!.addEventListener("abort", () => reject(new Error("interrupted")), { once: true })));
-      await command.handler("", contextOf(false));
-      for (const handler of pis[1]!.handlers.get("session_shutdown") ?? []) await handler({ reason: "quit" }, contextOf(false));
-      await vi.waitFor(() => expect(events.at(-1)).toEqual({ type: "captureEnded", chat: second.id, root: project, state: "stopped" }));
+      await capture("app");
+      const plainDir = join(root, "plain");
+      const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
+      expect(config).toContain("conformance-tests: true");
+      expect(config).toContain("harness-model: p/talk:high");
+      expect(config).not.toContain("module:");
+      expect(readFileSync(join(plainDir, ".turri", "capture", "map.md"), "utf8")).toContain("### src/main.py - 3 lines, python");
+      expect(existsSync(join(plainDir, ".turri", "capture", "map.json"))).toBe(true);
+      expect(briefs()).toHaveLength(1);
+      const [{ message, options }] = briefs() as [ReturnType<typeof briefs>[number]];
+      expect(message.details).toEqual({ root, plainDir });
+      expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
+      expect(message.content).toContain(`Capture the codebase at ${root} into ***plain, in the project ${plainDir}`);
+      expect(message.content).toContain("Code: 1 file, 3 lines");
+      expect(message.content).toContain("about 1 module");
+      expect(message.content).toContain("README.md");
+      expect(message.content).toContain("The person is here: ask only what the code cannot tell you");
+      expect(message.content).not.toContain("never ask");
+      expect(message.content).not.toContain("This capture was started before");
     } finally {
       await session.dispose();
     }
   });
 
-  it("runs on the project's models, not the chat's, and hands the captured project to the front end to open", async () => {
-    const opened: Array<[string, { summary: string; reportFile: string }]> = [];
-    const session = createTurriCore({}, { openProject: async (dir, context) => (opened.push([dir, context]), true) });
-    const { pi, commands } = recordingPi();
-    session.setDriver({ create: async () => void (await session.extension(pi)), dispose: async () => {} });
+  it("goes on with a capture started before, and refuses a folder that holds something else", async () => {
+    const root = codebase();
+    const { session, chat, capture, briefs } = await captureChat();
     try {
-      await session.open();
-      const run = vi.mocked((await import("../src/capture/capture.ts")).runCapture);
-      run.mockClear();
-      // The chat on pi's fallback model: none of it reaches the capture.
-      const ctx = { ...contextOf(true), model: { provider: "anthropic", id: "claude-fallback" } };
-      await commands.get("capture")!.handler("", ctx);
-      await vi.waitFor(() => expect(opened).toHaveLength(1));
-      const options = run.mock.calls[0]![0];
-      expect(options).toMatchObject({ root: project, configFrom: project });
-      expect(options).not.toHaveProperty("model");
-      expect(options).not.toHaveProperty("harnessModel");
-      expect(opened[0]).toEqual([join(project, "plain"), { summary: "1 module.", reportFile: join(project, "plain", "report.md") }]);
+      mkdirSync(join(root, "plain"));
+      writeFileSync(join(root, "plain", "notes.txt"), "mine\n");
+      await capture("app");
+      expect(briefs()).toHaveLength(0);
+      expect(chat.entries.at(-1)).toMatchObject({ type: "turri_command_outcome", data: { level: "error", text: expect.stringContaining("holds notes.txt and no capture of turri's") } });
+      await capture("app --into elsewhere");
+      expect(briefs()).toHaveLength(1);
+      expect(briefs()[0]!.message.details).toEqual({ root, plainDir: join(project, "elsewhere") });
+      await capture("app --into elsewhere");
+      expect(briefs()[1]!.message.content).toContain("This capture was started before");
+      await capture("nowhere");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${join(project, "nowhere")} is not a folder. Nothing was started.` } });
+      expect(briefs()).toHaveLength(2);
     } finally {
       await session.dispose();
     }
   });
 
-  it("tells the capture's report once, in the first chat of a session opened in the captured project", async () => {
-    const session = createTurriCore({}, { captured: { summary: "Captured 2 functional specs." } });
-    const made: Array<ReturnType<typeof recordingPi>> = [];
-    // Each chat on an idle pi session, so what is told to it is delivered.
-    session.setDriver({ create: async (state) => { state.session = { isStreaming: false, isCompacting: false, isRetrying: false, getSessionStats: () => ({ cost: 0 }), subscribe: () => () => {} } as never; const chat = recordingPi(); made.push(chat); await session.extension(chat.pi); }, dispose: async () => {} });
+  it("runs its sub-agents on the chat's own model", async () => {
+    writeFileSync(join(project, "config.turri.yaml"), "coding-model: p/project-coder:low\n");
+    const session = createTurriCore({});
+    const chat = recordingPi();
+    await session.extension(chat.pi);
     try {
-      await session.open();
-      await session.open({ hidden: true });
-      for (const chat of made) await chat.start(contextOf(false));
-      const told = () => made.map((chat) => chat.order.filter((line) => line === "entry turri_skill_run").length);
-      await vi.waitFor(() => expect(told()).toEqual([1, 0]));
-      await settled();
-      expect(told()).toEqual([1, 0]);
+      const { model } = subagentDeps.at(-1)!;
+      expect(model({ ...contextOf(true), model: { provider: "p", id: "talker" } } as never)).toBe("p/talker");
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("says what code the capture's working files do not name yet - all of them but the map, or the ones it names", async () => {
+    const root = codebase();
+    writeFileSync(join(root, "src", "greet.py"), "def hello():\n    return 'hello'\n\n\ndef bye():\n    return 'bye'\n");
+    const { session, chat, capture, briefs } = await captureChat();
+    try {
+      await capture("app");
+      const plainDir = join(root, "plain");
+      const work = join(plainDir, ".turri", "capture");
+      const coverage = async (branch: unknown[], params: { files?: string[] } = {}) => {
+        const ctx = { ...contextOf(true), sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;
+        return (await chat.tools.get("capture_coverage")!.execute("id", params, undefined, undefined, ctx)).content[0]!.text as string;
+      };
+      expect(await coverage([])).toBe("This chat is capturing no codebase: /capture starts one.");
+      const briefed = [{ type: "custom_message", ...briefs()[0]!.message }];
+      expect(await coverage(briefed)).toContain("No working file in");
+      writeFileSync(join(work, "plan.md"), "## 1. greet\ncode: src/greet.py, src/main.py\n");
+      mkdirSync(join(work, "chapters", "1"), { recursive: true });
+      writeFileSync(join(work, "chapters", "1", "sources.md"), "greet/say-hello: /tmp/copy/code/src/greet.py:1-2\n");
+      expect(await coverage(briefed)).toBe("Named in 2 working files (chapters/1/sources.md, plan.md): all 9 lines of code.");
+      const written = await coverage(briefed, { files: ["chapters", "notes.md"] });
+      expect(written).toContain("Not found in");
+      expect(written).toContain("Named in 1 working file (chapters/1/sources.md): 2 of 9 lines of code. Not yet:");
+      expect(written).toContain("- src/greet.py: bye (5-6)");
+      expect(written).not.toContain("hello (1-2)");
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("waits for the agent to end when nobody is there to answer, and tells it never to ask", async () => {
+    codebase();
+    const { session, capture, briefs } = await captureChat();
+    try {
+      const waitForIdle = vi.fn(async () => {});
+      await capture("app", { mode: "print", hasUI: false, waitForIdle });
+      expect(waitForIdle).toHaveBeenCalledOnce();
+      expect(briefs()[0]!.message.content).toContain("Nobody is here to answer: never ask.");
+      expect(briefs()[0]!.message.content).not.toContain("The person is here");
+      await capture("app", { waitForIdle });
+      expect(waitForIdle).toHaveBeenCalledOnce();
     } finally {
       await session.dispose();
     }
@@ -274,6 +320,30 @@ it("reports a foreground skill's phases and retry in its own chat and clears its
       { skill: "probe", phases: ["stack", "product"], current: 0, attempt: 2, about: "chooses" }, null,
     ];
     expect(events.filter((e) => e.type === "skillProgress")).toEqual(progress.map((step) => ({ type: "skillProgress", chat: session.chats()[0]!.id, progress: step })));
+  } finally {
+    await session.dispose();
+  }
+});
+
+it("runs a skill for a module of another project - a capture's - in that project", async () => {
+  const dir = join(project, ".turri", "skills", "probe");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), "---\nname: probe\ndescription: Check.\n---\n\n## Steps\n\n### look\n\nLook.\n");
+  const captured = join(project, "app", "plain");
+  mkdirSync(captured, { recursive: true });
+  writeFileSync(join(captured, "config.turri.yaml"), "conformance-tests: true\n");
+  writeFileSync(join(captured, "app.plain"), "***plain\n");
+  writeFileSync(join(project, "here.plain"), "***plain\n");
+  const runSkill = vi.mocked((await import("../src/genome.ts")).runSkill);
+  for (const _ of [1, 2]) runSkill.mockImplementationOnce(async () => ({ ok: true, artifacts: {}, output: "done" }) as never);
+  const session = createTurriCore({});
+  const { pi, tools } = recordingPi();
+  await session.extension(pi);
+  try {
+    await tools.get("cultivate")!.execute("id", { skill: "probe", plainFile: "app/plain/app.plain" }, undefined, undefined, contextOf(true));
+    expect(runSkill.mock.calls.at(-1)![0]).toMatchObject({ cwd: captured });
+    await tools.get("cultivate")!.execute("id", { skill: "probe", plainFile: "here.plain", fresh: true }, undefined, undefined, contextOf(true));
+    expect(runSkill.mock.calls.at(-1)![0]).toMatchObject({ cwd: project });
   } finally {
     await session.dispose();
   }

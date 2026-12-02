@@ -8,7 +8,7 @@ import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionFactory, Mo
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines } from "./config.ts";
-import { modulesRoot, projectDirOf, skillRunDir } from "./regenerate/paths.ts";
+import { isWithin, modulesRoot, projectDirOf, skillRunDir, slashed } from "./regenerate/paths.ts";
 import { sweepOrphanedGroups } from "./regenerate/shell.ts";
 import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "./stack.ts";
 import { renderPrompt } from "./prompts.ts";
@@ -18,10 +18,8 @@ import { writingScript } from "./regenerate/scripts-being-written.ts";
 import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
-import { runCapture } from "./capture/capture.ts";
-import { captureEnded, captureFailed, captureGoesOn, captureRefusal, captureStartedText } from "./capture/chat.ts";
-import { reportFile as captureReportFile } from "./capture/state.ts";
-import { duration, type CaptureStatus } from "./capture/progress.ts";
+import { captureBrief, captureCoverage, captureRefusal, captureStartedText, captureTarget, prepareCapture } from "./capture/capture.ts";
+import { subagentTool } from "./capture/subagent.ts";
 import { createAskUserTool } from "./tools.ts";
 import { planWork } from "./work.ts";
 import { asksFromScratch, asksWholeChain, driftTool, endWait, fromWorkingDir, haltLaunched, haltTool, loopReply, startWait, toldByWaitingCall, MODEL_PARAM, regenerateTool, stopJob, WAIT_PARAM, whenBuildable, WORKING_DIR_PARAM } from "./loop-tools.ts";
@@ -67,6 +65,8 @@ import {
   JOB_LANDED_MESSAGE,
   NOTICE_ANSWER_MESSAGE,
   LAUNCH_MESSAGE,
+  CAPTURE_MESSAGE,
+  isChatEntryOf,
   type CommandOutcome,
   type Exchange,
   type JobAnnouncement,
@@ -321,13 +321,6 @@ export function createTurriCore(
     mode?: string;
     /** Who runs turri: the front end's name and version, for the banner, the ledger and run reports. Default: the core. */
     client?: ClientInfo;
-    /**
-     * A capture wrote a project of its own: open it, as the front end opens projects - the person asked, if it asks -
-     * and tell its report there. True when it does; false leaves the report to the chat that started the capture.
-     */
-    openProject?: (dir: string, context: { summary: string; reportFile: string }) => Promise<boolean>;
-    /** This session is opened in the project a capture wrote: its report, told in the first chat. */
-    captured?: { summary: string };
   } = {},
 ): TurriCore {
   setClient(options.client);
@@ -408,7 +401,6 @@ export function createTurriCore(
     },
   });
   sessionLaunches.set(jobs, launches);
-  projectHooks.set(jobs, { ...(options.openProject !== undefined ? { openProject: options.openProject } : {}), ...(options.captured !== undefined ? { captured: options.captured } : {}) });
   let closeLedger: (() => void) | undefined;
   const spending = createSessionSpending();
   core = createChats({
@@ -846,6 +838,11 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
   registerBind(pi, cwd, jobs, (plainFile) => turnOnConformance(session, plainFile));
   registerLaunch(pi, cwd, jobs);
   registerSideQuestions(pi, cwd, jobs);
+  // An existing codebase captured into ***plain by this chat's agent: the person starts it, never the agent.
+  registerCapture(pi, cwd);
+  // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
+  // codebase, as the chat tasks them: a capture's writers, and any chat's.
+  pi.registerTool(subagentTool({ cwd, model: chatModelOf }));
 
   const { skills } = discoveredSkills;
   if (skills.length === 0) return;
@@ -872,15 +869,15 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     for (const waiting of backgroundSkillQueue.values()) for (const run of waiting.splice(0)) run.drop();
     for (const controller of backgroundSkillRuns.values()) controller.abort();
   });
-  // An existing codebase captured into ***plain, in the background: the person starts it, never the chat's agent.
-  registerCapture(pi, session, link.id, skillRunEnds);
   const startInBackground = (
     skill: (typeof skills)[number],
     params: { context?: string },
     plainFile: string | undefined,
     ctx: ExtensionContext,
   ): { text: string; details: { background: true; started?: false } & ReturnType<typeof runDetails> } => {
-    const key = `${cwd}\0${skill.name}`;
+    // A module of another project - a capture's - has its skill run there: what it writes is that project's.
+    const where = skillCwd(cwd, plainFile);
+    const key = `${where}\0${skill.name}`;
     const kind = scriptKindOfSkill(skill.name);
     const shown = plainFile !== undefined ? relative(cwd, plainFile) || basename(plainFile) : undefined;
     if (backgroundSkillRuns.has(key)) {
@@ -928,7 +925,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     ]
       .filter((part) => part !== undefined && part.trim() !== "")
       .join("\n\n");
-    const filesBefore = projectFiles(cwd);
+    const filesBefore = projectFiles(where);
     const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
     const quiet: Reporter = { step: () => {}, artifact: () => {}, gate: () => {}, judge: () => {}, outcome: () => {} };
     const about = runDetails(kind, shown);
@@ -943,8 +940,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
         runSkill({
           skillDir: skill.dir,
           signal: controller.signal,
-          cwd,
-          runDir: skillRunDir(cwd, skill.name),
+          cwd: where,
+          runDir: skillRunDir(where, skill.name),
           report: quiet,
           context,
           ...(model !== undefined ? { model } : {}),
@@ -955,7 +952,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     )
       .then(({ result }) => {
         // Its own: the chat went on meanwhile, and what it wrote is not the run's.
-        const changed = ownChanges(changedFiles(filesBefore, projectFiles(cwd, filesBefore.keys())), kind);
+        const changed = ownChanges(changedFiles(filesBefore, projectFiles(where, filesBefore.keys())), kind);
         if (!result.ok) end({ ok: false, why: "stopped at a review gate, with no approved artifact", output: result.output });
         else if (writes && changed.length === 0) end({ ok: false, why: "ended having changed no file in the project", output: result.output });
         else end({ ok: true, changed });
@@ -1040,13 +1037,15 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       }
       if (!gate.mayStart(skill)) return { content: [{ type: "text" as const, text: startedByCommandOnly(skill.name) }], details: { notStarted: true } };
       // The conformance testing script is for conformance tests: none is written while they are off.
-      if (scriptKindOfSkill(skill.name) === "conformance" && !conformanceTestsOnIn(cwd)) {
+      const plainFile = params.plainFile !== undefined && params.plainFile.trim() !== "" ? resolve(cwd, params.plainFile.trim()) : undefined;
+      // A module of another project - a capture's - has its skill run there: what it writes is that project's.
+      const where = skillCwd(cwd, plainFile);
+      if (scriptKindOfSkill(skill.name) === "conformance" && !conformanceTestsOnIn(where)) {
         return {
           content: [{ type: "text" as const, text: `${skill.name} writes the conformance testing script, for conformance tests. ${CONFORMANCE_OFF_REFUSAL}` }],
           details: { notStarted: true },
         };
       }
-      const plainFile = params.plainFile !== undefined && params.plainFile.trim() !== "" ? resolve(cwd, params.plainFile.trim()) : undefined;
       if (plainFile !== undefined && !existsSync(plainFile)) {
         return { content: [{ type: "text" as const, text: `There is no ${params.plainFile} here. Nothing was started.` }], details: { notStarted: true } };
       }
@@ -1060,7 +1059,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
 
       // A new run clears the run folder. An interrupted one is not thrown away by accident:
       // whether to pick it up or start over is the user's call.
-      const runDir = skillRunDir(cwd, skill.name);
+      const runDir = skillRunDir(where, skill.name);
       const interrupted = interruptedRun(runDir, skill.name);
       if (interrupted !== undefined && params.resume !== true && params.fresh !== true) {
         return {
@@ -1162,7 +1161,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
       // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
       // files while it runs, and they are not its doing.
-      const filesBefore = projectFiles(cwd);
+      const filesBefore = projectFiles(where);
       // A side question asked while it runs is told what it has done so far.
       const ran_ = skillRunStarted({ skill: skill.name, dir: skill.dir, step: () => live.step, trace: () => [...trace], runDir });
       // A testing script being written - here to its end, in print mode - holds the modules it is for, as in the background:
@@ -1180,7 +1179,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
         skillDir: skill.dir,
         // The chat's turn stopped - ctrl+c, esc - stops the run with it.
         signal,
-        cwd,
+        cwd: where,
         runDir,
         resume: params.resume === true && interrupted !== undefined,
         report,
@@ -1247,7 +1246,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       const noise = describeCaptured(captured);
       if (noise !== null) push(noise);
 
-      const changes = changedFiles(filesBefore, projectFiles(cwd, filesBefore.keys()));
+      const changes = changedFiles(filesBefore, projectFiles(where, filesBefore.keys())).map((path) => (where === cwd ? path : slashed(relative(cwd, join(where, path)))));
       // A skill that only reads and reports - an analysis - changes nothing, and its result is its verdict.
       const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
       const changed =
@@ -2004,6 +2003,26 @@ export function turnOnConformance(core: TurriCore, plainFile?: string): string {
   return file;
 }
 
+/** The project this chat is capturing into: the last capture brief in its conversation names it - or none. */
+function capturingInto(ctx: ExtensionContext): string | undefined {
+  const entries = ctx.sessionManager.getBranch();
+  for (let at = entries.length - 1; at >= 0; at -= 1) {
+    const entry = entries[at]!;
+    if (isChatEntryOf(entry, CAPTURE_MESSAGE)) return entry.details.plainDir;
+  }
+  return undefined;
+}
+
+/**
+ * Where a skill for `plainFile` runs: the chat's folder - or, for a module of a project below or beside it, a capture's,
+ * that project, so what the skill writes is that project's and is read with its config.
+ */
+function skillCwd(cwd: string, plainFile: string | undefined): string {
+  if (plainFile === undefined) return cwd;
+  const project = projectDirOf(plainFile);
+  return isWithin(cwd, project) ? cwd : project;
+}
+
 /** The skills running in the background, by project and skill - one at a time each, whichever chat started it - with what stops them. */
 const backgroundSkillRuns = new Map<string, AbortController>();
 /** The .plain file each run in `backgroundSkillRuns` is for. */
@@ -2078,9 +2097,6 @@ const workLoops = new WeakMap<JobRegistry, { loop: WorkLoop; from: { ctx: Extens
 
 /** A session's launches, by its jobs: the launch track every chat's launch tool and every pulse's launch share. */
 const sessionLaunches = new WeakMap<JobRegistry, SessionLaunches>();
-
-/** What a session's front end does with a captured project, and the capture this session was opened after, by its jobs. */
-const projectHooks = new WeakMap<JobRegistry, { openProject?: (dir: string, context: { summary: string; reportFile: string }) => Promise<boolean>; captured?: { summary: string } }>();
 
 /**
  * The session's work loop, made once. With a chat's context - the last chat that asked for work - pulses build on the
@@ -2523,85 +2539,70 @@ function registerCheckPlain(pi: ExtensionAPI, cwd: string, dialogs?: AskUserIO, 
 }
 
 /**
- * /capture [path]: the codebase at path - the chat's folder by default - captured into ***plain in <path>/plain, in the
- * background and offline (docs/capture.md). A command alone: capture turns conformance tests on in the project it writes,
- * which the person alone does. One at a time; its end comes back to this chat as a background skill's does, its report
- * for the chat's agent to pass on.
+ * /capture [path] [--into <folder>]: the codebase at path - the chat's folder by default - captured into ***plain in
+ * <path>/plain by this chat's own agent (docs/capture.md). A command alone, the person's: a capture turns conformance tests
+ * on in the project it writes. The harness makes that project, its config and the codebase's map, and briefs the agent;
+ * the agent does the rest here, as it sees fit - writers, sub-agents, for its parts if it wants them. Unattended - pi's print and json modes, `turri -p
+ * "/capture"` - nobody is asked, and the command waits for the agent, so the run ends as the capture does.
  */
-function registerCapture(pi: ExtensionAPI, session: TurriCore, chat: string, ends: { put(end: SkillRunEnd): void }) {
-  const { cwd, host } = session;
-  let running: { root: string; controller: AbortController } | undefined;
-  pi.on("session_shutdown", (event) => {
-    if (event.reason === "quit") running?.controller.abort();
-  });
-  // A session opened in the project a capture wrote: its report told in the first chat, once.
-  pi.on("session_start", () => {
-    const opened = projectHooks.get(session.jobs);
-    const told = opened?.captured;
-    if (told === undefined) return;
-    opened!.captured = undefined;
-    ends.put(captureEnded(cwd, { plainDir: cwd, reportFile: captureReportFile(cwd), summary: told.summary }));
-  });
+function registerCapture(pi: ExtensionAPI, cwd: string) {
   pi.registerCommand("capture", {
-    description: "Capture an existing codebase into ***plain, in the background - nothing is asked, and its report comes back here; a stopped one goes on: /capture [path] (this folder by default - the ***plain goes into <path>/plain)",
+    description: "Capture an existing codebase into ***plain - the chat's agent does it here, from a map of the code: /capture [path] [--into <folder>] (this folder by default, into <path>/plain)",
     handler: async (args, ctx) => {
       const command = `/capture ${args.trim()}`.trim();
       await echoCommand(pi, command);
       const refuse = (text: string) => shownAfterCommand(pi, ctx, command, text, "error", true);
-      if (running !== undefined) return refuse(`A capture of ${running.root} is running already: its report comes back here when it ends. Nothing new was started.`);
-      const root = resolve(cwd, args.trim() || ".");
-      const refusal = captureRefusal(root);
+      const target = captureTarget(args, cwd);
+      if ("problem" in target) return refuse(target.problem);
+      const refusal = captureRefusal(target, cwd);
       if (refusal !== undefined) return refuse(refusal);
-      const controller = new AbortController();
-      running = { root, controller };
-      shownAfterCommand(pi, ctx, command, captureStartedText(root, captureGoesOn(root)), "info", true);
-      // Where it is, each agent at work and what it did last, as the front end hears it - a capture at work is told from one
-      // that hangs.
-      let status: CaptureStatus | undefined;
-      const watch = (next: CaptureStatus) => {
-        status = next;
-        // The tracker reuses its status and agent rows; a host can keep this event for replay.
-        if (host.onEvent) emitSessionEvent(host, { type: "captureProgress", chat, status: structuredClone(next) });
-      };
-      // The same milestones as the CLI, kept in the chat that started the capture. Tool activity is in its progress.
-      const started = Date.now();
-      const progress = (line: string) => {
-        if (controller.signal.aborted) return;
-        const elapsed = duration(Date.now() - started);
-        const spent = status && status.cost > 0 ? ` · $${status.cost.toFixed(2)}` : "";
-        showCommandEntry(pi, ctx, { command, text: `capture · ${elapsed}${spent} · ${line}`, level: "info", echoed: true });
-      };
-      // The chat may be on pi's fallback model. Capture uses the project's configured models, as the CLI does; only a coding
-      // model turri was started with overrides the project's.
-      const codingModel = modelSpec(configOverrides(cwd).codingModel);
-      const configured = {
-        configFrom: cwd,
-        ...(codingModel !== undefined && codingModel !== "" ? { codingModel } : {}),
-      };
-      const capture = captureConsole(() => runCapture({ root, signal: controller.signal, progress, watch, ...configured }));
-      // One outcome of the capture itself, before a terminal asks to reopen or a chat receives its report.
-      if (host.onEvent) void capture.then(
-        ({ result }) => emitSessionEvent(host, { type: "captureEnded", chat, root, state: "completed", result: structuredClone(result) }),
-        (error: unknown) => emitSessionEvent(host, controller.signal.aborted ? { type: "captureEnded", chat, root, state: "stopped" } :
-          { type: "captureEnded", chat, root, state: "failed", error: error instanceof Error ? error.message : String(error) }),
-      );
-      void capture
-        .then(async ({ result }) => {
-          // A chat works on the project of its own folder, and the capture wrote one of its own: a front end that can
-          // open it - on that project's config - does, and its report is told there; else it is told here.
-          const open = projectHooks.get(session.jobs)?.openProject;
-          if (open !== undefined && (await open(result.plainDir, { summary: result.summary, reportFile: result.reportFile }))) return;
-          ends.put(captureEnded(cwd, result));
-        })
-        .catch((error: unknown) => {
-          // Stopped as turri quits: nobody is left to tell.
-          if (!controller.signal.aborted) ends.put(captureFailed(error));
-        })
-        .finally(() => {
-          running = undefined;
+      // The models this session was opened with, over the config's: the captured project keeps them.
+      const overrides = configOverrides(cwd);
+      const harnessModel = modelSpec(overrides.harnessModel);
+      const codingModel = modelSpec(overrides.codingModel);
+      let prepared;
+      try {
+        prepared = await prepareCapture(target, {
+          configFrom: cwd,
+          ...(harnessModel !== undefined && harnessModel !== "" ? { harnessModel } : {}),
+          ...(codingModel !== undefined && codingModel !== "" ? { codingModel } : {}),
         });
+      } catch (error) {
+        return refuse(`Nothing was started: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      shownAfterCommand(pi, ctx, command, captureStartedText(prepared), "info", true);
+      const unattended = ctx.mode === "print" || ctx.mode === "json";
+      sendChatMessage(
+        pi,
+        { customType: CAPTURE_MESSAGE, content: captureBrief(prepared, { unattended }), display: false, details: { root: prepared.root, plainDir: prepared.plainDir } },
+        { triggerTurn: true, deliverAs: "followUp" },
+      );
+      if (unattended) await ctx.waitForIdle();
     },
   });
+  pi.registerTool(
+    defineTool({
+      name: "capture_coverage",
+      label: "Capture coverage",
+      description:
+        "The code of the codebase this chat is capturing that its working files do not name yet, by definition, from the map made " +
+        "as /capture started. Code is named as `path` or `path:start-end` in any Markdown file of the capture's working folder - " +
+        "a plan, the code beside the functional specs that capture it, what is left out; by default every one of them but the map.",
+      promptSnippet: "capture_coverage: the code of the codebase being captured that the capture's working files do not name yet",
+      parameters: Type.Object({
+        files: Type.Optional(
+          Type.Array(Type.String(), {
+            description: "Only these working files or folders, by path in the working folder - a folder for every Markdown file in it: the writers' folders, to see what they captured rather than what was planned.",
+          }),
+        ),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const into = capturingInto(ctx);
+        if (into === undefined) return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
+        return { content: [{ type: "text" as const, text: captureCoverage(into, params.files) }], details: {} };
+      },
+    }),
+  );
 }
 
 /**

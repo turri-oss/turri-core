@@ -61,6 +61,17 @@ export interface Confinement {
    * tools refuse them: the harness runs them, and an agent's copy of one is its own version of what the harness runs.
    */
   fixesScripts?: boolean;
+  /**
+   * It drafts ***plain where `write` reaches - a capture's sub-agent: .plain files there are its own. Every other agent's
+   * file tools refuse them: a spec is the person's and the chat's, never what a pulse's agent writes.
+   */
+  writesPlain?: boolean;
+}
+
+/** What a role's file tools may write that others' refuse: the testing scripts (the sentinel's), ***plain (a drafting sub-agent's). */
+interface Allowed {
+  scripts?: boolean;
+  plain?: boolean;
 }
 
 export class ConfinementError extends Error {
@@ -122,17 +133,17 @@ function refuseNotes(path: string): void {
  * the codebase is an agent running its own version of what the harness runs, or building from a
  * spec it was never meant to hold.
  */
-function refuseHarnessFiles(path: string, fixesScripts = false): void {
+function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
   const name = basename(path);
   if (isCredentialFile(path)) throw new ConfinementError(credentialRefusal(path));
-  if (!fixesScripts && (path.split(sep).includes("test_scripts") || /^(run_unittests|run_unit_tests|run_conformance_tests|prepare_environment)[^/]*\.sh$/.test(name))) {
+  if (allowed.scripts !== true && (path.split(sep).includes("test_scripts") || /^(run_unittests|run_unit_tests|run_conformance_tests|prepare_environment)[^/]*\.sh$/.test(name))) {
     throw new ConfinementError(
       `${name} is a copy of the project's testing scripts, and those are not written here. They are not in your ` +
         "workspace, and are never copied, recreated or run by you: call run_unit_tests and run_conformance_tests, " +
         "which run them exactly as the harness does.",
     );
   }
-  if (name.endsWith(".plain")) {
+  if (name.endsWith(".plain") && allowed.plain !== true) {
     throw new ConfinementError(
       `${name} is a ***plain spec, and specs are not written here. What you build from is in your prompt; the code is ` +
         "what you write.",
@@ -153,7 +164,7 @@ function refuseKeptOutput(raw: string, path: string, cwd: string): void {
   throw new ConfinementError(`${id} is an output turri kept, not a file in your folder: call read_output with that id.`);
 }
 
-function check(raw: string | undefined, cwd: string, roots: string[], verb: "read" | "write", fixesScripts = false): void {
+function check(raw: string | undefined, cwd: string, roots: string[], verb: "read" | "write", allowed: Allowed = {}): void {
   if (raw === undefined) return;
   const path = absolutize(raw, cwd);
   if (verb === "read") refuseKeptOutput(raw, path, cwd);
@@ -161,7 +172,7 @@ function check(raw: string | undefined, cwd: string, roots: string[], verb: "rea
   refuseRecord(path);
   if (verb === "write") {
     refuseNotes(path);
-    refuseHarnessFiles(path, fixesScripts);
+    refuseHarnessFiles(path, allowed);
   }
 }
 
@@ -210,13 +221,13 @@ function guard(def: AnyTool, inspect: (params: any) => void): AnyTool {
  * They agree in every ordinary case, and when they do not - a `~` spelt oddly, a filename
  * normalised to another form on disk - this is the one that is true.
  */
-function guardedOps(roots: string[], verb: "read" | "write", fixesScripts = false) {
+function guardedOps(roots: string[], verb: "read" | "write", allowed: Allowed = {}) {
   return (path: string) => {
     if (!insideAny(path, roots)) refuse(path, roots, verb);
     refuseRecord(path);
     if (verb === "write") {
       refuseNotes(path);
-      refuseHarnessFiles(path, fixesScripts);
+      refuseHarnessFiles(path, allowed);
     }
   };
 }
@@ -282,7 +293,8 @@ export function confinedTools(c: Confinement): ConfinedTools {
   const write = (c.write ?? [workdir]).map((dir) => resolve(dir));
 
   const readOps = guardedOps(read, "read");
-  const writeOps = guardedOps(write, "write", c.fixesScripts === true);
+  const allowed: Allowed = { scripts: c.fixesScripts === true, plain: c.writesPlain === true };
+  const writeOps = guardedOps(write, "write", allowed);
 
   const tools: AnyTool[] = [
     guard(
@@ -305,7 +317,7 @@ export function confinedTools(c: Confinement): ConfinedTools {
           },
         },
       }),
-      (p) => check(p.path, workdir, write, "write", c.fixesScripts === true),
+      (p) => check(p.path, workdir, write, "write", allowed),
     ),
     guard(
       createEditToolDefinition(workdir, {
@@ -315,7 +327,7 @@ export function confinedTools(c: Confinement): ConfinedTools {
           access: async (path) => writeOps(path),
         },
       }),
-      (p) => check(p.path, workdir, write, "write", c.fixesScripts === true),
+      (p) => check(p.path, workdir, write, "write", allowed),
     ),
     withoutRecord(guard(createLsToolDefinition(workdir), (p) => check(p.path, workdir, read, "read"))),
     withoutRecord(

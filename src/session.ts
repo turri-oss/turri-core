@@ -28,8 +28,6 @@ import { skillRunDir } from "./regenerate/paths.ts";
 import { createSpecMapSource, defaultMapFiles, type MarkedPage } from "./regenerate/spec-map.ts";
 import { projectStanding, type ModuleStanding } from "./regenerate/standing.ts";
 import { prepareCheck, type CheckRequest } from "./sentinel-check.ts";
-import type { CaptureResult } from "./capture/capture.ts";
-import type { CaptureStatus } from "./capture/progress.ts";
 import type { Launch } from "./launch-track.ts";
 import type { Conclusion, Notice, NoticeAnswer } from "./notice.ts";
 import type { SessionEvent, SkillProgress } from "./session-events.ts";
@@ -110,11 +108,6 @@ export interface Frontend {
   sessions?: ManagedSessions | ExternalSessions | NoSessions;
   /** The person asked to see something the front end shows - `/pulses`: true when it shows it, else the chat lists it. */
   reveal?(target: RevealTarget, context: { chat: string }): boolean;
-  /**
-   * A capture wrote a project of its own: open it, as the front end opens projects - asking the person first, if it
-   * asks - and tell its report there (a session opened with `captured`). False leaves the report to the chat.
-   */
-  openProject?(dir: string, context: { summary: string; reportFile: string }): Promise<boolean>;
   /** pi's own settings, the last entry of /settings: opened where the front end has them. */
   openPiSettings?(): boolean;
   /** The last word on a chat's whole system prompt, as turri built it for the turn. */
@@ -153,14 +146,9 @@ export interface TurriOptions {
   agentDir?: string;
   /** Where managed chats' conversations are saved. Default: pi's own folder for the project. */
   sessionDir?: string;
-  /** This session is opened in the project a capture wrote: its report, told in the first chat. */
-  captured?: { summary: string };
   /** A listener from the moment the session opens: it hears what happens as it opens - `orphansStopped` - too. */
   onEvent?(event: TurriEvent): void;
 }
-
-/** How a capture ended, as its `captureEnded` event says. */
-export type CaptureEnd = { state: "completed"; result: CaptureResult } | { state: "failed"; error: string } | { state: "stopped" };
 
 /** Every event, by its type: plain data, safe to send across a process (structuredClone). */
 export interface TurriEventMap {
@@ -195,10 +183,6 @@ export interface TurriEventMap {
   concluded: { chat: string; conclusion: Conclusion };
   /** A foreground skill's place in its phases; null when it ends. */
   skillProgress: { chat?: string; progress: SkillProgress | null };
-  /** A capture's status as it runs. */
-  captureProgress: { chat?: string; status: CaptureStatus };
-  /** A capture ended. */
-  captureEnded: { chat?: string; root: string } & CaptureEnd;
   /** A provider failing and waited out, or a turn turri ended itself. */
   incident: { text: string; event: ModelEvent };
   /** What the session has spent changed. */
@@ -481,7 +465,7 @@ let current: Turri | undefined;
 /** Open turri's session on the project in the process's working folder. One a process: a second throws `session-open`. */
 export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   if (current !== undefined) throw new TurriError("session-open", "A turri session is open in this process already: dispose it first.");
-  const { frontend, client, overrides, agentDir = getAgentDir(), sessionDir, captured } = options;
+  const { frontend, client, overrides, agentDir = getAgentDir(), sessionDir } = options;
   const cwd = process.cwd();
   setConfigOverrides(cwd, sessionConfigOverrides(overrides));
 
@@ -501,10 +485,6 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     switch (event.type) {
       case "agentCost":
         return emit({ type: "spending", spending: core.spending() });
-      case "captureEnded": {
-        const { type: _type, ...rest } = event;
-        return emit({ type: "captureEnded", ...rest });
-      }
       default:
         return emit(event as TurriEvent);
     }
@@ -586,8 +566,6 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     persist: options.persist ?? sessions !== undefined,
     ...(dialogsFor !== undefined ? { dialogs: dialogsFor } : {}),
     ...(client !== undefined ? { client } : {}),
-    ...(frontend?.openProject !== undefined ? { openProject: frontend.openProject } : {}),
-    ...(captured !== undefined ? { captured } : {}),
   });
   const stopLedger = onLedgerEvent((entry, project) => {
     if (resolve(project) !== cwd) return;

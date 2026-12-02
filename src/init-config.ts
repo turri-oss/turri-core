@@ -6,14 +6,13 @@ import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, DEFAULT_COMMAND_TIMEOUT_S,
 import { currentValue, withSetting, withTopLevelValue } from "./config-edit.ts";
 import { closestModels, piModelCatalogue, type CatalogueModel, type ModelCatalogue } from "./model-check.ts";
 import { EXTENSION_PROVIDERS } from "./installed-providers.ts";
-import { CAPTURE_ROLES, captureDefaults } from "./capture/models.ts";
 
 /**
  * `turri init-config`: a project's first config.turri.yaml - the two models, a strong one to talk to and a smaller one to
  * write the code - so a new project starts with a choice that works rather than an empty file. It asks which vendor's
  * models you use and fills in theirs. Every other setting is written out with the value turri uses for it (DEFAULTS),
  * so the file says how the project is built; the optional ones, which have no value of their own - the testing
- * scripts, `module`, `judge-model` - are there commented out, with an example. The three capture models are active.
+ * scripts, `module`, `judge-model` - are there commented out, with an example.
  *
  * Then it says what to do next: where the file is - turri reads it from that folder and the folders below it, nowhere
  * else - and how to sign in to the vendor so pi, which turri runs on, can reach the models.
@@ -21,8 +20,8 @@ import { CAPTURE_ROLES, captureDefaults } from "./capture/models.ts";
  * Amazon Bedrock serves many makers' models - Anthropic's, OpenAI's, xAI's, Meta's... - each in a geography, an inference
  * profile its id starts with (`global.`, `us.`, `eu.`, ...), or in the AWS region it is called in: it asks whose, where, and
  * which two, from pi's catalogue - turri's own pair offered where it has one. The two models can be given instead, any pair
- * pi's catalogue has, and are checked against it. An existing file gets the chosen pair and its three capture tiers; a
- * new one takes from a config.yaml beside it the keys turri reads too.
+ * pi's catalogue has, and are checked against it. An existing file gets the chosen pair; a new one takes from a
+ * config.yaml beside it the keys turri reads too.
  */
 
 /** A vendor whose models the quick start config is filled in with. */
@@ -436,9 +435,7 @@ export function quickStartConfig(vendor: Vendor = "other", bedrock?: BedrockChoi
     "",
     "# Optional: each agent role's own model, thinking and turn limit. Without it, every role runs on coding-model and the",
     "# conversation's side on harness-model, each thinking as written here. What an entry leaves out it takes from default.",
-    "# Capture uses three tiers: gather facts, analyse evidence, then reason and write.",
-    "models:",
-    ...Object.entries(captureDefaults(harness, coding)).map(([name, choice]) => `  ${name}: ${choice.model}:${choice.thinking}`),
+    "# models:",
     `#   default: ${coding}`,
     `${column(`#   chat: ${harness}`, 72)}# the conversation - as harness-model, which it wins over`,
     `${column(`#   sentinel: ${harness}`, 72)}# the sentinel: checks every finished pulse and tests what is launched`,
@@ -688,7 +685,7 @@ export interface Paint {
 export const PLAIN_PAINT: Paint = { accent: (text) => text, success: (text) => text, muted: (text) => text, bold: (text) => text };
 
 export interface InitConfigOptions {
-  /** Write the whole file again, not only the project and capture models. */
+  /** Write the whole file again, not only the project models. */
   force?: boolean;
   /** Whose models: read from the models when they are given, other when nothing says. */
   vendor?: Vendor;
@@ -709,7 +706,7 @@ export interface InitConfigOptions {
 
 /**
  * Write the quick start config.turri.yaml in `dir`, with what a config.yaml beside it says that turri reads too. One already
- * there gets the new project and capture models, keeping turn limits and other settings; `force` writes the
+ * there gets the new project models, keeping turn limits and other settings; `force` writes the
  * whole of it again. Says what it did; a model pi's catalogue does not have writes nothing and says so.
  */
 export async function initConfig(dir: string, options: InitConfigOptions = {}): Promise<{ written: boolean; message: string }> {
@@ -737,11 +734,6 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     const old = currentValue(config, key);
     if (old !== undefined && old !== value) config = withSetting(config, key, value);
   }
-  for (const [role, choice] of Object.entries(captureDefaults(harness, coding))) {
-    const key = `models.${role}`;
-    const value = `${choice.model}:${choice.thinking}`;
-    if (currentValue(config, key) !== value) config = withSetting(config, key, value);
-  }
   writeFileSync(path, config);
   const here = global || resolve(process.cwd()) === folder;
   const shownPath = global ? shownGlobalConfigFile() : path;
@@ -750,12 +742,11 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     written: true,
     message: [
       "",
-      `${paint.success("✓")} ${existing ? `Set the project and capture models in ${paint.bold(shownPath)}` : `Wrote ${paint.bold(shownPath)}`}`,
+      `${paint.success("✓")} ${existing ? `Set the project models in ${paint.bold(shownPath)}` : `Wrote ${paint.bold(shownPath)}`}`,
       `  ${paint.muted(`with ${whose(vendor, models, given)}${existing ? " - everything else in it left as it was (--force writes it all again)" : ""}`)}`,
       "",
       `  ${paint.muted("you talk to")}   ${talk}`,
       `  ${paint.muted("it codes")}      ${code}`,
-      ...CAPTURE_ROLES.map(role => `  ${paint.muted(role)}   ${currentValue(config, `models.${role}`)}`),
       ...(shared.carried.length > 0
         ? [
             "",

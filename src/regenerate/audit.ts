@@ -251,11 +251,13 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
 
   for (const tree of snapshot.trees) {
     const isLineage = tree.root === join(scope.module, ".plaingit");
+    // A folder the role writes is watched for its record and credential files alone - even where it is the project's
+    // own folder, whose specs are watched as a tree of their own: compared as the project, it took them for new.
     const after =
-      tree.root === scope.project
-        ? walk(scope.project, (path) => projectFile(scope.project, path), (dir) => dir === modulesRoot)
-        : tree.watchOnly === true
-          ? walk(tree.root, (path) => basename(path) === RECORD_FILE || isCredentialFile(path))
+      tree.watchOnly === true
+        ? walk(tree.root, (path) => basename(path) === RECORD_FILE || isCredentialFile(path))
+        : tree.root === scope.project
+          ? walk(scope.project, (path) => projectFile(scope.project, path), (dir) => dir === modulesRoot)
           : isLineage
             ? walk(tree.root, (path) => !within(path, join(tree.root, "objects")) && !within(path, join(tree.root, "logs")))
             : walk(tree.root, () => true);

@@ -1,26 +1,110 @@
-# Capture
+{{!-- The capture's brief: what the chat's agent is told as /capture starts (src/capture/capture.ts captureBrief). --}}
+{{!-- It says what must hold, what the agent has, ways that work and when it is done: hints, never steps - how is the agent's own. --}}
+{{!-- `map`: the map's summary (src/capture/map.ts mapSummary) - counts, budget, the proposed order, the files that are not code. --}}
+Capture the codebase at {{root}} into ***plain, in the project {{plainDir}}: the whole of it, so that turri regenerates
+from that ***plain software that does what this codebase does, through the same interface - and the codebase can be
+abandoned. You do it, here. This brief says what must hold, what you have, ways that work and when you are done; how
+you get there - what you read, in what order, what you plan, whether you have help - is yours to decide, by what this
+codebase needs.
+{{#if goesOn}}
 
-You are one of the agents of a capture: an existing codebase is captured into ***plain, and from then on the ***plain is the source of truth - the code is regenerated from it, and the original codebase is abandoned. The harness gives a small program to one writer and splits larger ones among writers. It assembles what each hands over into ***plain files and checks it.
+This capture was started before. Read what is in {{plainDir}} and {{work}} first, and go on from it: never redo what is
+done.
+{{/if}}
 
-## You run offline
+What must hold:
+- The codebase is read, never written: you write only in {{plainDir}}.
+- The ***plain says what the code does now - not what it should do, nor what its docs claim. Every fact comes from the
+  code, its tests or running it, never from a name alone. Behaviour that looks wrong is captured as it is, and said in
+  the report.
+- Every ***plain rule in your system prompt holds, for every line written.
+- What the code leaves open, you decide, and say in the report.
+{{#if unattended}}
+  Nobody is here to answer: never ask.
+{{else}}
+  The person is here: ask only what the code cannot tell you and what changes the capture.
+{{/if}}
 
-Nobody can be asked anything, and nobody watches. Where the code leaves something open, decide it yourself - the reading most consistent with the code, its tests and its docs - and say what you decided where your tool asks for assumptions. Never stop to ask.
+The level - where a capture most often goes wrong:
+- The ***plain is the software as its users see it - a person, a client, a calling program: what goes in and what comes
+  out, the interface, outputs, messages, errors and the state it keeps. How it is built is the coding agent's to choose.
+- So it never names a private function, an internal class or its fields, a variable, the algorithm or a library the
+  code happens to use - unless the interface shows it: what callers call or import, what the original's tests use, what
+  an output depends on. A functional spec that another implementation, with the same interface and the same outputs,
+  would fail says too much. Implementation reqs name the stack, never the code's own structure.
+- It is far shorter than the code. A functional spec says what an operation achieves, not each step the code takes: a
+  module that reads like its code told in prose is at the wrong level.
+- It is exact where the interface is: names, parameters, defaults, outputs, messages, exit codes, formats.
 
-## What you look at
+The codebase was mapped by code, with no model: every file sorted into code, tests and the rest; each code file parsed -
+its definitions with their signatures and lines, the code it uses, the tests that use it; the code in build order, each
+file after the files it uses. The map is a hint, not the truth: a call made by name at runtime, or through a framework,
+is not in it. Here is its summary; the whole of it is {{work}}/map.md.
 
-The codebase is read only to you: read, grep, find and ls, no shell - but where your task gives you a shell on a copy of it. You are shown a map of your part of it - folders, files, their sizes and the surfaces the harness found in them: routes, commands, options, screens, environment variables, tables, test names, exports. The map is how you find your way; the code is what you read to answer a question, never what you read through. Follow a surface: a route into its handler, a command into what it runs, grep where the trail leads. Read the parts of a file you need with an offset and a limit, not the whole of a long one. You have a budget of tool calls: spend it on what decides the ***plain, then hand over.
+{{map}}
 
-## What the ***plain says
+The budget is a guide, not a target: a capture far outside it says why in the report.
 
-***plain a person has to review is ***plain a person can read. A capture that writes down everything the code does is as unreadable as the code, and nobody reviews it. So - but never at the cost of the interface:
+What you have:
+- The map, to plan from without reading every file, and to check the ***plain against.
+- {{work}}, for your working files: your conversation is summed up as it grows, and what is on disk is what you keep.
+- subagent: a sub-agent on a part of the codebase and a task you write, on your model, returning what you ask for -
+  several side by side when started in one turn; with `shell: true` it runs the code in a copy of it.
+- capture_coverage: the code your working files do not name yet, by definition, from the map - code is named as `path`
+  or `path:start-end`, in a plan, beside the functional specs that capture it, or as left out.
+- parse, to check a module, and cultivate, for the testing scripts.
 
-- **The interface, whole and exact - never guessed, never obvious.** What a user, a client or a script calls is the contract the regenerated software must keep, call for call: every command and subcommand; every option and argument with each name it has, the value it takes, its choices and its default; every route with its method, path, parameters, the fields it takes and answers, and its status codes; every environment variable and configuration key read; every output format, message and exit code a user or a script sees. Read each from the code that defines it, and follow it to what it does - never infer it from a name, the help text or the docs, never fill it in from a convention, never leave it out as obvious or as the stack's: a stack says how errors are shaped, never which options exist or what they accept. Each part's interface is taken from the code as data, before any feature is written, into its interface reference - a linked resource every functional spec about it carries through the part's interface concept: there the details are exact, and the prose names them. Where the code leaves one open, read on until it does not; what you still cannot settle is said where your tool asks what is uncertain, never settled by guess. The rest of what follows is how short to be about everything else.
-- **What someone sees, not what the code does.** Of each fact ask: *would a user or a client notice if it were different, and would they care?* Function names, file layout, helpers, internal data shapes, retries, logging and utility libraries are the code's business - left out. What a user can do, what they see, the boundary cases and the errors they meet are captured.
-- **Only where the code departs from the default.** The default is what a competent developer builds with no instruction: the stack's conventions, the domain's ("a login rejects a wrong password"), and every functional spec before this one. Cookie-cutter behaviour is one line or none; an odd rule - deleting a list archives its items, an unusual sort order, a 30-day limit - is written down exactly.
-- **Exact where exactness is the contract.** A response's fields, a file format, a command's flags, an error code a client checks: these are captured exactly, in the fewest words that keep them exact - terse, never cut. A literal - a URL, a path, a message - is code in backticks, never a link: ***plain refuses a link to anything but a file of the project.
-- **Edge cases go in scenarios.** A functional spec states the rule; its scenarios pin its edge cases with concrete values - the examples, and what each wrong input answers. Neither is said again in the functional spec. Detail moved to a scenario is still captured, and still readable.
-- **Terse is right.** Clipped bullets, no lead-ins, no rationale, no history, no "the system". Every rule of concise ***plain you are given applies.
+Ways that work - hints, not steps: take what helps this codebase, and leave the rest.
+- Define the modules first: from the map's build order, each module's code, what it builds on and the concepts it
+  introduces, the software's whole interface with the module that captures each entry point, and what is left out. The
+  rest hangs on it, and a capture stopped goes on from it.
+- Keep whatever helper notes help you in {{work}}: the plan, decisions, the original's tests each with the functional
+  spec or scenario that covers it, what you were unsure of.
+- A small codebase is fastest read whole, several files a call; a large one module by module, from the map.
+- Send the tool calls that do not wait on each other together, in one turn: they run side by side, and every turn
+  waits for the model to start answering.
+- Pin the interface early: a linked resource listing it exactly - commands and options, routes, the public API,
+  messages - and the import modules - the stack, the conventions, the shared concepts. Then the modules, in build order.
+- Hand a sub-agent a subtask that would cost you time or context: studying the original's tests, finding how the code
+  behaves on an edge case, reading code the map could not parse, checking a module's scenarios against the original -
+  started in one turn, they work side by side while you go on. It knows only the task you write: give it what it needs.
+- Writers, for a codebase too large to read and hold whole - most past some ten thousand lines of code: a sub-agent for
+  consecutive modules, about {{sliceLines}} lines of code each - the map's slices, small so its conversation stays
+  small, since every call reads it all again - all started in one turn, each writing in a folder of {{work}} and
+  returning what it wrote. Tell each the level above, the interface its modules cover and
+  what the modules before it define; read what each returns against the whole before it lands - a concept defined once,
+  behaviour specified once - and copy it in, editing what does not fit, never typing it out again. Below that size,
+  writers cost more time than they save: each spends minutes getting to know its part, and sees only that part.
+- Check the scenarios against the original in batches, never one at a time - and past a few modules, hand the checks to
+  sub-agents side by side, `shell: true`, each a few modules' scenarios to run on its copy and return what does not
+  hold, while you go on. Write each check once, as the scenario: never a second time in a harness of your own.
+- Review your work with sub-agents only when the capture is too large for you to hold; a small one you have read whole -
+  check it as you write it.
+- Start the testing scripts as soon as the first module parses: they run in the background.
 
-## What is left out
-
-Behaviour nothing relies on - an incidental order, a leftover endpoint, debug output, dead code - is left out, and said so where your tool asks what you dropped. What you could not make out is captured as best you can, and said so where your tool asks what is uncertain. Both reach the person in the capture's report: a judgement said is one they can check.
+You are done when:
+- The modules, each one concern of about {{moduleLines}} lines of code, require each other in a chain, so each builds
+  only on what is before it, and the code that runs everything comes last. The stack, the conventions and the concepts
+  more than one module uses are in import modules, in {{plainDir}}/template, each defined once.
+- What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
+  {{plainDir}}/base at the paths it has, with `base-folder: base` in {{plainDir}}/config.turri.yaml: the regenerated
+  code starts from that folder. What is not the software - vendored, generated, build and development tooling, docs - is
+  left out.
+- All the code is accounted for: captured, or left out with why.
+- Every functional spec that needs scenarios by the rules has its test plain file - conformance tests are on in
+  {{plainDir}}, whatever you are told of this chat's own folder - and every scenario has been run on the original, as its
+  conformance test will be, from outside through the interface, and holds.
+- The interface is exact. Regenerated, the software must have the same interface: a library every public function,
+  class and method, with its parameters, defaults, results and errors; a server every route, method, path, parameter,
+  body, header and status code; a command line every command, subcommand, argument and option - each of its names - with
+  its default, output and exit code; a user interface every screen and control and what each does; and for all of them
+  the environment variables, configuration files and keys, files read and written, and formats. Check it against the
+  map: the definitions the entry points, the callers and the original's tests reach. A long exact list may be a linked
+  resource the functional specs refer to.
+- The testing scripts are written: cultivate with implement-unit-testing-script, then with
+  implement-conformance-testing-script, `plainFile` the first module by its whole path - {{plainDir}}/<module>.plain: a
+  path is read from this chat's folder. A part on a stack of its own has its own config.turri.<module>.yaml, and its own
+  scripts.
+- Every module parses, and {{work}}/report.md says what was captured, the modules in order, the functional specs against
+  the budget, what was left out and why, every decision, what you were unsure of, and what to do next. Tell the person in
+  a few lines, with the report's path: turri opened in {{plainDir}} regenerates it.

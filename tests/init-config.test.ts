@@ -72,11 +72,7 @@ describe("turri init-config", () => {
     });
     // Commented out, the optional ones have no value.
     const config0 = readProjectConfig(dir);
-    expect(config0.models).toEqual({
-      "capture-exploration": { model: "anthropic/claude-haiku-5-5", thinking: "low" },
-      "capture-analysis": { model: "anthropic/claude-sonnet-5-5", thinking: "low" },
-      capture: { model: "anthropic/claude-opus-5-5", thinking: "medium" },
-    });
+    expect(config0.models).toBeUndefined();
     for (const key of ["module", "judgeModel", "conformanceBudget", "unittestsScript", "conformanceTestsScript", "prepareEnvironmentScript"] as const) {
       expect(config0[key], key).toBeUndefined();
     }
@@ -102,7 +98,7 @@ describe("turri init-config", () => {
     rmSync(global);
   });
 
-  it("sets the project and capture models in an existing config without resetting its other settings", async () => {
+  it("sets the project models in an existing config without resetting its other settings", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), "module: app.plain\nharness-model:\n  model: old/one\n  thinking: high\nmutation-testing: false\n");
     const result = await initConfig(dir, { vendor: "openai" });
     expect(result).toMatchObject({ written: true });
@@ -118,25 +114,22 @@ describe("turri init-config", () => {
     expect(readFileSync(join(dir, "config.turri.yaml"), "utf8")).toBe(QUICK_START_CONFIG);
   });
 
-  it("switches existing capture models to the selected Bedrock geography and keeps turn limits and other roles", async () => {
+  it("switches the chat and coding models to the selected Bedrock geography and keeps turn limits and other roles", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), [
-      "models:", "  capture-analysis: custom/analysis:high", "  capture: { turn-limit: 280 }", "#   default: custom/default", "",
+      "models:", "  capture: { turn-limit: 280 }", "#   default: custom/default", "",
       "  chat: custom/chat", "  coding: { model: custom/code, turn-limit: 180 }", "  reviewer: custom/reviewer:high", "",
     ].join("\n"));
     const { message } = await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { region: "eu", maker: "anthropic" } });
-    expect(readProjectConfig(dir).models).toMatchObject({
-      "capture-exploration": { model: "amazon-bedrock/eu.anthropic.claude-haiku-5-5", thinking: "low" },
-      "capture-analysis": { model: "amazon-bedrock/eu.anthropic.claude-sonnet-5-5", thinking: "low" },
-      capture: { model: "amazon-bedrock/eu.anthropic.claude-opus-5-5", thinking: "medium", turnLimit: 280 },
+    expect(readProjectConfig(dir).models).toEqual({
       chat: { model: "amazon-bedrock/eu.anthropic.claude-opus-5-5", thinking: "medium" },
       coding: { model: "amazon-bedrock/eu.anthropic.claude-haiku-5-5", thinking: "low", turnLimit: 180 },
       reviewer: { model: "custom/reviewer", thinking: "high" },
     });
-    expect(message).toContain("amazon-bedrock/eu.anthropic.claude-sonnet-5-5:low");
+    expect(message).toContain("amazon-bedrock/eu.anthropic.claude-haiku-5-5:low");
     // Read back as YAML, not read as empty: the roles below the comment and blank line are not written a second time.
     const written = readFileSync(join(dir, "config.turri.yaml"), "utf8");
     expect(configFileProblem(join(dir, "config.turri.yaml"))).toBeUndefined();
-    for (const role of ["capture-analysis", "chat", "coding", "reviewer"]) expect(written.match(new RegExp(`^ {2}${role}:`, "gm"))).toHaveLength(1);
+    for (const role of ["chat", "coding", "reviewer"]) expect(written.match(new RegExp(`^ {2}${role}:`, "gm"))).toHaveLength(1);
   });
 
   it("takes from another tool's config.yaml the keys turri reads too - each in its place in the quick start - and leaves the rest, and config.yaml, as they were", async () => {
