@@ -12,6 +12,8 @@
 
 ### Added
 
+- **A global config, `~/.turri/config.turri.yaml`,** read under every project's: the project's `config.turri.yaml` overrides any key of it, a module's own file over both. `turri init-config --global` writes it (`initConfig(dir, { global: true })`); `/settings` and the chat still write the project's file. `TURRI_HOME` names another folder for it. `globalConfigDir`, `globalConfigFile` and `shownGlobalConfigFile` are exported.
+- **`command-timeout`**, seconds a command may run before it is stopped - an agent's own and every testing script run - in the config and in `/settings`, written by `init-config` at its default, 120. `TURRI_COMMAND_TIMEOUT` still wins over it; a test run stopped at the limit now says to raise `command-timeout`.
 - A pulse's coding agent is given the whole of \*\*\*plain, in parts kept apart: what is implemented so far, what it implements now (`<spec change>`), and the future (`<future>`) - the rest of \*\*\*plain to the last module to be built on its module, those modules included, grouped by module and read from \*\*\*plain rather than the plan. The future is context for building towards, never built ahead of its pulse. Its reviewer reads the same.
 - It is given every functional spec's scenarios too, in `<scenarios>`, each marked implemented, now or future: examples of what a functional spec says, which the code is made to do - never carried out as unit tests, nor as conformance tests.
 - A module to be built on a codebase's module that does not parse - half-written, requiring a module not there yet, or with a test plain file that does not parse - holds that codebase: nothing is planned or started there until it parses, and its status says why.

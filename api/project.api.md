@@ -198,6 +198,9 @@ interface CheckResult {
 }
 
 // @public
+export function commandTimeoutMs(root?: string): number;
+
+// @public
 export const CONFIG_FILE = "config.turri.yaml";
 
 // @public
@@ -237,6 +240,9 @@ export function credentialsFile(agentDir?: string): string;
 
 // @public
 export function debugMode(project: string): boolean;
+
+// @public
+export const DEFAULT_COMMAND_TIMEOUT_S = 120;
 
 // @public
 export const DEFAULT_PARALLEL = 8;
@@ -344,6 +350,12 @@ export type ExportResult = {
 };
 
 // @public
+export function globalConfigDir(): string;
+
+// @public
+export function globalConfigFile(): string;
+
+// @public
 export function hasProjectConfig(root: string): boolean;
 
 // @public
@@ -368,6 +380,7 @@ export interface InitConfigOptions {
     bedrock?: BedrockChoice;
     catalogue?: ModelCatalogue;
     force?: boolean;
+    global?: boolean;
     models?: ModelPair;
     paint?: Paint;
     vendor?: Vendor;
@@ -990,6 +1003,7 @@ export interface ProjectConfig {
     baseFolder?: string;
     cacheKeep?: number;
     codingModel?: ModelChoice;
+    commandTimeout?: number;
     compactAt?: number;
     conformanceTests?: boolean;
     conformanceTestsScript?: string;
@@ -1268,6 +1282,7 @@ export type SettingValues = {
     "max-specs-per-pulse": number;
     "max-lines-per-pulse": number;
     "turn-limit": number;
+    "command-timeout": number;
     "compact-at": number;
     "rules-off": string[];
     "agent-env.files": string[];
@@ -1281,6 +1296,9 @@ export type SettingValues = {
 } & {
     [R in ModelRole as `models.${R}.turn-limit`]: number;
 };
+
+// @public
+export function shownGlobalConfigFile(): string;
 
 // @public
 export function skillModel(root: string, role?: "harness" | "coding"): string | undefined;

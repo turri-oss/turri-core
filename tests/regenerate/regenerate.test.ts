@@ -236,7 +236,7 @@ describe("rendering a spec diff", () => {
       const said = describeEnvironmentError(stopped as InstanceType<typeof EnvironmentError>);
       expect(said).toContain("the environment lacks more time for a test run than its 2s limit");
       expect(said).toContain("two tests passed and it was still going");
-      expect(said).toContain("TURRI_COMMAND_TIMEOUT");
+      expect(said).toContain("raise `command-timeout`, in seconds, above 2 (e.g. `command-timeout: 6`) in config.turri.yaml");
       // Rolled back: the change's test is gone.
       expect(readFileSync(join(dir, "plain_modules", "app", "code", "test_app.py"), "utf8")).not.toContain("HANG");
     });

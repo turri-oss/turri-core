@@ -1666,6 +1666,7 @@ export type SettingValues = {
     "max-specs-per-pulse": number;
     "max-lines-per-pulse": number;
     "turn-limit": number;
+    "command-timeout": number;
     "compact-at": number;
     "rules-off": string[];
     "agent-env.files": string[];

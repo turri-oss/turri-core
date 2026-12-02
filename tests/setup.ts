@@ -5,6 +5,15 @@ process.env.TURRI_PROVIDER_RETRY_DELAY ??= "0";
 process.env.TURRI_LEDGER ??= "off";
 // No test asks npm for the newest turri: the banner, --version and doctor leave it out.
 process.env.TURRI_UPDATE_CHECK ??= "off";
+// No test reads the person's global config, ~/.turri/config.turri.yaml: a folder of the test run's own, empty, is the
+// global config's - a test that wants one writes it there.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const turriHome = mkdtempSync(join(tmpdir(), "turri-home-"));
+process.env.TURRI_HOME = turriHome;
+// Nor a command time limit from the environment the tests were started in.
+delete process.env.TURRI_COMMAND_TIMEOUT;
 import { afterAll } from "vitest";
 import { killAllGroups } from "../src/regenerate/shell.ts";
 
@@ -12,4 +21,5 @@ import { killAllGroups } from "../src/regenerate/shell.ts";
 // signal, and what it started would otherwise outlive it.
 afterAll(() => {
   killAllGroups();
+  rmSync(turriHome, { recursive: true, force: true });
 });

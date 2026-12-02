@@ -136,5 +136,5 @@ For Gemini, `GEMINI_API_KEY` is what makes [pi](https://pi.dev) *offer* the goog
 | variable | |
 | --- | --- |
 | `PLAIN_TEMPLATE_DIRS` | template directories, separated as `PATH` is (`:`, or `;` on Windows), e.g. the standard library |
-| `TURRI_COMMAND_TIMEOUT` | seconds a command may run before it is stopped - an agent's own, its tests (default `120`) |
+| `TURRI_COMMAND_TIMEOUT` | seconds a command may run before it is stopped - an agent's own, its tests - over `command-timeout` in the config (default `120`) |
 | `TURRI_LEDGER` | `off`: write no [ledger](using.md#the-ledger) at all, whatever `ledger-keep:` says - the test suite sets it |
