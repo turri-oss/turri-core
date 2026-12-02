@@ -230,6 +230,44 @@ function sectionsOfLines(lines: string[]): Array<{ section: string; index: numbe
   });
 }
 
+/**
+ * git's hunks between two serialized trees, with no context. Where `before` is section headers alone - a module not
+ * built yet - and `after` holds them in the same order, every other line of `after` is added: those hunks are written
+ * here, as git writes them, without running git once for every module of a project. Otherwise git's.
+ */
+export function hunksOf(before: string, after: string): string[] {
+  return insertedHunks(before, after) ?? diffTrees(before, after, 0).split("\n");
+}
+
+function insertedHunks(before: string, after: string): string[] | undefined {
+  if (!after.endsWith("\n") || (before !== "" && !before.endsWith("\n"))) return undefined;
+  const old = before.split("\n").slice(0, -1);
+  if (!old.every((line) => headerOf(line) !== undefined)) return undefined;
+  const hunks: string[] = [];
+  let matched = 0;
+  let run: string[] = [];
+  let runStart = 0;
+  const flush = () => {
+    if (run.length === 0) return;
+    hunks.push(`@@ -${matched},0 +${runStart}${run.length === 1 ? "" : `,${run.length}`} @@`, ...run.map((line) => `+${line}`));
+    run = [];
+  };
+  after
+    .split("\n")
+    .slice(0, -1)
+    .forEach((line, index) => {
+      if (matched < old.length && line === old[matched]) {
+        flush();
+        matched += 1;
+      } else {
+        if (run.length === 0) runStart = index + 1;
+        run.push(line);
+      }
+    });
+  flush();
+  return matched === old.length ? hunks : undefined;
+}
+
 /** The changes that take one serialized tree to another, in the order git lists them. */
 export function changesBetween(before: string, after: string): SpecChange[] {
   const lines = before.split("\n").slice(0, -1);
@@ -237,7 +275,8 @@ export function changesBetween(before: string, after: string): SpecChange[] {
   const whereAfter = sectionsOfLines(after.split("\n").slice(0, -1));
   const changes: SpecChange[] = [];
   let order = 0;
-  const hunks = diffTrees(before, after, 0).split("\n");
+  // From nothing - a module not built yet - every line is added: the one hunk git would give, with no git run.
+  const hunks = hunksOf(before, after);
   for (let i = 0; i < hunks.length; i += 1) {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,\d+)? @@/.exec(hunks[i]!);
     if (match === null) continue;

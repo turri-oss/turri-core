@@ -1,6 +1,6 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { IMPORT_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
+import { IMPORT_DIRECTIVE, keptForParse, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
 import { getFrids } from "../plain/spec.ts";
 import { readProjectConfig } from "../config.ts";
 import { isStdlibModule } from "../plain/stdlib.ts";
@@ -46,6 +46,13 @@ export function resolveRequiresChain(
 ): ChainEntry[] {
   const dirs = resolveTemplateDirs(plainFile, templateDirs);
   const root = resolve(buildRoot ?? modulesRoot(projectDirOf(plainFile)));
+  // Once for a parse scope - a copy of the list, for a caller that builds on it: the chains of a project's modules hold
+  // each other's, and looking across the project asks for each of them again and again.
+  const key = `chain\0${resolve(plainFile)}\0${dirs.join("\0")}\0${root}\0${JSON.stringify(options)}`;
+  return [...keptForParse(key, () => requiresChainOf(plainFile, dirs, root, options))];
+}
+
+function requiresChainOf(plainFile: string, dirs: string[], root: string, options: ParseOptions): ChainEntry[] {
   const chain: ChainEntry[] = [];
   const seen = new Set<string>();
 

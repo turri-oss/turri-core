@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
-import { plainFileParser, withParseCache } from "../plain/parser.ts";
+import { keptForParse, plainFileParser, withParseCache } from "../plain/parser.ts";
 import { STDLIB_ROOT } from "../plain/stdlib.ts";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_PLAIN_FILES, TEST_REQUIREMENTS, type MarshalledPlainSource, type TestPlainFileBinding } from "../plain/spec.ts";
 import { testPlainFilesOf } from "../test-plain-files.ts";
@@ -458,10 +458,13 @@ export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
 
 /** One module of a chain as its .plain file has it now. */
 function moduleTree(entry: ChainEntry): { module: string; tree: MarshalledPlainSource } {
-  // Its linked resources hashed where its links point: what a file holds is part of the spec.
-  const dirs = resolveTemplateDirs(entry.plainFile);
-  // Its test plain files bound to it: each functional spec with its scenarios, and every one of them with a test plain file.
-  return { module: entry.moduleName, tree: withResourceDigests(plainFileParser(basename(entry.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(entry.plainFile) })[1], dirs) };
+  // Once for a parse scope: every chain the module is in - each module's above it - asks for it.
+  return keptForParse(`moduleTree\0${entry.moduleName}\0${entry.plainFile}`, () => {
+    // Its linked resources hashed where its links point: what a file holds is part of the spec.
+    const dirs = resolveTemplateDirs(entry.plainFile);
+    // Its test plain files bound to it: each functional spec with its scenarios, and every one of them with a test plain file.
+    return { module: entry.moduleName, tree: withResourceDigests(plainFileParser(basename(entry.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(entry.plainFile) })[1], dirs) };
+  });
 }
 
 /**
@@ -496,8 +499,10 @@ const heldUntilItParses = (state: ModuleState) => state.why !== undefined && (st
  * the codebases below that are left as they are.
  */
 function chainsFor(plainFile: string): ChainEntry[][] {
-  const tips = builtTips(plainFile);
-  return tips.length > 0 ? tips : [resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true })];
+  return keptForParse(`chainsFor\0${plainFile}`, () => {
+    const tips = builtTips(plainFile);
+    return tips.length > 0 ? tips : [resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true })];
+  });
 }
 
 /**
@@ -547,7 +552,12 @@ export interface ModuleCompletion {
  * The modules above the delivered codebase have nothing completed. One entry per chain; planning nothing, calling no model.
  */
 export function functionalityCompletion(plainFile: string): Array<{ codebase: string; modules: ModuleCompletion[] }> {
-  return withParseCache(() => chainsFor(resolve(plainFile)).map((chain) => codebaseCompletion(chain)));
+  return withParseCache(() =>
+    chainsFor(resolve(plainFile)).map((chain) =>
+      // Once for a parse scope: the modules of a chain all have its completion.
+      keptForParse(`completion\0${chain.map((entry) => entry.plainFile).join("\0")}`, () => codebaseCompletion(chain)),
+    ),
+  );
 }
 
 /**
@@ -1838,7 +1848,8 @@ export function createWorkLoop(options: {
             const tip = tipOf(codebase);
             // The codebase as the loop knows it, or - never asked for - as its records have it.
             const state = modules.get(tip.buildDir) ?? { chain: codebase };
-            return withModuleConfig(state, (): DriftReport => {
+            // Once for a parse scope: a codebase is in the chain of every module above it, and each one's drift reports it.
+            return keptForParse(`drift\0${tip.buildDir}\0${codebase.map((each) => each.plainFile).join("\0")}`, () => withModuleConfig(state, (): DriftReport => {
               const report: DriftReport = { module: tip.moduleName, plainFile: tip.plainFile, code: undefined, conformance: undefined, ...(conformanceTestsOn(tip.plainFile) ? {} : { conformanceOff: true as const }) };
               let spec: SpecSnapshot;
               try {
@@ -1887,7 +1898,7 @@ export function createWorkLoop(options: {
                 if (fresh !== undefined && fresh.rebuild.some((entry) => entry.buildDir === tip.buildDir)) report.startOver = { requires: fresh.modules, codebases: fresh.rebuild.map((entry) => entry.moduleName) };
               }
               return report;
-            });
+            }));
           }),
         ),
       );

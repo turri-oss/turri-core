@@ -62,24 +62,58 @@ export function addReads(into: Reads | undefined = noted, reads: Reads): void {
   for (const [path, what] of reads) if (!into.has(path) || typeof what === "string") into.set(path, what);
 }
 
+/**
+ * Each file's text, or whether it is there, as read once for the length of a run in which nothing changes - the parse
+ * cache's (`withParseCache`): checking a kept parse reads the files it read, and a run over a project of long chains
+ * checks the same ones thousands of times.
+ */
+let scoped: Map<string, string | null> | undefined;
+
+/** `run` with each file's state read once in it, however many kept parses are checked against it. */
+export function withScopedReads<T>(run: () => T): T {
+  if (scoped !== undefined) return run();
+  scoped = new Map();
+  try {
+    return run();
+  } finally {
+    scoped = undefined;
+  }
+}
+
+function textNow(path: string): string | null {
+  const known = scoped?.get(`text\0${path}`);
+  if (known !== undefined) return known;
+  let text: string | null;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    text = null;
+  }
+  scoped?.set(`text\0${path}`, text);
+  return text;
+}
+
+function thereNow(path: string): boolean {
+  const known = scoped?.get(`there\0${path}`);
+  if (known !== undefined) return known === "";
+  let there: boolean;
+  try {
+    there = statSync(path).isFile();
+  } catch {
+    there = false;
+  }
+  scoped?.set(`there\0${path}`, there ? "" : null);
+  return there;
+}
+
 /** Whether each file noted is still as it was: the same text, still there, still not there. */
 export function readsHold(reads: Reads): boolean {
   for (const [path, was] of reads) {
     if (typeof was === "string") {
-      try {
-        if (readFileSync(path, "utf8") !== was) return false;
-      } catch {
-        return false;
-      }
+      if (textNow(path) !== was) return false;
       continue;
     }
-    let there: boolean;
-    try {
-      there = statSync(path).isFile();
-    } catch {
-      there = false;
-    }
-    if (there !== (was === FOUND)) return false;
+    if (thereNow(path) !== (was === FOUND)) return false;
   }
   return true;
 }

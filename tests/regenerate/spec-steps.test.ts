@@ -7,6 +7,8 @@ import {
   applyChanges,
   changesBetween,
   describeChange,
+  diffTrees,
+  hunksOf,
   makeStep,
   parseTree,
   sameSpec,
@@ -471,5 +473,28 @@ describe("a step's diff of the test plain files", () => {
     expect(step.textDiff).toContain("+++ b/tests/shorty/create-link.plain");
     expect(step.textDiff).toContain("@@ -0,0 +1,");
     expect(step.textDiff).not.toMatch(/^-(?!-- )/m);
+  });
+});
+
+describe("the hunks between two trees", () => {
+  const hunkLines = (diff: string) => diff.split("\n").filter((line) => /^@@ |^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line));
+  const tree = (specs: number): MarshalledPlainSource => ({
+    definitions: [{ markdown: "- :Task: is a thing to do." }],
+    "implementation reqs": [{ markdown: "- Python 3.12." }],
+    "functional specs": Array.from({ length: specs }, (_, at) => ({ id: `spec-${at}`, markdown: `Spec ${at}.`, linked_resources: [], conformance_tests: [], acceptance_tests: [] })),
+  });
+
+  it("are git's for a module not built yet - from nothing, or from its sections alone - written without git", () => {
+    for (const after of [serializeTree(tree(1)), serializeTree(tree(3)), serializeTree({ "functional specs": tree(2)["functional specs"] })]) {
+      for (const before of ["", serializeTree({})]) {
+        expect(hunksOf(before, after).filter((line) => /^@@ |^[+-]/.test(line))).toEqual(hunkLines(diffTrees(before, after, 0)));
+      }
+    }
+  });
+
+  it("are git's own once something is built", () => {
+    const before = serializeTree(tree(2));
+    const after = serializeTree(tree(3));
+    expect(hunksOf(before, after)).toEqual(diffTrees(before, after, 0).split("\n"));
   });
 });
