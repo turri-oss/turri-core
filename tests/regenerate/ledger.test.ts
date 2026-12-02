@@ -5,7 +5,8 @@ import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { reportModelEvent, reportStage, withPlace } from "../../src/regenerate/activity.ts";
 import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { healing, ledgerDir, onLedgerEvent, readLedger, record, startLedger, stopLedger, tidy, type LedgerEntry } from "../../src/regenerate/ledger.ts";
+import { healing, ledgerDir, onLedgerEvent, readLedger, record, recordChatInto, startLedger, stopLedger, tidy, type LedgerEntry } from "../../src/regenerate/ledger.ts";
+import { inChat } from "../../src/chat-scope.ts";
 import { asJob, describePulseView, describeRuns, earlierPulses, pulseView, runViews } from "../../src/regenerate/ledger-view.ts";
 import { landWork, startWork } from "../../src/regenerate/lineage.ts";
 import { forgetSecretsForTests, registerSecrets } from "../../src/regenerate/masking.ts";
@@ -14,6 +15,8 @@ let project: string;
 
 beforeEach(() => {
   project = realpathSync(mkdtempSync(join(tmpdir(), "turri-ledger-")));
+  // A turri project: a session's own folder keeps a ledger only when it is one.
+  writeFileSync(join(project, "config.turri.yaml"), "# a turri project\n");
 });
 afterEach(() => {
   stopLedger();
@@ -41,6 +44,7 @@ describe("the ledger", () => {
 
   it("records a model call made for no job in the project its place names - the planner's - not where turri started", async () => {
     const started = realpathSync(mkdtempSync(join(tmpdir(), "turri-ledger-started-")));
+    writeFileSync(join(started, "config.turri.yaml"), "# a turri project\n");
     try {
       startLedger({ mode: "test", project: started });
       await withPlace({ project, module: "tally" }, async () => {
@@ -52,6 +56,45 @@ describe("the ledger", () => {
       expect(readLedger(started, { kinds: ["model.call"] })).toMatchObject([{ kind: "model.call", agent: { label: "the chat" } }]);
     } finally {
       rmSync(started, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps nothing in the session's folder while it is no turri project - its events still heard - and the run from the moment it is one", () => {
+    const codebase = realpathSync(mkdtempSync(join(tmpdir(), "turri-ledger-codebase-")));
+    const heard: string[] = [];
+    const stop = onLedgerEvent((entry, where) => heard.push(`${entry.kind} ${where === codebase ? "codebase" : where}`));
+    try {
+      startLedger({ mode: "test", project: codebase });
+      record({ kind: "chat.opened", reopened: false }, { project: codebase });
+      reportModelEvent({ kind: "call", label: "the chat" });
+      expect(readdirSync(codebase)).toEqual([]);
+      expect(heard).toEqual(["run.started codebase", "chat.opened codebase", "model.call codebase"]);
+      // A project now - config.turri.yaml written in the session: the run is kept from here, begun as any run is.
+      writeFileSync(join(codebase, "config.turri.yaml"), "conformance-tests: false\n");
+      reportModelEvent({ kind: "call", label: "the chat" });
+      stopLedger();
+      expect(kinds(readLedger(codebase))).toEqual(["run.started", "model.call", "run.ended"]);
+      expect(heard.filter((line) => line.startsWith("run.started"))).toHaveLength(1);
+    } finally {
+      stop();
+      rmSync(codebase, { recursive: true, force: true });
+    }
+  });
+
+  it("records a capturing chat's events with no place of their own in the project it writes, never the session's folder", () => {
+    const codebase = realpathSync(mkdtempSync(join(tmpdir(), "turri-ledger-codebase-")));
+    const chat = { id: "capturing", asking: new Set<() => void>() };
+    try {
+      startLedger({ mode: "test", project: codebase });
+      recordChatInto(chat.id, project);
+      inChat(chat, () => reportModelEvent({ kind: "call", label: "the chat" }));
+      reportModelEvent({ kind: "call", label: "another chat" });
+      stopLedger();
+      expect(readLedger(project, { kinds: ["model.call"] })).toMatchObject([{ kind: "model.call", chat: "capturing", agent: { label: "the chat" } }]);
+      expect(readdirSync(codebase)).toEqual([]);
+    } finally {
+      recordChatInto(chat.id, undefined);
+      rmSync(codebase, { recursive: true, force: true });
     }
   });
 

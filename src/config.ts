@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
@@ -999,6 +999,11 @@ function readConfigFileNow(path: string): ProjectConfig {
 /** Keys a config file is read for besides CONFIG_KEYS: the older spellings turri still takes. */
 const OLDER_KEYS = ["model", "turn_limit"];
 
+/** Whether turri reads a top-level key of a config file: one of its settings, or an older spelling it still takes. */
+export function readsConfigKey(key: string): boolean {
+  return (Object.values(CONFIG_KEYS) as string[]).includes(key) || OLDER_KEYS.includes(key);
+}
+
 /**
  * The keys of the project's own config files - config.turri.yaml and each module's - that turri reads nothing of: a setting
  * turri no longer has (`test-advisor`), or one misspelt. Said as turri starts, so a setting the person thinks is on is
@@ -1006,7 +1011,7 @@ const OLDER_KEYS = ["model", "turn_limit"];
  */
 export function unknownConfigKeys(root: string): Array<{ file: string; keys: string[] }> {
   // An old name of a renamed key is said on a line of its own (configLines), not as a key turri does not read.
-  const known = new Set<string>([...Object.values(CONFIG_KEYS), ...OLDER_KEYS, ...Object.keys(RENAMED_KEYS)]);
+  const known = (key: string) => readsConfigKey(key) || key in RENAMED_KEYS;
   const found: Array<{ file: string; keys: string[] }> = [];
   for (const file of namesIn(root).filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name)).sort()) {
     let parsed: unknown;
@@ -1016,7 +1021,7 @@ export function unknownConfigKeys(root: string): Array<{ file: string; keys: str
       continue;
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
-    const keys = Object.keys(parsed).filter((key) => !known.has(key));
+    const keys = Object.keys(parsed).filter((key) => !known(key));
     if (keys.length > 0) found.push({ file, keys });
   }
   return found;
@@ -1164,7 +1169,59 @@ export function configFileProblem(path: string): string | undefined {
   } catch {
     return undefined;
   }
+  return configTextProblem(basename(path), text);
+}
+
+/** A config.turri.yaml or a module's own config.turri.<module>.yaml, by its name. */
+const TURRI_CONFIG_NAME = /^config\.turri(\.[^/\\]+)?\.yaml$/;
+
+/**
+ * Why an agent may not write `text` to `path`, when it is a config.turri*.yaml and the text would not parse - an edit
+ * that cut a comment line in two, a key indented under another - or undefined. A config that does not parse is read as
+ * empty, so one that parses - `before`, the file as it is - is never written so: the agent is told what is wrong and
+ * puts it right, the file as it was. One that does not parse already may be, while it is put right.
+ */
+export function configWriteRefusal(path: string, text: string, before: string | undefined = textIfThere(path)): string | undefined {
   const file = basename(path);
+  if (!TURRI_CONFIG_NAME.test(file)) return undefined;
+  if (before !== undefined && configTextProblem(file, before) !== undefined) return undefined;
+  const problem = configTextProblem(file, text);
+  if (problem === undefined) return undefined;
+  return (
+    `${problem} - so nothing was written, and ${file} is as it was. A config that does not parse is read as empty: ` +
+    "none of it would apply. Set each key once, in a line of its own, and keep every comment line whole."
+  );
+}
+
+/**
+ * A config.turri*.yaml about to be changed by a tool that writes it itself - pi's edit: what it is now, and the check
+ * made once the tool has run, which puts the file back when the tool left it not parsing and says why
+ * (`configWriteRefusal`), or is undefined.
+ */
+export function configEditGuard(path: string): () => string | undefined {
+  if (!TURRI_CONFIG_NAME.test(basename(path))) return () => undefined;
+  const before = textIfThere(path);
+  return () => {
+    const after = textIfThere(path);
+    if (after === undefined || after === before) return undefined;
+    const refusal = configWriteRefusal(path, after, before);
+    if (refusal === undefined) return undefined;
+    if (before === undefined) rmSync(path, { force: true });
+    else writeFileSync(path, before);
+    return refusal;
+  };
+}
+
+function textIfThere(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** Why a config file's text - `file` by name - does not parse, as `configFileProblem` says it, or undefined when it does. */
+export function configTextProblem(file: string, text: string): string | undefined {
   try {
     const parsed = loadYaml(text);
     if (parsed !== null && parsed !== undefined && (typeof parsed !== "object" || Array.isArray(parsed))) return `${file} is not a list of settings, a key and its value a line`;

@@ -827,6 +827,71 @@
   }
 }
 {
+  "name": "capture_progress",
+  "label": "Capture progress",
+  "description": "Show the person how far the capture this chat is doing has got: a bar above their input, with your plan's phases. Call it with `phases`, your plan, before any other work of the capture, and again whenever the plan changes; then with `phase` as you start each phase, and `done` of `total` as its items are done - modules written, scenarios checked - with `doing`, what you are on now. Call it as often as the work moves: it returns at once, saying where the bar is. submit_capture ends the capture.",
+  "promptSnippet": "capture_progress: show the person the capture's plan, and how far it has got",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "phases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "title"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "The phase in a few words, as the person reads it: `Write the modules`."
+            },
+            "share": {
+              "type": "number",
+              "description": "Its share of the whole work, against the other phases': the phase that takes longest the largest. Default 1."
+            }
+          }
+        },
+        "description": "Your plan: the phases you will go through, in order. Given first, and again whole whenever it changes."
+      },
+      "phase": {
+        "type": "integer",
+        "description": "The phase you start now, numbered from 1. Left out while you go on in the one you are in."
+      },
+      "done": {
+        "type": "integer",
+        "description": "How many of the current phase's items are done, of `total`."
+      },
+      "total": {
+        "type": "integer",
+        "description": "How many items the current phase has - given with its first `done`, and again when it changes."
+      },
+      "doing": {
+        "type": "string",
+        "description": "What you are on now, in a few words: `module 3, orders`."
+      }
+    }
+  }
+}
+{
+  "name": "submit_capture",
+  "label": "Submit capture",
+  "description": "End the capture this chat is doing - once you are done, as its last step, before you tell the person anything. turri first waits for the testing scripts being written in the background to land, then checks the captured project: the report, every config file parsing, every module parsing with no step of adding tests skipped, and the unit and conformance testing scripts there. What is not done comes back, each with what puts it right: do it, and call this again. Once it is done, the result says what to tell the person.",
+  "promptSnippet": "submit_capture: end the capture - turri waits for its testing scripts and checks the captured project",
+  "parameters": {
+    "type": "object",
+    "required": [
+      "summary"
+    ],
+    "properties": {
+      "summary": {
+        "type": "string",
+        "description": "The report in a few lines, for the person: the modules and their functional specs, the scenarios and how they were checked against the original, the interface, what was left out and why, behaviour captured as it is that looks wrong, and what you were unsure of. The report's path and how to regenerate it are told with it."
+      }
+    }
+  }
+}
+{
   "name": "subagent",
   "label": "Sub-agent",
   "description": "Start a sub-agent - on this chat's model, knowing every ***plain rule - on a part of a codebase. It sees nothing of this conversation: `task` is all it knows. It reads the folders it is given, and writes only in `writes`: ***plain it writes, or other files the task asks for. With `shell` it works in a copy of the first folder, to install and run the code and its tests - never the original. Returns its result - what the task asked it to return - saved also to `result_file` when given. Calls made in one turn run side by side, 8 at most at once, the rest waiting: several study or write a codebase's parts at once.",

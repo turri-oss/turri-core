@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { dump as dumpYaml, load as loadYaml } from "js-yaml";
 import { PACKAGE_ROOT } from "./environment.ts";
 import { loadRules } from "./rules.ts";
-import { adoptLegacyConfig, AGENT_ROLES, CONFIG_FILE, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, splitModelSpec, THINKING_LEVELS, type AgentRole } from "./config.ts";
+import { adoptLegacyConfig, AGENT_ROLES, CONFIG_FILE, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readsConfigKey, RENAMED_KEYS, splitModelSpec, THINKING_LEVELS, type AgentRole } from "./config.ts";
 import { TurriError } from "./errors.ts";
 
 /**
@@ -360,6 +360,42 @@ export function withSetting(text: string, key: string, value: unknown): string {
   if (Object.keys(block).length === 0) return withTopLevel(text, top!, undefined);
   const lines = dumpYaml({ [top!]: block }, { flowLevel: 2, lineWidth: -1 }).trimEnd().split("\n");
   return withTopLevel(text, top!, lines);
+}
+
+/**
+ * The file without a top-level key and what was written for it: its lines, the comment straight above them, and the
+ * blank line that set the two apart from what comes before.
+ */
+function withoutKey(text: string, key: string): string {
+  const lines = text.split("\n");
+  const found = blockOf(lines, key);
+  if (found === undefined) return text;
+  let from = found.at;
+  while (from > 0 && lines[from - 1]!.startsWith("#")) from -= 1;
+  if (from > 0 && lines[from - 1] === "" && (found.end === lines.length || lines[found.end] === "")) from -= 1;
+  return [...lines.slice(0, from), ...lines.slice(found.end)].join("\n");
+}
+
+/**
+ * A config file's text with only what turri reads: an old name of a renamed key under its new one - its line and comment
+ * kept - or taken out where the new one is set too, and every key turri does not read taken out, with the comment written
+ * for it. A text that does not parse is given back as it is.
+ */
+export function withKeysTurriReads(text: string): string {
+  let parsed: unknown;
+  try {
+    parsed = loadYaml(text);
+  } catch {
+    return text;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return text;
+  let out = text;
+  for (const [from, to] of Object.entries(RENAMED_KEYS)) {
+    if (!(from in parsed)) continue;
+    out = to in parsed ? withoutKey(out, from) : out.replace(new RegExp(`^${from.replace(/[-]/g, "\\-")}(?=[ \\t]*:)`, "m"), to);
+  }
+  for (const key of Object.keys(parsed)) if (!readsConfigKey(key) && !(key in RENAMED_KEYS)) out = withoutKey(out, key);
+  return out;
 }
 
 /** A setting's value as the file has it - the raw value, before turri reads it - or undefined when it is not set. */

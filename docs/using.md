@@ -169,7 +169,7 @@ The coding and conformance agents cannot read the logs: they are outside `plain_
 
 The logs keep everything a pulse's agents said, for reading one pulse closely. The ledger keeps what turri did, as facts, across pulses, sessions and runs - to answer *why did last night's run fail*, *how often does the debugger fail*, *what did this module cost*, long after the session that ran it is gone (`src/regenerate/ledger.ts`).
 
-It is in `.turri/ledger/` in the project, a JSON line an event, one file a run - a conversation, a headless run, a host's session: `<time>-<run>-p<pid>.jsonl`. Each line has the time with its date, its order in the run, the run, and - where they apply - the pulse, the module and the agent. What it records:
+It is in `.turri/ledger/` in the project, a JSON line an event, one file a run - a conversation, a headless run, a host's session: `<time>-<run>-p<pid>.jsonl`. A session's folder keeps one only while it is a turri project - a config file, or `plain_modules/` - from the moment it becomes one; a folder that is not, such as a codebase turri was opened on to capture it, is left as it was, and a chat capturing a codebase records into the project it writes ([capture](capture.md#what-it-writes)). What is not written is still heard by a front end. Each line has the time with its date, its order in the run, the run, and - where they apply - the pulse, the module and the agent. What it records:
 
 | | |
 | --- | --- |

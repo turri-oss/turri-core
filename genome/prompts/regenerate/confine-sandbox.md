@@ -19,7 +19,7 @@ You work in {{write}}. Your file tools read and write {{#if oneWrite}}it{{else}}
 {{/if}}
 {{#if shell}}
 
-Your shell runs on this machine, in {{home}}, with this machine's toolchains. It also has a home folder and a temporary folder of its own (`$HOME`, `$TMPDIR`), and the package caches your build tools already use. The network is open. Nothing else on the machine exists for you: not the specification files, not the project's other folders or modules, not the person's home.{{#if readOnlyInShell}} {{readOnly}} {{#if oneReadOnly}}is{{else}}are{{/if}} read only in your shell too.{{/if}}
+Your shell runs on this machine, in {{home}}, with this machine's toolchains. Every command starts there, already in your folder. It also has a home folder and a temporary folder of its own (`$HOME`, `$TMPDIR`), and the package caches your build tools already use. The network is open. Nothing else on the machine exists for you: not the specification files, not the project's other folders or modules, not the person's home.{{#if readOnlyInShell}} {{readOnly}} {{#if oneReadOnly}}is{{else}}are{{/if}} read only in your shell too.{{/if}}
 
 - Everything you need is in this prompt. Do not look outside your folder: no parent folders, no absolute paths
   elsewhere. A command that names a path outside is refused before it runs. Anything a command changes outside is

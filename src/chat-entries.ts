@@ -99,6 +99,8 @@ export const NOTICE_ANSWER_MESSAGE = "turri_notice_answer";
 export const LAUNCH_MESSAGE = "turri_launch";
 /** The capture the person started with /capture: its brief, for the chat's agent to carry out. */
 export const CAPTURE_MESSAGE = "turri_capture";
+/** The report of the capture that wrote this project, shown in the first chat of a session opened there after it - and read by its agent. */
+export const CAPTURE_REPORT_MESSAGE = "turri_capture_report";
 
 /** Each custom entry turri appends to a chat, by its `customType`: the data it carries. */
 export interface ChatEntryMap {
@@ -133,7 +135,8 @@ export interface ChatMessageMap {
   [JOB_LANDED_MESSAGE]: JobRef;
   [NOTICE_ANSWER_MESSAGE]: undefined;
   [LAUNCH_MESSAGE]: { launch: string; status: LaunchStatus; replacedBy?: string };
-  [CAPTURE_MESSAGE]: { root: string; plainDir: string };
+  [CAPTURE_MESSAGE]: { root: string; plainDir: string; started?: number };
+  [CAPTURE_REPORT_MESSAGE]: { report: string };
 }
 
 /** A custom entry turri appended, by its type. */
@@ -210,7 +213,8 @@ const MESSAGE_SCHEMAS = {
   [JOB_LANDED_MESSAGE]: JobRefSchema,
   [NOTICE_ANSWER_MESSAGE]: undefined,
   [LAUNCH_MESSAGE]: Type.Object({ launch: Str, status: Type.Enum(["waiting", "running", "launched", "failed", "stopped", "superseded"]), replacedBy: Opt(Str) }),
-  [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str }),
+  [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str, started: Opt(Type.Number()) }),
+  [CAPTURE_REPORT_MESSAGE]: Type.Object({ report: Str }),
 };
 
 /**
@@ -232,6 +236,7 @@ const entriesMatch: { [K in keyof ChatEntryMap]: Same<StaticOf<(typeof ENTRY_SCH
 const messagesMatch: { [K in keyof ChatMessageMap]: Same<StaticOf<(typeof MESSAGE_SCHEMAS)[K]>, ChatMessageMap[K]> } = {
   turri_command_outcome: true, turri_job: true, turri_sentinel_concluded: true, turri_skill_run: true, turri_spec_conflict: true,
   turri_sentinel_pulse: true, turri_sentinel_check: true, turri_sentinel_resume: true, turri_job_landed: true, turri_notice_answer: true, turri_launch: true, turri_capture: true,
+  turri_capture_report: true,
 };
 void entriesMatch;
 void messagesMatch;

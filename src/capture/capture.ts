@@ -1,11 +1,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, projectConfigFile, splitModelSpec } from "../config.ts";
-import { currentValue, shownValue, withSetting } from "../config-edit.ts";
+import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, splitModelSpec } from "../config.ts";
+import { currentValue, shownValue, withKeysTurriReads, withSetting } from "../config-edit.ts";
 import { quickStartForCapture } from "../init-config.ts";
+import { checkModules } from "../module-check.ts";
 import { renderPrompt } from "../prompts.ts";
 import { isProjectDir, slashed } from "../regenerate/paths.ts";
-import { accountedFor, mapCodebase, mapSummary, mapText, MODULE_LINES, SLICE_LINES, type CodeMap } from "./map.ts";
+import { projectSources } from "../regenerate/requires-chain.ts";
+import { findTestScripts, testingScriptSkill } from "../regenerate/test-scripts.ts";
+import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
+import { startedProgress } from "./progress.ts";
 
 /**
  * Capture: an existing codebase, whole, written down as ***plain in a project of its own - `<codebase>/plain` - by the
@@ -87,12 +91,15 @@ const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.base
 /**
  * The captured project's first config. It starts as the config in use where the capture was started - the person's models,
  * thinking, reviews, limits - so the capture's agents and every pulse after it run as they chose, without what belongs to the
- * original project alone: its module, testing scripts, base folder and test folder. With none in use, init-config's. Then
- * conformance tests on, and the models the session was opened with over the file's.
+ * original project alone: its module, testing scripts, base folder and test folder, nor a key turri does not read, and an
+ * old name of a renamed key under its new one. With none in use, init-config's. Then conformance tests on, and the models
+ * the session was opened with over the file's.
  */
 export async function captureConfig(source: string | undefined, given: { harnessModel?: string; codingModel?: string }): Promise<string> {
   const carried = source !== undefined && existsSync(source) ? readFileSync(source, "utf8") : "";
-  let text = carried || (await quickStartForCapture(splitModelSpec(given.harnessModel).model, splitModelSpec(given.codingModel).model));
+  // Only what turri reads, under the names it reads them by: a key it renamed, or one it no longer has, would be said under
+  // the captured project's banner from its first start.
+  let text = withKeysTurriReads(carried || (await quickStartForCapture(splitModelSpec(given.harnessModel).model, splitModelSpec(given.codingModel).model)));
   for (const key of ORIGINAL_ONLY) text = withSetting(text, key, undefined);
   text = withSetting(text, CONFIG_KEYS.conformanceTests, true);
   // Where the setting takes effect: under models: when that role's entry overrides the top-level key.
@@ -112,6 +119,8 @@ export async function captureConfig(source: string | undefined, given: { harness
 export interface PreparedCapture extends CaptureTarget {
   /** A capture started before, gone on with. */
   goesOn: boolean;
+  /** Whether the plan an earlier run gave capture_progress is shown again - one it did not finish. */
+  planKept: boolean;
   map: CodeMap;
 }
 
@@ -139,7 +148,7 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   const map = await mapCodebase(root, [plainDir]);
   writeFileSync(join(work, MAP_TEXT), `${mapText(map)}\n`);
   writeFileSync(join(work, MAP_DATA), `${JSON.stringify(map)}\n`);
-  return { root, plainDir, goesOn, map };
+  return { root, plainDir, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, map };
 }
 
 
@@ -151,9 +160,9 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     plainDir,
     work: join(plainDir, CAPTURE_WORK_DIR),
     map: mapSummary(map),
-    moduleLines: String(MODULE_LINES),
     sliceLines: String(SLICE_LINES),
     goesOn: prepared.goesOn,
+    planKept: prepared.planKept,
     unattended: options.unattended,
   });
 }
@@ -163,6 +172,74 @@ export function captureStartedText(prepared: PreparedCapture): string {
   const { root, plainDir, map } = prepared;
   const code = map.files.filter((file) => file.kind === "code").length;
   return `${prepared.goesOn ? "Going on with the capture of" : "Capturing"} ${root} - ${code} code files, ${map.lines.code} lines of code - into ${plainDir}. The chat's agent captures it from a map of the code, with writers for its parts if it wants them; its working files are in ${join(plainDir, CAPTURE_WORK_DIR)}.`;
+}
+
+/** The capture's report, in its working folder: the agent writes it, and the person is pointed to it. */
+export function captureReportFile(plainDir: string): string {
+  return join(plainDir, CAPTURE_WORK_DIR, REPORT);
+}
+
+const REPORT = "report.md";
+
+/**
+ * What the first chat of a session opened in a captured project - `cwd` - is told, and shows: the capture's report as
+ * it is - its summary, when the report cannot be read - and what next.
+ */
+export function capturedText(cwd: string, summary: string): string {
+  const file = captureReportFile(cwd);
+  const next = "The ***plain here is the source of truth now: /regenerate builds it, its first module first.";
+  let report = "";
+  try {
+    report = readFileSync(file, "utf8").trim();
+  } catch {
+    /* none to show: the summary is told instead */
+  }
+  if (report === "") return `Capture finished: ${summary.trim()}\n\n${next}`;
+  return `The capture that wrote this project is done. Its report, ${slashed(relative(cwd, file))}:\n\n${report}\n\n${next}`;
+}
+
+/**
+ * What a capture has yet to do before it is done, by what turri can check without a model - none when it is done: the
+ * report written; every config file of the captured project parsing - read as empty otherwise, it would regenerate
+ * nothing; every module parsing in its project, with no step of adding tests skipped; and the unit and conformance
+ * testing scripts there for every module. Each item says what is wrong and what puts it right.
+ */
+export function captureUnfinished(plainDir: string, run: { since?: number } = {}): string[] {
+  const left: string[] = [];
+  const report = captureReportFile(plainDir);
+  if (!existsSync(report) || readFileSync(report, "utf8").trim() === "") left.push(`There is no report: write ${report}.`);
+  else if (run.since !== undefined && statSync(report).mtimeMs < run.since) left.push(`The report in ${report} is an earlier run's: write this run's.`);
+  // The project's own files: the person's global config, which is not the capture's, is said where it is read.
+  for (const problem of configProblems(plainDir).filter((problem) => existsSync(join(plainDir, problem.file)))) {
+    left.push(`${problem.text}: ${join(plainDir, problem.file)} is read as empty while it does not parse - fix it, each key set once and every comment line whole.`);
+  }
+  const { modules } = projectSources(plainDir);
+  if (modules.length === 0) return [...left, `${plainDir} holds no module: write the ***plain there.`];
+  for (const result of checkModules(plainDir)) {
+    const shown = slashed(relative(plainDir, result.file)) || result.file;
+    if (!result.ok) left.push(`${shown} does not parse: ${[result.error, ...(result.problems ?? [])].filter((text) => text !== undefined && text !== "").join(" ")}`);
+    for (const warning of result.warnings ?? []) left.push(`${shown}: ${warning}`);
+  }
+  // Each script once for the modules built with the same config file: a module's own, else the one of a module it requires.
+  const asked = new Set<string>();
+  for (const module of modules) {
+    let configModule: string | undefined;
+    try {
+      configModule = configModuleFor(module);
+    } catch {
+      continue; // two config files among the modules it requires: its check above says so
+    }
+    const scripts = findTestScripts(plainDir, module);
+    for (const kind of ["unit", "conformance"] as const) {
+      const key = `${kind}\0${configModule ?? ""}`;
+      if (scripts[kind] !== undefined || asked.has(key)) continue;
+      asked.add(key);
+      const { skill, what } = testingScriptSkill(kind);
+      const note = scripts.notes?.[kind];
+      left.push(`There is no ${what} for ${slashed(relative(plainDir, module))}: cultivate ${skill}, plainFile ${module}.${note !== undefined ? ` ${note}` : ""}`);
+    }
+  }
+  return left;
 }
 
 /** The Markdown files in a folder, at any depth. */

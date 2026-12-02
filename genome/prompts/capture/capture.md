@@ -1,6 +1,6 @@
 {{!-- The capture's brief: what the chat's agent is told as /capture starts (src/capture/capture.ts captureBrief). --}}
 {{!-- It says what must hold, what the agent has, ways that work and when it is done: hints, never steps - how is the agent's own. --}}
-{{!-- `map`: the map's summary (src/capture/map.ts mapSummary) - counts, budget, the proposed order, the files that are not code. --}}
+{{!-- `map`: the map's summary (src/capture/map.ts mapSummary) - counts, the build order in slices, the files that are not code. --}}
 Capture the codebase at {{root}} into ***plain, in the project {{plainDir}}: the whole of it, so that turri regenerates
 from that ***plain software that does what this codebase does, through the same interface - and the codebase can be
 abandoned. You do it, here. This brief says what must hold, what you have, ways that work and when you are done; how
@@ -9,7 +9,8 @@ codebase needs.
 {{#if goesOn}}
 
 This capture was started before. Read what is in {{plainDir}} and {{work}} first, and go on from it: never redo what is
-done.
+done.{{#if planKept}} The plan you last gave capture_progress is still shown: say the phase you are in, and give the plan
+again only if it changed.{{else}} No plan of an earlier run is shown: give capture_progress your plan for what is left.{{/if}}
 {{/if}}
 
 What must hold:
@@ -18,6 +19,15 @@ What must hold:
   code, its tests or running it, never from a name alone. Behaviour that looks wrong is captured as it is, and said in
   the report.
 - Every ***plain rule in your system prompt holds, for every line written.
+- The person sees how far you have got only through capture_progress. Give it your plan first, from the map, before
+  any other work of the capture - the phases you will go through, each with its share of the work - then move it as you
+  go: each phase as you start it, its items as they are done, and what you are on.
+- The testing scripts are written in the background while you capture, never waited for. As soon as the first module
+  parses - write it first - start both with cultivate, implement-unit-testing-script and
+  implement-conformance-testing-script side by side, `plainFile` that module by its whole path,
+  {{plainDir}}/<module>.plain (a path is read from this chat's folder), and go on. A part on a stack of its own has its own
+  config.turri.<module>.yaml and its own scripts, started as soon as its first module parses. They are no phase of your
+  plan.
 - What the code leaves open, you decide, and say in the report.
 {{#if unattended}}
   Nobody is here to answer: never ask.
@@ -43,8 +53,6 @@ is not in it. Here is its summary; the whole of it is {{work}}/map.md.
 
 {{map}}
 
-The budget is a guide, not a target: a capture far outside it says why in the report.
-
 What you have:
 - The map, to plan from without reading every file, and to check the ***plain against.
 - {{work}}, for your working files: your conversation is summed up as it grows, and what is on disk is what you keep.
@@ -53,6 +61,8 @@ What you have:
 - capture_coverage: the code your working files do not name yet, by definition, from the map - code is named as `path`
   or `path:start-end`, in a plan, beside the functional specs that capture it, or as left out.
 - parse, to check a module, and cultivate, for the testing scripts.
+- capture_progress, to show the person your plan and how far through it you are: a bar above their input.
+- submit_capture, to end the capture: turri waits for the testing scripts still being written, and checks what it can.
 
 Ways that work - hints, not steps: take what helps this codebase, and leave the rest.
 - Define the modules first: from the map's build order, each module's code, what it builds on and the concepts it
@@ -69,10 +79,10 @@ Ways that work - hints, not steps: take what helps this codebase, and leave the 
   behaves on an edge case, reading code the map could not parse, checking a module's scenarios against the original -
   started in one turn, they work side by side while you go on. It knows only the task you write: give it what it needs.
 - Writers, for a codebase too large to read and hold whole - most past some ten thousand lines of code: a sub-agent for
-  consecutive modules, about {{sliceLines}} lines of code each - the map's slices, small so its conversation stays
-  small, since every call reads it all again - all started in one turn, each writing in a folder of {{work}} and
-  returning what it wrote. Tell each the level above, the interface its modules cover and
-  what the modules before it define; read what each returns against the whole before it lands - a concept defined once,
+  consecutive code in build order, about {{sliceLines}} lines of code each - the map's slices, small so its conversation
+  stays small, since every call reads it all again - all started in one turn, each writing in a folder of {{work}} and
+  returning what it wrote. Tell each the level above, the modules its code goes into, the interface they cover and what
+  the modules before them define; read what each returns against the whole before it lands - a concept defined once,
   behaviour specified once - and copy it in, editing what does not fit, never typing it out again. Below that size,
   writers cost more time than they save: each spends minutes getting to know its part, and sees only that part.
 - Check the scenarios against the original in batches, never one at a time - and past a few modules, hand the checks to
@@ -80,12 +90,11 @@ Ways that work - hints, not steps: take what helps this codebase, and leave the 
   hold, while you go on. Write each check once, as the scenario: never a second time in a harness of your own.
 - Review your work with sub-agents only when the capture is too large for you to hold; a small one you have read whole -
   check it as you write it.
-- Start the testing scripts as soon as the first module parses: they run in the background.
 
 You are done when:
-- The modules, each one concern of about {{moduleLines}} lines of code, require each other in a chain, so each builds
-  only on what is before it, and the code that runs everything comes last. The stack, the conventions and the concepts
-  more than one module uses are in import modules, in {{plainDir}}/template, each defined once.
+- The modules, each one concern, require each other in a chain, so each builds only on what is before it, and the code
+  that runs everything comes last. The stack, the conventions and the concepts more than one module uses are in import
+  modules, in {{plainDir}}/template, each defined once.
 - What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
   {{plainDir}}/base at the paths it has, with `base-folder: base` in {{plainDir}}/config.turri.yaml: the regenerated
   code starts from that folder. What is not the software - vendored, generated, build and development tooling, docs - is
@@ -101,10 +110,11 @@ You are done when:
   the environment variables, configuration files and keys, files read and written, and formats. Check it against the
   map: the definitions the entry points, the callers and the original's tests reach. A long exact list may be a linked
   resource the functional specs refer to.
-- The testing scripts are written: cultivate with implement-unit-testing-script, then with
-  implement-conformance-testing-script, `plainFile` the first module by its whole path - {{plainDir}}/<module>.plain: a
-  path is read from this chat's folder. A part on a stack of its own has its own config.turri.<module>.yaml, and its own
-  scripts.
-- Every module parses, and {{work}}/report.md says what was captured, the modules in order, the functional specs against
-  the budget, what was left out and why, every decision, what you were unsure of, and what to do next. Tell the person in
-  a few lines, with the report's path: turri opened in {{plainDir}} regenerates it.
+- The testing scripts are written - submit_capture waits for any still being written.
+- Every module parses, every config file in {{plainDir}} parses - a setting changed in a line of its own, every comment
+  line kept whole - and {{work}}/report.md says what was captured, the modules in order, their functional specs, what was
+  left out and why, every decision, what you were unsure of, and what to do next.
+
+Then call submit_capture with the report in a few lines, before you say anything to the person: it waits for the testing
+scripts still being written in the background, checks the project, and says what is left - or, once it is done, what to
+tell the person. Until it says the capture is done, it is not: never tell the person it is, nor sum it up.

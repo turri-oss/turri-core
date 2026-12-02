@@ -7,26 +7,18 @@ import { inventory, inventoryText, type Inventory, type InventoryFile } from "./
 /**
  * The map of a codebase, made by code with no model before a capture's agent reads a line of it (docs/capture.md): every
  * file sorted into code, tests and the rest; each code file parsed with Tree-sitter - its definitions with their
- * signatures and lines, the code it uses and the tests that use it; the code in the order it is built, each file after
- * the files it uses, cut into proposed modules and slices; and the budget the capture is sized by. It is a hint, never a
- * gate: a file no grammar reads, or one that parses badly, is listed as such for the agent to read instead.
+ * signatures and lines, the code it uses and the tests that use it; and the code in the order it is built, each file
+ * after the files it uses, cut into slices for writers. How many modules and functional specs capture it is the agent's
+ * to decide: the map says nothing of it. It is a hint, never a gate: a file no grammar reads, or one that parses badly,
+ * is listed as such for the agent to read instead.
  */
 
-/** About how many lines of code a module of the ***plain covers. */
-export const MODULE_LINES = 400;
 /**
- * About how many lines of code a writer - one sub-agent - captures: a slice of consecutive modules. Small, so its
- * conversation stays small - every call reads it all again - and the writers, eight at a time, finish together soon.
+ * About how many lines of code a writer - one sub-agent - captures: a slice of consecutive files in the build order.
+ * Small, so its conversation stays small - every call reads it all again - and the writers, eight at a time, finish
+ * together soon.
  */
 export const SLICE_LINES = 1000;
-/** About how many lines of code a functional spec covers - and the few more any software's interface needs. */
-export const LINES_PER_SPEC = 50;
-const BASE_SPECS = 3;
-
-/** About how many functional specs capture so many lines of code: one for each LINES_PER_SPEC, and BASE_SPECS more. */
-export function specsFor(codeLines: number): number {
-  return Math.round(codeLines / LINES_PER_SPEC) + BASE_SPECS;
-}
 
 export type FileKind = "code" | "test" | "other";
 
@@ -62,25 +54,18 @@ export interface MapFile {
   tests?: string[];
 }
 
-export interface ProposedModule {
-  files: string[];
-  lines: number;
-}
-
 export interface CodeMap {
   root: string;
   files: MapFile[];
   lines: { code: number; test: number; other: number };
   /** The code files in the order they are built: each after the files it uses. */
   order: string[];
-  modules: ProposedModule[];
-  /** Consecutive modules, by their index in `modules`, of about SLICE_LINES each: a writer's. */
-  slices: Array<{ modules: number[]; lines: number }>;
+  /** Consecutive files of the build order, of about SLICE_LINES each: a writer's. */
+  slices: Array<{ files: string[]; lines: number }>;
   /** Files that use each other in a loop, largest first: ordered by how few of the others each uses. */
   loops: Array<{ files: string[]; lines: number }>;
   /** A loop too large to order by what uses what: more than half the code, in ten files or more. */
   knot?: { files: string[]; lines: number };
-  budget: { specs: number; specsLow: number; specsHigh: number; modules: number };
 }
 
 interface Grammar {
@@ -628,25 +613,16 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
 
   const linesOf = new Map(code.map((file) => [file.path, file.lines]));
   const { order, loops, knot } = buildOrder(code, uses, linesOf);
-  const modules = proposeModules(order, linesOf);
-  const slices = proposeSlices(modules);
+  const slices = proposeSlices(order, linesOf);
   const sum = (kind: FileKind) => files.filter((file) => file.kind === kind).reduce((total, file) => total + file.lines, 0);
-  const codeLines = sum("code");
   return {
     root: base,
     files,
-    lines: { code: codeLines, test: sum("test"), other: sum("other") },
+    lines: { code: sum("code"), test: sum("test"), other: sum("other") },
     order,
-    modules,
     slices,
     loops,
     ...(knot !== undefined ? { knot } : {}),
-    budget: {
-      specs: specsFor(codeLines),
-      specsLow: Math.max(1, Math.round(specsFor(codeLines) * 0.8)),
-      specsHigh: Math.max(2, Math.round(specsFor(codeLines) * 1.25)),
-      modules: Math.max(1, Math.round(codeLines / MODULE_LINES)),
-    },
   };
 }
 
@@ -739,43 +715,20 @@ function loopOrder(component: string[], uses: Map<string, Set<string>>): string[
   return order;
 }
 
-/** The build order cut into modules of about MODULE_LINES at file boundaries; a file of more than two modules' lines alone. */
-function proposeModules(order: string[], linesOf: Map<string, number>): ProposedModule[] {
-  const modules: ProposedModule[] = [];
-  let current: ProposedModule = { files: [], lines: 0 };
-  const close = () => {
-    if (current.files.length > 0) modules.push(current);
-    current = { files: [], lines: 0 };
-  };
+/** The build order cut at file boundaries into slices of about SLICE_LINES: a writer's each - a larger file one alone. */
+function proposeSlices(order: string[], linesOf: Map<string, number>): CodeMap["slices"] {
+  const slices: CodeMap["slices"] = [];
+  let current: CodeMap["slices"][number] = { files: [], lines: 0 };
   for (const path of order) {
     const lines = linesOf.get(path) ?? 0;
-    if (lines > 2 * MODULE_LINES) {
-      close();
-      current = { files: [path], lines };
-      close();
-      continue;
+    if (current.files.length > 0 && current.lines + lines > SLICE_LINES * 1.15) {
+      slices.push(current);
+      current = { files: [], lines: 0 };
     }
     current.files.push(path);
     current.lines += lines;
-    if (current.lines >= MODULE_LINES) close();
   }
-  close();
-  return modules;
-}
-
-/** Consecutive modules of about SLICE_LINES: a writer's each. */
-function proposeSlices(modules: ProposedModule[]): Array<{ modules: number[]; lines: number }> {
-  const slices: Array<{ modules: number[]; lines: number }> = [];
-  let current = { modules: [] as number[], lines: 0 };
-  modules.forEach((module, at) => {
-    if (current.modules.length > 0 && current.lines + module.lines > SLICE_LINES * 1.15) {
-      slices.push(current);
-      current = { modules: [], lines: 0 };
-    }
-    current.modules.push(at);
-    current.lines += module.lines;
-  });
-  if (current.modules.length > 0) slices.push(current);
+  if (current.files.length > 0) slices.push(current);
   return slices;
 }
 
@@ -789,30 +742,21 @@ function count(value: number, thing: string): string {
   return `${n(value)} ${thing}${value === 1 ? "" : "s"}`;
 }
 
-function moduleLine(map: CodeMap, at: number, full: boolean): string {
-  const module = map.modules[at]!;
+/** The build order, slice by slice: every file of each in `full`, else the first few. */
+function orderText(map: CodeMap, full: boolean): string[] {
   const byPath = new Map(map.files.map((file) => [file.path, file]));
   const shown = (path: string) => {
     const file = byPath.get(path)!;
-    const notes = [file.parsed === "no" ? "not parsed" : undefined, file.lines > 2 * MODULE_LINES ? "split it by its definitions" : undefined].filter((note) => note !== undefined);
-    return `${path} (${n(file.lines)}${notes.length > 0 ? `, ${notes.join(", ")}` : ""})`;
+    return `${path} (${n(file.lines)}${file.parsed === "no" ? ", not parsed" : ""})`;
   };
-  const files = full || module.files.length <= 6 ? module.files.map(shown) : [...module.files.slice(0, 3).map(shown), `… ${module.files.length - 3} more`];
-  return `- module ${at + 1}, ~${n(module.lines)} lines: ${files.join(", ")}`;
-}
-
-/** The proposed order: slices, their modules, their files - every file in `full`, else a few a module. */
-function orderText(map: CodeMap, full: boolean): string[] {
-  const lines: string[] = [];
-  map.slices.forEach((slice, at) => {
-    lines.push(`Slice ${at + 1}, ~${n(slice.lines)} lines:`);
-    for (const module of slice.modules) lines.push(moduleLine(map, module, full));
+  return map.slices.map((slice, at) => {
+    const files = full || slice.files.length <= 8 ? slice.files.map(shown) : [...slice.files.slice(0, 6).map(shown), `… ${slice.files.length - 6} more`];
+    return `- slice ${at + 1}, ~${n(slice.lines)} lines: ${files.join(", ")}`;
   });
-  return lines;
 }
 
 /**
- * The map's summary, for the brief: the counts, the budget, what was not read, the proposed order - a few files a module,
+ * The map's summary, for the brief: the counts, what was not read, the build order in slices - a few files a slice,
  * every one in `full` - and the files that are not code.
  */
 export function mapSummary(map: CodeMap, full = false): string {
@@ -823,7 +767,6 @@ export function mapSummary(map: CodeMap, full = false): string {
   const tests = map.files.filter((file) => file.kind === "test");
   const lines = [
     `Code: ${count(code.length, "file")}, ${count(map.lines.code, "line")}, ${count(definitions, "definition")}. Tests: ${count(tests.length, "file")}, ${count(map.lines.test, "line")}. Not code: ${count(map.files.length - code.length - tests.length, "file")}, ${count(map.lines.other, "line")}.`,
-    `Budget, from the code's lines alone: about ${count(map.budget.specs, "functional spec")} (${n(map.budget.specsLow)}-${n(map.budget.specsHigh)}: one for about ${LINES_PER_SPEC} lines of code, and ${BASE_SPECS} more), about ${count(map.budget.modules, "module")} (one for about ${MODULE_LINES} lines).`,
   ];
   if (notParsed.length > 0) lines.push(`Not parsed - read these yourself or have a sub-agent read them: ${notParsed.map((file) => `${file.path} (${file.why})`).join(", ")}.`);
   if (withErrors.length > 0) lines.push(`Parsed around errors, the lines it could not read listed in the map: ${withErrors.map((file) => file.path).join(", ")}.`);
@@ -835,7 +778,7 @@ export function mapSummary(map: CodeMap, full = false): string {
     const shown = map.loops.slice(0, 5).map((loop) => loop.files.join(", "));
     lines.push(`Files that use each other in a loop - ordered by how few of the others each uses; settle their order by what is built first: ${shown.join("; ")}${map.loops.length > 5 ? `; and ${map.loops.length - 5} more loops` : ""}.`);
   }
-  lines.push("", "The proposed build order - each file after the files it uses - cut into modules, and into slices for writers, if you have them:", ...orderText(map, full));
+  lines.push("", "The build order - each file after the files it uses - cut into slices for writers, if you have them:", ...orderText(map, full));
   const others = map.files.filter((file) => file.kind === "other");
   if (others.length > 0) {
     const inv: Inventory = {

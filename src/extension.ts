@@ -7,18 +7,19 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionFactory, ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines } from "./config.ts";
+import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines, configEditGuard, configWriteRefusal } from "./config.ts";
 import { isWithin, modulesRoot, projectDirOf, skillRunDir, slashed } from "./regenerate/paths.ts";
 import { sweepOrphanedGroups } from "./regenerate/shell.ts";
 import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "./stack.ts";
 import { renderPrompt } from "./prompts.ts";
 import { sandboxAvailable, sandboxSummary } from "./regenerate/os-sandbox.ts";
-import { findTestScripts, scriptKindOfSkill } from "./regenerate/test-scripts.ts";
-import { writingScript } from "./regenerate/scripts-being-written.ts";
+import { findTestScripts, scriptKindOfSkill, testingScriptSkill } from "./regenerate/test-scripts.ts";
+import { scriptsBeingWrittenIn, scriptsWritten, writingScript } from "./regenerate/scripts-being-written.ts";
 import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
-import { captureBrief, captureCoverage, captureRefusal, captureStartedText, captureTarget, prepareCapture } from "./capture/capture.ts";
+import { captureBrief, captureCoverage, capturedText, captureRefusal, captureReportFile, captureStartedText, captureTarget, captureUnfinished, prepareCapture } from "./capture/capture.ts";
+import { finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "./capture/progress.ts";
 import { subagentTool } from "./capture/subagent.ts";
 import { createAskUserTool } from "./tools.ts";
 import { planWork } from "./work.ts";
@@ -58,6 +59,7 @@ import {
   JOB_ENTRY,
   SIDE_ENTRY,
   SKILL_MESSAGE_ENTRY,
+  SKILL_RUN_ENTRY,
   SPEC_CONFLICT_MESSAGE,
   SENTINEL_PULSE_MESSAGE,
   SENTINEL_CHECK_MESSAGE,
@@ -66,6 +68,7 @@ import {
   NOTICE_ANSWER_MESSAGE,
   LAUNCH_MESSAGE,
   CAPTURE_MESSAGE,
+  CAPTURE_REPORT_MESSAGE,
   isChatEntryOf,
   type CommandOutcome,
   type Exchange,
@@ -75,7 +78,7 @@ import { describeDiagnosis, diagnoseFailure } from "./regenerate/diagnose.ts";
 import { HISTORY_DIR, historyLog } from "./regenerate/lineage.ts";
 import { defaultBuildDir } from "./regenerate/paths.ts";
 import { describeTurnIncident, describeUsage, JobStoppedError, onModelEvent, type SpecConflict } from "./regenerate/activity.ts";
-import { ledgerWanted, startLedger } from "./regenerate/ledger.ts";
+import { ledgerWanted, recordChatInto, startLedger } from "./regenerate/ledger.ts";
 import { describePastPulse, describeRuns, earlierPulses, ledgerProjects } from "./regenerate/ledger-view.ts";
 import { doctorTool } from "./doctor-tool.ts";
 import { describeSpecConflict } from "./regenerate/stop-report.ts";
@@ -321,6 +324,8 @@ export function createTurriCore(
     mode?: string;
     /** Who runs turri: the front end's name and version, for the banner, the ledger and run reports. Default: the core. */
     client?: ClientInfo;
+    /** This session is opened in the project a capture wrote: its summary, told in the first chat. */
+    captured?: { summary: string };
   } = {},
 ): TurriCore {
   setClient(options.client);
@@ -401,6 +406,7 @@ export function createTurriCore(
     },
   });
   sessionLaunches.set(jobs, launches);
+  if (options.captured !== undefined) projectHooks.set(jobs, { captured: options.captured });
   let closeLedger: (() => void) | undefined;
   const spending = createSessionSpending();
   core = createChats({
@@ -783,9 +789,22 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       const what = selfInvocation(command);
       if (what !== undefined && !askedForCommandLine(lastUserMessage)) return { block: true, reason: refusal(what) };
     }
+    // A config.turri*.yaml that parses is never written so it does not: read as empty, none of it would apply.
+    const path = (event.input as { path?: unknown }).path;
+    if (typeof path === "string" && path.trim() !== "") {
+      const file = resolve(cwd, path.trim().replace(/^@/, ""));
+      const content = (event.input as { content?: unknown }).content;
+      if (event.toolName === "write" && typeof content === "string") {
+        const broken = configWriteRefusal(file, content);
+        if (broken !== undefined) return { block: true, reason: broken };
+      }
+      if (event.toolName === "edit") configEdits.set(event.toolCallId, configEditGuard(file));
+    }
     markConversationWrite(event.toolCallId, event.toolName, event.input as Record<string, unknown>);
     return undefined;
   });
+  // An edit's own result is known once it has run: one that left a config not parsing is put back, and said.
+  const configEdits = new Map<string, () => string | undefined>();
   // What the conversation writes in the project while a pulse's agent runs a command is its own: the audit after that
   // command leaves it, rather than putting it back as the agent's (conversation-writes.ts).
   const conversationWrites = new Map<string, () => void>();
@@ -797,6 +816,9 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
   pi.on("tool_result", (event) => {
     conversationWrites.get(event.toolCallId)?.();
     conversationWrites.delete(event.toolCallId);
+    const broken = configEdits.get(event.toolCallId)?.();
+    configEdits.delete(event.toolCallId);
+    if (broken !== undefined) return { isError: true, content: [{ type: "text" as const, text: broken }] };
     return undefined;
   });
   const settleConversation = () => {
@@ -839,7 +861,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
   registerLaunch(pi, cwd, jobs);
   registerSideQuestions(pi, cwd, jobs);
   // An existing codebase captured into ***plain by this chat's agent: the person starts it, never the agent.
-  registerCapture(pi, cwd);
+  registerCapture(pi, session, link);
   // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
   // codebase, as the chat tasks them: a capture's writers, and any chat's.
   pi.registerTool(subagentTool({ cwd, model: chatModelOf }));
@@ -2003,14 +2025,22 @@ export function turnOnConformance(core: TurriCore, plainFile?: string): string {
   return file;
 }
 
-/** The project this chat is capturing into: the last capture brief in its conversation names it - or none. */
-function capturingInto(ctx: ExtensionContext): string | undefined {
+/**
+ * The capture this chat is doing - the codebase, the project it goes into and when this run of it began: the last capture
+ * brief in its conversation names it - or none.
+ */
+function captureOf(ctx: ExtensionContext): { root: string; plainDir: string; started?: number } | undefined {
   const entries = ctx.sessionManager.getBranch();
   for (let at = entries.length - 1; at >= 0; at -= 1) {
     const entry = entries[at]!;
-    if (isChatEntryOf(entry, CAPTURE_MESSAGE)) return entry.details.plainDir;
+    if (isChatEntryOf(entry, CAPTURE_MESSAGE)) return entry.details;
   }
   return undefined;
+}
+
+/** The project this chat is capturing into, or none. */
+function capturingInto(ctx: ExtensionContext): string | undefined {
+  return captureOf(ctx)?.plainDir;
 }
 
 /**
@@ -2097,6 +2127,9 @@ const workLoops = new WeakMap<JobRegistry, { loop: WorkLoop; from: { ctx: Extens
 
 /** A session's launches, by its jobs: the launch track every chat's launch tool and every pulse's launch share. */
 const sessionLaunches = new WeakMap<JobRegistry, SessionLaunches>();
+
+/** The capture this session was opened after, in the project it wrote, by its jobs. */
+const projectHooks = new WeakMap<JobRegistry, { captured?: { summary: string } }>();
 
 /**
  * The session's work loop, made once. With a chat's context - the last chat that asked for work - pulses build on the
@@ -2544,8 +2577,57 @@ function registerCheckPlain(pi: ExtensionAPI, cwd: string, dialogs?: AskUserIO, 
  * on in the project it writes. The harness makes that project, its config and the codebase's map, and briefs the agent;
  * the agent does the rest here, as it sees fit - writers, sub-agents, for its parts if it wants them. Unattended - pi's print and json modes, `turri -p
  * "/capture"` - nobody is asked, and the command waits for the agent, so the run ends as the capture does.
+ *
+ * The agent ends it with submit_capture, before it tells the person anything: turri waits for the testing scripts being
+ * written in the background, checks the captured project (`captureUnfinished`) - the report this run's - and, once it is
+ * done, has the agent say its summary; as the turn ends, every front end hears `captureDone`, with the summary and the
+ * report. The terminal asks whether to open turri there, and the session it opens shows the report (`captured`).
+ *
+ * How far it has got the agent says with capture_progress - its plan first, then each phase and its items as it goes
+ * (capture/progress.ts) - and every front end hears it as `captureProgress` events for the chat, to draw as it draws:
+ * the terminal a bar above the input. It is kept in the capture's working files, so a capture that goes on shows where
+ * it was, and taken off once the turn that ended the capture is over.
  */
-function registerCapture(pi: ExtensionAPI, cwd: string) {
+function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
+  const { cwd, jobs } = session;
+  let progress: CaptureProgress | undefined;
+  const showProgress = (next: CaptureProgress | undefined) => {
+    progress = next;
+    emitSessionEvent(session.host, { type: "captureProgress", chat: link.id, progress: next ?? null });
+  };
+  // Its spinner turns while the agent works on it, and stops while its turn is over - waiting on the person, or stopped.
+  pi.on("agent_start", () => {
+    if (progress !== undefined && !progress.working && progress.current < progress.phases.length) showProgress({ ...progress, working: true });
+  });
+  pi.on("agent_settled", () => {
+    if (progress === undefined) return;
+    // Done - every phase behind it, or none given - once the turn that ended it is over.
+    if (progress.current >= 0 && progress.current >= progress.phases.length) showProgress(undefined);
+    else if (progress.working) showProgress({ ...progress, working: false });
+  });
+  // A chat capturing a codebase records what it does in the project it writes - the codebase is left as it was - from
+  // /capture on, and again as its conversation is opened again.
+  pi.on("session_start", (_event, ctx) => {
+    const capture = captureOf(ctx);
+    if (capture !== undefined) recordChatInto(link.id, capture.plainDir);
+  });
+  // A session opened in the project a capture wrote: the capture's report shown in the first of the person's chats,
+  // once - and in its agent's context, with the person's next message, so it can be asked about.
+  pi.on("session_start", () => {
+    const hooks = projectHooks.get(jobs);
+    const told = hooks?.captured;
+    if (told === undefined || link.role === SENTINEL) return;
+    hooks!.captured = undefined;
+    sendChatMessage(pi, { customType: CAPTURE_REPORT_MESSAGE, content: capturedText(cwd, told.summary), display: true, details: { report: captureReportFile(cwd) } });
+  });
+  // A capture this chat ended: said to every front end once the turn that ended it is over.
+  let finished: { root: string; plainDir: string; summary: string } | undefined;
+  pi.on("agent_settled", () => {
+    const done = finished;
+    finished = undefined;
+    if (done === undefined) return;
+    emitSessionEvent(session.host, { type: "captureDone", chat: link.id, ...done, report: captureReportFile(done.plainDir) });
+  });
   pi.registerCommand("capture", {
     description: "Capture an existing codebase into ***plain - the chat's agent does it here, from a map of the code: /capture [path] [--into <folder>] (this folder by default, into <path>/plain)",
     handler: async (args, ctx) => {
@@ -2571,10 +2653,13 @@ function registerCapture(pi: ExtensionAPI, cwd: string) {
         return refuse(`Nothing was started: ${error instanceof Error ? error.message : String(error)}`);
       }
       shownAfterCommand(pi, ctx, command, captureStartedText(prepared), "info", true);
+      showProgress(startedProgress(prepared.root, prepared.plainDir));
+      recordChatInto(link.id, prepared.plainDir);
       const unattended = ctx.mode === "print" || ctx.mode === "json";
       sendChatMessage(
         pi,
-        { customType: CAPTURE_MESSAGE, content: captureBrief(prepared, { unattended }), display: false, details: { root: prepared.root, plainDir: prepared.plainDir } },
+        // When this run began: its report is the one written since (captureUnfinished).
+        { customType: CAPTURE_MESSAGE, content: captureBrief(prepared, { unattended }), display: false, details: { root: prepared.root, plainDir: prepared.plainDir, started: Date.now() } },
         { triggerTurn: true, deliverAs: "followUp" },
       );
       if (unattended) await ctx.waitForIdle();
@@ -2600,6 +2685,116 @@ function registerCapture(pi: ExtensionAPI, cwd: string) {
         const into = capturingInto(ctx);
         if (into === undefined) return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
         return { content: [{ type: "text" as const, text: captureCoverage(into, params.files) }], details: {} };
+      },
+    }),
+  );
+  pi.registerTool(
+    defineTool({
+      name: "capture_progress",
+      label: "Capture progress",
+      description:
+        "Show the person how far the capture this chat is doing has got: a bar above their input, with your plan's phases. Call " +
+        "it with `phases`, your plan, before any other work of the capture, and again whenever the plan changes; then with " +
+        "`phase` as you start each phase, and `done` of `total` as its items are done - modules written, scenarios checked - " +
+        "with `doing`, what you are on now. Call it as often as the work moves: it returns at once, saying where the bar is. " +
+        "submit_capture ends the capture.",
+      promptSnippet: "capture_progress: show the person the capture's plan, and how far it has got",
+      parameters: Type.Object({
+        phases: Type.Optional(
+          Type.Array(
+            Type.Object({
+              title: Type.String({ description: "The phase in a few words, as the person reads it: `Write the modules`." }),
+              share: Type.Optional(Type.Number({ description: "Its share of the whole work, against the other phases': the phase that takes longest the largest. Default 1." })),
+            }),
+            { description: "Your plan: the phases you will go through, in order. Given first, and again whole whenever it changes." },
+          ),
+        ),
+        phase: Type.Optional(Type.Integer({ description: "The phase you start now, numbered from 1. Left out while you go on in the one you are in." })),
+        done: Type.Optional(Type.Integer({ description: "How many of the current phase's items are done, of `total`." })),
+        total: Type.Optional(Type.Integer({ description: "How many items the current phase has - given with its first `done`, and again when it changes." })),
+        doing: Type.Optional(Type.String({ description: "What you are on now, in a few words: `module 3, orders`." })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const capture = captureOf(ctx);
+        if (capture === undefined) return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
+        const from = progress !== undefined && progress.plainDir === capture.plainDir ? progress : startedProgress(capture.root, capture.plainDir);
+        const result = reportProgress({ ...from, working: true }, params);
+        if ("problem" in result) return { content: [{ type: "text" as const, text: `${result.problem} The bar is as it was.` }], details: { failed: true } };
+        showProgress(result.progress);
+        keepProgress(result.progress);
+        const now = result.progress;
+        return {
+          content: [{ type: "text" as const, text: `Shown to the person: ${progressText(now)}.` }],
+          // What a transcript keeps of it: the plan as it was given, and each phase as it started.
+          details: {
+            ...(params.phases !== undefined ? { plan: now.phases.map((phase) => phase.title) } : {}),
+            ...(now.current !== from.current && now.current >= 0 && now.current < now.phases.length ? { started: { phase: now.current + 1, of: now.phases.length, title: now.phases[now.current]!.title } } : {}),
+          },
+        };
+      },
+    }),
+  );
+  pi.registerTool(
+    defineTool({
+      name: "submit_capture",
+      label: "Submit capture",
+      description:
+        "End the capture this chat is doing - once you are done, as its last step, before you tell the person anything. turri " +
+        "first waits for the testing scripts being written in the background to land, then checks the captured project: the " +
+        "report, every config file parsing, every module parsing with no step of adding tests skipped, and the unit and " +
+        "conformance testing scripts there. What is not done comes back, each with what puts it right: do it, and call this " +
+        "again. Once it is done, the result says what to tell the person.",
+      promptSnippet: "submit_capture: end the capture - turri waits for its testing scripts and checks the captured project",
+      parameters: Type.Object({
+        summary: Type.String({
+          description:
+            "The report in a few lines, for the person: the modules and their functional specs, the scenarios and " +
+            "how they were checked against the original, the interface, what was left out and why, behaviour captured as it is " +
+            "that looks wrong, and what you were unsure of. The report's path and how to regenerate it are told with it.",
+        }),
+      }),
+      async execute(_id, params, signal, onUpdate, ctx) {
+        const failed = (text: string) => ({ content: [{ type: "text" as const, text }], details: { failed: true } });
+        const capture = captureOf(ctx);
+        const into = capture?.plainDir;
+        if (into === undefined) return failed("This chat is capturing no codebase: /capture starts one.");
+        const writing = scriptsBeingWrittenIn(into);
+        if (writing.length > 0) {
+          const what = writing.map((kind) => testingScriptSkill(kind).what).join(" and the ");
+          onUpdate?.({ content: [{ type: "text" as const, text: `Waiting for the ${what}, being written in the background.` }], details: {} });
+          try {
+            await scriptsWritten(into, signal);
+          } catch {
+            return failed(`Stopped while the ${what} was being written: the capture is not done. Call submit_capture again to wait for it.`);
+          }
+        }
+        const left = captureUnfinished(into, capture?.started !== undefined ? { since: capture.started } : {});
+        if (left.length > 0) {
+          return {
+            content: [{ type: "text" as const, text: ["The capture is not done yet:", ...left.map((item) => `- ${item}`), "Put each right, then call submit_capture again."].join("\n") }],
+            details: { failed: true, left },
+          };
+        }
+        if (progress !== undefined && progress.plainDir === into) {
+          showProgress(finishedProgress(progress));
+          keepProgress(progress);
+        }
+        const report = captureReportFile(into);
+        const folder = relative(cwd, into) || into;
+        // Said to the front ends as this turn ends.
+        finished = { root: capture!.root, plainDir: into, summary: params.summary };
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text:
+                `The capture is done: every testing script is on disk, and the project in ${into} checks out. Now tell the person your ` +
+                `summary, as you submitted it, in a few lines - the report is ${report} - and that turri opened in ${into} regenerates it, ` +
+                `its first module first: \`cd ${folder} && turri\`, then /regenerate. Then end your turn.`,
+            },
+          ],
+          details: { plainDir: into, report },
+        };
       },
     }),
   );

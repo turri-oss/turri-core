@@ -31,6 +31,7 @@ import { prepareCheck, type CheckRequest } from "./sentinel-check.ts";
 import type { Launch } from "./launch-track.ts";
 import type { Conclusion, Notice, NoticeAnswer } from "./notice.ts";
 import type { SessionEvent, SkillProgress } from "./session-events.ts";
+import type { CaptureProgress } from "./capture/progress.ts";
 import type { SessionSpending } from "./session-spending.ts";
 import { changeSetting, givenValue, reachable, ruleNames, settingCandidates } from "./settings.ts";
 import { discoverSkills } from "./skills.ts";
@@ -146,6 +147,8 @@ export interface TurriOptions {
   agentDir?: string;
   /** Where managed chats' conversations are saved. Default: pi's own folder for the project. */
   sessionDir?: string;
+  /** This session is opened in the project a capture wrote (as its front end heard `captureDone`): its summary, told in the first chat. */
+  captured?: { summary: string };
   /** A listener from the moment the session opens: it hears what happens as it opens - `orphansStopped` - too. */
   onEvent?(event: TurriEvent): void;
 }
@@ -183,6 +186,14 @@ export interface TurriEventMap {
   concluded: { chat: string; conclusion: Conclusion };
   /** A foreground skill's place in its phases; null when it ends. */
   skillProgress: { chat?: string; progress: SkillProgress | null };
+  /** How far the capture `chat` is doing has got, as its agent says it with capture_progress; null once it is done. */
+  captureProgress: { chat: string; progress: CaptureProgress | null };
+  /**
+   * The capture `chat` was doing is done - its agent ended it with submit_capture, which checked the project it wrote -
+   * and the turn that ended it is over: `root` captured into `plainDir`, the agent's `summary` of it and this run's
+   * `report`, a Markdown file. Sent once a run of a capture; never for a turn that ended part-way, or was stopped.
+   */
+  captureDone: { chat: string; root: string; plainDir: string; summary: string; report: string };
   /** A provider failing and waited out, or a turn turri ended itself. */
   incident: { text: string; event: ModelEvent };
   /** What the session has spent changed. */
@@ -465,7 +476,7 @@ let current: Turri | undefined;
 /** Open turri's session on the project in the process's working folder. One a process: a second throws `session-open`. */
 export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   if (current !== undefined) throw new TurriError("session-open", "A turri session is open in this process already: dispose it first.");
-  const { frontend, client, overrides, agentDir = getAgentDir(), sessionDir } = options;
+  const { frontend, client, overrides, agentDir = getAgentDir(), sessionDir, captured } = options;
   const cwd = process.cwd();
   setConfigOverrides(cwd, sessionConfigOverrides(overrides));
 
@@ -566,6 +577,7 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     persist: options.persist ?? sessions !== undefined,
     ...(dialogsFor !== undefined ? { dialogs: dialogsFor } : {}),
     ...(client !== undefined ? { client } : {}),
+    ...(captured !== undefined ? { captured } : {}),
   });
   const stopLedger = onLedgerEvent((entry, project) => {
     if (resolve(project) !== cwd) return;

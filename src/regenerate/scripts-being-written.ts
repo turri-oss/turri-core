@@ -44,6 +44,37 @@ export function scriptBeingWritten(project: string, kind: ScriptKind, configModu
   return [...writing().runs].some((run) => run.project === folder && run.kind === kind && (run.configModule === undefined || configModule === undefined || run.configModule === configModule));
 }
 
+/** The kinds of testing script being written for a project now, for any of its modules. */
+export function scriptsBeingWrittenIn(project: string): ScriptKind[] {
+  const folder = resolve(project);
+  return [...new Set([...writing().runs].filter((run) => run.project === folder).map((run) => run.kind))];
+}
+
+/**
+ * Once no testing script is being written for a project - at once when none is: each run that writes one ended, its
+ * script on disk or not - or `signal` aborts, which rejects.
+ */
+export function scriptsWritten(project: string, signal?: AbortSignal): Promise<void> {
+  return new Promise((done, fail) => {
+    if (signal?.aborted) return fail(signal.reason ?? new Error("aborted"));
+    if (scriptsBeingWrittenIn(project).length === 0) return done();
+    const stop = onScriptRunEnded(() => {
+      if (scriptsBeingWrittenIn(project).length > 0) return;
+      settle();
+      done();
+    });
+    const aborted = () => {
+      settle();
+      fail(signal!.reason ?? new Error("aborted"));
+    };
+    const settle = () => {
+      stop();
+      signal?.removeEventListener("abort", aborted);
+    };
+    signal?.addEventListener("abort", aborted, { once: true });
+  });
+}
+
 /** Told each time a run writing a script ends. Returns what stops it. */
 export function onScriptRunEnded(listener: () => void): () => void {
   writing().ended.add(listener);

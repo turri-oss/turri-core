@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readProjectConfig, roleTurnLimitMs } from "../src/config.ts";
-import { currentValue, overriddenBy, parseValue, settingOf, settings, withSetting, writeSetting } from "../src/config-edit.ts";
+import { currentValue, overriddenBy, parseValue, settingOf, settings, withKeysTurriReads, withSetting, writeSetting } from "../src/config-edit.ts";
 import { QUICK_START_CONFIG } from "../src/init-config.ts";
 
 let dir: string;
@@ -33,6 +33,19 @@ function sample(key: string): string {
       return key === "module" ? "app.plain" : "test_scripts/run.sh";
   }
 }
+
+describe("a config with only what turri reads", () => {
+  it("renames an old key - its comment kept - drops it beside its new name, and takes out every key turri does not read", () => {
+    expect(withKeysTurriReads("# Try each pulse.\nrelease-after-pulse: true # on\nreview: true\n")).toBe("# Try each pulse.\nlaunch-after-pulse: true # on\nreview: true\n");
+    expect(withKeysTurriReads("release-after-pulse: true\nlaunch-after-pulse: false\n")).toBe("launch-after-pulse: false\n");
+    expect(withKeysTurriReads("test-advisor:\n  on: true\nreview: true\nmodel: p/m\n")).toBe("review: true\nmodel: p/m\n");
+    expect(withKeysTurriReads("review: [\n")).toBe("review: [\n");
+    // A key taken out goes with the comment written for it, and the blank line before them.
+    expect(withKeysTurriReads("# Review it.\nreview: true\n\n# Try each pulse.\nrelease-after-pulse: true\n\n# Advise.\ntest-advisor: true\n\n# Launch.\nlaunch-after-pulse: true\n")).toBe(
+      "# Review it.\nreview: true\n\n# Launch.\nlaunch-after-pulse: true\n",
+    );
+  });
+});
 
 describe("/settings's settings", () => {
   it("are every key turri reads - each written as typed is read back by turri as set", () => {

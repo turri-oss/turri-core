@@ -9,7 +9,7 @@ import type { DiffWhere } from "./diff-where.ts";
 import type { PulseCases } from "./jobs.ts";
 import { currentPlace, onModelEvent, type ModelEvent, type UsageReport } from "./activity.ts";
 import { maskSecrets } from "./masking.ts";
-import { ensureInScratch } from "./paths.ts";
+import { ensureInScratch, isProjectDir } from "./paths.ts";
 
 /**
  * The ledger: what turri does, as typed facts, one JSON line each, written as it happens - to
@@ -166,6 +166,8 @@ export interface LedgerPlace {
 interface Writer {
   file?: string;
   broken: boolean;
+  /** The session's own folder, which is not a turri project: nothing is written there until it is one. */
+  notProject?: boolean;
 }
 
 interface Run {
@@ -181,6 +183,18 @@ interface Run {
 
 let current: Run | undefined;
 let seq = 0;
+
+/** The project a chat's events with no place of their own are about, when not the session's: a capturing chat's, the captured project. */
+const chatProjects = new Map<string, string>();
+
+/**
+ * Where a chat's events with no place of their own go from now on - its model calls, its tool calls: `project`, or the
+ * session's folder again with undefined. A chat capturing a codebase records into the project it writes.
+ */
+export function recordChatInto(chat: string, project: string | undefined): void {
+  if (project === undefined) chatProjects.delete(chat);
+  else chatProjects.set(chat, resolve(project));
+}
 
 const listeners = new Set<(entry: LedgerEntry, project: string) => void>();
 
@@ -254,11 +268,11 @@ export function record(event: LedgerEvent, place: LedgerPlace = {}): void {
   const run = current;
   if (run === undefined) return;
   const here = currentPlace();
-  const project = place.project ?? here.project ?? run.project;
+  const chat = currentChat()?.id;
+  const project = place.project ?? here.project ?? (chat !== undefined ? chatProjects.get(chat) : undefined) ?? run.project;
   if (project === undefined) return;
   const job = place.job ?? here.job;
   const module = place.module ?? here.module;
-  const chat = currentChat()?.id;
   write(run, resolve(project), event, {
     ...(job !== undefined ? { job } : {}),
     ...(module !== undefined ? { module } : {}),
@@ -337,8 +351,9 @@ function keepOf(project: string): number {
 
 function write(run: Run, project: string, event: LedgerEvent, where: Omit<LedgerPlace, "project"> & { chat?: string }): void {
   let writer = run.writers.get(project);
-  if (writer === undefined) {
-    writer = openWriter(run, project);
+  // The session's folder kept nothing while it was no turri project: from the moment it is one, it keeps the run.
+  if (writer === undefined || (writer.notProject === true && isProjectDir(project))) {
+    writer = openWriter(run, project, { told: writer !== undefined });
     run.writers.set(project, writer);
   }
   seq += 1;
@@ -355,8 +370,12 @@ function write(run: Run, project: string, event: LedgerEvent, where: Omit<Ledger
   tell(entry, project);
 }
 
-/** The run's file in the project, begun with its run.started - or none, when the project keeps no ledger. */
-function openWriter(run: Run, project: string): Writer {
+/**
+ * The run's file in the project, begun with its run.started - or none, when the project keeps no ledger, or it is the
+ * session's own folder and no turri project: a codebase a session was opened on to capture it is left as it was. Its
+ * events are still heard (`onLedgerEvent`). `told`: its run.started was heard already.
+ */
+function openWriter(run: Run, project: string, options: { told?: boolean } = {}): Writer {
   const keep = keepOf(project);
   const dir = ledgerDir(project);
   const identity = clientIdentity();
@@ -375,7 +394,8 @@ function openWriter(run: Run, project: string): Writer {
   };
   const entry = { v: 1, ts: new Date().toISOString(), seq, run: run.id, ...started } as LedgerEntry;
   // Heard whether it is written or not: a project that keeps no ledger is still a run a host shows.
-  tell(entry, project);
+  if (options.told !== true) tell(entry, project);
+  if (project === run.project && !isProjectDir(project)) return { broken: false, notProject: true };
   try {
     if (existsSync(dir)) tidy(dir, keep * 1024 * 1024);
     if (keep <= 0) return { broken: false };

@@ -2,6 +2,28 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
+## Unreleased
+
+### Added
+
+- **A capture ends with `submit_capture`, once it is done.** The chat's agent calls it before it tells the person anything: turri waits for the testing scripts still being written in the background, then checks the captured project - the report, every config file parsing, every module parsing with no step of adding tests skipped, both testing scripts there - and sends back what is left, each with what puts it right. A capture no longer ends with its summary said while its scripts are still being written ([how it ends](docs/capture.md#how-it-ends)).
+- **A capture shows how far it has got.** The chat's agent gives its plan with `capture_progress` before any other work of the capture - the phases it will go through, each with its share of the work - and moves it as it goes: each phase as it starts, its items as they are done, what it is on. Front ends hear it as `captureProgress` events (`CaptureProgress`, `CapturePhase`), with the fraction of the whole worked out by turri; the plan and place are kept in `plain/.turri/capture/progress.json`, so a capture that goes on shows where it was - one that finished its plan starts with none ([how far it has got](docs/capture.md#how-far-it-has-got)).
+- **A front end hears a capture is done: `captureDone`.** Sent once the turn that ended a capture with `submit_capture` is over - its chat, the codebase, the project it wrote, the agent's summary and this run's report - once a run, never for a turn that ended part-way or was stopped. The terminal asks whether to open turri in the captured project.
+- **`TurriOptions.captured` is back, and shows the report.** A session opened in the project a capture wrote shows the capture's report in its first chat - its agent reading it too - as a `CAPTURE_REPORT_MESSAGE`; the summary when there is no report.
+
+### Changed
+
+- **An agent is told its shell starts in its folder.** Coding agents began nearly every command with a `cd` to the absolute path of the folder their shell already runs in - shown as `cd service/code` in a pulse's transcript. The sandbox's words now say every command starts there, already in the agent's folder.
+- **A capture's testing scripts are written while it captures.** The brief had them as a hint, and agents left them for the end, as a phase of their plan the chat waited on. Now the agent writes the first module first and starts both testing-script skills in the background as soon as it parses, side by side, and goes on; they are no phase of its plan, and `submit_capture` waits for any still being written.
+- **A capture is given no number of modules or functional specs.** The map no longer proposes modules of about 400 lines or a budget of a functional spec for about 50 lines, and the brief no longer holds the capture to them: how the code is cut into modules and functional specs is the agent's to judge, by what the code does. The map's build order is still cut into slices of about 1,000 lines, for writers.
+
+### Fixed
+
+- **Capturing a codebase leaves it as it was.** A session kept its ledger and the record of its chats in `.turri/` of whatever folder it was opened in: opened on a codebase to capture it, even for a `/capture` refused, it wrote there. Now a session's folder keeps them only while it is a turri project, and a capturing chat records into the project it writes ([what it writes](docs/capture.md#what-it-writes)).
+- **A capture gone on with is done only with this run's report.** `submit_capture` took the report an earlier run left as this one's; the capture brief now records when the run began (`started` in its details), and a report older than that is sent back.
+- **A captured project's config is only what turri reads.** It started as the config in use, keys turri no longer has and old names of renamed keys with it - said under the new project's banner from its first start. Those are dropped, or written under their new names.
+- **An agent no longer leaves a config file that parsed not parsing.** The chat's `write` and `edit`, and a skill's, are refused - the file put back as it was - when they would leave a `config.turri*.yaml` that parses not parsing, with the line and what is wrong. A testing-script skill's agent had cut a comment line of a captured project's config in two, which then read as empty: nothing could be regenerated.
+
 ## 0.3.0 - 2026-12-02
 
 ### Breaking

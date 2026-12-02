@@ -43,6 +43,8 @@ async function aRun() {
 
 beforeEach(async () => {
   project = realpathSync(mkdtempSync(join(tmpdir(), "turri-ledger-tool-")));
+  // A turri project: a session's own folder keeps a ledger only when it is one.
+  writeFileSync(join(project, "config.turri.yaml"), "# a turri project\n");
   pulse = await aRun();
 });
 afterEach(() => {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createEditToolDefinition, createWriteToolDefinition, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { readProjectConfig, moduleConfigsOf } from "./config.ts";
+import { configWriteRefusal, readProjectConfig, moduleConfigsOf } from "./config.ts";
 import { parseMarkdown } from "./plain/markdown.ts";
 import { hasScheme, linksIn } from "./plain/parser.ts";
 import { insideAny } from "./regenerate/confine.ts";
@@ -117,12 +117,21 @@ export function plainWriteRefusal(root: string, path: string): string | undefine
 
 type AnyTool = ToolDefinition<any, any, any>;
 
-/** pi's write and edit for a skill's agent: each path checked by `plainWriteRefusal` - as given, and as the tool resolved it. */
+/**
+ * pi's write and edit for a skill's agent: each path checked by `plainWriteRefusal` - as given, and as the tool resolved
+ * it - and a config.turri*.yaml written only when it still parses (`configWriteRefusal`).
+ */
 export function plainWriteTools(root: string): AnyTool[] {
   const check = (path: string | undefined) => {
     if (path === undefined) return;
     const refusal = plainWriteRefusal(root, path.trim().replace(/^@/, ""));
     if (refusal !== undefined) throw new Error(refusal);
+  };
+  const write = (path: string, content: string) => {
+    check(path);
+    const refusal = configWriteRefusal(path, content);
+    if (refusal !== undefined) throw new Error(refusal);
+    writeFileSync(path, content);
   };
   const guard = (def: AnyTool): AnyTool => ({
     ...def,
@@ -135,7 +144,7 @@ export function plainWriteTools(root: string): AnyTool[] {
     guard(
       createWriteToolDefinition(root, {
         operations: {
-          writeFile: async (path, content) => (check(path), writeFileSync(path, content)),
+          writeFile: async (path, content) => write(path, content),
           // A folder that is there already is not written: only where it would be made is checked.
           mkdir: async (dir) => {
             if (!existsSync(dir)) check(dir);
@@ -148,7 +157,7 @@ export function plainWriteTools(root: string): AnyTool[] {
       createEditToolDefinition(root, {
         operations: {
           readFile: async (path) => (check(path), readFileSync(path)),
-          writeFile: async (path, content) => (check(path), writeFileSync(path, content)),
+          writeFile: async (path, content) => write(path, content),
           access: async (path) => check(path),
         },
       }),

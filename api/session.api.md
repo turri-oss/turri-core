@@ -74,6 +74,29 @@ export interface BuildingSpec {
 export const CAPTURE_MESSAGE = "turri_capture";
 
 // @public
+export const CAPTURE_REPORT_MESSAGE = "turri_capture_report";
+
+// @public
+export interface CapturePhase {
+    share: number;
+    title: string;
+}
+
+// @public
+export interface CaptureProgress {
+    current: number;
+    doing?: string;
+    done?: number;
+    fraction: number;
+    phases: readonly CapturePhase[];
+    plainDir: string;
+    root: string;
+    started: number;
+    total?: number;
+    working: boolean;
+}
+
+// @public
 export interface Chat {
     decline(): Promise<"declined" | "none">;
     entries(): ChatEntry[];
@@ -170,6 +193,11 @@ export interface ChatMessageMap {
     [CAPTURE_MESSAGE]: {
         root: string;
         plainDir: string;
+        started?: number;
+    };
+    // (undocumented)
+    [CAPTURE_REPORT_MESSAGE]: {
+        report: string;
     };
     // (undocumented)
     [COMMAND_OUTCOME]: undefined;
@@ -1956,6 +1984,17 @@ export type TurriEvent = {
 
 // @public
 export interface TurriEventMap {
+    captureDone: {
+        chat: string;
+        root: string;
+        plainDir: string;
+        summary: string;
+        report: string;
+    };
+    captureProgress: {
+        chat: string;
+        progress: CaptureProgress | null;
+    };
     chats: {
         chats: ChatInfo[];
     };
@@ -2044,6 +2083,9 @@ export type TurriFailure = FailurePlace & ({
 // @public (undocumented)
 export interface TurriOptions {
     agentDir?: string;
+    captured?: {
+        summary: string;
+    };
     client?: ClientInfo;
     frontend?: Frontend;
     onEvent?(event: TurriEvent): void;

@@ -42,6 +42,7 @@ export type { RunRecord } from "../chat-records.ts";
 export {
   BANNER_ENTRY,
   CAPTURE_MESSAGE,
+  CAPTURE_REPORT_MESSAGE,
   COMMAND_OUTCOME,
   CONCLUDED_ENTRY,
   HISTORY_ENTRY,
@@ -76,6 +77,7 @@ export {
   type JobAnnouncement,
 } from "../chat-entries.ts";
 export type { SkillProgress } from "../session-events.ts";
+export type { CaptureProgress, CapturePhase } from "../capture/progress.ts";
 export type { SessionSpending } from "../session-spending.ts";
 export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeAction, type NoticeAnswer, type NoticeSeverity, type NoticeState, type SentinelCheck } from "../notice.ts";
 export type { CheckRequest } from "../sentinel-check.ts";

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { accountedFor, mapCodebase, mapSummary, mapText, MODULE_LINES, specsFor, type CodeMap } from "../../src/capture/map.ts";
+import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "../../src/capture/map.ts";
 
 let dir: string;
 
@@ -96,18 +96,21 @@ describe("the map of a codebase", () => {
     expect(map.order).toEqual(["store/open.go", "store/use.go"]);
   });
 
-  it("orders the code so each file comes after the files it uses, and cuts it into modules and slices", async () => {
+  it("orders the code so each file comes after the files it uses, and cuts it into slices for writers - never into modules", async () => {
     files({
       "app/cli.py": `from app import core\n\n${pythonLines(100, "cli")}`,
       "app/core.py": `from app import base\n\n${pythonLines(300, "core")}`,
-      "app/base.py": pythonLines(2 * MODULE_LINES + 100, "base"),
+      "app/base.py": pythonLines(SLICE_LINES - 100, "base"),
     });
     const map = await mapCodebase(dir);
     expect(map.order).toEqual(["app/base.py", "app/core.py", "app/cli.py"]);
-    // A file of more than two modules' lines is a module alone, to be split by its definitions.
-    expect(map.modules.map((module) => module.files)).toEqual([["app/base.py"], ["app/core.py", "app/cli.py"]]);
-    expect(map.slices.map((slice) => slice.modules)).toEqual([[0], [1]]);
-    expect(mapSummary(map)).toContain("app/base.py (900, split it by its definitions)");
+    // Cut at file boundaries: the next file would take the slice well past its size.
+    expect(map.slices.map((slice) => slice.files)).toEqual([["app/base.py"], ["app/core.py", "app/cli.py"]]);
+    const summary = mapSummary(map);
+    expect(summary).toContain("- slice 1, ~900 lines: app/base.py (900)");
+    expect(summary).toContain("- slice 2, ~404 lines: app/core.py (302), app/cli.py (102)");
+    // How many modules and functional specs capture it is the agent's to judge: the map says nothing of it.
+    expect(summary).not.toMatch(/budget|module|functional spec/i);
   });
 
   it("keeps files that use each other in a loop together, and says so", async () => {
@@ -138,14 +141,6 @@ describe("the map of a codebase", () => {
     expect(map.order.at(-1)).toBe("src/util.kt");
     expect(mapSummary(map)).toContain("Not parsed - read these yourself or have a sub-agent read them: src/util.kt (no grammar for its language).");
     expect(mapText(map)).toContain("### src/broken.py - 8 lines, python, could not parse lines");
-  });
-
-  it("sizes the capture by its lines of code alone: a functional spec for about 50, a module for about 400", async () => {
-    expect(specsFor(124)).toBe(5);
-    expect(specsFor(2650)).toBe(56);
-    files({ "src/app.py": pythonLines(3000, "app"), "tests/test_app.py": pythonLines(4000, "test") });
-    const map = await mapCodebase(dir);
-    expect(map.budget).toEqual({ specs: 63, specsLow: 50, specsHigh: 79, modules: 8 });
   });
 
   it("says how much of the code a text names, by path and line - a writer's copy's paths too - and which definitions it leaves", async () => {

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isProjectDir } from "./regenerate/paths.ts";
 
 /**
  * Which chats a turri session has open, so `turri --continue` opens them all again, in their order: `.turri/chats.json`
@@ -54,6 +55,8 @@ function write(project: string, file: ChatsFile): void {
       rmSync(path, { force: true });
       return;
     }
+    // Kept in a turri project only: a folder that is not one - a codebase a session was opened on to capture it - is left as it was.
+    if (!isProjectDir(project)) return;
     mkdirSync(dirname(path), { recursive: true });
     // Whole or not at all: two turris may write it.
     const partial = `${path}.${process.pid}.tmp`;

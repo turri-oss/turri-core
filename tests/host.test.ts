@@ -273,6 +273,8 @@ describe("the pulses tool", () => {
   it("says why a pulse did not land - its diagnosis and the stages that went wrong - and only its report for one that landed", async () => {
     const before = process.cwd();
     process.chdir(mkdtempSync(join(tmpdir(), "turri-pulses-")));
+    // A turri project: the ledger keeps nothing in a folder that is not one.
+    writeFileSync("config.turri.yaml", "# a turri project\n");
     try {
       const { core, pulse } = chatTools();
       const failed = core.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "", details: { passed: false, landed: false } }) });

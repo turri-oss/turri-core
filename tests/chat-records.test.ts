@@ -7,8 +7,11 @@ import { adoptRun, chatsFile, forgetChat, lastRun, recordRun, RUNS_KEPT, type Ru
 /** A pid no process has: a run whose turri has ended. */
 const ENDED = 2 ** 22 + 12345;
 
+/** A turri project: chats are kept in one only. */
 function project() {
-  return mkdtempSync(join(tmpdir(), "turri-chats-"));
+  const dir = mkdtempSync(join(tmpdir(), "turri-chats-"));
+  writeFileSync(join(dir, "config.turri.yaml"), "# a turri project\n");
+  return dir;
 }
 
 /** A run with a chat a saved conversation each, its files written. */
@@ -26,6 +29,13 @@ function run(dir: string, name: string, started: string, chats = 1, pid = ENDED)
 }
 
 describe("the record of a session's chats", () => {
+  it("is kept in a turri project only - a folder that is none, a codebase opened to capture it, is left as it was", () => {
+    const codebase = mkdtempSync(join(tmpdir(), "turri-chats-"));
+    recordRun(codebase, run(codebase, "aaaa", "2026-01-01T00:00:00.000Z"));
+    expect(existsSync(chatsFile(codebase))).toBe(false);
+    expect(lastRun(codebase)).toBeUndefined();
+  });
+
   it("reopens the most recent run that has ended, its chats in their order", () => {
     const dir = project();
     recordRun(dir, run(dir, "old", "2026-10-01T00:00:00Z"));
