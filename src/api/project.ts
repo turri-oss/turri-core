@@ -49,9 +49,6 @@ export function historyShow(module: string, commit: string, options: { cwd?: str
 export { lastRun, type ChatRecord, type RunRecord } from "../chat-records.ts";
 export { ledgerDir, readLedger, type AgentRef, type LedgerEntry, type LedgerEvent, type LedgerKind, type LedgerQuery } from "../regenerate/ledger.ts";
 export { asJob, describePulseView, describeRuns, earlierPulses, ledgerProjects, pulseView, runViews, type PulseView, type RunView } from "../regenerate/ledger-view.ts";
-export { runCapture, CaptureError, DEFAULT_PARALLEL, type CaptureOptions, type CaptureResult } from "../capture/capture.ts";
-export type { Convention, Definition, Part } from "../capture/state.ts";
-export type { ScriptRequest, ScriptWriter } from "../capture/scripts.ts";
 export { exportCode, type ExportResult } from "../work.ts";
 export { checkModule, checkModules } from "../module-check.ts";
 export type { ModuleStanding } from "../regenerate/standing.ts";

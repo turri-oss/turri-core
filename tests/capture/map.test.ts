@@ -1,122 +1,158 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { buildOrder, entriesOf, filesOf, linesOf, renderArea } from "../../src/capture/area.ts";
-import { buildMap, fileRoute, kindOf, surfacesOf } from "../../src/capture/map.ts";
-import { NOTES_APP, writeCodebase } from "./fixture.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { accountedFor, mapCodebase, mapSummary, mapText, MODULE_LINES, specsFor, type CodeMap } from "../../src/capture/map.ts";
 
-const made: string[] = [];
-afterEach(() => {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "turri-map-"));
 });
 
-function codebase(files = NOTES_APP, options: { git?: boolean } = {}): string {
-  const root = writeCodebase(files, options);
-  made.push(root);
-  return root;
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function files(tree: Record<string, string>): void {
+  for (const [path, text] of Object.entries(tree)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
 }
 
+const fileOf = (map: CodeMap, path: string) => map.files.find((file) => file.path === path)!;
+
+/** So many lines of Python, a function each. */
+const pythonLines = (lines: number, name: string) => Array.from({ length: lines / 2 }, (_, at) => `def ${name}_${at}():\n    return ${at}\n`).join("");
+
 describe("the map of a codebase", () => {
-  it("tells each file's kind by its name and folders", () => {
-    expect(kindOf("app/routes.py")).toBe("source");
-    expect(kindOf("tests/test_notes.py")).toBe("test");
-    expect(kindOf("src/list.test.ts")).toBe("test");
-    expect(kindOf("app/static/logo.png")).toBe("asset");
-    expect(kindOf("requirements.txt")).toBe("manifest");
-    expect(kindOf("docs/openapi.yaml")).toBe("contract");
-    expect(kindOf("db/migrations/001_init.sql")).toBe("contract");
-    expect(kindOf("README.md")).toBe("doc");
+  it("sorts files into code, tests and the rest - a file named like a test with no test in it is code", async () => {
+    files({
+      "src/app.py": "def run():\n    return 1\n",
+      "src/test_plain_file.py": "class TestPlainFileParser:\n    def parse(self):\n        return 2\n",
+      "src/test_helpers.py": "import pytest\n\ndef test_it():\n    assert True\n",
+      "tests/test_app.py": "from src.app import run\n\ndef test_run():\n    assert run() == 1\n",
+      "README.md": "# app\n",
+      "prompts/greet.md": "Say hello.\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(Object.fromEntries(map.files.map((file) => [file.path, file.kind]))).toEqual({
+      "README.md": "other",
+      "prompts/greet.md": "other",
+      "src/app.py": "code",
+      "src/test_helpers.py": "test",
+      "src/test_plain_file.py": "code",
+      "tests/test_app.py": "test",
+    });
+    expect(map.lines).toEqual({ code: 5, test: 8, other: 2 });
+    expect(fileOf(map, "src/app.py").tests).toEqual(["tests/test_app.py"]);
   });
 
-  it("finds routes, tables and test names, and the codebase's own imports", () => {
-    const map = buildMap(codebase());
-    const file = (path: string) => map.files.find((candidate) => candidate.path === path)!;
-    expect(file("app/routes.py").surfaces).toEqual(expect.arrayContaining([{ kind: "route", name: "POST /notes" }, { kind: "route", name: "GET /notes" }]));
-    expect(file("app/models.py").surfaces).toEqual(expect.arrayContaining([{ kind: "table", name: "notes" }, { kind: "table", name: "Note" }]));
-    expect(file("tests/test_notes.py").surfaces).toEqual([{ kind: "test", name: "test_add_note" }, { kind: "test", name: "test_list_notes" }]);
-    expect(file("app/routes.py").imports).toEqual(["app/models.py"]);
-    expect(file("app/__init__.py").imports).toEqual(["app/routes.py"]);
-    expect(file("app/static/logo.png")).toMatchObject({ kind: "asset", lines: 0 });
-  });
-
-  it("finds the routes of Express, the commands of click and the screens of a file-routed app", () => {
-    expect(surfacesOf("src/server.ts", 'router.post("/orders", create);\napp.get(`/orders/:id`, show);', "source")).toEqual([
-      { kind: "route", name: "POST /orders" },
-      { kind: "route", name: "GET /orders/:id" },
+  it("lists each definition with its lines and header - members under their container, nothing inside a function", async () => {
+    files({
+      "src/greet.py": "import functools\n\n\n@functools.cache\ndef greet(name: str, *, loud=False) -> str:\n    def inner():\n        return name\n    return inner()\n\n\nclass Greeter(Base):\n    def hello(self, who):\n        return who\n",
+      "src/greet.ts": "export function shout(text: string): string {\n  return text.toUpperCase();\n}\n\nexport const whisper = (text: string) => text.toLowerCase();\n\nexport class Speaker {\n  say(line: string) {\n    return line;\n  }\n}\n\nexport interface Line {\n  text: string;\n}\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(fileOf(map, "src/greet.py").definitions).toEqual([
+      { name: "greet", kind: "function", start: 4, end: 8, signature: "def greet(name: str, *, loud=False) -> str" },
+      { name: "Greeter", kind: "class", start: 11, end: 13, signature: "class Greeter(Base)" },
+      { name: "Greeter.hello", kind: "method", start: 12, end: 13, signature: "def hello(self, who)" },
     ]);
-    expect(surfacesOf("cli.py", '@cli.command()\n@click.option("--force")\ndef sync_all():\n    pass\n', "source")).toEqual(
-      expect.arrayContaining([{ kind: "command", name: "sync-all" }, { kind: "option", name: "--force" }]),
-    );
-    expect(fileRoute("app/settings/page.tsx")).toBe("/settings");
-    expect(fileRoute("src/pages/index.tsx")).toBe("/");
-    expect(fileRoute("pages/_app.tsx")).toBeUndefined();
-  });
-
-  it("finds an option by every name it has, the environment variables read, and keeps the whole interface of a file", () => {
-    expect(surfacesOf("cli.py", 'p.add_argument("-v", "--verbose", action="store_true")\np.add_argument("url")\n@click.option("--dry-run", "-n")\n', "source")).toEqual([
-      { kind: "option", name: "-v, --verbose" },
-      { kind: "option", name: "--dry-run, -n" },
+    expect(fileOf(map, "src/greet.ts").definitions?.map(({ name, kind, start, end, signature }) => `${start}-${end} ${kind} ${name}: ${signature}`)).toEqual([
+      "1-3 function shout: function shout(text: string): string",
+      "5-5 function whisper: whisper = (text: string)",
+      "7-11 class Speaker: class Speaker",
+      "8-10 method Speaker.say: say(line: string)",
+      "13-15 interface Line: interface Line",
     ]);
-    expect(surfacesOf("config.py", 'import os\nhome = os.environ.get("HTTPIE_CONFIG_DIR")\nx = os.environ["XDG_CONFIG_HOME"]\ny = getenv("APPDATA")\n', "source")).toEqual([
-      { kind: "env", name: "HTTPIE_CONFIG_DIR" },
-      { kind: "env", name: "APPDATA" },
-      { kind: "env", name: "XDG_CONFIG_HOME" },
-    ]);
-    expect(surfacesOf("src/env.ts", "const port = process.env.PORT; const key = process.env[\"API_KEY\"];", "source")).toEqual([
-      { kind: "env", name: "PORT" },
-      { kind: "env", name: "API_KEY" },
-    ]);
-    // Seventy options in one file are seventy: capture checks every one. Its tests are still a sample.
-    const options = Array.from({ length: 70 }, (_, at) => `p.add_argument("--option-${at}")`).join("\n");
-    expect(surfacesOf("definition.py", options, "source").filter((surface) => surface.kind === "option")).toHaveLength(70);
-    const tests = Array.from({ length: 70 }, (_, at) => `def test_${at}():\n    pass`).join("\n");
-    expect(surfacesOf("test_cli.py", tests, "test")).toHaveLength(60);
   });
 
-  it("leaves out its own output, other turri projects, dependencies and what git ignores", () => {
-    const root = codebase(NOTES_APP, { git: true });
-    mkdirSync(join(root, "plain"), { recursive: true });
-    writeFileSync(join(root, "plain", "notes.plain"), "***functional specs***\n");
-    mkdirSync(join(root, "node_modules", "left"), { recursive: true });
-    writeFileSync(join(root, "node_modules", "left", "index.js"), "module.exports = 1;\n");
-    writeFileSync(join(root, ".gitignore"), "*.log\n");
-    writeFileSync(join(root, "debug.log"), "noise\n");
-    // An earlier capture, moved aside: a turri project, not the code.
-    mkdirSync(join(root, "plain-before"));
-    writeFileSync(join(root, "plain-before", "config.turri.yaml"), "conformance-tests: true\n");
-    writeFileSync(join(root, "plain-before", "notes.plain"), "***functional specs***\n");
-    const paths = buildMap(root, { exclude: [join(root, "plain")] }).files.map((file) => file.path);
-    expect(paths).toContain("app/routes.py");
-    expect(paths.some((path) => path.startsWith("plain/") || path.startsWith("plain-before/") || path.startsWith("node_modules/") || path === "debug.log")).toBe(false);
-  });
-});
-
-describe("an area of the map", () => {
-  it("divides into the folders and files of its one folder", () => {
-    const map = buildMap(codebase());
-    expect(entriesOf(map, ["."]).map((entry) => entry.path)).toEqual(["app", "tests", "README.md", "requirements.txt"]);
-    expect(entriesOf(map, ["app/routes.py", "tests"]).map((entry) => entry.path)).toEqual(["app/routes.py", "tests"]);
+  it("links files by what they import, resolved as the language does - not by a name another file shares, nor a library's", async () => {
+    files({
+      "src/graph.ts": "export function walk() {}\n",
+      "src/plain/graph.ts": "export function walk() {}\n",
+      "src/plain/cycles.ts": 'import { walk } from "./graph.ts";\n\nexport function cycles(project: string) {\n  return walk(project.length);\n}\n',
+      "src/project.ts": "export const name = 1;\n",
+      "pkg/__init__.py": "from pkg import loaders, main\n",
+      "pkg/loaders.py": "def load():\n    return 1\n",
+      "pkg/main.py": "from pkg import loaders\nfrom yaml import load\n\n\ndef run():\n    return loaders.load()\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(fileOf(map, "src/plain/cycles.ts").uses).toEqual(["src/plain/graph.ts"]);
+    expect(fileOf(map, "pkg/main.py").uses).toEqual(["pkg/loaders.py"]);
+    expect(fileOf(map, "pkg/__init__.py").uses).toEqual(["pkg/loaders.py", "pkg/main.py"]);
+    expect(fileOf(map, "pkg/loaders.py").usedBy).toEqual(["pkg/__init__.py", "pkg/main.py"]);
   });
 
-  it("is folded to fit the budget it is given, down to counts", () => {
-    const map = buildMap(codebase());
-    const full = renderArea(map, ["."], 10_000);
-    expect(full).toContain("POST /notes");
-    expect(full).toContain("app/routes.py");
-    const folded = renderArea(map, ["."], 300);
-    expect(folded.length).toBeLessThanOrEqual(300);
-    expect(folded).toContain("app/");
-    expect(folded).toContain("2 routes");
-    expect(folded).not.toContain("POST /notes");
+  it("links by name in a language whose files use what they do not import", async () => {
+    files({
+      "store/open.go": "package store\n\nfunc Open(path string) error {\n\treturn nil\n}\n",
+      "store/use.go": "package store\n\nfunc Use() error {\n\treturn Open(\"db\")\n}\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(fileOf(map, "store/use.go").uses).toEqual(["store/open.go"]);
+    expect(map.order).toEqual(["store/open.go", "store/use.go"]);
   });
 
-  it("is put after the areas it imports from", () => {
-    const map = buildMap(codebase());
-    const ordered = buildOrder(map, [
-      { name: "api", paths: ["app/routes.py", "app/__init__.py"] },
-      { name: "storage", paths: ["app/models.py"] },
-    ]);
-    expect(ordered.map((area) => area.name)).toEqual(["storage", "api"]);
-    expect(linesOf(filesOf(map, ["app/models.py"]))).toBe(7);
+  it("orders the code so each file comes after the files it uses, and cuts it into modules and slices", async () => {
+    files({
+      "app/cli.py": `from app import core\n\n${pythonLines(100, "cli")}`,
+      "app/core.py": `from app import base\n\n${pythonLines(300, "core")}`,
+      "app/base.py": pythonLines(2 * MODULE_LINES + 100, "base"),
+    });
+    const map = await mapCodebase(dir);
+    expect(map.order).toEqual(["app/base.py", "app/core.py", "app/cli.py"]);
+    // A file of more than two modules' lines is a module alone, to be split by its definitions.
+    expect(map.modules.map((module) => module.files)).toEqual([["app/base.py"], ["app/core.py", "app/cli.py"]]);
+    expect(map.slices.map((slice) => slice.modules)).toEqual([[0], [1]]);
+    expect(mapSummary(map)).toContain("app/base.py (900, split it by its definitions)");
+  });
+
+  it("keeps files that use each other in a loop together, and says so", async () => {
+    files({
+      "app/a.py": "from app import b\n\ndef one():\n    return b.two()\n",
+      "app/b.py": "from app import a\n\ndef two():\n    return 2\n",
+      "app/c.py": "from app import a\n\ndef three():\n    return a.one()\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(map.loops.map((loop) => loop.files.sort())).toEqual([["app/a.py", "app/b.py"]]);
+    expect(map.order.at(-1)).toBe("app/c.py");
+    expect(map.knot).toBeUndefined();
+    expect(mapSummary(map)).toContain("Files that use each other in a loop");
+  });
+
+  it("reads around a syntax error, and lists code no grammar reads after the files of its folder", async () => {
+    files({
+      "src/broken.py": "def before():\n    return 1\n\ndef half(:\n    pass\n\ndef after():\n    return 2\n",
+      "src/main.py": "def main():\n    return 0\n",
+      "src/util.kt": "fun util() = 1\n",
+    });
+    const map = await mapCodebase(dir);
+    const broken = fileOf(map, "src/broken.py");
+    expect(broken.parsed).toBe("errors");
+    expect(broken.errors?.length).toBeGreaterThan(0);
+    expect(broken.definitions?.map((definition) => definition.name)).toEqual(expect.arrayContaining(["before", "after"]));
+    expect(fileOf(map, "src/util.kt")).toMatchObject({ kind: "code", parsed: "no", why: "no grammar for its language" });
+    expect(map.order.at(-1)).toBe("src/util.kt");
+    expect(mapSummary(map)).toContain("Not parsed - read these yourself or have a sub-agent read them: src/util.kt (no grammar for its language).");
+    expect(mapText(map)).toContain("### src/broken.py - 8 lines, python, could not parse lines");
+  });
+
+  it("sizes the capture by its lines of code alone: a functional spec for about 50, a module for about 400", async () => {
+    expect(specsFor(124)).toBe(5);
+    expect(specsFor(2650)).toBe(56);
+    files({ "src/app.py": pythonLines(3000, "app"), "tests/test_app.py": pythonLines(4000, "test") });
+    const map = await mapCodebase(dir);
+    expect(map.budget).toEqual({ specs: 63, specsLow: 50, specsHigh: 79, modules: 8 });
+  });
+
+  it("says how much of the code a text names, by path and line - a writer's copy's paths too - and which definitions it leaves", async () => {
+    files({ "src/greet.py": "def hello():\n    return 1\n\n\ndef bye():\n    return 2\n", "src/notes.go": `package notes\n\n${"// a\n".repeat(10)}` });
+    const map = await mapCodebase(dir);
+    expect(accountedFor("greet/hello: src/greet.py:1-2", map)).toEqual({ lines: 2, total: 18, missing: ["src/greet.py: bye (5-6)", "src/notes.go: lines 1-12"], more: 0 });
+    const copied = accountedFor(`a: /tmp/turri-subagent/x/code/src/greet.py:5-6, ${join(dir, "src", "notes.go")}`, map);
+    expect(copied.missing).toEqual(["src/greet.py: hello (1-2)"]);
   });
 });

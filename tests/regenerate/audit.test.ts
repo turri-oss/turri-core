@@ -133,6 +133,18 @@ describe("what the role may not change", () => {
     expect(readFileSync(join(app, "tests", "test_app.py"), "utf8")).toBe("def test(): pass\n");
   });
 
+  it("leaves the specs where they are when the role writes the project's own folder, and still puts back a change to them", () => {
+    // A folder that is both the project and what the role writes: each spec seen once, as the project's, never as new.
+    const before = beforeCommand({ project, module: app, write: [project], readOnly: [] });
+    writeFileSync(join(project, "notes.txt"), "mine\n");
+    expect(afterCommand(before).putBack).toEqual([]);
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("***definitions***\n- :App: is an app.\n");
+    const again = beforeCommand({ project, module: app, write: [project], readOnly: [] });
+    writeFileSync(join(project, "app.plain"), "changed\n");
+    expect(afterCommand(again).putBack).toEqual(["app.plain"]);
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("***definitions***\n- :App: is an app.\n");
+  });
+
   it("puts back the part of its own module its role does not write - the coding agent's conformance tests", () => {
     writeFileSync(join(app, "tests", "test_conformance.py"), "def test_it(): assert True\n");
     const before = beforeCommand(coder());

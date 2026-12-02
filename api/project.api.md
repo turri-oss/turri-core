@@ -5,7 +5,7 @@
 ```ts
 
 // @public
-export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"];
+export const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"];
 
 // @public
 export interface AgentRef {
@@ -57,82 +57,6 @@ interface BuildingSpec {
         funcId: string;
     };
     text: string;
-}
-
-// @public (undocumented)
-interface CaptureAgentStatus {
-    did?: string;
-    label: string;
-    now?: string;
-    since: number;
-}
-
-// @public
-export class CaptureError extends Error {
-    constructor(message: string);
-}
-
-// @public
-export interface CaptureOptions {
-    // (undocumented)
-    codingModel?: string;
-    configFrom?: string;
-    harnessModel?: string;
-    leafLines?: number;
-    mapBudget?: number;
-    model?: string;
-    moduleSpecs?: number;
-    parallel?: number;
-    plainDir?: string;
-    progress?: (line: string) => void;
-    root: string;
-    // (undocumented)
-    signal?: AbortSignal;
-    watch?: (status: CaptureStatus) => void;
-    writeScript?: ScriptWriter;
-}
-
-// @public (undocumented)
-export interface CaptureResult {
-    failing: number;
-    // (undocumented)
-    modules: string[];
-    // (undocumented)
-    plainDir: string;
-    // (undocumented)
-    reportFile: string;
-    // (undocumented)
-    specs: number;
-    // (undocumented)
-    summary: string;
-    uncaptured: number;
-}
-
-// @public
-type CaptureStage = "mapping" | "surveying" | "checking" | "extracting" | "outlining" | "dividing" | "compact-writing" | "capturing" | "filling" | "gathering" | "reconciling" | "reading" | "verifying" | "trying" | "writing" | "scripts";
-
-// @public (undocumented)
-interface CaptureStatus {
-    agents: CaptureAgentStatus[];
-    cost: number;
-    features: {
-        outlined: number;
-        done: number;
-    };
-    last?: string;
-    outlining: number;
-    // (undocumented)
-    pipeline?: "compact" | "staged";
-    // (undocumented)
-    root: string;
-    // (undocumented)
-    stage: CaptureStage;
-    // (undocumented)
-    started: number;
-    work: {
-        done: number;
-        total: number;
-    };
 }
 
 // @public
@@ -230,12 +154,6 @@ export function configSettings(): Setting[];
 export function configuredModel(config: ProjectConfig, key: string): ModelChoice | undefined;
 
 // @public
-export interface Convention {
-    text: string;
-    where: string[];
-}
-
-// @public
 export function credentialsFile(agentDir?: string): string;
 
 // @public
@@ -245,19 +163,10 @@ export function debugMode(project: string): boolean;
 export const DEFAULT_COMMAND_TIMEOUT_S = 120;
 
 // @public
-export const DEFAULT_PARALLEL = 8;
-
-// @public
 export const DEFAULT_TEST_DIR = "tests";
 
 // @public
 export function defaultParallelJobs(cores?: number): number;
-
-// @public (undocumented)
-export interface Definition {
-    concept: string;
-    text: string;
-}
 
 // @public
 export function describeDrift(reports: DriftReport[]): string;
@@ -966,31 +875,6 @@ export interface Paint {
 }
 
 // @public
-export interface Part {
-    // (undocumented)
-    about: string;
-    conventions?: Convention[];
-    // (undocumented)
-    definitions: Definition[];
-    // (undocumented)
-    implementationReqs: string[];
-    // (undocumented)
-    name: string;
-    // (undocumented)
-    paths: string[];
-    runners?: {
-        unit?: "pytest";
-        conformance?: "pytest" | "bats";
-        buildDirEnv?: string;
-        pythonEnv?: string;
-    };
-    stdlibConformance?: boolean;
-    stdlibStack?: string;
-    // (undocumented)
-    testReqs: string[];
-}
-
-// @public
 export const PLAIN_PAINT: Paint;
 
 // @public (undocumented)
@@ -1153,9 +1037,6 @@ export interface RoleChoice extends ModelChoice {
     turnLimit?: number;
 }
 
-// @public
-export function runCapture(options: CaptureOptions): Promise<CaptureResult>;
-
 // @public (undocumented)
 export interface RunRecord {
     // (undocumented)
@@ -1210,28 +1091,6 @@ interface ScenarioRef {
     // (undocumented)
     text: string;
 }
-
-// @public
-type ScriptKind = "unit" | "conformance";
-
-// @public
-export interface ScriptRequest {
-    configModule?: string;
-    // (undocumented)
-    kind: ScriptKind;
-    // (undocumented)
-    model?: string;
-    module: string;
-    // (undocumented)
-    part: Part;
-    plainDir: string;
-    root: string;
-    // (undocumented)
-    signal?: AbortSignal;
-}
-
-// @public
-export type ScriptWriter = (request: ScriptRequest) => Promise<string | void>;
 
 // @public
 export type SentinelSetting = boolean | "ask";

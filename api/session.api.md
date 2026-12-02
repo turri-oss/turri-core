@@ -12,7 +12,7 @@ import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 // @public
-const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "capture-exploration", "capture-analysis", "capture", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"];
+const AGENT_ROLES: readonly ["chat", "sentinel", "planner", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"];
 
 // @public
 export interface AgentRef {
@@ -71,82 +71,7 @@ export interface BuildingSpec {
 }
 
 // @public
-export const CAPTURE_PHASES: string[];
-
-// @public (undocumented)
-export interface CaptureAgentStatus {
-    did?: string;
-    label: string;
-    now?: string;
-    since: number;
-}
-
-// @public
-export type CaptureEnd = {
-    state: "completed";
-    result: CaptureResult;
-} | {
-    state: "failed";
-    error: string;
-} | {
-    state: "stopped";
-};
-
-// @public
-export function capturePhases(status: Pick<CaptureStatus, "pipeline" | "stage">): {
-    phases: readonly string[];
-    current: number;
-};
-
-// @public (undocumented)
-export interface CaptureResult {
-    failing: number;
-    // (undocumented)
-    modules: string[];
-    // (undocumented)
-    plainDir: string;
-    // (undocumented)
-    reportFile: string;
-    // (undocumented)
-    specs: number;
-    // (undocumented)
-    summary: string;
-    uncaptured: number;
-}
-
-// @public
-export type CaptureStage = "mapping" | "surveying" | "checking" | "extracting" | "outlining" | "dividing" | "compact-writing" | "capturing" | "filling" | "gathering" | "reconciling" | "reading" | "verifying" | "trying" | "writing" | "scripts";
-
-// @public
-export function captureStageText(status: CaptureStatus, work: {
-    total: number;
-    done: number;
-    running: number;
-} | undefined): string;
-
-// @public (undocumented)
-export interface CaptureStatus {
-    agents: CaptureAgentStatus[];
-    cost: number;
-    features: {
-        outlined: number;
-        done: number;
-    };
-    last?: string;
-    outlining: number;
-    // (undocumented)
-    pipeline?: "compact" | "staged";
-    // (undocumented)
-    root: string;
-    // (undocumented)
-    stage: CaptureStage;
-    // (undocumented)
-    started: number;
-    work: {
-        done: number;
-        total: number;
-    };
-}
+export const CAPTURE_MESSAGE = "turri_capture";
 
 // @public
 export interface Chat {
@@ -242,6 +167,11 @@ export interface ChatInfo {
 // @public
 export interface ChatMessageMap {
     // (undocumented)
+    [CAPTURE_MESSAGE]: {
+        root: string;
+        plainDir: string;
+    };
+    // (undocumented)
     [COMMAND_OUTCOME]: undefined;
     // (undocumented)
     [JOB_ENTRY]: JobRef;
@@ -271,10 +201,6 @@ export interface ChatMessageMap {
     [SENTINEL_PULSE_MESSAGE]: JobRef;
     // (undocumented)
     [SENTINEL_RESUME_MESSAGE]: undefined;
-    // (undocumented)
-    [SKILL_REPORT_ENTRY]: {
-        skills: string[];
-    };
     // (undocumented)
     [SKILL_RUN_ENTRY]: {
         skills: string[];
@@ -345,9 +271,6 @@ export interface CommandOutcome {
     level?: "info" | "warning" | "error";
     text?: string;
 }
-
-// @public (undocumented)
-export const COMPACT_PHASES: string[];
 
 // @public (undocumented)
 export const CONCLUDED_ENTRY = "turri_sentinel_concluded";
@@ -494,10 +417,6 @@ export interface Frontend {
     }): Promise<string | undefined>;
     extensions?: ExtensionFactory[];
     openPiSettings?(): boolean;
-    openProject?(dir: string, context: {
-        summary: string;
-        reportFile: string;
-    }): Promise<boolean>;
     reveal?(target: RevealTarget, context: {
         chat: string;
     }): boolean;
@@ -1688,9 +1607,6 @@ export const SIDE_ENTRY = "turri_btw";
 export const SKILL_MESSAGE_ENTRY = "turri_skill_message";
 
 // @public (undocumented)
-export const SKILL_REPORT_ENTRY = "turri_skill_report";
-
-// @public (undocumented)
 export const SKILL_RUN_ENTRY = "turri_skill_run";
 
 // @public
@@ -2040,14 +1956,6 @@ export type TurriEvent = {
 
 // @public
 export interface TurriEventMap {
-    captureEnded: {
-        chat?: string;
-        root: string;
-    } & CaptureEnd;
-    captureProgress: {
-        chat?: string;
-        status: CaptureStatus;
-    };
     chats: {
         chats: ChatInfo[];
     };
@@ -2136,9 +2044,6 @@ export type TurriFailure = FailurePlace & ({
 // @public (undocumented)
 export interface TurriOptions {
     agentDir?: string;
-    captured?: {
-        summary: string;
-    };
     client?: ClientInfo;
     frontend?: Frontend;
     onEvent?(event: TurriEvent): void;

@@ -809,6 +809,69 @@
   }
 }
 {
+  "name": "capture_coverage",
+  "label": "Capture coverage",
+  "description": "The code of the codebase this chat is capturing that its working files do not name yet, by definition, from the map made as /capture started. Code is named as `path` or `path:start-end` in any Markdown file of the capture's working folder - a plan, the code beside the functional specs that capture it, what is left out; by default every one of them but the map.",
+  "promptSnippet": "capture_coverage: the code of the codebase being captured that the capture's working files do not name yet",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Only these working files or folders, by path in the working folder - a folder for every Markdown file in it: the writers' folders, to see what they captured rather than what was planned."
+      }
+    }
+  }
+}
+{
+  "name": "subagent",
+  "label": "Sub-agent",
+  "description": "Start a sub-agent - on this chat's model, knowing every ***plain rule - on a part of a codebase. It sees nothing of this conversation: `task` is all it knows. It reads the folders it is given, and writes only in `writes`: ***plain it writes, or other files the task asks for. With `shell` it works in a copy of the first folder, to install and run the code and its tests - never the original. Returns its result - what the task asked it to return - saved also to `result_file` when given. Calls made in one turn run side by side, 8 at most at once, the rest waiting: several study or write a codebase's parts at once.",
+  "promptSnippet": "subagent: a sub-agent on a part of a codebase - reads it, runs a copy, or writes ***plain - returning what its task asks",
+  "promptGuidelines": [
+    "A sub-agent knows only its task: say what its part is - folders and files - what to find out or write, and exactly what to return: its shape, how much detail, the files and lines that show each fact.",
+    "Several subagent calls in one turn work at once: give each a part of about the same size."
+  ],
+  "parameters": {
+    "type": "object",
+    "required": [
+      "task"
+    ],
+    "properties": {
+      "task": {
+        "type": "string",
+        "description": "All the sub-agent is told: its part of the codebase, what to find out or write, and exactly what to return."
+      },
+      "folders": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The folders it may read, absolute or from this folder; it starts in the first. Default: this folder."
+      },
+      "writes": {
+        "type": "string",
+        "description": "A folder it writes in - made if missing, absolute or from this folder: where it writes ***plain or other files its task asks for. Default: none, it writes nothing."
+      },
+      "shell": {
+        "type": "boolean",
+        "description": "Give it a shell in a copy of the first folder - made for it, removed when it ends - to install and run the code and its tests. Default: false."
+      },
+      "result_file": {
+        "type": "string",
+        "description": "A file its result is saved to as well, absolute or from this folder - its folder is made."
+      },
+      "name": {
+        "type": "string",
+        "description": "A short name for it, shown as it works and in its log: its part."
+      }
+    }
+  }
+}
+{
   "name": "cultivate",
   "label": "Cultivate",
   "description": "Execute one of this project's gated skills end to end. The skill's steps, review gates and judges are enforced by the harness, so a gated skill's result has already passed review when it comes back; a skill without gates is not reviewed. Every result says which files the run changed in the project.\n\nAvailable skills:\n- analyze-2-func-specs: Analyze two functional specs from a .plain file to determine if they conflict. Use when the user wants to check whether two specific functional requirements are compatible, or when debugging a suspected conflict between two specs.\n- analyze-func-specs: Analyze a batch of functional specs from a .plain file to determine which pairs conflict. Replaces the pair-by-pair `analyze-2-func-specs` flow when a caller wants to check many functional specs at once (e.g. a new one against every existing one, or a freshly inserted batch against itself).\n- break-down-func-spec: Break down a functional spec that is too complex into smaller ones that each imply ≤ 200 lines of code. Use when a functional spec is judged too large against the complexity limit (`func-specs.md`), before or after it is written in.\n- consolidate-concepts: Gather concept definitions scattered across multiple modules into a single shared import module in template/. Removes the moved definitions from the original modules and adds the new import to their frontmatter. Use when concepts are duplicated or spread across modules and should be centralized.\n- convert-old-syntax: Convert one module from the old ***plain syntax - functional specs as `- ` bullets, acceptance tests nested under them - to `# <func-id>` headings and test plain files, word for word, the ids confirmed by the person first. Use when turri says a module is in the old ***plain syntax, or the person asks to convert one. One run converts one module, the lowest of the chain first; it never regenerates.\n- debug-specs: Investigate a bug observed in the running application by reading the generated code in plain_modules/, tracing the issue back to the ***plain, and fixing only the .plain files. Generated code is never modified. Use when the user reports unexpected behavior, visual glitches, crashes, or incorrect logic in the app.\n- implement-conformance-testing-script: Implement a self-contained conformance-test runner script (Bash, run by the harness on the person's machine; an optional PowerShell copy for running it by hand on Windows) for an arbitrary programming language. The script stages the build, installs its dependencies in isolation, runs the static checks of the conformance tests - formatter, linter, type checker - and runs a module's whole conformance suite against it. Use when the user wants to add a conformance-test runner for a new language (Node.js, Go, Rust, Flutter, etc.) to a ***plain project, or wants to regenerate / adapt one of the existing runners. Runs in the background: cultivate returns at once, and its end comes back to this chat - pass plainFile, the module it is for.\n- implement-unit-testing-script: Implement a unit-test runner script (Bash, which turri runs; a PowerShell copy on request, for Windows) for an arbitrary programming language, following the same conceptual pattern as the bundled Java reference script in assets/. The script runs the code's static checks - formatter in check mode, linter, type checker - with its unit tests, and both count. Use when the user wants to add a testing script for a new language (Python, Node.js, Go, Rust, etc.) to a ***plain project, or wants to regenerate / adapt the existing Java runner. Runs in the background: cultivate returns at once, and its end comes back to this chat - pass plainFile, the module it is for.\n- refactor-module: Split a large ***plain module into smaller modules grouped by logical domain. The resulting modules are connected via a requires chain so that their behaviour is 100% preserved. Use when a module has become too large and its functional functional specs span multiple distinct concerns that would be clearer as separate modules.\n- resolve-section-ownership: Route every fact in a .plain bullet, section, or file to the section that owns it — splitting a bullet that carries several kinds of fact, and moving a misplaced one to where turri will read it. Use when a bullet answers more than one of what it is / what it does / how it is built / how it is tested, when a requirement looks like it is in the wrong section, or when auditing a file for section ownership. Not for a functional spec that is merely too large (use break-down-func-spec) or for two that contradict each other (use resolve-spec-conflict).\n- resolve-spec-conflict: Resolve a conflict between two functional specs in a .plain file. Use when conformance tests for a previously passing functional spec start failing after a new one is regenerated, or when a potential conflict is detected while adding a new functional spec (the conflict check of `func-specs.md`).",

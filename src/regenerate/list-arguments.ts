@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 /**
- * A tool argument that is a list of objects - a reviewer's `problems`, a capture agent's findings - is
+ * A tool argument that is a list of objects - a reviewer's `problems`, an arbiter's rulings - is
  * the shape a small model gets wrong most: it sends the list as JSON text, each entry as JSON text, or writes it inside
  * another argument's text as `</what><problems>[...]</problems>`. The validator's answer - "problems.0: must be object" -
  * does not say what it wants, and the model makes the same call again until its turn is stopped.

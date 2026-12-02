@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentSession, SessionManager } from "@earendil-works/pi-coding-agent";
-import { BANNER_ENTRY, capturePhases, createTurri, isChatEntry, isChatEntryOf, isTurriError, rungOf, type ChatEntry, type SkillReport, type StartOverQuestion, type Turri, type TurriEvent, type WorkRunOptions } from "@turri-dev/core";
+import { BANNER_ENTRY, CAPTURE_MESSAGE, createTurri, isChatEntry, isChatEntryOf, isTurriError, rungOf, type ChatEntry, type SkillReport, type StartOverQuestion, type Turri, type TurriEvent, type WorkRunOptions } from "@turri-dev/core";
 import { checkPlainFile, highlightLines, isStack, plainGraph, stdlibTemplates } from "@turri-dev/core/plain";
 import { checkModule, configForSpec, configLines, configSettings, configuredModel, credentialsFile, historyLog, readDrift, readLedger, readProjectConfig, runViews, savedChatFiles } from "@turri-dev/core/project";
 import { bedrockModels, hasBedrockPreset, loginDeviceId } from "@turri-dev/core/models";
@@ -129,10 +129,8 @@ assert.equal(typeof startOver, "function");
 
 // turri's words for its data, for any front end to show.
 assert.equal(typeof rungOf, "function");
-const compact = capturePhases({ stage: "compact-writing", pipeline: "compact" });
-const staged = capturePhases({ stage: "capturing", pipeline: "staged" });
-assert.deepEqual([compact.current, compact.phases.length, compact.phases[compact.current]], [1, 5, "features"]);
-assert.deepEqual([staged.current, staged.phases.length, staged.phases[staged.current]], [2, 8, "features"]);
+// A capture's brief, sent to the chat's agent by /capture: its details say what is captured into where.
+assert.equal(CAPTURE_MESSAGE, "turri_capture");
 
 assert.throws(() => import.meta.resolve("@turri-dev/core/dist/extension.js"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
 for (const gone of ["host", "terminal", "startup", "commands", "config", "ledger", "cli-compat"]) {

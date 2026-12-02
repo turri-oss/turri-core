@@ -100,7 +100,7 @@ describe("the project's config.yaml", () => {
 
 describe("how hard each role thinks when nothing names a level", () => {
   it("has the agents that do the work think low, the ones that judge medium, and leaves the conversation its own", () => {
-    for (const role of ["coding", "conformance", "launch", "capture-analysis"] as const) expect(ROLE_THINKING[role], role).toBe("low");
+    for (const role of ["coding", "conformance", "launch"] as const) expect(ROLE_THINKING[role], role).toBe("low");
     for (const role of ["reviewer", "test-reviewer", "arbiter", "debugger", "planner", "diagnosis"] as const) expect(ROLE_THINKING[role], role).toBe("medium");
     // The sentinel is a chat too: it keeps its own level, as the conversation does.
     expect(ROLE_THINKING.chat).toBeUndefined();
@@ -197,15 +197,9 @@ describe("models: and turn-limit:", () => {
     expect(roleTurnLimitMs(readProjectConfig(root), "conformance")).toBeUndefined();
   });
 
-  it("keeps the capture tiers independent while sharing the turn limit", () => {
-    writeFileSync(join(root, "config.turri.yaml"), "harness-model: p/talk:high\nmodels:\n  capture: { model: p/writer, thinking: medium, turn-limit: 420 }\n  capture-analysis: p/fast:low\n");
-    const config = readProjectConfig(root);
-    expect(roleModel(config, "capture")).toEqual({ model: "p/writer", thinking: "medium" });
-    expect(roleModel(config, "capture-analysis")).toEqual({ model: "p/fast", thinking: "low" });
-    expect(roleTurnLimitMs(config, "capture-analysis")).toBe(420_000);
-    expect(roleTurnLimitMs({ models: { ...config.models, "capture-analysis": { turnLimit: 0 } } }, "capture-analysis")).toBe(0);
-    delete config.models!["capture-analysis"];
-    expect(roleModel(config, "capture-analysis")).toBeUndefined();
+  it("reads the capture tiers an earlier turri wrote as nothing, and the rest of models: as written", () => {
+    writeFileSync(join(root, "config.turri.yaml"), "models:\n  capture: { model: p/writer, thinking: medium, turn-limit: 420 }\n  capture-analysis: p/fast:low\n  reviewer: p/review:high\n");
+    expect(readProjectConfig(root).models).toEqual({ reviewer: { model: "p/review", thinking: "high" } });
   });
 
   it("reads the old keys as before, models: winning over them - judge-model for the test review, its own entry over it", () => {

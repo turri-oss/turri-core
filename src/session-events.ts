@@ -1,7 +1,5 @@
 import type { ModelEvent } from "./regenerate/activity.ts";
 import type { ChatEntry } from "./chat-entries.ts";
-import type { CaptureResult } from "./capture/capture.ts";
-import type { CaptureStatus } from "./capture/progress.ts";
 import type { ModelOutOfReach } from "./chat-model.ts";
 
 /** A foreground skill's position. A view chooses its own width, colours and animation. */
@@ -19,12 +17,6 @@ export type SessionEvent =
   | { type: "incident"; event: ModelEvent; text: string }
   | { type: "agentCost"; role?: string; cost: number; total: number }
   | { type: "skillProgress"; chat: string; progress: SkillProgress | null }
-  | { type: "captureProgress"; chat: string; status: CaptureStatus }
-  | ({ type: "captureEnded"; chat: string; root: string } & (
-      | { state: "completed"; result: CaptureResult }
-      | { state: "failed"; error: string }
-      | { state: "stopped" }
-    ))
   | { type: "entry"; chat: string; entry: ChatEntry }
   /** What turri says to the person, outside any chat's transcript: in the chat shown, as pi says what an extension says. */
   | { type: "notification"; chat?: string; text: string; level: "info" | "warning" | "error" }

@@ -6,7 +6,6 @@
  */
 export {
   createTurri,
-  type CaptureEnd,
   type Chat,
   type ExternalSessions,
   type Frontend,
@@ -42,6 +41,7 @@ export { MAX_CHATS, type ChatInfo, type ChatStatus } from "../chats.ts";
 export type { RunRecord } from "../chat-records.ts";
 export {
   BANNER_ENTRY,
+  CAPTURE_MESSAGE,
   COMMAND_OUTCOME,
   CONCLUDED_ENTRY,
   HISTORY_ENTRY,
@@ -59,7 +59,6 @@ export {
   SENTINEL_RESUME_MESSAGE,
   SIDE_ENTRY,
   SKILL_MESSAGE_ENTRY,
-  SKILL_REPORT_ENTRY,
   SKILL_RUN_ENTRY,
   SPEC_CONFLICT_MESSAGE,
   VERSION_ENTRY,
@@ -78,8 +77,6 @@ export {
 } from "../chat-entries.ts";
 export type { SkillProgress } from "../session-events.ts";
 export type { SessionSpending } from "../session-spending.ts";
-export { CAPTURE_PHASES, COMPACT_PHASES, capturePhases, captureStageText, type CaptureStatus } from "../capture/progress.ts";
-export type { CaptureResult } from "../capture/capture.ts";
 export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeAction, type NoticeAnswer, type NoticeSeverity, type NoticeState, type SentinelCheck } from "../notice.ts";
 export type { CheckRequest } from "../sentinel-check.ts";
 export { launchText, type Launch, type LaunchStatus, type LaunchStopped } from "../launch-track.ts";
@@ -107,7 +104,6 @@ export type { LaunchCause } from "../launch-track.ts";
 export type { ExportedCode, LaunchedProcess } from "../regenerate/launch.ts";
 export type { ItemState, MapItem, MapPage, MapScenarios } from "../regenerate/spec-map.ts";
 export type { MapCodebase, MapPulse, ModuleCompletion, Track } from "../regenerate/loop.ts";
-export type { CaptureAgentStatus, CaptureStage } from "../capture/progress.ts";
 export type { AgentRef, LedgerEntry, LedgerEvent } from "../regenerate/ledger.ts";
 export type { LedgerEntryOf, PulseView } from "../regenerate/ledger-view.ts";
 export type { DiffWhere } from "../regenerate/diff-where.ts";
