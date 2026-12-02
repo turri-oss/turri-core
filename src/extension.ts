@@ -79,7 +79,7 @@ import { ledgerWanted, startLedger } from "./regenerate/ledger.ts";
 import { describePastPulse, describeRuns, earlierPulses, ledgerProjects } from "./regenerate/ledger-view.ts";
 import { doctorTool } from "./doctor-tool.ts";
 import { describeSpecConflict } from "./regenerate/stop-report.ts";
-import { inheritProviders, inheritThinkingLevel } from "./pi.ts";
+import { inheritProviders, inheritThinkingLevel, withCacheLifetimes } from "./pi.ts";
 import { LOADING_PROVIDERS } from "./installed-providers.ts";
 import { machineChange, machineChangeReason, runsBuiltCode, writesPlain } from "./regenerate/command-check.ts";
 import { beginCapture, captureConsole, describeCaptured } from "./quiet.ts";
@@ -527,7 +527,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
         wanted: () => chatHarnessModel(cwd),
         pi,
         standIn: standInOf(session),
-        setModel: (model) => pi.setModel(model),
+        setModel: (model) => pi.setModel(withCacheLifetimes(model)),
         setThinking: (level) => pi.setThinkingLevel(level as Parameters<typeof pi.setThinkingLevel>[0]),
         changed: (outOfReach) => emitSessionEvent(host, { type: "outOfReach", chat: link.id, outOfReach: outOfReach ?? null }),
       });
@@ -2361,7 +2361,7 @@ function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
           if (!resolved.ok) return `The conversation keeps its model: ${model} cannot be used here.\n${describeResolution(resolved)}`;
           const slash = resolved.model.indexOf("/");
           const found = ctx.modelRegistry.find(resolved.model.slice(0, slash), resolved.model.slice(slash + 1));
-          if (found === undefined || !(await pi.setModel(found))) return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
+          if (found === undefined || !(await pi.setModel(withCacheLifetimes(found)))) return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
         }
         if (thinking !== undefined) pi.setThinkingLevel(thinking);
         return `The conversation runs on ${spec} now.`;
