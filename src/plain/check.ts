@@ -3,7 +3,7 @@ import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { testDirOf } from "../config.ts";
 import { projectDirOf, resolveTemplateDirs } from "../regenerate/paths.ts";
 import { projectTestFiles, testPlainFileRefusal } from "../test-plain-files.ts";
-import { plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, PREVIOUS_SYNTAX_HINT } from "./parser.ts";
+import { plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, PREVIOUS_SYNTAX_HINT, withParseCache } from "./parser.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
@@ -181,7 +181,9 @@ export function checkTargets(target: string, check: (file: string) => CheckResul
     if (refusal !== undefined) return [{ file: target, ok: false, error: refusal, errorType: "UsageError" }];
   }
   const files = resolvePlainTargets(target);
-  const results = files.map(check);
+  // One parse a module for the whole check: each module's chain holds the ones below it, and a project of long chains
+  // would parse each of them again for every module above it.
+  const results = withParseCache(() => files.map(check));
   for (const project of new Set(files.map((file) => projectDirOf(file)))) {
     const folder = checkTestFolder(project);
     if (folder !== undefined) results.push(folder);

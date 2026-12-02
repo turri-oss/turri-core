@@ -78,10 +78,24 @@ export interface Section {
  * strong keeps the two renderers in agreement. Tables are GFM's, as mistletoe parses them.
  */
 export function parseMarkdown(text: string): Root {
+  // The same text, the same tree - a copy, which the parser takes apart: an import module is parsed again for every
+  // module importing it, and copying its tree costs a fraction of parsing it again.
+  const kept = parsedTexts.get(text);
+  if (kept !== undefined) {
+    parsedTexts.delete(text);
+    parsedTexts.set(text, kept);
+    return structuredClone(kept);
+  }
   const root = fromMarkdown(text, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] }) as unknown as Root;
   pinToSource(root, text, 1, text.split("\n"));
+  parsedTexts.set(text, structuredClone(root));
+  while (parsedTexts.size > KEPT_TEXTS) parsedTexts.delete(parsedTexts.keys().next().value!);
   return root;
 }
+
+/** Texts parsed, by text - oldest out first. */
+const parsedTexts = new Map<string, Root>();
+const KEPT_TEXTS = 1000;
 
 const RAW_LEAF_TYPES = new Set(["text", "inlineCode", "html"]);
 

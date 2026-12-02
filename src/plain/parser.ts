@@ -16,7 +16,7 @@ import {
   PlainSyntaxError,
   UnsupportedBase64Content,
 } from "./errors.ts";
-import { addReads, findIn, findLargeBase64Blob, getLoadedTemplates, noteReads, openFrom, readsHold, type Reads } from "./files.ts";
+import { addReads, findIn, findLargeBase64Blob, getLoadedTemplates, noteReads, openFrom, readsHold, withScopedReads, type Reads } from "./files.ts";
 import { renderPlainSource } from "./liquid.ts";
 import { isStdlibModule, readStdlibModule, stdlibModuleFile } from "./stdlib.ts";
 import {
@@ -1031,15 +1031,34 @@ export function parseModuleChain(
  */
 export function withParseCache<T>(run: () => T): T {
   if (activeCache !== undefined) return run();
-  activeCache = Object.assign(new Map<string, ParsedModule>(), { modules: new Map<string, ParsedModule>(), fingerprints: new Map<string, string | undefined>() });
+  activeCache = Object.assign(new Map<string, ParsedModule>(), {
+    modules: new Map<string, ParsedModule>(),
+    fingerprints: new Map<string, string | undefined>(),
+    kept: new Map<string, unknown>(),
+  });
   try {
-    return run();
+    return withScopedReads(run);
   } finally {
     activeCache = undefined;
   }
 }
 
-let activeCache: (Map<string, ParsedModule> & { modules: Map<string, ParsedModule>; fingerprints: Map<string, string | undefined> }) | undefined;
+let activeCache:
+  | (Map<string, ParsedModule> & { modules: Map<string, ParsedModule>; fingerprints: Map<string, string | undefined>; kept: Map<string, unknown> })
+  | undefined;
+
+/**
+ * What `compute` gives, once for the length of `withParseCache`'s run, by `key` - shared, not copied: for what only
+ * reads it. Outside one, computed each time. For what is worked out from the .plain files and the files they link,
+ * which do not change while the run runs: a module's tree with its resources hashed, the tips a module is tested in.
+ */
+export function keptForParse<T>(key: string, compute: () => T): T {
+  if (activeCache === undefined) return compute();
+  if (activeCache.kept.has(key)) return activeCache.kept.get(key) as T;
+  const value = compute();
+  activeCache.kept.set(key, value);
+  return value;
+}
 
 /**
  * Parses kept between calls, each with what the files it could have read were when it was made: every file directly
@@ -1137,7 +1156,7 @@ function parseWithTestPlainFiles(
       walk(parsed[2]);
       if (walked.has(parsed[0])) continue;
       walked.add(parsed[0]);
-      chain.push([parsed[0], structuredClone(parsed[1])]);
+      chain.push([parsed[0], forBinding(parsed[1])]);
     }
   };
   walk(requiredModules);
@@ -1200,6 +1219,21 @@ function inheritFunctionalSpecs(
   return inherited;
 }
 
+/**
+ * A module of the chain as scenarios are bound into it: its functional specs, and their lists of scenarios, its own -
+ * which binding adds to - and the rest the parsed tree's, which binding only reads. A whole copy of each would copy every
+ * functional spec each module below inherits, for every module of a long chain.
+ */
+function forBinding(tree: MarshalledPlainSource): MarshalledPlainSource {
+  const specs = tree[FUNCTIONAL_REQUIREMENTS];
+  if (!Array.isArray(specs)) return { ...tree };
+  const lists = (item: FunctionalSpecItem) =>
+    Object.fromEntries(
+      ([CONFORMANCE_TESTS, ACCEPTANCE_TESTS] as const).flatMap((key) => (Array.isArray(item[key]) ? [[key, [...item[key]]]] : [])),
+    );
+  return { ...tree, [FUNCTIONAL_REQUIREMENTS]: (specs as FunctionalSpecItem[]).map((item) => ({ ...item, ...lists(item) })) };
+}
+
 function parseModule(
   plainSourceFileName: string,
   templateDirs: string[],
@@ -1216,6 +1250,11 @@ function parseModule(
   const moduleName = isAbsolute(plainSourceFileName)
     ? basename(plainSourceFileName, PLAIN_SOURCE_FILE_EXTENSION)
     : plainSourceFileName.slice(0, -PLAIN_SOURCE_FILE_EXTENSION.length).split("\\").join("/");
+
+  // Parsed already for a module above it - the cache holds only parses that passed every check, which `options` can
+  // only relax: the same tree. A project's modules are asked for with and without their scenarios, each in every chain.
+  const known = cache.get(moduleName);
+  if (known !== undefined) return known;
 
   // Populated while Liquid renders; read back after the tree is marshalled.
   const codeVariables: Record<string, Record<string, string>> = {};
@@ -1271,5 +1310,8 @@ function parseModule(
   const inherited = inheritFunctionalSpecs(result.requiredModules, templateDirs, cache);
   if (inherited.length > 0) marshalled[REQUIRED_FUNCTIONAL_SPECS] = inherited;
 
-  return [moduleName, marshalled, result.requiredModules];
+  const parsed: ParsedModule = [moduleName, marshalled, result.requiredModules];
+  // Kept for the modules above it, and for itself asked again, when it passes every check `options` can relax.
+  if (hasFunctionalSpecsSection(result.plainSource) && countFunctionalities(result.plainSource) > 0) cache.set(moduleName, parsed);
+  return parsed;
 }

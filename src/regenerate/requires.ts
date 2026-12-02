@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { IMPORT_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
+import { IMPORT_DIRECTIVE, keptForParse, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
 import { getFrids, getInheritedFunctionalSpecs } from "../plain/spec.ts";
 import { buildDirUnder, modulesRoot, projectDirOf } from "./paths.ts";
 import { notesPath } from "./notes.ts";
@@ -92,9 +92,17 @@ export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
 
 /** Every chain of a built module whose requires chain includes `moduleName`. */
 function builtChainsOver(moduleName: string, plainFile: string, templateDirs: string[], buildRoot?: string): ChainEntry[][] {
+  const dirs = resolveTemplateDirs(plainFile, templateDirs);
+  // The built modules' chains once for a parse scope: every module asks which of them it is in.
+  const built = keptForParse(`builtChains\0${dirs.join("\0")}\0${templateDirs.join("\0")}\0${buildRoot ?? ""}`, () => builtChains(dirs, templateDirs, buildRoot));
+  return built.filter((chain) => chain.some((entry) => entry.moduleName === moduleName));
+}
+
+/** The chain of every built module whose .plain file is in `dirs`. */
+function builtChains(dirs: string[], templateDirs: string[], buildRoot?: string): ChainEntry[][] {
   const candidates: ChainEntry[][] = [];
   const seen = new Set<string>();
-  for (const dir of resolveTemplateDirs(plainFile, templateDirs)) {
+  for (const dir of dirs) {
     let names: string[];
     try {
       names = readdirSync(dir).filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION));
@@ -113,8 +121,7 @@ function builtChainsOver(moduleName: string, plainFile: string, templateDirs: st
         continue;
       }
       const top = chain.at(-1)!;
-      const includes = chain.some((entry) => entry.moduleName === moduleName);
-      if (includes && listFiles(top.buildDir).length > 0) candidates.push(chain);
+      if (listFiles(top.buildDir).length > 0) candidates.push(chain);
     }
   }
   return candidates;

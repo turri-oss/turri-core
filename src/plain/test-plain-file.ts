@@ -32,8 +32,9 @@ export interface Scenario {
 
 /** A scenario as the parse gives it: `{id, text, linked_resources}`, and `code_variables` when it uses any. */
 export function scenarioItem(scenario: Scenario): ScenarioItem {
-  const entry: ScenarioItem = { id: scenario.id, text: scenario.text, linked_resources: scenario.linkedResources };
-  if (scenario.codeVariables.length > 0) entry.code_variables = scenario.codeVariables;
+  // Lists of its own: a test plain file parsed once is bound into many trees.
+  const entry: ScenarioItem = { id: scenario.id, text: scenario.text, linked_resources: [...scenario.linkedResources] };
+  if (scenario.codeVariables.length > 0) entry.code_variables = [...scenario.codeVariables];
   return entry;
 }
 

@@ -14,6 +14,7 @@ import {
   type SpecificationItem,
 } from "../plain/spec.ts";
 import { committedText } from "./lineage.ts";
+import { keptForParse } from "../plain/parser.ts";
 
 /**
  * What a module is built from, in two records - see docs/regenerating.md.
@@ -137,11 +138,15 @@ function mapResources(value: unknown, map: (resource: DigestedResource) => Diges
 export function withResourceDigests(tree: MarshalledPlainSource, dirs: string[]): MarshalledPlainSource {
   return mapResources(tree, (resource) => {
     for (const path of [...dirs.map((dir) => resolve(dir, resource.target)), resolve(resource.target)]) {
-      try {
-        return { ...resource, digest: createHash("sha256").update(readFileSync(path)).digest("hex") };
-      } catch {
-        /* not here */
-      }
+      // Each file hashed once for a parse scope: a module's tree holds every functional spec it inherits, links and all.
+      const digest = keptForParse(`digest\0${path}`, () => {
+        try {
+          return createHash("sha256").update(readFileSync(path)).digest("hex");
+        } catch {
+          return undefined;
+        }
+      });
+      if (digest !== undefined) return { ...resource, digest };
     }
     return resource;
   }) as MarshalledPlainSource;

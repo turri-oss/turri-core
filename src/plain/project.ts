@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { collectConcepts } from "./concepts.ts";
 import { MissingTestPlainFileError, PlainSyntaxError, UnsupportedBase64Content } from "./errors.ts";
 import { findLargeBase64Blob, relativeResourcePath } from "./files.ts";
-import { parseModuleChain } from "./parser.ts";
+import { keptForParse, parseModuleChain } from "./parser.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
@@ -119,7 +119,8 @@ export function bindTestPlainFiles(
       );
     }
 
-    const parsed = parseTestPlainFileSource(text, name, templateDirs, {});
+    // Each file once for the length of a parse scope: every module above it in its chain binds it again.
+    const parsed = keptForParse(`testPlainFile\0${path}\0${name}\0${templateDirs.join("\0")}\0${text}`, () => parseTestPlainFileSource(text, name, templateDirs, {}));
     const tree = trees.get(parsed.module);
     if (tree === undefined) {
       throw new PlainSyntaxError(
@@ -135,8 +136,8 @@ export function bindTestPlainFiles(
       );
     }
 
-    const [concepts] = collectConcepts(tree);
-    const errors = validateScenarioConcepts(parsed, new Set(concepts));
+    const concepts = keptForParse(`concepts\0${parsed.module}\0${templateDirs.join("\0")}`, () => new Set(collectConcepts(tree)[0]));
+    const errors = validateScenarioConcepts(parsed, concepts);
     if (errors.length > 0) {
       throw new PlainSyntaxError(`Plain syntax error: Found ${errors.length} errors in test plain file '${name}':\n${errors.join("\n")}`);
     }
