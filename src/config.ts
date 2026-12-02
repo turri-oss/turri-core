@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import { projectDirOf, resolveTemplateDirs } from "./regenerate/paths.ts";
+import { isWithin, projectDirOf, resolveTemplateDirs } from "./regenerate/paths.ts";
 
 /**
  * The project's `config.turri.yaml`, at its root - the folder that holds `plain_modules` - or, before it had one, its `config.yaml`.
@@ -67,6 +68,27 @@ import { projectDirOf, resolveTemplateDirs } from "./regenerate/paths.ts";
 
 /** turri's settings for a project, in a file of its own: a `config.yaml` beside it may be another tool's. */
 export const CONFIG_FILE = "config.turri.yaml";
+
+/**
+ * The folder of the person's global config, `~/.turri`: its config.turri.yaml holds what every project of theirs
+ * starts from - the models, the time limit of a command, the caches - and a project's own config.turri.yaml overrides
+ * any key of it. `TURRI_HOME` names another folder, as the tests do.
+ */
+export function globalConfigDir(): string {
+  return process.env.TURRI_HOME?.trim() || join(homedir(), ".turri");
+}
+
+/** The person's global config file, `~/.turri/config.turri.yaml`: read under every project's, written by `init-config --global`. */
+export function globalConfigFile(): string {
+  return join(globalConfigDir(), CONFIG_FILE);
+}
+
+/** The global config file as a person reads it: under their home folder, `~/.turri/config.turri.yaml`. */
+export function shownGlobalConfigFile(): string {
+  const file = globalConfigFile();
+  const home = homedir();
+  return isWithin(file, home) ? join("~", relative(home, file)) : file;
+}
 
 /**
  * Where turri's settings were before they had a file of their own. A project with no `config.turri*.yaml` yet is read
@@ -652,6 +674,11 @@ export interface ProjectConfig {
   models?: Partial<Record<AgentRole | "default", RoleChoice>>;
   /** Seconds each turn of an agent a render starts has, for every role without its own. Unset: 120. 0: none. */
   turnLimit?: number;
+  /**
+   * Seconds a command may run before it is stopped - an agent's own, and each run of a testing script, which counts as
+   * failed when stopped. `TURRI_COMMAND_TIMEOUT` in turri's environment wins over it. Unset: 120.
+   */
+  commandTimeout?: number;
 }
 
 /** The config keys, as written in the file. */
@@ -684,6 +711,7 @@ export const CONFIG_KEYS = {
   cacheKeep: "cache-keep",
   models: "models",
   turnLimit: "turn-limit",
+  commandTimeout: "command-timeout",
 } as const satisfies Record<keyof ProjectConfig, string>;
 
 function whatScriptsRunOn(value: unknown): "copy" | "in-place" | undefined {
@@ -705,7 +733,8 @@ export function readProjectConfig(root: string, module?: string): ProjectConfig 
 function readLayeredConfig(root: string, module?: string): ProjectConfig {
   // A key turri has renamed, renamed in the files as they are first read.
   renameOldKeys(root);
-  const project = readConfigFile(join(root, projectConfigFile(root)));
+  // The person's global config under the project's: the project's file overrides any key of it.
+  const project = overGlobal(readConfigFile(join(root, projectConfigFile(root))));
   if (module === undefined) return project;
   const own = readConfigFile(join(root, moduleConfigFileIn(root, module)));
   // The project's alone: one conversation, one module built when none is named.
@@ -720,6 +749,39 @@ function readLayeredConfig(root: string, module?: string): ProjectConfig {
   merged.judgeModel = inheritModel(own.judgeModel, project.judgeModel);
   merged.models = joinModels(project.models, own.models);
   return withoutUndefined(merged);
+}
+
+/**
+ * A project's config over the person's global one, key by key: the project's value wherever it has one, the global's
+ * where it has none. `models:` entries join, the project's winning a role; `agent-env` and `toolchains` add up; a global
+ * `module` is never read - a module is a project's.
+ */
+function overGlobal(project: ProjectConfig): ProjectConfig {
+  const global = readConfigFile(globalConfigFile());
+  delete global.module;
+  if (Object.keys(withoutUndefined(global)).length === 0) return project;
+  const merged: ProjectConfig = { ...withoutUndefined(global), ...withoutUndefined(project) };
+  merged.agentEnv = joinAgentEnv(global.agentEnv, project.agentEnv);
+  merged.toolchains = global.toolchains !== undefined && project.toolchains !== undefined ? [...new Set([...global.toolchains, ...project.toolchains])] : (project.toolchains ?? global.toolchains);
+  merged.codingModel = inheritModel(project.codingModel, global.codingModel);
+  merged.judgeModel = inheritModel(project.judgeModel, global.judgeModel);
+  merged.models = joinModels(global.models, project.models, { chat: true });
+  return withoutUndefined(merged);
+}
+
+/** Seconds a command may run when no setting says. */
+export const DEFAULT_COMMAND_TIMEOUT_S = 120;
+
+/**
+ * How long a command may run in a project before it is stopped, in milliseconds: `TURRI_COMMAND_TIMEOUT` in turri's
+ * environment, else `command-timeout` - the module's own file, the project's, the person's global config - else 120
+ * seconds. With no project, the environment's or the global config's.
+ */
+export function commandTimeoutMs(root?: string): number {
+  const fromEnv = Number(process.env.TURRI_COMMAND_TIMEOUT);
+  if (process.env.TURRI_COMMAND_TIMEOUT?.trim() && Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv * 1000;
+  const seconds = root !== undefined ? readProjectConfig(root, configModuleOf(root)).commandTimeout : readConfigFile(globalConfigFile()).commandTimeout;
+  return (seconds ?? DEFAULT_COMMAND_TIMEOUT_S) * 1000;
 }
 
 /**
@@ -796,11 +858,12 @@ function withSessionOverrides(root: string, config: ProjectConfig): ProjectConfi
 }
 
 /** A module's `models:` over the project's, role by role - each entry taking what it leaves out from the project's; the chat's the project's alone. */
-function joinModels(project: ProjectConfig["models"], own: ProjectConfig["models"]): ProjectConfig["models"] {
+function joinModels(project: ProjectConfig["models"], own: ProjectConfig["models"], options: { chat?: boolean } = {}): ProjectConfig["models"] {
   if (own === undefined) return project;
   const joined: NonNullable<ProjectConfig["models"]> = { ...(project ?? {}) };
   for (const [role, entry] of Object.entries(own) as Array<[AgentRole | "default", RoleChoice]>) {
-    if (role === "chat") continue;
+    // A module's file never sets the conversation's model; a project's, over the global config, does.
+    if (role === "chat" && options.chat !== true) continue;
     const base = project?.[role];
     const choice = inheritModel(choiceOf(entry), choiceOf(base));
     const turnLimit = entry.turnLimit ?? base?.turnLimit;
@@ -933,6 +996,7 @@ function readConfigFileNow(path: string): ProjectConfig {
         ? (raw[CONFIG_KEYS.cacheKeep] as number)
         : undefined,
     models: modelsSetting(raw[CONFIG_KEYS.models]),
+    commandTimeout: typeof raw[CONFIG_KEYS.commandTimeout] === "number" && Number.isFinite(raw[CONFIG_KEYS.commandTimeout]) && (raw[CONFIG_KEYS.commandTimeout] as number) > 0 ? (raw[CONFIG_KEYS.commandTimeout] as number) : undefined,
     turnLimit: turnLimitSetting(raw[CONFIG_KEYS.turnLimit]),
   };
 }
@@ -1122,14 +1186,20 @@ export function configFileProblem(path: string): string | undefined {
 
 /** The config files of a project folder that do not parse - config.turri.yaml and each module's own - each with why. */
 export function configProblems(root: string): Array<{ file: string; text: string }> {
-  return namesIn(root)
-    // config.yaml only while turri reads it: until it writes config.turri.yaml, it may be another tool's.
-    .filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name) || (name === LEGACY_CONFIG_FILE && usesLegacyConfig(root)))
-    .sort()
-    .flatMap((file) => {
-      const text = configFileProblem(join(root, file));
-      return text === undefined ? [] : [{ file, text }];
-    });
+  // The person's global config is read under every project's: one that does not parse is said with the project's.
+  const global = existsSync(globalConfigFile()) ? configFileProblem(globalConfigFile()) : undefined;
+  const shown = shownGlobalConfigFile();
+  return [
+    ...(global !== undefined ? [{ file: shown, text: global.replace(CONFIG_FILE, `the global ${shown}`) }] : []),
+    ...namesIn(root)
+      // config.yaml only while turri reads it: until it writes config.turri.yaml, it may be another tool's.
+      .filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name) || (name === LEGACY_CONFIG_FILE && usesLegacyConfig(root)))
+      .sort()
+      .flatMap((file) => {
+        const text = configFileProblem(join(root, file));
+        return text === undefined ? [] : [{ file, text }];
+      }),
+  ];
 }
 
 /** Why a project's config does not parse, in a sentence for a refusal - undefined when every file of it parses. */

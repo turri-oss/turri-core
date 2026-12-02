@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_ROLES, brokenConfig, chatHarnessModel, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../src/config.ts";
+import { AGENT_ROLES, brokenConfig, chatHarnessModel, commandTimeoutMs, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../src/config.ts";
 
 let root: string;
 beforeEach(() => {
@@ -521,5 +521,67 @@ describe("the model a person's chat runs on", () => {
     write("harness-model: openai/gpt-6-astra\n");
     writeFileSync(join(root, "config.turri.app.yaml"), "review: true\nreview: false\n");
     expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra" });
+  });
+});
+
+describe("the person's global config, ~/.turri/config.turri.yaml", () => {
+  const global = () => join(process.env.TURRI_HOME!, "config.turri.yaml");
+  afterEach(() => rmSync(global(), { force: true }));
+
+  it("is read under the project's: the project's file overrides any key of it, key by key", () => {
+    writeFileSync(global(), "harness-model: anthropic/claude-opus-5-5:medium\nreview: true\ncommand-timeout: 300\nmodule: elsewhere.plain\n");
+    writeFileSync(join(root, "config.turri.yaml"), "review: false\n");
+    expect(readProjectConfig(root)).toMatchObject({ harnessModel: { model: "anthropic/claude-opus-5-5", thinking: "medium" }, review: false, commandTimeout: 300 });
+    // A module is a project's: a global one is never read.
+    expect(readProjectConfig(root).module).toBeUndefined();
+  });
+
+  it("joins models: entries, the project's winning a role, its chat model too", () => {
+    writeFileSync(global(), "models:\n  coding: amazon-bedrock/global.anthropic.claude-haiku-5-5:low\n  planner: amazon-bedrock/global.anthropic.claude-opus-5-5:medium\n");
+    writeFileSync(join(root, "config.turri.yaml"), "models:\n  chat: anthropic/claude-opus-5-5\n  planner:\n    thinking: high\n");
+    expect(readProjectConfig(root).models).toEqual({
+      coding: { model: "amazon-bedrock/global.anthropic.claude-haiku-5-5", thinking: "low" },
+      planner: { model: "amazon-bedrock/global.anthropic.claude-opus-5-5", thinking: "high" },
+      chat: { model: "anthropic/claude-opus-5-5" },
+    });
+  });
+
+  it("is read alone in a project with no config of its own, and under a module's own file too", () => {
+    writeFileSync(global(), "coding-model: anthropic/claude-haiku-5-5:low\nmax-specs-per-pulse: 4\n");
+    expect(readProjectConfig(root)).toMatchObject({ codingModel: { model: "anthropic/claude-haiku-5-5", thinking: "low" }, maxSpecsPerPulse: 4 });
+    writeFileSync(join(root, "config.turri.api.yaml"), "max-specs-per-pulse: 2\n");
+    expect(readProjectConfig(root, "api")).toMatchObject({ codingModel: { model: "anthropic/claude-haiku-5-5", thinking: "low" }, maxSpecsPerPulse: 2 });
+  });
+
+  it("is said when it does not parse, by its path, as a project's file is", () => {
+    writeFileSync(global(), "review: [\n");
+    expect(brokenConfig(root)).toMatch(/the global .*config\.turri\.yaml/);
+  });
+});
+
+describe("command-timeout", () => {
+  const global = () => join(process.env.TURRI_HOME!, "config.turri.yaml");
+  afterEach(() => {
+    rmSync(global(), { force: true });
+    delete process.env.TURRI_COMMAND_TIMEOUT;
+  });
+
+  it("is 120 seconds unless a config says: the module's file over the project's over the global one, the environment over all", () => {
+    expect(commandTimeoutMs(root)).toBe(120_000);
+    expect(commandTimeoutMs()).toBe(120_000);
+    writeFileSync(global(), "command-timeout: 300\n");
+    expect(commandTimeoutMs(root)).toBe(300_000);
+    expect(commandTimeoutMs()).toBe(300_000);
+    writeFileSync(join(root, "config.turri.yaml"), "command-timeout: 600\n");
+    expect(commandTimeoutMs(root)).toBe(600_000);
+    process.env.TURRI_COMMAND_TIMEOUT = "45";
+    expect(commandTimeoutMs(root)).toBe(45_000);
+  });
+
+  it("reads only a number of seconds above 0", () => {
+    writeFileSync(join(root, "config.turri.yaml"), "command-timeout: fast\n");
+    expect(readProjectConfig(root).commandTimeout).toBeUndefined();
+    writeFileSync(join(root, "config.turri.yaml"), "command-timeout: 0\n");
+    expect(commandTimeoutMs(root)).toBe(120_000);
   });
 });

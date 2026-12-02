@@ -16,7 +16,8 @@ import {
 import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
 import { NOTES_FILE } from "./notes.ts";
-import { RECORD_FILE } from "./paths.ts";
+import { projectDirOf, RECORD_FILE } from "./paths.ts";
+import { commandTimeoutMs } from "../config.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./testing.ts";
 import { reportLogNote } from "./activity.ts";
 import { agentShell, type AgentShell } from "./agent-shell.ts";
@@ -256,15 +257,18 @@ export function sandboxNote(fence: { read: string[]; write: string[]; shell: boo
   });
 }
 
-/** pi's bash tool over an agent's shell: each command checked, run behind its walls, audited. */
-export function hostBashOperations(shell: AgentShell): BashOperations {
+/**
+ * pi's bash tool over an agent's shell: each command checked, run behind its walls, audited. `limitMs`: how long a
+ * command may run when the agent gives no timeout - its project's `command-timeout`.
+ */
+export function hostBashOperations(shell: AgentShell, limitMs: number = COMMAND_TIMEOUT_MS): BashOperations {
   return {
     exec: async (command, _cwd, { onData, signal, timeout }) => {
       const result = await shell.run(command, {
         onData,
         ...(signal !== undefined ? { signal } : {}),
         // The agent's own timeout, up to the longest allowed; the limit when it gave none.
-        timeoutMs: timeout && timeout > 0 ? Math.min(timeout * 1000, MAX_COMMAND_TIMEOUT_MS) : COMMAND_TIMEOUT_MS,
+        timeoutMs: timeout && timeout > 0 ? Math.min(timeout * 1000, Math.max(limitMs, MAX_COMMAND_TIMEOUT_MS)) : limitMs,
       });
       return { exitCode: result.exitCode };
     },
@@ -341,8 +345,10 @@ export function confinedTools(c: Confinement): ConfinedTools {
     description += ", no bash";
   } else {
     const shell = agentShell({ workdir, read, write, ...(c.shellHome !== undefined ? { home: c.shellHome } : {}) }, { busy: anotherPulseIn });
-    const bash = createBashToolDefinition(workdir, { operations: hostBashOperations(shell), exposeSessionEnvironment: false });
-    bash.description = `${bash.description}\n\n${hostEnvironmentNote()}\n\n${timeLimitNote()}`;
+    // How long a command may run: the project's `command-timeout`, its module's own file over it, the global config under it.
+    const limitMs = commandTimeoutMs(projectDirOf(workdir));
+    const bash = createBashToolDefinition(workdir, { operations: hostBashOperations(shell, limitMs), exposeSessionEnvironment: false });
+    bash.description = `${bash.description}\n\n${hostEnvironmentNote()}\n\n${timeLimitNote(limitMs)}`;
     tools.push(withKeptOutput(bash, workdir));
     description += `, bash - ${shell.description}`;
     // Which walls are up, in the job's log.
@@ -383,10 +389,10 @@ function withKeptOutput(bash: AnyTool, workdir: string): AnyTool {
 }
 
 /** What the agent is told about how long its commands may run. */
-function timeLimitNote(): string {
+function timeLimitNote(limitMs: number): string {
   return (
-    `A command is stopped after ${Math.round(COMMAND_TIMEOUT_MS / 1000)} seconds unless you give it a timeout, and ` +
-    `after ${Math.round(MAX_COMMAND_TIMEOUT_MS / 1000)} at most. Never run one that does not end on its own in the ` +
+    `A command is stopped after ${Math.round(limitMs / 1000)} seconds unless you give it a timeout, and ` +
+    `after ${Math.round(Math.max(limitMs, MAX_COMMAND_TIMEOUT_MS) / 1000)} at most. Never run one that does not end on its own in the ` +
     "foreground: start a server or a watcher in the background (`cmd > app.log 2>&1 &`), and give a command that " +
     "asks for input its input (`--yes`, `-B`, `CI=1`, `< /dev/null`)."
   );

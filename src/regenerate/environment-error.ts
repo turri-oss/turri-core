@@ -283,8 +283,9 @@ export function timeLimitError(
     neededBy: `the ${details.kind} testing script, \`${basename(details.script)}\``,
     shownBy: `it ran ${Math.round((run.elapsedMs ?? run.timeoutMs) / 1000)}s and was stopped at the limit, still making progress - ${details.reason.replace(/\s+/g, " ").trim().slice(0, 400)}`,
     fix:
-      `give a test run more time - set TURRI_COMMAND_TIMEOUT, in seconds, above ${limit} (e.g. TURRI_COMMAND_TIMEOUT=${limit * 3}) in the ` +
-      "environment turri runs in - or make the suite faster: what it installs or builds on every run, and the tests that take longest.",
+      `give a test run more time - raise \`command-timeout\`, in seconds, above ${limit} (e.g. \`command-timeout: ${limit * 3}\`) in config.turri.yaml - ` +
+      "/settings command-timeout, or the person's global ~/.turri/config.turri.yaml for every project; TURRI_COMMAND_TIMEOUT in turri's environment wins over both - " +
+      "or make the suite faster: what it installs or builds on every run, and the tests that take longest.",
     source: "agent",
   });
 }

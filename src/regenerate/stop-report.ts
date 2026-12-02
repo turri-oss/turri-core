@@ -117,8 +117,8 @@ export function describeStop(facts: StopFacts): string {
         "and how they start it.",
       "If the code has to produce something the spec leaves open - a build output, an entry point, a module the conformance testing " +
         "script runs or checks for - say exactly what in the implementation reqs: its path and how it is built.",
-      "If the tests need longer than the time limit for a run - a long-running request - raise TURRI_COMMAND_TIMEOUT, or say in " +
-        "the test reqs how they keep it short.",
+      "If the tests need longer than the time limit for a run - a long-running request - raise `command-timeout` in config.turri.yaml " +
+        "(seconds; TURRI_COMMAND_TIMEOUT in turri's environment wins over it), or say in the test reqs how they keep it short.",
       "If the test reqs contradict each other, settle which is meant.",
     ];
   } else {
