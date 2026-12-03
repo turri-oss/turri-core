@@ -1,10 +1,9 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
-import { load as loadYaml } from "js-yaml";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { readConfigFile, readProjectConfig, type SentinelSetting } from "./config.ts";
-import { confinedTools } from "./regenerate/confine.ts";
+import { readProjectConfig, type SentinelSetting } from "./config.ts";
+import { projectTooling, TOOLING_CONFIG_KEYS, toolingFileTools } from "./tooling.ts";
 import { describeSpecConflict } from "./regenerate/stop-report.ts";
 import { didNotPass } from "./regenerate/job-panel.ts";
 import { formatDuration, pulseName, type Job } from "./regenerate/jobs.ts";
@@ -289,103 +288,24 @@ export function sentinelCheckBrief(
  */
 export const SENTINEL_TOOLS = ["read", "ls", "grep", "find", "write", "edit", "bash", "read_output", "pulses", "parse", "doctor", "web_search", "web_fetch", "resume", "notify_person", "conclude", "keep_guidance", "who_holds"];
 
-/** A testing script by its name - `run_unittests_python.sh`, `prepare_environment_node.sh` - and a config file of turri's. */
-const SCRIPT_FILE = /^(run_|prepare_environment).*\.(sh|ps1|bat|cmd)$/;
-const CONFIG_FILE_NAME = /^config\.turri(\..+)?\.yaml$/;
-
 /** The keys of config.turri.yaml the sentinel may change: where the testing scripts are, and the toolchains' folders. */
-export const SENTINEL_CONFIG_KEYS = ["unittests-script", "conformance-tests-script", "prepare-environment-script", "toolchains"];
+export const SENTINEL_CONFIG_KEYS = TOOLING_CONFIG_KEYS;
+
+/** The project's tooling, which the sentinel fixes itself (`projectTooling`). */
+export const sentinelTooling = projectTooling;
 
 /**
- * The project's tooling, which the sentinel fixes itself: its testing scripts - `test_scripts/`, a `run_*.sh` or
- * `prepare_environment*.sh` at its root, and each script its config names - and its `config.turri*.yaml` files. In the
- * project, and in a project one folder down (***plain kept in plain/). Never a .plain file: the ***plain is the person's.
- */
-export function sentinelTooling(cwd: string): string[] {
-  const root = resolve(cwd);
-  const projects = [root, ...listDirs(root).filter((dir) => listFiles(dir).some((name) => CONFIG_FILE_NAME.test(name)))];
-  return [
-    ...new Set(
-      projects.flatMap((project) => {
-        const configs = listFiles(project).filter((name) => CONFIG_FILE_NAME.test(name));
-        const named = configs.flatMap((name) => {
-          const config = readConfigFile(join(project, name));
-          return [config.unittestsScript, config.conformanceTestsScript, config.prepareEnvironmentScript].filter((path): path is string => typeof path === "string").map((path) => resolve(project, path));
-        });
-        return [
-          join(project, "test_scripts"),
-          ...listFiles(project).filter((name) => SCRIPT_FILE.test(name)).map((name) => join(project, name)),
-          ...configs.map((name) => join(project, name)),
-          ...named,
-        ];
-      }),
-    ),
-  ].filter((path) => !path.endsWith(".plain"));
-}
-
-function listFiles(dir: string): string[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
-  } catch {
-    return [];
-  }
-}
-
-function listDirs(dir: string): string[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== MODULES_DIR && entry.name !== "node_modules").map((entry) => join(dir, entry.name));
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Its file tools and shell: the whole project to read, and to write only its tooling (`sentinelTooling`) - in a config
+ * Its file tools and shell: the whole project to read, and to write only its tooling (`projectTooling`) - in a config
  * file, only the keys of SENTINEL_CONFIG_KEYS. Its shell runs behind the command check, the OS sandbox where one is up,
  * and the audit, with the project read only and the network open - and changes nothing of the machine's. Its home and
  * temporary folder are its own, in the modules' scratch.
  */
 export function sentinelFileTools(cwd: string): ToolDefinition[] {
-  const tooling = sentinelTooling(cwd);
-  const { tools } = confinedTools({ workdir: cwd, read: [cwd], write: tooling, shellHome: join(cwd, MODULES_DIR, `.${SENTINEL}`), fixesScripts: true });
-  const shell = confinedTools({ workdir: cwd, read: [cwd], write: [], shellHome: join(cwd, MODULES_DIR, `.${SENTINEL}`) }).tools;
-  return tools.map((tool) => {
-    // Its shell writes nothing in the project: only write and edit reach the tooling.
-    if (tool.name === "bash") return shell.find((each) => each.name === "bash")!;
-    if (tool.name !== "write" && tool.name !== "edit") return tool;
-    return {
-      ...tool,
-      async execute(toolCallId: string, params: unknown, signal: unknown, onUpdate: unknown, ctx: unknown) {
-        const path = resolve(cwd, String((params as { path?: unknown }).path ?? ""));
-        if (!CONFIG_FILE_NAME.test(basename(path))) return (tool.execute as (...args: unknown[]) => unknown)(toolCallId, params, signal, onUpdate, ctx);
-        // A config file: only where the testing scripts are, and the toolchains, may change - anything else is put back.
-        const before = existsSync(path) ? readFileSync(path, "utf8") : undefined;
-        const result = await (tool.execute as (...args: unknown[]) => Promise<unknown>)(toolCallId, params, signal, onUpdate, ctx);
-        const changed = changedKeys(before ?? "", existsSync(path) ? readFileSync(path, "utf8") : "").filter((key) => !SENTINEL_CONFIG_KEYS.includes(key.replace(/_/g, "-")));
-        if (changed.length > 0) {
-          if (before === undefined) rmSync(path, { force: true });
-          else writeFileSync(path, before);
-          throw new Error(`Put back: in ${basename(path)} the sentinel changes only ${SENTINEL_CONFIG_KEYS.join(", ")} - not ${changed.join(", ")}. A setting of any other kind is the person's: put it to them with notify_person.`);
-        }
-        return result;
-      },
-    };
-  }) as unknown as ToolDefinition[];
-}
-
-/** The top-level keys whose values differ between two config texts - one that does not parse differing in every key. */
-function changedKeys(before: string, after: string): string[] {
-  const parse = (text: string): Record<string, unknown> | undefined => {
-    try {
-      const value = loadYaml(text);
-      return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : value === undefined || value === null ? {} : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  const [was, now] = [parse(before), parse(after)];
-  if (was === undefined || now === undefined) return ["the file as a whole - it no longer reads as YAML"];
-  return [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((key) => JSON.stringify(was[key]) !== JSON.stringify(now[key]));
+  return toolingFileTools(cwd, {
+    shellHome: join(cwd, MODULES_DIR, `.${SENTINEL}`),
+    who: "the sentinel",
+    otherwise: "A setting of any other kind is the person's: put it to them with notify_person.",
+  });
 }
 
 export function notifyTool(notify: (input: NoticeInput) => Notice | undefined): ToolDefinition {
