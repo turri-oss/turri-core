@@ -228,6 +228,28 @@ describe("a run of work", () => {
     expect(loop.mapPlan().codebases[0]?.stuck?.cause).toBe("its unit tests never passed");
   });
 
+  it("lands a pulse that stopped on its unit testing script once the script is repaired - the run completed, the repair in its report", async () => {
+    const app = spec("app", "Print one.");
+    const unitScript = join(dir, "test_scripts", "run_unittests_python.sh");
+    const working = readFileSync(unitScript, "utf8");
+    writeFileSync(unitScript, "#!/usr/bin/env bash\necho 'isort: error: unrecognized arguments: --isolated'\nexit 1\n");
+    const finished = new Set<(job: Job) => void>();
+    const jobs = createJobRegistry({
+      retries: 1,
+      onFinish: (job) => finished.forEach((listener) => listener(job)),
+      diagnose: async () => ({ text: "To fix - in the project's testing scripts:\n  1. Take --isolated off.", testingScript: true }),
+      repair: async () => (writeFileSync(unitScript, working), { files: ["test_scripts/run_unittests_python.sh"], wrong: "isort takes no --isolated", change: "took it off" }),
+    });
+    const loop = createWorkLoop({ registry: jobs, cwd: dir, planner: false });
+    const onFinish = (listener: (job: Job) => void) => (finished.add(listener), () => void finished.delete(listener));
+    const result = await (await runWork({ loop, jobs, onFinish }, "regenerate", { plainFile: app, report: join(dir, "out", "report.json") })).done;
+    expect(result).toMatchObject({ status: "completed", failed: [], unfinished: [] });
+    expect(result.jobs.map((job) => job.status)).toEqual(["succeeded"]);
+    expect(JSON.parse(readFileSync(join(dir, "out", "report.json"), "utf8")).script_repairs).toEqual([
+      { module: "app", pulse: 1, pulse_id: result.jobs[0]!.id, landed: true, files: ["test_scripts/run_unittests_python.sh"], what_was_wrong: "isort takes no --isolated", what_changed: "took it off" },
+    ]);
+  });
+
   it("ends stopped when its signal is aborted, what was running rolled back", async () => {
     const app = spec("app", "Print one.");
     const controller = new AbortController();
