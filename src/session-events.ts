@@ -19,7 +19,7 @@ export type SessionEvent =
   | { type: "agentCost"; role?: string; cost: number; total: number }
   | { type: "skillProgress"; chat: string; progress: SkillProgress | null }
   | { type: "captureProgress"; chat: string; progress: CaptureProgress | null }
-  | { type: "captureDone"; chat: string; root: string; plainDir: string; summary: string; report: string }
+  | { type: "captureDone"; chat: string; root: string; plainDir: string; summary: string; report: string; what?: string }
   | { type: "entry"; chat: string; entry: ChatEntry }
   /** What turri says to the person, outside any chat's transcript: in the chat shown, as pi says what an extension says. */
   | { type: "notification"; chat?: string; text: string; level: "info" | "warning" | "error" }

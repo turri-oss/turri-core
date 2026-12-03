@@ -302,7 +302,7 @@ describe("/capture", () => {
       expect(submitted).toContain("This piece of the capture is done - piece 1");
       expect(submitted).toContain("/capture alone the rest of the codebase");
       for (const handler of chat.handlers.get("agent_settled") ?? []) await handler({}, ctx);
-      expect(done).toEqual([expect.objectContaining({ type: "captureDone", plainDir })]);
+      expect(done).toEqual([expect.objectContaining({ type: "captureDone", plainDir, what: "the billing functionality" })]);
 
       await capture("./app the authoring functionality");
       expect(chat.entries.at(-1)).toMatchObject({ data: { text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`) } });
