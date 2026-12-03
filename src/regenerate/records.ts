@@ -36,6 +36,7 @@ import { keptForParse } from "../plain/parser.ts";
 // Defined beside the paths, which import nothing of turri's: what reads it as it loads - testing.ts - never waits on this module.
 export { RECORD_FILE } from "./paths.ts";
 import { RECORD_FILE } from "./paths.ts";
+import { recordDirOf } from "./place.ts";
 
 /**
  * A functional spec in the code record marked to regenerate again: its code is built, and is to be regenerated again
@@ -226,6 +227,29 @@ export function inheritedRecord(source: MarshalledPlainSource, sourceModule: str
 }
 
 /**
+ * The record of a codebase built in one folder (`build-into:`), its chain's last module changed: as it would have been
+ * written under `newTop` - what was `oldTop`'s own tagged with it, as a module below's, and what is `newTop`'s untagged,
+ * its own. A module built on the old one, or the old one taken out from on top: what the code implements is the same,
+ * only whose it is changes. `tests`: a tests record, whose test reqs are the codebase's own either way.
+ */
+export function rerootedRecord(source: MarshalledPlainSource, oldTop: string, newTop: string, options: { tests?: boolean } = {}): MarshalledPlainSource {
+  const lowered = options.tests === true ? inheritedTestsRecord(source, oldTop) : { ...source, ...inheritedRecord(source, oldTop), [FUNCTIONAL_REQUIREMENTS]: [] };
+  const mine = (item: Item) => item.module === newTop;
+  const untagged = (item: Item): Item => {
+    const { module: _module, ...rest } = item;
+    return rest as Item;
+  };
+  const required = itemsOf(lowered, REQUIRED_FUNCTIONAL_SPECS);
+  return withoutEmpty({
+    ...lowered,
+    [DEFINITIONS]: itemsOf(lowered, DEFINITIONS).map((item) => (mine(item) ? untagged(item) : item)),
+    [NON_FUNCTIONAL_REQUIREMENTS]: itemsOf(lowered, NON_FUNCTIONAL_REQUIREMENTS).map((item) => (mine(item) ? untagged(item) : item)),
+    [REQUIRED_FUNCTIONAL_SPECS]: required.filter((item) => !mine(item)),
+    [FUNCTIONAL_REQUIREMENTS]: required.filter(mine).map(untagged),
+  });
+}
+
+/**
  * What the conformance tests are to be written for, now: of the functional specs the code is built
  * from, those with scenarios, each as the spec has it now with its scenarios - and the code's
  * definitions and implementation reqs, with the test reqs as the spec has them now. In the spec's order, a functional
@@ -354,18 +378,21 @@ function readFileText(path: string): string | undefined {
  * the file as it is. Null when there is none.
  */
 export function readRecord(dir: string, options: { onDisk?: boolean } = {}): MarshalledPlainSource | null {
-  const committed = options.onDisk === true ? undefined : committedText(dir, RECORD_FILE);
-  return readRecordText(committed ?? readFileText(join(dir, RECORD_FILE)));
+  const at = recordDirOf(dir);
+  const committed = options.onDisk === true ? undefined : committedText(at, RECORD_FILE);
+  return readRecordText(committed ?? readFileText(join(at, RECORD_FILE)));
 }
 
-/** Write the code record: the tree, as the code sees it. */
+/** Write the code record of a code folder: the tree, as the code sees it - in the folder, or where its place keeps it (place.ts). */
 export function writeCodeRecord(codeDir: string, tree: MarshalledPlainSource): void {
-  mkdirSync(codeDir, { recursive: true });
-  writeFileSync(join(codeDir, RECORD_FILE), `${JSON.stringify(codeTree(tree), null, 2)}\n`);
+  const at = recordDirOf(codeDir);
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, RECORD_FILE), `${JSON.stringify(codeTree(tree), null, 2)}\n`);
 }
 
-/** Write the tests record: a conformance target, as it now is built. */
+/** Write the tests record of a tests folder: a conformance target, as it now is built. */
 export function writeTestsRecord(testsDir: string, tree: MarshalledPlainSource): void {
-  mkdirSync(testsDir, { recursive: true });
-  writeFileSync(join(testsDir, RECORD_FILE), `${JSON.stringify(withoutEmpty(tree), null, 2)}\n`);
+  const at = recordDirOf(testsDir);
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, RECORD_FILE), `${JSON.stringify(withoutEmpty(tree), null, 2)}\n`);
 }

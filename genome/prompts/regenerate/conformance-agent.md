@@ -1,7 +1,7 @@
 {{!-- The conformance agent's task: write the conformance tests and make the code pass them. `spec`: the specification,
 what is tested and the files of the build, in their tags. `forChange`: a spec change, not one functional spec - whose
 `byCase` says the job's `cases` tell what to do with each; else `functionality` names the one tested. `codeDir`: where
-the code is. `base`: the codebase started from a base folder. `fileLabel`, `conformanceLabel`, `acceptanceLabel`: the
+the code is. `base`: the codebase started from a base folder. `buildInto`: it is the person's application, built on in place. `fileLabel`, `conformanceLabel`, `acceptanceLabel`: the
 labels the tests carry. --}}
 {{> regenerate/spec-primer}}
 
@@ -93,6 +93,9 @@ Write conformance tests for {{functionality}}.
   Never to get past a failure you have not understood.
 {{#if base}}
 {{> regenerate/base-folder-rules}}
+{{/if}}
+{{#if buildInto}}
+{{> regenerate/build-into-rules}}
 {{/if}}
 - Never change a test so it agrees with code that contradicts the specification: the tests say what
   the specification requires, and the code is what has to meet it.

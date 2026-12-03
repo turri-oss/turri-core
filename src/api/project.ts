@@ -26,7 +26,7 @@ export function credentialsFile(agentDir = getAgentDir()): string {
 export { projectFiles, type ProjectFiles, type ProjectTestPlainFile } from "../project-files.ts";
 export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpec, configLines, configuredModel, debugMode, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, globalConfigDir, globalConfigFile, hasProjectConfig, shownGlobalConfigFile, moduleConfigsOf, readProjectConfig, skillModel, testDirOf, type AgentRole, type ConfigLine, type ConfigLineKind, type ProjectConfig, type RoleChoice, type SentinelSetting, type ThinkingLevel } from "../config.ts";
 export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../config-edit.ts";
-export { initConfig, PLAIN_PAINT, type InitConfigOptions, type ModelPair, type Paint } from "../init-config.ts";
+export { globalModels, initConfig, PLAIN_PAINT, type InitConfigOptions, type ModelPair, type Paint } from "../init-config.ts";
 export { MODULES_DIR, projectDirOf } from "../regenerate/paths.ts";
 export { defaultParallelJobs } from "../regenerate/jobs.ts";
 export { describeDrift, describeModules, type DriftReport } from "../regenerate/loop.ts";

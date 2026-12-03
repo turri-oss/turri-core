@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { spawnAsync } from "../spawn-async.ts";
+import { isWithin } from "./paths.ts";
 
 /**
  * The OS sandbox: the wall under an agent's command where the OS offers one - Seatbelt on macOS, bubblewrap on Linux
@@ -28,6 +29,10 @@ export interface SandboxFence {
   machine: string[];
   /** What it may not touch at all, inside its roots: the code record. */
   deny: string[];
+  /** Folders inside its roots it may not reach at all - a `build-into:` folder's ***plain project - but for `writable` in them. */
+  closed?: string[];
+  /** Folders inside its roots it reads and never writes - a `build-into:` folder's own `.git`. */
+  readOnly?: string[];
 }
 
 export type Wall =
@@ -132,6 +137,7 @@ export function seatbeltProfile(fence: SandboxFence, userDirs: { temp?: string; 
     ...darwinToolCaches(userDirs),
     ";; The code record is the harness's. (A wildcard deny does not override an allow of one operation: each is named.)",
     ...(fence.deny.length > 0 ? [`(deny file-read-data file-read-xattr file-write*${fence.deny.map((path) => ` (literal ${sbplString(real(path))})`).join("")})`] : []),
+    ...closedRules(fence),
     ";; No Unix socket outside its folders: the Docker daemon, an SSH agent, the person's services.",
     "(deny network-outbound (remote unix-socket))",
     `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")) (remote unix-socket (subpath ${sbplString(real(fence.cwd))}))${writable.map((path) => ` (remote unix-socket (subpath ${sbplString(real(path))}))`).join("")})`,
@@ -143,6 +149,24 @@ export function seatbeltProfile(fence: SandboxFence, userDirs: { temp?: string; 
     "(allow process-info-pidinfo process-info-setcontrol (target self))",
     "",
   ].join("\n");
+}
+
+/**
+ * A `build-into:` folder's ***plain project, closed - its home, TMPDIR and caches in it opened again - and the folder's
+ * own `.git`, read only.
+ */
+function closedRules(fence: SandboxFence): string[] {
+  const closed = fence.closed ?? [];
+  const readOnly = fence.readOnly ?? [];
+  if (closed.length === 0 && readOnly.length === 0) return [];
+  const subpath = (path: string) => ` (subpath ${sbplString(real(path))})`;
+  const reopened = fence.writable.filter((path) => closed.some((dir) => isWithin(real(path), real(dir))));
+  return [
+    ";; The ***plain project the code is built from is not the code's: closed, but for the shell's own folders in it. The person's .git is read only.",
+    ...(closed.length > 0 ? [`(deny file-read-data file-read-xattr file-write*${closed.map(subpath).join("")})`] : []),
+    ...(reopened.length > 0 ? [`(allow file-read-data file-read-xattr file-write*${reopened.map(subpath).join("")})`] : []),
+    ...(readOnly.length > 0 ? [`(deny file-write*${readOnly.map(subpath).join("")})`] : []),
+  ];
 }
 
 /** macOS's per-user temporary and cache folders, as `getconf` gives them - asked once. */
@@ -181,6 +205,13 @@ export function bubblewrapArgs(fence: SandboxFence, options: { proc: "mount" | "
   for (const path of [...fence.write, ...fence.writable]) args.push("--bind", real(path), real(path));
   // The record: covered by an empty file, unreadable and unwritable.
   for (const path of fence.deny) if (existsSync(path)) args.push("--ro-bind", "/dev/null", real(path));
+  // A `build-into:` folder's ***plain project: an empty folder over it, the shell's own folders in it bound again; its .git read only.
+  for (const dir of fence.closed ?? []) {
+    if (!existsSync(dir)) continue;
+    args.push("--tmpfs", real(dir));
+    for (const path of fence.writable) if (isWithin(real(path), real(dir))) args.push("--bind", real(path), real(path));
+  }
+  for (const path of fence.readOnly ?? []) if (existsSync(path)) args.push("--ro-bind", real(path), real(path));
   args.push("--chdir", real(fence.cwd));
   return args;
 }

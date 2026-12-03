@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { CONFIG_KEYS, configForSpec } from "../config.ts";
 import { recordHistory } from "./lineage.ts";
 import { BASE_RECORD_FILE, projectDirOf } from "./paths.ts";
+import { recordDirOf } from "./place.ts";
 
 export { BASE_RECORD_FILE };
 
@@ -121,7 +122,7 @@ export function hashBase(folder: string, files: string[] = baseFiles(folder)): s
 /** What a codebase started from, when it started from a base folder. */
 export function readBaseRecord(buildDir: string): BaseRecord | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(join(buildDir, BASE_RECORD_FILE), "utf8")) as BaseRecord;
+    const parsed = JSON.parse(readFileSync(join(recordDirOf(buildDir), BASE_RECORD_FILE), "utf8")) as BaseRecord;
     return typeof parsed.folder === "string" && typeof parsed.hash === "string" && Array.isArray(parsed.files) ? parsed : undefined;
   } catch {
     return undefined;
@@ -130,7 +131,7 @@ export function readBaseRecord(buildDir: string): BaseRecord | undefined {
 
 /** Carry what a codebase started from up to one built on it, with its code (requires.ts copyRequiredCode). */
 export function carryBaseRecord(from: string, to: string): void {
-  if (existsSync(join(from, BASE_RECORD_FILE)) && !existsSync(join(to, BASE_RECORD_FILE))) copyFileSync(join(from, BASE_RECORD_FILE), join(to, BASE_RECORD_FILE));
+  if (existsSync(join(recordDirOf(from), BASE_RECORD_FILE)) && !existsSync(join(recordDirOf(to), BASE_RECORD_FILE))) copyFileSync(join(recordDirOf(from), BASE_RECORD_FILE), join(recordDirOf(to), BASE_RECORD_FILE));
 }
 
 /**
@@ -150,7 +151,7 @@ export function seedFromBaseFolder(buildDir: string, plainFile: string, moduleNa
     copyFileSync(join(base.path, file), target);
   }
   const record: BaseRecord = { folder: base.named, hash: hashBase(base.path, files), files };
-  writeFileSync(join(buildDir, BASE_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
+  writeFileSync(join(recordDirOf(buildDir), BASE_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
   recordHistory(buildDir, `start from the base folder ${base.named}`, `${files.length} file${files.length === 1 ? "" : "s"} copied in`);
   return record;
 }

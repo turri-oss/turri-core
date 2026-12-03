@@ -1,6 +1,7 @@
 {{!-- One config file's settings, for the chat's agent: a project's (`here`, the session's folder, or one in `folder`,
 built in `modulesDir`) or a module's own (`ofModule`, over `projectFile`, for `fileModule`) - which says only what it
-sets itself (each `show...`). A project whose modules have files of their own (`perModule`) leaves their scripts to them. --}}
+sets itself (each `show...`). A project whose modules have files of their own (`perModule`) leaves their scripts to them.
+`hasBuildInto`: the project builds into `buildInto`, as written in the file. --}}
 {{#if ofModule}}
 {{file}}, over {{projectFile}}, for {{fileModule}}.plain and every module built on it that has no file of its own - what it sets itself, and the testing scripts it builds with; the rest is {{projectFile}}'s:
 {{else}}
@@ -12,6 +13,13 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 {{/if}}
 {{#if hasModule}}
 - module: {{module}}{{#if hasWhere}} (paths relative to {{folder}}){{/if}} - the module to build when the user does not name one.
+{{/if}}
+{{#if hasBuildInto}}
+- build-into: {{buildInto}} - every module here is built into that folder, on the application already there: the person's,
+  built on, never set up anew. A change to it - a feature, a fix - needs no capture first, and is ***plain like any other:
+  write only what the change needs - a module when there is none yet, its implementation reqs the application's stack and
+  layout as its code shows them (read it), and a functional spec for the change - then parse and regenerate. What no spec
+  describes stays as it is. /capture is for writing down what is already there, if the person wants that.
 {{/if}}
 {{#if ofProject}}
 - conformance tests: written for every functional spec with scenarios - the conformance and acceptance scenarios of its test plain file - once the module's code is built, before anything is built on it. A functional spec with an empty test plain file is not tested. To have one tested, write its scenarios with the file tools, then call regenerate.
@@ -43,10 +51,14 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 {{#if hasPrepare}}
 - prepare script: {{prepare}} - run on the build before every conformance testing script run, which runs only once it passes
 {{/if}}
+{{#if hasBuildInto}}
+- testing scripts: run on this machine on a fresh copy of the code alone - without this project and the conformance tests folder in it - whatever testing-scripts-run-on says.
+{{else}}
 {{#if showRunOn}}
 {{#if copy}}
 - testing-scripts-run-on: copy - the testing scripts run on this machine, on a fresh copy of each module's code; `testing-scripts-run-on: in-place` (the default) runs them on the code in place.
 {{else}}
 - testing-scripts-run-on: in-place - the testing scripts run on this machine on the code in place, from the project, against the host codebase; `testing-scripts-run-on: copy` runs them on a fresh copy of each module's code.
+{{/if}}
 {{/if}}
 {{/if}}

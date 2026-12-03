@@ -136,6 +136,8 @@ export type LedgerEvent =
   | { kind: "history.committed"; subject: string; commit?: string }
   | { kind: "history.failed"; subject: string; said: string; landing: boolean }
   | { kind: "history.reset"; undone: number; paths: string[] }
+  /** Where a `build-into:` folder's conformance tests go, chosen - by its agent, with why, or the fallback. */
+  | { kind: "tests.folderChosen"; folder: string; why?: string }
   | { kind: "history.rolledBack"; why: string }
   // What the machine lacks.
   | { kind: "environment.error"; missing: string; source: string; sandbox: boolean }

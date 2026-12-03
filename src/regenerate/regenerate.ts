@@ -56,6 +56,7 @@ import { resourceFile } from "../plain/files.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages } from "./resources.ts";
 import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
 import { misplacedConformanceTests, misplacedTestsPrompt } from "./test-kinds.ts";
+import { placeOfCode } from "./place.ts";
 import { sectionsOf } from "./state.ts";
 import { codeTree, inheritedRecord, readRecord, withResourceDigests, writeCodeRecord } from "./records.ts";
 import { changesBetween, sameSpec, serializeTree } from "./spec-steps.ts";
@@ -401,6 +402,7 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     empty: listFiles(seen).length === 0,
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+    ...(placeOfCode(seen) !== undefined ? { buildInto: true } : {}),
     future,
     scenarios,
   });

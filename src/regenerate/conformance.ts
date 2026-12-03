@@ -17,7 +17,7 @@ import {
 } from "../plain/spec.ts";
 import { reportActivity, reportLogNote, reportSpec, reportSpecConflict, reportStage, type BuildingSpec, unitOf } from "./activity.ts";
 import { confinedTools } from "./confine.ts";
-import { abandonWork, diffSinceSnapshot, landWork, moduleDirOf, startWork, workDiff, workSnapshot, type WorkStart } from "./lineage.ts";
+import { abandonWork, diffSinceSnapshot, landWork, sameHistories, startWork, workDiff, workSnapshot, type WorkStart } from "./lineage.ts";
 import { healing, record, signatureHash } from "./ledger.ts";
 import { createWorkLedger, describeAccounts, SUBMIT_WORK_NOTE, unanswered, unansweredPrompt } from "./submit-work.ts";
 import type { JobCases } from "./drift.ts";
@@ -53,6 +53,8 @@ import { ARBITER_AFTER, arbitrateReview, dismissedNote, REVIEW_LIMIT } from "./a
 import { sectionsOf, type RequiredSpec } from "./state.ts";
 import { configForSpec, inheritModel, modelOnly, modelSpec, testDirOf } from "../config.ts";
 import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { placeOfCode } from "./place.ts";
+import { chooseTestsFolder } from "./tests-folder.ts";
 import { renderPrompt } from "../prompts.ts";
 import { buildConformancePrompt, functionalitiesByModule, moduleSection, scenariosBlock, section, sectionModules, specChangeBlock, type SectionModules } from "./prompt.ts";
 import { diffFiles, digestFiles } from "./codebase.ts";
@@ -78,6 +80,14 @@ const DEFAULT_MAX_ROUNDS = ATTEMPTS.conformance;
  */
 export function conformanceDirFor(moduleName: string, root?: string): string {
   return testsDirUnder(root ?? modulesRoot(), moduleName);
+}
+
+/**
+ * A codebase's conformance tests' folder, by the module at its tip: `plain_modules/<module>/tests` in its project - or,
+ * for a `build-into:` folder, the one chosen in it (place.ts).
+ */
+export function conformanceDirOf(tip: { moduleName: string; plainFile: string; buildDir: string }): string {
+  return placeOfCode(tip.buildDir)?.tests ?? conformanceDirFor(tip.moduleName, modulesRoot(projectDirOf(tip.plainFile)));
 }
 
 export interface RenderConformanceTestsOptions {
@@ -200,10 +210,22 @@ export async function renderConformanceTests(
   // The review gives a verdict, and may run on a stronger model than the agent.
   const judgeModel =
     options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
-  const conformanceDir = resolve(options.conformanceDir ?? conformanceDirFor(moduleName, modulesRoot(projectDirOf(options.plainFile))));
+  let conformanceDir = resolve(options.conformanceDir ?? conformanceDirOf({ moduleName, plainFile: options.plainFile, buildDir }));
   const stage = (label: string) => {
     if (!options.dryRun) reportStage(`${forChange ? unitOf(moduleName) : unitOf(moduleName, funcId)}: ${label}`);
   };
+  // A `build-into:` folder's conformance tests have no folder until the first are written: one is chosen in it, once.
+  const place = placeOfCode(buildDir);
+  if (place !== undefined && !place.testsChosen && conformanceDir === place.tests && !options.dryRun) {
+    stage("choosing where the conformance tests go in the codebase");
+    conformanceDir = await chooseTestsFolder({
+      place,
+      unitScript: findTestScripts(place.project, options.plainFile, buildDir).unit,
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      label: moduleName,
+      ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
+    });
+  }
   stage(options.diff !== undefined ? "conformance tests for the spec change" : `conformance tests for functionality ${funcId}`);
   if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, getSpecificationsForFrid(tree, funcId!)[0]));
   // From the last known good state, unless this step continues work not yet committed.
@@ -279,6 +301,7 @@ export async function renderConformanceTests(
       diff: options.change ?? options.diff,
       touched,
       ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+      ...(place !== undefined ? { buildInto: true } : {}),
     }),
     scripts,
     ["conformance", "unit"],
@@ -854,7 +877,7 @@ export async function renderConformanceTests(
       const subject = `conformance ${moduleName} ${options.diff !== undefined ? "for a spec change" : `fs ${funcId}`}${changed ? " (code changed)" : ""}`;
       stage(`committing the conformance tests${changed ? " and the code changes" : ""}`);
       landWork(conformanceDir, subject);
-      if (moduleDirOf(buildDir) !== moduleDirOf(conformanceDir)) landWork(buildDir, subject);
+      if (!sameHistories(buildDir, conformanceDir)) landWork(buildDir, subject);
     } else if (start !== undefined) {
       const why = notLandedWhy(options.diff !== undefined ? "for the spec change" : `of functionality ${funcId}`, unlabelled);
       stage(`${why} - undoing them`);

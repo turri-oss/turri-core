@@ -7,7 +7,7 @@ vi.mock("node:path", async () => {
   return { ...actual.win32, default: actual.win32 };
 });
 
-const { isWithin, slashed, resolveTemplateDirs } = await import("../src/regenerate/paths.ts");
+const { isWithin, slashed, resolveTemplateDirs, registerBuildInto, projectRootOf, modulesScratchDir, scratchDir } = await import("../src/regenerate/paths.ts");
 const { importLabel } = await import("../src/regenerate/spec-map.ts");
 const { ownChanges } = await import("../src/background-skills.ts");
 const { sandboxGapOf } = await import("../src/regenerate/environment-error.ts");
@@ -46,6 +46,15 @@ describe("paths on Windows", () => {
   it("writes a relative path with forward slashes for a name, as git and the parser do", () => {
     expect(slashed("src\\app\\main.py")).toBe("src/app/main.py");
     expect(slashed("main.py")).toBe("main.py");
+  });
+
+  it("finds the project of a folder built into, and keeps turri's scratch for it in the project, on a Windows path", () => {
+    registerBuildInto("C:\\Users\\anton\\app", "C:\\Users\\anton\\app\\plain");
+    expect(projectRootOf("C:\\Users\\anton\\app\\src\\main.py")).toBe("C:\\Users\\anton\\app\\plain");
+    expect(modulesScratchDir("C:\\Users\\anton\\app")).toBe("C:\\Users\\anton\\app\\plain\\.turri");
+    expect(scratchDir("C:\\Users\\anton\\app")).toBe("C:\\Users\\anton\\app\\plain\\.turri");
+    // A sibling whose name starts the same is no part of it.
+    expect(projectRootOf("C:\\Users\\anton\\app-old\\main.py")).toBe("C:\\Users\\anton\\app-old\\main.py");
   });
 
   it("splits PLAIN_TEMPLATE_DIRS as Windows splits PATH, keeping each drive letter whole", () => {

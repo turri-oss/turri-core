@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   createBashToolDefinition,
@@ -59,6 +59,17 @@ export function launchShell(dir: string): AnyTool {
       return bash.execute(toolCallId, params, signal, onUpdate, ctx);
     },
   };
+}
+
+/**
+ * Where a launch of `codebase` installs what it needs outside the code it runs - a virtual environment, a package cache:
+ * `.turri/launch/installs/<codebase>` in the project, made now, so neither the project nor the code it builds into gets
+ * it, and the next launch finds it.
+ */
+export function launchInstallsDir(projectDir: string, codebase: string): string {
+  const dir = join(projectDir, ".turri", "launch", "installs", codebase);
+  mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 /** A file tool that writes, refused inside plain_modules: the built code is the ***plain's to change, never a launch's. */
@@ -331,6 +342,7 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
       dist: shortPath(code.dir),
       host: shortPath(dir),
       built: shortPath(code.buildDir),
+      installs: shortPath(launchInstallsDir(projectDirOf(launch.plainFile), launch.codebase)),
       inModule: launch.inModule !== undefined,
       module: launch.inModule ?? "",
       hasGuidance: launch.guidance !== undefined,

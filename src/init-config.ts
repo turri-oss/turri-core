@@ -2,10 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, DEFAULT_COMMAND_TIMEOUT_S, globalConfigDir, LEGACY_CONFIG_FILE, ROLE_THINKING, shownGlobalConfigFile, type AgentRole } from "./config.ts";
+import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, DEFAULT_COMMAND_TIMEOUT_S, globalConfigDir, globalConfigFile, LEGACY_CONFIG_FILE, projectModels, readConfigFile, ROLE_THINKING, shownGlobalConfigFile, type AgentRole, type ProjectConfig } from "./config.ts";
 import { currentValue, withSetting, withTopLevelValue } from "./config-edit.ts";
 import { closestModels, piModelCatalogue, type CatalogueModel, type ModelCatalogue } from "./model-check.ts";
 import { EXTENSION_PROVIDERS } from "./installed-providers.ts";
+import { ignoreTurriOutputs } from "./regenerate/place.ts";
 
 /**
  * `turri init-config`: a project's first config.turri.yaml - the two models, a strong one to talk to and a smaller one to
@@ -429,6 +430,11 @@ export function quickStartConfig(vendor: Vendor = "other", bedrock?: BedrockChoi
     "# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.",
     "# base-folder: existing-app",
     "",
+    "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
+    "# is built on what is there; turri's records and history stay in .turri/ here. Without it, each module is built in",
+    "# plain_modules/<module>/code. Not with base-folder.",
+    "# build-into: ..",
+    "",
     "# Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,",
     "# provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max.",
     `# judge-model: ${strong}:high`,
@@ -702,6 +708,28 @@ export interface InitConfigOptions {
    * config.turri.yaml, which overrides any key of it. `dir` is not read.
    */
   global?: boolean;
+  /**
+   * The folder every module is built in, by path from `dir` - `..` for a project in `plain/` inside an existing
+   * codebase (`turri init-config --existing-codebase`): written as `build-into:`, `dir` made when it is not there.
+   */
+  buildInto?: string;
+  /**
+   * The two models are the person's global config's (`globalModels`), given as `models`: the project's file names none of
+   * its own - its two lines commented out - so it reads them from there, as every project does, and follows a change to them.
+   */
+  modelsFromGlobal?: boolean;
+}
+
+/** The two models the person's global config names, `~/.turri/config.turri.yaml` - none unless it names both. */
+export function globalModels(): ModelPair | undefined {
+  let config: ProjectConfig;
+  try {
+    config = readConfigFile(globalConfigFile());
+  } catch {
+    return undefined;
+  }
+  const { harness, coding } = projectModels(config);
+  return harness?.model !== undefined && coding?.model !== undefined ? { harness: harness.model, coding: coding.model } : undefined;
 }
 
 /**
@@ -716,7 +744,7 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
   const { vendor, bedrock, models, given } = chosen;
   const global = options.global === true;
   const folder = global ? globalConfigDir() : resolve(dir);
-  if (global) mkdirSync(folder, { recursive: true });
+  if (global || options.buildInto !== undefined) mkdirSync(folder, { recursive: true });
   // The modules' old files, config.<module>.yaml, copied to their new names; config.turri.yaml is written below.
   else adoptLegacyConfig(folder, { projectFile: false });
   const path = join(folder, CONFIG_FILE);
@@ -734,19 +762,36 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     const old = currentValue(config, key);
     if (old !== undefined && old !== value) config = withSetting(config, key, value);
   }
+  const buildInto = global ? undefined : options.buildInto;
+  if (options.modelsFromGlobal === true && !global && !existing) {
+    // The project names no models of its own: its two lines say where they come from instead.
+    for (const key of [CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel]) {
+      config = config.replace(new RegExp(`^${key}:.*$`, "m"), `# ${key}: your global ${shownGlobalConfigFile()}'s - set it here to override it for this project`);
+    }
+  }
+  if (buildInto !== undefined) {
+    // In the template's place for it, its comment above it: the commented line is the one set.
+    const commented = new RegExp(`^# ${CONFIG_KEYS.buildInto}:.*$`, "m");
+    config = commented.test(config) ? config.replace(commented, `${CONFIG_KEYS.buildInto}: ${buildInto}`) : withSetting(config, CONFIG_KEYS.buildInto, buildInto);
+  }
   writeFileSync(path, config);
+  // Built into a folder, the project sits in the person's repository: turri's own folders are kept out of it.
+  if (buildInto !== undefined) ignoreTurriOutputs(folder);
+  const fromGlobal = options.modelsFromGlobal === true && !global && !existing;
   const here = global || resolve(process.cwd()) === folder;
   const shownPath = global ? shownGlobalConfigFile() : path;
-  const [talk, code] = [harness, coding].map((model, at) => `${model}:${at === 0 ? HARNESS_THINKING : ROLE_THINKING.coding}`);
+  // From the global config, as it names them - its thinking its own; otherwise as written here.
+  const [talk, code] = [harness, coding].map((model, at) => (fromGlobal ? model : `${model}:${at === 0 ? HARNESS_THINKING : ROLE_THINKING.coding}`));
   return {
     written: true,
     message: [
       "",
       `${paint.success("✓")} ${existing ? `Set the project models in ${paint.bold(shownPath)}` : `Wrote ${paint.bold(shownPath)}`}`,
-      `  ${paint.muted(`with ${whose(vendor, models, given)}${existing ? " - everything else in it left as it was (--force writes it all again)" : ""}`)}`,
+      `  ${paint.muted(fromGlobal ? `with your models from ${shownGlobalConfigFile()} - the project names none of its own` : `with ${whose(vendor, models, given)}${existing ? " - everything else in it left as it was (--force writes it all again)" : ""}`)}`,
       "",
       `  ${paint.muted("you talk to")}   ${talk}`,
       `  ${paint.muted("it codes")}      ${code}`,
+      ...(buildInto !== undefined ? [`  ${paint.muted("it builds in")}  ${resolve(folder, buildInto)} ${paint.muted(`(build-into: ${buildInto}) - on the code there, never over it`)}`] : []),
       ...(shared.carried.length > 0
         ? [
             "",
@@ -757,8 +802,8 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
           ]
         : []),
       "",
-      ...signInText(vendor, bedrock, given ? models : undefined, paint),
-      "",
+      // Its models are the ones turri already runs on: signed in to already.
+      ...(fromGlobal ? [] : [...signInText(vendor, bedrock, given ? models : undefined, paint), ""]),
       paint.bold("Then"),
       ...(here ? [] : [`  ${paint.accent(`cd ${folder}`)}`]),
       `  ${paint.accent("turri doctor")}   ${paint.muted("validates your login, and checks everything else turri needs")}`,

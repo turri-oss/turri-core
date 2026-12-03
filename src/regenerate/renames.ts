@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/spec.ts";
 import { reportActivity } from "./activity.ts";
 import { record, type LedgerPlace } from "./ledger.ts";
-import { abandonWork, landWork, moduleDirOf, startWork } from "./lineage.ts";
+import { abandonWork, landWork, sameHistories, startWork } from "./lineage.ts";
 import { marksRegenerateAgain, marksTestsAgain, writeCodeRecord, writeTestsRecord } from "./records.ts";
 import { listFiles } from "./testing.ts";
 
@@ -207,7 +207,7 @@ export function makeRenames(options: { buildDir: string; testsDir: string; modul
     }
     const subject = `renamed ${said}`;
     landWork(buildDir, subject);
-    if (moduleDirOf(buildDir) !== moduleDirOf(testsDir)) landWork(testsDir, subject);
+    if (!sameHistories(buildDir, testsDir)) landWork(testsDir, subject);
   } catch (error) {
     abandonWork(unit, moduleName, `renaming ${said} failed: ${error instanceof Error ? error.message : String(error)}`);
     return false;

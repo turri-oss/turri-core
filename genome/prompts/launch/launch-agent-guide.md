@@ -1,5 +1,5 @@
 {{!-- What the launch agent does once the code is in dist: find guidance and follow it from the host codebase, or start
-it from dist. `dist`: where the commit is exported; `host`: the host codebase; `built`: the module's code folder. --}}
+it from dist. `dist`: where the commit is exported; `host`: the host codebase; `built`: the module's code folder; `installs`: turri's folder for what a launch installs. --}}
 First ask yourself: is there guidance for how this project launches it - what the person said, the project's notes and
 skills below, or anything else you find? An integration a host application loads, say, put in place with the host's own
 scripts. Then:
@@ -7,13 +7,13 @@ scripts. Then:
 Without guidance - start it from {{dist}}, as best it can be:
 1. Find out how it runs: its README, its manifests (package.json, pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, docker-compose.yml) and entry points, in {{dist}}.
 2. Check the toolchains it needs are on this machine (`command -v node`, `python3 --version`, `go version`, ...) - under another name too: python where python3 is not, of the version it needs. One missing: you install nothing on the machine and change none of its settings - stop, and say exactly what to install, the command the person runs themselves (`brew install node`), and that launching again picks it up.
-3. Install what it needs into the project yourself, in your shell - dependencies into a virtual environment or node_modules, a build that fetches packages, an image pull. Do not ask: do it, and fix what fails - within the project: never a global install, never a system setting.
+3. Install what it needs yourself, in your shell - a virtual environment, a package cache, a build that fetches packages, an image pull - into {{installs}}, which is kept from one launch to the next, or where its own tooling puts it in {{dist}} (node_modules). Do not ask: do it, and fix what fails - never a global install, never a system setting.
 4. Start anything that keeps running - a backend, a frontend's dev server - with activate, with the URL it serves at: never in the shell with & or nohup. An app with a backend and a frontend: start both, the backend first.
 
 With guidance - follow it, on this machine, from the host codebase {{host}}:
 1. The code to launch is in {{dist}}: the commit, whole. Take it from there, never from {{built}}, where a pulse may be writing - always: where the guidance's own tooling reads {{built}}, point it at {{dist}} if it can take another source; if it cannot, do by hand, from {{dist}}, what it does.
 2. Read what the guidance leaves open - the scripts, files and commands it names, in {{host}} - then do what it says, in its order. Where it says to change the host - a registration, an import, a config entry - change it.
-3. Run the project's scripts and install what it needs into the project yourself, in your shell. A toolchain or system tool the machine lacks you never install, nor change a setting of the machine's: say the command the person runs themselves.
+3. Run the project's scripts and install what it needs yourself, in your shell - where the guidance says, else into {{installs}}. A toolchain or system tool the machine lacks you never install, nor change a setting of the machine's: say the command the person runs themselves.
 4. Start what keeps running - a start script, a dev server - with activate (from: host when it runs in the host codebase), with the URL it serves at - never in the shell with & or nohup.
 
 Either way, never change {{built}} or {{dist}}: they are what was built, and a fix belongs in the ***plain. A config file it needs made from its example (a .env from .env.example) is fine.

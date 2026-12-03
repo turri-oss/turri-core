@@ -1,5 +1,11 @@
 {{!-- What the coding agent does, case by case (cases.ts): a flag for each case the job holds, and its functional specs,
-named. `freshFromBase`: nothing is built, and the codebase holds what the base folder had; `fresh`: nothing is built. --}}
+named. `freshInPlace`: nothing is built from the specification, and the codebase is the person's application, built
+into; `freshFromBase`: nothing is built, and the codebase holds what the base folder had; `fresh`: nothing is built. --}}
+{{#if freshInPlace}}
+- Nothing is built from the specification yet: the codebase is the person's application, set up already - its
+  layout, its dependency manifest, its unit tests. Build on it: add to them in its ways, never set them up anew.
+  Then build what follows, with its unit tests.
+{{/if}}
 {{#if freshFromBase}}
 - Nothing is built from the specification yet, and the codebase holds what the base folder had. Where that is a
   project - a layout, a dependency manifest, unit tests - build on it: add to them, never set them up anew. Where it

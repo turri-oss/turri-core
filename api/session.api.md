@@ -995,6 +995,12 @@ export type LedgerEvent = {
     kind: "history.reset";
     undone: number;
     paths: string[];
+}
+/** Where a `build-into:` folder's conformance tests go, chosen - by its agent, with why, or the fallback. */
+| {
+    kind: "tests.folderChosen";
+    folder: string;
+    why?: string;
 } | {
     kind: "history.rolledBack";
     why: string;

@@ -170,6 +170,8 @@ export interface SpecDiffPromptInput {
   modules?: SectionModules;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
   base?: { folder: string; files: string[] };
+  /** The codebase is a `build-into:` folder - the person's application, built on in place (place.ts). */
+  buildInto?: boolean;
   /** The rest of the specification, up to the end of the chain (`futureOf`): `<future>`. */
   future?: FutureSpec;
   /** The scenarios of the functional specs, each marked with the part of the prompt its functional spec is in (`scenarioContext`). */
@@ -341,6 +343,8 @@ export function reviewedSpec(input: {
   modules?: SectionModules;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts). */
   base?: { folder: string; files: string[] };
+  /** The codebase is a `build-into:` folder - the person's application, built on in place (place.ts). */
+  buildInto?: boolean;
   /** The rest of the specification, as the coding agent had it: `<future>`. */
   future?: FutureSpec;
   /** The scenarios, as the coding agent had them: `<scenarios>`. */
@@ -566,14 +570,17 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
     module: input.moduleName,
     empty: input.empty,
     fromBase: input.base !== undefined && input.funcIds.length === 0 && input.required.length === 0,
+    // A folder built into that holds the person's application: what is there is theirs, not built from the specification.
+    inPlace: input.buildInto === true && !input.empty && input.funcIds.length === 0 && input.required.length === 0,
     implemented: specifications[DEFINITIONS].length + specifications[NON_FUNCTIONAL_REQUIREMENTS].length + all.length > 0,
     // With work after this change, this change is not the whole specification, even when nothing is built yet.
     future: future !== null,
     scenarios: scenarios !== null,
     spec: spec.filter((part): part is string => part !== null).join("\n"),
     byCase: input.cases !== undefined,
-    cases: input.cases !== undefined ? codeCasesBlock(input.cases, input.base !== undefined).join("\n") : "",
+    cases: input.cases !== undefined ? codeCasesBlock(input.cases, input.base !== undefined, input.buildInto === true && !input.empty).join("\n") : "",
     base: input.base !== undefined,
+    buildInto: input.buildInto === true,
     codebaseMap: Boolean(input.codebase),
     writesTests: input.cases?.mechanical !== true,
   });
@@ -595,6 +602,8 @@ export interface ConformancePromptInput {
   codeDir: string;
   /** The base folder the codebase started from, and the files from it it has still (base-folder.ts): a fix keeps them. */
   base?: { folder: string; files: string[] };
+  /** The codebase is a `build-into:` folder - the person's application, built on in place (place.ts). */
+  buildInto?: boolean;
   /** For a spec change: the functional specs it touches, with their scenarios - each carried out and labelled. */
   touched?: TestedSpec[];
   /** Tests already in the conformance directory, from an earlier version of the spec. */
@@ -662,6 +671,7 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     conformanceLabel: scenarioLabel("conformance", "<scenario-id>", input.moduleName, labelled),
     acceptanceLabel: scenarioLabel("acceptance", "<scenario-id>", input.moduleName, labelled),
     base: input.base !== undefined,
+    buildInto: input.buildInto === true,
   });
 }
 

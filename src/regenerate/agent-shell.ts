@@ -7,6 +7,7 @@ import { afterCommand, auditMessage, beforeCommand } from "./audit.ts";
 import { checkCommand, machineReadable, type CheckResult, type CommandFence } from "./command-check.ts";
 import { darwinUserDirs, machineFor, sandboxAvailable, sandboxWrap, type SandboxFence, type Wall } from "./os-sandbox.ts";
 import { MODULES_DIR, projectRootOf } from "./paths.ts";
+import { placeContaining, walledOff } from "./place.ts";
 import { RECORD_FILE } from "./paths.ts";
 import { runCommand, type RunResult } from "./shell.ts";
 
@@ -57,8 +58,11 @@ export function writableFor(env: Record<string, string>, moduleDir: string): str
   return [env.HOME!, env.TMPDIR!, packageCacheDir(moduleDir), ...(darwinTemp !== undefined && suffix !== undefined ? [join(darwinTemp, suffix)] : [])];
 }
 
-/** The module a folder is part of: `plain_modules/<module>`, or - a build folder elsewhere - its parent. */
+/** The module a folder is part of: `plain_modules/<module>`, a `build-into:` folder, or - a build folder elsewhere - its parent. */
 function moduleOf(dir: string): string {
+  // A `build-into:` folder is the codebase whole, wherever in it the agent works.
+  const place = placeContaining(dir);
+  if (place !== undefined && !resolve(dir).split(sep).includes(MODULES_DIR)) return place.code;
   const parts = resolve(dir).split(sep);
   const index = parts.lastIndexOf(MODULES_DIR);
   return index >= 0 && parts.length > index + 1 ? parts.slice(0, index + 2).join(sep) : dirname(resolve(dir));
@@ -75,6 +79,7 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
   const toolchains = readProjectConfig(root, configModuleOf(root)).toolchains ?? [];
   const machine = machineFor(env, TOOLCHAIN_VARIABLES, toolchains);
   const writable = writableFor(env, moduleDir);
+  const { closed, readOnly } = walledOff([...read, ...write]);
 
   const commandFence: CommandFence = {
     cwd: workdir,
@@ -85,6 +90,8 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
     writable,
     readable: [...machineReadable(), ...machine],
     platform: process.platform === "win32" ? "win32" : "posix",
+    ...(closed.length > 0 ? { closed } : {}),
+    ...(readOnly.length > 0 ? { readOnly } : {}),
   };
   const sandboxFence: SandboxFence = {
     cwd: workdir,
@@ -93,6 +100,8 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
     writable,
     machine,
     deny: ["code", "tests"].map((part) => join(moduleDir, part, RECORD_FILE)),
+    ...(closed.length > 0 ? { closed } : {}),
+    ...(readOnly.length > 0 ? { readOnly } : {}),
   };
   const wall = options.wall ?? sandboxAvailable();
   const wrap = sandboxWrap(wall, sandboxFence);

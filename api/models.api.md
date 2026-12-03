@@ -193,6 +193,7 @@ export interface ProjectConfig {
     };
     allowToStopJobs?: boolean;
     baseFolder?: string;
+    buildInto?: string;
     cacheKeep?: number;
     codingModel?: ModelChoice;
     commandTimeout?: number;

@@ -265,6 +265,9 @@ export function globalConfigDir(): string;
 export function globalConfigFile(): string;
 
 // @public
+export function globalModels(): ModelPair | undefined;
+
+// @public
 export function hasProjectConfig(root: string): boolean;
 
 // @public
@@ -287,10 +290,12 @@ export function initConfig(dir: string, options?: InitConfigOptions): Promise<{
 // @public (undocumented)
 export interface InitConfigOptions {
     bedrock?: BedrockChoice;
+    buildInto?: string;
     catalogue?: ModelCatalogue;
     force?: boolean;
     global?: boolean;
     models?: ModelPair;
+    modelsFromGlobal?: boolean;
     paint?: Paint;
     vendor?: Vendor;
 }
@@ -735,6 +740,12 @@ export type LedgerEvent = {
     kind: "history.reset";
     undone: number;
     paths: string[];
+}
+/** Where a `build-into:` folder's conformance tests go, chosen - by its agent, with why, or the fallback. */
+| {
+    kind: "tests.folderChosen";
+    folder: string;
+    why?: string;
 } | {
     kind: "history.rolledBack";
     why: string;
@@ -891,6 +902,7 @@ export interface ProjectConfig {
     };
     allowToStopJobs?: boolean;
     baseFolder?: string;
+    buildInto?: string;
     cacheKeep?: number;
     codingModel?: ModelChoice;
     commandTimeout?: number;
