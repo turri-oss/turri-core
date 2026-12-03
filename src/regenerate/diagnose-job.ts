@@ -22,6 +22,19 @@ const WRONG = /not passing|did not|failing|failed|✗|undoing|stopped|halt|wrong
 export function whyFailed(job: Job): string {
   const ended = describeJob(job);
   if (job.status === "running" || job.status === "queued") return `${ended}\n\nIt has not ended yet: pulses says how it is going.`;
+  const evidence = failureEvidence(job);
+  return [
+    ended,
+    ...(job.diagnosis !== undefined ? ["", "<diagnosis>", job.diagnosis.trim(), "</diagnosis>"] : []),
+    ...(evidence !== "" ? ["", evidence] : []),
+  ].join("\n");
+}
+
+/**
+ * What its transcript shows of why a job failed - so far, for one still running: the stages that went wrong, the last
+ * failing run of a testing script, the review that sent the work back last, the tool calls that failed.
+ */
+export function failureEvidence(job: Job): string {
   const transcript = job.transcript;
   // An agent's run is a tool result; the harness's own reaches the agent as the prompt that sends it back.
   const lastRun = [...transcript].reverse().find((entry) => (entry.kind === "result" || entry.kind === "prompt") && FAILED_RUN.test(textOf(entry)));
@@ -30,8 +43,6 @@ export function whyFailed(job: Job): string {
   const errors = transcript.filter((entry) => entry.kind === "result" && entry.error === true).slice(-SHOWN_ERRORS);
   const tail = (text: string, chars: number) => (text.length > chars ? `… ${text.slice(-chars)}` : text);
   return [
-    ended,
-    ...(job.diagnosis !== undefined ? ["", "<diagnosis>", job.diagnosis.trim(), "</diagnosis>"] : []),
     ...(stages.length > 0 ? ["", "<what went wrong, as it happened>", ...stages.map((entry) => `- ${entry.text.trim()}`), "</what went wrong, as it happened>"] : []),
     ...(lastRun !== undefined
       ? ["", `<last failing test run${lastRun.agent !== undefined ? ` by="${lastRun.agent.label}"` : ""}>`, tail(textOf(lastRun).trim(), LAST_RUN_CHARS), "</last failing test run>"]
@@ -41,5 +52,7 @@ export function whyFailed(job: Job): string {
       ? ["", "<tool calls that failed, last ones>", ...errors.map((entry) => `- ${entry.agent?.label ?? "an agent"}: ${textOf(entry).trim().slice(0, 400)}`), "</tool calls that failed, last ones>"]
       : []),
     ...(job.logFile !== undefined ? ["", `The whole transcript: ${job.logFile}`] : []),
-  ].join("\n");
+  ]
+    .join("\n")
+    .trim();
 }
