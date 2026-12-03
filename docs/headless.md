@@ -93,6 +93,17 @@ And what happened, step by step, in the module's history:
 git --git-dir=plain_modules/<module>/.plaingit --work-tree=plain_modules/<module> log --stat
 ```
 
+### A testing script that is wrong
+
+A pulse can stop on the project's testing script rather than on its work: a static check calling its tool with a flag the tool does not take, a command under another name on this machine - the script fails whatever the code and its tests are. With a person there, the [sentinel](sentinel.md) or the chat fixes the script and runs the module again. A headless run has neither, so turri does it itself and carries on:
+
+- **When.** The debugger finds the unit or conformance testing script at fault, or the diagnosis of a pulse that failed twice puts the fix in the project's testing scripts.
+- **Who.** An agent of its own on the main chat model - `models: chat`, else `harness-model` - not the coding agent. It is given what is wrong and what to fix - the diagnosis, or the debugger's finding with the failing run - and, as its rules, the skill that writes that script (`implement-unit-testing-script`, `implement-conformance-testing-script`), with the skill's reference scripts to read.
+- **What it may change.** The testing scripts, and in `config.turri*.yaml` only where they are and `toolchains:` - as the sentinel. Never the code, the tests or the \*\*\*plain; it installs nothing. Every check the skill asks for stays: a script is fixed, never loosened to pass.
+- **Then.** The pulse runs again from its start, and what was queued behind it waits for it rather than failing. A pulse's script is repaired at most twice; one still at fault fails the pulse as before. An agent that finds the fault is not the script's after all, or cannot fix it, says so - whatever it changed is put back.
+
+What it changed is printed under the pulse, recorded in the ledger (`script.repaired`) and listed in the report's `script_repairs`, with the files - check them in the morning, as you would a colleague's fix. A session with a front end repairs nothing itself: its sentinel or chat does.
+
 ### Where the code is
 
 A module that `requires` others is built in its own codebase on top of theirs: the code of `plain_modules/<module>/code` holds every module below it. `--build-dir <dir>` exports it as the run ends, however it ends - done, failed, stopped by a signal: the last commit of the furthest-built codebase of the chain, with the harness's own files (`.turri.json`, the notes, `.turri-base.json`) left out, so what is in it is only what landed, its unit tests passing. The folder's contents are replaced each time; a folder that holds the project, or one inside `plain_modules`, is refused. Point an external test suite at it.
@@ -157,6 +168,12 @@ A module that `requires` others is built in its own codebase on top of theirs: t
     "question": "What happens to a contact archived in HubSpot after it was synced?",
     "assumption": "An archived contact is left as synced - asserted in sync.test.ts, archived contacts"
   }],
+  "script_repairs": [{                                  // [] when none - a testing script a pulse stopped on, repaired
+    "module": "app", "pulse": 3, "pulse_id": "2a058729", "landed": true,
+    "files": ["test_scripts/run_conformance_tests_python.sh"],
+    "what_was_wrong": "isort was called with --isolated, a flag of ruff's: it failed on every run",
+    "what_changed": "took --isolated off the isort line; isort --help lists no such flag"
+  }],
   "turn_incidents": [                                   // [] when none
     { "kind": "provider_retry", "pulse_id": "2a058729", "role": "coding", "model": "…", "error": "…: 529 overloaded", "attempt": 1, "of": 6, "wait_seconds": 15.3 },
     { "kind": "provider_stall", "pulse_id": "2a058729", "role": "coding", "model": "…", "silent_seconds": 120 },
@@ -176,6 +193,8 @@ A module that `requires` others is built in its own codebase on top of theirs: t
 **Time to first regeneration.** `pulses.first_started_seconds` is how long after the run started its first code pulse started - planning the work, and any wait for a free slot, before it - and `first_landed_seconds` how long until the first one landed, when there is first something to try. Both are `null` until it happens.
 
 **Gaps in \*\*\*plain.** A behaviour \*\*\*plain leaves open that an agent met and decided on its own - reported with `report_spec_gap` (see [regenerating](regenerating.md)). In the chat they are put to you as the pulse ends; a headless run has no one to ask, so they are listed here, in the order the pulses started, and printed under the pulse that met them. `assumption` is what the agent decided meanwhile, also in the codebase's notes' assumptions while its pulse is `landed`; a pulse rolled back takes it out of the notes, but the question still stands. Settle the ones you care about in \*\*\*plain and run again.
+
+**Script repairs.** Each testing script a pulse stopped on and that turri repaired - [a testing script that is wrong](#a-testing-script-that-is-wrong) - in the order the pulses started: the files changed, from `project_dir`, what was wrong and what changed, in the repairing agent's words. `landed`: the pulse landed after it.
 
 **Turn incidents.** Each time the model provider failed for a moment and [pi](https://pi.dev) or turri waited it out before trying the request again, each time the provider sent nothing back on a request for two minutes, and each turn turri stopped itself - an agent going round in a circle, its calls failing again and again, its time up - after which the run carried on. The provider failing or stalling is printed as it happens, in orange, under the pulse; a stop is the work's normal course and is only listed. They are counted in the usage as `provider_retries`, `provider_stalls` and `turns_stopped`. Many of any point at the model, not \*\*\*plain: a provider at its limits, or a model too small for the role it was given.
 
