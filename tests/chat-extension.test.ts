@@ -209,7 +209,7 @@ describe("/capture", () => {
     const root = codebase();
     const { session, capture, briefs } = await captureChat();
     try {
-      await capture("app");
+      await capture("./app");
       const plainDir = join(root, "plain");
       const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
       expect(config).toContain("conformance-tests: true");
@@ -243,17 +243,17 @@ describe("/capture", () => {
     try {
       mkdirSync(join(root, "plain"));
       writeFileSync(join(root, "plain", "notes.txt"), "mine\n");
-      await capture("app");
+      await capture("./app");
       expect(briefs()).toHaveLength(0);
       expect(chat.entries.at(-1)).toMatchObject({ type: "turri_command_outcome", data: { level: "error", text: expect.stringContaining("holds notes.txt and no capture of turri's") } });
-      await capture("app --into elsewhere");
+      await capture("./app --into elsewhere");
       expect(briefs()).toHaveLength(1);
       expect(briefs()[0]!.message.details).toEqual({ root, plainDir: join(project, "elsewhere"), started: expect.any(Number) });
-      await capture("app --into elsewhere");
+      await capture("./app --into elsewhere");
       expect(briefs()[1]!.message.content).toContain("This capture was started before");
       // With no plan given before, none is shown again: the agent is asked for one.
       expect(briefs()[1]!.message.content).toContain("No plan of an earlier run is shown");
-      await capture("nowhere");
+      await capture("./nowhere");
       expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${join(project, "nowhere")} is not a folder. Nothing was started.` } });
       expect(briefs()).toHaveLength(2);
     } finally {
@@ -279,7 +279,7 @@ describe("/capture", () => {
     writeFileSync(join(root, "src", "greet.py"), "def hello():\n    return 'hello'\n\n\ndef bye():\n    return 'bye'\n");
     const { session, chat, capture, briefs } = await captureChat();
     try {
-      await capture("app");
+      await capture("./app");
       const plainDir = join(root, "plain");
       const work = join(plainDir, ".turri", "capture");
       const coverage = async (branch: unknown[], params: { files?: string[] } = {}) => {
@@ -307,7 +307,7 @@ describe("/capture", () => {
     const root = codebase();
     const { session, chat, capture, briefs, progress } = await captureChat();
     try {
-      await capture("app");
+      await capture("./app");
       const plainDir = join(root, "plain");
       expect(progress).toEqual([expect.objectContaining({ root, plainDir, phases: [], current: -1, fraction: 0, working: true })]);
       const call = async (branch: unknown[], params: object) => {
@@ -339,7 +339,7 @@ describe("/capture", () => {
       expect(progress.at(-1)).toMatchObject({ current: 1, working: true });
 
       // Going on with it, in a session of its own: where it was is shown again.
-      await capture("app");
+      await capture("./app");
       expect(progress.at(-1)).toMatchObject({ phases: [{ title: "Plan the modules", share: 1 }, { title: "Write the modules", share: 3 }], current: 1, done: 3, working: true });
       expect(briefs()[1]!.message.content).toContain("The plan you last gave capture_progress is still shown");
     } finally {
@@ -353,7 +353,7 @@ describe("/capture", () => {
     const { writingScript } = await import("../src/regenerate/scripts-being-written.ts");
     const { writeTestScripts } = await import("./test-scripts.ts");
     try {
-      await capture("app");
+      await capture("./app");
       const plainDir = join(root, "plain");
       const report = join(plainDir, ".turri", "capture", "report.md");
       const branch = [{ type: "custom_message", ...briefs()[0]!.message }];

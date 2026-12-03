@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { captureTarget } from "../../src/capture/capture.ts";
 import { capturedCodebase, capturePieces, choosePiece, finishPiece, keepPiece, pieceName, pieceRequestFile, type CapturePiece } from "../../src/capture/pieces.ts";
 import { captureProgressFile } from "../../src/capture/progress.ts";
 
@@ -13,6 +14,45 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A place on this machine's disk, whatever the OS: `/work/...` resolved. */
 const at = (...parts: string[]) => join(resolve("/work"), ...parts);
+
+describe("/capture's words", () => {
+  it("captures the chat's folder, whole, into its plain folder when given none", () => {
+    expect(captureTarget("", at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain") });
+  });
+
+  it("takes what is not an option or a path for what to capture, as the person wrote it", () => {
+    expect(captureTarget("the billing functionality, invoices and refunds", at("app"))).toEqual({
+      root: at("app"),
+      plainDir: at("app", "plain"),
+      what: "the billing functionality, invoices and refunds",
+    });
+    // A word that names a folder is still a word: a path is written as one.
+    expect(captureTarget("billing", at("app"))).toMatchObject({ root: at("app"), what: "billing" });
+  });
+
+  it("takes the first word for the codebase when it is written as a path, and the options wherever they are", () => {
+    expect(captureTarget("../other --guide notes/guide.md the authoring of specs --into ../other-plain", at("app"))).toEqual({
+      root: at("other"),
+      plainDir: at("other-plain"),
+      what: "the authoring of specs",
+      guide: { file: "notes/guide.md", path: at("app", "notes", "guide.md") },
+    });
+    expect(captureTarget("./app --into=out", at())).toEqual({ root: at("app"), plainDir: at("out") });
+    expect(captureTarget(".", at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain") });
+    // A path later on is part of the words.
+    expect(captureTarget("the code in src/billing", at("app"))).toMatchObject({ root: at("app"), what: "the code in src/billing" });
+  });
+
+  it("keeps the lines of what to capture, and only the spaces an option leaves", () => {
+    expect(captureTarget("billing:\n- invoices\n- refunds --guide g.md", at("app"))).toMatchObject({ what: "billing:\n- invoices\n- refunds" });
+  });
+
+  it("says what is wrong with an option given without its value, or twice", () => {
+    expect(captureTarget("billing --guide", at("app"))).toEqual({ problem: expect.stringContaining("--guide names a file of guidance for the capture") });
+    expect(captureTarget("--into", at("app"))).toEqual({ problem: expect.stringContaining("--into names the folder the ***plain goes into") });
+    expect(captureTarget("--into a --into b", at("app"))).toEqual({ problem: expect.stringContaining("--into is given twice") });
+  });
+});
 
 describe("a capture's pieces", () => {
   const plainDir = () => join(dir, "plain");

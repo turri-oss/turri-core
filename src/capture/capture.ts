@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, splitModelSpec } from "../config.ts";
 import { currentValue, shownValue, withKeysTurriReads, withSetting } from "../config-edit.ts";
 import { quickStartForCapture } from "../init-config.ts";
@@ -30,25 +30,66 @@ export interface CaptureTarget {
   root: string;
   /** The project the ***plain goes into: `<root>/plain` unless `--into` names another. */
   plainDir: string;
+  /** What to capture, in the person's words - a piece of the codebase; none for the whole of it, or the rest. */
+  what?: string;
+  /** The guide the person gave with `--guide`: the file as they named it, and where it is. */
+  guide?: { file: string; path: string };
 }
 
-/** `/capture [path] [--into <folder>]`, read: the codebase and where its ***plain goes - or what is wrong with the words. */
+const CAPTURE_USAGE = "/capture [path] [what to capture, in your words] [--guide <file>] [--into <folder>]";
+
+/** The options /capture takes, each with the value it names. */
+const CAPTURE_OPTIONS = { "--into": "the folder the ***plain goes into", "--guide": "a file of guidance for the capture" } as const;
+type CaptureOption = keyof typeof CAPTURE_OPTIONS;
+
+/**
+ * `/capture [path] [what to capture] [--guide <file>] [--into <folder>]`, read: the codebase, where its ***plain goes, what
+ * of it to capture and the guide - or what is wrong with the words. The codebase is the first word when it is written as
+ * a path - `.`, `..`, or with a slash in it: `./app`, `../app`, `/work/app` - so a word of what to capture is never taken
+ * for a folder; the rest, as the person wrote it, is what to capture. With no path, it is `cwd`.
+ */
 export function captureTarget(args: string, cwd: string): CaptureTarget | { problem: string } {
-  const words = args.trim() === "" ? [] : args.trim().split(/\s+/);
-  let path: string | undefined;
-  let into: string | undefined;
+  const words = [...args.matchAll(/\S+/g)].map((match) => ({ word: match[0], from: match.index, to: match.index + match[0].length }));
+  const taken = new Set<number>();
+  const given: Partial<Record<CaptureOption, string>> = {};
   for (let at = 0; at < words.length; at += 1) {
-    const word = words[at]!;
-    if (word === "--into") {
-      into = words[at + 1];
-      at += 1;
-      if (into === undefined) return { problem: "--into names the folder the ***plain goes into: /capture [path] [--into <folder>]." };
-    } else if (word.startsWith("--into=")) into = word.slice("--into=".length);
-    else if (path === undefined) path = word;
-    else return { problem: `capture takes one path, and was given ${path} and ${word}: /capture [path] [--into <folder>].` };
+    const word = words[at]!.word;
+    const option = (Object.keys(CAPTURE_OPTIONS) as CaptureOption[]).find((name) => word === name || word.startsWith(`${name}=`));
+    if (option === undefined) continue;
+    taken.add(at);
+    let value = word.length > option.length ? word.slice(option.length + 1) : undefined;
+    if (value === undefined && words[at + 1] !== undefined) {
+      value = words[at + 1]!.word;
+      taken.add((at += 1));
+    }
+    if (value === undefined || value === "") return { problem: `${option} names ${CAPTURE_OPTIONS[option]}: ${CAPTURE_USAGE}.` };
+    if (given[option] !== undefined) return { problem: `${option} is given twice: ${CAPTURE_USAGE}.` };
+    given[option] = value;
   }
+  const first = words.findIndex((_, at) => !taken.has(at));
+  const path = first !== -1 && isWrittenAsPath(words[first]!.word) ? words[first]!.word : undefined;
+  if (path !== undefined) taken.add(first);
+  // What is left, as it was written: the person's words, with the options and the path taken out.
+  let what = "";
+  let from = 0;
+  for (const at of [...taken].sort((a, b) => a - b)) {
+    what += args.slice(from, words[at]!.from);
+    from = words[at]!.to;
+  }
+  what = `${what}${args.slice(from)}`.replace(/[ \t]{2,}/g, " ").trim();
   const root = resolve(cwd, path ?? ".");
-  return { root, plainDir: into !== undefined ? resolve(cwd, into) : join(root, "plain") };
+  const guide = given["--guide"];
+  return {
+    root,
+    plainDir: given["--into"] !== undefined ? resolve(cwd, given["--into"]) : join(root, "plain"),
+    ...(what !== "" ? { what } : {}),
+    ...(guide !== undefined ? { guide: { file: guide, path: resolve(cwd, guide) } } : {}),
+  };
+}
+
+/** A word written as a path: `.`, `..`, or one with a slash - or the OS's separator - in it. */
+function isWrittenAsPath(word: string): boolean {
+  return word === "." || word === ".." || word.includes("/") || word.includes(sep);
 }
 
 /** Whether `plainDir` holds a capture started before: it goes on from what is there. */
@@ -60,6 +101,9 @@ export function captureGoesOn(plainDir: string): boolean {
 export function captureRefusal(target: CaptureTarget, configFrom: string): string | undefined {
   const { root, plainDir } = target;
   if (!existsSync(root) || !statSync(root).isDirectory()) return `${root} is not a folder. Nothing was started.`;
+  if (target.guide !== undefined && !(existsSync(target.guide.path) && statSync(target.guide.path).isFile())) {
+    return `--guide names a file of guidance for the capture, and ${target.guide.path} is not one. Nothing was started.`;
+  }
   if (existsSync(plainDir) && !statSync(plainDir).isDirectory()) return `${plainDir} is a file: capture writes its ***plain into a folder of its own. Nothing was started.`;
   if (resolve(plainDir) === resolve(root)) return `The ***plain goes into a folder of its own, never the codebase's own folder: name another with --into. Nothing was started.`;
   if (existsSync(plainDir) && !captureGoesOn(plainDir)) {
