@@ -123,10 +123,11 @@ export function moduleSection(key: string, items: string[], moduleName: string, 
 function linkedResourcesSection(resources: LoadedResource[]): string | null {
   if (resources.length === 0) return null;
   // An image is not text: the prompt says where it is - attached to the first message, by number - and what type.
-  // A text resource has one home in the codebase, should the code need it: its path, made relative to the codebase.
+  // A text resource has one home in the codebase, should the code need it: its path, made relative to the codebase. And
+  // where the agent reads it whole, read only - its copy in the spec folder.
   const rendered = resources.map(
     (resource) =>
-      `<resource name="${resource.text}" path="${resource.target}"${resource.image !== undefined ? ` type="${resource.image.mimeType}"` : ""}${resource.inCodebase !== undefined ? ` in-codebase="${resource.inCodebase}"` : resource.image !== undefined ? "" : isCodeResource(resource.target) ? ' kind="code"' : ` code-copy="${codeCopyOf(resource.target)}"`}>\n${resource.content}\n</resource>`,
+      `<resource name="${resource.text}" path="${resource.target}"${resource.image !== undefined ? ` type="${resource.image.mimeType}"` : ""}${resource.inCodebase !== undefined ? ` in-codebase="${resource.inCodebase}"` : resource.image !== undefined ? "" : isCodeResource(resource.target) ? ' kind="code"' : ` code-copy="${codeCopyOf(resource.target)}"`}${resource.whole !== undefined && resource.inCodebase === undefined ? ` whole="${resource.whole}"` : ""}>\n${resource.content}\n</resource>`,
   );
   return `<linked resources>\n${rendered.join("\n\n")}\n</linked resources>`;
 }

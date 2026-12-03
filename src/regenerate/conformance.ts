@@ -56,7 +56,7 @@ import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTempl
 import { renderPrompt } from "../prompts.ts";
 import { buildConformancePrompt, functionalitiesByModule, moduleSection, scenariosBlock, section, sectionModules, specChangeBlock, type SectionModules } from "./prompt.ts";
 import { diffFiles, digestFiles } from "./codebase.ts";
-import { createCopyResourceTool, loadLinkedResources, resourceImages } from "./resources.ts";
+import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
 import { baseOfCodebase } from "./base-folder.ts";
 import {
   findTestRemovals,
@@ -255,7 +255,9 @@ export async function renderConformanceTests(
   const scripts = findTestScripts(root, options.plainFile, buildDir);
   if (!options.dryRun) requireTestScripts(moduleName, scripts, { conformance: true });
 
-  const linkedResources = loadLinkedResources(tree, forChange ? null : funcId!, templateDirs);
+  // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
+  const specFolder = specFolderOf(buildDir);
+  const linkedResources = loadLinkedResources(tree, forChange ? null : funcId!, templateDirs, specFolder);
   // The spec's images need a model that reads them: refused before the agent starts.
   if (!options.dryRun) await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
   const required = getInheritedFunctionalSpecs(tree);
@@ -387,7 +389,7 @@ export async function renderConformanceTests(
 
   // The conformance agent: its file tools and its shell read and write the tests folder and the code alike - it writes
   // the tests, and fixes the code where they show it wrong. The full outputs of test runs come through read_output.
-  const fence = confinedTools({ workdir: conformanceDir, read: [conformanceDir, buildDir], write: [conformanceDir, buildDir], reportsEnvironment: true });
+  const fence = confinedTools({ workdir: conformanceDir, read: [conformanceDir, buildDir, specFolder], write: [conformanceDir, buildDir], reportsEnvironment: true });
   // Its notes are the tests' own, beside them: what it learns of black-box testing this module is no coding agent's to
   // read. It reads the code's too.
   const notes = notesForSession(conformanceDir, `${label} conformance`);

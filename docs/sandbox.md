@@ -10,12 +10,12 @@ Each agent's file tools reach its own module and only the parts its role needs:
 
 | Role | Reads | Writes |
 | --- | --- | --- |
-| Coding agent | its module's `code/` | its module's `code/` |
-| Conformance agent | its module's `tests/` and `code/` | its module's `tests/` and `code/` |
+| Coding agent | its module's `code/`, and its spec folder | its module's `code/` |
+| Conformance agent | its module's `tests/` and `code/`, and its spec folder | its module's `tests/` and `code/` |
 | Test review | its module's `tests/` and `code/` | nothing |
 | Debugger | its module's `code/` - and `tests/`, for a conformance run | nothing |
 
-Nothing else exists for them: not another module, not turri's scratch area `plain_modules/.turri` (a test run's whole output reaches them through `read_output`, not by path), not the module's lineage `.plaingit`, and nothing above `plain_modules`. The \*\*\*plain description it is building from reaches it only through the prompt the harness writes. Nor does any context file: [pi](https://pi.dev) puts every `AGENTS.md` / `CLAUDE.md` from an agent's folder up into its system prompt, and turri turns that off for every agent it starts - so the project's own `AGENTS.md`, or yours in `~/.pi/agent`, never reaches a regenerating agent, a judge or a skill's agent. Nor do [pi](https://pi.dev)'s skills, which [pi](https://pi.dev) would list for an agent to load: each agent turri starts has one job, and turri runs its own gated skills itself. The conversation you talk to still loads both, as [pi](https://pi.dev) does - but for the skills turri has already, its own and any about [\*\*\*plain](https://plainlang.org/docs/) (see [a project's own skills](skills-and-gates.md#a-projects-own-skills)).
+The spec folder, `plain_modules/.turri/spec/<module>`, holds the files the agent's \*\*\*plain links, whole, at their code-copy paths: the prompt shows a long one cut short and says where it is whole, for the agent's file tools and its shell to read and search, never write (see [linked resources](regenerating.md#where-a-linked-resource-goes-in-the-code)). Nothing else exists for them: not another module, not the rest of turri's scratch area `plain_modules/.turri` (a test run's whole output reaches them through `read_output`, not by path), not the module's lineage `.plaingit`, and nothing above `plain_modules`. The \*\*\*plain description it is building from reaches it only through the prompt the harness writes. Nor does any context file: [pi](https://pi.dev) puts every `AGENTS.md` / `CLAUDE.md` from an agent's folder up into its system prompt, and turri turns that off for every agent it starts - so the project's own `AGENTS.md`, or yours in `~/.pi/agent`, never reaches a regenerating agent, a judge or a skill's agent. Nor do [pi](https://pi.dev)'s skills, which [pi](https://pi.dev) would list for an agent to load: each agent turri starts has one job, and turri runs its own gated skills itself. The conversation you talk to still loads both, as [pi](https://pi.dev) does - but for the skills turri has already, its own and any about [\*\*\*plain](https://plainlang.org/docs/) (see [a project's own skills](skills-and-gates.md#a-projects-own-skills)).
 
 ## Every agent knows its walls
 
@@ -30,7 +30,7 @@ Each agent's system prompt says where its walls are, in words generated from its
 
 Beside its walls, an agent that writes code or tests - the coding agent, the conformance agent - is told up front what it would otherwise go looking for (`src/regenerate/workspace.ts`): whether its folder is empty, with nothing above it to find, or holds code whose unit tests passed when it was committed; that it is not a git repository, and `my_diff` shows its work; the versions of the toolchains its module's implementation reqs name, probed once on this machine, or that one is missing; that the package caches and Maven's repository are set for it, and to leave `JAVA_TOOL_OPTIONS` set; and that the network is open.
 
-No other path is named - nothing into `plain_modules/.turri`. A test run or a command whose output was cut names the whole of it by an id - not a file in its folder, which `read` says if it is given one - and the agent reads it with `read_output`: not by a path into `plain_modules/.turri` or to a temporary file on this machine (see [long output](regenerating.md#the-tests-must-actually-pass)).
+No other path is named - nothing into `plain_modules/.turri` but the spec folder, where a linked file is whole. A test run or a command whose output was cut names the whole of it by an id - not a file in its folder, which `read` says if it is given one - and the agent reads it with `read_output`: not by a path into `plain_modules/.turri` or to a temporary file on this machine (see [long output](regenerating.md#the-tests-must-actually-pass)).
 
 ## File tools
 
@@ -114,6 +114,7 @@ It lives in `plain_modules/.turri`, which ignores itself in git:
 | `cache/` | package caches - pip, npm, cargo, Maven, Gradle, Go, node-gyp's headers, the browsers Playwright, Puppeteer and Cypress download - so a dependency downloads once per project; held to `cache-keep:` megabytes, the least recently written going first |
 | `home/<module>` | each module's home folder for its agents' commands, kept between pulses; the caches its tools keep there count towards `cache-keep:` |
 | `tmp/<module>` | each module's `TMPDIR`, emptied as each of its pulses ends outside [debug mode](config.md#debug-mode) |
+| `spec/<module>` | the spec folder: the files the module's \*\*\*plain links, whole, for its coding and conformance agents to read - written afresh as each agent starts, removed as the pulse ends outside debug mode |
 | `scripts/` | the throwaway copies test runs happen in, emptied after each run |
 | `logs/` | whole outputs cut short for an agent, read through `read_output` - removed as the pulse ends, outside debug mode |
 | `services/` | what the services agents started printed - removed as the pulse ends, outside debug mode |

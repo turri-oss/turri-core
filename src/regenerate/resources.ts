@@ -1,11 +1,12 @@
-import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
 import { resourceFile } from "../plain/files.ts";
 import { collectLinkedResources, type MarshalledPlainSource } from "../plain/spec.ts";
 import { scriptKind } from "./test-scripts.ts";
+import { ensureInScratch, modulesScratchDir, slashed } from "./paths.ts";
 
 export interface LoadedResource {
   text: string;
@@ -20,6 +21,8 @@ export interface LoadedResource {
   inCodebase?: string;
   /** Its text was cut for the prompt: how long it is whole. */
   cutFrom?: number;
+  /** Where the agent reads it whole - its file tools and its shell, read only: its copy in the module's spec folder. */
+  whole?: string;
 }
 
 /** A linked image as a model is sent it. */
@@ -46,19 +49,35 @@ export function imageTypeOf(target: string): string | undefined {
 export class LinkedImageError extends Error {}
 
 /**
+ * Where a module's agents read its linked files whole: `plain_modules/.turri/spec/<module>`, beside turri's other scratch
+ * for the module, and outside every folder an agent writes - made, the scratch ignoring itself. Its agents' fences read
+ * it, never write it.
+ */
+export function specFolderOf(buildDir: string): string {
+  const moduleDir = dirname(resolve(buildDir));
+  return ensureInScratch(modulesScratchDir(moduleDir), join(modulesScratchDir(moduleDir), "spec", basename(moduleDir)));
+}
+
+/**
  * Load the resources linked from the specifications in scope for one functionality.
  *
  * `collectLinkedResources` stops at the requested functional spec, so a resource introduced by a
- * later one is not pulled into this prompt.
+ * later one is not pulled into this prompt. Each text file is copied whole into `specFolder`, at its code-copy
+ * path - the folder emptied first, so it holds the job's files and no others - for the agent to read and search: the
+ * prompt shows a long one cut short, and says where the rest is.
  */
 export function loadLinkedResources(
   tree: MarshalledPlainSource,
   /** Up to and including this functionality. Null: the whole module. */
   funcId: string | null,
   templateDirs: string[],
+  /** Where its text files are copied whole, for the agent to read (`specFolderOf`). */
+  specFolder: string,
 ): LoadedResource[] {
   const collected: Array<{ text: string; target: string; sections: string[] }> = [];
   collectLinkedResources(tree, collected, null, true, funcId);
+  rmSync(specFolder, { recursive: true, force: true });
+  mkdirSync(specFolder, { recursive: true });
 
   const loaded: LoadedResource[] = [];
   for (const resource of collected) {
@@ -75,12 +94,26 @@ export function loadLinkedResources(
     }
     const source = resourceFile(resource.target, templateDirs);
     if (source === null) continue;
+    const whole = join(specFolder, ...codeCopyOf(resource.target).split("/"));
+    mkdirSync(dirname(whole), { recursive: true });
+    copyFileSync(source, whole);
     let content = readFileSync(source, "utf8");
-    const whole = content.length;
-    if (whole > MAX_RESOURCE_CHARS) {
-      content = `${content.slice(0, MAX_RESOURCE_CHARS)}\n${renderPrompt("regenerate/resources-cut", { whole: String(whole), code: isCodeResource(resource.target) })}`;
+    const length = content.length;
+    if (length > MAX_RESOURCE_CHARS) {
+      content = `${content.slice(0, MAX_RESOURCE_CHARS)}\n${renderPrompt("regenerate/resources-cut", {
+        whole: String(length),
+        at: slashed(whole),
+        code: isCodeResource(resource.target),
+      })}`;
     }
-    loaded.push({ text: resource.text, target: resource.target, content, source, ...(whole > MAX_RESOURCE_CHARS ? { cutFrom: whole } : {}) });
+    loaded.push({
+      text: resource.text,
+      target: resource.target,
+      content,
+      source,
+      ...(length > MAX_RESOURCE_CHARS ? { cutFrom: length } : {}),
+      whole: slashed(whole),
+    });
   }
   return loaded;
 }
@@ -115,8 +148,8 @@ export function codeCopyOf(target: string): string {
 
 /**
  * `copy_resource`: a linked resource copied whole into the agent's own folder - at its code-copy path, or where it
- * says - by the harness, byte for byte. The agent's prompt shows a long resource cut short, and the file itself is
- * outside its walls: copied, it reads the whole of it there, and the code or the tests use that one copy.
+ * says - by the harness, byte for byte - for the code or the tests to use. The agent reads a resource whole in the spec
+ * folder (`specFolderOf`), read only; a copy is one the code or the tests keep.
  */
 export function createCopyResourceTool(options: { resources: LoadedResource[]; dir: string }): ToolDefinition {
   const root = resolve(options.dir);
@@ -126,8 +159,8 @@ export function createCopyResourceTool(options: { resources: LoadedResource[]; d
     label: "Copy a linked resource",
     description:
       "Copy a linked resource that is data - a fixture, a schema, a sample - whole into your folder, at its code-copy path " +
-      "unless you give another inside your folder, byte for byte: for a file the code or the tests read, or to read one the " +
-      "prompt shows cut short. A resource that is code - a source file, a build manifest - is never copied: it lives elsewhere.",
+      "unless you give another inside your folder, byte for byte: for a file the code or the tests read as they run. To " +
+      "read a resource whole, read it where <linked resources> says it is whole. A resource that is code - a source file, a build manifest - is never copied: it lives elsewhere.",
     promptSnippet: "copy_resource: a linked resource copied whole into your folder, at its code-copy path",
     parameters: Type.Object({
       path: Type.String({ description: "The resource's path, as <linked resources> gives it" }),

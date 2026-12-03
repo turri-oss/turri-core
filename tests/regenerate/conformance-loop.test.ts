@@ -299,8 +299,12 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(readFileSync(join(codeDir, "extra.py"), "utf8")).toBe("x = 1\n");
     await expect(tool("write").execute("id", { path: join(root, "outside.py"), content: "x" })).rejects.toThrow(/outside/);
     // Its system prompt says so: it works in both - the full logs of the runs through read_output, not a path into turri's scratch.
-    expect(opts.system).toContain(`You work in \`${testsDir}\` and \`${codeDir}\`. Your file tools read and write them, and nothing else.`);
-    expect(opts.system).not.toContain(".turri");
+    // Of turri's scratch, it reads the spec folder alone - its linked files whole - and writes none of it.
+    const specFolder = join(root, "plain_modules", ".turri", "spec", "app");
+    expect(opts.system).toContain(
+      `You work in \`${testsDir}\` and \`${codeDir}\`. Your file tools read and write them. They also read \`${specFolder}\` but never write it.`,
+    );
+    expect(opts.system!.replaceAll(specFolder, "")).not.toContain(".turri");
     const names = opts.customTools.map((candidate) => candidate.name);
     for (const name of ["read_output", "run_conformance_tests", "run_unit_tests", "my_diff", "start_service", "report_spec_conflict", "report_spec_gap", "update_notes", "submit_work"]) {
       expect(names, name).toContain(name);

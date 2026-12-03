@@ -33,7 +33,7 @@ const INSTALLED = ["node_modules", ".venv", "venv"];
 
 /**
  * A pulse has ended. Unless the project is in debug mode, what it wrote for a person goes - its files, and its module's
- * temporary folder - and so do the dependencies installed in the modules below its own in its chain. `lanes` are the
+ * temporary folder and the copies of its linked files its agents read (`specFolderOf`) - and so do the dependencies installed in the modules below its own in its chain. `lanes` are the
  * pulse's (`plain_modules/<module>` of its whole chain), still held: no other pulse works in them. Returns whether
  * everything was kept.
  */
@@ -53,7 +53,7 @@ export function pulseEnded(options: { job: string; project: string; module?: str
     // A codebase of the chain: its folder holds `code` - a lane may also be a spec file, or a build folder.
     if (!existsSync(join(lane, "code"))) continue;
     const name = basename(lane);
-    if (name === options.module) gone(join(modulesScratchDir(lane), "tmp", name));
+    if (name === options.module) for (const scratch of ["tmp", "spec"]) gone(join(modulesScratchDir(lane), scratch, name));
     else for (const installed of INSTALLED) gone(join(lane, "code", installed));
   }
   return false;
