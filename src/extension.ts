@@ -19,7 +19,7 @@ import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
 import { captureBrief, captureCoverage, capturedText, captureRefusal, captureReportFile, captureStartedText, captureTarget, captureUnfinished, prepareCapture } from "./capture/capture.ts";
-import { finishPiece } from "./capture/pieces.ts";
+import { capturedCodebase, finishPiece } from "./capture/pieces.ts";
 import { finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "./capture/progress.ts";
 import { subagentTool } from "./capture/subagent.ts";
 import { createAskUserTool } from "./tools.ts";
@@ -2642,7 +2642,8 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
       const command = `/capture ${args.trim()}`.trim();
       await echoCommand(pi, command);
       const refuse = (text: string) => shownAfterCommand(pi, ctx, command, text, "error", true);
-      const target = captureTarget(args, cwd);
+      // In the project a capture wrote, /capture with no path goes on capturing its codebase, into it.
+      const target = captureTarget(args, cwd, capturedCodebase(cwd));
       if ("problem" in target) return refuse(target.problem);
       const refusal = captureRefusal(target, cwd);
       if (refusal !== undefined) return refuse(refusal);
@@ -2806,8 +2807,13 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
         const { what } = capture!;
         // Said to the front ends as this turn ends.
         finished = { root: capture!.root, plainDir: into, summary: params.summary };
+        // In the captured project itself, it is regenerated - and the capture goes on - here.
+        const here = resolve(into) === resolve(cwd);
         const built = what !== undefined ? "what is captured so far" : "it";
-        const regenerate = `turri opened in ${into} regenerates ${built}, its first module first: \`cd ${folder} && turri\`, then /regenerate`;
+        const regenerate = here
+          ? `/regenerate, here, regenerates ${built}, its first module first`
+          : `turri opened in ${into} regenerates ${built}, its first module first: \`cd ${folder} && turri\`, then /regenerate`;
+        const goOn = here ? "here" : `here, or from turri opened in ${into}`;
         return {
           content: [
             {
@@ -2817,7 +2823,7 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
                   ? `This piece of the capture is done - piece ${capture!.piece ?? 1}: every testing script is on disk, and the project in ${into} checks out. ` +
                     `Now tell the person your summary, as you submitted it, in a few lines - the report is ${report} - and that /capture with ` +
                     `what to capture next, in their words, captures the next piece on top of this one, and /capture alone the rest of the ` +
-                    `codebase, and that ${regenerate}. Then end your turn.`
+                    `codebase - ${goOn} - and that ${regenerate}. Then end your turn.`
                   : `The capture is done: every testing script is on disk, and the project in ${into} checks out. Now tell the person your ` +
                     `summary, as you submitted it, in a few lines - the report is ${report} - and that ${regenerate}. Then end your turn.`,
             },

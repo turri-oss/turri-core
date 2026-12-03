@@ -9,7 +9,7 @@ import { isProjectDir, slashed } from "../regenerate/paths.ts";
 import { projectSources } from "../regenerate/requires-chain.ts";
 import { findTestScripts, testingScriptSkill } from "../regenerate/test-scripts.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
-import { capturePieces, choosePiece, keepPiece, pieceFolder, pieceName, pieceRequestFile, type CapturePiece } from "./pieces.ts";
+import { capturedCodebase, capturePieces, choosePiece, keepPiece, pieceFolder, pieceName, pieceRequestFile, type CapturePiece } from "./pieces.ts";
 import { forgetProgress, startedProgress } from "./progress.ts";
 
 /**
@@ -49,9 +49,10 @@ type CaptureOption = keyof typeof CAPTURE_OPTIONS;
  * `/capture [path] [what to capture] [--guide <file>] [--into <folder>]`, read: the codebase, where its ***plain goes, what
  * of it to capture and the guide - or what is wrong with the words. The codebase is the first word when it is written as
  * a path - `.`, `..`, or with a slash in it: `./app`, `../app`, `/work/app` - so a word of what to capture is never taken
- * for a folder; the rest, as the person wrote it, is what to capture. With no path, it is `cwd`.
+ * for a folder; the rest, as the person wrote it, is what to capture. With no path, it is `cwd` - or, when `cwd` is the
+ * project a capture wrote, `captured`, the codebase that capture is of: the capture goes on there, into `cwd`.
  */
-export function captureTarget(args: string, cwd: string): CaptureTarget | { problem: string } {
+export function captureTarget(args: string, cwd: string, captured?: string): CaptureTarget | { problem: string } {
   const words = [...args.matchAll(/\S+/g)].map((match) => ({ word: match[0], from: match.index, to: match.index + match[0].length }));
   const taken = new Set<number>();
   const given: Partial<Record<CaptureOption, string>> = {};
@@ -80,11 +81,12 @@ export function captureTarget(args: string, cwd: string): CaptureTarget | { prob
     from = words[at]!.to;
   }
   what = `${what}${args.slice(from)}`.replace(/[ \t]{2,}/g, " ").trim();
-  const root = resolve(cwd, path ?? ".");
+  const goesOn = path === undefined && captured !== undefined;
+  const root = goesOn ? captured : resolve(cwd, path ?? ".");
   const guide = given["--guide"];
   return {
     root,
-    plainDir: given["--into"] !== undefined ? resolve(cwd, given["--into"]) : join(root, "plain"),
+    plainDir: given["--into"] !== undefined ? resolve(cwd, given["--into"]) : goesOn ? cwd : join(root, "plain"),
     ...(what !== "" ? { what } : {}),
     ...(guide !== undefined ? { guide: { file: guide, path: resolve(cwd, guide) } } : {}),
   };
@@ -99,6 +101,10 @@ function isWrittenAsPath(word: string): boolean {
 export function captureRefusal(target: CaptureTarget, configFrom: string): string | undefined {
   const { root, plainDir } = target;
   if (!existsSync(root) || !statSync(root).isDirectory()) return `${root} is not a folder. Nothing was started.`;
+  const captured = capturedCodebase(root);
+  if (captured !== undefined) {
+    return `${root} is the project a capture of ${captured} wrote, not a codebase: /capture there, with no path, goes on capturing ${captured} into it. Nothing was started.`;
+  }
   if (target.guide !== undefined && !(existsSync(target.guide.path) && statSync(target.guide.path).isFile())) {
     return `--guide names a file of guidance for the capture, and ${target.guide.path} is not one. Nothing was started.`;
   }
@@ -262,19 +268,29 @@ const REPORT = "report.md";
 
 /**
  * What the first chat of a session opened in a captured project - `cwd` - is told, and shows: the capture's report as
- * it is - its summary, when the report cannot be read - and what next.
+ * it is - its summary, when the report cannot be read - and what next: after a piece the person named, how the capture
+ * goes on from here.
  */
 export function capturedText(cwd: string, summary: string): string {
   const file = captureReportFile(cwd);
-  const next = "The ***plain here is the source of truth now: /regenerate builds it, its first module first.";
+  const pieces = capturePieces(cwd);
+  const last = pieces.at(-1);
+  const piece = last?.what !== undefined ? last : undefined;
+  const next =
+    piece !== undefined
+      ? `The rest of ${capturedCodebase(cwd) ?? "the codebase"} is still to capture, and the capture goes on from here: /capture with what ` +
+        "to capture next, in your words, captures the next piece, built on this one, and /capture alone the rest. /regenerate builds " +
+        "what is captured so far, its first module first."
+      : "The ***plain here is the source of truth now: /regenerate builds it, its first module first.";
   let report = "";
   try {
     report = readFileSync(file, "utf8").trim();
   } catch {
     /* none to show: the summary is told instead */
   }
-  if (report === "") return `Capture finished: ${summary.trim()}\n\n${next}`;
-  return `The capture that wrote this project is done. Its report, ${slashed(relative(cwd, file))}:\n\n${report}\n\n${next}`;
+  const done = piece !== undefined ? `Piece ${piece.number} of the capture that writes this project - ${pieceName(piece, pieces.slice(0, piece.number - 1))} - is done` : undefined;
+  if (report === "") return `${done ?? "Capture finished"}: ${summary.trim()}\n\n${next}`;
+  return `${done ?? "The capture that wrote this project is done"}. Its report, ${slashed(relative(cwd, file))}:\n\n${report}\n\n${next}`;
 }
 
 /**

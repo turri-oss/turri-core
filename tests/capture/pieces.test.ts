@@ -47,6 +47,13 @@ describe("/capture's words", () => {
     expect(captureTarget("billing:\n- invoices\n- refunds --guide g.md", at("app"))).toMatchObject({ what: "billing:\n- invoices\n- refunds" });
   });
 
+  it("goes on capturing the codebase a captured project is of when run in that project with no path", () => {
+    expect(captureTarget("the authoring functionality", at("app", "plain"), at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain"), what: "the authoring functionality" });
+    expect(captureTarget("", at("app", "plain"), at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain") });
+    // A path given is the codebase, as anywhere.
+    expect(captureTarget("../other", at("app", "plain"), at("app"))).toEqual({ root: at("app", "other"), plainDir: at("app", "other", "plain") });
+  });
+
   it("says what is wrong with an option given without its value, or twice", () => {
     expect(captureTarget("billing --guide", at("app"))).toEqual({ problem: expect.stringContaining("--guide names a file of guidance for the capture") });
     expect(captureTarget("--into", at("app"))).toEqual({ problem: expect.stringContaining("--into names the folder the ***plain goes into") });

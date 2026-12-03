@@ -344,6 +344,51 @@ describe("/capture", () => {
     }
   });
 
+  it("goes on capturing from the project a capture wrote - the next piece of its codebase, into it - and says so as it opens", async () => {
+    const root = codebase();
+    const plainDir = join(root, "plain");
+    const { finishPiece } = await import("../src/capture/pieces.ts");
+    const { capturedText } = await import("../src/capture/capture.ts");
+    const { writeTestScripts } = await import("./test-scripts.ts");
+    const first = await captureChat();
+    try {
+      await first.capture("./app the billing functionality");
+      finishPiece(plainDir, 1);
+    } finally {
+      await first.session.dispose();
+    }
+    writeFileSync(join(plainDir, ".turri", "capture", "report.md"), "# Captured billing\n");
+    // Opened in the captured project: its first chat says the capture goes on from there.
+    const opened = capturedText(plainDir, "Billing.");
+    expect(opened).toContain("Piece 1 of the capture that writes this project - the billing functionality - is done. Its report, .turri/capture/report.md:");
+    expect(opened).toContain(`The rest of ${root} is still to capture, and the capture goes on from here: /capture with what to capture next`);
+
+    process.chdir(plainDir);
+    const { session, chat, capture, briefs } = await captureChat();
+    try {
+      await capture("the authoring functionality");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`) } });
+      const authoring = briefs()[0]!.message;
+      expect(authoring.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 2, what: "the authoring functionality" });
+      expect(authoring.content).toContain("1. the billing functionality - done");
+
+      // Done here: regenerated, and gone on with, here.
+      writeFileSync(join(plainDir, "app.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(join(plainDir, ".turri", "capture", "report.md"), "# Captured billing and authoring\n");
+      writeTestScripts(plainDir);
+      const branch = [{ type: "custom_message", ...authoring }];
+      const ctx = { ...contextOf(true), mode: "tui", sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;
+      const submitted = (await chat.tools.get("submit_capture")!.execute("id", { summary: "Authoring." }, undefined, undefined, ctx)).content[0]!.text;
+      expect(submitted).toContain("/capture alone the rest of the codebase - here - and that /regenerate, here, regenerates what is captured so far");
+
+      // The captured project is not a codebase to capture.
+      await capture(".");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${plainDir} is the project a capture of ${root} wrote, not a codebase: /capture there, with no path, goes on capturing ${root} into it. Nothing was started.` } });
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("runs its sub-agents on the chat's own model", async () => {
     writeFileSync(join(project, "config.turri.yaml"), "coding-model: p/project-coder:low\n");
     const session = createTurriCore({});
