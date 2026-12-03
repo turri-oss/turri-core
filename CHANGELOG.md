@@ -2,6 +2,20 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
+## Unreleased
+
+### Added
+
+- **A codebase is captured piece by piece, by what it does.** `/capture <what, in your words>` captures one functionality of the codebase - `/capture the billing functionality` - into the same `plain/` project as the pieces before it, its modules built on theirs; `/capture` alone, after pieces, captures the rest, and with none the whole codebase, as before. A piece stopped before it was done goes on with `/capture` alone or with its own words; other words start a new piece. The pieces are kept in `plain/.turri/capture/pieces.json`, each one's request in `pieces/<n>/request.md` for its agent to read again ([piece by piece](docs/capture.md#piece-by-piece)).
+- **`--guide <file>` gives a capture guidance to follow** - how the person sees its modules and its ***plain - read into the brief and kept with the piece ([a guide](docs/capture.md#a-guide)).
+- **A capture goes on from the project it wrote.** `/capture` with no path in a captured project captures on into it, from the codebase it recorded, so the person need not switch folders between pieces; `/capture` on a captured project as a codebase is refused, saying so ([from the captured project](docs/capture.md#from-the-captured-project)).
+- **`capture_coverage` takes `code`**, the files or folders of the codebase it counts - a piece's own ([coverage](docs/capture.md#coverage)).
+- **`captureDone` carries `what`**, the piece's words, and the capture message's details `piece` and `what`.
+
+### Changed
+
+- **A path given to `/capture` is written as one** - `.`, `..` or with a `/` - and only as its first word: any other word is part of what to capture. `/capture app` now captures the functionality "app" of the chat's folder, and `/capture ./app` the folder.
+
 ## 0.5.1 - 2026-12-03
 
 ### Added
