@@ -454,7 +454,7 @@ export async function renderConformanceTests(
     system: `${fence.note}\n\n${workspaceBlock({ dir: conformanceDir, hasMyDiff: true })}`,
     task,
     compaction: { instructions: CONFORMANCE_COMPACTION },
-    checkEnvironment: { run: () => runConformanceScript(buildDir, [conformanceDir], scripts), script: scripts.conformance! },
+    checkEnvironment: { run: () => runConformanceScript(buildDir, [conformanceDir], scripts), script: scripts.conformance!, kind: "conformance" },
     images: resourceImages(linkedResources),
   });
 

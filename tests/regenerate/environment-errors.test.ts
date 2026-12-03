@@ -58,7 +58,7 @@ describe("report_environment_error", () => {
   it("does not stand when the harness's own run of the testing script passes - as a sandboxed mvn test's Mockito failure did not - and the agent goes on", async () => {
     const reports: unknown[] = [];
     const runs: number[] = [];
-    const check = checkAgainstScript(async () => (runs.push(1), { exitCode: 0, output: "BUILD SUCCESS" }), script);
+    const check = checkAgainstScript(async () => (runs.push(1), { exitCode: 0, output: "BUILD SUCCESS" }), script, "unit");
     const tool = environmentErrorTool((report) => reports.push(report), check) as any;
     for (let n = 0; n < 2; n += 1) {
       const result = await tool.execute("id", mockito);
@@ -71,15 +71,15 @@ describe("report_environment_error", () => {
 
   it("stands when the harness's own run cannot find its toolchain", async () => {
     const reports: unknown[] = [];
-    const check = checkAgainstScript(async () => ({ exitCode: 127, output: "run_unittests.sh: line 3: mvn: command not found" }), script);
+    const check = checkAgainstScript(async () => ({ exitCode: 127, output: "run_unittests.sh: line 3: mvn: command not found" }), script, "unit");
     const result = await (environmentErrorTool((report) => reports.push(report), check) as any).execute("id", { missing: "Maven", needed_by: "mvn test" });
     expect(result.terminate).toBe(true);
     expect(reports).toEqual([{ missing: "Maven", neededBy: "mvn test" }]);
   });
 
-  it("shows the agent the harness's run once when it fails for another reason, and stands when the agent reports again", async () => {
+  it("shows the agent the harness's run once when it fails for another reason, and stands when the agent reports again - with the run, for whoever checks the script", async () => {
     const reports: unknown[] = [];
-    const check = checkAgainstScript(async () => ({ exitCode: 1, output: "Tests run: 3, Failures: 1\nexpected 200 but was 500" }), script);
+    const check = checkAgainstScript(async () => ({ exitCode: 1, output: "Tests run: 3, Failures: 1\nexpected 200 but was 500" }), script, "unit");
     const tool = environmentErrorTool((report) => reports.push(report), check) as any;
     const first = await tool.execute("id", mockito);
     expect(first.terminate).toBeUndefined();
@@ -87,7 +87,14 @@ describe("report_environment_error", () => {
     expect(reports).toEqual([]);
     const again = await tool.execute("id", mockito);
     expect(again.terminate).toBe(true);
-    expect(reports).toHaveLength(1);
+    expect(reports).toEqual([
+      {
+        missing: mockito.missing,
+        neededBy: mockito.needed_by,
+        shownBy: mockito.shown_by,
+        scriptRun: { kind: "unit", path: script, exitCode: 1, output: "Tests run: 3, Failures: 1\nexpected 200 but was 500" },
+      },
+    ]);
   });
 });
 

@@ -462,7 +462,7 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     task,
     compaction: { instructions: CODER_COMPACTION },
     images: resourceImages(linkedResources),
-    checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit!), script: scripts.unit! },
+    checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit!), script: scripts.unit!, kind: "unit" },
   });
 
   let response: string;
