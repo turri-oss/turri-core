@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { passedCredentials } from "./agent-env.ts";
-import { missingToolchain } from "./test-scripts.ts";
+import { missingToolchain, type ScriptKind } from "./test-scripts.ts";
 import { isWithin, MODULES_DIR } from "./paths.ts";
 import { reportActivity } from "./activity.ts";
 import { LINUX_MACHINE, MACOS_MACHINE } from "./os-sandbox.ts";
@@ -36,8 +36,22 @@ export class EnvironmentError extends Error {
    * files it named, and the toolchain folder that holds them, for `toolchains:` to let the agents read.
    */
   readonly sandbox?: SandboxGap;
+  /**
+   * Nothing is missing either: the testing script itself is wrong - it fails whatever the code and its tests are, as the
+   * debugger found. The script's kind and path, for whoever fixes it.
+   */
+  readonly script?: { kind: ScriptKind; path: string };
 
-  constructor(details: { moduleName: string; missing: string; neededBy: string; shownBy?: string; fix?: string; source: "agent" | "harness"; sandbox?: SandboxGap }) {
+  constructor(details: {
+    moduleName: string;
+    missing: string;
+    neededBy: string;
+    shownBy?: string;
+    fix?: string;
+    source: "agent" | "harness";
+    sandbox?: SandboxGap;
+    script?: { kind: ScriptKind; path: string };
+  }) {
     super(
       details.sandbox !== undefined
         ? `${details.moduleName} stopped: turri's sandbox kept its agents from ${details.sandbox.access === "write" ? "writing" : "reading"} ${details.sandbox.paths[0]}, which is on this machine.`
@@ -51,6 +65,7 @@ export class EnvironmentError extends Error {
     if (details.fix !== undefined) this.fix = details.fix;
     this.source = details.source;
     if (details.sandbox !== undefined) this.sandbox = details.sandbox;
+    if (details.script !== undefined) this.script = details.script;
   }
 }
 
@@ -313,6 +328,7 @@ export function scriptFaultError(
         shownBy: reason,
         fix: `change the ${what}, \`${details.script}\`${fix !== undefined && fix !== "" ? ` - ${fix}` : ""}. turri's agents may not change the testing scripts.`,
         source: "agent",
+        script: { kind: details.kind, path: details.script },
       })
     : new EnvironmentError({
         moduleName: details.moduleName,
