@@ -69,6 +69,8 @@ A :User: can edit a :Task: using :TaskModalSpec:.
 ## When to link
 - Link content too long or too structured to state inline, or used from more than one place (through a concept, as above); state a short fact in the text instead
 - Never link generated code - it lives in `plain_modules/`, not `resources/`
+- The exact interface goes in interface files under `resources/interface/` (`interface-files.md`); the exact detail of
+  implementation reqs in the module's annex under `resources/annex/` (`annexes.md`)
 
 ## File location and path resolution
 - Paths are resolved relative to the directory where `turri` is run (the current working directory)
