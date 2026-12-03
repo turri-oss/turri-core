@@ -294,6 +294,13 @@ export function capturedText(cwd: string, summary: string): string {
 }
 
 /**
+ * How much older than the run a report written in it may look. A file's time is not the clock's: Linux stamps it from a
+ * clock that can be a tick behind `Date.now()`, HFS+ keeps whole seconds and FAT two - so a report written as the run
+ * starts can seem written before it. An earlier run's is older by the whole of a capture, minutes at the least.
+ */
+export const MTIME_SLACK_MS = 2_000;
+
+/**
  * What a capture has yet to do before it is done, by what turri can check without a model - none when it is done: the
  * report written; every config file of the captured project parsing - read as empty otherwise, it would regenerate
  * nothing; every module parsing in its project, with no step of adding tests skipped; and the unit and conformance
@@ -303,7 +310,7 @@ export function captureUnfinished(plainDir: string, run: { since?: number } = {}
   const left: string[] = [];
   const report = captureReportFile(plainDir);
   if (!existsSync(report) || readFileSync(report, "utf8").trim() === "") left.push(`There is no report: write ${report}.`);
-  else if (run.since !== undefined && statSync(report).mtimeMs < run.since) left.push(`The report in ${report} is an earlier run's: write this run's.`);
+  else if (run.since !== undefined && statSync(report).mtimeMs < run.since - MTIME_SLACK_MS) left.push(`The report in ${report} is an earlier run's: write this run's.`);
   // The project's own files: the person's global config, which is not the capture's, is said where it is read.
   for (const problem of configProblems(plainDir).filter((problem) => existsSync(join(plainDir, problem.file)))) {
     left.push(`${problem.text}: ${join(plainDir, problem.file)} is read as empty while it does not parse - fix it, each key set once and every comment line whole.`);
