@@ -13,6 +13,8 @@ my-project/
   template/            # import modules: shared definitions and reqs
   tests/               # test plain files: tests/<module>/<func-id>.plain, one a functional spec
   resources/           # files specs link to: schemas, API specs, sample data
+    interface/         # interface files: the exact interface, a file a surface
+    annex/             # annexes: the exact detail of a module's implementation reqs
   test_scripts/        # scripts that run the unit and conformance tests
   plain_modules/       # generated - code, tests, history; never edited by hand
 ```
@@ -138,6 +140,8 @@ A requirement beyond the stack - storage, an outside service - is added on top o
 | `concise-specs.md` (+ two example banks) | keeping \*\*\*plain short enough for a person to review: no obvious lines, plain words, no uncheckable adjectives, no hedging |
 | `bullet-continuation.md` | bullets and continuation lines in the definitions, implementation reqs and test reqs |
 | `linked-resources.md` | a linked resource is one text file on disk, or a PNG or JPEG image for a model that reads images; protocol artifacts are linked, never transcribed |
+| `interface-files.md` | the exact interface in `resources/interface/`: a file a surface, in the surface's own standard, defined by a concept, every entry naming its functional specs by func-id |
+| `annexes.md` | a module's annex in `resources/annex/`: only the exact detail of an implementation req too long for the \*\*\*plain, in sections keyed by concept or func-id - never a dump |
 | `import-modules.md`, `requires-modules.md` | the two ways modules build on each other |
 | `exported-concepts.md`, `required-concepts.md` | which concepts cross module boundaries |
 | `integrations.md` (+ standalone, embedded, embedded testing) | \*\*\*plain for REST API integrations, deployed standalone or embedded in an existing codebase |
