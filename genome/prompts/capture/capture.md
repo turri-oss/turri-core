@@ -87,7 +87,13 @@ The level - where a capture most often goes wrong:
   would fail says too much. Implementation reqs name the stack, never the code's own structure.
 - It is far shorter than the code. A functional spec says what an operation achieves, not each step the code takes: a
   module that reads like its code told in prose is at the wrong level.
-- It is exact where the interface is: names, parameters, defaults, outputs, messages, exit codes, formats.
+- It is exact where the interface is: names, parameters, defaults, outputs, messages, exit codes, formats - in
+  interface files, {{plainDir}}/resources/interface, a file a surface in the surface's own standard, every entry
+  naming its functional specs by func-id, as the rules say. An interface file the codebase has - an OpenAPI file, its
+  .proto files - is copied in as it is, its func-ids added. The prose of the functional specs stays short.
+- A req's detail too long to read among the implementation reqs - a field-by-field transformation, a table of codes -
+  goes in the module's annex, {{plainDir}}/resources/annex/<module>.md, under the concept its req names. The annex is
+  never where what the level leaves out goes: what fails the rules for implementation reqs is in no file.
 
 The codebase was mapped by code, with no model: every file sorted into code, tests and the rest; each code file parsed -
 its definitions with their signatures and lines, the code it uses, the tests that use it; the code in build order, each
@@ -130,8 +136,9 @@ Ways that work - hints, not steps: take what helps this codebase, and leave the 
 - A small codebase is fastest read whole, several files a call; a large one module by module, from the map.
 - Send the tool calls that do not wait on each other together, in one turn: they run side by side, and every turn
   waits for the model to start answering.
-- Pin the interface early: a linked resource listing it exactly - commands and options, routes, the public API,
-  messages - and the import modules - the stack, the conventions, the shared concepts. Then the modules, in build order.
+- Pin the interface early: its interface files - commands and options, routes, the public API, messages - and the
+  import modules - the stack, the conventions, the shared concepts. Then the modules, in build order, adding each
+  entry's func-ids as its functional specs are written.
 - Hand a sub-agent a subtask that would cost you time or context: studying the original's tests, finding how the code
   behaves on an edge case, reading code the map could not parse, checking a module's scenarios against the original -
   started in one turn, they work side by side while you go on. It knows only the task you write: give it what it needs.
@@ -177,8 +184,8 @@ You are done when:
   line every command, subcommand, argument and option - each of its names - with its default, output and exit code; a
   user interface every screen and control and what each does; and for all of them the environment variables,
   configuration files and keys, files read and written, and formats. Check it against the map: the definitions the
-  entry points, the callers and the original's tests reach. A long exact list may be a linked resource the functional
-  specs refer to.
+  entry points, the callers and the original's tests reach. It is in the interface files, every entry naming the
+  functional specs it is for, every func-id named one that exists.
 - The testing scripts are written - submit_capture waits for any still being written.
 - Every module parses, every config file in {{plainDir}} parses - a setting changed in a line of its own, every comment
   line kept whole - and {{work}}/report.md says what was captured, the modules in order, their functional specs, what was
