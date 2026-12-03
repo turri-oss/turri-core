@@ -15,8 +15,9 @@ import { loadRules, renderRulesBlock } from "./rules.ts";
 import { debugMode, inheritModel, configModuleOf, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, splitModelSpec, type AgentRole, type ProjectConfig } from "./config.ts";
 import { maskToolResults } from "./regenerate/masking.ts";
 import { withListArguments } from "./regenerate/list-arguments.ts";
-import { checkAgainstScript, ENVIRONMENT_ERROR_TOOL, EnvironmentError, environmentErrorTool, sandboxGapOf } from "./regenerate/environment-error.ts";
+import { checkAgainstScript, ENVIRONMENT_ERROR_TOOL, EnvironmentError, environmentErrorTool, sandboxGapOf, type EnvironmentReport } from "./regenerate/environment-error.ts";
 import { MODULES_DIR, projectRootOf, sessionsDir } from "./regenerate/paths.ts";
+import type { ScriptKind } from "./regenerate/test-scripts.ts";
 import {
   currentStopSignal,
   describeToolCall,
@@ -191,7 +192,7 @@ export function stopTurn(session: AgentSession | undefined, reason: string): voi
  * merely unfinished. It is raised instead.
  */
 /** For each agent with a shell: where it works, and what it reported the environment lacks, if it did. */
-const environmentReports = new WeakMap<AgentSession, { cwd: string; reported: { report?: { missing: string; neededBy: string; shownBy?: string } } }>();
+const environmentReports = new WeakMap<AgentSession, { cwd: string; reported: { report?: EnvironmentReport } }>();
 
 /** The agent's turn ended on report_environment_error: the pulse stops with what it said, as it said it. */
 function throwIfEnvironmentReported(session: AgentSession): void {
@@ -204,7 +205,15 @@ function throwIfEnvironmentReported(session: AgentSession): void {
   const moduleName = index >= 0 && parts.length > index + 1 ? parts[index + 1]! : basename(resolve(entry.cwd));
   // A file it names that is on this machine: not missing - turri's sandbox hid it, and the fix is a line of config.
   const sandbox = sandboxGapOf([report.missing, report.neededBy, report.shownBy ?? ""].join("\n"), { project: projectRootOf(entry.cwd) });
-  throw new EnvironmentError({ moduleName, missing: report.missing, neededBy: report.neededBy, ...(report.shownBy !== undefined ? { shownBy: report.shownBy } : {}), source: "agent", ...(sandbox !== undefined ? { sandbox } : {}) });
+  throw new EnvironmentError({
+    moduleName,
+    missing: report.missing,
+    neededBy: report.neededBy,
+    ...(report.shownBy !== undefined ? { shownBy: report.shownBy } : {}),
+    source: "agent",
+    ...(sandbox !== undefined ? { sandbox } : {}),
+    ...(report.scriptRun !== undefined ? { scriptRun: report.scriptRun } : {}),
+  });
 }
 
 /** A turn with one thing left to do: every tool but these is refused, the tools the session has left as they are. */
@@ -856,7 +865,7 @@ export async function createExecutor(opts: {
    * makes is checked against before the pulse stops (checkAgainstScript). Only an agent given it has
    * report_environment_error at all.
    */
-  checkEnvironment?: { run: () => Promise<{ exitCode: number; output: string }>; script: string };
+  checkEnvironment?: { run: () => Promise<{ exitCode: number; output: string }>; script: string; kind: ScriptKind };
   /**
    * What the agent does: its role's model, thinking and turn limit in the config (`models:`) apply - the model over
    * `model`, unless the config names none for the role.
@@ -875,8 +884,8 @@ export async function createExecutor(opts: {
   // An agent that writes and runs code - given the harness's run its reports are checked against - can say the machine
   // lacks what the work needs: its turn ends, and the pulse stops with it. Observers, reviewers and judges cannot.
   const hasShell = opts.customTools.some((tool) => tool.name === "bash") && opts.checkEnvironment !== undefined;
-  const reported: { report?: { missing: string; neededBy: string; shownBy?: string } } = {};
-  const check = opts.checkEnvironment !== undefined ? checkAgainstScript(opts.checkEnvironment.run, opts.checkEnvironment.script) : undefined;
+  const reported: { report?: EnvironmentReport } = {};
+  const check = opts.checkEnvironment !== undefined ? checkAgainstScript(opts.checkEnvironment.run, opts.checkEnvironment.script, opts.checkEnvironment.kind) : undefined;
   const withEnvironmentErrors = hasShell ? [...opts.customTools, environmentErrorTool((report) => (reported.report = report), check)] : opts.customTools;
   const { session } = await createAgentSession({
     cwd: opts.cwd,

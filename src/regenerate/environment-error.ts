@@ -41,6 +41,13 @@ export class EnvironmentError extends Error {
    * debugger found. The script's kind and path, for whoever fixes it.
    */
   readonly script?: { kind: ScriptKind; path: string };
+  /**
+   * What an agent reported the machine lacks, the harness's own run of the testing script did not show: the script
+   * failed, but not for want of a toolchain, and the agent reported it again once shown the run. The machine may lack it
+   * - or the script itself may be wrong, as an isort flag no isort takes was reported as an isort missing. The run, for
+   * whoever checks the script.
+   */
+  readonly scriptRun?: ScriptRun;
 
   constructor(details: {
     moduleName: string;
@@ -51,6 +58,7 @@ export class EnvironmentError extends Error {
     source: "agent" | "harness";
     sandbox?: SandboxGap;
     script?: { kind: ScriptKind; path: string };
+    scriptRun?: ScriptRun;
   }) {
     super(
       details.sandbox !== undefined
@@ -66,7 +74,18 @@ export class EnvironmentError extends Error {
     this.source = details.source;
     if (details.sandbox !== undefined) this.sandbox = details.sandbox;
     if (details.script !== undefined) this.script = details.script;
+    if (details.scriptRun !== undefined) this.scriptRun = details.scriptRun;
   }
+}
+
+/** The harness's own run of a testing script, which failed but not for want of a toolchain. */
+export interface ScriptRun {
+  kind: ScriptKind;
+  /** The script's path. */
+  path: string;
+  exitCode: number;
+  /** The end of what it printed. */
+  output: string;
 }
 
 /** Files on this machine turri's sandbox kept an agent from, and the toolchain folder that holds them. */
@@ -183,10 +202,15 @@ export interface EnvironmentReport {
   missing: string;
   neededBy: string;
   shownBy?: string;
+  /** The harness's run of the testing script, when it failed but not for want of a toolchain. */
+  scriptRun?: ScriptRun;
 }
 
-/** Whether a report stands - the pulse stops - or not, and what the agent is told then. */
-export type ReportVerdict = { stands: true } | { stands: false; reply: string };
+/**
+ * Whether a report stands - the pulse stops - or not, and what the agent is told then. One that stands though the
+ * harness's run did not show what it says is missing carries that run.
+ */
+export type ReportVerdict = { stands: true; scriptRun?: ScriptRun } | { stands: false; reply: string };
 
 /** How much of the harness's run a report that does not stand is shown, at most. */
 const RUN_SHOWN_CHARS = 4000;
@@ -196,9 +220,13 @@ const RUN_SHOWN_CHARS = 4000;
  * sandbox, the run that decides whether the work is done. Its shell runs behind walls the script does not: what fails
  * there may run here. The script passing, the machine has what the work needs: the report does not stand, and the agent
  * goes on. The script not finding its toolchain, it stands. Failing otherwise, the agent is shown the run once - a
- * report made again after it stands.
+ * report made again after it stands, with the run: the script may be what is wrong.
  */
-export function checkAgainstScript(run: () => Promise<{ exitCode: number; output: string }>, script: string): (report: EnvironmentReport) => Promise<ReportVerdict> {
+export function checkAgainstScript(
+  run: () => Promise<{ exitCode: number; output: string }>,
+  script: string,
+  kind: ScriptKind,
+): (report: EnvironmentReport) => Promise<ReportVerdict> {
   let shown = false;
   return async () => {
     const result = await run();
@@ -213,9 +241,10 @@ export function checkAgainstScript(run: () => Promise<{ exitCode: number; output
           "check it with the tool that runs the testing script as the harness does.",
       };
     }
-    if (missingToolchain(result) !== undefined || shown) return { stands: true };
-    shown = true;
+    if (missingToolchain(result) !== undefined) return { stands: true };
     const output = result.output.length > RUN_SHOWN_CHARS ? `...\n${result.output.slice(-RUN_SHOWN_CHARS)}` : result.output;
+    if (shown) return { stands: true, scriptRun: { kind, path: script, exitCode: result.exitCode, output } };
+    shown = true;
     return {
       stands: false,
       reply:
@@ -251,6 +280,7 @@ export function environmentErrorTool(record: (report: EnvironmentReport) => void
     async execute(_id, params) {
       const { missing, needed_by: neededBy, shown_by: shownBy } = params as { missing: string; needed_by: string; shown_by?: string };
       const report = { missing, neededBy, ...(shownBy !== undefined ? { shownBy } : {}) };
+      let scriptRun: ScriptRun | undefined;
       if (check !== undefined) {
         reportActivity(`  the agent reports the environment lacks ${missing} - checking it with the harness's own run of the testing script`);
         const verdict = await check(report);
@@ -258,8 +288,9 @@ export function environmentErrorTool(record: (report: EnvironmentReport) => void
           reportActivity("  it does not stand: the agent goes on");
           return { content: [{ type: "text" as const, text: verdict.reply }], details: {} };
         }
+        scriptRun = verdict.scriptRun;
       }
-      record(report);
+      record({ ...report, ...(scriptRun !== undefined ? { scriptRun } : {}) });
       return { content: [{ type: "text" as const, text: "Recorded. Your turn ends here; the person is told." }], details: {}, terminate: true };
     },
   }) as ToolDefinition;
