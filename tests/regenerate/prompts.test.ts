@@ -301,6 +301,22 @@ describe("how to read the specification", () => {
   });
 });
 
+describe("a linked resource the conformance tests check against", () => {
+  it("is the tests' own copy, in the tests folder: the code's copy is under test with the rest of the code", async () => {
+    const { specPrimer } = await import("../../src/regenerate/prompt.ts");
+    // The agents that write and judge the conformance tests are told so; the coding agent keeps the one copy the code reads.
+    expect(specPrimer({ testReqs: true })).toContain("That copy is the code's, and under test with the rest of it.");
+    expect(specPrimer({ testReqs: true })).toContain("reads the tests' own copy, in the tests folder, by\n  its path from the test's own file");
+    expect(specPrimer({ testReqs: false })).not.toContain("the tests' own copy");
+    expect(specPrimer({ testReqs: false })).toContain("it keeps exactly one copy, at the path its code-copy names");
+    // The conformance agent finds the build's files from where the tests run, and its own beside the test file.
+    const specifications = { definitions: [":HelpText: is the text of [help.txt](resources/help.txt)."], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Print :HelpText:."], conformance_tests: [], acceptance_tests: [] };
+    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "help", specifications: specifications as never, funcIds: ["help"], linkedResources: [{ text: "help.txt", target: "resources/help.txt", content: "Usage: calc" }], manifest: [], codeDir: "/b" });
+    expect(conformance).toContain("resolved against the current working\n  directory rather than against your test file's own location. The tests' own files - a linked resource's\n  copy among them - are in this folder, found from the test file's own location.");
+    expect(conformance).toContain("reads the tests' own copy, in the tests folder");
+  });
+});
+
 describe("the spec, by the module each part belongs to", () => {
   it("groups every section under the module each item is of - a module below by its name, the current one marked", async () => {
     const { sectionModules } = await import("../../src/regenerate/prompt.ts");

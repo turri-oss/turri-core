@@ -41,6 +41,11 @@ by its tag's name wherever this prompt mentions it:
   A linked resource is not in your workspace. When the code needs what one holds while it runs - a schema it
   validates against, a version it reports - it keeps exactly one copy, at the path its code-copy names in the
   codebase (or where the <implementation reqs> put such files), and reads it from there; otherwise it copies none.
+{{#if testReqs}}
+  That copy is the code's, and under test with the rest of it. A conformance test that checks against a resource -
+  the exact text the software prints, a sample it must accept - reads the tests' own copy, in the tests folder, by
+  its path from the test's own file: what it expects comes from the specification, however the code keeps it.
+{{/if}}
   copy_resource makes that copy, whole and byte for byte - never type a resource out. A long one is shown cut
   short: copy it to read the whole of it. A resource that is code - a source file or a build manifest, with no
   code-copy - is code that lives elsewhere, linked so you know what your code plugs into: build on it as the
