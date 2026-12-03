@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -812,6 +812,19 @@ describe("the sentinel's tools", () => {
     for (const name of names) expect(SENTINEL_TOOLS, name).toContain(name);
     expect(SENTINEL_TOOLS).toContain("resume");
     for (const name of ["regenerate", "launch", "activate", "conform", "stop_launched"]) expect(SENTINEL_TOOLS).not.toContain(name);
+  });
+
+  it("read the project it builds into a folder from - its walls are a pulse's - and keep their shell's home in its .turri, no plain_modules made", async () => {
+    const app = mkdtempSync(join(tmpdir(), "turri-sentinel-into-"));
+    const project = join(app, "plain");
+    mkdirSync(project);
+    writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\n");
+    const bash = sentinelFileTools(project).find((each) => each.name === "bash") as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
+    const result = await bash.execute("call", { command: "echo \"$HOME\"" }, undefined, undefined, {});
+    expect(result.content[0]!.text).toContain(join(project, ".turri", "home", `.${SENTINEL}`));
+    expect(existsSync(join(project, "plain_modules"))).toBe(false);
+    const read = sentinelFileTools(project).find((each) => each.name === "read") as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
+    expect((await read.execute("call", { path: "config.turri.yaml" }, undefined, undefined, {})).content[0]!.text).toContain("build-into: ..");
   });
 
   it("say what holds a port and whose it is - its shell sees no other process - and stop nothing", async () => {

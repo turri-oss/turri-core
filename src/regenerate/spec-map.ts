@@ -14,9 +14,9 @@ import {
 import { configForSpec, readProjectConfig, testDirOf } from "../config.ts";
 import { testPlainFilesOf } from "../test-plain-files.ts";
 import { STDLIB_ROOT } from "../plain/stdlib.ts";
-import { conformanceDirFor } from "./conformance.ts";
+import { conformanceDirOf } from "./conformance.ts";
 import { chainSpec, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
-import { isWithin, modulesRoot, projectDirOf, slashed } from "./paths.ts";
+import { isWithin, projectDirOf, slashed } from "./paths.ts";
 import { HISTORY_DIR } from "./lineage.ts";
 import { codeTree, hasScenarios, marksTestsAgain, readRecord, RECORD_FILE } from "./records.ts";
 import { pureRenames } from "./renames.ts";
@@ -392,13 +392,13 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
         }
         const projectDir = projectDirOf(entry.plainFile);
         // A pure rename not made yet is no work: shown as built, under its new func-id, with the one it is renamed from.
-        const renamed = home <= furthest ? pureRenames(readRecord(codebase.buildDir), readRecord(conformanceDirFor(codebase.moduleName, modulesRoot(projectDir))), spec, codebase.moduleName) : undefined;
+        const renamed = home <= furthest ? pureRenames(readRecord(codebase.buildDir), readRecord(conformanceDirOf(codebase)), spec, codebase.moduleName) : undefined;
         const record = renamed?.code ?? null;
         // What the conformance tests are written for, in the codebase that holds its code: the tip's suite holds the chain's.
         const testsRecord = renamed?.tests ?? null;
         const tested = testsRecord === null ? null : { ...testsRecord, [FUNCTIONAL_REQUIREMENTS]: moduleTree(testsRecord, entry.moduleName, home === at)[FUNCTIONAL_REQUIREMENTS] };
         const paths = specFilesOf(entry.plainFile);
-        for (const path of [...paths, ...depsOf(entry, codebase, conformanceDirFor(codebase.moduleName, modulesRoot(projectDir)))]) deps.add(path);
+        for (const path of [...paths, ...depsOf(entry, codebase, conformanceDirOf(codebase))]) deps.add(path);
         const texts = paths.map((path, index) => ({ ...(index > 0 ? { label: importLabel(path, projectDir) } : {}), text: readText(path) }));
         const renamedFrom = new Map((renamed?.renames ?? []).flatMap((rename) => (rename.kind === "func-id" && rename.module === entry.moduleName ? [[rename.to, rename.from] as const] : [])));
         const items = pageItems({ module: entry.moduleName, own: home === at, spec, record, tested }).map((item) =>

@@ -11,6 +11,7 @@ import { renderPrompt } from "../prompts.ts";
 import { keepTestOutput, listFiles, shownTestOutput, type TestRun } from "./testing.ts";
 import { digestFiles } from "./codebase.ts";
 import { NOTES_FILE } from "./notes.ts";
+import { buildIntoOf, placeOfCode } from "./place.ts";
 import { runCommand } from "./shell.ts";
 
 /**
@@ -80,6 +81,11 @@ export function scriptKind(name: string): ScriptKind | undefined {
 
 /** The name the prepare script has: `prepare_environment_<lang>.sh`. */
 export const PREPARE_NAME = /^prepare_environment[^/]*\.sh$/i;
+
+/** Whether a file is named as a testing script is - unit, conformance or prepare: none by another name is ever run. */
+export function isTestingScriptName(path: string): boolean {
+  return scriptKind(path) !== undefined || PREPARE_NAME.test(basename(path));
+}
 
 function isFile(path: string): boolean {
   try {
@@ -311,7 +317,7 @@ export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: 
   ]);
 
   const tools = used.map((kind) => (kind === "unit" ? "run_unit_tests" : "run_conformance_tests")).join(" and ");
-  const inPlace = (scripts.runOn ?? readProjectConfig(root).testingScriptsRunOn) !== "copy";
+  const inPlace = buildIntoOf(root) === undefined && (scripts.runOn ?? readProjectConfig(root).testingScriptsRunOn) !== "copy";
   return renderPrompt("regenerate/test-scripts", {
     scripts: rendered.join("\n\n"),
     one: used.length === 1,
@@ -399,9 +405,11 @@ export function setScriptTimeoutForTests(ms: number | undefined): void {
 }
 
 /**
- * The project a build belongs to - the folder above its `plain_modules`, where the testing scripts'
- * own paths start - and whether they run on the code in place (the default), rather than on a fresh copy
- * (`testing-scripts-run-on: copy`).
+ * The project a build belongs to - the folder above its `plain_modules`, or the project that builds into it, where the
+ * testing scripts' own paths start - and whether they run on the code in place (the default), rather than on a fresh
+ * copy (`testing-scripts-run-on: copy`). A folder built into is always run on a copy: the person's application holds
+ * what is not its code - the ***plain project, the conformance tests folder - which the copy leaves out (`listFiles`), so
+ * a script sees the code alone and no unit test run picks up a conformance test.
  */
 /** Whether the testing scripts run on the code in `buildDir` itself, not on a copy of it. */
 export function scriptsRunInPlace(buildDir: string): boolean {
@@ -409,6 +417,8 @@ export function scriptsRunInPlace(buildDir: string): boolean {
 }
 
 function projectOfBuild(buildDir: string): { root: string; inPlace: boolean } {
+  const place = placeOfCode(buildDir);
+  if (place !== undefined) return { root: place.project, inPlace: false };
   const parts = resolve(buildDir).split(sep);
   const index = parts.lastIndexOf("plain_modules");
   const root = index > 0 ? parts.slice(0, index).join(sep) : dirname(resolve(buildDir));

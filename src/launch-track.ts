@@ -19,6 +19,7 @@ import {
   type LaunchRecord,
 } from "./regenerate/launch.ts";
 import { projectDirOf } from "./regenerate/paths.ts";
+import { codebaseDirOf } from "./regenerate/place.ts";
 import { record } from "./regenerate/ledger.ts";
 
 /**
@@ -466,7 +467,7 @@ export function createLaunchTrack(options: {
     request(input) {
       const target = launchTarget(input.plainFile, { ...(input.inModule !== undefined ? { inModule: input.inModule } : {}), ...(input.commit !== undefined ? { commit: input.commit } : {}) });
       const codebase = target.entry.moduleName;
-      const state = stateOf(codebase, dirname(target.entry.buildDir));
+      const state = stateOf(codebase, codebaseDirOf(target.entry.buildDir));
       state.below = target.below;
       const instead = target.instead;
       const said = input.guidance?.trim();

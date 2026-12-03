@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { reportActivity } from "./activity.ts";
 import { historyError } from "./environment-error.ts";
 import { firstLine, record } from "./ledger.ts";
-import { projectRootOf } from "./paths.ts";
+import { HISTORY_DIR, projectRootOf } from "./paths.ts";
+import { codebaseLabelOf, hasHistory, historiesOf, historyOf, inHistory, markUnderWay, pathspecOf, placeOfCode, placeOfHistory, recordDirOf, workUnderWay, type History } from "./place.ts";
 
 /**
  * Version history for each module's generated code and tests.
@@ -22,7 +23,7 @@ import { projectRootOf } from "./paths.ts";
  * start would otherwise undo.
  */
 
-export const HISTORY_DIR = ".plaingit";
+export { HISTORY_DIR };
 
 const AUTHOR = ["-c", "user.name=turri", "-c", "user.email=turri@localhost", "-c", "commit.gpgsign=false"];
 
@@ -46,25 +47,35 @@ const EXCLUDED = [
   ".DS_Store",
 ];
 
-function git(moduleDir: string, args: string[], input?: string) {
-  const gitDir = join(moduleDir, HISTORY_DIR);
+function git(history: History, args: string[], input?: string) {
+  const { gitDir, workTree } = history;
   // The history is turri's, not the person's: hooks their git config names - gitleaks, husky - would refuse some of its
   // commits, and the next start would put back what landed. Its own hooks folder holds only git's samples.
-  return spawnSync("git", [...AUTHOR, "-c", `core.hooksPath=${join(gitDir, "hooks")}`, "--git-dir", gitDir, "--work-tree", moduleDir, ...args], {
-    cwd: moduleDir,
+  return spawnSync("git", [...AUTHOR, "-c", `core.hooksPath=${join(gitDir, "hooks")}`, "--git-dir", gitDir, "--work-tree", workTree, ...args], {
+    cwd: workTree,
     encoding: "utf8",
     input,
   });
 }
 
-/** The module folder a build or tests directory belongs to. */
-export function moduleDirOf(dir: string): string {
-  return dirname(dir);
+/**
+ * The history whose work tree is `workTree`: a module's `.plaingit` in it, or a `build-into:` folder's own (place.ts) -
+ * what a `WorkStart` names.
+ */
+function historyAt(workTree: string): History {
+  return placeOfCode(workTree) !== undefined ? historyOf(workTree) : { gitDir: join(workTree, HISTORY_DIR), workTree, path: "", excludes: [] };
 }
 
-/** Keep the project's own repository from committing the history's objects. */
-function ignoreInProject(moduleDir: string): void {
-  const root = projectRootOf(moduleDir);
+/** Whether two code or tests folders are kept in the same histories: a unit of work landing in one lands in both. */
+export function sameHistories(a: string, b: string): boolean {
+  const of = (dir: string) => historiesOf(dir).map((history) => history.gitDir).sort().join("\0");
+  return of(a) === of(b);
+}
+
+/** Keep the project's own repository from committing the history's objects - a module's, which sits in `plain_modules`. */
+function ignoreInProject(history: History): void {
+  if (history.gitDir !== join(history.workTree, HISTORY_DIR)) return;
+  const root = projectRootOf(history.workTree);
   if (!existsSync(join(root, ".git"))) return;
   const ignore = join(root, ".gitignore");
   const pattern = `plain_modules/**/${HISTORY_DIR}/`;
@@ -73,15 +84,21 @@ function ignoreInProject(moduleDir: string): void {
   appendFileSync(ignore, `${current === "" || current.endsWith("\n") ? "" : "\n"}${pattern}\n`);
 }
 
-function ensureHistory(moduleDir: string): boolean {
-  const gitDir = join(moduleDir, HISTORY_DIR);
+function ensureHistory(history: History): boolean {
+  const { gitDir, workTree } = history;
   if (existsSync(gitDir)) return true;
-  mkdirSync(moduleDir, { recursive: true });
-  if (git(moduleDir, ["init", "-q"]).status !== 0) return false;
+  mkdirSync(workTree, { recursive: true });
+  mkdirSync(gitDir, { recursive: true });
+  if (git(history, ["init", "-q"]).status !== 0) return false;
   mkdirSync(join(gitDir, "info"), { recursive: true });
-  writeFileSync(join(gitDir, "info", "exclude"), `${EXCLUDED.join("\n")}\n`);
-  ignoreInProject(moduleDir);
+  writeFileSync(join(gitDir, "info", "exclude"), excludesOf(history));
+  ignoreInProject(history);
   return true;
+}
+
+/** A history's exclude list: what every history keeps out, and what its own place does. */
+function excludesOf(history: History): string {
+  return `${[...EXCLUDED, ...history.excludes].join("\n")}\n`;
 }
 
 /**
@@ -89,11 +106,17 @@ function ensureHistory(moduleDir: string): boolean {
  * directory - belongs to. Nothing changed, nothing is committed. Returns the commit, if any.
  */
 export function recordHistory(dir: string, subject: string, body?: string): string | undefined {
-  try {
-    return recorded(dir, subject, commitAll(dir, subject, body), false).commit;
-  } catch {
-    return undefined;
+  let commit: string | undefined;
+  for (const history of historiesOf(dir)) {
+    try {
+      // Every history is committed: the first commit made is the one returned.
+      const made = recorded(history, subject, commitAll(history, subject, body), false).commit;
+      commit ??= made;
+    } catch {
+      // History is a record, not a gate.
+    }
   }
+  return commit;
 }
 
 /**
@@ -103,44 +126,55 @@ export function recordHistory(dir: string, subject: string, body?: string): stri
  * the work left in place, uncommitted. Nothing changed, nothing is committed. Returns the commit, if any.
  */
 export function landWork(dir: string, subject: string, body?: string): string | undefined {
-  const moduleDir = moduleDirOf(dir);
-  let made: { commit?: string; failed?: string };
-  try {
-    made = commitAll(dir, subject, body);
-  } catch (error) {
-    made = { failed: error instanceof Error ? error.message : String(error) };
+  let landed: string | undefined;
+  for (const history of historiesOf(dir)) {
+    let made: { commit?: string; failed?: string };
+    try {
+      made = commitAll(history, subject, body);
+    } catch (error) {
+      made = { failed: error instanceof Error ? error.message : String(error) };
+    }
+    recorded(history, subject, made, true);
+    if (made.failed !== undefined) throw historyError(history.workTree, made.failed);
+    landedIn(history);
+    landed ??= made.commit;
   }
-  recorded(dir, subject, made, true);
-  if (made.failed !== undefined) throw historyError(moduleDir, made.failed);
-  return made.commit;
+  return landed;
+}
+
+/** A unit of work in a `build-into:` folder over: what is uncommitted there from now on is the person's. */
+function landedIn(history: History): void {
+  const place = placeOfHistory(history);
+  if (place !== undefined) markUnderWay(place, false);
 }
 
 /** A commit made or failed, in the ledger - nothing for a step that changed nothing. */
-function recorded(dir: string, subject: string, made: { commit?: string; failed?: string }, landing: boolean): { commit?: string; failed?: string } {
-  const place = placeOf(moduleDirOf(dir));
+function recorded(history: History, subject: string, made: { commit?: string; failed?: string }, landing: boolean): { commit?: string; failed?: string } {
+  const place = ledgerPlaceOf(history);
   if (made.failed !== undefined) record({ kind: "history.failed", subject: firstLine(subject, 200), said: firstLine(made.failed, 400), landing }, place);
   else if (made.commit !== undefined) record({ kind: "history.committed", subject: firstLine(subject, 200), commit: made.commit }, place);
   return made;
 }
 
-/** Where a module's history is, for the ledger: its project and its name. */
-function placeOf(moduleDir: string): { project: string; module: string } {
-  return { project: projectRootOf(moduleDir), module: basename(moduleDir) };
+/** Where a history is, for the ledger: its project and its codebase's name. */
+function ledgerPlaceOf(history: History): { project: string; module: string } {
+  const place = placeOfCode(history.workTree);
+  if (place !== undefined) return { project: place.project, module: codebaseLabelOf(history.workTree) };
+  return { project: projectRootOf(history.workTree), module: codebaseLabelOf(join(history.workTree, "code")) };
 }
 
-/** Commit everything the step changed in the module `dir` belongs to: the commit, nothing when nothing changed, or why git failed. */
-function commitAll(dir: string, subject: string, body?: string): { commit?: string; failed?: string } {
-  const moduleDir = moduleDirOf(dir);
-  if (!existsSync(moduleDir)) return {};
-  if (!ensureHistory(moduleDir)) return { failed: `git could not make the module's history in ${join(moduleDir, HISTORY_DIR)}` };
+/** Commit everything the step changed in a history's work tree: the commit, nothing when nothing changed, or why git failed. */
+function commitAll(history: History, subject: string, body?: string): { commit?: string; failed?: string } {
+  if (!existsSync(history.workTree)) return {};
+  if (!ensureHistory(history)) return { failed: `git could not make the module's history in ${history.gitDir}` };
   const failed = (result: ReturnType<typeof git>) => (result.error?.message ?? `${result.stderr}${result.stdout}`.trim()) || `git exited ${result.status}`;
-  const added = git(moduleDir, ["add", "-A"]);
+  const added = git(history, ["add", "-A"]);
   if (added.status !== 0) return { failed: failed(added) };
-  if (git(moduleDir, ["diff", "--cached", "--quiet"]).status === 0) return {};
+  if (git(history, ["diff", "--cached", "--quiet"]).status === 0) return {};
   const message = body ? `${subject}\n\n${body.trim()}\n` : subject;
-  const committed = git(moduleDir, ["commit", "-q", "-F", "-"], message);
+  const committed = git(history, ["commit", "-q", "-F", "-"], message);
   if (committed.status !== 0) return { failed: failed(committed) };
-  const commit = head(dir);
+  const commit = headOf(history);
   return commit !== undefined ? { commit } : {};
 }
 
@@ -152,14 +186,14 @@ function commitAll(dir: string, subject: string, body?: string): { commit?: stri
  */
 export function commitNotes(dir: string, file: string, subject: string, landedSince?: number): void {
   try {
-    const moduleDir = moduleDirOf(dir);
-    if (!existsSync(moduleDir) || !ensureHistory(moduleDir)) return;
-    const path = [basename(dir), file].join("/");
-    git(moduleDir, ["add", "--", path]);
-    if (git(moduleDir, ["diff", "--cached", "--quiet"]).status === 0) return;
-    const last = Number(git(moduleDir, ["log", "-1", "--format=%ct"]).stdout.trim()) * 1000;
+    const history = historyOf(recordDirOf(dir));
+    if (!existsSync(history.workTree) || !ensureHistory(history)) return;
+    const path = inHistory(history, file);
+    git(history, ["add", "--", path]);
+    if (git(history, ["diff", "--cached", "--quiet"]).status === 0) return;
+    const last = Number(git(history, ["log", "-1", "--format=%ct"]).stdout.trim()) * 1000;
     const ownCommit = landedSince !== undefined && Number.isFinite(last) && last >= Math.floor(landedSince / 1000) * 1000;
-    git(moduleDir, ownCommit ? ["commit", "-q", "--amend", "--no-edit"] : ["commit", "-q", "-F", "-"], ownCommit ? undefined : subject);
+    git(history, ownCommit ? ["commit", "-q", "--amend", "--no-edit"] : ["commit", "-q", "-F", "-"], ownCommit ? undefined : subject);
   } catch {
     // History is a record, not a gate.
   }
@@ -183,25 +217,41 @@ export function commitNotes(dir: string, file: string, subject: string, landedSi
  * that are no longer there tell whoever looks that they are. The code's is kept: it can be a cache
  * worth having, and the code is what is built from.
  */
-function cleanTestsBuild(moduleDir: string): void {
-  if (existsSync(join(moduleDir, "tests"))) git(moduleDir, ["clean", "-q", "-fdX", "--", "tests"]);
+function cleanTestsBuild(history: History): void {
+  const tests = testsPathIn(history);
+  if (tests !== undefined && existsSync(join(history.workTree, tests))) git(history, ["clean", "-q", "-fdX", "--", tests]);
+}
+
+/** The conformance tests' folder in a history's work tree: a module's `tests`; a `build-into:` folder's, once chosen. */
+function testsPathIn(history: History): string | undefined {
+  const place = placeOfCode(history.workTree);
+  if (place === undefined) return "tests";
+  return place.testsChosen ? historyOf(place.tests).path : undefined;
 }
 
 export function resetToLastCommit(dir: string): string[] {
+  return historiesOf(dir).flatMap(resetHistory);
+}
+
+/** A history's work tree back at its last commit: the paths put back or removed. */
+function resetHistory(history: History): string[] {
   try {
-    const moduleDir = moduleDirOf(dir);
-    if (!existsSync(join(moduleDir, HISTORY_DIR)) || head(dir) === undefined) return [];
-    const status = git(moduleDir, ["status", "--porcelain", "--untracked-files=all"]);
+    if (!hasHistory(history) || headOf(history) === undefined) return [];
+    // A `build-into:` folder's changes are put back only when a unit of work left them: any other is the person's.
+    const place = placeOfHistory(history);
+    if (place !== undefined && !workUnderWay(place)) return [];
+    const status = git(history, ["status", "--porcelain", "--untracked-files=all"]);
     if (status.status !== 0) return [];
     const changed = status.stdout
       .split("\n")
       .filter((line) => line.trim() !== "")
       .map((line) => line.slice(3));
-    cleanTestsBuild(moduleDir);
+    cleanTestsBuild(history);
     if (changed.length === 0) return [];
-    git(moduleDir, ["reset", "-q", "--hard", "HEAD"]);
-    git(moduleDir, ["clean", "-q", "-fd"]);
-    record({ kind: "history.reset", undone: changed.length, paths: changed.slice(0, 20) }, placeOf(moduleDir));
+    git(history, ["reset", "-q", "--hard", "HEAD"]);
+    git(history, ["clean", "-q", "-fd"]);
+    if (place !== undefined) markUnderWay(place, false);
+    record({ kind: "history.reset", undone: changed.length, paths: changed.slice(0, 20) }, ledgerPlaceOf(history));
     return changed;
   } catch {
     return [];
@@ -218,15 +268,22 @@ export interface WorkStart {
 }
 
 /** The module's commit, made first when it has none: what is there, as found, or an empty one. */
-function ensureCommit(moduleDir: string): string | undefined {
-  mkdirSync(moduleDir, { recursive: true });
-  if (!ensureHistory(moduleDir)) return undefined;
-  const current = git(moduleDir, ["rev-parse", "HEAD"]);
+function ensureCommit(history: History): string | undefined {
+  mkdirSync(history.workTree, { recursive: true });
+  if (!ensureHistory(history)) return undefined;
+  const current = git(history, ["rev-parse", "HEAD"]);
   if (current.status === 0) return current.stdout.trim();
-  git(moduleDir, ["add", "-A"]);
-  git(moduleDir, ["commit", "-q", "--allow-empty", "-m", "the module as turri found it"]);
-  const made = git(moduleDir, ["rev-parse", "HEAD"]);
+  git(history, ["add", "-A"]);
+  git(history, ["commit", "-q", "--allow-empty", "-m", placeOfHistory(history) !== undefined ? "the folder as turri found it" : "the module as turri found it"]);
+  const made = git(history, ["rev-parse", "HEAD"]);
   return made.status === 0 ? made.stdout.trim() : undefined;
+}
+
+/** The histories a unit of work on these folders writes, each once. */
+function historiesOfAll(dirs: string[]): History[] {
+  const byGitDir = new Map<string, History>();
+  for (const history of dirs.flatMap(historiesOf)) if (!byGitDir.has(history.gitDir)) byGitDir.set(history.gitDir, history);
+  return [...byGitDir.values()];
 }
 
 /**
@@ -237,11 +294,22 @@ function ensureCommit(moduleDir: string): string | undefined {
  */
 export function startWork(dirs: string[], moduleName: string): WorkStart {
   const modules: WorkStart["modules"] = [];
-  for (const moduleDir of [...new Set(dirs.map(moduleDirOf))]) {
+  for (const history of historiesOfAll(dirs)) {
+    const moduleDir = history.workTree;
     try {
-      const commit = ensureCommit(moduleDir);
+      const commit = ensureCommit(history);
       if (commit === undefined) continue;
-      const undone = resetToLastCommit(join(moduleDir, "code"));
+      const undone = resetHistory(history);
+      const place = placeOfHistory(history);
+      if (place !== undefined) {
+        // What else changed in the folder is the person's: the work starts from it, committed as found.
+        const found = commitAll(history, "the person's changes, as turri found them");
+        recorded(history, "the person's changes, as turri found them", found, false);
+        markUnderWay(place, true);
+        modules.push({ moduleDir, commit: found.commit ?? commit });
+        if (undone.length > 0) reportActivity(`${moduleName}: ${undone.length} change${undone.length === 1 ? "" : "s"} an unfinished run left in ${codebaseLabelOf(moduleDir)} undone`);
+        continue;
+      }
       if (undone.length > 0) {
         const shown = undone.slice(0, 5).join(", ");
         reportActivity(
@@ -263,10 +331,13 @@ export function startWork(dirs: string[], moduleName: string): WorkStart {
  */
 export function markWork(dirs: string[]): WorkStart {
   const modules: WorkStart["modules"] = [];
-  for (const moduleDir of [...new Set(dirs.map(moduleDirOf))]) {
+  for (const history of historiesOfAll(dirs)) {
     try {
-      const commit = ensureCommit(moduleDir);
-      if (commit !== undefined) modules.push({ moduleDir, commit });
+      const commit = ensureCommit(history);
+      if (commit === undefined) continue;
+      modules.push({ moduleDir: history.workTree, commit });
+      const place = placeOfHistory(history);
+      if (place !== undefined) markUnderWay(place, true);
     } catch {
       // History is a record, not a gate.
     }
@@ -281,15 +352,18 @@ export function markWork(dirs: string[]): WorkStart {
  */
 export function abandonWork(start: WorkStart | undefined, moduleName: string, why: string): void {
   for (const { moduleDir, commit } of start?.modules ?? []) {
+    const history = historyAt(moduleDir);
     try {
-      const moved = git(moduleDir, ["rev-parse", "HEAD"]).stdout.trim() !== commit;
-      const status = git(moduleDir, ["status", "--porcelain", "--untracked-files=all"]).stdout.trim();
+      const place = placeOfHistory(history);
+      if (place !== undefined) markUnderWay(place, false);
+      const moved = git(history, ["rev-parse", "HEAD"]).stdout.trim() !== commit;
+      const status = git(history, ["status", "--porcelain", "--untracked-files=all"]).stdout.trim();
       if (!moved && status === "") continue;
-      git(moduleDir, ["reset", "-q", "--hard", commit]);
-      git(moduleDir, ["clean", "-q", "-fd"]);
-      cleanTestsBuild(moduleDir);
-      record({ kind: "history.rolledBack", why: firstLine(why, 300) }, placeOf(moduleDir));
-      reportActivity(`${moduleName}: ${why} - ${basename(moduleDir)} is back where the work started`);
+      git(history, ["reset", "-q", "--hard", commit]);
+      git(history, ["clean", "-q", "-fd"]);
+      cleanTestsBuild(history);
+      record({ kind: "history.rolledBack", why: firstLine(why, 300) }, ledgerPlaceOf(history));
+      reportActivity(`${moduleName}: ${why} - ${codebaseLabelOf(join(moduleDir, "code"))} is back where the work started`);
     } catch {
       // Nothing to undo with.
     }
@@ -302,17 +376,17 @@ export function abandonWork(start: WorkStart | undefined, moduleName: string, wh
  */
 export function committedText(dir: string, file: string): string | undefined {
   try {
-    const moduleDir = moduleDirOf(dir);
-    const gitDir = join(moduleDir, HISTORY_DIR);
+    const history = historyOf(dir);
+    const { gitDir } = history;
     if (!existsSync(gitDir)) return undefined;
-    const path = [basename(dir), file].join("/");
+    const path = inHistory(history, file);
     const head = headCommit(gitDir);
     if (head === null) return undefined;
     // What a commit holds never changes: read once a commit. The panel asks for the records on every frame, and a git
     // run each time - synchronous, on the thread that draws the screen - held the chat up for most of every second.
     const key = head !== undefined ? `${gitDir}\0${head}\0${path}` : undefined;
     if (key !== undefined && committedCache.has(key)) return committedCache.get(key) ?? undefined;
-    const shown = git(moduleDir, ["show", `HEAD:${path}`]);
+    const shown = git(history, ["show", `HEAD:${path}`]);
     const text = shown.status === 0 ? shown.stdout : undefined;
     if (key !== undefined) {
       committedCache.set(key, text ?? null);
@@ -354,49 +428,55 @@ function headCommit(gitDir: string): string | null | undefined {
  * uncommitted - what an interrupted job left - stays as it is, for the next unit of work to put back. Returns the commit.
  */
 export function commitPaths(moduleDir: string, paths: string[], subject: string): string | undefined {
-  if (paths.length === 0 || !existsSync(join(moduleDir, HISTORY_DIR))) return undefined;
-  git(moduleDir, ["add", "-A", "--", ...paths]);
-  if (git(moduleDir, ["diff", "--cached", "--quiet", "--", ...paths]).status === 0) return undefined;
-  if (git(moduleDir, ["commit", "-q", "-m", subject, "--", ...paths]).status !== 0) return undefined;
-  return git(moduleDir, ["rev-parse", "HEAD"]).stdout.trim() || undefined;
+  const history = historyAt(moduleDir);
+  if (paths.length === 0 || !hasHistory(history)) return undefined;
+  git(history, ["add", "-A", "--", ...paths]);
+  if (git(history, ["diff", "--cached", "--quiet", "--", ...paths]).status === 0) return undefined;
+  if (git(history, ["commit", "-q", "-m", subject, "--", ...paths]).status !== 0) return undefined;
+  return git(history, ["rev-parse", "HEAD"]).stdout.trim() || undefined;
 }
 
 /** Bring a history's exclude list up to the one it is made with now. */
 export function refreshExcludes(moduleDir: string): void {
-  const exclude = join(moduleDir, HISTORY_DIR, "info", "exclude");
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return;
+  const history = historyAt(moduleDir);
+  const exclude = join(history.gitDir, "info", "exclude");
+  if (!hasHistory(history)) return;
   mkdirSync(dirname(exclude), { recursive: true });
-  writeFileSync(exclude, `${EXCLUDED.join("\n")}\n`);
+  writeFileSync(exclude, excludesOf(history));
 }
 
-/** The current commit of a module's history, if it has one. */
+/** The current commit of a history, short, if it has one. */
+function headOf(history: History): string | undefined {
+  if (!hasHistory(history)) return undefined;
+  const result = git(history, ["rev-parse", "--short", "HEAD"]);
+  return result.status === 0 ? result.stdout.trim() : undefined;
+}
+
+/** The current commit of the history a code or tests folder is kept in, if it has one. */
 export function head(dir: string): string | undefined {
-  const moduleDir = moduleDirOf(dir);
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return undefined;
-  const result = git(moduleDir, ["rev-parse", "--short", "HEAD"]);
-  return result.status === 0 ? result.stdout.trim() : undefined;
+  return headOf(historyOf(dir));
 }
 
-/** The module's last commit, whole. */
+/** The last commit of the history a code or tests folder is kept in, whole. */
 export function lastCommit(dir: string): string | undefined {
-  const moduleDir = moduleDirOf(dir);
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return undefined;
-  const result = git(moduleDir, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  const history = historyOf(dir);
+  if (!hasHistory(history)) return undefined;
+  const result = git(history, ["rev-parse", "--verify", "--quiet", "HEAD"]);
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
-/** The module's history, newest first, one line per commit. */
+/** The history a code or tests folder is kept in, newest first, one line per commit. */
 export function historyLog(dir: string, limit = 30): string {
-  const moduleDir = moduleDirOf(dir);
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return `No history for ${basename(moduleDir)} yet.`;
-  const result = git(moduleDir, ["log", `-${limit}`, "--format=%h  %ad  %s", "--date=format:%Y-%m-%d %H:%M"]);
-  return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trimEnd() : `No history for ${basename(moduleDir)} yet.`;
+  const history = historyOf(dir);
+  const none = `No history for ${codebaseLabelOf(dir)} yet.`;
+  if (!hasHistory(history)) return none;
+  const result = git(history, ["log", `-${limit}`, "--format=%h  %ad  %s", "--date=format:%Y-%m-%d %H:%M"]);
+  return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trimEnd() : none;
 }
 
 /** One commit in full: its message and what it changed. */
 export function historyShow(dir: string, commit: string): string {
-  const moduleDir = moduleDirOf(dir);
-  const result = git(moduleDir, ["show", "--stat", "--patch", "--format=%h %ad%n%n%B", "--date=format:%Y-%m-%d %H:%M", commit]);
+  const result = git(historyOf(dir), ["show", "--stat", "--patch", "--format=%h %ad%n%n%B", "--date=format:%Y-%m-%d %H:%M", commit]);
   return result.status === 0 ? result.stdout : result.stderr.trim() || `No commit ${commit}.`;
 }
 
@@ -413,16 +493,16 @@ const WORK_DIFF_MAX = 80_000;
  * there is no history, or nothing changed.
  */
 export function workDiff(dir: string): string {
-  const moduleDir = moduleDirOf(dir);
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return "";
-  const folder = basename(dir);
+  const history = historyOf(dir);
+  if (!hasHistory(history)) return "";
+  const folder = pathspecOf(history);
   // Paths relative to `dir`, where the agent reading the diff works.
-  const within = (path: string) => (path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path);
-  const changed = git(moduleDir, ["diff", "HEAD", "--no-color", "--name-only", "--", folder]).stdout.split("\n").filter(Boolean).map(within);
-  const added = git(moduleDir, ["ls-files", "--others", "--exclude-standard", "--", folder]).stdout.split("\n").filter(Boolean).map(within);
+  const within = (path: string) => (history.path !== "" && path.startsWith(`${history.path}/`) ? path.slice(history.path.length + 1) : path);
+  const changed = git(history, ["diff", "HEAD", "--no-color", "--name-only", "--", folder]).stdout.split("\n").filter(Boolean).map(within);
+  const added = git(history, ["ls-files", "--others", "--exclude-standard", "--", folder]).stdout.split("\n").filter(Boolean).map(within);
   const parts: string[] = [];
   for (const file of changed.filter((path) => !NOT_REVIEWED.test(path))) {
-    parts.push(git(moduleDir, ["diff", "HEAD", "--no-color", `--relative=${folder}`, "--", `${folder}/${file}`]).stdout.trimEnd());
+    parts.push(git(history, ["diff", "HEAD", "--no-color", ...relativeTo(history), "--", inHistory(history, file)]).stdout.trimEnd());
   }
   // A new file, whole: git diff of it against nothing.
   for (const file of added.filter((path) => !NOT_REVIEWED.test(path))) {
@@ -443,12 +523,12 @@ export function workDiff(dir: string): string {
  * when there is no history.
  */
 export function workSnapshot(dir: string): string | undefined {
-  const moduleDir = moduleDirOf(dir);
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return undefined;
-  const folder = basename(dir);
+  const history = historyOf(dir);
+  if (!hasHistory(history)) return undefined;
+  const folder = pathspecOf(history);
   // An index of its own, so the module's - what the next commit is made from - is never touched.
-  const env = { ...process.env, GIT_INDEX_FILE: join(moduleDir, HISTORY_DIR, "turri-snapshot-index") };
-  const run = (args: string[]) => spawnSync("git", ["--git-dir", join(moduleDir, HISTORY_DIR), "--work-tree", moduleDir, ...args], { cwd: moduleDir, encoding: "utf8", env });
+  const env = { ...process.env, GIT_INDEX_FILE: join(history.gitDir, "turri-snapshot-index") };
+  const run = (args: string[]) => spawnSync("git", ["--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8", env });
   if (run(["read-tree", "--empty"]).status !== 0) return undefined;
   if (run(["add", "-A", "--", folder]).status !== 0) return undefined;
   const tree = run(["write-tree"]);
@@ -463,10 +543,10 @@ export function diffSinceSnapshot(dir: string, snapshot: string): string {
   const now = workSnapshot(dir);
   if (now === undefined) return "";
   if (now === snapshot) return "";
-  const moduleDir = moduleDirOf(dir);
-  const folder = basename(dir);
-  const files = git(moduleDir, ["diff", "--no-color", "--name-only", `--relative=${folder}`, snapshot, now, "--", folder]).stdout.split("\n").filter((path) => path !== "" && !NOT_REVIEWED.test(path));
-  const parts = files.map((file) => git(moduleDir, ["diff", "--no-color", `--relative=${folder}`, snapshot, now, "--", `${folder}/${file}`]).stdout.trimEnd());
+  const history = historyOf(dir);
+  const folder = pathspecOf(history);
+  const files = git(history, ["diff", "--no-color", "--name-only", ...relativeTo(history), snapshot, now, "--", folder]).stdout.split("\n").filter((path) => path !== "" && !NOT_REVIEWED.test(path));
+  const parts = files.map((file) => git(history, ["diff", "--no-color", ...relativeTo(history), snapshot, now, "--", inHistory(history, file)]).stdout.trimEnd());
   const diff = parts.filter(Boolean).join("\n");
   if (diff.length <= WORK_DIFF_MAX) return diff;
   const shown = diff.slice(0, WORK_DIFF_MAX);
@@ -474,4 +554,9 @@ export function diffSinceSnapshot(dir: string, snapshot: string): string {
   const kept = cut > 0 ? shown.slice(0, cut) : shown;
   const rest = files.filter((path) => !kept.includes(` b/${path}\n`));
   return `${kept}\n\n(the diff goes on past what is shown: read these files whole - ${rest.join(", ")})`;
+}
+
+/** Diff paths relative to the folder a history keeps: nothing to say for the whole work tree. */
+function relativeTo(history: History): string[] {
+  return history.path === "" ? [] : [`--relative=${history.path}`];
 }

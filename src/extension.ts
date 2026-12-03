@@ -13,8 +13,8 @@ import { sweepOrphanedGroups } from "./regenerate/shell.ts";
 import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "./stack.ts";
 import { renderPrompt } from "./prompts.ts";
 import { sandboxAvailable, sandboxSummary } from "./regenerate/os-sandbox.ts";
-import { findTestScripts, scriptKindOfSkill, testingScriptSkill } from "./regenerate/test-scripts.ts";
-import { scriptsBeingWrittenIn, scriptsWritten, writingScript } from "./regenerate/scripts-being-written.ts";
+import { findTestScripts, isTestingScriptName, scriptKindOfSkill, testingScriptSkill } from "./regenerate/test-scripts.ts";
+import { scriptsBeingWrittenIn, scriptsWritten, testingScriptChanged, writingScript } from "./regenerate/scripts-being-written.ts";
 import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
@@ -838,6 +838,9 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     else if (tool === "bash" || tool === "powershell") conversationWrites.set(id, conversationCommand());
   };
   pi.on("tool_result", (event) => {
+    // A testing script written or fixed here - by the person's chat or the sentinel's: what halted on it is looked at again.
+    const written = event.input.path;
+    if ((event.toolName === "write" || event.toolName === "edit") && !event.isError && typeof written === "string" && isTestingScriptName(written)) testingScriptChanged();
     conversationWrites.get(event.toolCallId)?.();
     conversationWrites.delete(event.toolCallId);
     const broken = configEdits.get(event.toolCallId)?.();
@@ -1961,6 +1964,8 @@ export function projectConfigBlock(root: string): string {
       hasModule: config.module !== undefined && of !== "module",
       module: config.module ?? "",
       hasWhere: !file.here,
+      hasBuildInto: config.buildInto !== undefined && of !== "module",
+      buildInto: config.buildInto ?? "",
       showReview: sets(own?.review !== undefined),
       review: config.review === true,
       reviewFalse: config.review === false,

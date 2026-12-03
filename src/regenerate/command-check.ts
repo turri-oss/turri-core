@@ -31,6 +31,10 @@ export interface CommandFence {
   readable?: string[];
   /** Whose paths these are: drive letters, backslashes and any case on Windows. */
   platform?: "posix" | "win32";
+  /** Inside the roots, what it may not reach at all - a `build-into:` folder's ***plain project - but for `writable` in it. */
+  closed?: string[];
+  /** Inside the roots, what it reads but never writes - a `build-into:` folder's own `.git`. */
+  readOnly?: string[];
 }
 
 export type CheckRule = "path" | "record" | "credential" | "install" | "system" | "kill";
@@ -485,6 +489,12 @@ function assignments(segment: string): Array<[string, string]> | undefined {
 }
 
 /** The words of a command that name paths: absolute, home- or TMPDIR-relative, or climbing with `..` - in quotes too. */
+/** The words of a command that may be relative paths - `plain/app.plain`, `plain` - quoted or not. */
+function relativeWords(text: string): string[] {
+  const unquoted = text.replace(/"([^"\n]*)"|'([^'\n]*)'/g, (_whole, a: string | undefined, b: string | undefined) => ` ${a ?? b ?? ""} `);
+  return [...unquoted.matchAll(/(?:^|(?<=[\s=(<>:,]))([\w.@+-][\w.@+\/\\-]*)/g)].map((match) => match[1]!).filter((word) => !word.startsWith("-"));
+}
+
 function pathWords(text: string, paths: Paths, fence: CommandFence): string[] {
   const found: string[] = [];
   // A quoted string that is one path, spaces and all: "C:\Program Files\node\node.exe".
@@ -613,6 +623,9 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
   let cwd: string | undefined = fence.cwd;
   const outside = (word: string): CheckResult | undefined => {
     const target = resolveWord(word, cwd, fence, paths, known);
+    if (target !== undefined && paths.inside(target, fence.closed ?? []) && !paths.inside(target, fence.writable ?? [])) {
+      return refusal("path", `\`${word}\` is in the ***plain project the code is built from (${target}), which is not part of the code: no agent reads or writes it. What you build from is in your prompt.`);
+    }
     if (target === undefined || paths.inside(target, readable)) return undefined;
     return refusal("path", `\`${word}\` is outside what this command may reach (${target}). ${reach(fence)} Everything you need from outside them is in your prompt.`);
   };
@@ -623,11 +636,21 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
         const refused = outside(word);
         if (refused !== undefined) return refused;
       }
+      // A folder closed inside the roots is reached by a relative path too: `cat plain/app.plain`.
+      if ((fence.closed ?? []).length > 0) {
+        for (const word of relativeWords(segment)) {
+          const refused = outside(word);
+          if (refused !== undefined && refused.ok === false && refused.reason.includes("***plain project")) return refused;
+        }
+      }
       for (const word of writeTargets(segment)) {
         if (isCredentialFile(word)) {
           return refusal("credential", `${word.split(/[\\/]/).pop()} holds credentials, and they are the person's to provide - never an agent's to write, not even a placeholder. If the software needs one that is missing, say so and name the variable.`);
         }
         const target = resolveWord(word, cwd, fence, paths, known);
+        if (target !== undefined && paths.inside(target, fence.readOnly ?? [])) {
+          return refusal("path", `\`${word}\` is in the person's own git repository (${target}): it is read, never written. turri keeps the history of your work itself.`);
+        }
         if (target !== undefined && !paths.inside(target, writable)) {
           return refusal("path", `\`${word}\` is outside what this command may write (${target}). ${reach(fence)}`);
         }

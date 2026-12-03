@@ -1,5 +1,5 @@
 {{!-- The launch agent's task. `afterPulse`: launch-after-pulse asked for it, a pulse having landed `title`. `exported`:
-what was exported, where (launch-export). Then the guide (launch-agent-guide), and what else is known: the module whose
+what was exported, where (launch-export). Then the guide, with `installs` (launch-agent-guide), and what else is known: the module whose
 codebase it is (`inModule`), what the person said of launching it (`hasGuidance`), what turri's launches of other
 modules run now, a line each (`anyOthers`), and the project's notes and skills, whole (`anyNotes`). --}}
 {{#if afterPulse}}

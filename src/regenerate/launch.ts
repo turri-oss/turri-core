@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, relative } from "node:path";
-import { HISTORY_DIR } from "./lineage.ts";
+import { codebaseDirOf, codebaseHistoryOf, treeAt } from "./place.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { distDirFor, ensureInScratch, projectDirOf, slashed } from "./paths.ts";
 import { findCodebaseTip, type ChainEntry } from "./requires.ts";
@@ -47,24 +47,26 @@ export interface ExportedCode {
   instead?: string;
 }
 
+/** git on a codebase's history, by its folder (`codebaseDirOf`): a module's `.plaingit`, or a `build-into:` folder's. */
 function git(moduleDir: string, args: string[]) {
-  return spawnSync("git", ["--git-dir", join(moduleDir, HISTORY_DIR), "--work-tree", moduleDir, ...args], { cwd: moduleDir, encoding: "utf8" });
+  const history = codebaseHistoryOf(moduleDir);
+  return spawnSync("git", ["--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8" });
 }
 
 /** A commit of the module's history, whole - `HEAD` its last - when it has one with code in it. */
 function committedCode(moduleDir: string, commit = "HEAD"): string | undefined {
-  if (!existsSync(join(moduleDir, HISTORY_DIR))) return undefined;
+  if (!existsSync(codebaseHistoryOf(moduleDir).gitDir)) return undefined;
   const found = git(moduleDir, ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]);
   if (found.status !== 0) return undefined;
   const whole = found.stdout.trim();
   // A commit with no code folder in it has nothing to run.
-  if (git(moduleDir, ["rev-parse", "--verify", "--quiet", `${whole}:code`]).status !== 0) return undefined;
+  if (git(moduleDir, ["rev-parse", "--verify", "--quiet", treeAt(codebaseHistoryOf(moduleDir), whole)]).status !== 0) return undefined;
   return whole;
 }
 
 /** The tree of a commit's code: two commits with the same one hold the same code - one landed only tests, say. */
 export function codeTreeOf(moduleDir: string, commit: string): string | undefined {
-  const tree = git(moduleDir, ["rev-parse", "--verify", "--quiet", `${commit}:code`]);
+  const tree = git(moduleDir, ["rev-parse", "--verify", "--quiet", treeAt(codebaseHistoryOf(moduleDir), commit)]);
   return tree.status === 0 ? tree.stdout.trim() : undefined;
 }
 
@@ -128,13 +130,13 @@ export function launchTarget(plainFile: string, options: { inModule?: string; co
     return (at === -1 ? chain : chain.slice(0, at)).map((each) => each.moduleName).filter((name) => name !== entry.moduleName);
   };
   if (options.commit !== undefined) {
-    const commit = committedCode(dirname(tip.buildDir), options.commit);
+    const commit = committedCode(codebaseDirOf(tip.buildDir), options.commit);
     if (commit === undefined) throw new Error(`${tip.moduleName} has no commit ${options.commit} with code in it: nothing to launch.`);
     return { entry: tip, commit, below: belowOf(tip) };
   }
   const candidates = [tip, ...[...chain].reverse().filter((entry) => entry.moduleName !== tip.moduleName)];
   for (const entry of candidates) {
-    const commit = committedCode(dirname(entry.buildDir));
+    const commit = committedCode(codebaseDirOf(entry.buildDir));
     if (commit !== undefined) return { entry, commit, below: belowOf(entry), ...(entry.moduleName !== tip.moduleName ? { instead: tip.moduleName } : {}) };
   }
   throw new Error(`Nothing is built yet for ${tip.moduleName}${candidates.length > 1 ? " or the modules it requires" : ""}: there is no code to launch. Regenerate it first.`);
@@ -147,7 +149,8 @@ export function launchTarget(plainFile: string, options: { inModule?: string; co
  */
 export function exportModule(plainFile: string, options: { inModule?: string; into?: string; commit?: string } = {}): ExportedCode {
   const { entry, commit, instead } = launchTarget(plainFile, options);
-  const moduleDir = dirname(entry.buildDir);
+  const moduleDir = codebaseDirOf(entry.buildDir);
+  const history = codebaseHistoryOf(moduleDir);
   const dir = options.into ?? distDirFor(projectDirOf(entry.plainFile), entry.moduleName);
   // Emptied, not removed: the folder may be a mount point - a container's volume - that cannot be removed.
   mkdirSync(dir, { recursive: true });
@@ -156,7 +159,9 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
   // through Git Bash's tar (`-C C:\Users\anton`) names a folder that is not there - `\a` a bell.
   const exported = spawnSync(
     "bash",
-    ["-o", "pipefail", "-c", 'git --git-dir "$1" archive --format=tar "$2" | tar -x -f -', "export", slashed(join(moduleDir, HISTORY_DIR)), `${commit}:code`],
+    // git from the top of the history's work tree: run from inside it - a `build-into:` folder holds the project, and
+    // dist/ in it - git archive would take only the folder it is run in.
+    ["-o", "pipefail", "-c", 'git -C "$3" --git-dir "$1" archive --format=tar "$2" | tar -x -f -', "export", slashed(history.gitDir), treeAt(history, commit), slashed(history.workTree)],
     { encoding: "utf8", cwd: dir },
   );
   if (exported.status !== 0) throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${(exported.stderr ?? "").trim()}`);
@@ -164,7 +169,7 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
   for (const file of [RECORD_FILE, NOTES_FILE, BASE_RECORD_FILE]) rmSync(join(dir, file), { force: true });
 
   const [short, subject, when] = git(moduleDir, ["log", "-1", "--format=%h%x1f%s%x1f%cr", commit]).stdout.trim().split("\x1f");
-  const unfinished = git(moduleDir, ["status", "--porcelain", "--untracked-files=all", "--", "code"]).stdout.trim() !== "";
+  const unfinished = git(moduleDir, ["status", "--porcelain", "--untracked-files=all", "--", history.path === "" ? "." : history.path]).stdout.trim() !== "";
   return {
     moduleName: entry.moduleName,
     plainFile: entry.plainFile,

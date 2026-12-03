@@ -30,14 +30,16 @@ const caseValues = (cases: JobCases) => ({
 
 /**
  * What the coding agent does, case by case. `fromBase`: the codebase started from a base folder - nothing is built from
- * the specification, but the folder is not empty, and a project in it is built on, never set up anew.
+ * the specification, but the folder is not empty, and a project in it is built on, never set up anew. `inPlace`: it is
+ * a folder built into, holding the person's application - which is built on, never set up anew.
  */
-export function codeCasesBlock(cases: JobCases, fromBase = false): string[] {
+export function codeCasesBlock(cases: JobCases, fromBase = false, inPlace = false): string[] {
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
   return lines(
     renderPrompt("regenerate/code-cases", {
-      freshFromBase: cases.fresh === true && fromBase,
-      fresh: cases.fresh === true && !fromBase,
+      freshInPlace: cases.fresh === true && inPlace,
+      freshFromBase: cases.fresh === true && fromBase && !inPlace,
+      fresh: cases.fresh === true && !fromBase && !inPlace,
       adds,
       added,
       patches,

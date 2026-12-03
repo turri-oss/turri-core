@@ -6,6 +6,7 @@ import { checkParsed, checkTargets, failedCheck, type CheckResult } from "./plai
 import { keptForParse, plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, readPlainSourceMetadata, REQUIRES_DIRECTIVE } from "./plain/parser.ts";
 import type { MarshalledPlainSource } from "./plain/spec.ts";
 import { missingBaseFolder } from "./regenerate/base-folder.ts";
+import { buildIntoProblem } from "./regenerate/place.ts";
 import { projectDirOf, resolveTemplateDirs } from "./regenerate/paths.ts";
 import { testedFuncIds } from "./regenerate/records.ts";
 import { isImportModule } from "./regenerate/requires-chain.ts";
@@ -32,6 +33,9 @@ export function checkModule(file: string, templateDirs: string[] = []): CheckRes
   // A codebase that requires nothing starts from its base folder: one named and not there stops its first pulse.
   const base = requiredModules.length === 0 && !isImportModule(path) ? missingBaseFolder(path) : undefined;
   if (base !== undefined) warnings.push(base);
+  // Built into one folder: one that cannot be is said before a pulse is refused for it.
+  const into = buildIntoProblem(projectDirOf(path));
+  if (into !== undefined) warnings.push(into);
   // In the order the result is read: what the module is, what it skipped, then its functional specs.
   if (warnings.length === 0) return result;
   const { file: checked, ok, moduleName: _name, ...rest } = result;

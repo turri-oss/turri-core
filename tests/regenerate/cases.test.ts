@@ -68,6 +68,27 @@ describe("what a job's agents are told, by its cases", () => {
     expect(fresh).not.toMatch(/conformance|testing scripts/);
   });
 
+  it("builds a first change on the person's application in a folder built into - never setting a project up anew", () => {
+    const input = {
+      moduleName: "app",
+      diff: "",
+      specifications: { definitions: [], "implementation reqs": ["- :Implementation: is Python 3.13."], "test reqs": [], "functional specs": [], conformance_tests: [], acceptance_tests: [] },
+      funcIds: [],
+      required: [],
+      linkedResources: [],
+      cases: { ...none, fresh: true, add: [{ funcId: "delete-link", text: "Delete a link." }] },
+    };
+    const inPlace = buildSpecDiffPrompt({ ...input, empty: false, buildInto: true });
+    expect(inPlace).toContain("the working directory holds the person's application, built without it");
+    expect(inPlace).toContain("Build on it: add to them in its ways, never set them up anew.");
+    expect(inPlace).toContain("What it does not describe stays as it is");
+    expect(inPlace).not.toContain("set the project up first");
+    // An empty folder built into is set up like any new project.
+    const empty = buildSpecDiffPrompt({ ...input, empty: true, buildInto: true });
+    expect(empty).toContain("set the project up first");
+    expect(empty).not.toContain("the person's application, built without it");
+  });
+
   it("writes no new tests in a mechanical job, and lets an existing one change only mechanically - never what it asserts", () => {
     const mechanical = text(codeCasesBlock({ ...none, mechanical: true }));
     expect(mechanical).toContain("Write no new tests.");

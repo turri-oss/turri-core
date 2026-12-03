@@ -2,9 +2,8 @@ import { relative, resolve } from "node:path";
 import type { JobCases } from "./drift.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/spec.ts";
 import { reportLogNote, reportStage, unitOf } from "./activity.ts";
-import { conformanceDirFor, notLandedWhy, renderConformanceTests, type RenderConformanceTestsResult } from "./conformance.ts";
+import { conformanceDirOf, notLandedWhy, renderConformanceTests, type RenderConformanceTestsResult } from "./conformance.ts";
 import { abandonWork, startWork } from "./lineage.ts";
-import { modulesRoot, projectDirOf } from "./paths.ts";
 import { applySpecDiff, snapshotSpec, specGapsText, type SpecSnapshot } from "./regenerate.ts";
 import { gapMark, gapsSince, type SpecGap } from "./notes.ts";
 import { sectionsOf } from "./state.ts";
@@ -102,8 +101,7 @@ export async function renderSpecDiffConformance(options: RenderSpecDiffConforman
   reportLogNote(`  conformance testing script: ${relative(root, scripts.conformance!)}`);
 
   const buildDir = tip.buildDir;
-  const conformanceRoot = modulesRoot(projectDirOf(tip.plainFile));
-  const conformanceDir = conformanceDirFor(moduleName, conformanceRoot);
+  const conformanceDir = conformanceDirOf(tip);
   // From the codebase's last commit, the tests' too: the change is made to the last known good
   // state, not to what an interrupted run left half-written. The tests and the whole suite are
   // one unit, landed whole or undone whole.

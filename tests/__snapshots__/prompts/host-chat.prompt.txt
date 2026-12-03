@@ -100,6 +100,7 @@ whole codebase; `/capture <what, in their words>` one piece of it - a functional
 before, and `/capture` alone, after pieces, the rest - from the codebase's folder, or from the project a capture wrote,
 where it goes on capturing that codebase; `--guide <file>` gives you guidance to follow. Only they start it, since it
 turns conformance tests on in the project it writes; you cannot.
+A project with build-into already builds on its codebase: a change to it needs no capture - write the change's ***plain.
 </capture>
 
 <pulse-ends>

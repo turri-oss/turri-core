@@ -93,6 +93,14 @@ describe("the launch agent", () => {
     expect(tasks[0]).toContain("call submit_launch once");
   });
 
+  it("installs what it needs outside the code into the project's .turri, kept from one launch to the next - never the project's own folder", async () => {
+    const { dir, launch, code } = project();
+    await runLaunchAgent({ launch, code, cwd: dir });
+    const installs = join(dir, ".turri", "launch", "installs", "app");
+    expect(existsSync(installs)).toBe(true);
+    expect(tasks[0]).toContain(`into ${installs}, which is kept from one launch to the next`);
+  });
+
   it("returns how it went as submitted - not its prose", async () => {
     const { dir, launch, code } = project();
     script.first = async (call) => {

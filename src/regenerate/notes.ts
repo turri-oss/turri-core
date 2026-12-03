@@ -1,9 +1,10 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
 import { reportActivity } from "./activity.ts";
+import { codebaseLabelOf, recordDirOf } from "./place.ts";
 
 /**
  * Working notes: what one agent on a codebase leaves the next.
@@ -60,8 +61,16 @@ const ORDER = Object.keys(SECTIONS) as Section[];
 
 export type Notes = Record<Section, string[]>;
 
+/** A code or tests folder's working notes: in the folder, or where its place keeps them (place.ts). */
 export function notesPath(buildDir: string): string {
-  return join(buildDir, NOTES_FILE);
+  return join(recordDirOf(buildDir), NOTES_FILE);
+}
+
+/** Write a code or tests folder's working notes, making the folder they are kept in. */
+function writeNotesFile(buildDir: string, text: string): void {
+  const path = notesPath(buildDir);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
 }
 
 function empty(): Notes {
@@ -294,7 +303,7 @@ export function createNotesTool(
         throw new Error(`Nothing saved - fix these and call update_notes again:\n\n${problems.join("\n\n")}`);
       }
       const text = formatNotes(notes);
-      writeFileSync(notesPath(buildDir), text);
+      writeNotesFile(buildDir, text);
       onWrite(text);
       return { content: [{ type: "text" as const, text: "Notes updated." }], details: { characters: text.length } };
     },
@@ -337,7 +346,7 @@ export function recordNote(buildDir: string, section: Section, text: string, sou
     const { notes, problems } = applyNotesChanges(readNotes(buildDir), [{ section, action: "add", text }], `${now()} · ${source}`);
     if (problems.length > 0) return;
     const formatted = formatNotes(notes);
-    writeFileSync(notesPath(buildDir), formatted);
+    writeNotesFile(buildDir, formatted);
     knownNotes.set(notesPath(buildDir), formatted);
   } catch {
     // The notes are a help, not the work.
@@ -353,7 +362,7 @@ export function recordPulse(buildDir: string, text: string, source: string): voi
     const notes = readNotes(buildDir);
     notes.pulses = [...notes.pulses, `[${now()} · ${source}] ${text.replace(/\s+/g, " ").trim()}`].slice(-PULSES_KEPT);
     const formatted = formatNotes(notes);
-    writeFileSync(notesPath(buildDir), formatted);
+    writeNotesFile(buildDir, formatted);
     knownNotes.set(notesPath(buildDir), formatted);
   } catch {
     // The notes are a help, not the work.
@@ -475,7 +484,7 @@ export function notesForSession(buildDir: string, source?: string) {
       }
       undoDirectWrites();
       if (!written) {
-        reportActivity(`${basename(dirname(buildDir))}: its agent left no notes, though asked ${NOTES_ASKS} times`);
+        reportActivity(`${codebaseLabelOf(buildDir)}: its agent left no notes, though asked ${NOTES_ASKS} times`);
       }
       return written;
     },

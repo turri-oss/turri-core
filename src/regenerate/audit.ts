@@ -191,7 +191,10 @@ export function beforeCommand(scope: AuditScope): AuditSnapshot {
 
   // What the role only reads, and the parts of its own module it does not write at all: all of it, from a copy - they may
   // hold this pulse's work, not yet committed.
-  const ownParts = ["code", "tests"].map((part) => join(scope.module, part)).filter((part) => existsSync(part) && !scope.write.includes(part) && !scope.readOnly.includes(part));
+  // A part inside a root it writes is its work, whatever its name: a `build-into:` folder is the module, and its `tests/` the code's.
+  const ownParts = ["code", "tests"]
+    .map((part) => join(scope.module, part))
+    .filter((part) => existsSync(part) && !scope.write.some((root) => within(part, root)) && !scope.readOnly.includes(part));
   for (const root of [...scope.readOnly, ...ownParts]) {
     const all = walk(root, () => true);
     trees.push({ root, files: all, kept: keep(all), from: "copy" });

@@ -13,7 +13,7 @@ import {
   bedrockNeedsAwsRegion,
   bedrockPlaceOf,
   bedrockRegionOf,
-  DEFAULTS, defaultParallel, initConfig, QUICK_START_CONFIG, quickStartConfig, VENDORS, vendorOf, withModels, type Vendor } from "../src/init-config.ts";
+  DEFAULTS, defaultParallel, globalModels, initConfig, QUICK_START_CONFIG, quickStartConfig, VENDORS, vendorOf, withModels, type Vendor } from "../src/init-config.ts";
 import { defaultParallelJobs } from "../src/regenerate/jobs.ts";
 import { DEFAULT_COMPACT_AT, DEFAULT_TURN_LIMIT_MS } from "../src/pi.ts";
 import { DEFAULT_LEDGER_KEEP_MB } from "../src/regenerate/ledger.ts";
@@ -48,6 +48,43 @@ describe("turri init-config", () => {
     const models = projectModels(readProjectConfig(dir));
     expect(models.harness?.model).toBe("anthropic/claude-opus-5-5");
     expect(models.coding?.model).toBe("google/gemini-3.1-flash-lite");
+  });
+
+  it("writes a project in a folder of its own that builds into the codebase around it, for an existing codebase", async () => {
+    const plain = join(dir, "plain");
+    const result = await initConfig(plain, { buildInto: ".." });
+    expect(result.written).toBe(true);
+    const written = readFileSync(join(plain, "config.turri.yaml"), "utf8");
+    // Set where the template has it, once: no commented line left beside it.
+    expect(written.match(/build-into:/g)).toHaveLength(1);
+    expect(written).toContain("\nbuild-into: ..\n");
+    expect(readProjectConfig(plain).buildInto).toBe("..");
+    expect(result.message).toContain(`it builds in  ${dir}`);
+    // Its own .gitignore keeps turri's folders out of the application's repository, the project's skills apart.
+    expect(readFileSync(join(plain, ".gitignore"), "utf8")).toContain("/.turri/*\n!/.turri/skills/\n/dist/\n");
+  });
+
+  it("names no models of its own when they are the global config's, saying where they come from", async () => {
+    const home = process.env.TURRI_HOME;
+    process.env.TURRI_HOME = join(dir, "home");
+    try {
+      mkdirSync(join(dir, "home"));
+      writeFileSync(join(dir, "home", "config.turri.yaml"), "harness-model: anthropic/claude-opus-5-5:high\ncoding-model: anthropic/claude-haiku-5-5:low\n");
+      expect(globalModels()).toEqual({ harness: "anthropic/claude-opus-5-5", coding: "anthropic/claude-haiku-5-5" });
+      const project = join(dir, "project");
+      const result = await initConfig(project, { models: globalModels()!, modelsFromGlobal: true, buildInto: ".." });
+      const written = readFileSync(join(project, "config.turri.yaml"), "utf8");
+      expect(written).not.toMatch(/^harness-model:/m);
+      expect(written).not.toMatch(/^coding-model:/m);
+      expect(written).toMatch(/^# harness-model: your global .*config\.turri\.yaml's/m);
+      // Read under the global one, the project runs on its models - its thinking too.
+      expect(projectModels(readProjectConfig(project)).harness).toEqual({ model: "anthropic/claude-opus-5-5", thinking: "high" });
+      expect(result.message).toContain("with your models from");
+      expect(result.message).not.toContain("Sign in");
+    } finally {
+      if (home === undefined) delete process.env.TURRI_HOME;
+      else process.env.TURRI_HOME = home;
+    }
   });
 
   it("writes every other setting with the value turri uses for it, and the optional ones commented out - each read as written once uncommented", async () => {

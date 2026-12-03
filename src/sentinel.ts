@@ -10,6 +10,7 @@ import { formatDuration, pulseName, type Job } from "./regenerate/jobs.ts";
 import { readLedger } from "./regenerate/ledger.ts";
 import { describePulseView, pulseView } from "./regenerate/ledger-view.ts";
 import { MODULES_DIR, ensureInScratch } from "./regenerate/paths.ts";
+import { buildIntoOf } from "./regenerate/place.ts";
 import { describeHolder, howToFree, launchLogDir, listenersOf, whoHolds, type LaunchedProcess } from "./regenerate/launch.ts";
 import { projectDirOf } from "./regenerate/paths.ts";
 import { launchedDir, whatRuns, type PulseLaunch } from "./launch-session.ts";
@@ -298,11 +299,13 @@ export const sentinelTooling = projectTooling;
  * Its file tools and shell: the whole project to read, and to write only its tooling (`projectTooling`) - in a config
  * file, only the keys of SENTINEL_CONFIG_KEYS. Its shell runs behind the command check, the OS sandbox where one is up,
  * and the audit, with the project read only and the network open - and changes nothing of the machine's. Its home and
- * temporary folder are its own, in the modules' scratch.
+ * temporary folder are its own, in the modules' scratch - the project's `.turri` when it builds into a folder.
  */
 export function sentinelFileTools(cwd: string): ToolDefinition[] {
+  // A project built into a folder has no plain_modules: its scratch is the project's own .turri.
+  const shellHome = buildIntoOf(cwd) !== undefined ? join(cwd, ".turri", `.${SENTINEL}`) : join(cwd, MODULES_DIR, `.${SENTINEL}`);
   return toolingFileTools(cwd, {
-    shellHome: join(cwd, MODULES_DIR, `.${SENTINEL}`),
+    shellHome,
     who: "the sentinel",
     otherwise: "A setting of any other kind is the person's: put it to them with notify_person.",
   });

@@ -425,6 +425,27 @@ function newSpecsOf(net: SpecChange[], current: MarshalledPlainSource): SpecChan
   return tail;
 }
 
+/**
+ * The functional specs of the modules below added at the end of each module's own: new work, built bottom first - as on a
+ * first build in one folder (`build-into:`), where the whole chain is new to one codebase. One added anywhere else changes
+ * what is built on.
+ */
+function newRequiredSpecsOf(net: SpecChange[], current: MarshalledPlainSource): SpecChange[] {
+  const items = (current[REQUIRED_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? [];
+  const added = new Map(net.filter((change) => change.section === REQUIRED_FUNCTIONAL_SPECS && change.kind === "add").map((change) => [change.position, change]));
+  const tail: SpecChange[] = [];
+  // Each module's run of functional specs, positions from 1: the new ones at its end, back to the first that is built.
+  let end = items.length;
+  while (end >= 1) {
+    const module = items[end - 1]?.module;
+    let start = end;
+    while (start > 1 && items[start - 2]?.module === module) start -= 1;
+    for (let at = end; at >= start && added.has(at); at -= 1) tail.push(added.get(at)!);
+    end = start - 1;
+  }
+  return tail.sort((a, b) => a.position - b.position);
+}
+
 interface Chunk {
   title: string;
   specs: SpecChange[];
@@ -678,7 +699,7 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const below =
     input.track === "conformance"
       ? testedIn(REQUIRED_FUNCTIONAL_SPECS)
-      : net.filter((change) => regeneratesAgain(change) && change.section === REQUIRED_FUNCTIONAL_SPECS).sort((a, b) => a.position - b.position);
+      : [...net.filter((change) => regeneratesAgain(change) && change.section === REQUIRED_FUNCTIONAL_SPECS), ...newRequiredSpecsOf(net, input.current)].sort((a, b) => a.position - b.position);
   const own =
     input.track === "conformance"
       ? testedIn(FUNCTIONAL_REQUIREMENTS)

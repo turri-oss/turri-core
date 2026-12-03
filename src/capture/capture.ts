@@ -134,12 +134,12 @@ export function configInUse(dir: string): string | undefined {
 }
 
 /** The keys of a config in use that name the original project's own things: never carried into a capture. */
-const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.baseFolder, CONFIG_KEYS.unittestsScript, CONFIG_KEYS.conformanceTestsScript, CONFIG_KEYS.prepareEnvironmentScript];
+const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.baseFolder, CONFIG_KEYS.buildInto, CONFIG_KEYS.unittestsScript, CONFIG_KEYS.conformanceTestsScript, CONFIG_KEYS.prepareEnvironmentScript];
 
 /**
  * The captured project's first config. It starts as the config in use where the capture was started - the person's models,
  * thinking, reviews, limits - so the capture's agents and every pulse after it run as they chose, without what belongs to the
- * original project alone: its module, testing scripts, base folder and test folder, nor a key turri does not read, and an
+ * original project alone: its module, testing scripts, base folder, the folder it builds into and test folder, nor a key turri does not read, and an
  * old name of a renamed key under its new one. With none in use, init-config's. Then conformance tests on, and the models
  * the session was opened with over the file's.
  */

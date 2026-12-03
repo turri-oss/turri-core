@@ -1,8 +1,9 @@
 {{!-- The coding agent's task: regenerate a spec change in the code. `spec`: the specification, the change, and the
 future and the scenarios where it has them, in their tags. `empty`: nothing is built and the folder is empty;
-`fromBase`: nothing is built, the folder holds the base folder. `implemented`: the code is built from something.
+`fromBase`: nothing is built, the folder holds the base folder; `inPlace`: nothing is built from the specification,
+the folder holds the person's application, built into. `implemented`: the code is built from something.
 `future`: <future> is given - there is work after this change; `scenarios`: <scenarios> is given. `byCase`: the job's
-`cases` say what to do with each functional spec. `base`: the codebase started from a base folder. `codebaseMap`: the
+`cases` say what to do with each functional spec. `base`: the codebase started from a base folder. `buildInto`: it is the person's application, built on in place. `codebaseMap`: the
 <codebase> map is given. `writesTests`: the job writes tests - it is not mechanical. --}}
 {{> regenerate/spec-primer}}
 
@@ -11,10 +12,15 @@ You are changing the `{{module}}` codebase to match a change in its specificatio
 {{#if empty}}
 Nothing is built yet: the working directory is empty{{#if future}}{{else}}, and the change is the whole specification{{/if}}.
 {{else}}
+{{#if inPlace}}
+Nothing is built from the specification yet: the working directory holds the person's application, built without it -
+code the specification does not describe.
+{{else}}
 {{#if fromBase}}
 Nothing is built from the specification yet: the working directory holds what the base folder had (<base folder> below){{#if future}}{{else}}, and the change is the whole specification{{/if}}.
 {{else}}
 The working directory holds the code built so far, from the specs below - the specs before the change.
+{{/if}}
 {{/if}}
 {{/if}}
 The specification reaches you in {{#if future}}three parts{{else}}two parts{{/if}}, kept apart:
@@ -60,6 +66,9 @@ the scenarios of the functional specs you build or change expect.
 {{/if}}
 {{#if base}}
 {{> regenerate/base-folder-rules}}
+{{/if}}
+{{#if buildInto}}
+{{> regenerate/build-into-rules}}
 {{/if}}
 {{#if codebaseMap}}
 - The <codebase> map is exact - the harness wrote it from the files. Start from it: open the

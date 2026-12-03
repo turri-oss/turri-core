@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 export const RECORD_FILE = ".turri.json";
 /** What a codebase started from, when it started from a base folder (base-folder.ts): beside the code record, never code. */
 export const BASE_RECORD_FILE = ".turri-base.json";
+/** A module's history, beside its `code/` and `tests/` (lineage.ts): a git directory not named `.git`, so the project's own repo does not take it for an embedded one. */
+export const HISTORY_DIR = ".plaingit";
 
 /**
  * The ***plain standard library: import modules for generic pieces of software that ship with turri,
@@ -45,6 +47,25 @@ export function slashed(path: string): string {
 }
 
 export const MODULES_DIR = "plain_modules";
+
+/**
+ * The `build-into:` folders known in this process (place.ts), each with its project: a folder built into is no module of
+ * `plain_modules`, yet its project and turri's scratch for it are the project's.
+ */
+const buildIntos = new Map<string, string>();
+
+/** Say a `build-into:` folder is built for `project` (place.ts, as a project's config is read). */
+export function registerBuildInto(code: string, project: string): void {
+  buildIntos.set(resolve(code), resolve(project));
+}
+
+/** The project a `build-into:` folder - or a path in it - is built for; none outside every such folder. */
+function buildIntoProjectOf(dir: string): string | undefined {
+  const at = resolve(dir);
+  let found: { code: string; project: string } | undefined;
+  for (const [code, project] of buildIntos) if (isWithin(at, code) && (found === undefined || code.length > found.code.length)) found = { code, project };
+  return found?.project;
+}
 
 export function moduleDir(moduleName: string, cwd: string = process.cwd()): string {
   return join(cwd, MODULES_DIR, moduleName);
@@ -120,6 +141,11 @@ export function modulesRootOf(dir: string): string {
  * outputs kept for read_output. Ignored by the project's history.
  */
 export function modulesScratchDir(dir: string): string {
+  // A `build-into:` folder is the person's: turri's scratch for it is in its project.
+  if (!resolve(dir).split(sep).includes(MODULES_DIR)) {
+    const project = buildIntoProjectOf(dir);
+    if (project !== undefined) return join(project, ".turri");
+  }
   return join(modulesRootOf(dir), ".turri");
 }
 
@@ -146,7 +172,7 @@ export function distDirFor(projectDir: string, moduleName: string): string {
 export function projectRootOf(dir: string): string {
   const parts = resolve(dir).split(sep);
   const index = parts.lastIndexOf(MODULES_DIR);
-  return index === -1 ? resolve(dir) : parts.slice(0, index).join(sep);
+  return index === -1 ? (buildIntoProjectOf(dir) ?? resolve(dir)) : parts.slice(0, index).join(sep);
 }
 
 /**
@@ -157,7 +183,7 @@ export function projectRootOf(dir: string): string {
 export function scratchDir(dir: string): string {
   const parts = resolve(dir).split(sep);
   const index = parts.lastIndexOf(MODULES_DIR);
-  const project = index === -1 ? dirname(resolve(dir)) : parts.slice(0, index).join(sep);
+  const project = index === -1 ? (buildIntoProjectOf(dir) ?? dirname(resolve(dir))) : parts.slice(0, index).join(sep);
   return join(project, ".turri");
 }
 

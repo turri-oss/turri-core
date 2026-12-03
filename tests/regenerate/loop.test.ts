@@ -165,11 +165,37 @@ describe("the work loop", () => {
     expect(readRecord(codeDir())).toBeNull();
     const drift = describeDrift(loop.drift("app.plain"));
     expect(drift).toContain("code: drifted from the spec - to regenerate: sets the project up, adds app:say-hello");
-    expect(drift).toMatch(/pulse \w+ \("Say hello\."\) did not land - it runs again once the spec changes, or the module is asked for again/);
+    expect(drift).toMatch(/pulse \w+ \("Say hello\."\) did not land - it runs again once the spec or its testing scripts change, or the module is asked for again/);
     expect(drift).not.toContain("Fully regenerated");
     // Asked again, it lands: then, and only then, the module is fully regenerated.
     gate.land = true;
     await loop.bringUp("app.plain");
+    await loop.drain();
+    expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated: every codebase is regenerated from the spec as it is");
+  });
+
+  it("runs a pulse that did not land again once its testing script is fixed - told of the change, nothing asked again", async () => {
+    writePlain(dir, "app.plain", app(["Say hello."]));
+    const script = join(dir, "test_scripts", "run_unittests_python.sh");
+    mkdirSync(join(dir, "test_scripts"), { recursive: true });
+    writeFileSync(script, "#!/bin/bash\nexit 1\n");
+    const { gate, run } = runner();
+    const registry = createJobRegistry();
+    const loop = createWorkLoop({ registry, cwd: dir, planner: false, run });
+    gate.land = false;
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    expect(registry.list()).toHaveLength(1);
+    const { testingScriptChanged } = await import("../../src/regenerate/scripts-being-written.ts");
+    // Told of a change that changed nothing: it stays halted.
+    testingScriptChanged();
+    await loop.drain();
+    expect(registry.list()).toHaveLength(1);
+    // The script fixed: it runs again, and lands.
+    gate.land = true;
+    writeFileSync(script, "#!/bin/bash\npytest \"$1\"\n");
+    testingScriptChanged();
+    await vi.waitFor(() => expect(registry.list()).toHaveLength(2));
     await loop.drain();
     expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated: every codebase is regenerated from the spec as it is");
   });
@@ -2209,11 +2235,12 @@ describe("modules no longer brought up", () => {
     writeFileSync(join(codeDir("top"), "top.py"), "# started\n");
     gate.release!();
     await loop.drain();
-    // base's second functional spec is built in top, where base's code is regenerated now - not in base: added there, as
-    // top's own is.
+    // base's second functional spec is built in top, where base's code is regenerated now - not in base: new work there,
+    // planned as top's own is, before it.
     expect(ran.map((job) => [job.module, job.add])).toEqual([
       ["base", ["register"]],
-      ["top", ["log-in", "home-page"]],
+      ["top", ["log-in"]],
+      ["top", ["home-page"]],
     ]);
     expect(loop.planned()).toEqual([]);
     expect(loop.status().find((module) => module.module === "base")!.why).toMatch(/^left behind/);

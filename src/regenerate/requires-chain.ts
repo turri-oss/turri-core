@@ -6,6 +6,7 @@ import { readProjectConfig } from "../config.ts";
 import { isStdlibModule } from "../plain/stdlib.ts";
 import { FUNC_ID_KEY, loadFrontmatter } from "../plain/test-plain-file.ts";
 import { buildDirUnder, isWithin, modulesRoot, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { buildIntoOf } from "./place.ts";
 
 /**
  * A module's requires chain and a project's build order, from its .plain files alone - kept apart from what builds the
@@ -46,13 +47,16 @@ export function resolveRequiresChain(
 ): ChainEntry[] {
   const dirs = resolveTemplateDirs(plainFile, templateDirs);
   const root = resolve(buildRoot ?? modulesRoot(projectDirOf(plainFile)));
+  // A project that builds into one folder builds every module of a chain there (place.ts) - unless the caller names
+  // where to build.
+  const into = buildRoot === undefined ? buildIntoOf(projectDirOf(plainFile))?.code : undefined;
   // Once for a parse scope - a copy of the list, for a caller that builds on it: the chains of a project's modules hold
   // each other's, and looking across the project asks for each of them again and again.
-  const key = `chain\0${resolve(plainFile)}\0${dirs.join("\0")}\0${root}\0${JSON.stringify(options)}`;
-  return [...keptForParse(key, () => requiresChainOf(plainFile, dirs, root, options))];
+  const key = `chain\0${resolve(plainFile)}\0${dirs.join("\0")}\0${root}\0${into ?? ""}\0${JSON.stringify(options)}`;
+  return [...keptForParse(key, () => requiresChainOf(plainFile, dirs, root, options, into))];
 }
 
-function requiresChainOf(plainFile: string, dirs: string[], root: string, options: ParseOptions): ChainEntry[] {
+function requiresChainOf(plainFile: string, dirs: string[], root: string, options: ParseOptions, into?: string): ChainEntry[] {
   const chain: ChainEntry[] = [];
   const seen = new Set<string>();
 
@@ -73,7 +77,7 @@ function requiresChainOf(plainFile: string, dirs: string[], root: string, option
     chain.push({
       moduleName,
       plainFile: resolve(file),
-      buildDir: buildDirUnder(root, moduleName),
+      buildDir: into ?? buildDirUnder(root, moduleName),
       requires: previous,
       funcIds: [...getFrids(tree)],
     });

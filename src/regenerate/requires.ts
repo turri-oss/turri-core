@@ -3,9 +3,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { IMPORT_DIRECTIVE, keptForParse, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
 import { getFrids, getInheritedFunctionalSpecs } from "../plain/spec.ts";
 import { buildDirUnder, modulesRoot, projectDirOf } from "./paths.ts";
+import { placeOfCode, recordDirOf, recordedTop, recordTop, testsDirOf } from "./place.ts";
 import { notesPath } from "./notes.ts";
 import { resolveTemplateDirs } from "./paths.ts";
-import { inheritedRecord, inheritedTestsRecord, readRecord, RECORD_FILE, writeCodeRecord, writeTestsRecord } from "./records.ts";
+import { inheritedRecord, inheritedTestsRecord, readRecord, RECORD_FILE, rerootedRecord, writeCodeRecord, writeTestsRecord } from "./records.ts";
 import { head, historyLog, recordHistory } from "./lineage.ts";
 import { listFiles } from "./testing.ts";
 import { requiredModulesOf } from "../config.ts";
@@ -88,6 +89,71 @@ export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
     const ends = tipsOf(over);
     return ends.length > 0 ? ends : [own];
   });
+}
+
+/**
+ * Whether a chain is built in one folder, its project's `build-into:` (place.ts): one codebase for the whole chain,
+ * nothing built below its tip, nothing copied up it.
+ */
+export function isOneCodebase(chain: ChainEntry[]): boolean {
+  return placeOfCode(chain.at(-1)!.buildDir) !== undefined;
+}
+
+/**
+ * The one chain a project that builds into one folder (`build-into:`) builds, a request for any of its modules: the
+ * project's, from its first module to the last one, which no other module of the project is built on. A project with
+ * two such - two branches, or two chains sharing nothing - cannot be built in one folder, and is refused saying so.
+ */
+export function oneCodebaseChain(plainFile: string): ChainEntry[] {
+  return withParseCache(() => {
+    const project = projectDirOf(plainFile);
+    const chains: ChainEntry[][] = [];
+    for (const file of projectPlainFiles(project)) {
+      try {
+        chains.push(resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true }));
+      } catch {
+        // One that does not parse is said where it is asked for; the others' chains are what there is.
+      }
+    }
+    const own = resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true });
+    if (!chains.some((chain) => chain.at(-1)!.plainFile === own.at(-1)!.plainFile)) chains.push(own);
+    const tops = tipsOf(chains);
+    if (tops.length > 1) {
+      const names = tops.map((chain) => chain.at(-1)!.moduleName);
+      throw new Error(
+        `build-into builds this project in one folder, as one requires chain - and ${names.join(" and ")} are each the last of one: ` +
+          "no module is built on them. Have one require the other, or a module require them all - or take build-into out to build each in plain_modules.",
+      );
+    }
+    return tops[0] ?? own;
+  });
+}
+
+/**
+ * Keep the record of a chain built in one folder under the chain's last module (`build-into:`). Its code record holds the
+ * last module's functional specs as its own and the others' tagged with their modules; when the last module is another
+ * now - one built on it, or the last taken out - the records are written again under it (`rerootedRecord`), committed,
+ * no agent run: the code is the same, and so is what it implements. What the new last module adds is then new work, and
+ * what the old one took with it is taken out. The module it moved from and to, when it moved.
+ */
+export function followLastModule(chain: ChainEntry[]): { from: string; to: string } | undefined {
+  const tip = chain.at(-1)!;
+  const place = placeOfCode(tip.buildDir);
+  if (place === undefined) return undefined;
+  const record = readRecord(tip.buildDir);
+  const top = recordedTop(place);
+  if (record === null || top === tip.moduleName) return undefined;
+  if (top === undefined) {
+    // Written by this chain's pulses, before the last module was said.
+    recordTop(place, tip.moduleName);
+    return undefined;
+  }
+  writeCodeRecord(tip.buildDir, rerootedRecord(record, top, tip.moduleName));
+  const tested = readRecord(place.tests);
+  if (tested !== null) writeTestsRecord(place.tests, rerootedRecord(tested, top, tip.moduleName, { tests: true }));
+  recordTop(place, tip.moduleName);
+  recordHistory(tip.buildDir, `${tip.moduleName} is the last module of the chain now, not ${top}: the records say so`);
+  return { from: top, to: tip.moduleName };
 }
 
 /** Every chain of a built module whose requires chain includes `moduleName`. */
@@ -218,8 +284,8 @@ export function copyRequiredCode(
  * the two codebases' code folders. Nothing, when the required module has no tests.
  */
 export function copyRequiredTests(from: string, to: string, fromModule: string): void {
-  const testsFrom = join(dirname(from), "tests");
-  const testsTo = join(dirname(to), "tests");
+  const testsFrom = testsDirOf(from);
+  const testsTo = testsDirOf(to);
   if (!existsSync(testsFrom)) return;
   for (const file of listFiles(testsFrom)) {
     const target = join(testsTo, file);
@@ -241,6 +307,8 @@ export function copyRequiredTests(from: string, to: string, fromModule: string):
  * was started from, as its history says. A module below it with nothing built was never under it.
  */
 export function newlyRequired(chain: ChainEntry[]): { modules: string[]; rebuild: ChainEntry[] } | undefined {
+  // Built in one folder, a module new to the chain is functional specs new to its one codebase: nothing to start over.
+  if (isOneCodebase(chain)) return undefined;
   for (const [index, entry] of chain.entries()) {
     if (index === 0 || listFiles(entry.buildDir).length === 0) continue;
     const record = readRecord(entry.buildDir);
@@ -267,8 +335,28 @@ export function newlyRequired(chain: ChainEntry[]): { modules: string[]; rebuild
  * was there is in its history.
  */
 export function startFromScratch(entry: ChainEntry, why: string): void {
-  const testsDir = join(dirname(entry.buildDir), "tests");
+  const place = placeOfCode(entry.buildDir);
+  if (place !== undefined) {
+    // A `build-into:` folder is the person's, never taken out: what turri knows of it is - its record and its
+    // conformance tests - so every functional spec is built again on the code as it is. Its notes, about that code, stay.
+    rmSync(join(recordDirOf(entry.buildDir), RECORD_FILE), { force: true });
+    takeOutTests(place.tests);
+    recordHistory(entry.buildDir, `start from scratch: ${why}`);
+    return;
+  }
+  const testsDir = testsDirOf(entry.buildDir);
   for (const dir of [entry.buildDir, testsDir]) rmSync(dir, { recursive: true, force: true });
   mkdirSync(entry.buildDir, { recursive: true });
   recordHistory(entry.buildDir, `start from scratch: ${why}`);
+}
+
+/**
+ * Take a codebase's conformance tests out: their folder, and - kept apart from it, as a `build-into:` folder's are
+ * (place.ts) - their record and notes.
+ */
+export function takeOutTests(testsDir: string): void {
+  const record = recordDirOf(testsDir);
+  // Not chosen yet in a `build-into:` folder, the tests' folder is where their record is: nothing of the person's.
+  rmSync(testsDir, { recursive: true, force: true });
+  if (record !== testsDir) rmSync(record, { recursive: true, force: true });
 }

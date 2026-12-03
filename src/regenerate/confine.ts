@@ -17,6 +17,7 @@ import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { projectDirOf, RECORD_FILE } from "./paths.ts";
+import { walledOff } from "./place.ts";
 import { commandTimeoutMs } from "../config.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./testing.ts";
 import { reportLogNote } from "./activity.ts";
@@ -164,11 +165,27 @@ function refuseKeptOutput(raw: string, path: string, cwd: string): void {
   throw new ConfinementError(`${id} is an output turri kept, not a file in your folder: call read_output with that id.`);
 }
 
+/**
+ * A `build-into:` folder holds what is not the code: its ***plain project - the specs, the config, turri's own - which
+ * no agent of a pulse reads or writes, and the person's own repository, `.git`, which it never writes.
+ */
+function refuseWalledOff(path: string, verb: "read" | "write", roots: string[]): void {
+  // The walls of the agent's folders, not of the path: the project's own agents are not walled off from it.
+  const { closed, readOnly } = walledOff(roots);
+  if (insideAny(path, closed)) {
+    throw new ConfinementError(`${path} is in the ***plain project the code is built from, which is turri's and the person's, not part of the code: no agent reads or writes it. What you build from is in your prompt.`);
+  }
+  if (verb === "write" && insideAny(path, readOnly)) {
+    throw new ConfinementError(`${path} is the person's own git repository: it is read, never written. turri keeps the history of your work itself.`);
+  }
+}
+
 function check(raw: string | undefined, cwd: string, roots: string[], verb: "read" | "write", allowed: Allowed = {}): void {
   if (raw === undefined) return;
   const path = absolutize(raw, cwd);
   if (verb === "read") refuseKeptOutput(raw, path, cwd);
   if (!insideAny(path, roots)) refuse(path, roots, verb);
+  refuseWalledOff(path, verb, roots);
   refuseRecord(path);
   if (verb === "write") {
     refuseNotes(path);
@@ -224,6 +241,7 @@ function guard(def: AnyTool, inspect: (params: any) => void): AnyTool {
 function guardedOps(roots: string[], verb: "read" | "write", allowed: Allowed = {}) {
   return (path: string) => {
     if (!insideAny(path, roots)) refuse(path, roots, verb);
+    refuseWalledOff(path, verb, roots);
     refuseRecord(path);
     if (verb === "write") {
       refuseNotes(path);

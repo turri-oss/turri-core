@@ -32,12 +32,13 @@ import {
   testedFuncIds,
 } from "./records.ts";
 import { describeSpecDiffConformance, renderSpecDiffConformance } from "./conform.ts";
-import { conformanceDirFor } from "./conformance.ts";
-import { modulesRoot, projectRootOf } from "./paths.ts";
+import { conformanceDirOf } from "./conformance.ts";
+import { projectRootOf } from "./paths.ts";
 import { configForSpec, configModuleFor, moduleConfigFile, moduleConfigsOf, testDirOf, withConfigModule } from "../config.ts";
 import { describeSpecChange, type ChainEnd } from "./prompt.ts";
 import { resolveTemplateDirs } from "./paths.ts";
-import { builtTips, chainsToTheEnd, copyRequiredCode, copyRequiredTests, importingModules, isImportModule, newlyRequired, resolveRequiresChain, startFromScratch, type ChainEntry } from "./requires.ts";
+import { builtTips, chainsToTheEnd, copyRequiredCode, copyRequiredTests, followLastModule, importingModules, isImportModule, isOneCodebase, newlyRequired, oneCodebaseChain, resolveRequiresChain, startFromScratch, takeOutTests, type ChainEntry } from "./requires.ts";
+import { buildIntoOf, buildIntoProblem, placeOfCode } from "./place.ts";
 import { describeSpecDiff, renderSpecDiff, specFilesOf, type SpecSnapshot } from "./regenerate.ts";
 import { locateDiffLines, type DiffWhere } from "./diff-where.ts";
 import { agentChanges, changeDiffInFiles } from "./change-view.ts";
@@ -189,12 +190,12 @@ interface ModuleState {
   /** When the planning now going on began: what the live panel counts from. */
   planningSince?: number;
   /** The conformance tests halted, the code going on: until the spec or the code changes from `key`, or they are asked for again. */
-  conformanceHalted?: { why: string; key: string };
+  conformanceHalted?: { why: string; key: string; scripts: string };
   /**
    * Nothing runs here until the spec changes from `specKey`, or it is asked for again. `pulse`: the one that did not
    * land - its number, and the trees it went between - for the regeneration to say which items it was regenerating.
    */
-  halted?: { why: string; specKey: string; pulse?: { number: number; before: string; after: string }; cause?: string };
+  halted?: { why: string; specKey: string; scripts?: string; pulse?: { number: number; before: string; after: string }; cause?: string };
   /** Halted by the person (`WorkLoop.halt`): nothing runs here until it is asked for again - a spec change does not start it. */
   held?: { why: string };
   /**
@@ -438,6 +439,9 @@ export interface MapPlan {
 
 const tipOf = (chain: ChainEntry[]): ChainEntry => chain.at(-1)!;
 
+/** The modules below a chain's tip that are codebases of their own: none, for a chain built in one folder (`build-into:`). */
+const belowOf = (chain: ChainEntry[]): ChainEntry[] => (isOneCodebase(chain) ? [] : chain.slice(0, -1));
+
 /** When a file was last written, as a key - none when it is not there. */
 const modifiedAt = (path: string): string => {
   try {
@@ -500,6 +504,12 @@ const heldUntilItParses = (state: ModuleState) => state.why !== undefined && (st
  */
 function chainsFor(plainFile: string): ChainEntry[][] {
   return keptForParse(`chainsFor\0${plainFile}`, () => {
+    // Built in one folder: the project's one chain, whichever of its modules is asked for.
+    if (buildIntoOf(projectDirOf(plainFile)) !== undefined) {
+      const problem = buildIntoProblem(projectDirOf(plainFile));
+      if (problem !== undefined) throw new Error(`Nothing is built: ${problem}.`);
+      return [oneCodebaseChain(plainFile)];
+    }
     const tips = builtTips(plainFile);
     return tips.length > 0 ? tips : [resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true })];
   });
@@ -616,7 +626,7 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
     const specText = (module: string, funcId: string): string | undefined =>
       reads(ownItems(spec, module, module === tip.moduleName).find((item) => item.id === funcId) as Record<string, unknown> | undefined);
     // What the conformance tests are written for, in the same codebase: its suite holds the chain's.
-    const testsRecord = readRecord(conformanceDirFor(tip.moduleName, modulesRoot(projectDirOf(tip.plainFile))));
+    const testsRecord = readRecord(conformanceDirOf(tip));
     codebase.forEach((entry, index) => {
       const count = counts[index]!;
       const completed = entry.funcIds.filter((funcId) => !touched.has(`${entry.moduleName}:${funcId}`));
@@ -634,8 +644,12 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
   });
 }
 
-/** The modules of a chain to build: its furthest-built one, and those above it - or, none built, all of it. */
+/**
+ * The modules of a chain to build: its furthest-built one, and those above it - or, none built, all of it. A chain built
+ * in one folder (`build-into:`) is one codebase: its tip.
+ */
 function toBuild(chain: ChainEntry[]): ChainEntry[] {
+  if (isOneCodebase(chain)) return [tipOf(chain)];
   let from = 0;
   chain.forEach((entry, index) => {
     if (started(entry)) from = index;
@@ -692,7 +706,7 @@ export function createWorkLoop(options: {
   /** Where a codebase's conformance tests are: the module's tests folder. */
   const testsDirOf = (state: ModuleState) => {
     const tip = tipEntry(state);
-    return conformanceDirFor(tip.moduleName, modulesRoot(projectDirOf(tip.plainFile)));
+    return conformanceDirOf(tip);
   };
 
   /** What the conformance tests are written for, by their record - nothing, when there is none. */
@@ -832,7 +846,7 @@ export function createWorkLoop(options: {
     const codebases = [...new Map(chainsFor(file).map(tipOf).map((entry) => [entry.buildDir, entry])).values()];
     // What is marked, worked out before anything is: a codebase that has none of them is not touched, nor refused.
     const touching = codebases.flatMap((entry) => {
-      const testsDir = conformanceDirFor(entry.moduleName, modulesRoot(projectDirOf(entry.plainFile)));
+      const testsDir = conformanceDirOf(entry);
       const tests = readRecord(testsDir);
       if (tests === null) return [];
       const section = entry.moduleName === self.moduleName ? FUNCTIONAL_REQUIREMENTS : REQUIRED_FUNCTIONAL_SPECS;
@@ -871,7 +885,7 @@ export function createWorkLoop(options: {
     const chains = chainsFor(file);
     const tips = [...new Map(chains.map((chain) => [tipOf(chain).buildDir, chain])).values()].flatMap((chain) => {
       const tip = tipOf(chain);
-      const testsDir = conformanceDirFor(tip.moduleName, modulesRoot(projectDirOf(tip.plainFile)));
+      const testsDir = conformanceDirOf(tip);
       // Nothing built and no tests: there is nothing to start again - they are written once the code is.
       return started(tip) || existsSync(testsDir) ? [{ chain, tip, testsDir }] : [];
     });
@@ -879,8 +893,8 @@ export function createWorkLoop(options: {
       if (modules.get(tip.buildDir)?.running !== undefined) throw new Error(`${tip.moduleName} has a pulse running: halt it, or ask again once it is done. Nothing was started.`);
     }
     for (const { chain, tip, testsDir } of tips) {
-      rmSync(testsDir, { recursive: true, force: true });
-      const below = fromBelow ? chain.find((entry) => entry.moduleName === tip.requires) : undefined;
+      takeOutTests(testsDir);
+      const below = fromBelow ? belowOf(chain).find((entry) => entry.moduleName === tip.requires) : undefined;
       if (below !== undefined) copyRequiredTests(below.buildDir, tip.buildDir, below.moduleName);
       const why = below !== undefined ? `asked to be written again from scratch, starting from ${below.moduleName}'s` : "asked to be written again from scratch, with its whole chain's";
       recordHistory(tip.buildDir, `conformance tests from scratch: ${why}`);
@@ -906,7 +920,7 @@ export function createWorkLoop(options: {
    * so they pass before anything is built on them. Conformance tests below that did not pass hold it until they do.
    */
   const waitingOn = (state: ModuleState): { module: string; why: string } | undefined => {
-    for (const entry of state.chain.slice(0, -1)) {
+    for (const entry of belowOf(state.chain)) {
       const below = modules.get(entry.buildDir);
       if (below === undefined || (!looking.has(below) && below.running === undefined)) continue;
       const waiting = (why: string) => ({ module: entry.moduleName, why: `waiting for ${entry.moduleName}: ${why}` });
@@ -1065,8 +1079,9 @@ export function createWorkLoop(options: {
             };
           }
         }
-        // Nothing here yet: the codebase starts as a copy of the one it is built on, recorded as what it inherits.
-        if (tip.requires !== null && !started(tip)) {
+        // Nothing here yet: the codebase starts as a copy of the one it is built on, recorded as what it inherits - but a
+        // chain built in one folder is one codebase, nothing below it to copy.
+        if (tip.requires !== null && !isOneCodebase(state.chain) && !started(tip)) {
           const below = state.chain.find((entry) => entry.moduleName === tip.requires);
           const source = below === undefined ? null : readRecord(below.buildDir);
           if (below !== undefined && source !== null) {
@@ -1128,6 +1143,8 @@ export function createWorkLoop(options: {
   // A codebase built on a module whose conformance tests the person asked for: disposable - deleted whole, its history with
   // it - and what the loop held of it, so it is regenerated from the start, on the module once its tests pass.
   const discard = (entry: ChainEntry, why: string) => {
+    // A `build-into:` folder is the person's: never deleted.
+    if (placeOfCode(entry.buildDir) !== undefined) return;
     rmSync(dirname(entry.buildDir), { recursive: true, force: true });
     reportActivity(`  ${entry.moduleName}: its codebase is deleted - ${why}`);
     const state = modules.get(entry.buildDir);
@@ -1165,7 +1182,8 @@ export function createWorkLoop(options: {
             : unbuilt !== undefined
               ? `conformance pulse ${running.jobId} ("${running.planned.title}") did not start: ${unbuilt}`
               : `conformance pulse ${running.jobId} ("${running.planned.title}") did not pass`;
-        state.conformanceHalted = { why: `${why} - its conformance tests are written again once the spec or the code changes, or they are asked for again`, key: conformanceKey(state) };
+        const scripts = scriptsKey(state);
+        state.conformanceHalted = { why: `${why} - its conformance tests are written again once the spec, the code or its testing scripts change, or they are asked for again`, key: conformanceKey(state), scripts };
         // Nothing more is built on code whose conformance tests did not pass: its code halts too, and what is above waits.
         let key = "";
         try {
@@ -1173,7 +1191,7 @@ export function createWorkLoop(options: {
         } catch {
           /* a spec that does not parse halts it all the same */
         }
-        state.halted = { why: `${why} - nothing more is built on it until its conformance tests pass`, specKey: key, pulse: pulseOf(running), ...(settled?.status === "stopped" ? {} : causeOf(settled)) };
+        state.halted = { why: `${why} - nothing more is built on it until its conformance tests pass`, specKey: key, scripts, pulse: pulseOf(running), ...(settled?.status === "stopped" ? {} : causeOf(settled)) };
         record({ kind: "loop.halted", why: firstLine(state.halted.why, 300), track: "conformance" }, loopPlace(state, running.jobId));
       }
     } else if (running !== undefined && !landed) {
@@ -1190,7 +1208,7 @@ export function createWorkLoop(options: {
           /* a spec that does not parse halts it all the same */
         }
         const why = settled?.status === "stopped" ? `pulse ${running.jobId} was stopped` : `pulse ${running.jobId} ("${running.planned.title}") did not land`;
-        state.halted = { why: `${why} - it runs again once the spec changes, or the module is asked for again`, specKey: key, pulse: pulseOf(running), ...(settled?.status === "stopped" ? {} : causeOf(settled)) };
+        state.halted = { why: `${why} - it runs again once the spec or its testing scripts change, or the module is asked for again`, specKey: key, scripts: scriptsKey(state), pulse: pulseOf(running), ...(settled?.status === "stopped" ? {} : causeOf(settled)) };
         record({ kind: "loop.halted", why: firstLine(state.halted.why, 300), track: "code" }, loopPlace(state, running.jobId));
       }
     } else {
@@ -1259,6 +1277,20 @@ export function createWorkLoop(options: {
     }
   };
 
+  /**
+   * The testing scripts a codebase runs - unit, conformance and prepare - each by its path and what it holds now: a halt
+   * keeps it, and is lifted once it changes - a script fixed, or another one named.
+   */
+  const scriptsKey = (state: ModuleState): string => {
+    const tip = tipEntry(state);
+    try {
+      const found = withModuleConfig(state, () => findTestScripts(projectRootFor(tip.plainFile, tip.buildDir), tip.plainFile, tip.buildDir));
+      return [found.unit, found.conformance, found.prepare].map((path) => (path !== undefined && existsSync(path) ? `${path}\n${readFileSync(path, "utf8")}` : "")).join("\0");
+    } catch {
+      return "";
+    }
+  };
+
   /** What a conformance halt holds for: the spec and what the code is built from, as they are. */
   const conformanceKey = (state: ModuleState): string => {
     try {
@@ -1275,7 +1307,8 @@ export function createWorkLoop(options: {
       .catch((error: unknown) => reportActivity(`  the work loop: ${error instanceof Error ? error.message : String(error)}`));
     return ticking;
   };
-  // A testing script written in the background, or not: what waited for it is looked at again - started, or failed for want of it.
+  // A testing script written in the background, or not - or one written or fixed in a chat: what waited for it, or halted
+  // on it, is looked at again - started, or failed for want of it.
   onScriptRunEnded(() => {
     if (asked.size > 0 || ahead.size > 0) void tick();
   });
@@ -1435,6 +1468,9 @@ export function createWorkLoop(options: {
       }
       return;
     }
+    // Built in one folder, its records follow the chain's last module: nothing is regenerated for a module put on top.
+    const moved = followLastModule(state.chain);
+    if (moved !== undefined) reportActivity(`  ${tip.moduleName}: the last module of the chain now, not ${moved.from} - the records say so, nothing regenerated for it`);
     hashResources(state, spec);
     if (state.held !== undefined) {
       state.why = state.held.why;
@@ -1442,7 +1478,9 @@ export function createWorkLoop(options: {
       return;
     }
     if (state.halted !== undefined) {
-      if (state.halted.specKey === specKey) {
+      // Held while neither the spec nor - for a pulse's halt - the testing scripts it ran have changed: a script fixed after
+      // the pulse stopped for it lifts the halt, as a spec change does.
+      if (state.halted.specKey === specKey && (state.halted.scripts === undefined || state.halted.scripts === scriptsKey(state))) {
         state.why = state.halted.why;
         return;
       }
@@ -1492,7 +1530,7 @@ export function createWorkLoop(options: {
     const codeLeft = codeWork(from, spec.tree).length > 0;
     // Held for a look ahead, a codebase is planned by a look ahead alone: a plan that no longer fits is dropped, not made again.
     const mayPlan = state.lookedAhead !== true || planningAhead.has(state);
-    if (state.conformanceHalted !== undefined && state.conformanceHalted.key !== conformanceKey(state)) state.conformanceHalted = undefined;
+    if (state.conformanceHalted !== undefined && (state.conformanceHalted.key !== conformanceKey(state) || state.conformanceHalted.scripts !== scriptsKey(state))) state.conformanceHalted = undefined;
     if (!codeLeft && conformanceWanted(state, spec) && state.conformanceHalted === undefined) {
       const tested = testedOf(state);
       if (workOf("conformance", tested, state, spec).length > 0) {
@@ -1719,7 +1757,7 @@ export function createWorkLoop(options: {
       state.conformanceOnly = undefined;
       // A module below it not built at all: it waits for that one, said at once - the looks go bottom first, each the
       // planner's time, and until its own it would show as being planned. Its look says it again, or moves it on.
-      const below = state.running === undefined ? state.chain.slice(0, -1).find((entry) => modules.has(entry.buildDir) && !started(entry)) : undefined;
+      const below = state.running === undefined ? belowOf(state.chain).find((entry) => modules.has(entry.buildDir) && !started(entry)) : undefined;
       if (below !== undefined && state.waitsFor === undefined) {
         state.waitsFor = below.moduleName;
         state.why = `waiting for ${below.moduleName}: the code it is built on is not built yet`;
@@ -1822,7 +1860,7 @@ export function createWorkLoop(options: {
           // Its conformance tests were written against the code being replaced: marked with it, in the tests record of the
           // same codebase - the tip's suite holds the chain's - they are written again, checked against the new code, and
           // rewritten where they relied on what the old code chose, once it lands.
-          const testsDir = conformanceDirFor(tip.moduleName, modulesRoot(projectDirOf(tip.plainFile)));
+          const testsDir = conformanceDirOf(tip);
           const tests = readRecord(testsDir);
           const tested = (tests?.[section] as Array<{ module?: string; id?: string }> | undefined) ?? [];
           if (tested.some((item) => taken.includes(named(item)))) {
@@ -1929,13 +1967,14 @@ export function createWorkLoop(options: {
       // tests folder taken out - and started again from the module it requires, unless the whole chain's are asked for.
       const again = named !== undefined && named.length > 0 ? conformAgain(file, self, named) : [];
       if (scratch !== undefined) testsFromScratch(file, scratch === "module");
-      const tested = new Set(((readRecord(conformanceDirFor(self.moduleName, modulesRoot(projectDirOf(self.plainFile))))?.[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? []).map((item) => item.id));
+      const tested = new Set(((readRecord(conformanceDirOf(self))?.[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? []).map((item) => item.id));
       const toWrite = (named !== undefined && named.length > 0 ? named : withScenarios).some((funcId) => !tested.has(funcId));
       let wentBack = false;
       // From scratch, the tests are written again at the tips, where they were: nothing built on the module is touched.
       if (scratch === undefined && readRecord(self.buildDir) !== null && toWrite) {
         const why = `${self.moduleName}'s conformance tests were asked for, and they come before anything is built on it`;
-        for (const chain of builtTips(file)) {
+        // Built in one folder, the chain is one codebase: nothing is built on the module apart from it.
+        for (const chain of builtTips(file).filter((built) => !isOneCodebase(built))) {
           const above = chain.slice(chain.findIndex((entry) => entry.buildDir === self.buildDir) + 1);
           if (above.length === 0) continue;
           wentBack = true;
@@ -2219,7 +2258,7 @@ export function createWorkLoop(options: {
 
 /** The codebases of a chain built when functional specs were numbered, before func-ids: their code or tests record is old. */
 function oldCodebases(chain: ChainEntry[]): ChainEntry[] {
-  return chain.filter((entry) => isOldRecord(readRecord(entry.buildDir)) || isOldRecord(readRecord(conformanceDirFor(entry.moduleName, modulesRoot(projectDirOf(entry.plainFile))))));
+  return chain.filter((entry) => isOldRecord(readRecord(entry.buildDir)) || isOldRecord(readRecord(conformanceDirOf(entry))));
 }
 
 /** Why nothing is built on codebases with old records. */

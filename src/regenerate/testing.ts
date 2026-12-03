@@ -6,6 +6,7 @@ import { renderPrompt } from "../prompts.ts";
 import { maskSecrets } from "./masking.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { modulesScratchDir, slashed } from "./paths.ts";
+import { notCodeIn } from "./place.ts";
 import { BASE_RECORD_FILE, RECORD_FILE } from "./paths.ts";
 import { missingToolchain, runUnitScript, scriptFailure, type ScriptRun } from "./test-scripts.ts";
 import { pulseWrote } from "./pulse-files.ts";
@@ -219,10 +220,12 @@ export const NOT_CODE = new Set([
 
 /** Whether a codebase holds a file of its own - as `listFiles` counts them - stopping at the first. */
 export function hasFiles(root: string): boolean {
+  const apart = notCodeIn(root);
   const look = (dir: string): boolean => {
     for (const entry of readdirSync(dir)) {
       if (NOT_CODE.has(entry)) continue;
       const full = join(dir, entry);
+      if (apart.includes(full)) continue;
       if (!statSync(full).isDirectory() || look(full)) return true;
     }
     return false;
@@ -232,6 +235,8 @@ export function hasFiles(root: string): boolean {
 
 export function listFiles(root: string): string[] {
   const found: string[] = [];
+  // A `build-into:` folder's ***plain project and conformance tests are in it, and are not its code.
+  const apart = notCodeIn(root);
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir)) {
       // The state file is the harness's own bookkeeping, not part of the codebase: it is
@@ -239,6 +244,7 @@ export function listFiles(root: string): string[] {
       // or counted when asking whether anything has been built.
       if (NOT_CODE.has(entry)) continue;
       const full = join(dir, entry);
+      if (apart.includes(full)) continue;
       if (statSync(full).isDirectory()) walk(full);
       else found.push(slashed(relative(root, full)));
     }

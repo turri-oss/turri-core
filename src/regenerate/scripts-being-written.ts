@@ -28,14 +28,27 @@ export function writingScript(run: ScriptBeingWritten): () => void {
   writing().runs.add(entry);
   return () => {
     if (!writing().runs.delete(entry)) return;
-    for (const listener of [...writing().ended]) {
-      try {
-        listener();
-      } catch {
-        /* what listens never stops the run's end */
-      }
-    }
+    tell();
   };
+}
+
+/** Each listener told that a testing script may have changed. */
+function tell(): void {
+  for (const listener of [...writing().ended]) {
+    try {
+      listener();
+    } catch {
+      /* what listens never stops the run's end */
+    }
+  }
+}
+
+/**
+ * A testing script written or edited outside a run that writes one - by a chat's agent, or the sentinel fixing it: told
+ * as a run's end is, so a codebase that halted on the script is looked at again.
+ */
+export function testingScriptChanged(): void {
+  tell();
 }
 
 /** Whether a script of this kind is being written for a module of this project built with this module's config file - one written for none is anyone's. */
@@ -75,7 +88,7 @@ export function scriptsWritten(project: string, signal?: AbortSignal): Promise<v
   });
 }
 
-/** Told each time a run writing a script ends. Returns what stops it. */
+/** Told each time a run writing a script ends, or a script is changed (`testingScriptChanged`). Returns what stops it. */
 export function onScriptRunEnded(listener: () => void): () => void {
   writing().ended.add(listener);
   return () => writing().ended.delete(listener);
