@@ -18,7 +18,7 @@ import { scriptsBeingWrittenIn, scriptsWritten, testingScriptChanged, writingScr
 import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
-import { captureBrief, captureCoverage, capturedText, captureRefusal, captureReportFile, captureStartedText, captureTarget, captureUnfinished, prepareCapture } from "./capture/capture.ts";
+import { builtInto, captureBrief, captureCoverage, capturedText, captureRefusal, captureReportFile, captureStartedText, captureTarget, captureUnfinished, prepareCapture } from "./capture/capture.ts";
 import { capturedCodebase, finishPiece } from "./capture/pieces.ts";
 import { finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "./capture/progress.ts";
 import { subagentTool } from "./capture/subagent.ts";
@@ -2663,14 +2663,16 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
   pi.registerCommand("capture", {
     description:
       "Capture an existing codebase into ***plain, whole or piece by piece - the chat's agent does it here, from a map of the code: " +
-      "/capture [path] [what to capture, in your words] [--guide <file>] [--into <folder>] (this folder by default, into <path>/plain; " +
+      "/capture [path] [what to capture, in your words] [--guide <file>] [--into <folder>] (this folder by default, into <path>/plain - " +
+      "in a project that builds into a codebase, or one a capture wrote, that codebase, into the project; " +
       "with words, that piece, built on the pieces before; with none, the whole codebase or the rest of it)",
     handler: async (args, ctx) => {
       const command = `/capture ${args.trim()}`.trim();
       await echoCommand(pi, command);
       const refuse = (text: string) => shownAfterCommand(pi, ctx, command, text, "error", true);
-      // In the project a capture wrote, /capture with no path goes on capturing its codebase, into it.
-      const target = captureTarget(args, cwd, capturedCodebase(cwd));
+      // In the project a capture wrote, or one that builds into a codebase (build-into:), /capture with no path captures
+      // its codebase, into it: the chat goes on here, where its code is regenerated.
+      const target = captureTarget(args, cwd, capturedCodebase(cwd) ?? builtInto(cwd));
       if ("problem" in target) return refuse(target.problem);
       const refusal = captureRefusal(target, cwd);
       if (refusal !== undefined) return refuse(refusal);

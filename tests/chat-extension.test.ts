@@ -389,6 +389,55 @@ describe("/capture", () => {
     }
   });
 
+  it("captures the codebase a project builds into, into that project - its config kept, conformance tests on - and goes on there", async () => {
+    const root = codebase();
+    const plainDir = join(root, "plain");
+    mkdirSync(plainDir);
+    writeFileSync(join(plainDir, "config.turri.yaml"), "# The person's own.\nconformance-tests: false\nbuild-into: ..\n");
+    writeFileSync(join(plainDir, ".gitignore"), "/.turri/*\n");
+    const { writeTestScripts } = await import("./test-scripts.ts");
+    process.chdir(plainDir);
+    const { session, chat, capture, briefs, done } = await captureChat();
+    try {
+      // The project is no codebase of its own: its code is the folder it builds into.
+      await capture(".");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${plainDir} is a project that builds into ${root} (build-into:), not a codebase: /capture there, with no path, captures ${root} into it. Nothing was started.` } });
+      expect(briefs()).toHaveLength(0);
+
+      await capture("only the /links, leave the rest");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 1 of ${root} - "only the /links, leave the rest" - into ${plainDir}.`) } });
+      const brief = briefs()[0]!.message;
+      expect(brief.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1, what: "only the /links, leave the rest" });
+      expect(brief.content).toContain(`${plainDir} builds into this codebase (\`build-into:\` in its config): turri regenerates the code in the codebase itself`);
+      expect(brief.content).toContain("no base folder, and no `base-folder:`");
+      expect(brief.content).not.toContain("base-folder: base");
+      // The codebase mapped without the project in it, and the project's config kept, conformance tests turned on.
+      const map = readFileSync(join(plainDir, ".turri", "capture", "map.md"), "utf8");
+      expect(map).toContain("### src/main.py - 3 lines, python");
+      expect(map).not.toContain("config.turri.yaml");
+      const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
+      expect(config).toContain("# The person's own.");
+      expect(config).toContain("build-into: ..");
+      expect(config).toContain("conformance-tests: true");
+      expect(config).not.toContain("conformance-tests: false");
+      expect(readFileSync(join(plainDir, ".gitignore"), "utf8")).toBe("/.turri/*\n");
+
+      // Done here: regenerated here, into the codebase - no project of its own to open.
+      writeFileSync(join(plainDir, "links.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(join(plainDir, ".turri", "capture", "report.md"), "# Captured /links\n");
+      writeTestScripts(plainDir);
+      const branch = [{ type: "custom_message", ...brief }];
+      const ctx = { ...contextOf(true), mode: "tui", sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;
+      const submitted = (await chat.tools.get("submit_capture")!.execute("id", { summary: "/links." }, undefined, undefined, ctx)).content[0]!.text;
+      expect(submitted).toContain("This piece of the capture is done - piece 1");
+      expect(submitted).toContain("/regenerate, here, regenerates what is captured so far");
+      for (const handler of chat.handlers.get("agent_settled") ?? []) await handler({}, ctx);
+      expect(done).toEqual([expect.objectContaining({ type: "captureDone", root, plainDir: process.cwd() })]);
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("runs its sub-agents on the chat's own model", async () => {
     writeFileSync(join(project, "config.turri.yaml"), "coding-model: p/project-coder:low\n");
     const session = createTurriCore({});

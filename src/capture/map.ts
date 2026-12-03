@@ -797,7 +797,8 @@ export function mapSummary(map: CodeMap, full = false): string {
       }
     }
     inv.folders = [...folders.values()].sort((a, b) => a.path.localeCompare(b.path));
-    lines.push("", "The files that are not code nor tests - what the software reads as it runs goes into the base folder:", inventoryText(inv).split("\n").slice(2).join("\n"));
+    // Where they go is the brief's to say: a base folder, or - in a project that builds into the codebase - where they are.
+    lines.push("", "The files that are not code nor tests - what the software reads as it runs among them:", inventoryText(inv).split("\n").slice(2).join("\n"));
   }
   return lines.join("\n");
 }

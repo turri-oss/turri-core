@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { captureTarget } from "../../src/capture/capture.ts";
+import { builtInto, captureRefusal, captureTarget, type CaptureTarget } from "../../src/capture/capture.ts";
 import { capturedCodebase, capturePieces, choosePiece, finishPiece, keepPiece, pieceName, pieceRequestFile, type CapturePiece } from "../../src/capture/pieces.ts";
 import { captureProgressFile } from "../../src/capture/progress.ts";
 
@@ -58,6 +58,44 @@ describe("/capture's words", () => {
     expect(captureTarget("billing --guide", at("app"))).toEqual({ problem: expect.stringContaining("--guide names a file of guidance for the capture") });
     expect(captureTarget("--into", at("app"))).toEqual({ problem: expect.stringContaining("--into names the folder the ***plain goes into") });
     expect(captureTarget("--into a --into b", at("app"))).toEqual({ problem: expect.stringContaining("--into is given twice") });
+  });
+});
+
+describe("a capture into a project that builds into a codebase", () => {
+  /** A codebase with a project in plain/ that builds into it, as `init-config --existing-codebase` writes one. */
+  const existingCodebase = () => {
+    const root = join(dir, "app");
+    mkdirSync(join(root, "plain"), { recursive: true });
+    writeFileSync(join(root, "main.py"), "print('hi')\n");
+    writeFileSync(join(root, "plain", "config.turri.yaml"), "build-into: ..\n");
+    return root;
+  };
+
+  it("captures the codebase into the project from the project itself, and from the codebase", () => {
+    const root = existingCodebase();
+    const plainDir = join(root, "plain");
+    expect(builtInto(plainDir)).toBe(root);
+    for (const target of [captureTarget("billing", plainDir, builtInto(plainDir)), captureTarget("", root), captureTarget("..", plainDir)]) {
+      expect(target).toMatchObject({ root, plainDir });
+      expect(captureRefusal(target as CaptureTarget, plainDir)).toBeUndefined();
+    }
+  });
+
+  it("refuses the project as a codebase, and a capture of another codebase into it", () => {
+    const root = existingCodebase();
+    const plainDir = join(root, "plain");
+    mkdirSync(join(dir, "other"));
+    expect(captureRefusal(captureTarget(".", plainDir) as CaptureTarget, plainDir)).toBe(`${plainDir} is a project that builds into ${root} (build-into:), not a codebase: /capture there, with no path, captures ${root} into it. Nothing was started.`);
+    expect(captureRefusal(captureTarget("../../other --into .", plainDir) as CaptureTarget, plainDir)).toBe(
+      `${plainDir} builds into ${root} (build-into:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`,
+    );
+  });
+
+  it("takes a folder that builds into none for no project of a codebase", () => {
+    mkdirSync(join(dir, "plain"));
+    writeFileSync(join(dir, "plain", "config.turri.yaml"), "conformance-tests: true\n");
+    expect(builtInto(join(dir, "plain"))).toBeUndefined();
+    expect(builtInto(join(dir, "nowhere"))).toBeUndefined();
   });
 });
 

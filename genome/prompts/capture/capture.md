@@ -3,6 +3,7 @@
 {{!-- `map`: the map's summary (src/capture/map.ts mapSummary) - counts, the build order in slices, the files that are not code. --}}
 {{!-- A capture goes piece by piece (src/capture/pieces.ts): `part` - a piece the person named in `what`; `rest` - no words, --}}
 {{!-- after earlier pieces; neither - the whole codebase. `earlier`: the pieces before, listed in `pieces`. --}}
+{{!-- `buildsInto`: the project builds into the codebase (build-into:) - its code is regenerated there, in place, never abandoned. --}}
 {{#if part}}
 Capture a piece of the codebase at {{root}} into ***plain, in the project {{plainDir}}: what the person asked for, in
 their words:
@@ -16,15 +17,22 @@ pieces to come. Their words say what to capture, and may say how too: take that 
 {{#if rest}}
 Capture the rest of the codebase at {{root}} into ***plain, in the project {{plainDir}}: all that the pieces before did
 not capture, so that turri regenerates from that ***plain software that does what this codebase does, through the same
-interface - and the codebase can be abandoned.
+interface{{#if buildsInto}}.{{else}} - and the codebase can be abandoned.{{/if}}
 {{else}}
 Capture the codebase at {{root}} into ***plain, in the project {{plainDir}}: the whole of it, so that turri regenerates
-from that ***plain software that does what this codebase does, through the same interface - and the codebase can be
-abandoned.
+from that ***plain software that does what this codebase does, through the same interface{{#if buildsInto}}.{{else}} - and the codebase can be
+abandoned.{{/if}}
 {{/if}}
 {{/if}}
 You do it, here. This brief says what must hold, what you have, ways that work and when you are done; how you get there -
 what you read, in what order, what you plan, whether you have help - is yours to decide, by what this codebase needs.
+{{#if buildsInto}}
+
+{{plainDir}} builds into this codebase (`build-into:` in its config): turri regenerates the code in the codebase itself,
+on the code there - kept, with its structure, conventions and tests - never in a project of its own. So the project's
+modules make one chain, one folder holding one codebase: a module there that no capture wrote is the person's, for a
+feature of their own - yours go in that chain with it, and it changes only where the chain needs it, said in the report.
+{{/if}}
 {{#if goesOn}}
 
 This {{#if part}}piece{{else}}capture{{/if}} was started before. Read what is in {{plainDir}} and {{work}} first, and go
@@ -165,10 +173,16 @@ You are done when:
   that runs everything comes last. The stack, the conventions and the concepts more than one module uses are in import
   modules, in {{plainDir}}/template, each defined once.
 {{/if}}
+{{#if buildsInto}}
+- What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - stays
+  where it is in the codebase, which the regenerated code is built on: no base folder, and no `base-folder:`, which
+  turri refuses beside `build-into:`.
+{{else}}
 - What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
   {{plainDir}}/base at the paths it has, with `base-folder: base` in {{plainDir}}/config.turri.yaml: the regenerated
   code starts from that folder. What is not the software - vendored, generated, build and development tooling, docs - is
   left out.
+{{/if}}
 {{#if part}}
 - The code of this piece is accounted for: captured, or left out with why. The rest of the codebase is for the pieces to
   come: neither captured nor said to be left out.

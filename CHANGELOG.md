@@ -2,6 +2,12 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
+## Unreleased
+
+### Fixed
+
+- **`/capture` in a project that builds into a codebase captures that codebase, into the project.** In the `plain/` a `turri init-config --existing-codebase` wrote, `/capture` took the project's own folder for the codebase - no code in it - and started a project of its own in `plain/plain`; `/capture ..` was refused, the project holding a config and no capture. Now, with no path, it captures the folder the project builds into (`build-into:`), into the project itself, as `/capture` in a captured project goes on: its config is kept, conformance tests turned on, and the agent is told its code is regenerated there, in place, with no `base/` - `base-folder:` is refused beside `build-into:`. The chat goes on there: the capture done, `/regenerate` regenerates it in the codebase, and the terminal asks to open no other folder. `/capture` from the codebase itself captures into its `plain/` the same way; the project is no codebase, so `/capture .` there is refused, as is a capture of another codebase into it ([into a project that builds into it](docs/capture.md#into-a-project-that-builds-into-it)).
+
 ## 0.6.0 - 2026-12-03
 
 ### Added

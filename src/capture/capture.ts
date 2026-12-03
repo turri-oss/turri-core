@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
-import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, splitModelSpec } from "../config.ts";
-import { currentValue, shownValue, withKeysTurriReads, withSetting } from "../config-edit.ts";
+import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, readProjectConfig, splitModelSpec } from "../config.ts";
+import { currentValue, shownValue, withKeysTurriReads, withSetting, writeSetting } from "../config-edit.ts";
 import { quickStartForCapture } from "../init-config.ts";
 import { checkModules } from "../module-check.ts";
 import { renderPrompt } from "../prompts.ts";
@@ -46,13 +46,29 @@ const CAPTURE_OPTIONS = { "--into": "the folder the ***plain goes into", "--guid
 type CaptureOption = keyof typeof CAPTURE_OPTIONS;
 
 /**
+ * The folder a project builds into (`build-into:`, docs/regenerating.md#building-into-a-folder), by its own config - none
+ * when `dir` is no project, or one that builds into none. A project that builds into a codebase is where a capture of that
+ * codebase is written: the ***plain its code is regenerated from, in place.
+ */
+export function builtInto(dir: string): string | undefined {
+  if (!isProjectDir(dir)) return undefined;
+  try {
+    const named = readProjectConfig(dir).buildInto;
+    return named !== undefined && named !== "" ? resolve(dir, named) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * `/capture [path] [what to capture] [--guide <file>] [--into <folder>]`, read: the codebase, where its ***plain goes, what
  * of it to capture and the guide - or what is wrong with the words. The codebase is the first word when it is written as
  * a path - `.`, `..`, or with a slash in it: `./app`, `../app`, `/work/app` - so a word of what to capture is never taken
- * for a folder; the rest, as the person wrote it, is what to capture. With no path, it is `cwd` - or, when `cwd` is the
- * project a capture wrote, `captured`, the codebase that capture is of: the capture goes on there, into `cwd`.
+ * for a folder; the rest, as the person wrote it, is what to capture. With no path, it is `cwd` - or, when `cwd` is a
+ * project of a codebase, `codebase`: the one a capture that wrote it is of, or the one it builds into (`build-into:`).
+ * Then the capture goes on there, into `cwd`.
  */
-export function captureTarget(args: string, cwd: string, captured?: string): CaptureTarget | { problem: string } {
+export function captureTarget(args: string, cwd: string, codebase?: string): CaptureTarget | { problem: string } {
   const words = [...args.matchAll(/\S+/g)].map((match) => ({ word: match[0], from: match.index, to: match.index + match[0].length }));
   const taken = new Set<number>();
   const given: Partial<Record<CaptureOption, string>> = {};
@@ -81,12 +97,12 @@ export function captureTarget(args: string, cwd: string, captured?: string): Cap
     from = words[at]!.to;
   }
   what = `${what}${args.slice(from)}`.replace(/[ \t]{2,}/g, " ").trim();
-  const goesOn = path === undefined && captured !== undefined;
-  const root = goesOn ? captured : resolve(cwd, path ?? ".");
+  const intoHere = path === undefined && codebase !== undefined;
+  const root = intoHere ? codebase : resolve(cwd, path ?? ".");
   const guide = given["--guide"];
   return {
     root,
-    plainDir: given["--into"] !== undefined ? resolve(cwd, given["--into"]) : goesOn ? cwd : join(root, "plain"),
+    plainDir: given["--into"] !== undefined ? resolve(cwd, given["--into"]) : intoHere ? cwd : join(root, "plain"),
     ...(what !== "" ? { what } : {}),
     ...(guide !== undefined ? { guide: { file: guide, path: resolve(cwd, guide) } } : {}),
   };
@@ -97,7 +113,10 @@ function isWrittenAsPath(word: string): boolean {
   return word === "." || word === ".." || word.includes("/") || word.includes(sep);
 }
 
-/** Why the codebase cannot be captured into `plainDir`, or undefined when it can - a capture started before goes on. */
+/**
+ * Why the codebase cannot be captured into `plainDir`, or undefined when it can: a new or empty folder, a capture started
+ * before - gone on with - or a project that builds into the codebase.
+ */
 export function captureRefusal(target: CaptureTarget, configFrom: string): string | undefined {
   const { root, plainDir } = target;
   if (!existsSync(root) || !statSync(root).isDirectory()) return `${root} is not a folder. Nothing was started.`;
@@ -105,12 +124,21 @@ export function captureRefusal(target: CaptureTarget, configFrom: string): strin
   if (captured !== undefined) {
     return `${root} is the project a capture of ${captured} wrote, not a codebase: /capture there, with no path, goes on capturing ${captured} into it. Nothing was started.`;
   }
+  const builds = builtInto(root);
+  if (builds !== undefined) {
+    return `${root} is a project that builds into ${builds} (build-into:), not a codebase: /capture there, with no path, captures ${builds} into it. Nothing was started.`;
+  }
   if (target.guide !== undefined && !(existsSync(target.guide.path) && statSync(target.guide.path).isFile())) {
     return `--guide names a file of guidance for the capture, and ${target.guide.path} is not one. Nothing was started.`;
   }
   if (existsSync(plainDir) && !statSync(plainDir).isDirectory()) return `${plainDir} is a file: capture writes its ***plain into a folder of its own. Nothing was started.`;
   if (resolve(plainDir) === resolve(root)) return `The ***plain goes into a folder of its own, never the codebase's own folder: name another with --into. Nothing was started.`;
-  if (existsSync(plainDir) && !existsSync(join(plainDir, CAPTURE_WORK_DIR))) {
+  // A project that builds into the codebase is where its capture goes, as it is: its config, and any ***plain of the person's.
+  const into = builtInto(plainDir);
+  if (into !== undefined && resolve(into) !== resolve(root)) {
+    return `${plainDir} builds into ${into} (build-into:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`;
+  }
+  if (into === undefined && existsSync(plainDir) && !existsSync(join(plainDir, CAPTURE_WORK_DIR))) {
     const held = readdirSync(plainDir).filter((entry) => entry !== ".turri" && entry !== ".DS_Store");
     if (held.length > 0) return `${plainDir} holds ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", ..." : ""} and no capture of turri's: capture writes its ***plain into a folder of its own - name another with --into. Nothing was started.`;
   }
@@ -177,13 +205,16 @@ export interface PreparedCapture {
   goesOn: boolean;
   /** Whether the plan an earlier run gave capture_progress is shown again - one it did not finish. */
   planKept: boolean;
+  /** Whether the project builds into the codebase (`build-into:`): its code is regenerated there, in place. */
+  buildsInto: boolean;
   map: CodeMap;
 }
 
 /**
- * The project a capture writes, made ready for its agent: the folder, its config - written once, never over one there -
- * a .gitignore, the working folder, the piece this /capture captures kept there, and the codebase's map - always the whole
- * of it, whatever the piece - written into it, as the agents read it and as data. A new piece starts with no plan.
+ * The project a capture writes, made ready for its agent: the folder, its config - written once, never over one there,
+ * whose conformance tests are turned on - a .gitignore, the working folder, the piece this /capture captures kept there,
+ * and the codebase's map - always the whole of it, whatever the piece - written into it, as the agents read it and as
+ * data. A new piece starts with no plan.
  */
 export async function prepareCapture(target: CaptureTarget, options: { configFrom: string; harnessModel?: string; codingModel?: string; now?: number }): Promise<PreparedCapture> {
   const { root, plainDir } = target;
@@ -202,6 +233,10 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
         ...(options.codingModel !== undefined ? { codingModel: options.codingModel } : {}),
       }),
     );
+  } else if (readProjectConfig(plainDir).conformanceTests !== true) {
+    // A capture's scenarios are run on the original, and are the conformance tests its code is regenerated against: on
+    // in the project it writes - one there already, a project that builds into the codebase, kept as it is otherwise.
+    writeSetting(plainDir, CONFIG_KEYS.conformanceTests, true);
   }
   const gitignore = join(plainDir, ".gitignore");
   if (!existsSync(gitignore)) writeFileSync(gitignore, "plain_modules/**/.plaingit/\ndist/\n");
@@ -209,7 +244,9 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   writeFileSync(join(work, MAP_TEXT), `${mapText(map)}\n`);
   writeFileSync(join(work, MAP_DATA), `${JSON.stringify(map)}\n`);
   const { piece, earlier, goesOn } = chosen;
-  return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, map };
+  const into = builtInto(plainDir);
+  const buildsInto = into !== undefined && resolve(into) === resolve(root);
+  return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, buildsInto, map };
 }
 
 /** What the chat's agent is told to do: the capture's brief - the piece, its guide, the pieces before it - with the map's summary. */
@@ -224,6 +261,7 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     sliceLines: String(SLICE_LINES),
     goesOn: prepared.goesOn,
     planKept: prepared.planKept,
+    buildsInto: prepared.buildsInto,
     unattended: options.unattended,
     part: piece.what !== undefined,
     what: piece.what?.trim() ?? "",
