@@ -40,7 +40,7 @@ describe("linked images", () => {
     writeFileSync(join(dir, "api.yaml"), "openapi: 3.0.0\n");
     writeFileSync(join(dir, "photo.jpg"), PNG);
 
-    const loaded = loadLinkedResources(treeLinking("api.yaml", "mockup.png", "photo.jpg"), null, [dir]);
+    const loaded = loadLinkedResources(treeLinking("api.yaml", "mockup.png", "photo.jpg"), null, [dir], join(dir, "spec"));
 
     expect(loaded.map((resource) => resource.target)).toEqual(["api.yaml", "mockup.png", "photo.jpg"]);
     expect(loaded[0]).toMatchObject({ text: "api.yaml", target: "api.yaml", content: "openapi: 3.0.0\n", source: join(dir, "api.yaml") });
@@ -54,8 +54,8 @@ describe("linked images", () => {
 
   it("refuses an image too large for a model to take, naming the file", () => {
     writeFileSync(join(dir, "huge.png"), Buffer.alloc(6 * 1024 * 1024));
-    expect(() => loadLinkedResources(treeLinking("huge.png"), null, [dir])).toThrow(LinkedImageError);
-    expect(() => loadLinkedResources(treeLinking("huge.png"), null, [dir])).toThrow(/huge\.png/);
+    expect(() => loadLinkedResources(treeLinking("huge.png"), null, [dir], join(dir, "spec"))).toThrow(LinkedImageError);
+    expect(() => loadLinkedResources(treeLinking("huge.png"), null, [dir], join(dir, "spec"))).toThrow(/huge\.png/);
   });
 
   it("refuses a model that cannot read images, saying which and what to do instead", () => {

@@ -46,8 +46,10 @@ by its tag's name wherever this prompt mentions it:
   the exact text the software prints, a sample it must accept - reads the tests' own copy, in the tests folder, by
   its path from the test's own file: what it expects comes from the specification, however the code keeps it.
 {{/if}}
-  copy_resource makes that copy, whole and byte for byte - never type a resource out. A long one is shown cut
-  short: copy it to read the whole of it. A resource that is code - a source file or a build manifest, with no
+  copy_resource makes that copy, whole and byte for byte - never type a resource out.
+  Each one's whole file is at the path its `whole` names, read only, for your file tools and your shell: read it, or
+  grep it, there. A long one is shown cut short, saying where the rest is: when a detail is not in what is shown -
+  a route, a field, a message - look for it there before you decide it is not specified. A resource that is code - a source file or a build manifest, with no
   code-copy - is code that lives elsewhere, linked so you know what your code plugs into: build on it as the
   specification says, and never copy it, nor recreate it or what it belongs to.
   An image among them is attached to your first message, numbered in the order they are listed: look at it.

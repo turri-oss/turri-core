@@ -53,7 +53,7 @@ import { resolveTemplateDirs } from "./paths.ts";
 import { type ChainEntry, copyRequiredCode, findCodebaseTip, newlyRequired } from "./requires.ts";
 import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "./base-folder.ts";
 import { resourceFile } from "../plain/files.ts";
-import { createCopyResourceTool, loadLinkedResources, resourceImages } from "./resources.ts";
+import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
 import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
 import { misplacedConformanceTests, misplacedTestsPrompt } from "./test-kinds.ts";
 import { sectionsOf } from "./state.ts";
@@ -381,7 +381,9 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
       : { ...sectionsOf(builtNow), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
   const resourceDirs = resolveTemplateDirs(tip.plainFile, templateDirs);
   // A linked file the base folder held, in the codebase still, is used from there: its path is said, and it is not copied.
-  const linkedResources = loadLinkedResources(tree, lastFuncId ?? null, resourceDirs).map((resource) => {
+  // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
+  const specFolder = specFolderOf(buildDir);
+  const linkedResources = loadLinkedResources(tree, lastFuncId ?? null, resourceDirs, specFolder).map((resource) => {
     const file = resourceFile(resource.target, resourceDirs);
     const inCodebase = file === null ? undefined : inCodebaseOf(file, seen, tip.plainFile);
     return inCodebase !== undefined ? { ...resource, inCodebase } : resource;
@@ -413,7 +415,7 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
   const runs: TestRun[] = [];
   // Its own runs of the unit tests, watched for a loop - edits that go back and forth while the failure stays.
   const loop = createLoopWatch(buildDir);
-  const fence = confinedTools({ workdir: buildDir, reportsEnvironment: true });
+  const fence = confinedTools({ workdir: buildDir, read: [buildDir, specFolder], write: [buildDir], reportsEnvironment: true });
   const notes = notesForSession(buildDir, `${moduleName} spec change`);
   // What it hands over at the end of a turn, for its reviewer.
   const work = createWorkLedger();
