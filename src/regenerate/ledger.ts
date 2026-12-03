@@ -138,7 +138,9 @@ export type LedgerEvent =
   | { kind: "history.reset"; undone: number; paths: string[] }
   | { kind: "history.rolledBack"; why: string }
   // What the machine lacks.
-  | { kind: "environment.error"; missing: string; source: string; sandbox: boolean };
+  | { kind: "environment.error"; missing: string; source: string; sandbox: boolean }
+  // A testing script a pulse stopped on, repaired - in a session with no front end - and the pulse run again.
+  | { kind: "script.repaired"; files: string[]; wrong: string; change: string };
 
 export type LedgerKind = LedgerEvent["kind"];
 

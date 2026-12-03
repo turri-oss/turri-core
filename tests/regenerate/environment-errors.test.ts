@@ -94,7 +94,7 @@ describe("report_environment_error", () => {
 describe("a pulse the environment stops", () => {
   it("is not run again, its agent's reason goes to the person as it is, and the module's later pulses wait - unrelated ones go on", async () => {
     let runs = 0;
-    const diagnose = vi.fn(async () => "a diagnosis");
+    const diagnose = vi.fn(async () => ({ text: "a diagnosis" }));
     const registry = createJobRegistry({ retries: 1, diagnose });
     const first = registry.start({ kind: "render", summary: "d365 fs 1", lanes: ["d365"], run: async () => ((runs += 1), Promise.reject(jdk("agent"))) });
     const later = registry.start({ kind: "render", summary: "d365 fs 2", lanes: ["d365"], run: async () => ({ report: "built" }) });
@@ -114,7 +114,7 @@ describe("a pulse the environment stops", () => {
 
   it("is worked out at once when the harness found it - not after a second failure", async () => {
     let runs = 0;
-    const diagnose = vi.fn(async () => "To fix - in the environment:\n  1. brew install openjdk@21");
+    const diagnose = vi.fn(async () => ({ text: "To fix - in the environment:\n  1. brew install openjdk@21" }));
     const registry = createJobRegistry({ retries: 1, diagnose });
     const job = registry.start({ kind: "render", summary: "d365 fs 1", lanes: ["d365"], run: async () => ((runs += 1), Promise.reject(jdk("harness"))) });
     const done = await registry.wait(job.id);

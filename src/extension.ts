@@ -77,6 +77,7 @@ import {
   type JobAnnouncement,
 } from "./chat-entries.ts";
 import { describeDiagnosis, diagnoseFailure } from "./regenerate/diagnose.ts";
+import { repairTestingScript, type ScriptFault } from "./regenerate/script-repair.ts";
 import { HISTORY_DIR, historyLog } from "./regenerate/lineage.ts";
 import { defaultBuildDir } from "./regenerate/paths.ts";
 import { describeTurnIncident, describeUsage, JobStoppedError, onModelEvent, type SpecConflict } from "./regenerate/activity.ts";
@@ -328,6 +329,11 @@ export function createTurriCore(
     client?: ClientInfo;
     /** This session is opened in the project a capture wrote: its summary, told in the first chat. */
     captured?: { summary: string };
+    /**
+     * A testing script a pulse stops on is repaired, and the pulse run again (regenerate/script-repair.ts): for a session
+     * with no front end, where no sentinel and no chat would fix it.
+     */
+    repairsScripts?: boolean;
   } = {},
 ): TurriCore {
   setClient(options.client);
@@ -371,8 +377,23 @@ export function createTurriCore(
         // The coding model the job ran on - its model alone: the diagnosis thinks as its role has it.
         model: modelSpec(modelOnly(job.model ?? modelSpec(projectModels(readProjectConfig(cwd)).coding))),
       });
-      return diagnosis !== undefined ? describeDiagnosis(diagnosis) : undefined;
+      return diagnosis !== undefined ? { text: describeDiagnosis(diagnosis), testingScript: diagnosis.whose === "testing-script" } : undefined;
     },
+    // With nobody to fix a testing script a pulse stopped on - no front end, so no sentinel and no chat - an agent on the
+    // main model fixes it as the sentinel would, and the pulse runs again.
+    ...(options.repairsScripts === true
+      ? {
+          repair: (job: Job, fault: ScriptFault, moduleDir?: string) =>
+            repairTestingScript({
+              job,
+              fault,
+              projectDir: cwd,
+              ...(moduleDir !== undefined ? { moduleDir } : {}),
+              harnessDir: PACKAGE_ROOT,
+              model: modelSpec(projectModels(readProjectConfig(cwd)).harness),
+            }),
+        }
+      : {}),
     onChange: (job) => {
       updateActivity(job);
       host.onJobChange?.(job);

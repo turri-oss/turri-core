@@ -340,6 +340,7 @@ interface Job {
     pulse?: number;
     // (undocumented)
     queuedAt: number;
+    repairs?: ScriptRepair[];
     replacedBy?: string;
     report?: string;
     sequence: number;
@@ -742,6 +743,11 @@ export type LedgerEvent = {
     missing: string;
     source: string;
     sandbox: boolean;
+} | {
+    kind: "script.repaired";
+    files: string[];
+    wrong: string;
+    change: string;
 };
 
 // @public (undocumented)
@@ -1090,6 +1096,13 @@ interface ScenarioRef {
     kind: "conformance" | "acceptance";
     // (undocumented)
     text: string;
+}
+
+// @public
+interface ScriptRepair {
+    change: string;
+    files: string[];
+    wrong: string;
 }
 
 // @public
