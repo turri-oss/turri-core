@@ -37,6 +37,9 @@ Check every test the run added or changed:
 - It tests something: every test asserts what the specification says, and fails when that does not hold. No
   placeholder, no `assertTrue(true)`, no empty or skipped test, no failure caught and swallowed, no assertion
   so loose any answer passes.
+- What it expects is the specification's: a linked resource it checks against is read from the tests' own copy, in
+  the tests folder - not from the code's copy or another file of the build. A test that takes what it expects from
+  the software cannot fail when the software is wrong.
 {{#if anyScenarios}}
 - The scenarios of {{#if forChange}}the functionalities the change touches ({{touched}}){{else}}functional spec {{functionality}}{{/if}}, each carried out by at least one test, doing every step it lists, in order, with
   what it names, and asserting every expectation it states. A step left out, replaced by a stand-in, or said
