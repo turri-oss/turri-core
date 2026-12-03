@@ -42,7 +42,7 @@ import { checkModule } from "./module-check.ts";
 import { formatCheckResults } from "./plain/check.ts";
 import { checkPlainTool } from "./parse-tool.ts";
 import { changedFiles, projectFiles } from "./plain-files.ts";
-import { whyFailed } from "./regenerate/diagnose-job.ts";
+import { failureEvidence, whyFailed } from "./regenerate/diagnose-job.ts";
 import { didNotLand } from "./regenerate/failure-reports.ts";
 import { conformanceRefusal, createWorkLoop, TestingStepsMissing, describeModules, isUpToDate, type ModuleStatus, type PlannedPulse, type WorkLoop } from "./regenerate/loop.ts";
 import { didNotPass, PANEL_KEY } from "./regenerate/job-panel.ts";
@@ -377,16 +377,17 @@ export function createTurriCore(
         // The coding model the job ran on - its model alone: the diagnosis thinks as its role has it.
         model: modelSpec(modelOnly(job.model ?? modelSpec(projectModels(readProjectConfig(cwd)).coding))),
       });
-      return diagnosis !== undefined ? { text: describeDiagnosis(diagnosis), testingScript: diagnosis.whose === "testing-script" } : undefined;
+      return diagnosis !== undefined ? describeDiagnosis(diagnosis) : undefined;
     },
-    // With nobody to fix a testing script a pulse stopped on - no front end, so no sentinel and no chat - an agent on the
-    // main model fixes it as the sentinel would, and the pulse runs again.
+    // With nobody to fix a testing script a pulse failed on - no front end, so no sentinel and no chat - an agent on the
+    // main model looks at how it failed, fixes the script as the sentinel would where it is at fault, and the pulse runs
+    // again. It is shown the failure with what the pulse's transcript holds of it: the failing run, the stages.
     ...(options.repairsScripts === true
       ? {
           repair: (job: Job, fault: ScriptFault, moduleDir?: string) =>
             repairTestingScript({
               job,
-              fault,
+              fault: { ...fault, why: [fault.why.trim(), failureEvidence(job)].filter((part) => part !== "").join("\n\n") },
               projectDir: cwd,
               ...(moduleDir !== undefined ? { moduleDir } : {}),
               harnessDir: PACKAGE_ROOT,

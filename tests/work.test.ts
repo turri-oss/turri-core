@@ -228,7 +228,7 @@ describe("a run of work", () => {
     expect(loop.mapPlan().codebases[0]?.stuck?.cause).toBe("its unit tests never passed");
   });
 
-  it("lands a pulse that stopped on its unit testing script once the script is repaired - the run completed, the repair in its report", async () => {
+  it("lands a pulse that failed on its unit testing script once the script is repaired - the run completed, the repair in its report", async () => {
     const app = spec("app", "Print one.");
     const unitScript = join(dir, "test_scripts", "run_unittests_python.sh");
     const working = readFileSync(unitScript, "utf8");
@@ -237,7 +237,6 @@ describe("a run of work", () => {
     const jobs = createJobRegistry({
       retries: 1,
       onFinish: (job) => finished.forEach((listener) => listener(job)),
-      diagnose: async () => ({ text: "To fix - in the project's testing scripts:\n  1. Take --isolated off.", testingScript: true }),
       repair: async () => (writeFileSync(unitScript, working), { files: ["test_scripts/run_unittests_python.sh"], wrong: "isort takes no --isolated", change: "took it off" }),
     });
     const loop = createWorkLoop({ registry: jobs, cwd: dir, planner: false });

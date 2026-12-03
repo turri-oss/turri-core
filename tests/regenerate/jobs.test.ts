@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createJobRegistry, describeJob, firstRegeneration, SCRIPT_REPAIRS, shouldWait, type Job } from "../../src/regenerate/jobs.ts";
-import { scriptFaultError } from "../../src/regenerate/environment-error.ts";
+import { EnvironmentError, scriptFaultError } from "../../src/regenerate/environment-error.ts";
 import type { ScriptFault, ScriptRepair } from "../../src/regenerate/script-repair.ts";
 
 const outcome = (report: string) => ({ report });
@@ -142,7 +142,7 @@ describe("a job that fails", () => {
   it("is run once more; failing again, it is diagnosed and every job queued behind it fails without running", async () => {
     let runs = 0;
     let laterRan = false;
-    const diagnose = vi.fn(async (_job: unknown, failures: string[]) => ({ text: `What happened: failed ${failures.length} times.\nTo fix - in the spec:\n  1. Say where the auth data comes from.` }));
+    const diagnose = vi.fn(async (_job: unknown, failures: string[]) => `What happened: failed ${failures.length} times.\nTo fix - in the spec:\n  1. Say where the auth data comes from.`);
     const registry = createJobRegistry({ retries: 1, diagnose });
     const first = registry.start({
       kind: "conformance",
@@ -237,38 +237,59 @@ describe("a job that fails", () => {
   });
 });
 
-describe("a job that stops on its testing script", () => {
+describe("a job that fails on its testing script", () => {
   const fixedIt: ScriptRepair = { files: ["test_scripts/run_conformance_tests_python.sh"], wrong: "isort takes no --isolated", change: "took --isolated off the isort line" };
-  const scriptsFault = { text: "What happened: isort refused --isolated.\nTo fix - in the project's testing scripts:\n  1. Take --isolated off.", testingScript: true };
+  const diagnosis = "What happened: the static checks failed on every run.\nTo fix - in the code:\n  1. Sort the imports.";
 
-  it("has the script repaired where the registry repairs them, and runs again - nothing queued behind it fails", async () => {
+  it("has its testing scripts looked at as it fails, before it is tried again - repaired, it runs again, and nothing queued behind it fails", async () => {
     let fixed = false;
     let runs = 0;
     let laterRan = false;
+    const diagnose = vi.fn(async () => diagnosis);
     const repair = vi.fn(async (_job: Job, _fault: ScriptFault, _moduleDir?: string) => ((fixed = true), fixedIt));
-    const registry = createJobRegistry({ retries: 1, diagnose: async () => scriptsFault, repair });
+    const registry = createJobRegistry({ retries: 1, diagnose, repair });
     const first = registry.start({
       kind: "conformance",
       summary: "source.plain spec diff conformance",
       lanes: ["/project/plain_modules/source"],
-      run: async () => ((runs += 1), fixed ? { report: "landed", details: { passed: true, landed: true } } : { report: "exit 80: isort: error: unrecognized arguments: --isolated", details: { passed: false } }),
+      run: async () => ((runs += 1), fixed ? { report: "landed", details: { passed: true, landed: true } } : { report: "Stopped at the spec change in source: 2 fixes in a row changed nothing\nexit 80: isort: error: unrecognized arguments: --isolated", details: { passed: false } }),
     });
     const behind = registry.start({ kind: "render", summary: "source.plain fs 8", lanes: ["/project/plain_modules/source"], run: async () => ((laterRan = true), { report: "built" }) });
 
     const done = await registry.wait(first.id);
-    expect(runs).toBe(3);
+    expect(runs).toBe(2);
     expect(done.status).toBe("succeeded");
     expect(done.failedForGood).toBeUndefined();
-    expect(done.diagnosis).toBeUndefined();
+    expect(diagnose).not.toHaveBeenCalled();
     expect(done.repairs).toEqual([fixedIt]);
-    // Told what the diagnosis found and how the last attempt ended, with the module it works in.
+    // Told how it failed, whatever it failed on, with the module it works in.
     const [, fault, moduleDir] = repair.mock.calls[0]!;
-    expect(fault.why).toContain("Take --isolated off.");
+    expect(fault.why).toContain("2 fixes in a row changed nothing");
     expect(fault.why).toContain("unrecognized arguments: --isolated");
     expect(moduleDir).toBe("/project/plain_modules/source");
-    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text.includes("repaired test_scripts/run_conformance_tests_python.sh: isort takes no --isolated - running the pulse again"))).toBe(true);
+    const stages = done.transcript.filter((entry) => entry.kind === "stage").map((entry) => entry.text);
+    expect(stages).toContain(`the pulse failed - checking whether its testing scripts are at fault (1 of ${SCRIPT_REPAIRS})`);
+    expect(stages).toContain("repaired test_scripts/run_conformance_tests_python.sh: isort takes no --isolated - running the pulse again");
     expect((await registry.wait(behind.id)).status).toBe("succeeded");
     expect(laterRan).toBe(true);
+  });
+
+  it("is tried again, then diagnosed, as before when its scripts are not at fault - the diagnosis goes to the second look", async () => {
+    let runs = 0;
+    const repair = vi.fn(async (_job: Job, _fault: ScriptFault) => undefined);
+    const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
+    const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ((runs += 1), { report: `exit 1: attempt ${runs}`, details: { passed: false } }) });
+    const done = await registry.wait(job.id);
+    expect(runs).toBe(2);
+    expect(done.status).toBe("failed");
+    expect(done.failedForGood).toBe(true);
+    expect(done.error).toContain("Sort the imports.");
+    expect(done.repairs).toBeUndefined();
+    expect(repair).toHaveBeenCalledTimes(2);
+    expect(repair.mock.calls[0]![1].why).toBe("exit 1: attempt 1");
+    expect(repair.mock.calls[1]![1].why).toContain("Sort the imports.");
+    expect(repair.mock.calls[1]![1].why).toContain("The last attempt ended with:\nexit 1: attempt 2");
+    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === "the testing scripts are not at fault, or were not repaired - going on")).toBe(true);
   });
 
   it("has a script the debugger found at fault repaired at once - no second try and no diagnosis first", async () => {
@@ -291,27 +312,67 @@ describe("a job that stops on its testing script", () => {
     expect(runs).toBe(2);
     expect(diagnose).not.toHaveBeenCalled();
     expect(repair).toHaveBeenCalledWith(expect.objectContaining({ id: job.id }), expect.objectContaining({ kind: "conformance", script: "/project/test_scripts/run_conformance_tests_python.sh" }), undefined);
+    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === `the testing script is at fault - repairing it (1 of ${SCRIPT_REPAIRS})`)).toBe(true);
   });
 
-  it("fails for good, as before, when the script was not repaired", async () => {
-    const registry = createJobRegistry({ retries: 1, diagnose: async () => scriptsFault, repair: async () => undefined });
-    const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ({ report: "exit 80", details: { passed: false } }) });
-    const done = await registry.wait(job.id);
-    expect(done.status).toBe("failed");
-    expect(done.failedForGood).toBe(true);
-    expect(done.error).toContain("Take --isolated off.");
-    expect(done.repairs).toBeUndefined();
-  });
-
-  it(`is repaired at most ${SCRIPT_REPAIRS} times - a script still at fault after that fails the pulse for good`, async () => {
+  it("has its scripts looked at when its agent says the machine lacks something - with the harness's own run of the script, which did not show it, as an isort flag reported as an isort missing", async () => {
     let runs = 0;
     const repair = vi.fn(async () => fixedIt);
-    const registry = createJobRegistry({ retries: 1, diagnose: async () => scriptsFault, repair });
+    const registry = createJobRegistry({ retries: 1, diagnose: vi.fn(async () => undefined), repair });
+    const script = "/project/test_scripts/run_conformance_tests_python.sh";
+    const job = registry.start({
+      kind: "conformance",
+      summary: "source.plain spec diff conformance",
+      run: async () => {
+        runs += 1;
+        if (runs === 1) {
+          throw new EnvironmentError({
+            moduleName: "source",
+            missing: "an isort that accepts the `--isolated` flag",
+            neededBy: "the isort static check of the conformance tests",
+            source: "agent",
+            scriptRun: { kind: "conformance", path: script, exitCode: 80, output: "python -m isort: error: unrecognized arguments: --isolated\nStatic checks: FAILED" },
+          });
+        }
+        return { report: "landed", details: { passed: true, landed: true } };
+      },
+    });
+
+    const done = await registry.wait(job.id);
+    expect(done.status).toBe("succeeded");
+    expect(runs).toBe(2);
+    const [, fault] = repair.mock.calls[0] as unknown as [Job, ScriptFault];
+    expect(fault).toMatchObject({ kind: "conformance", script });
+    expect(fault.why).toContain("the environment lacks an isort that accepts the `--isolated` flag");
+    expect(fault.why).toContain("it exited 80, not for want of a toolchain:\npython -m isort: error: unrecognized arguments: --isolated");
+    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === `the pulse stopped on its environment - checking whether its testing scripts are at fault (1 of ${SCRIPT_REPAIRS})`)).toBe(true);
+  });
+
+  it("stops as before on what the machine lacks when its scripts are not at fault - the agent's reason goes to the person as it is", async () => {
+    let runs = 0;
+    const repair = vi.fn(async () => undefined);
+    const registry = createJobRegistry({ retries: 1, repair });
+    const job = registry.start({
+      kind: "render",
+      summary: "d365 fs 1",
+      run: async () => ((runs += 1), Promise.reject(new EnvironmentError({ moduleName: "d365", missing: "JDK 21", neededBy: "mvn test", source: "agent" }))),
+    });
+    const done = await registry.wait(job.id);
+    expect(runs).toBe(1);
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(done.status).toBe("failed");
+    expect(done.error).toMatch(/^\*\*d365 stopped: the environment lacks JDK 21\.\*\*/);
+  });
+
+  it(`has its scripts repaired at most ${SCRIPT_REPAIRS} times - one still failing after that is tried again and fails for good`, async () => {
+    let runs = 0;
+    const repair = vi.fn(async () => fixedIt);
+    const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
     const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }) });
     const done = await registry.wait(job.id);
     expect(repair).toHaveBeenCalledTimes(SCRIPT_REPAIRS);
-    // Each repair gives the pulse its tries again: once, and once more.
-    expect(runs).toBe(2 * (SCRIPT_REPAIRS + 1));
+    // Each repair runs it again from its start; past the last, its one more try.
+    expect(runs).toBe(SCRIPT_REPAIRS + 2);
     expect(done.status).toBe("failed");
     expect(done.repairs).toHaveLength(SCRIPT_REPAIRS);
     expect(done.error).toContain("Failed 2 times");
@@ -319,12 +380,12 @@ describe("a job that stops on its testing script", () => {
 
   it("is not repaired where the registry repairs nothing - a session with a front end, whose sentinel or chat fixes it", async () => {
     let runs = 0;
-    const registry = createJobRegistry({ retries: 1, diagnose: async () => scriptsFault });
+    const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis });
     const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }) });
     const done = await registry.wait(job.id);
     expect(runs).toBe(2);
     expect(done.status).toBe("failed");
-    expect(done.error).toContain("Take --isolated off.");
+    expect(done.error).toContain("Sort the imports.");
   });
 });
 
