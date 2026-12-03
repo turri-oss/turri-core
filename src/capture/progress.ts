@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CAPTURE_WORK_DIR } from "./capture.ts";
 
@@ -76,6 +76,17 @@ function keptProgress(plainDir: string): Pick<CaptureProgress, "phases" | "curre
   } catch {
     return undefined;
   }
+}
+
+/** Whether the plan kept for the capture into `plainDir` was done, every phase of it: a finished run's. */
+export function progressFinished(plainDir: string): boolean {
+  const kept = keptProgress(plainDir);
+  return kept !== undefined && kept.phases.length > 0 && kept.current >= kept.phases.length;
+}
+
+/** The plan kept forgotten: a new piece of a capture starts with none - the one kept is a piece's before it. */
+export function forgetProgress(plainDir: string): void {
+  rmSync(captureProgressFile(plainDir), { force: true });
 }
 
 /** Keeps the plan and place on disk - never failing the agent's call for it. */
