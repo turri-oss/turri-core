@@ -47,6 +47,8 @@ When writing or editing an `***implementation reqs***` section in a `.plain` fil
 ## Conciseness
 - State each req in the fewest plain words that stay exact — see `concise-specs.md`
 - Do not restate the standard behavior of a technology this section already names
+- A req whose exact detail would bury this section - a field-by-field transformation, a table of codes, an
+  algorithm's steps - stays here as one line naming its concept, and the detail goes in the module's annex (`annexes.md`)
 
 ## No duplication
 - Do not duplicate guidance already present in the file or its imports
