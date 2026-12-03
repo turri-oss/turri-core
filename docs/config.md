@@ -143,7 +143,7 @@ Keys are written with dashes; underscores are read the same (`mutation_testing`)
 | role | the agents |
 | --- | --- |
 | `default` | every role not named below - but the conversation's side |
-| `chat` | `turri`'s model - the same as `harness-model`, which it wins over - and, in a headless run, the agent that [repairs a testing script](headless.md#a-testing-script-that-is-wrong) a pulse stopped on |
+| `chat` | `turri`'s model - the same as `harness-model`, which it wins over - and, in a headless run, the agent that [repairs a testing script](headless.md#a-testing-script-that-is-wrong) a pulse failed on |
 | `sentinel` | [the sentinel](sentinel.md): checks every finished pulse, and tests what was launched. Unnamed, the chat's model |
 | `planner` | the conversation's side: the planner's agents. Unnamed, the chat's model |
 | `diagnosis` | the diagnosis of a job that failed for good: why it did not land, and what to do. Unnamed, the coding model the job ran on, thinking medium |
