@@ -83,6 +83,7 @@ export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeActi
 export type { CheckRequest } from "../sentinel-check.ts";
 export { launchText, type Launch, type LaunchStatus, type LaunchStopped } from "../launch-track.ts";
 export { formatDuration, pulseName, type Job, type JobDetails, type PulseCases, type PulseSpec } from "../regenerate/jobs.ts";
+export type { ScriptRepair } from "../regenerate/script-repair.ts";
 export { didNotPass, pulseCost } from "../regenerate/job-panel.ts";
 export { describeAgents, type ModelEvent, type TranscriptEntry } from "../regenerate/activity.ts";
 export type { SpecGap } from "../regenerate/notes.ts";

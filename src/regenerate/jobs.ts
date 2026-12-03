@@ -10,6 +10,7 @@ import { currentChat } from "../chat-scope.ts";
 import { pulseEnded, pulseWrote } from "./pulse-files.ts";
 import type { SpecGap } from "./notes.ts";
 import { keepFailureReport } from "./failure-reports.ts";
+import type { ScriptFault, ScriptRepair } from "./script-repair.ts";
 
 /**
  * Background jobs for conversation mode.
@@ -106,6 +107,8 @@ export interface Job {
   logFile?: string;
   /** Why it failed for good, and what to do, as the diagnosis found. */
   diagnosis?: string;
+  /** The testing scripts it stopped on and that were repaired, oldest first: each time, it was run again. */
+  repairs?: ScriptRepair[];
   /** It stopped because the environment lacks something: what the person is told. */
   environment?: string;
   /** What to tell the agent when it asks how the job went. */
@@ -214,6 +217,15 @@ const ACTIVITY_LINES = 10;
 const MAX_TRANSCRIPT_CHARS = 600_000;
 
 
+/** What the diagnosis of a job that failed for good found: its text for the person, and whether the fix is a testing script's. */
+export interface JobDiagnosis {
+  text: string;
+  testingScript?: boolean;
+}
+
+/** How many times a job's testing script is repaired before the job fails for good on it. */
+export const SCRIPT_REPAIRS = 2;
+
 /** What a stopped job says when the person stopped it. */
 export const STOPPED_ON_REQUEST = "Stopped on request.";
 
@@ -231,7 +243,13 @@ export function createJobRegistry(options?: {
    */
   retries?: number;
   /** Why a job failed for good, and what to do: for the person, with both failures. */
-  diagnose?: (job: Job, failures: string[], jobLog?: string) => Promise<string | undefined>;
+  diagnose?: (job: Job, failures: string[], jobLog?: string) => Promise<JobDiagnosis | undefined>;
+  /**
+   * A job that stopped on a testing script - the debugger found the script at fault, or the diagnosis puts the fix in the
+   * project's testing scripts - has it repaired, and runs again: what was changed, or undefined when nothing was. Given
+   * only where nobody else would fix it - a session with no front end. At most SCRIPT_REPAIRS times a job.
+   */
+  repair?: (job: Job, fault: ScriptFault, moduleDir?: string) => Promise<ScriptRepair | undefined>;
   /**
    * How many jobs may run at once. Jobs whose lanes are free still wait for a slot past it - each
    * module's jobs build and test on this machine, and ten modules at once would ask for more than it
@@ -455,8 +473,31 @@ export function createJobRegistry(options?: {
           { modules: input.lanes ?? [] },
         );
       };
+      /** How many times its testing script was repaired. */
+      let repairs = 0;
+      /**
+       * The testing script it stopped on, repaired - where the registry repairs them, at most SCRIPT_REPAIRS times: true
+       * when it was, and the job runs again as if it had not failed yet.
+       */
+      const repaired = async (fault: ScriptFault): Promise<boolean> => {
+        if (options?.repair === undefined || repairs >= SCRIPT_REPAIRS) return false;
+        repairs += 1;
+        sink.stage(`the testing script is at fault - repairing it (${repairs} of ${SCRIPT_REPAIRS})`);
+        const repair = await withActivity(sink, () => healing("script repair", () => options.repair!(job, fault, input.lanes?.[0]), (found) => found?.wrong));
+        if (repair === undefined) {
+          sink.stage("the testing script was not repaired");
+          return false;
+        }
+        job.repairs = [...(job.repairs ?? []), repair];
+        record({ kind: "script.repaired", files: repair.files, wrong: firstLine(repair.wrong, 300), change: firstLine(repair.change, 300) }, place);
+        sink.stage(`repaired ${repair.files.join(", ")}: ${firstLine(repair.wrong, 200)} - running the pulse again`);
+        // It runs again from the start: what showed the script wrong is the repair's, not the work's.
+        job.diagnosis = undefined;
+        job.failedForGood = undefined;
+        return true;
+      };
       const runGuarded = async (): Promise<JobOutcome> => {
-        const failures: string[] = [];
+        let failures: string[] = [];
         for (let attempt = 0; ; attempt += 1) {
           let outcome: JobOutcome | undefined;
           let error: unknown;
@@ -473,14 +514,29 @@ export function createJobRegistry(options?: {
           if (error === undefined && !didNotPass(outcome!)) return outcome!;
           // The environment lacks something: no retry would find it - the pulse stops, the module's later pulses wait,
           // and the person is told. What the harness found itself is worked out at once; what an agent said goes as it is.
+          // A testing script at fault - the debugger's finding, or the diagnosis's - is repaired where nobody else would.
           if (error instanceof EnvironmentError) {
             job.failedForGood = true;
             record({ kind: "environment.error", missing: firstLine(error.missing, 300), source: error.source, sandbox: error.sandbox !== undefined }, place);
+            let diagnosed: JobDiagnosis | undefined;
             if (error.source === "harness" && options?.diagnose !== undefined) {
               sink.stage("the environment lacks something - working out what to do about it");
-              job.diagnosis = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, [error.message, describeEnvironmentError(error, input.rerun)], log?.file), (found) => found));
+              diagnosed = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, [error.message, describeEnvironmentError(error, input.rerun)], log?.file), (found) => found?.text));
+              job.diagnosis = diagnosed?.text;
             }
-            job.environment = describeEnvironmentError(error, input.rerun);
+            const environment = describeEnvironmentError(error, input.rerun);
+            const fault: ScriptFault | undefined =
+              error.script !== undefined
+                ? { why: environment, kind: error.script.kind, script: error.script.path }
+                : diagnosed?.testingScript === true
+                  ? { why: [environment, "", diagnosed.text].join("\n") }
+                  : undefined;
+            if (fault !== undefined && (await repaired(fault))) {
+              failures = [];
+              attempt = -1;
+              continue;
+            }
+            job.environment = environment;
             throw new Error([job.environment, ...(job.diagnosis !== undefined ? ["", job.diagnosis] : [])].join("\n"));
           }
           failures.push(error !== undefined ? (error instanceof Error ? error.message : String(error)) : outcome!.report);
@@ -492,9 +548,16 @@ export function createJobRegistry(options?: {
           job.failedForGood = true;
           // What its last attempt said of itself - where its gate stopped it - stays with the job that failed.
           if (outcome?.details !== undefined) job.details = outcome.details;
+          let diagnosed: JobDiagnosis | undefined;
           if (options?.diagnose !== undefined) {
             sink.stage("the pulse failed again - working out why, and what has to be done");
-            job.diagnosis = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, failures, log?.file), (found) => found));
+            diagnosed = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, failures, log?.file), (found) => found?.text));
+            job.diagnosis = diagnosed?.text;
+          }
+          if (diagnosed?.testingScript === true && (await repaired({ why: [diagnosed.text, "", "The last attempt ended with:", failures.at(-1)!.trim().slice(-4000)].join("\n") }))) {
+            failures = [];
+            attempt = -1;
+            continue;
           }
           throw new Error(
             [

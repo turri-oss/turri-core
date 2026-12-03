@@ -580,6 +580,8 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     ...(dialogsFor !== undefined ? { dialogs: dialogsFor } : {}),
     ...(client !== undefined ? { client } : {}),
     ...(captured !== undefined ? { captured } : {}),
+    // Unattended: a testing script a pulse stops on has nobody else to fix it.
+    repairsScripts: frontend === undefined,
   });
   const stopLedger = onLedgerEvent((entry, project) => {
     if (resolve(project) !== cwd) return;
