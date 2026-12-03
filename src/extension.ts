@@ -19,6 +19,7 @@ import { applyBedrockRegion } from "./bedrock-region.ts";
 import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
 import { captureBrief, captureCoverage, capturedText, captureRefusal, captureReportFile, captureStartedText, captureTarget, captureUnfinished, prepareCapture } from "./capture/capture.ts";
+import { finishPiece } from "./capture/pieces.ts";
 import { finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "./capture/progress.ts";
 import { subagentTool } from "./capture/subagent.ts";
 import { createAskUserTool } from "./tools.ts";
@@ -70,6 +71,7 @@ import {
   CAPTURE_MESSAGE,
   CAPTURE_REPORT_MESSAGE,
   isChatEntryOf,
+  type ChatMessageMap,
   type CommandOutcome,
   type Exchange,
   type JobAnnouncement,
@@ -2026,10 +2028,10 @@ export function turnOnConformance(core: TurriCore, plainFile?: string): string {
 }
 
 /**
- * The capture this chat is doing - the codebase, the project it goes into and when this run of it began: the last capture
- * brief in its conversation names it - or none.
+ * The capture this chat is doing - the codebase, the project it goes into, when this run of it began and the piece it
+ * captures: the last capture brief in its conversation names it - or none.
  */
-function captureOf(ctx: ExtensionContext): { root: string; plainDir: string; started?: number } | undefined {
+function captureOf(ctx: ExtensionContext): ChatMessageMap[typeof CAPTURE_MESSAGE] | undefined {
   const entries = ctx.sessionManager.getBranch();
   for (let at = entries.length - 1; at >= 0; at -= 1) {
     const entry = entries[at]!;
@@ -2572,11 +2574,14 @@ function registerCheckPlain(pi: ExtensionAPI, cwd: string, dialogs?: AskUserIO, 
 }
 
 /**
- * /capture [path] [--into <folder>]: the codebase at path - the chat's folder by default - captured into ***plain in
- * <path>/plain by this chat's own agent (docs/capture.md). A command alone, the person's: a capture turns conformance tests
- * on in the project it writes. The harness makes that project, its config and the codebase's map, and briefs the agent;
- * the agent does the rest here, as it sees fit - writers, sub-agents, for its parts if it wants them. Unattended - pi's print and json modes, `turri -p
- * "/capture"` - nobody is asked, and the command waits for the agent, so the run ends as the capture does.
+ * /capture [path] [what to capture] [--guide <file>] [--into <folder>]: the codebase at path - the chat's folder by
+ * default - captured into ***plain in <path>/plain by this chat's own agent (docs/capture.md): with words, the piece they
+ * name, built on the pieces captured before; with none, the whole codebase - or the rest of it, after pieces - and a piece
+ * stopped before it was done is gone on with; a guide, followed where the capture leaves the choice to the agent. A command
+ * alone, the person's: a capture turns conformance tests on in the project it writes. The harness makes that project, its
+ * config and the codebase's map, keeps the piece, and briefs the agent; the agent does the rest here, as it sees fit -
+ * writers, sub-agents, for its parts if it wants them. Unattended - pi's print and json modes, `turri -p "/capture"` -
+ * nobody is asked, and the command waits for the agent, so the run ends as the capture does.
  *
  * The agent ends it with submit_capture, before it tells the person anything: turri waits for the testing scripts being
  * written in the background, checks the captured project (`captureUnfinished`) - the report this run's - and, once it is
@@ -2629,7 +2634,10 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
     emitSessionEvent(session.host, { type: "captureDone", chat: link.id, ...done, report: captureReportFile(done.plainDir) });
   });
   pi.registerCommand("capture", {
-    description: "Capture an existing codebase into ***plain - the chat's agent does it here, from a map of the code: /capture [path] [--into <folder>] (this folder by default, into <path>/plain)",
+    description:
+      "Capture an existing codebase into ***plain, whole or piece by piece - the chat's agent does it here, from a map of the code: " +
+      "/capture [path] [what to capture, in your words] [--guide <file>] [--into <folder>] (this folder by default, into <path>/plain; " +
+      "with words, that piece, built on the pieces before; with none, the whole codebase or the rest of it)",
     handler: async (args, ctx) => {
       const command = `/capture ${args.trim()}`.trim();
       await echoCommand(pi, command);
@@ -2659,7 +2667,13 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
       sendChatMessage(
         pi,
         // When this run began: its report is the one written since (captureUnfinished).
-        { customType: CAPTURE_MESSAGE, content: captureBrief(prepared, { unattended }), display: false, details: { root: prepared.root, plainDir: prepared.plainDir, started: Date.now() } },
+        // The piece it captures: submit_capture marks it done.
+        {
+          customType: CAPTURE_MESSAGE,
+          content: captureBrief(prepared, { unattended }),
+          display: false,
+          details: { root: prepared.root, plainDir: prepared.plainDir, started: Date.now(), piece: prepared.piece.number, ...(prepared.piece.what !== undefined ? { what: prepared.piece.what } : {}) },
+        },
         { triggerTurn: true, deliverAs: "followUp" },
       );
       if (unattended) await ctx.waitForIdle();
@@ -2745,7 +2759,7 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
       name: "submit_capture",
       label: "Submit capture",
       description:
-        "End the capture this chat is doing - once you are done, as its last step, before you tell the person anything. turri " +
+        "End the capture this chat is doing - the piece it captures - once you are done, as its last step, before you tell the person anything. turri " +
         "first waits for the testing scripts being written in the background to land, then checks the captured project: the " +
         "report, every config file parsing, every module parsing with no step of adding tests skipped, and the unit and " +
         "conformance testing scripts there. What is not done comes back, each with what puts it right: do it, and call this " +
@@ -2785,18 +2799,27 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
           showProgress(finishedProgress(progress));
           keepProgress(progress);
         }
+        // The piece done: the next /capture is a new one, built on it.
+        if (capture!.piece !== undefined) finishPiece(into, capture!.piece);
         const report = captureReportFile(into);
         const folder = relative(cwd, into) || into;
+        const { what } = capture!;
         // Said to the front ends as this turn ends.
         finished = { root: capture!.root, plainDir: into, summary: params.summary };
+        const built = what !== undefined ? "what is captured so far" : "it";
+        const regenerate = `turri opened in ${into} regenerates ${built}, its first module first: \`cd ${folder} && turri\`, then /regenerate`;
         return {
           content: [
             {
               type: "text" as const,
               text:
-                `The capture is done: every testing script is on disk, and the project in ${into} checks out. Now tell the person your ` +
-                `summary, as you submitted it, in a few lines - the report is ${report} - and that turri opened in ${into} regenerates it, ` +
-                `its first module first: \`cd ${folder} && turri\`, then /regenerate. Then end your turn.`,
+                what !== undefined
+                  ? `This piece of the capture is done - piece ${capture!.piece ?? 1}: every testing script is on disk, and the project in ${into} checks out. ` +
+                    `Now tell the person your summary, as you submitted it, in a few lines - the report is ${report} - and that /capture with ` +
+                    `what to capture next, in their words, captures the next piece on top of this one, and /capture alone the rest of the ` +
+                    `codebase, and that ${regenerate}. Then end your turn.`
+                  : `The capture is done: every testing script is on disk, and the project in ${into} checks out. Now tell the person your ` +
+                    `summary, as you submitted it, in a few lines - the report is ${report} - and that ${regenerate}. Then end your turn.`,
             },
           ],
           details: { plainDir: into, report },
