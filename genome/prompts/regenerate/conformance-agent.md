@@ -50,7 +50,8 @@ Write conformance tests for {{functionality}}.
   code folder, never beside the unit tests. That folder is the conformance suite; the harness runs it,
   and nothing else, as one. When it runs, the tests are put together with a copy of the build, so refer
   to the built files by the paths in <files in the build>, resolved against the current working
-  directory rather than against your test file's own location.
+  directory rather than against your test file's own location. The tests' own files - a linked resource's
+  copy among them - are in this folder, found from the test file's own location.
 - Organise the tests however suits them - files, folders, shared helpers. Make it clear which
 {{#if forChange}}
   functionality a test covers, so its tests can be found and updated later.
