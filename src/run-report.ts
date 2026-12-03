@@ -281,6 +281,20 @@ export function startRunReport(options: RunReportOptions): RunReporter {
       }));
     });
 
+  /** The testing scripts pulses stopped on and that were repaired - in a session with no front end - in the order the pulses started. */
+  const scriptRepairsOf = (jobs: Job[]) =>
+    jobs.flatMap((job) =>
+      (job.repairs ?? []).map((repair) => ({
+        module: job.module ?? null,
+        pulse: job.pulse ?? null,
+        pulse_id: job.id,
+        landed: job.status === "succeeded" && job.details?.landed === true,
+        files: repair.files,
+        what_was_wrong: repair.wrong,
+        what_changed: repair.change,
+      })),
+    );
+
   /** Each request the provider failed and was waited out or stalled on, and each turn turri ended itself: why, and where. */
   const turnIncidentsOf = () =>
     events
@@ -367,6 +381,7 @@ export function startRunReport(options: RunReportOptions): RunReporter {
       pulses: pulsesOf(jobs, now),
       functionalities: functionalitiesOf(attempt(sources.completion)),
       spec_gaps: specGapsOf(jobs),
+      script_repairs: scriptRepairsOf(jobs),
       turn_incidents: turnIncidentsOf(),
       ...(exitParts ?? {}),
       // Kept only in debug mode: otherwise each pulse's go as it ends, and the sessions are never written.
