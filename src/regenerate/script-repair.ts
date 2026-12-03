@@ -9,19 +9,19 @@ import { MODULES_DIR, slashed } from "./paths.ts";
 import { findTestScripts, testingScriptSkill, type ScriptKind } from "./test-scripts.ts";
 
 /**
- * A testing script a pulse stopped on, repaired - in a session with no front end, where no sentinel checks the pulse and
- * nobody reads how it ended until the run is over. A pulse stops on its script when the debugger finds the script fails
- * whatever the code and its tests are, or when the diagnosis of a pulse that failed twice says the fix belongs in the
- * project's testing scripts. An agent of its own on the main chat model - not the coding agent - is given what is wrong
- * and what to fix, and the skill that writes the script as its rules, and fixes the script with the sentinel's tools: the
- * whole project to read, the skill's reference scripts beside it, and only the tooling to write. Then the pulse is run
- * again. What it changed is checked against the files, not taken from its word, and put back when it says the script
- * was not at fault after all.
+ * A pulse that failed, its testing scripts repaired where they are why - in a session with no front end, where no
+ * sentinel checks the pulse and nobody reads how it ended until the run is over. A testing script at fault fails every
+ * try alike, so a pulse that fails has its scripts looked at before it is tried again, and once its diagnosis is in; at
+ * once when the debugger found the script at fault. An agent of its own on the main chat model - not the coding agent -
+ * is given how the pulse failed and the skill that writes each script as its rules, works out whether the scripts are
+ * at fault, and fixes them with the sentinel's tools: the whole project to read, the skills' reference scripts beside
+ * it, and only the tooling to write. Then the pulse runs again from its start. What it changed is checked against the
+ * files, not taken from its word, and put back when it says the scripts were not at fault after all.
  */
 
-/** What shows a testing script is at fault. */
+/** How a pulse failed, for its testing scripts to be looked at. */
 export interface ScriptFault {
-  /** The diagnosis, or the debugger's finding as the pulse stopped on it: what the agent is told. */
+  /** The failure, the debugger's finding or the diagnosis, with what the pulse's transcript holds of it: what the agent is told. */
   why: string;
   /** Which script, when the debugger named it. */
   kind?: ScriptKind;
@@ -108,11 +108,11 @@ export async function repairTestingScript(options: {
     name: "submit_script_repair",
     label: "Submit the script repair",
     description:
-      "Hand over the repair once you are done: whether the testing script was at fault and is fixed now, what was wrong, and what you " +
-      "changed and how you checked it. fixed false puts back whatever you changed, and the pulse stays stopped. Call this once.",
+      "Hand over the repair once you are done: whether the testing scripts were at fault and are fixed now, what was wrong, and what you " +
+      "changed and how you checked it. fixed false puts back whatever you changed, and the pulse goes on as it would have. Call this once.",
     parameters: Type.Object({
-      fixed: Type.Boolean({ description: "true: the script was at fault, and your change fixes it; false: it was not the script's, or you could not fix it" }),
-      what_was_wrong: Type.String({ description: "What was wrong with the script - quote the line and what shows it - or why it was not the script's" }),
+      fixed: Type.Boolean({ description: "true: a script was at fault, and your change fixes it; false: it was not the scripts', or you could not fix it" }),
+      what_was_wrong: Type.String({ description: "What was wrong with the script - quote the line and what shows it - or why it was not the scripts'" }),
       what_changed: Type.String({ description: "What you changed, file by file, and how you checked it; empty with fixed false" }),
     }),
     async execute(_id, params) {
@@ -181,7 +181,7 @@ export function repairPrompt(options: {
     references: options.skills.map((dir) => `- ${join(dir, "assets")}`).join("\n"),
     tooling: options.tooling.map((path) => `- ${path}`).join("\n"),
     configKeys: TOOLING_CONFIG_KEYS.join(", "),
-    why: options.fault.why.trim().slice(-12_000),
+    why: options.fault.why.trim().slice(-20_000),
   });
 }
 
