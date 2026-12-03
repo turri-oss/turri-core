@@ -2672,7 +2672,8 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
       description:
         "The code of the codebase this chat is capturing that its working files do not name yet, by definition, from the map made " +
         "as /capture started. Code is named as `path` or `path:start-end` in any Markdown file of the capture's working folder - " +
-        "a plan, the code beside the functional specs that capture it, what is left out; by default every one of them but the map.",
+        "a plan, the code beside the functional specs that capture it, what is left out; by default every one of them but the map " +
+        "and the person's requests.",
       promptSnippet: "capture_coverage: the code of the codebase being captured that the capture's working files do not name yet",
       parameters: Type.Object({
         files: Type.Optional(
@@ -2680,11 +2681,16 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
             description: "Only these working files or folders, by path in the working folder - a folder for every Markdown file in it: the writers' folders, to see what they captured rather than what was planned.",
           }),
         ),
+        code: Type.Optional(
+          Type.Array(Type.String(), {
+            description: "Only this code: files or folders, by path in the codebase as the map names them - a piece's code, to see what of it is not named yet. By default all of it.",
+          }),
+        ),
       }),
       async execute(_id, params, _signal, _onUpdate, ctx) {
         const into = capturingInto(ctx);
         if (into === undefined) return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
-        return { content: [{ type: "text" as const, text: captureCoverage(into, params.files) }], details: {} };
+        return { content: [{ type: "text" as const, text: captureCoverage(into, params.files, params.code) }], details: {} };
       },
     }),
   );

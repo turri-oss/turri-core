@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, splitModelSpec } from "../config.ts";
 import { currentValue, shownValue, withKeysTurriReads, withSetting } from "../config-edit.ts";
 import { quickStartForCapture } from "../init-config.ts";
@@ -9,6 +9,7 @@ import { isProjectDir, slashed } from "../regenerate/paths.ts";
 import { projectSources } from "../regenerate/requires-chain.ts";
 import { findTestScripts, testingScriptSkill } from "../regenerate/test-scripts.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
+import { capturePieces, pieceRequestFile } from "./pieces.ts";
 import { startedProgress } from "./progress.ts";
 
 /**
@@ -303,10 +304,11 @@ function markdownFiles(dir: string): string[] {
 
 /**
  * How much of the code a capture accounts for, from the map made as it started: the definitions and lines the capture's
- * working files do not name yet - every Markdown file in its working folder but the map, or the files and folders
- * `files` names there. Which files the agent keeps, and how it names the code in them, is its own.
+ * working files do not name yet - every Markdown file in its working folder but the map and the pieces' requests, which
+ * are the person's words, or the files and folders `files` names there - of all the code, or of the files and folders
+ * `code` names in the codebase: a piece's. Which files the agent keeps, and how it names the code in them, is its own.
  */
-export function captureCoverage(plainDir: string, files?: string[]): string {
+export function captureCoverage(plainDir: string, files?: string[], code?: string[]): string {
   const work = join(plainDir, CAPTURE_WORK_DIR);
   let map: CodeMap;
   try {
@@ -315,7 +317,8 @@ export function captureCoverage(plainDir: string, files?: string[]): string {
     return `There is no map of the codebase in ${work}: run /capture again on the codebase to make one.`;
   }
   const notFound: string[] = [];
-  const chosen = (files ?? []).length === 0
+  const requests = new Set(capturePieces(plainDir).map((piece) => pieceRequestFile(plainDir, piece.number)));
+  const chosen = ((files ?? []).length === 0
     ? markdownFiles(work).filter((file) => file !== join(work, MAP_TEXT))
     : files!.flatMap((path) => {
         const full = resolve(work, path);
@@ -325,8 +328,17 @@ export function captureCoverage(plainDir: string, files?: string[]): string {
           notFound.push(path);
           return [];
         }
-      });
-  const lost = notFound.length > 0 ? [`Not found in ${work}: ${notFound.join(", ")}.`] : [];
+      })
+  ).filter((file) => !requests.has(file));
+  // The code asked about, by its names in the codebase: a file, or every file in a folder.
+  const asked = (code ?? []).map((path) => posix.normalize(path.replace(/\\/g, "/")).replace(/^\.\/|\/$/g, "")).filter((path) => path !== "");
+  const inScope = (path: string) => asked.length === 0 || asked.some((name) => name === "." || path === name || path.startsWith(`${name}/`));
+  const unknown = asked.filter((name) => name !== "." && !map.order.some((path) => path === name || path.startsWith(`${name}/`)));
+  if (asked.length > 0) map = { ...map, order: map.order.filter(inScope) };
+  const lost = [
+    ...(notFound.length > 0 ? [`Not found in ${work}: ${notFound.join(", ")}.`] : []),
+    ...(unknown.length > 0 ? [`No code of the codebase is in ${unknown.join(", ")}: \`code\` names its files and folders by their paths in it, as the map does.`] : []),
+  ];
   if (chosen.length === 0) return [...lost, `No working file in ${work} names any code yet: name it as \`path\` or \`path:start-end\`.`].join("\n");
   const text = chosen.map((file) => {
     try {
@@ -338,7 +350,8 @@ export function captureCoverage(plainDir: string, files?: string[]): string {
   const names = chosen.map((file) => slashed(relative(work, file)));
   const title = `Named in ${names.length === 1 ? "1 working file" : `${names.length} working files`} (${names.slice(0, 8).join(", ")}${names.length > 8 ? `, and ${names.length - 8} more` : ""})`;
   const { lines, total, missing, more } = accountedFor(text, map);
-  if (missing.length === 0 && lines === total) return [...lost, `${title}: all ${total} lines of code.`].join("\n");
-  if (missing.length === 0) return [...lost, `${title}: ${lines} of ${total} lines of code - what is left is in no definition, and short: imports, blank lines.`].join("\n");
-  return [...lost, `${title}: ${lines} of ${total} lines of code. Not yet:`, ...missing.map((entry) => `- ${entry}`), ...(more > 0 ? [`- and ${more} files more`] : [])].join("\n");
+  const of = `lines of code${asked.length > 0 ? ` in ${asked.join(", ")}` : ""}`;
+  if (missing.length === 0 && lines === total) return [...lost, `${title}: all ${total} ${of}.`].join("\n");
+  if (missing.length === 0) return [...lost, `${title}: ${lines} of ${total} ${of} - what is left is in no definition, and short: imports, blank lines.`].join("\n");
+  return [...lost, `${title}: ${lines} of ${total} ${of}. Not yet:`, ...missing.map((entry) => `- ${entry}`), ...(more > 0 ? [`- and ${more} files more`] : [])].join("\n");
 }
