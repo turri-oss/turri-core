@@ -191,9 +191,11 @@ export interface TurriEventMap {
   /**
    * The capture `chat` was doing is done - its agent ended it with submit_capture, which checked the project it wrote -
    * and the turn that ended it is over: `root` captured into `plainDir`, the agent's `summary` of it and this run's
-   * `report`, a Markdown file. Sent once a run of a capture; never for a turn that ended part-way, or was stopped.
+   * `report`, a Markdown file - and, for a piece of the codebase the person named, `what`, in their words; none when the
+   * whole codebase, or the rest of it, was captured. Sent once a run of a capture; never for a turn that ended part-way,
+   * or was stopped.
    */
-  captureDone: { chat: string; root: string; plainDir: string; summary: string; report: string };
+  captureDone: { chat: string; root: string; plainDir: string; summary: string; report: string; what?: string };
   /** A provider failing and waited out, or a turn turri ended itself. */
   incident: { text: string; event: ModelEvent };
   /** What the session has spent changed. */

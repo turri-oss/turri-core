@@ -2626,7 +2626,7 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
     sendChatMessage(pi, { customType: CAPTURE_REPORT_MESSAGE, content: capturedText(cwd, told.summary), display: true, details: { report: captureReportFile(cwd) } });
   });
   // A capture this chat ended: said to every front end once the turn that ended it is over.
-  let finished: { root: string; plainDir: string; summary: string } | undefined;
+  let finished: { root: string; plainDir: string; summary: string; what?: string } | undefined;
   pi.on("agent_settled", () => {
     const done = finished;
     finished = undefined;
@@ -2806,7 +2806,7 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
         const folder = relative(cwd, into) || into;
         const { what } = capture!;
         // Said to the front ends as this turn ends.
-        finished = { root: capture!.root, plainDir: into, summary: params.summary };
+        finished = { root: capture!.root, plainDir: into, summary: params.summary, ...(what !== undefined ? { what } : {}) };
         // In the captured project itself, it is regenerated - and the capture goes on - here.
         const here = resolve(into) === resolve(cwd);
         const built = what !== undefined ? "what is captured so far" : "it";

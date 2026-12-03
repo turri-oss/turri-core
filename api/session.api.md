@@ -1992,6 +1992,7 @@ export interface TurriEventMap {
         plainDir: string;
         summary: string;
         report: string;
+        what?: string;
     };
     captureProgress: {
         chat: string;
