@@ -1,0 +1,86 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { capturedCodebase, capturePieces, choosePiece, finishPiece, keepPiece, pieceName, pieceRequestFile, type CapturePiece } from "../../src/capture/pieces.ts";
+import { captureProgressFile } from "../../src/capture/progress.ts";
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "turri-capture-pieces-"));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A place on this machine's disk, whatever the OS: `/work/...` resolved. */
+const at = (...parts: string[]) => join(resolve("/work"), ...parts);
+
+describe("a capture's pieces", () => {
+  const plainDir = () => join(dir, "plain");
+  const kept = () => capturePieces(plainDir());
+
+  it("starts the whole codebase as its first piece when nothing is asked for", () => {
+    const chosen = choosePiece([], {}, 1000);
+    expect(chosen).toEqual({ piece: { number: 1, started: 1000 }, earlier: [], goesOn: false });
+    expect(pieceName(chosen.piece, chosen.earlier)).toBe("the whole codebase");
+  });
+
+  it("keeps each piece, and the request of one asked for with words or a guide for its agent to read again", () => {
+    const guide = { file: "guide.md", text: "Name the modules after what the person does.\n" };
+    keepPiece(plainDir(), dir, choosePiece([], { what: "the billing functionality", guide }, 1000));
+    expect(kept()).toEqual([{ number: 1, what: "the billing functionality", guide, started: 1000 }]);
+    // The codebase is kept from the project: the two moved together still find each other.
+    expect(JSON.parse(readFileSync(join(plainDir(), ".turri", "capture", "pieces.json"), "utf8"))).toMatchObject({ codebase: ".." });
+    expect(capturedCodebase(plainDir())).toBe(dir);
+    const request = readFileSync(pieceRequestFile(plainDir(), 1), "utf8");
+    expect(request).toContain("# Piece 1 of the capture, as the person asked for it");
+    expect(request).toContain("What to capture, in their words:\n\nthe billing functionality");
+    expect(request).toContain("Their guide, from guide.md:\n\nName the modules after what the person does.");
+  });
+
+  it("goes on with a piece stopped before it was done when nothing else is asked for - its own words, or none", () => {
+    keepPiece(plainDir(), dir, choosePiece([], { what: "the billing functionality" }, 1000));
+    expect(choosePiece(kept(), {}, 2000)).toMatchObject({ piece: { number: 1, what: "the billing functionality", started: 1000 }, earlier: [], goesOn: true });
+    expect(choosePiece(kept(), { what: "  The billing\nfunctionality " }, 2000)).toMatchObject({ goesOn: true, piece: { number: 1 } });
+    // A guide given now takes the place of its own.
+    const guide = { file: "better.md", text: "Smaller modules." };
+    expect(choosePiece(kept(), { guide }, 2000)).toMatchObject({ goesOn: true, piece: { number: 1, guide } });
+  });
+
+  it("starts a new piece after the pieces before it - one stopped before it was done left as it was", () => {
+    keepPiece(plainDir(), dir, choosePiece([], { what: "the billing functionality" }, 1000));
+    finishPiece(plainDir(), 1, 1500);
+    const authoring = choosePiece(kept(), { what: "the authoring functionality" }, 2000);
+    expect(authoring).toEqual({ piece: { number: 2, what: "the authoring functionality", started: 2000 }, earlier: [{ number: 1, what: "the billing functionality", started: 1000, done: 1500 }], goesOn: false });
+    keepPiece(plainDir(), dir, authoring);
+    const exports = choosePiece(kept(), { what: "exports" }, 3000);
+    expect(exports).toMatchObject({ piece: { number: 3, what: "exports" }, goesOn: false });
+    expect(exports.earlier.map((piece) => piece.done)).toEqual([1500, undefined]);
+    keepPiece(plainDir(), dir, exports);
+    finishPiece(plainDir(), 3, 3500);
+    // Nothing asked for after the pieces: the rest of the codebase.
+    const rest = choosePiece(kept(), {}, 4000);
+    expect(rest).toMatchObject({ piece: { number: 4, started: 4000 }, goesOn: false });
+    expect(pieceName(rest.piece, rest.earlier)).toBe("the rest of the codebase");
+    expect(kept().map((piece: CapturePiece) => [piece.number, piece.done])).toEqual([[1, 1500], [2, undefined], [3, 3500]]);
+    expect(capturedCodebase(plainDir())).toBe(dir);
+  });
+
+  it("takes a capture an earlier turri started, which kept no pieces, for one piece of the whole codebase - done when its plan was", () => {
+    expect(kept()).toEqual([]);
+    mkdirSync(join(plainDir(), ".turri", "capture"), { recursive: true });
+    writeFileSync(join(plainDir(), ".turri", "capture", "map.json"), "{}\n");
+    expect(kept()).toEqual([{ number: 1, started: expect.any(Number) }]);
+    writeFileSync(captureProgressFile(plainDir()), JSON.stringify({ phases: [{ title: "All of it", share: 1 }], current: 1 }));
+    expect(kept()).toEqual([{ number: 1, started: expect.any(Number), done: expect.any(Number) }]);
+    expect(existsSync(join(plainDir(), ".turri", "capture", "pieces.json"))).toBe(false);
+    // Its codebase is its map's.
+    expect(capturedCodebase(plainDir())).toBeUndefined();
+    writeFileSync(join(plainDir(), ".turri", "capture", "map.json"), JSON.stringify({ root: at("app") }));
+    expect(capturedCodebase(plainDir())).toBe(at("app"));
+  });
+
+  it("names a piece in a few words", () => {
+    expect(pieceName({ number: 1, what: "billing,\n  invoices", started: 0 }, [])).toBe("billing, invoices");
+    expect(pieceName({ number: 1, what: "x".repeat(200), started: 0 }, [])).toHaveLength(80);
+  });
+});
