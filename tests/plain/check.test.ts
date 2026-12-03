@@ -88,6 +88,32 @@ describe("checkPlainFile", () => {
     expect(checkPlainFile(join(dir, "app.plain")).ok).toBe(true);
   });
 
+  it("refuses one link text for two files anywhere in a module - its scenarios too - listing every one", () => {
+    write("app.plain", "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# parse-module\nA module is parsed.\n\n# check-module\nA module is checked.\n");
+    write("fixtures/a.plain.txt", "a\n");
+    write("fixtures/b.plain.txt", "b\n");
+    write("fixtures/c.plain.txt", "c\n");
+    write("tests/app/parse-module.plain", testPlainFile("app", "parse-module", "# parses-a\nParse [the module](fixtures/a.plain.txt).\n\n# parses-c\nParse [the input](fixtures/c.plain.txt).\n"));
+    write("tests/app/check-module.plain", testPlainFile("app", "check-module", "# checks-b\nCheck [the module](fixtures/b.plain.txt).\n\n# checks-c\nCheck [the input](fixtures/a.plain.txt).\n"));
+
+    const result = checkPlainFile(join(dir, "app.plain"));
+
+    expect(result.ok).toBe(false);
+    expect(result.problems).toEqual([
+      "[the input] links fixtures/a.plain.txt and fixtures/c.plain.txt - one link text names one file in a module, its scenarios included: give each file a text of its own",
+      "[the module] links fixtures/a.plain.txt and fixtures/b.plain.txt - one link text names one file in a module, its scenarios included: give each file a text of its own",
+    ]);
+  });
+
+  it("passes one link text for the same file wherever it is linked", () => {
+    write("app.plain", "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# parse-module\nA module is parsed.\n\n# check-module\nA module is checked.\n");
+    write("fixtures/a.plain.txt", "a\n");
+    write("tests/app/parse-module.plain", testPlainFile("app", "parse-module", "# parses\nParse [the module](fixtures/a.plain.txt).\n"));
+    write("tests/app/check-module.plain", testPlainFile("app", "check-module", "# checks\nCheck [the module](fixtures/a.plain.txt).\n"));
+
+    expect(checkPlainFile(join(dir, "app.plain")).ok).toBe(true);
+  });
+
   it("sees a linked resource written after a check that did not find it - in a folder of its own - and one taken away", () => {
     write("app.plain", "***definitions***\n\n- :Api: is the API in [resources/provider/openapi.yaml](resources/provider/openapi.yaml).\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# call-the-api\nCall the :Api:.\n");
     write("tests/app/call-the-api.plain", testPlainFile("app", "call-the-api"));

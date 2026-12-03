@@ -6,12 +6,16 @@ import { projectTestFiles, testPlainFileRefusal } from "../test-plain-files.ts";
 import { plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, PREVIOUS_SYNTAX_HINT, withParseCache } from "./parser.ts";
 import {
   ACCEPTANCE_TESTS,
+  ALLOWED_SPECIFICATION_HEADINGS,
   CONFORMANCE_TESTS,
+  FUNCTIONAL_REQUIREMENTS,
   getFunctionalSpecs,
   TEST_PLAIN_FILES,
+  type FunctionalSpecItem,
   type MarshalledPlainSource,
   type TestPlainFileBinding,
 } from "./spec.ts";
+import type { LinkedResource } from "./markdown.ts";
 
 /**
  * The ***plain language's check of a module, with turri's own parser: it parses the module with its test plain files,
@@ -98,6 +102,18 @@ export function checkParsed(file: string, templateDirs: string[] = []): ParsedCh
       testDir: testDirOf(path),
       requireTestPlainFiles: false,
     });
+    const shared = sharedLinkTexts(tree);
+    if (shared.length > 0) {
+      return {
+        result: {
+          file,
+          ok: false,
+          moduleName,
+          errorType: `${shared.length} link text${shared.length === 1 ? "" : "s"} naming more than one file`,
+          problems: shared,
+        },
+      };
+    }
     const bindings = Object.entries((tree[TEST_PLAIN_FILES] as Record<string, TestPlainFileBinding> | undefined) ?? {});
     return {
       result: {
@@ -119,6 +135,36 @@ export function checkParsed(file: string, templateDirs: string[] = []): ParsedCh
   } catch (error) {
     return { result: failedCheck(file, error) };
   }
+}
+
+/**
+ * Every link text that names more than one file in a module - its sections and its scenarios, read together as a
+ * pulse reads them (`collectLinkedResources`, which stops the pulse on the first). Parsed alone, each file is valid;
+ * only together do they clash, so the parser lets them through and the check says so, all at once.
+ */
+export function sharedLinkTexts(tree: MarshalledPlainSource): string[] {
+  const targets = new Map<string, Set<string>>();
+  const add = (item: { linked_resources?: LinkedResource[] }) => {
+    for (const resource of item.linked_resources ?? []) {
+      const seen = targets.get(resource.text) ?? new Set<string>();
+      seen.add(resource.target);
+      targets.set(resource.text, seen);
+    }
+  };
+  for (const heading of ALLOWED_SPECIFICATION_HEADINGS) {
+    for (const item of (tree[heading] as Array<{ linked_resources?: LinkedResource[] } & Partial<FunctionalSpecItem>> | undefined) ?? []) {
+      add(item);
+      if (heading !== FUNCTIONAL_REQUIREMENTS) continue;
+      for (const scenario of [...(item[CONFORMANCE_TESTS] ?? []), ...(item[ACCEPTANCE_TESTS] ?? [])]) add(scenario);
+    }
+  }
+  return [...targets]
+    .filter(([, files]) => files.size > 1)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(
+      ([text, files]) =>
+        `[${text}] links ${[...files].sort().join(" and ")} - one link text names one file in a module, its scenarios included: give each file a text of its own`,
+    );
 }
 
 /** A check that failed on an error: its message verbatim, and turri's next step when it has one. */
