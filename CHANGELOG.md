@@ -16,6 +16,10 @@
 
 - **A path given to `/capture` is written as one** - `.`, `..` or with a `/` - and only as its first word: any other word is part of what to capture. `/capture app` now captures the functionality "app" of the chat's folder, and `/capture ./app` the folder.
 
+### Fixed
+
+- **A conformance test checks a linked resource against its own copy.** Given a spec whose exact text is a linked resource - `:HelpText: is the exact text of [resources/help.txt](resources/help.txt)` - the conformance agent read the text its tests expect from the copy the code keeps for itself, in the build. Its tests compared the software with a file it ships: they could not fail when that file was wrong, and failed on any code keeping the text another way - a captured codebase's original among them. The conformance agent and its reviewer are now told that the code's copy is under test with the rest of it, and that a test reads the tests' own copy, in the tests folder, by its path from the test's file; the reviewer sends back a test that does not ([where a linked resource goes in the code](docs/regenerating.md)).
+
 ## 0.5.1 - 2026-12-03
 
 ### Added
