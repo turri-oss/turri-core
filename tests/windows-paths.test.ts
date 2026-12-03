@@ -12,6 +12,7 @@ const { importLabel } = await import("../src/regenerate/spec-map.ts");
 const { ownChanges } = await import("../src/background-skills.ts");
 const { sandboxGapOf } = await import("../src/regenerate/environment-error.ts");
 const { scriptCommand } = await import("../src/regenerate/test-scripts.ts");
+const { captureTarget } = await import("../src/capture/capture.ts");
 
 describe("paths on Windows", () => {
   it("runs these tests with Windows paths", async () => {
@@ -77,6 +78,16 @@ describe("paths on Windows", () => {
       "C:\\Users\\anton\\shop\\plain_modules\\app\\tests",
     ]);
     expect(command).toBe("bash 'C:/Users/anton/shop/test_scripts/run_conformance_tests.sh' 'C:/Users/anton/shop/plain_modules/app/code' 'C:/Users/anton/shop/plain_modules/app/tests'");
+  });
+
+  it("takes /capture's first word for the codebase when it is a path written the Windows way, and the rest for what to capture", () => {
+    expect(captureTarget("..\\other the billing functionality --into C:\\out", "C:\\work\\app")).toEqual({
+      root: "C:\\work\\other",
+      plainDir: "C:\\out",
+      what: "the billing functionality",
+    });
+    expect(captureTarget("D:\\code\\app", "C:\\work")).toEqual({ root: "D:\\code\\app", plainDir: "D:\\code\\app\\plain" });
+    expect(captureTarget("billing", "C:\\work\\app")).toEqual({ root: "C:\\work\\app", plainDir: "C:\\work\\app\\plain", what: "billing" });
   });
 
   it("reads no sandbox gap from an error, as Windows has no OS sandbox to hide a file", () => {
