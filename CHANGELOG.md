@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- **A capture's report written as its run starts is that run's.** `submit_capture` took a report whose file time was before the run's start for an earlier run's - and a file's time can be: Linux stamps it from a clock a tick behind turri's, HFS+ keeps whole seconds and FAT two. A report up to two seconds older than the run now counts as its own; an earlier run's is older by a whole capture.
 - **A conformance test checks a linked resource against its own copy.** Given a spec whose exact text is a linked resource - `:HelpText: is the exact text of [resources/help.txt](resources/help.txt)` - the conformance agent read the text its tests expect from the copy the code keeps for itself, in the build. Its tests compared the software with a file it ships: they could not fail when that file was wrong, and failed on any code keeping the text another way - a captured codebase's original among them. The conformance agent and its reviewer are now told that the code's copy is under test with the rest of it, and that a test reads the tests' own copy, in the tests folder, by its path from the test's file; the reviewer sends back a test that does not ([where a linked resource goes in the code](docs/regenerating.md)).
 
 ## 0.5.1 - 2026-12-03
