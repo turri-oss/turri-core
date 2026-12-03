@@ -1,16 +1,59 @@
 {{!-- The capture's brief: what the chat's agent is told as /capture starts (src/capture/capture.ts captureBrief). --}}
 {{!-- It says what must hold, what the agent has, ways that work and when it is done: hints, never steps - how is the agent's own. --}}
 {{!-- `map`: the map's summary (src/capture/map.ts mapSummary) - counts, the build order in slices, the files that are not code. --}}
+{{!-- A capture goes piece by piece (src/capture/pieces.ts): `part` - a piece the person named in `what`; `rest` - no words, --}}
+{{!-- after earlier pieces; neither - the whole codebase. `earlier`: the pieces before, listed in `pieces`. --}}
+{{#if part}}
+Capture a piece of the codebase at {{root}} into ***plain, in the project {{plainDir}}: what the person asked for, in
+their words:
+
+{{what}}
+
+Capture it so that turri regenerates from that ***plain software that does what this part of the codebase does, through
+the same interface. The codebase is captured piece by piece, and this is piece {{number}}: the rest of it is for the
+pieces to come. Their words say what to capture, and may say how too: take that as you take a guide.
+{{else}}
+{{#if rest}}
+Capture the rest of the codebase at {{root}} into ***plain, in the project {{plainDir}}: all that the pieces before did
+not capture, so that turri regenerates from that ***plain software that does what this codebase does, through the same
+interface - and the codebase can be abandoned.
+{{else}}
 Capture the codebase at {{root}} into ***plain, in the project {{plainDir}}: the whole of it, so that turri regenerates
 from that ***plain software that does what this codebase does, through the same interface - and the codebase can be
-abandoned. You do it, here. This brief says what must hold, what you have, ways that work and when you are done; how
-you get there - what you read, in what order, what you plan, whether you have help - is yours to decide, by what this
-codebase needs.
+abandoned.
+{{/if}}
+{{/if}}
+You do it, here. This brief says what must hold, what you have, ways that work and when you are done; how you get there -
+what you read, in what order, what you plan, whether you have help - is yours to decide, by what this codebase needs.
 {{#if goesOn}}
 
-This capture was started before. Read what is in {{plainDir}} and {{work}} first, and go on from it: never redo what is
-done.{{#if planKept}} The plan you last gave capture_progress is still shown: say the phase you are in, and give the plan
-again only if it changed.{{else}} No plan of an earlier run is shown: give capture_progress your plan for what is left.{{/if}}
+This {{#if part}}piece{{else}}capture{{/if}} was started before. Read what is in {{plainDir}} and {{work}} first, and go
+on from it: never redo what is done.{{#if planKept}} The plan you last gave capture_progress is still shown: say the phase
+you are in, and give the plan again only if it changed.{{else}} No plan of an earlier run is shown: give capture_progress
+your plan for what is left.{{/if}}
+{{/if}}
+{{#if earlier}}
+
+The pieces of this codebase captured before this one, as the person asked for them:
+{{pieces}}
+
+What they wrote is in {{plainDir}}, and this piece builds on it. Its modules continue their chain: the first requires the
+last module of the pieces before, and each adds to the software built so far - the same interface, extended. What is
+captured there is not captured again: use its modules and concepts as they are. Change an earlier piece's module only
+where this piece cannot be captured without it, and say each change in the report. A piece stopped before it was done
+left what it wrote as it was: finish what of it this piece needs, or what does not parse; the rest of it is for the
+person to ask for again.
+{{/if}}
+{{#if guided}}
+
+The person gave a guide for this {{#if part}}piece{{else}}capture{{/if}}, from {{guideFile}}:
+
+{{guide}}
+
+Follow it wherever the capture leaves the choice to you - how the code is cut into modules and named, its concepts, what
+is left out, the order you go in. What must hold, below, holds whatever it says: where it asks for something that does
+not, keep to what must hold and tell the person why{{#if unattended}}, in the report{{/if}}. Your writers and helpers
+know only the tasks you write: give each what of the guide bears on its task.
 {{/if}}
 
 What must hold:
@@ -27,7 +70,7 @@ What must hold:
   implement-conformance-testing-script side by side, `plainFile` that module by its whole path,
   {{plainDir}}/<module>.plain (a path is read from this chat's folder), and go on. A part on a stack of its own has its own
   config.turri.<module>.yaml and its own scripts, started as soon as its first module parses. They are no phase of your
-  plan.
+  plan{{#if earlier}}; a piece before may have written them already{{/if}}.
 - What the code leaves open, you decide, and say in the report.
 {{#if unattended}}
   Nobody is here to answer: never ask.
@@ -49,22 +92,36 @@ The level - where a capture most often goes wrong:
 The codebase was mapped by code, with no model: every file sorted into code, tests and the rest; each code file parsed -
 its definitions with their signatures and lines, the code it uses, the tests that use it; the code in build order, each
 file after the files it uses. The map is a hint, not the truth: a call made by name at runtime, or through a framework,
-is not in it. Here is its summary; the whole of it is {{work}}/map.md.
+is not in it.{{#if part}} It maps the whole codebase, not this piece: what is this piece's is yours to find.{{/if}} Here
+is its summary; the whole of it is {{work}}/map.md.
 
 {{map}}
 
 What you have:
 - The map, to plan from without reading every file, and to check the ***plain against.
 - {{work}}, for your working files: your conversation is summed up as it grows, and what is on disk is what you keep.
+{{#if requested}}
+- {{request}}: the person's request for this piece, as they gave it - read it again once your conversation has been
+  summed up.
+{{/if}}
 - subagent: a sub-agent on a part of the codebase and a task you write, on your model, returning what you ask for -
   several side by side when started in one turn; with `shell: true` it runs the code in a copy of it.
 - capture_coverage: the code your working files do not name yet, by definition, from the map - code is named as `path`
-  or `path:start-end`, in a plan, beside the functional specs that capture it, or as left out.
+  or `path:start-end`, in a plan, beside the functional specs that capture it, or as left out{{#if part}}; given `code`,
+  of that code alone{{/if}}.
 - parse, to check a module, and cultivate, for the testing scripts.
 - capture_progress, to show the person your plan and how far through it you are: a bar above their input.
-- submit_capture, to end the capture: turri waits for the testing scripts still being written, and checks what it can.
+- submit_capture, to end the {{#if part}}piece{{else}}capture{{/if}}: turri waits for the testing scripts still being
+  written, and checks what it can.
 
 Ways that work - hints, not steps: take what helps this codebase, and leave the rest.
+{{#if part}}
+- Find this piece in the code from the person's words, by what it does: the entry points that do it - commands, routes,
+  the public API, screens - from the map, the code they reach, and the original's tests of it. Write down which code is
+  this piece's before you capture it, so capture_coverage, given that code, says what of it is not captured yet. Code
+  it shares with the rest is captured as far as this piece needs it, for the pieces to come to build on.
+- Keep this piece's working files in {{pieceFolder}}, apart from the pieces' before it.
+{{/if}}
 - Define the modules first: from the map's build order, each module's code, what it builds on and the concepts it
   introduces, the software's whole interface with the module that captures each entry point, and what is left out. The
   rest hangs on it, and a capture stopped goes on from it.
@@ -92,29 +149,43 @@ Ways that work - hints, not steps: take what helps this codebase, and leave the 
   check it as you write it.
 
 You are done when:
+{{#if earlier}}
+- This piece's modules, each one concern, continue the chain of the pieces before: each builds only on what is before
+  it. The stack, the conventions and the concepts more than one module uses are in import modules, in
+  {{plainDir}}/template, each defined once - those of the pieces before used, never defined again.
+{{else}}
 - The modules, each one concern, require each other in a chain, so each builds only on what is before it, and the code
   that runs everything comes last. The stack, the conventions and the concepts more than one module uses are in import
   modules, in {{plainDir}}/template, each defined once.
+{{/if}}
 - What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
   {{plainDir}}/base at the paths it has, with `base-folder: base` in {{plainDir}}/config.turri.yaml: the regenerated
   code starts from that folder. What is not the software - vendored, generated, build and development tooling, docs - is
   left out.
-- All the code is accounted for: captured, or left out with why.
+{{#if part}}
+- The code of this piece is accounted for: captured, or left out with why. The rest of the codebase is for the pieces to
+  come: neither captured nor said to be left out.
+{{else}}
+- All the code is accounted for: captured{{#if earlier}} - by this piece or the ones before{{/if}} - or left out with why.
+{{/if}}
 - Every functional spec that needs scenarios by the rules has its test plain file - conformance tests are on in
   {{plainDir}}, whatever you are told of this chat's own folder - and every scenario has been run on the original, as its
   conformance test will be, from outside through the interface, and holds.
-- The interface is exact. Regenerated, the software must have the same interface: a library every public function,
-  class and method, with its parameters, defaults, results and errors; a server every route, method, path, parameter,
-  body, header and status code; a command line every command, subcommand, argument and option - each of its names - with
-  its default, output and exit code; a user interface every screen and control and what each does; and for all of them
-  the environment variables, configuration files and keys, files read and written, and formats. Check it against the
-  map: the definitions the entry points, the callers and the original's tests reach. A long exact list may be a linked
-  resource the functional specs refer to.
+- {{#if part}}What this piece captures of the interface is exact{{else}}The interface is exact{{/if}}. Regenerated, the
+  software must have the same interface: a library every public function, class and method, with its parameters,
+  defaults, results and errors; a server every route, method, path, parameter, body, header and status code; a command
+  line every command, subcommand, argument and option - each of its names - with its default, output and exit code; a
+  user interface every screen and control and what each does; and for all of them the environment variables,
+  configuration files and keys, files read and written, and formats. Check it against the map: the definitions the
+  entry points, the callers and the original's tests reach. A long exact list may be a linked resource the functional
+  specs refer to.
 - The testing scripts are written - submit_capture waits for any still being written.
 - Every module parses, every config file in {{plainDir}} parses - a setting changed in a line of its own, every comment
   line kept whole - and {{work}}/report.md says what was captured, the modules in order, their functional specs, what was
-  left out and why, every decision, what you were unsure of, and what to do next.
+  left out and why, every decision, what you were unsure of, and what to do next{{#if earlier}} - piece by piece: this
+  piece's added, what it says of the pieces before kept{{/if}}.
 
 Then call submit_capture with the report in a few lines, before you say anything to the person: it waits for the testing
 scripts still being written in the background, checks the project, and says what is left - or, once it is done, what to
-tell the person. Until it says the capture is done, it is not: never tell the person it is, nor sum it up.
+tell the person. Until it says the {{#if part}}piece{{else}}capture{{/if}} is done, it is not: never tell the person it
+is, nor sum it up.

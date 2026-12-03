@@ -883,7 +883,7 @@
 {
   "name": "submit_capture",
   "label": "Submit capture",
-  "description": "End the capture this chat is doing - once you are done, as its last step, before you tell the person anything. turri first waits for the testing scripts being written in the background to land, then checks the captured project: the report, every config file parsing, every module parsing with no step of adding tests skipped, and the unit and conformance testing scripts there. What is not done comes back, each with what puts it right: do it, and call this again. Once it is done, the result says what to tell the person.",
+  "description": "End the capture this chat is doing - the piece it captures - once you are done, as its last step, before you tell the person anything. turri first waits for the testing scripts being written in the background to land, then checks the captured project: the report, every config file parsing, every module parsing with no step of adding tests skipped, and the unit and conformance testing scripts there. What is not done comes back, each with what puts it right: do it, and call this again. Once it is done, the result says what to tell the person.",
   "promptSnippet": "submit_capture: end the capture - turri waits for its testing scripts and checks the captured project",
   "parameters": {
     "type": "object",

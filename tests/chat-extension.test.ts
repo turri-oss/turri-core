@@ -222,7 +222,7 @@ describe("/capture", () => {
       expect(existsSync(join(plainDir, ".turri", "capture", "map.json"))).toBe(true);
       expect(briefs()).toHaveLength(1);
       const [{ message, options }] = briefs() as [ReturnType<typeof briefs>[number]];
-      expect(message.details).toEqual({ root, plainDir, started: expect.any(Number) });
+      expect(message.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1 });
       expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
       expect(message.content).toContain(`Capture the codebase at ${root} into ***plain, in the project ${plainDir}`);
       expect(message.content).toContain("Code: 1 file, 3 lines");
@@ -248,7 +248,7 @@ describe("/capture", () => {
       expect(chat.entries.at(-1)).toMatchObject({ type: "turri_command_outcome", data: { level: "error", text: expect.stringContaining("holds notes.txt and no capture of turri's") } });
       await capture("./app --into elsewhere");
       expect(briefs()).toHaveLength(1);
-      expect(briefs()[0]!.message.details).toEqual({ root, plainDir: join(project, "elsewhere"), started: expect.any(Number) });
+      expect(briefs()[0]!.message.details).toEqual({ root, plainDir: join(project, "elsewhere"), started: expect.any(Number), piece: 1 });
       await capture("./app --into elsewhere");
       expect(briefs()[1]!.message.content).toContain("This capture was started before");
       // With no plan given before, none is shown again: the agent is asked for one.
@@ -256,6 +256,89 @@ describe("/capture", () => {
       await capture("./nowhere");
       expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${join(project, "nowhere")} is not a folder. Nothing was started.` } });
       expect(briefs()).toHaveLength(2);
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("captures the piece the person names, with their guide, then the next one built on it - going on with one stopped before it was done", async () => {
+    const root = codebase();
+    writeFileSync(join(project, "guide.md"), "Name the modules after what a person does with the app: src/main.py starts it.\n");
+    const { session, chat, capture, briefs, done } = await captureChat();
+    const { writeTestScripts } = await import("./test-scripts.ts");
+    try {
+      await capture("./app the billing functionality --guide missing.md");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `--guide names a file of guidance for the capture, and ${join(project, "missing.md")} is not one. Nothing was started.` } });
+
+      await capture("./app the billing functionality --guide guide.md");
+      const plainDir = join(root, "plain");
+      const work = join(plainDir, ".turri", "capture");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 1 of ${root} - "the billing functionality" - into ${plainDir}, with the guide guide.md. The chat's agent finds it from a map of the whole codebase - 1 code files, 3 lines of code`) } });
+      const billing = briefs()[0]!.message;
+      expect(billing.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1, what: "the billing functionality" });
+      expect(billing.content).toContain(`Capture a piece of the codebase at ${root} into ***plain, in the project ${plainDir}: what the person asked for, in\ntheir words:\n\nthe billing functionality\n\n`);
+      expect(billing.content).toContain("this is piece 1: the rest of it is for the\npieces to come");
+      expect(billing.content).toContain("The person gave a guide for this piece, from guide.md:\n\nName the modules after what a person does with the app: src/main.py starts it.\n\n");
+      expect(billing.content).toContain(`- ${join(work, "pieces", "1", "request.md")}: the person's request for this piece`);
+      expect(billing.content).toContain("- The code of this piece is accounted for");
+      expect(billing.content).not.toContain("All the code is accounted for");
+      expect(billing.content).not.toContain("The pieces of this codebase captured before this one");
+      expect(readFileSync(join(work, "pieces", "1", "request.md"), "utf8")).toContain("the billing functionality");
+
+      // The person's request names code, and is not the capture's account of it; the piece's code is asked about alone.
+      const branch = [{ type: "custom_message", ...billing }];
+      const ctx = { ...contextOf(true), mode: "tui", sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;
+      const coverage = async (params: { files?: string[]; code?: string[] }) => (await chat.tools.get("capture_coverage")!.execute("id", params, undefined, undefined, ctx)).content[0]!.text as string;
+      expect(await coverage({})).toContain("No working file in");
+      writeFileSync(join(work, "pieces", "1", "plan.md"), "billing: src/main.py\n");
+      expect(await coverage({ code: ["src/"] })).toBe("Named in 1 working file (pieces/1/plan.md): all 3 lines of code in src.");
+      expect(await coverage({ code: ["lib"] })).toContain("No code of the codebase is in lib");
+
+      // Done: the next /capture is a new piece, on top of it.
+      writeFileSync(join(plainDir, "billing.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(join(work, "report.md"), "# Captured billing\n");
+      writeTestScripts(plainDir);
+      const submitted = (await chat.tools.get("submit_capture")!.execute("id", { summary: "Billing: one module." }, undefined, undefined, ctx)).content[0]!.text;
+      expect(submitted).toContain("This piece of the capture is done - piece 1");
+      expect(submitted).toContain("/capture alone the rest of the codebase");
+      for (const handler of chat.handlers.get("agent_settled") ?? []) await handler({}, ctx);
+      expect(done).toEqual([expect.objectContaining({ type: "captureDone", plainDir })]);
+
+      await capture("./app the authoring functionality");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`) } });
+      const authoring = briefs()[1]!.message;
+      expect(authoring.details).toMatchObject({ piece: 2, what: "the authoring functionality" });
+      expect(authoring.content).toContain("The pieces of this codebase captured before this one, as the person asked for them:\n1. the billing functionality - done\n\nWhat they wrote");
+      expect(authoring.content).toContain("Its modules continue their chain: the first requires the\nlast module of the pieces before");
+      expect(authoring.content).not.toContain("The person gave a guide");
+      expect(authoring.content).not.toContain("This piece was started before");
+
+      // Stopped before it was done, and asked for again: gone on with.
+      await capture("./app");
+      expect(briefs()[2]!.message.details).toMatchObject({ piece: 2, what: "the authoring functionality" });
+      expect(briefs()[2]!.message.content).toContain("This piece was started before.");
+
+      // Something else asked for instead: a new piece, the one stopped left as it was.
+      await capture("./app exports");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { text: expect.stringContaining("Stopped before it was done, and left as it was: piece 2, the authoring functionality.") } });
+      expect(briefs()[3]!.message.content).toContain("1. the billing functionality - done\n2. the authoring functionality - stopped before it was done\n");
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("captures the rest of the codebase when nothing is asked for after its pieces", async () => {
+    const root = codebase();
+    const { session, capture, briefs } = await captureChat();
+    const { finishPiece } = await import("../src/capture/pieces.ts");
+    try {
+      await capture("./app billing");
+      finishPiece(join(root, "plain"), 1);
+      await capture("./app");
+      const rest = briefs()[1]!.message.content;
+      expect(rest).toContain(`Capture the rest of the codebase at ${root} into ***plain`);
+      expect(rest).toContain("1. billing - done");
+      expect(rest).toContain("- All the code is accounted for: captured - by this piece or the ones before - or left out with why.");
     } finally {
       await session.dispose();
     }

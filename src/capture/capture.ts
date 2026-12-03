@@ -9,14 +9,16 @@ import { isProjectDir, slashed } from "../regenerate/paths.ts";
 import { projectSources } from "../regenerate/requires-chain.ts";
 import { findTestScripts, testingScriptSkill } from "../regenerate/test-scripts.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
-import { capturePieces, pieceRequestFile } from "./pieces.ts";
-import { startedProgress } from "./progress.ts";
+import { capturePieces, choosePiece, keepPiece, pieceFolder, pieceName, pieceRequestFile, type CapturePiece } from "./pieces.ts";
+import { forgetProgress, startedProgress } from "./progress.ts";
 
 /**
- * Capture: an existing codebase, whole, written down as ***plain in a project of its own - `<codebase>/plain` - by the
- * chat's own agent (docs/capture.md). The harness does what needs no model: it makes the project and its config, maps the
- * codebase with Tree-sitter (map.ts) and briefs the agent with what must hold and when it is done; how - what it reads,
- * what it plans, whether writers help it - is the agent's, its working files on disk so a capture stopped goes on from them.
+ * Capture: an existing codebase written down as ***plain in a project of its own - `<codebase>/plain` - by the chat's own
+ * agent (docs/capture.md): whole, or piece by piece, each piece what the person asked for in their words, with a guide if
+ * they gave one, built on the pieces before (pieces.ts). The harness does what needs no model: it makes the project and
+ * its config, maps the codebase with Tree-sitter (map.ts) and briefs the agent with what must hold and when it is done;
+ * how - what it reads, what it plans, whether writers help it - is the agent's, its working files on disk so a capture
+ * stopped goes on from them.
  */
 
 /** Where a capture keeps its working files - the map, the report, and whatever the agent keeps - in the project it writes. */
@@ -93,11 +95,6 @@ function isWrittenAsPath(word: string): boolean {
   return word === "." || word === ".." || word.includes("/") || word.includes(sep);
 }
 
-/** Whether `plainDir` holds a capture started before: it goes on from what is there. */
-export function captureGoesOn(plainDir: string): boolean {
-  return existsSync(join(plainDir, CAPTURE_WORK_DIR));
-}
-
 /** Why the codebase cannot be captured into `plainDir`, or undefined when it can - a capture started before goes on. */
 export function captureRefusal(target: CaptureTarget, configFrom: string): string | undefined {
   const { root, plainDir } = target;
@@ -107,7 +104,7 @@ export function captureRefusal(target: CaptureTarget, configFrom: string): strin
   }
   if (existsSync(plainDir) && !statSync(plainDir).isDirectory()) return `${plainDir} is a file: capture writes its ***plain into a folder of its own. Nothing was started.`;
   if (resolve(plainDir) === resolve(root)) return `The ***plain goes into a folder of its own, never the codebase's own folder: name another with --into. Nothing was started.`;
-  if (existsSync(plainDir) && !captureGoesOn(plainDir)) {
+  if (existsSync(plainDir) && !existsSync(join(plainDir, CAPTURE_WORK_DIR))) {
     const held = readdirSync(plainDir).filter((entry) => entry !== ".turri" && entry !== ".DS_Store");
     if (held.length > 0) return `${plainDir} holds ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", ..." : ""} and no capture of turri's: capture writes its ***plain into a folder of its own - name another with --into. Nothing was started.`;
   }
@@ -161,8 +158,16 @@ export async function captureConfig(source: string | undefined, given: { harness
   return `${header.join("\n")}\n${text.replace(/^\s*\n/, "")}`;
 }
 
-export interface PreparedCapture extends CaptureTarget {
-  /** A capture started before, gone on with. */
+export interface PreparedCapture {
+  /** The codebase captured. */
+  root: string;
+  /** The project the ***plain goes into. */
+  plainDir: string;
+  /** The piece of the codebase this /capture captures: what the person asked for, and its guide. */
+  piece: CapturePiece;
+  /** The pieces captured into the project before this one, in order - done, or stopped before they were. */
+  earlier: CapturePiece[];
+  /** A piece stopped before it was done, gone on with. */
   goesOn: boolean;
   /** Whether the plan an earlier run gave capture_progress is shown again - one it did not finish. */
   planKept: boolean;
@@ -171,13 +176,17 @@ export interface PreparedCapture extends CaptureTarget {
 
 /**
  * The project a capture writes, made ready for its agent: the folder, its config - written once, never over one there -
- * a .gitignore, the working folder, and the codebase's map written into it, as the agents read it and as data.
+ * a .gitignore, the working folder, the piece this /capture captures kept there, and the codebase's map - always the whole
+ * of it, whatever the piece - written into it, as the agents read it and as data. A new piece starts with no plan.
  */
-export async function prepareCapture(target: CaptureTarget, options: { configFrom: string; harnessModel?: string; codingModel?: string }): Promise<PreparedCapture> {
+export async function prepareCapture(target: CaptureTarget, options: { configFrom: string; harnessModel?: string; codingModel?: string; now?: number }): Promise<PreparedCapture> {
   const { root, plainDir } = target;
-  const goesOn = captureGoesOn(plainDir);
+  const guide = target.guide !== undefined ? { file: target.guide.file, text: readFileSync(target.guide.path, "utf8") } : undefined;
+  const chosen = choosePiece(capturePieces(plainDir), { ...(target.what !== undefined ? { what: target.what } : {}), ...(guide !== undefined ? { guide } : {}) }, options.now);
   const work = join(plainDir, CAPTURE_WORK_DIR);
   mkdirSync(work, { recursive: true });
+  keepPiece(plainDir, root, chosen);
+  if (!chosen.goesOn) forgetProgress(plainDir);
   const configFile = join(plainDir, CONFIG_FILE);
   if (!existsSync(configFile)) {
     writeFileSync(
@@ -193,13 +202,14 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   const map = await mapCodebase(root, [plainDir]);
   writeFileSync(join(work, MAP_TEXT), `${mapText(map)}\n`);
   writeFileSync(join(work, MAP_DATA), `${JSON.stringify(map)}\n`);
-  return { root, plainDir, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, map };
+  const { piece, earlier, goesOn } = chosen;
+  return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, map };
 }
 
-
-/** What the chat's agent is told to do: the capture's brief, with the map's summary. */
+/** What the chat's agent is told to do: the capture's brief - the piece, its guide, the pieces before it - with the map's summary. */
 export function captureBrief(prepared: PreparedCapture, options: { unattended: boolean }): string {
-  const { root, plainDir, map } = prepared;
+  const { root, plainDir, map, piece, earlier } = prepared;
+  const requested = piece.what !== undefined || piece.guide !== undefined;
   return renderPrompt("capture/capture", {
     root,
     plainDir,
@@ -209,14 +219,38 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     goesOn: prepared.goesOn,
     planKept: prepared.planKept,
     unattended: options.unattended,
+    part: piece.what !== undefined,
+    what: piece.what?.trim() ?? "",
+    number: String(piece.number),
+    rest: piece.what === undefined && earlier.length > 0,
+    earlier: earlier.length > 0,
+    pieces: earlier.map((each) => `${each.number}. ${pieceName(each, earlier.slice(0, each.number - 1))} - ${each.done !== undefined ? "done" : "stopped before it was done"}`).join("\n"),
+    guided: piece.guide !== undefined,
+    guide: piece.guide?.text.trim() ?? "",
+    guideFile: piece.guide?.file ?? "",
+    requested,
+    request: requested ? pieceRequestFile(plainDir, piece.number) : "",
+    pieceFolder: pieceFolder(plainDir, piece.number),
   });
 }
 
-/** What the person is told as a capture starts. */
+/** What the person is told as a capture starts: the piece, what it builds on, and the codebase counted. */
 export function captureStartedText(prepared: PreparedCapture): string {
-  const { root, plainDir, map } = prepared;
+  const { root, plainDir, map, piece, earlier } = prepared;
   const code = map.files.filter((file) => file.kind === "code").length;
-  return `${prepared.goesOn ? "Going on with the capture of" : "Capturing"} ${root} - ${code} code files, ${map.lines.code} lines of code - into ${plainDir}. The chat's agent captures it from a map of the code, with writers for its parts if it wants them; its working files are in ${join(plainDir, CAPTURE_WORK_DIR)}.`;
+  const counted = `${code} code files, ${map.lines.code} lines of code`;
+  const work = `its working files are in ${join(plainDir, CAPTURE_WORK_DIR)}.`;
+  const guided = piece.guide !== undefined ? `, with the guide ${piece.guide.file}` : "";
+  if (earlier.length === 0 && piece.what === undefined) {
+    return `${prepared.goesOn ? "Going on with the capture of" : "Capturing"} ${root} - ${counted} - into ${plainDir}${guided}. The chat's agent captures it from a map of the code, with writers for its parts if it wants them; ${work}`;
+  }
+  const name = piece.what !== undefined ? `"${pieceName(piece, earlier)}"` : pieceName(piece, earlier);
+  const stopped = earlier.filter((each) => each.done === undefined).map((each) => `${each.number}, ${pieceName(each, earlier.slice(0, each.number - 1))}`);
+  return [
+    `${prepared.goesOn ? "Going on with" : "Capturing"} piece ${piece.number} of ${root} - ${name} - into ${plainDir}${guided}${earlier.length > 0 ? `, building on the piece${earlier.length === 1 ? "" : "s"} before it` : ""}.`,
+    ...(stopped.length > 0 ? [`Stopped before it was done, and left as it was: piece ${stopped.join("; piece ")}.`] : []),
+    `The chat's agent finds it from a map of the whole codebase - ${counted} - with writers for its parts if it wants them; ${work}`,
+  ].join(" ");
 }
 
 /** The capture's report, in its working folder: the agent writes it, and the person is pointed to it. */

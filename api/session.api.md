@@ -194,6 +194,8 @@ export interface ChatMessageMap {
         root: string;
         plainDir: string;
         started?: number;
+        piece?: number;
+        what?: string;
     };
     // (undocumented)
     [CAPTURE_REPORT_MESSAGE]: {

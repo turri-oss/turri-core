@@ -135,7 +135,7 @@ export interface ChatMessageMap {
   [JOB_LANDED_MESSAGE]: JobRef;
   [NOTICE_ANSWER_MESSAGE]: undefined;
   [LAUNCH_MESSAGE]: { launch: string; status: LaunchStatus; replacedBy?: string };
-  [CAPTURE_MESSAGE]: { root: string; plainDir: string; started?: number };
+  [CAPTURE_MESSAGE]: { root: string; plainDir: string; started?: number; piece?: number; what?: string };
   [CAPTURE_REPORT_MESSAGE]: { report: string };
 }
 
@@ -213,7 +213,7 @@ const MESSAGE_SCHEMAS = {
   [JOB_LANDED_MESSAGE]: JobRefSchema,
   [NOTICE_ANSWER_MESSAGE]: undefined,
   [LAUNCH_MESSAGE]: Type.Object({ launch: Str, status: Type.Enum(["waiting", "running", "launched", "failed", "stopped", "superseded"]), replacedBy: Opt(Str) }),
-  [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str, started: Opt(Type.Number()) }),
+  [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str, started: Opt(Type.Number()), piece: Opt(Type.Number()), what: Opt(Str) }),
   [CAPTURE_REPORT_MESSAGE]: Type.Object({ report: Str }),
 };
 
