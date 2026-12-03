@@ -18,8 +18,8 @@ import { confinedTools } from "./confine.ts";
 export interface Diagnosis {
   whatHappened: string;
   cause: string;
-  /** Where the fix belongs: the spec, the environment, the code, or turri itself. */
-  whose: "spec" | "environment" | "code" | "harness";
+  /** Where the fix belongs: the spec, the environment, the code, a testing script of the project's, or turri itself. */
+  whose: "spec" | "environment" | "code" | "testing-script" | "harness";
   todo: string[];
 }
 
@@ -27,7 +27,7 @@ export interface Diagnosis {
 export const DIAGNOSIS_CALLS = 40;
 
 export function describeDiagnosis(diagnosis: Diagnosis): string {
-  const whose = { spec: "the spec", environment: "the environment", code: "the code", harness: "turri itself" }[diagnosis.whose];
+  const whose = { spec: "the spec", environment: "the environment", code: "the code", "testing-script": "the project's testing scripts", harness: "turri itself" }[diagnosis.whose];
   return [
     `What happened: ${diagnosis.whatHappened.trim()}`,
     `Why: ${diagnosis.cause.trim()}`,
@@ -57,8 +57,11 @@ export async function diagnoseFailure(options: {
     parameters: Type.Object({
       what_happened: Type.String({ description: "What the job did and where it failed, both times - in a few sentences" }),
       cause: Type.String({ description: "The root cause, as the logs, the code, the tests or turri's source show it - quote what shows it" }),
-      whose: Type.Union([Type.Literal("spec"), Type.Literal("environment"), Type.Literal("code"), Type.Literal("harness")], {
-        description: "Where the fix belongs: the spec, the environment (a service, a credential, a toolchain), the code, or turri itself",
+      whose: Type.Union([Type.Literal("spec"), Type.Literal("environment"), Type.Literal("code"), Type.Literal("testing-script"), Type.Literal("harness")], {
+        description:
+          "Where the fix belongs: the spec, the environment (a service, a credential, a toolchain), the code, the project's testing scripts " +
+          "(a run_*.sh or prepare_environment*.sh that is itself wrong - a flag its tool does not take, a command under another name here - " +
+          "or where config.turri.yaml says they are), or turri itself",
       }),
       todo: Type.Array(Type.String(), { description: "Exactly what to do, step by step - the file and the change, the command, the setting" }),
     }),
