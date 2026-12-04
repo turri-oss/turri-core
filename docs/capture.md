@@ -38,7 +38,7 @@ What must hold:
 
 **The level**, where captures most often go wrong: the \*\*\*plain is the software as its users see it - what goes in and comes out, the interface, outputs, messages, errors, the state it keeps. It never names a private function, an internal class or its fields, or the algorithm or library the code happens to use, unless the interface shows it - what callers call or import, what the original's tests use, what an output depends on: a functional spec another implementation with the same interface would fail says too much. It is far shorter than the code - what an operation achieves, not each step it takes - and exact where the interface is.
 
-What it has: the map, `map.md`, to plan from without reading every file and to check the \*\*\*plain against; the working folder, `plain/.turri/capture/`, for whatever it keeps - the chat's conversation is summed up as it grows, and what is on disk is what is kept; `subagent`, for helpers and writers side by side ([sub-agents](#sub-agents)); `capture_coverage` ([coverage](#coverage)); `parse`; `cultivate`, for the testing scripts; and `submit_capture`, to end it ([how it ends](#how-it-ends)).
+What it has: the map, `map.md`, to plan from without reading every file and to check the \*\*\*plain against; the working folder, `plain/.turri/capture/` - `.turri/capture/` at the codebase's root, in a project that builds into it (see [into a project that builds into it](#into-a-project-that-builds-into-it)) - for whatever it keeps - the chat's conversation is summed up as it grows, and what is on disk is what is kept; `subagent`, for helpers and writers side by side ([sub-agents](#sub-agents)); `capture_coverage` ([coverage](#coverage)); `parse`; `cultivate`, for the testing scripts; and `submit_capture`, to end it ([how it ends](#how-it-ends)).
 
 **Ways that work** - hints, not steps, like a skill's: the agent takes what helps the codebase and leaves the rest.
 
@@ -92,16 +92,15 @@ After a piece, as after a whole capture, the terminal asks whether to open turri
 
 ## Into a project that builds into it
 
-A project that builds into a codebase - `build-into:`, the `plain/` that `turri init-config --existing-codebase` writes in it ([building into a folder](regenerating.md#building-into-a-folder)) - is where a capture of that codebase goes, so its code is regenerated from the \*\*\*plain in place:
+A project that builds into a codebase - `build-into:`, the `plain/` turri sets up in a codebase it is started in ([where turri opens](core.md#where-turri-opens), [building into a folder](regenerating.md#building-into-a-folder)) - is where a capture of that codebase goes, so its code is regenerated from the \*\*\*plain in place:
 
 ```bash
-cd ~/my-app && turri init-config --existing-codebase   # the project in ./plain, build-into: ..
-# in the chat, in plain/:
+cd ~/my-app && turri              # the project set up in ./plain, build-into: .. - the chat runs there
 /capture the /links endpoint      # a piece of ~/my-app, into plain/
 /regenerate                       # regenerated in ~/my-app itself
 ```
 
-There, `/capture` with no path captures the folder the project builds into, into the project itself - whole, or piece by piece as anywhere - and from the codebase itself `/capture` captures into its `plain/` the same way. The project's config is kept as it is, `build-into:` with it, and conformance tests are turned on in it. The agent is told that the code is regenerated in the codebase itself, on the code there, so what the software needs that is not code stays where it is - no `base/` - and that the project's modules make one chain with any the person wrote there. The chat goes on there: the capture done, `/regenerate` regenerates what is captured in the codebase, and the terminal asks to open no other folder. A feature to add needs no capture first; capture what the application does already that you want regenerated from \*\*\*plain. The project itself is no codebase, so `/capture .` there is refused, and so is a capture of another codebase into it.
+There, `/capture` with no path captures the folder the project builds into, into the project itself - whole, or piece by piece as anywhere - and from the codebase itself `/capture` captures into its `plain/` the same way. The project's config is kept as it is, `build-into:` with it, and conformance tests are turned on in it. Its working folder is turri's own for the project, `.turri/capture/` at the codebase's root. The agent is told that the code is regenerated in the codebase itself, on the code there, so what the software needs that is not code stays where it is - no `base/` - and that the project's modules make one chain with any the person wrote there. The chat goes on there: the capture done, `/regenerate` regenerates what is captured in the codebase, and the terminal asks to open no other folder. A feature to add needs no capture first; capture what the application does already that you want regenerated from \*\*\*plain. The project itself is no codebase, so `/capture .` there is refused, and so is a capture of another codebase into it.
 
 ## A guide
 

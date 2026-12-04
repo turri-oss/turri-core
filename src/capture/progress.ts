@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CAPTURE_WORK_DIR } from "./capture.ts";
+import { captureWorkDir } from "./capture.ts";
 
 /**
  * How far a capture has got, as its agent says it with capture_progress (docs/capture.md): its plan - phases, each with
@@ -53,7 +53,7 @@ const PROGRESS_FILE = "progress.json";
 
 /** Where a capture's progress is kept, so a capture that goes on shows where it was. */
 export function captureProgressFile(plainDir: string): string {
-  return join(plainDir, CAPTURE_WORK_DIR, PROGRESS_FILE);
+  return join(captureWorkDir(plainDir), PROGRESS_FILE);
 }
 
 /** The progress of a capture starting now - its plan and place as it was left, when it goes on from one. */

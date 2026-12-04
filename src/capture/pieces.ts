@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join, relative, resolve } from "node:path";
 import { renderPrompt } from "../prompts.ts";
 import { slashed } from "../regenerate/paths.ts";
-import { CAPTURE_WORK_DIR } from "./capture.ts";
+import { captureWorkDir } from "./capture.ts";
 import { progressFinished } from "./progress.ts";
 
 /**
@@ -50,7 +50,7 @@ const MAP_DATA = "map.json";
 
 /** A piece's own folder in the capture's working folder: its request, and the working files the agent keeps for it. */
 export function pieceFolder(plainDir: string, number: number): string {
-  return join(plainDir, CAPTURE_WORK_DIR, PIECES_DIR, String(number));
+  return join(captureWorkDir(plainDir), PIECES_DIR, String(number));
 }
 
 /** Where a piece's request is kept - written only for a piece asked for with words or a guide. */
@@ -66,7 +66,7 @@ interface PiecesRecord {
 
 function readRecord(plainDir: string): PiecesRecord | undefined {
   try {
-    const kept = JSON.parse(readFileSync(join(plainDir, CAPTURE_WORK_DIR, PIECES_FILE), "utf8")) as unknown;
+    const kept = JSON.parse(readFileSync(join(captureWorkDir(plainDir), PIECES_FILE), "utf8")) as unknown;
     if (Array.isArray(kept)) return { pieces: kept };
     if (typeof kept !== "object" || kept === null) return undefined;
     const { codebase, pieces } = kept as { codebase?: unknown; pieces?: unknown };
@@ -84,7 +84,7 @@ export function capturedCodebase(plainDir: string): string | undefined {
   const kept = readRecord(plainDir)?.codebase;
   if (kept !== undefined) return resolve(plainDir, kept);
   try {
-    const { root } = JSON.parse(readFileSync(join(plainDir, CAPTURE_WORK_DIR, MAP_DATA), "utf8")) as { root?: unknown };
+    const { root } = JSON.parse(readFileSync(join(captureWorkDir(plainDir), MAP_DATA), "utf8")) as { root?: unknown };
     return typeof root === "string" && root !== "" ? resolve(plainDir, root) : undefined;
   } catch {
     return undefined;
@@ -96,7 +96,7 @@ export function capturedCodebase(plainDir: string): string | undefined {
  * piece of the whole codebase - done when the plan it gave capture_progress was. A record that does not read is none.
  */
 export function capturePieces(plainDir: string): CapturePiece[] {
-  const work = join(plainDir, CAPTURE_WORK_DIR);
+  const work = captureWorkDir(plainDir);
   if (!existsSync(join(work, PIECES_FILE))) {
     const map = join(work, MAP_DATA);
     if (!existsSync(map)) return [];
@@ -158,7 +158,7 @@ export function keepPiece(plainDir: string, root: string, chosen: ChosenPiece): 
 }
 
 function keepPieces(plainDir: string, pieces: readonly CapturePiece[], codebase: string | undefined): void {
-  const work = join(plainDir, CAPTURE_WORK_DIR);
+  const work = captureWorkDir(plainDir);
   mkdirSync(work, { recursive: true });
   const record = { ...(codebase !== undefined ? { codebase } : {}), pieces: pieces.map(({ number: _number, ...kept }) => kept) };
   writeFileSync(join(work, PIECES_FILE), `${JSON.stringify(record, null, 2)}\n`);

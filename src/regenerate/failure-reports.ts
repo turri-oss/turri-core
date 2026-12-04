@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { readProjectConfig } from "../config.ts";
 import { whyFailed } from "./diagnose-job.ts";
 import type { Job } from "./jobs.ts";
 import { DEFAULT_LEDGER_KEEP_MB, ledgerRun } from "./ledger.ts";
 import { maskSecrets } from "./masking.ts";
-import { ensureInScratch } from "./paths.ts";
+import { ensureInScratch, turriDirOf } from "./paths.ts";
 
 /**
  * Why a pulse did not land, kept past its session.
@@ -26,7 +26,7 @@ export const KEPT = 200;
 
 /** Where a project's reports are. */
 export function reportsDir(project: string): string {
-  return join(resolve(project), ".turri", REPORTS_DIR);
+  return join(turriDirOf(project), REPORTS_DIR);
 }
 
 /** Whether a pulse ended without landing: failed, stopped, or finished with nothing landed. */
@@ -53,7 +53,7 @@ function keeps(project: string): boolean {
 export function keepFailureReport(project: string, job: Job): void {
   if (ledgerRun() === undefined || job.status === "stopped" || !didNotLand(job) || !keeps(project)) return;
   try {
-    const dir = ensureInScratch(join(resolve(project), ".turri"), reportsDir(project));
+    const dir = ensureInScratch(turriDirOf(project), reportsDir(project));
     writeFileSync(join(dir, `${job.id}.md`), `${maskSecrets(whyFailed(job))}\n`);
     prune(dir);
   } catch {

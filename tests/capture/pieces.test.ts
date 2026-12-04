@@ -62,7 +62,7 @@ describe("/capture's words", () => {
 });
 
 describe("a capture into a project that builds into a codebase", () => {
-  /** A codebase with a project in plain/ that builds into it, as `init-config --existing-codebase` writes one. */
+  /** A codebase with a project in plain/ that builds into it, as turri sets one up in a codebase it is started in (openProject). */
   const existingCodebase = () => {
     const root = join(dir, "app");
     mkdirSync(join(root, "plain"), { recursive: true });

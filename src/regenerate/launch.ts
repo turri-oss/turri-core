@@ -2,9 +2,9 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, relative } from "node:path";
-import { codebaseDirOf, codebaseHistoryOf, treeAt } from "./place.ts";
+import { codebaseDirOf, codebaseHistoryOf, placeOfCode, treeAt } from "./place.ts";
 import { NOTES_FILE } from "./notes.ts";
-import { distDirFor, ensureInScratch, projectDirOf, slashed } from "./paths.ts";
+import { distDirFor, ensureInScratch, projectDirOf, slashed, turriDirOf } from "./paths.ts";
 import { findCodebaseTip, type ChainEntry } from "./requires.ts";
 import { BASE_RECORD_FILE, RECORD_FILE } from "./paths.ts";
 import { renderPrompt } from "../prompts.ts";
@@ -29,10 +29,12 @@ export interface ExportedCode {
   /** The codebase: the module whose `plain_modules/<module>` holds the code. */
   moduleName: string;
   plainFile: string;
-  /** `dist/<module>`, in the project: the commit's code. */
+  /** `dist/<module>`, in the project: the commit's code - or, `inPlace`, the folder it is built in. */
   dir: string;
-  /** Where the module's code is built: `plain_modules/<module>/code`. */
+  /** Where the module's code is built: `plain_modules/<module>/code`, or a `build-into:` folder. */
   buildDir: string;
+  /** A `build-into:` folder, launched where it is built - the person's codebase, never a copy of it: `dir` is `buildDir`. */
+  inPlace?: boolean;
   /** The commit, whole. */
   commit: string;
   /** The commit, short - as the person and the agents are told it. */
@@ -41,7 +43,7 @@ export interface ExportedCode {
   subject: string;
   /** When, as git says it: "3 minutes ago". */
   when: string;
-  /** Work under way in the module - changes nobody committed yet - left out. */
+  /** Work under way in the module - changes nobody committed yet - left out; in place, launched with the rest. */
   unfinished: boolean;
   /** The module the spec's code lives in had nothing committed yet: the nearest one below it that had, instead. */
   instead?: string;
@@ -145,12 +147,15 @@ export function launchTarget(plainFile: string, options: { inModule?: string; co
 /**
  * Export a codebase's code at a commit - its last, unless `commit` names one - into `dist/<module>`, or `into`
  * (`turri regenerate --build-dir`), replacing whatever was there, the harness's own files (what the code is built from,
- * the agents' notes) left out.
+ * the agents' notes) left out. A `build-into:` folder is not exported for a launch: it is launched where it is built, as
+ * its last commit has it - and whatever is in it besides.
  */
 export function exportModule(plainFile: string, options: { inModule?: string; into?: string; commit?: string } = {}): ExportedCode {
-  const { entry, commit, instead } = launchTarget(plainFile, options);
+  const { entry, commit: asked, instead } = launchTarget(plainFile, options);
   const moduleDir = codebaseDirOf(entry.buildDir);
   const history = codebaseHistoryOf(moduleDir);
+  if (options.into === undefined && placeOfCode(moduleDir) !== undefined) return described(entry, moduleDir, moduleDir, lastCommit(moduleDir) ?? asked, { inPlace: true, instead });
+  const commit = asked;
   const dir = options.into ?? distDirFor(projectDirOf(entry.plainFile), entry.moduleName);
   // Emptied, not removed: the folder may be a mount point - a container's volume - that cannot be removed.
   mkdirSync(dir, { recursive: true });
@@ -167,7 +172,18 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
   if (exported.status !== 0) throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${(exported.stderr ?? "").trim()}`);
   // turri's own files: the code record, the notes, and the record of the base folder it started from.
   for (const file of [RECORD_FILE, NOTES_FILE, BASE_RECORD_FILE]) rmSync(join(dir, file), { force: true });
+  return described(entry, moduleDir, dir, commit, { instead });
+}
 
+/** A codebase's last commit, whole, when its history has one. */
+function lastCommit(moduleDir: string): string | undefined {
+  const head = git(moduleDir, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  return head.status === 0 && head.stdout.trim() !== "" ? head.stdout.trim() : undefined;
+}
+
+/** What is launched of a codebase: its code at `commit`, in `dir`. */
+function described(entry: ChainEntry, moduleDir: string, dir: string, commit: string, options: { inPlace?: boolean; instead?: string | undefined }): ExportedCode {
+  const history = codebaseHistoryOf(moduleDir);
   const [short, subject, when] = git(moduleDir, ["log", "-1", "--format=%h%x1f%s%x1f%cr", commit]).stdout.trim().split("\x1f");
   const unfinished = git(moduleDir, ["status", "--porcelain", "--untracked-files=all", "--", history.path === "" ? "." : history.path]).stdout.trim() !== "";
   return {
@@ -175,12 +191,13 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
     plainFile: entry.plainFile,
     dir,
     buildDir: entry.buildDir,
+    ...(options.inPlace === true ? { inPlace: true } : {}),
     commit,
     short: short ?? commit.slice(0, 8),
     subject: subject ?? "",
     when: when ?? "",
     unfinished,
-    ...(instead !== undefined ? { instead } : {}),
+    ...(options.instead !== undefined ? { instead: options.instead } : {}),
   };
 }
 
@@ -202,6 +219,7 @@ export function shortPath(path: string): string {
 /** What was exported, in a line or three. */
 export function describeExport(code: ExportedCode): string {
   return renderPrompt("launch/launch-export", {
+    inPlace: code.inPlace === true,
     module: code.moduleName,
     short: code.short,
     when: code.when,
@@ -337,7 +355,7 @@ const groupAlive = (pgid: number): boolean => {
  */
 export async function stopLeftBehind(projectDir: string, codebase?: string | string[]): Promise<LaunchRecord[]> {
   const codebases = codebase === undefined ? undefined : typeof codebase === "string" ? [codebase] : codebase;
-  const dir = join(projectDir, ".turri", "launch", RUNNING_DIR);
+  const dir = join(turriDirOf(projectDir), "launch", RUNNING_DIR);
   let names: string[];
   try {
     names = readdirSync(dir).filter((name) => name.endsWith(".json"));
@@ -429,7 +447,7 @@ export function followLaunchedLogs(onLine: (name: string, line: string) => void,
 
 /** Where what a project's launches started write their output: its scratch, not the code in dist. */
 export function launchLogDir(projectDir: string): string {
-  const scratch = join(projectDir, ".turri");
+  const scratch = turriDirOf(projectDir);
   return ensureInScratch(scratch, join(scratch, "launch"));
 }
 

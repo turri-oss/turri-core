@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpat
 import { basename, dirname, join, relative, sep } from "node:path";
 import { writtenByConversation } from "./conversation-writes.ts";
 import { isCredentialFile } from "./credentials.ts";
-import { ensureInScratch, RECORD_FILE, slashed } from "./paths.ts";
+import { ensureInScratch, RECORD_FILE, slashed, turriDirOf } from "./paths.ts";
 
 /**
  * The audit after every agent command, on every platform: the net under the command check and the OS sandbox.
@@ -160,8 +160,8 @@ function real(path: string): string {
   }
 }
 
-/** Where kept copies go: the project's scratch, which no agent writes and git ignores. */
-const KEPT_DIR = join(".turri", "put-back");
+/** Where kept copies go, in the project's own `.turri`: the project's scratch, which no agent writes and git ignores. */
+const KEPT_DIR = "put-back";
 
 /** What the project's own files are that no agent changes: specs, config, testing scripts, credentials. */
 function projectFile(project: string, path: string): boolean {
@@ -239,12 +239,12 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
   const reach = scope.reach?.flatMap((root) => [root, real(root)]);
   const reachable = (path: string) => reach === undefined || reach.some((root) => within(path, root) || within(real(path), root));
   // With no sandbox, what the project's own files held is kept before it is put back - once a command, side by side.
-  const keptDir = join(scope.project, KEPT_DIR, new Date(snapshot.at).toISOString().replace(/[:.]/g, "-"));
+  const keptDir = join(turriDirOf(scope.project), KEPT_DIR, new Date(snapshot.at).toISOString().replace(/[:.]/g, "-"));
   const keepFirst = (path: string) => {
     if (isCredentialFile(path)) return;
     try {
       const target = join(keptDir, relative(scope.project, path));
-      ensureInScratch(join(scope.project, ".turri"), dirname(target));
+      ensureInScratch(turriDirOf(scope.project), dirname(target));
       copyFileSync(path, target);
       result.kept.push(slashed(relative(scope.project, target)));
     } catch {

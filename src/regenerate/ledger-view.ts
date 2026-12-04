@@ -2,7 +2,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describeUsage, type UsageReport } from "./activity.ts";
 import { formatElapsed, type Job, type JobStatus } from "./jobs.ts";
-import { LEDGER_DIR, ledgerRun, readLedger, type LedgerEntry } from "./ledger.ts";
+import { ledgerDir, ledgerRun, readLedger, type LedgerEntry } from "./ledger.ts";
+import { isProjectDir } from "./paths.ts";
 import { failureReport } from "./failure-reports.ts";
 
 /**
@@ -15,9 +16,12 @@ export type LedgerEntryOf<K extends LedgerEntry["kind"]> = Extract<LedgerEntry, 
 
 /** The projects whose ledgers a folder's pulses may be in: its own, and those of the projects in folders under it. */
 export function ledgerProjects(cwd: string, depth = 3): string[] {
-  const found: string[] = [];
+  // By ledger: a project inside the codebase it builds into keeps its ledger at the codebase's root, where the codebase
+  // itself - no project - would seem to have it too. The project is the one named.
+  const found = new Map<string, string>();
   const visit = (dir: string, left: number) => {
-    if (existsSync(join(dir, ".turri", LEDGER_DIR))) found.push(dir);
+    const ledger = ledgerDir(dir);
+    if (existsSync(ledger) && (!found.has(ledger) || isProjectDir(dir))) found.set(ledger, dir);
     if (left === 0) return;
     let names: string[];
     try {
@@ -31,7 +35,7 @@ export function ledgerProjects(cwd: string, depth = 3): string[] {
     }
   };
   visit(resolve(cwd), depth);
-  return found;
+  return [...found.values()];
 }
 
 /** One pulse, as its events tell it. */

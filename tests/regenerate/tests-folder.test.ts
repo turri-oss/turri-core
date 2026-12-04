@@ -89,7 +89,7 @@ describe("the conformance tests' folder of a folder built into", () => {
     expect(tasks[0]).toContain("pytest tests/unit");
     expect(tasks[0]).not.toContain("config.turri.yaml");
     // Kept: the place says so from now on, read again or not.
-    expect(JSON.parse(readFileSync(join(project, ".turri", "build-into", "place.json"), "utf8")).tests).toBe("tests/conformance");
+    expect(JSON.parse(readFileSync(join(app, ".turri", "build-into", "place.json"), "utf8")).tests).toBe("tests/conformance");
     expect(buildIntoOf(project)!.testsChosen).toBe(true);
     expect(testsDirOf(app)).toBe(join(app, "tests", "conformance"));
   });
@@ -99,6 +99,6 @@ describe("the conformance tests' folder of a folder built into", () => {
     const place = buildIntoOf(project)!;
     const chosen = await chooseTestsFolder({ place, label: "app" });
     expect(chosen).toBe(join(app, "conformance_tests"));
-    expect(existsSync(join(project, ".turri", "build-into", "place.json"))).toBe(true);
+    expect(existsSync(join(app, ".turri", "build-into", "place.json"))).toBe(true);
   });
 });

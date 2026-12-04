@@ -4,6 +4,7 @@ import { debugMode } from "./config.ts";
 import { clientIdentity } from "./client.ts";
 import { onModelEvent, type ModelEvent, type UsageReport } from "./regenerate/activity.ts";
 import { firstRegeneration, type Job } from "./regenerate/jobs.ts";
+import { turriDirOf } from "./regenerate/paths.ts";
 import type { SpecGap } from "./regenerate/notes.ts";
 
 /**
@@ -387,9 +388,9 @@ export function startRunReport(options: RunReportOptions): RunReporter {
       // Kept only in debug mode: otherwise each pulse's go as it ends, and the sessions are never written.
       logs: debugMode(projectRoot)
         ? {
-            jobs_dir: fromProject(join(projectRoot, ".turri", "jobs")),
-            debug_dir: fromProject(join(projectRoot, ".turri", "debug")),
-            sessions_dir: fromProject(join(projectRoot, ".turri", "sessions")),
+            jobs_dir: fromProject(join(turriDirOf(projectRoot), "jobs")),
+            debug_dir: fromProject(join(turriDirOf(projectRoot), "debug")),
+            sessions_dir: fromProject(join(turriDirOf(projectRoot), "sessions")),
           }
         : null,
     };

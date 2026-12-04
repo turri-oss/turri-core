@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { readProjectConfig } from "../config.ts";
-import { HISTORY_DIR, isWithin, MODULES_DIR, registerBuildInto, slashed } from "./paths.ts";
+import { ensureInScratch, HISTORY_DIR, isWithin, MODULES_DIR, registerBuildInto, slashed, turriDirOf } from "./paths.ts";
 
 /**
  * Where a codebase's parts are: its code, its conformance tests, the records and working notes of each, and the history
@@ -13,9 +13,9 @@ import { HISTORY_DIR, isWithin, MODULES_DIR, registerBuildInto, slashed } from "
  *
  * With `build-into:` (docs/regenerating.md), the project's chains are built in one folder the person names - an
  * application, maybe, with the project's folder inside it. That folder is the code and nothing else: what turri keeps of
- * it is in the project, `.turri/build-into/` - the records and notes in `code/` and `tests/` there, under a history of
- * their own (`.plaingit`, as a module's), and the code's own history in `history/`, a git directory whose work tree is
- * the folder, never its `.git`. Such a folder is known once its project's config has been read (`buildIntoOf`), which
+ * it is in the project's own `.turri` (`turriDirOf` - the folder's root, when the project is inside it), `build-into/`
+ * there - the records and notes in `code/` and `tests/`, under a history of their own (`.plaingit`, as a module's), and
+ * the code's own history in `history/`, a git directory whose work tree is the folder, never its `.git`. Such a folder is known once its project's config has been read (`buildIntoOf`), which
  * every chain resolved in the project does first (requires-chain.ts).
  */
 
@@ -25,7 +25,7 @@ export interface BuildInto {
   code: string;
   /** The project: the folder its config is in. */
   project: string;
-  /** turri's own, in the project: `.turri/build-into`. */
+  /** turri's own: `build-into/` in the project's own `.turri` (`turriDirOf`). */
   state: string;
   /** The conformance tests' folder in `code`, once chosen; until then, where their record is (`state/tests`). */
   tests: string;
@@ -33,8 +33,10 @@ export interface BuildInto {
   testsChosen: boolean;
 }
 
-/** Where turri keeps what it knows of a `build-into:` folder, from the project's folder. */
-export const BUILD_INTO_STATE = join(".turri", "build-into");
+/** Where turri keeps what it knows of a `build-into:` folder: `build-into/` in the project's own `.turri`. */
+export function buildIntoStateOf(projectDir: string): string {
+  return join(turriDirOf(projectDir), "build-into");
+}
 
 /** What the state folder records of the place: the conformance tests' folder, by path from the code folder. */
 const PLACE_FILE = "place.json";
@@ -53,41 +55,28 @@ export function buildIntoOf(projectDir: string): BuildInto | undefined {
   }
   if (named === undefined) return undefined;
   const code = resolve(project, named);
-  const state = join(project, BUILD_INTO_STATE);
+  const state = buildIntoStateOf(project);
   const chosen = chosenTests(state, code);
   const place: BuildInto = { code, project, state, tests: chosen ?? join(state, "tests"), testsChosen: chosen !== undefined };
   known.set(code, place);
   registerBuildInto(code, project);
-  ignoreTurriOutputs(project);
+  ignoredByGit(project);
   return place;
 }
 
-/**
- * What the project's `.gitignore` holds in a project that builds into a folder: turri's `.turri/` - the project's own
- * skills apart - and the launches' `dist/`. The project sits in the person's application, under its repository, and
- * neither is the person's to commit.
- */
-export const TURRI_OUTPUTS_IGNORE = ["/.turri/*", "!/.turri/skills/", "/dist/"];
-
-/** Projects whose `.gitignore` was seen to this process. */
+/** Projects whose `.turri` was seen to ignore itself in this process. */
 const ignoring = new Set<string>();
 
 /**
- * See that a project that builds into a folder has `.turri/` and `dist/` in its own `.gitignore` - the project's, never
- * the application's: what it lacks is added, what is there kept.
+ * See that the `.turri` of a project that builds into a folder ignores itself, the project's own skills apart - at the
+ * folder's root, it sits in the person's repository from the first, and none of it is theirs to commit.
  */
-export function ignoreTurriOutputs(projectDir: string): void {
-  const project = resolve(projectDir);
-  if (ignoring.has(project)) return;
-  ignoring.add(project);
-  const file = join(project, ".gitignore");
+function ignoredByGit(projectDir: string): void {
+  if (ignoring.has(projectDir)) return;
+  ignoring.add(projectDir);
   try {
-    const current = existsSync(file) ? readFileSync(file, "utf8") : "";
-    const lines = new Set(current.split(/\r?\n/).map((line) => line.trim()));
-    const missing = TURRI_OUTPUTS_IGNORE.filter((line) => !lines.has(line));
-    if (missing.length === 0) return;
-    const header = current === "" ? "# turri's own: its state, the projects' skills apart, and what launches export\n" : current.endsWith("\n") ? "" : "\n";
-    writeFileSync(file, `${current}${header}${missing.join("\n")}\n`);
+    const own = turriDirOf(projectDir);
+    ensureInScratch(own, own);
   } catch {
     /* a project turri cannot write in is told so where it writes the rest */
   }
@@ -297,8 +286,8 @@ export function placeContaining(dir: string): BuildInto | undefined {
 
 /**
  * What an agent working in these roots may not reach inside them: a `build-into:` folder's project - the specs, the
- * config, turri's state - when it is inside the folder (`closed`), and the folder's own `.git`, which it reads but never
- * writes (`readOnly`): the person's repository is theirs.
+ * config - and turri's own `.turri`, the records among it, each when it is inside the folder (`closed`), and the
+ * folder's own `.git`, which it reads but never writes (`readOnly`): the person's repository is theirs.
  */
 export function walledOff(roots: string[]): { closed: string[]; readOnly: string[] } {
   const closed = new Set<string>();
@@ -307,7 +296,9 @@ export function walledOff(roots: string[]): { closed: string[]; readOnly: string
     if (!roots.some((root) => isWithin(resolve(root), place.code) || isWithin(place.code, resolve(root)))) continue;
     // An agent of the project's own - the sentinel, reading it whole - is not walled off from it.
     const ofProject = roots.some((root) => isWithin(resolve(root), place.project));
-    if (!ofProject && isWithin(place.project, place.code) && place.project !== place.code) closed.add(place.project);
+    if (!ofProject) {
+      for (const inside of [place.project, turriDirOf(place.project)]) if (isWithin(inside, place.code) && inside !== place.code) closed.add(inside);
+    }
     readOnly.add(join(place.code, ".git"));
   }
   return { closed: [...closed], readOnly: [...readOnly] };

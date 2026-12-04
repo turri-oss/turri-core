@@ -4,8 +4,19 @@
 
 ## Unreleased
 
+### Added
+
+- **`openProject(dir)` says where turri opens from the folder it is started in, and sets a codebase's project up**, so a person starts turri anywhere and never moves it: the folder's `plain/` when it is a project, the project the folder is in, or the one whose `build-into:` codebase it is in; a codebase with none gets its project in `plain/`, building into it (`build-into: ..`) on the global config's models. An empty folder, the home folder and the disk's root open where they are. `projectPlaceFor(dir)` says the same without writing; both are in `@turri-dev/core/project`, for every front end to ask before `createTurri` ([where turri opens](docs/core.md#where-turri-opens)).
+- **`turriDirOf(project)`** names a project's own `.turri`, in `@turri-dev/core/project`.
+
+### Changed
+
+- **A project inside the folder it builds into keeps `.turri/` at that folder's root**, beside the person's `.git`, not in `plain/`: the ledger, the chats, the records and history of `build-into:`, the agents' homes and caches, the capture's working folder and the project's own skills. One an earlier turri kept in `plain/.turri` is moved there as the project is first opened, the records with it. It is closed to every agent of a pulse, as the project is, and ignores itself but for `skills/`; the project's `.gitignore` is no longer written (`ignoreTurriOutputs` and `TURRI_OUTPUTS_IGNORE` are gone) ([building into a folder](docs/regenerating.md#building-into-a-folder)).
+- **A `build-into:` folder is launched where it is built**, never exported to `dist/`: the launch agent runs the application as the last pulse left it. `ExportedCode.inPlace` says so ([building into a folder](docs/regenerating.md#building-into-a-folder)).
+
 ### Fixed
 
+- **An agent's debug log in a `build-into:` folder is the project's**, in its `.turri/debug`, and kept by its debug mode - not in the folder above the codebase.
 - **`/capture` in a project that builds into a codebase captures that codebase, into the project.** In the `plain/` a `turri init-config --existing-codebase` wrote, `/capture` took the project's own folder for the codebase - no code in it - and started a project of its own in `plain/plain`; `/capture ..` was refused, the project holding a config and no capture. Now, with no path, it captures the folder the project builds into (`build-into:`), into the project itself, as `/capture` in a captured project goes on: its config is kept, conformance tests turned on, and the agent is told its code is regenerated there, in place, with no `base/` - `base-folder:` is refused beside `build-into:`. The chat goes on there: the capture done, `/regenerate` regenerates it in the codebase, and the terminal asks to open no other folder. `/capture` from the codebase itself captures into its `plain/` the same way; the project is no codebase, so `/capture .` there is refused, as is a capture of another codebase into it ([into a project that builds into it](docs/capture.md#into-a-project-that-builds-into-it)).
 
 ## 0.6.0 - 2026-12-03

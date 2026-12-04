@@ -32,7 +32,7 @@ export function testsFolderRefusal(place: BuildInto, folder: string, unitScript?
   const at = resolve(place.code, given);
   if (!isWithin(at, place.code) || at === place.code) return `${given} is not a folder inside the codebase: give one in it.`;
   const { closed, readOnly } = walledOff([place.code]);
-  if ([...closed, ...readOnly].some((dir) => isWithin(at, dir) || isWithin(dir, at))) return `${given} holds, or is in, the ***plain project or the codebase's own .git: choose a folder of the code's.`;
+  if ([...closed, ...readOnly].some((dir) => isWithin(at, dir) || isWithin(dir, at))) return `${given} holds, or is in, the ***plain project, turri's .turri or the codebase's own .git: choose a folder of the code's.`;
   if (existsSync(at) && (!statSync(at).isDirectory() || listFiles(at).length > 0 || readdirSync(at).length > 0)) return `${given} is not empty: the conformance tests get a folder of their own, new or empty.`;
   const name = slashed(given).replace(/^\.\//, "").replace(/\/$/, "");
   if (unitScript !== undefined && unitScript.includes(name)) return `The unit testing script names ${name}: its tests would be run as unit tests. Choose one it does not run.`;

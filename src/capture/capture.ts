@@ -5,7 +5,7 @@ import { currentValue, shownValue, withKeysTurriReads, withSetting, writeSetting
 import { quickStartForCapture } from "../init-config.ts";
 import { checkModules } from "../module-check.ts";
 import { renderPrompt } from "../prompts.ts";
-import { isProjectDir, slashed } from "../regenerate/paths.ts";
+import { isProjectDir, slashed, turriDirOf } from "../regenerate/paths.ts";
 import { projectSources } from "../regenerate/requires-chain.ts";
 import { findTestScripts, testingScriptSkill } from "../regenerate/test-scripts.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
@@ -21,8 +21,13 @@ import { forgetProgress, startedProgress } from "./progress.ts";
  * stopped goes on from them.
  */
 
-/** Where a capture keeps its working files - the map, the report, and whatever the agent keeps - in the project it writes. */
-export const CAPTURE_WORK_DIR = join(".turri", "capture");
+/**
+ * Where a capture keeps its working files - the map, the report, and whatever the agent keeps: `capture/` in the own
+ * `.turri` of the project it writes (`turriDirOf`).
+ */
+export function captureWorkDir(plainDir: string): string {
+  return join(turriDirOf(plainDir), "capture");
+}
 
 /** The map in the working folder, as the agent reads it, and as data beside it: what capture_coverage reads. */
 const MAP_TEXT = "map.md";
@@ -138,7 +143,7 @@ export function captureRefusal(target: CaptureTarget, configFrom: string): strin
   if (into !== undefined && resolve(into) !== resolve(root)) {
     return `${plainDir} builds into ${into} (build-into:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`;
   }
-  if (into === undefined && existsSync(plainDir) && !existsSync(join(plainDir, CAPTURE_WORK_DIR))) {
+  if (into === undefined && existsSync(plainDir) && !existsSync(captureWorkDir(plainDir))) {
     const held = readdirSync(plainDir).filter((entry) => entry !== ".turri" && entry !== ".DS_Store");
     if (held.length > 0) return `${plainDir} holds ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", ..." : ""} and no capture of turri's: capture writes its ***plain into a folder of its own - name another with --into. Nothing was started.`;
   }
@@ -220,7 +225,7 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   const { root, plainDir } = target;
   const guide = target.guide !== undefined ? { file: target.guide.file, text: readFileSync(target.guide.path, "utf8") } : undefined;
   const chosen = choosePiece(capturePieces(plainDir), { ...(target.what !== undefined ? { what: target.what } : {}), ...(guide !== undefined ? { guide } : {}) }, options.now);
-  const work = join(plainDir, CAPTURE_WORK_DIR);
+  const work = captureWorkDir(plainDir);
   mkdirSync(work, { recursive: true });
   keepPiece(plainDir, root, chosen);
   if (!chosen.goesOn) forgetProgress(plainDir);
@@ -256,7 +261,7 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
   return renderPrompt("capture/capture", {
     root,
     plainDir,
-    work: join(plainDir, CAPTURE_WORK_DIR),
+    work: captureWorkDir(plainDir),
     map: mapSummary(map),
     sliceLines: String(SLICE_LINES),
     goesOn: prepared.goesOn,
@@ -283,7 +288,7 @@ export function captureStartedText(prepared: PreparedCapture): string {
   const { root, plainDir, map, piece, earlier } = prepared;
   const code = map.files.filter((file) => file.kind === "code").length;
   const counted = `${code} code files, ${map.lines.code} lines of code`;
-  const work = `its working files are in ${join(plainDir, CAPTURE_WORK_DIR)}.`;
+  const work = `its working files are in ${captureWorkDir(plainDir)}.`;
   const guided = piece.guide !== undefined ? `, with the guide ${piece.guide.file}` : "";
   if (earlier.length === 0 && piece.what === undefined) {
     return `${prepared.goesOn ? "Going on with the capture of" : "Capturing"} ${root} - ${counted} - into ${plainDir}${guided}. The chat's agent captures it from a map of the code, with writers for its parts if it wants them; ${work}`;
@@ -299,7 +304,7 @@ export function captureStartedText(prepared: PreparedCapture): string {
 
 /** The capture's report, in its working folder: the agent writes it, and the person is pointed to it. */
 export function captureReportFile(plainDir: string): string {
-  return join(plainDir, CAPTURE_WORK_DIR, REPORT);
+  return join(captureWorkDir(plainDir), REPORT);
 }
 
 const REPORT = "report.md";
@@ -404,7 +409,7 @@ function markdownFiles(dir: string): string[] {
  * `code` names in the codebase: a piece's. Which files the agent keeps, and how it names the code in them, is its own.
  */
 export function captureCoverage(plainDir: string, files?: string[], code?: string[]): string {
-  const work = join(plainDir, CAPTURE_WORK_DIR);
+  const work = captureWorkDir(plainDir);
   let map: CodeMap;
   try {
     map = JSON.parse(readFileSync(join(work, MAP_DATA), "utf8")) as CodeMap;

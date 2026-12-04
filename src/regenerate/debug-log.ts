@@ -40,7 +40,8 @@ export function debugDirFor(cwd: string): string {
   const dir = resolve(cwd);
   if (dir.split(sep).includes(MODULES_DIR)) return debugDir(projectRootOf(dir));
   if (existsSync(join(dir, MODULES_DIR))) return debugDir(dir);
-  return join(dirname(dir), ".turri", "debug");
+  // A `build-into:` folder's are its project's; a build folder elsewhere's, beside it.
+  return join(scratchDir(dir), "debug");
 }
 
 /** The part of a pi session a debug log reads. */
@@ -78,7 +79,7 @@ export function startDebugLog(
   let file: string;
   const dir = debugDirFor(options.cwd);
   // Outside a pulse nothing reads it - no diagnosis, no person but one debugging turri.
-  if (currentJob() === undefined && !debugMode(dirname(dirname(dir)))) return undefined;
+  if (currentJob() === undefined && !debugMode(projectRootOf(options.cwd))) return undefined;
   try {
     ensureInScratch(dirname(dir), dir);
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");

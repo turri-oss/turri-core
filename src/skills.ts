@@ -10,6 +10,7 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { loadSkill, type Skill } from "./skill.ts";
+import { turriDirOf } from "./regenerate/paths.ts";
 
 /** A project's skill folders, in the order they are read, relative to the project. */
 export const PROJECT_SKILL_DIRS = [join(".turri", "skills"), join(".agents", "skills")];
@@ -52,7 +53,8 @@ export function discoverSkills(packageRoot: string, projectDir: string | undefin
   if (projectDir === undefined) return catalogue;
 
   for (const dir of PROJECT_SKILL_DIRS) {
-    const root = join(projectDir, dir);
+    // .turri/skills is in the project's own .turri: a project inside the codebase it builds into keeps it at the codebase's root.
+    const root = dir === PROJECT_SKILL_DIRS[0] ? join(turriDirOf(projectDir), "skills") : join(projectDir, dir);
     for (const name of folders(root, true)) {
       const where = relative(projectDir, join(root, name));
       let skill: Skill;

@@ -60,8 +60,8 @@ describe("turri init-config", () => {
     expect(written).toContain("\nbuild-into: ..\n");
     expect(readProjectConfig(plain).buildInto).toBe("..");
     expect(result.message).toContain(`it builds in  ${dir}`);
-    // Its own .gitignore keeps turri's folders out of the application's repository, the project's skills apart.
-    expect(readFileSync(join(plain, ".gitignore"), "utf8")).toContain("/.turri/*\n!/.turri/skills/\n/dist/\n");
+    // turri's own folder is the codebase's, and ignores itself: the project has no .gitignore of turri's.
+    expect(existsSync(join(plain, ".gitignore"))).toBe(false);
   });
 
   it("names no models of its own when they are the global config's, saying where they come from", async () => {

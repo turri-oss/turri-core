@@ -1,10 +1,10 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { join } from "node:path";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
 import { renderPrompt } from "../prompts.ts";
 import { debugMode } from "../config.ts";
 import { confinedTools } from "./confine.ts";
+import { debugDir } from "./debug-log.ts";
 
 /**
  * Why a job failed twice, and what has to be done about it - worked out by an agent that can read
@@ -106,7 +106,7 @@ export function diagnosisPrompt(options: {
     summary: options.job.summary,
     id: options.job.id,
     projectDir: options.projectDir,
-    debugLogs: join(options.projectDir, ".turri", "debug"),
+    debugLogs: debugDir(options.projectDir),
     hasJobLog: options.jobLog !== undefined,
     jobLog: options.jobLog ?? "",
     harnessDir: options.harnessDir,

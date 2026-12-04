@@ -821,7 +821,9 @@ describe("the sentinel's tools", () => {
     writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\n");
     const bash = sentinelFileTools(project).find((each) => each.name === "bash") as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
     const result = await bash.execute("call", { command: "echo \"$HOME\"" }, undefined, undefined, {});
-    expect(result.content[0]!.text).toContain(join(project, ".turri", "home", `.${SENTINEL}`));
+    // The project's own .turri is the codebase's, at its root.
+    expect(result.content[0]!.text).toContain(join(app, ".turri", "home", `.${SENTINEL}`));
+    expect(existsSync(join(project, ".turri"))).toBe(false);
     expect(existsSync(join(project, "plain_modules"))).toBe(false);
     const read = sentinelFileTools(project).find((each) => each.name === "read") as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
     expect((await read.execute("call", { path: "config.turri.yaml" }, undefined, undefined, {})).content[0]!.text).toContain("build-into: ..");

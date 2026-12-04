@@ -411,8 +411,10 @@ describe("/capture", () => {
       expect(brief.content).toContain(`${plainDir} builds into this codebase (\`build-into:\` in its config): turri regenerates the code in the codebase itself`);
       expect(brief.content).toContain("no base folder, and no `base-folder:`");
       expect(brief.content).not.toContain("base-folder: base");
-      // The codebase mapped without the project in it, and the project's config kept, conformance tests turned on.
-      const map = readFileSync(join(plainDir, ".turri", "capture", "map.md"), "utf8");
+      // The codebase mapped without the project in it - turri's folder at the codebase's root - and the project's config
+      // kept, conformance tests turned on.
+      const map = readFileSync(join(root, ".turri", "capture", "map.md"), "utf8");
+      expect(existsSync(join(plainDir, ".turri", "capture"))).toBe(false);
       expect(map).toContain("### src/main.py - 3 lines, python");
       expect(map).not.toContain("config.turri.yaml");
       const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
@@ -424,7 +426,7 @@ describe("/capture", () => {
 
       // Done here: regenerated here, into the codebase - no project of its own to open.
       writeFileSync(join(plainDir, "links.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
-      writeFileSync(join(plainDir, ".turri", "capture", "report.md"), "# Captured /links\n");
+      writeFileSync(join(root, ".turri", "capture", "report.md"), "# Captured /links\n");
       writeTestScripts(plainDir);
       const branch = [{ type: "custom_message", ...brief }];
       const ctx = { ...contextOf(true), mode: "tui", sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;

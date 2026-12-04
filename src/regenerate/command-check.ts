@@ -624,7 +624,7 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
   const outside = (word: string): CheckResult | undefined => {
     const target = resolveWord(word, cwd, fence, paths, known);
     if (target !== undefined && paths.inside(target, fence.closed ?? []) && !paths.inside(target, fence.writable ?? [])) {
-      return refusal("path", `\`${word}\` is in the ***plain project the code is built from (${target}), which is not part of the code: no agent reads or writes it. What you build from is in your prompt.`);
+      return refusal("path", `\`${word}\` is in the ***plain project the code is built from, or turri's own records of it (${target}) - not part of the code: no agent reads or writes them. What you build from is in your prompt.`);
     }
     if (target === undefined || paths.inside(target, readable)) return undefined;
     return refusal("path", `\`${word}\` is outside what this command may reach (${target}). ${reach(fence)} Everything you need from outside them is in your prompt.`);

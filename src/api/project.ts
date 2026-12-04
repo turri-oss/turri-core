@@ -2,7 +2,7 @@
  * `@turri-dev/core/project`: a project on disk, with no session open - its modules checked in it, its config read, its
  * settings' catalogue and edits, a project's first config (`initConfig`), how far its modules are built and what drifted, their history, the
  * ledger of what turri did, the chats of its last run, capturing an existing codebase into ***plain, and launching its
- * code on its own.
+ * code on its own - and where turri opens from the folder it is started in (`openProject`).
  */
 import { join } from "node:path";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
@@ -27,7 +27,8 @@ export { projectFiles, type ProjectFiles, type ProjectTestPlainFile } from "../p
 export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpec, configLines, configuredModel, debugMode, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, globalConfigDir, globalConfigFile, hasProjectConfig, shownGlobalConfigFile, moduleConfigsOf, readProjectConfig, skillModel, testDirOf, type AgentRole, type ConfigLine, type ConfigLineKind, type ProjectConfig, type RoleChoice, type SentinelSetting, type ThinkingLevel } from "../config.ts";
 export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../config-edit.ts";
 export { globalModels, initConfig, PLAIN_PAINT, type InitConfigOptions, type ModelPair, type Paint } from "../init-config.ts";
-export { MODULES_DIR, projectDirOf } from "../regenerate/paths.ts";
+export { MODULES_DIR, projectDirOf, turriDirOf } from "../regenerate/paths.ts";
+export { openProject, PROJECT_FOLDER, projectPlaceFor, type OpenedProject, type ProjectFound, type ProjectPlace } from "../open-project.ts";
 export { defaultParallelJobs } from "../regenerate/jobs.ts";
 export { describeDrift, describeModules, type DriftReport } from "../regenerate/loop.ts";
 export { readDrift, launchModule } from "../project.ts";

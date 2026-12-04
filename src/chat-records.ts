@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isProjectDir } from "./regenerate/paths.ts";
+import { isProjectDir, turriDirOf } from "./regenerate/paths.ts";
 
 /**
  * Which chats a turri session has open, so `turri --continue` opens them all again, in their order: `.turri/chats.json`
@@ -36,7 +36,7 @@ interface ChatsFile {
 export const RUNS_KEPT = 5;
 
 export function chatsFile(project: string): string {
-  return join(project, ".turri", "chats.json");
+  return join(turriDirOf(project), "chats.json");
 }
 
 function read(project: string): ChatsFile {

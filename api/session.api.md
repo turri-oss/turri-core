@@ -392,6 +392,7 @@ export interface ExportedCode {
     buildDir: string;
     commit: string;
     dir: string;
+    inPlace?: boolean;
     instead?: string;
     moduleName: string;
     // (undocumented)

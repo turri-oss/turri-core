@@ -29,7 +29,7 @@ import {
   type Freed,
 } from "./regenerate/launch.ts";
 import { machineChange, machineChangeReason } from "./regenerate/command-check.ts";
-import { projectDirOf } from "./regenerate/paths.ts";
+import { projectDirOf, turriDirOf } from "./regenerate/paths.ts";
 import { ask, BEGIN, createExecutor } from "./pi.ts";
 import { renderPrompt } from "./prompts.ts";
 import type { Launch, LaunchOutcome } from "./launch-track.ts";
@@ -63,11 +63,11 @@ export function launchShell(dir: string): AnyTool {
 
 /**
  * Where a launch of `codebase` installs what it needs outside the code it runs - a virtual environment, a package cache:
- * `.turri/launch/installs/<codebase>` in the project, made now, so neither the project nor the code it builds into gets
+ * `.turri/launch/installs/<codebase>` - the project's own `.turri` (`turriDirOf`) - made now, so neither the project nor the code it builds into gets
  * it, and the next launch finds it.
  */
 export function launchInstallsDir(projectDir: string, codebase: string): string {
-  const dir = join(projectDir, ".turri", "launch", "installs", codebase);
+  const dir = join(turriDirOf(projectDir), "launch", "installs", codebase);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -290,7 +290,7 @@ function submitLaunchTool(launch: Pick<Launch, "codebase" | "serversSince" | "pl
 
 export interface LaunchAgentInput {
   launch: Launch;
-  /** Its code, exported to dist already. */
+  /** Its code, exported to dist already - or a `build-into:` folder's, where it is built (`inPlace`). */
   code: ExportedCode;
   /** Where turri runs. */
   cwd: string;
@@ -340,6 +340,7 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
       title: "pulse" in launch.cause ? launch.cause.title : "",
       exported: describeExport(code),
       dist: shortPath(code.dir),
+      inPlace: code.inPlace === true,
       host: shortPath(dir),
       built: shortPath(code.buildDir),
       installs: shortPath(launchInstallsDir(projectDirOf(launch.plainFile), launch.codebase)),

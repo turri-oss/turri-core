@@ -6,7 +6,6 @@ import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, DEFAULT_COMMAND_TIMEOUT_S,
 import { currentValue, withSetting, withTopLevelValue } from "./config-edit.ts";
 import { closestModels, piModelCatalogue, type CatalogueModel, type ModelCatalogue } from "./model-check.ts";
 import { EXTENSION_PROVIDERS } from "./installed-providers.ts";
-import { ignoreTurriOutputs } from "./regenerate/place.ts";
 
 /**
  * `turri init-config`: a project's first config.turri.yaml - the two models, a strong one to talk to and a smaller one to
@@ -431,7 +430,7 @@ export function quickStartConfig(vendor: Vendor = "other", bedrock?: BedrockChoi
     "# base-folder: existing-app",
     "",
     "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
-    "# is built on what is there; turri's records and history stay in .turri/ here. Without it, each module is built in",
+    "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in",
     "# plain_modules/<module>/code. Not with base-folder.",
     "# build-into: ..",
     "",
@@ -710,7 +709,7 @@ export interface InitConfigOptions {
   global?: boolean;
   /**
    * The folder every module is built in, by path from `dir` - `..` for a project in `plain/` inside an existing
-   * codebase (`turri init-config --existing-codebase`): written as `build-into:`, `dir` made when it is not there.
+   * codebase, as `openProject` sets one up: written as `build-into:`, `dir` made when it is not there.
    */
   buildInto?: string;
   /**
@@ -775,8 +774,6 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     config = commented.test(config) ? config.replace(commented, `${CONFIG_KEYS.buildInto}: ${buildInto}`) : withSetting(config, CONFIG_KEYS.buildInto, buildInto);
   }
   writeFileSync(path, config);
-  // Built into a folder, the project sits in the person's repository: turri's own folders are kept out of it.
-  if (buildInto !== undefined) ignoreTurriOutputs(folder);
   const fromGlobal = options.modelsFromGlobal === true && !global && !existing;
   const here = global || resolve(process.cwd()) === folder;
   const shownPath = global ? shownGlobalConfigFile() : path;

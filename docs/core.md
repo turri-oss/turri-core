@@ -10,7 +10,7 @@ The core draws nothing, prints nothing and exits nothing. It knows no key, panel
 | --- | --- | --- |
 | `@turri-dev/core` | the session (`createTurri`), its events, the data they carry, `TurriError`, and turri's words for its data (`launchText`, `pulseName`, `didNotPass`, `pulseCost`, `formatDuration`, `describeAgents`, the spec map's `rungOf`, `focusOf`, `countOf`, `lineDiff`) | yes |
 | `@turri-dev/core/plain` | the \*\*\*plain language: parse and check it (`checkPlainFile`), the graph, concepts, highlighting (`HighlightState` is opaque), the standard library's stacks, a diff's place in a spec - with no pi loaded, for an editor that only reads \*\*\*plain | no |
-| `@turri-dev/core/project` | a project on disk: the files that make it, as turri reads them (`projectFiles`: its modules, import modules, test plain files and config files; `configFilesOf`), a module checked in it (`checkModule`, `checkModules` - the language's check, then its config files, the steps of adding tests it skipped and its base folder, as `turri parse` checks), its config read, its settings' catalogue and edits (`configSettings`, `readSetting` by key and type), a first config (`initConfig`), how far its modules are built and what drifted (`projectStanding`, `readDrift`), each one's lineage by its name (`historyLog`, `historyShow`), the ledger of what turri did, the last run's chats (`lastRun`), a launch of its own (`launchModule`), the code exported (`exportCode`) | no |
+| `@turri-dev/core/project` | a project on disk: the files that make it, as turri reads them (`projectFiles`: its modules, import modules, test plain files and config files; `configFilesOf`), a module checked in it (`checkModule`, `checkModules` - the language's check, then its config files, the steps of adding tests it skipped and its base folder, as `turri parse` checks), its config read, its settings' catalogue and edits (`configSettings`, `readSetting` by key and type), a first config (`initConfig`), how far its modules are built and what drifted (`projectStanding`, `readDrift`), each one's lineage by its name (`historyLog`, `historyShow`), the ledger of what turri did, the last run's chats (`lastRun`), a launch of its own (`launchModule`), the code exported (`exportCode`), where turri opens from the folder it is started in (`openProject`, `projectPlaceFor`) and where it keeps its own (`turriDirOf`) | no |
 | `@turri-dev/core/models` | the vendors' pairs, Amazon Bedrock's makers and geographies, pi's model catalogue, model specs, the providers signed in to | no |
 | `@turri-dev/core/system` | the machine: `doctor({ dir?, models?, overrides?, env? })` (each check named; with `dir` the project too, with `models` its models asked for a word, `overrides` models of the caller's own in place of the config's), the Node check, what an agent's command would change on it, the core's version - with no pi loaded until `doctor` runs, so `coreVersion()` is quick for a `--version` | no |
 
@@ -34,7 +34,31 @@ try {
 }
 ```
 
-One session a process, on the project in the process's working folder: a second `createTurri` while one is open throws `session-open`. Several projects in one process - a `cwd` option - is a later step, which will add to this and change nothing in it.
+One session a process, on the project in the process's working folder: a second `createTurri` while one is open throws `session-open`. Several projects in one process - a `cwd` option - is a later step, which will add to this and change nothing in it. Which folder that is, from the one turri is started in, every front end asks the core first ([where turri opens](#where-turri-opens)).
+
+### Where turri opens
+
+A person starts turri anywhere - in a project, in a codebase of theirs, in a folder of either - and never moves it by hand. Before it opens a session, a front end asks `openProject(dir)` (`@turri-dev/core/project`) where, and moves its process there (`process.chdir`):
+
+```ts
+import { openProject } from "@turri-dev/core/project";
+
+const opened = await openProject(startedIn);   // { dir, found, codebase?, note? }
+process.chdir(opened.dir);
+const turri = await createTurri({ frontend, client });
+// opened.note: what to tell the person - shown where the front end shows such things, under the banner in the terminal
+```
+
+`found` says how, in this order:
+
+- `plain-folder` - the folder's `plain/` is a project (its config is there): a codebase's own project;
+- `project` - the folder is a project, by its config or `plain_modules/`, or is inside one - a folder of its import modules too;
+- `built-into` - the folder is inside the codebase a project in a `plain/` above it builds into (`build-into:`): that project;
+- `plain-folder`, `project` - the folder's `plain/` holds \*\*\*plain with no config yet, or the folder itself does;
+- `set-up` - none of these, and the folder holds files: it is a codebase, and its project is set up in its `plain/` - a config.turri.yaml saying `build-into: ..`, so every module is built in the codebase itself, on the code there ([building into a folder](regenerating.md#building-into-a-folder)), and naming no models: the person's global config's (`turri init-config --global`), which `note` says to write when it names none;
+- `none` - none of these, and the folder is empty - a project started from nothing, built where turri is - or is the home folder or the disk's root: turri opens where it is, setting nothing up.
+
+Another tool's `config.yaml` makes no project. The home folder and the disk's root are never looked in for a project above. `projectPlaceFor(dir)` says the same without writing anything - for `set-up`, the `plain/` it would set up - for a host that asks the person first. `codebase` is the folder the project builds into, when it names one; `note` says what was found or done, in a line or two, and is none when turri opens where it was started, as it found it. Such a project keeps turri's own folder, `.turri/`, at the codebase's root (`turriDirOf`).
 
 **Options.** `frontend` (below); `client` - the front end's `name` and `version`, its `commit` and `changed` when it runs from a clone, and `mode`, its own word for how it runs turri this time (`chat` in a terminal, `regenerate` for a command run unattended, `host` in a desktop app), which the ledger's `run.started` records - the core cannot tell a terminal from an app; without one it is `frontend`, or `unattended` with no front end; `overrides` - `harnessModel`, `codingModel`, `judgeModel` (`provider/model-id[:thinking]`), `review`, `mutationTesting`, `debug` - read in the project as config.turri.yaml's keys, a `models:` entry still winning over them, cleared as the session closes, and a key set with `/settings` dropping the session's value for it; `persist` - keep the open chats in `.turri/chats.json` for `chats.restore("last")`, on by default with a front end; `agentDir`, `sessionDir` - pi's folder and where managed chats are saved; `captured` - opened in the project a capture wrote, as the front end heard `captureDone`: its first chat shows the capture's report (`CAPTURE_REPORT_MESSAGE`, its agent reading it too), or the summary when there is none; `onEvent`.
 

@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { load as loadYaml } from "js-yaml";
 
 /** A module's code record and its tests' - `code/.turri.json`, `tests/.turri.json` (records.ts). */
 export const RECORD_FILE = ".turri.json";
@@ -65,6 +66,82 @@ function buildIntoProjectOf(dir: string): string | undefined {
   let found: { code: string; project: string } | undefined;
   for (const [code, project] of buildIntos) if (isWithin(at, code) && (found === undefined || code.length > found.code.length)) found = { code, project };
   return found?.project;
+}
+
+/** turri's own folder in a project - or in the codebase a project builds into (`turriDirOf`). */
+export const TURRI_DIR = ".turri";
+
+/** What each config file said of `build-into:` as last read, by its path, with the time it was written then. */
+const namedBuildIntos = new Map<string, { written: number; code: string | undefined }>();
+
+/**
+ * The folder a project builds into, resolved, as its config file names it (`build-into:`) - read here, beneath config.ts,
+ * for where the project's `.turri` is; none when it names none.
+ */
+function namedBuildInto(project: string): string | undefined {
+  const file = [join(project, "config.turri.yaml"), join(project, "config.yaml")].find((path) => existsSync(path));
+  if (file === undefined) return undefined;
+  let written: number;
+  try {
+    written = statSync(file).mtimeMs;
+  } catch {
+    return undefined;
+  }
+  const known = namedBuildIntos.get(file);
+  if (known?.written === written) return known.code;
+  let code: string | undefined;
+  try {
+    const value = (loadYaml(readFileSync(file, "utf8")) as Record<string, unknown> | null)?.["build-into"];
+    code = typeof value === "string" && value.trim() !== "" ? resolve(project, value.trim()) : undefined;
+  } catch {
+    code = undefined;
+  }
+  namedBuildIntos.set(file, { written, code });
+  return code;
+}
+
+/**
+ * A project's own `.turri`: what turri keeps of it - the ledger, the chats, the pulses' reports, the records of a
+ * `build-into:` folder, the agents' homes and caches, the project's own skills. In the project; for a project inside the
+ * folder it builds into - `plain/` in a codebase - at that folder's root instead, beside the person's `.git`. One an
+ * earlier turri left in such a project is moved there as it is first asked for.
+ */
+export function turriDirOf(project: string): string {
+  const at = resolve(project);
+  const code = namedBuildInto(at);
+  if (code === undefined || code === at || !isWithin(at, code)) return join(at, TURRI_DIR);
+  return movedToCodebase(at, code);
+}
+
+/** The `.turri` of each project inside its codebase, once looked for in the project: by project and codebase. */
+const movedTurriDirs = new Map<string, string>();
+
+/**
+ * The codebase's `.turri` for a project inside it - with what the project's own `.turri` held moved into it first: whole
+ * when the codebase has none, else what it lacks. What could not be moved keeps turri in the project: the records of what
+ * was built are never left behind.
+ */
+function movedToCodebase(project: string, code: string): string {
+  const key = `${project}\0${code}`;
+  const known = movedTurriDirs.get(key);
+  if (known !== undefined) return known;
+  const from = join(project, TURRI_DIR);
+  const to = join(code, TURRI_DIR);
+  let dir = to;
+  if (existsSync(from)) {
+    try {
+      if (!existsSync(to)) renameSync(from, to);
+      else {
+        for (const name of readdirSync(from)) if (!existsSync(join(to, name))) renameSync(join(from, name), join(to, name));
+        if (readdirSync(from).every((name) => name === ".gitignore")) rmSync(from, { recursive: true, force: true });
+      }
+    } catch {
+      /* what is left is looked at below */
+    }
+    if (existsSync(join(from, "build-into"))) dir = from;
+  }
+  movedTurriDirs.set(key, dir);
+  return dir;
 }
 
 export function moduleDir(moduleName: string, cwd: string = process.cwd()): string {
@@ -141,12 +218,12 @@ export function modulesRootOf(dir: string): string {
  * outputs kept for read_output. Ignored by the project's history.
  */
 export function modulesScratchDir(dir: string): string {
-  // A `build-into:` folder is the person's: turri's scratch for it is in its project.
+  // A `build-into:` folder is the person's: turri's scratch for it is its project's own.
   if (!resolve(dir).split(sep).includes(MODULES_DIR)) {
     const project = buildIntoProjectOf(dir);
-    if (project !== undefined) return join(project, ".turri");
+    if (project !== undefined) return turriDirOf(project);
   }
-  return join(modulesRootOf(dir), ".turri");
+  return join(modulesRootOf(dir), TURRI_DIR);
 }
 
 /** Make `path` inside the modules' scratch, which ignores itself. Returns `path`. */
@@ -176,7 +253,7 @@ export function projectRootOf(dir: string): string {
 }
 
 /**
- * `.turri` in the project: the harness's own scratch space - copies to try things in,
+ * The project's `.turri` (`turriDirOf`): the harness's own scratch space - copies to try things in,
  * saved agent sessions. Never part of the project's history, so it ignores itself - but for `skills/`, the
  * project's own skills.
  */
@@ -184,7 +261,7 @@ export function scratchDir(dir: string): string {
   const parts = resolve(dir).split(sep);
   const index = parts.lastIndexOf(MODULES_DIR);
   const project = index === -1 ? (buildIntoProjectOf(dir) ?? dirname(resolve(dir))) : parts.slice(0, index).join(sep);
-  return join(project, ".turri");
+  return turriDirOf(project);
 }
 
 /**
@@ -193,7 +270,7 @@ export function scratchDir(dir: string): string {
  * turri's scratch, ignored by the project's history like it.
  */
 export function skillRunDir(cwd: string, skillName: string): string {
-  const scratch = join(resolve(cwd), ".turri");
+  const scratch = turriDirOf(cwd);
   return ensureInScratch(scratch, join(scratch, "runs", skillName));
 }
 

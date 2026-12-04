@@ -9,7 +9,7 @@ import type { DiffWhere } from "./diff-where.ts";
 import type { PulseCases } from "./jobs.ts";
 import { currentPlace, onModelEvent, type ModelEvent, type UsageReport } from "./activity.ts";
 import { maskSecrets } from "./masking.ts";
-import { ensureInScratch, isProjectDir } from "./paths.ts";
+import { ensureInScratch, isProjectDir, turriDirOf } from "./paths.ts";
 
 /**
  * The ledger: what turri does, as typed facts, one JSON line each, written as it happens - to
@@ -341,7 +341,7 @@ function recordModelEvent(event: ModelEvent): void {
 
 /** The project's ledger folder. */
 export function ledgerDir(project: string): string {
-  return join(resolve(project), ".turri", LEDGER_DIR);
+  return join(turriDirOf(project), LEDGER_DIR);
 }
 
 /** How many megabytes of ledger the project keeps. */
@@ -403,7 +403,7 @@ function openWriter(run: Run, project: string, options: { told?: boolean } = {})
   try {
     if (existsSync(dir)) tidy(dir, keep * 1024 * 1024);
     if (keep <= 0) return { broken: false };
-    ensureInScratch(join(project, ".turri"), dir);
+    ensureInScratch(turriDirOf(project), dir);
     const stamp = new Date(run.started).toISOString().replace(/[:.]/g, "-");
     const file = join(dir, `${stamp}-${run.id}-p${process.pid}.jsonl`);
     writeFileSync(file, `${JSON.stringify(entry)}\n`, { flag: "a" });

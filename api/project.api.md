@@ -235,6 +235,7 @@ interface ExportedCode {
     buildDir: string;
     commit: string;
     dir: string;
+    inPlace?: boolean;
     instead?: string;
     moduleName: string;
     // (undocumented)
@@ -877,6 +878,14 @@ interface ModuleStatus {
 }
 
 // @public
+export interface OpenedProject extends ProjectPlace {
+    note?: string;
+}
+
+// @public
+export function openProject(dir: string): Promise<OpenedProject>;
+
+// @public
 export function overriddenBy(dir: string, text: string, setting: Setting, module?: string): string[];
 
 // @public
@@ -893,6 +902,9 @@ export interface Paint {
 
 // @public
 export const PLAIN_PAINT: Paint;
+
+// @public
+export const PROJECT_FOLDER = "plain";
 
 // @public (undocumented)
 export interface ProjectConfig {
@@ -944,6 +956,29 @@ export interface ProjectFiles {
 
 // @public
 export function projectFiles(projectDir: string): ProjectFiles;
+
+// @public
+export type ProjectFound =
+/** The folder started in is a project, or is inside one. */
+"project"
+/** The folder's `plain/` is its project. */
+| "plain-folder"
+/** The folder is inside the codebase a project builds into: that project. */
+| "built-into"
+/** No project: the folder is a codebase, and its project is set up in its `plain/`, building into it. */
+| "set-up"
+/** No project, and none set up: an empty folder, the home folder or the disk's root - turri opens where it is. */
+| "none";
+
+// @public
+export interface ProjectPlace {
+    codebase?: string;
+    dir: string;
+    found: ProjectFound;
+}
+
+// @public
+export function projectPlaceFor(dir: string): ProjectPlace;
 
 // @public
 export function projectStanding(projectDir: string, files?: string[]): ModuleStanding[];
@@ -1243,6 +1278,9 @@ interface TranscriptEntry {
     // (undocumented)
     text: string;
 }
+
+// @public
+export function turriDirOf(project: string): string;
 
 // @public
 interface UsageReport {

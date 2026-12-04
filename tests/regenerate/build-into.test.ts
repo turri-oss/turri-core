@@ -9,6 +9,7 @@ import { createWorkLoop, type JobRunner } from "../../src/regenerate/loop.ts";
 import { readRecord, writeCodeRecord } from "../../src/regenerate/records.ts";
 import { abandonWork, historyLog, landWork, recordHistory, startWork } from "../../src/regenerate/lineage.ts";
 import { buildIntoOf, recordedTop, recordTop, workUnderWay } from "../../src/regenerate/place.ts";
+import { turriDirOf } from "../../src/regenerate/paths.ts";
 import { exportModule } from "../../src/regenerate/launch.ts";
 import { agentShell } from "../../src/regenerate/agent-shell.ts";
 import { confinedTools } from "../../src/regenerate/confine.ts";
@@ -62,7 +63,7 @@ function runner() {
 }
 
 describe("a project built into one folder", () => {
-  it("builds the whole chain in that folder, bottom first, with nothing in plain_modules and turri's records kept in the project", async () => {
+  it("builds the whole chain in that folder, bottom first, with nothing in plain_modules and turri's records kept in its .turri, at the folder's root", async () => {
     writePlain(project, "c.plain", module(["Store a task."]));
     writePlain(project, "b.plain", module(["List the tasks."], "c"));
     writePlain(project, "a.plain", module(["Show the tasks on a page."], "b"));
@@ -75,14 +76,16 @@ describe("a project built into one folder", () => {
     expect(ran.flatMap((job) => job.add)).toEqual(["c:store-a-task", "b:list-the-tasks", "a:show-the-tasks-on-a-page"]);
     expect(existsSync(join(project, "plain_modules", "a", "code"))).toBe(false);
     expect(existsSync(join(project, "plain_modules", "c", "code"))).toBe(false);
-    // The application's own files as they were, its code built on; turri's record in the project, none in the application.
+    // The application's own files as they were, its code built on; turri's record in its own .turri - the project's,
+    // at the application's root - none among the code.
     expect(readFileSync(join(app, "src", "main.py"), "utf8")).toBe("print('hello')\n");
     expect(readFileSync(join(app, "NOTES.txt"), "utf8")).toBe("mine\n");
     expect(existsSync(join(app, ".turri.json"))).toBe(false);
-    expect(existsSync(join(project, ".turri", "build-into", "code", ".turri.json"))).toBe(true);
+    expect(existsSync(join(app, ".turri", "build-into", "code", ".turri.json"))).toBe(true);
+    expect(existsSync(join(project, ".turri"))).toBe(false);
     expect(readRecord(app)).not.toBeNull();
     // turri's history of the folder never touches its own .git, nor keeps the project in it.
-    expect(existsSync(join(project, ".turri", "build-into", "history"))).toBe(true);
+    expect(existsSync(join(app, ".turri", "build-into", "history"))).toBe(true);
     expect(historyLog(app)).toContain("Show the tasks on a page.");
   });
 
@@ -125,7 +128,7 @@ describe("a project built into one folder", () => {
     expect(ran.slice(1).map((job) => [job.module, job.add, job.patch])).toEqual([["b", ["b:list-the-tasks"], []]]);
     // The records relabelled, with no pulse: c's functional spec is a required one now, in the records' own history.
     expect(readRecord(app)!["required functional specs"]).toEqual([expect.objectContaining({ id: "store-a-task", module: "c" })]);
-    expect(historyLog(join(project, ".turri", "build-into", "code"))).toContain("b is the last module of the chain now, not c");
+    expect(historyLog(join(app, ".turri", "build-into", "code"))).toContain("b is the last module of the chain now, not c");
 
     // Asked again with nothing changed: nothing to build.
     const [status] = await loop.bringUp("c.plain");
@@ -151,17 +154,25 @@ describe("a project built into one folder", () => {
     expect(ran).toHaveLength(0);
   });
 
-  it("exports what it built for a launch, from inside the project in the folder, the project and .git left out", async () => {
+  it("launches what it built where it is built - nothing exported, no dist - and exports it whole into a folder named", async () => {
     writePlain(project, "c.plain", module(["Store a task."]));
     const { run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: project, planner: false, run });
     await loop.bringUp("c.plain");
     await loop.drain();
-    const exported = exportModule(join(project, "c.plain"));
-    expect(exported.dir).toBe(join(project, "dist", "c"));
-    expect(readFileSync(join(exported.dir, "src", "built.py"), "utf8")).toContain("Store a task.");
-    expect(readFileSync(join(exported.dir, "src", "main.py"), "utf8")).toBe("print('hello')\n");
-    expect(existsSync(join(exported.dir, "plain"))).toBe(false);
+    const launched = exportModule(join(project, "c.plain"));
+    expect(launched).toMatchObject({ dir: app, buildDir: app, inPlace: true, unfinished: false });
+    expect(launched.short).toMatch(/^[0-9a-f]{7,}$/);
+    expect(existsSync(join(project, "dist"))).toBe(false);
+    expect(readFileSync(join(app, "src", "main.py"), "utf8")).toBe("print('hello')\n");
+    // Into a folder named - `--build-dir` - the commit is exported, the project, .git and turri's own left out.
+    const out = join(root, "out");
+    const exported = exportModule(join(project, "c.plain"), { into: out });
+    expect(exported.inPlace).toBeUndefined();
+    expect(readFileSync(join(out, "src", "built.py"), "utf8")).toContain("Store a task.");
+    expect(readFileSync(join(out, "src", "main.py"), "utf8")).toBe("print('hello')\n");
+    expect(existsSync(join(out, "plain"))).toBe(false);
+    expect(existsSync(join(out, ".turri"))).toBe(false);
   });
 
   it("refuses a project whose modules make two chains, as one folder holds one", async () => {
@@ -228,7 +239,7 @@ describe("a unit of work in a folder built into", () => {
     landWork(app, "pulse 1 landed");
     recordTop(place, "c");
     // The records' history has the notes, say, uncommitted - a unit's start puts them back.
-    writeFileSync(join(project, ".turri", "build-into", "code", ".turri-notes.md"), "half\n");
+    writeFileSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"), "half\n");
     startWork([app], "c");
     expect(recordedTop(place)).toBe("c");
     expect(workUnderWay(place)).toBe(true);
@@ -244,19 +255,19 @@ describe("a unit of work in a folder built into", () => {
     expect(existsSync(join(app, "node_modules", "dep", "index.js"))).toBe(true);
   });
 
-  it("never commits the folder's own .git nor the project into turri's history", () => {
+  it("never commits the folder's own .git, the project nor turri's .turri into turri's history", () => {
     mkdirSync(join(app, ".git"), { recursive: true });
     writeFileSync(join(app, ".git", "HEAD"), "ref: refs/heads/main\n");
     startWork([app], "c");
     writeFileSync(join(app, "src", "built.py"), "built\n");
     landWork(app, "landed");
-    const history = join(project, ".turri", "build-into", "history");
+    const history = join(app, ".turri", "build-into", "history");
     const listed = spawnSync("git", ["--git-dir", history, "ls-tree", "-r", "--full-tree", "--name-only", "HEAD"], { encoding: "utf8" });
     expect(listed.stderr).toBe("");
     const tracked = listed.stdout.split("\n");
     expect(tracked).toContain("src/built.py");
     expect(tracked).toContain("NOTES.txt");
-    expect(tracked.some((file) => file.startsWith(".git/") || file.startsWith("plain/"))).toBe(false);
+    expect(tracked.some((file) => file.startsWith(".git/") || file.startsWith("plain/") || file.startsWith(".turri/"))).toBe(false);
     expect(readFileSync(join(app, ".git", "HEAD"), "utf8")).toBe("ref: refs/heads/main\n");
   });
 });
@@ -278,19 +289,25 @@ describe("an agent in a folder built into", () => {
     await expect(execute(tool("read"), { path: join(project, "config.turri.yaml") })).rejects.toThrow(/\*\*\*plain project/);
     await expect(execute(tool("write"), { path: "plain/notes.md", content: "x\n" })).rejects.toThrow(/\*\*\*plain project/);
     await expect(execute(tool("write"), { path: ".git/HEAD", content: "x\n" })).rejects.toThrow(/person's own git repository/);
+    await expect(execute(tool("read"), { path: ".turri/ledger/run.jsonl" })).rejects.toThrow(/turri's own records of it/);
     await execute(tool("read"), { path: ".git/HEAD" });
     await execute(tool("write"), { path: "src/new.py", content: "x\n" });
     expect(readFileSync(join(app, "src", "new.py"), "utf8")).toBe("x\n");
   });
 
-  it("has a shell whose commands are refused the ***plain project, and whose home is in the project's scratch", async () => {
+  it("has a shell whose commands are refused the ***plain project and turri's .turri, and whose home is in that .turri", async () => {
     const shell = agentShell({ workdir: app });
     const refused = await shell.run("cat plain/c.plain");
     expect(refused.exitCode).toBe(126);
     expect(refused.output).toMatch(/\*\*\*plain project the code is built from/);
+    mkdirSync(join(app, ".turri", "ledger"), { recursive: true });
+    writeFileSync(join(app, ".turri", "ledger", "run.jsonl"), "{}\n");
+    const records = await shell.run("cat .turri/ledger/run.jsonl");
+    expect(records.exitCode).toBe(126);
+    expect(records.output).toMatch(/turri's own records of it/);
     const ok = await shell.run('echo "home=$HOME"');
-    expect(ok.output).toContain(`home=${join(project, ".turri", "home", "app")}`);
-    expect(existsSync(join(app, ".turri"))).toBe(false);
+    expect(ok.output).toContain(`home=${join(app, ".turri", "home", "app")}`);
+    expect(existsSync(join(project, ".turri"))).toBe(false);
   });
 
   it("keeps what its command writes in the folder's own tests/ - the code's - and puts back a spec it changed", async () => {
@@ -310,17 +327,18 @@ describe("an agent in a folder built into", () => {
     expect(readFileSync(join(project, "c.plain"), "utf8")).toContain("Store a task.");
   });
 
-  it("closes the project in the OS sandbox's rules, its own folders in it opened again, and the .git read only", () => {
-    const home = join(project, ".turri", "home", "app");
+  it("closes the project and turri's .turri in the OS sandbox's rules, the shell's own folders in it opened again, and the .git read only", () => {
+    const home = join(app, ".turri", "home", "app");
     mkdirSync(home, { recursive: true });
-    const fence = { cwd: app, read: [], write: [app], writable: [home], machine: [], deny: [], closed: [project], readOnly: [join(app, ".git")] };
+    const turri = join(app, ".turri");
+    const fence = { cwd: app, read: [], write: [app], writable: [home], machine: [], deny: [], closed: [project, turri], readOnly: [join(app, ".git")] };
     const profile = seatbeltProfile(fence, {});
     const real = (path: string) => realpathSync(path);
-    expect(profile).toContain(`(deny file-read-data file-read-xattr file-write* (subpath "${real(project)}"))`);
+    expect(profile).toContain(`(deny file-read-data file-read-xattr file-write* (subpath "${real(project)}") (subpath "${real(turri)}"))`);
     expect(profile).toContain(`(allow file-read-data file-read-xattr file-write* (subpath "${real(home)}"))`);
     expect(profile).toContain(`(deny file-write* (subpath "${real(join(app, ".git"))}"))`);
     const args = bubblewrapArgs(fence).join(" ");
-    expect(args).toContain(`--tmpfs ${real(project)} --bind ${real(home)} ${real(home)}`);
+    expect(args).toContain(`--tmpfs ${real(turri)} --bind ${real(home)} ${real(home)}`);
     expect(args).toContain(`--ro-bind ${real(join(app, ".git"))} ${real(join(app, ".git"))}`);
   });
 
@@ -358,23 +376,47 @@ describe("the testing scripts of a folder built into", () => {
 });
 
 describe("the project of a folder built into", () => {
-  it("keeps turri's .turri and dist out of the application's repository - in its own .gitignore, what is there kept, its skills shown", () => {
+  it("keeps turri's .turri at the application's root, ignoring itself but for the project's skills - and writes no .gitignore of the person's", () => {
     writeFileSync(join(project, ".gitignore"), "notes.local\n");
     writeFileSync(join(app, ".gitignore"), "*.log\n");
     buildIntoOf(project);
-    expect(readFileSync(join(project, ".gitignore"), "utf8")).toBe("notes.local\n/.turri/*\n!/.turri/skills/\n/dist/\n");
-    // The application's own .gitignore is the person's: untouched.
+    expect(turriDirOf(project)).toBe(join(app, ".turri"));
+    // The project's and the application's own .gitignore are the person's: untouched.
+    expect(readFileSync(join(project, ".gitignore"), "utf8")).toBe("notes.local\n");
     expect(readFileSync(join(app, ".gitignore"), "utf8")).toBe("*.log\n");
-    // In the application's repository: what turri keeps and what launches export are not shown, a project skill is.
+    // In the application's repository: what turri keeps is not shown, a project skill is.
     spawnSync("git", ["init", "-q"], { cwd: app });
+    mkdirSync(join(app, ".turri", "ledger"), { recursive: true });
+    writeFileSync(join(app, ".turri", "ledger", "run.jsonl"), "{}\n");
+    mkdirSync(join(app, ".turri", "skills", "deploy"), { recursive: true });
+    writeFileSync(join(app, ".turri", "skills", "deploy", "SKILL.md"), "---\nname: deploy\n---\n");
+    const shown = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: app, encoding: "utf8" }).stdout;
+    expect(shown).toContain(".turri/skills/deploy/SKILL.md");
+    expect(shown).not.toMatch(/ledger/);
+  });
+
+  it("moves the .turri an earlier turri kept in the project to the application's root, its records with it", () => {
+    mkdirSync(join(project, ".turri", "build-into", "code"), { recursive: true });
+    writeFileSync(join(project, ".turri", "build-into", "code", ".turri.json"), "{}\n");
     mkdirSync(join(project, ".turri", "ledger"), { recursive: true });
     writeFileSync(join(project, ".turri", "ledger", "run.jsonl"), "{}\n");
-    mkdirSync(join(project, ".turri", "skills", "deploy"), { recursive: true });
-    writeFileSync(join(project, ".turri", "skills", "deploy", "SKILL.md"), "---\nname: deploy\n---\n");
-    mkdirSync(join(project, "dist", "app"), { recursive: true });
-    writeFileSync(join(project, "dist", "app", "main.py"), "x\n");
-    const shown = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: app, encoding: "utf8" }).stdout;
-    expect(shown).toContain("plain/.turri/skills/deploy/SKILL.md");
-    expect(shown).not.toMatch(/ledger|dist\//);
+    const place = buildIntoOf(project)!;
+    expect(place.state).toBe(join(app, ".turri", "build-into"));
+    expect(readFileSync(join(app, ".turri", "build-into", "code", ".turri.json"), "utf8")).toBe("{}\n");
+    expect(readFileSync(join(app, ".turri", "ledger", "run.jsonl"), "utf8")).toBe("{}\n");
+    expect(existsSync(join(project, ".turri"))).toBe(false);
+  });
+
+  it("takes into the application's .turri what it lacks of the project's, and keeps turri in the project while its records cannot follow", () => {
+    mkdirSync(join(app, ".turri", "ledger"), { recursive: true });
+    writeFileSync(join(app, ".turri", "ledger", "theirs.jsonl"), "{}\n");
+    mkdirSync(join(project, ".turri", "ledger"), { recursive: true });
+    writeFileSync(join(project, ".turri", "ledger", "mine.jsonl"), "{}\n");
+    mkdirSync(join(project, ".turri", "build-into"), { recursive: true });
+    expect(turriDirOf(project)).toBe(join(app, ".turri"));
+    expect(existsSync(join(app, ".turri", "build-into"))).toBe(true);
+    // Both had a ledger: the application's kept, the project's left where it was.
+    expect(existsSync(join(app, ".turri", "ledger", "theirs.jsonl"))).toBe(true);
+    expect(existsSync(join(project, ".turri", "ledger", "mine.jsonl"))).toBe(true);
   });
 });

@@ -166,14 +166,14 @@ function refuseKeptOutput(raw: string, path: string, cwd: string): void {
 }
 
 /**
- * A `build-into:` folder holds what is not the code: its ***plain project - the specs, the config, turri's own - which
- * no agent of a pulse reads or writes, and the person's own repository, `.git`, which it never writes.
+ * A `build-into:` folder holds what is not the code: its ***plain project - the specs, the config - and turri's own
+ * `.turri`, which no agent of a pulse reads or writes, and the person's own repository, `.git`, which it never writes.
  */
 function refuseWalledOff(path: string, verb: "read" | "write", roots: string[]): void {
   // The walls of the agent's folders, not of the path: the project's own agents are not walled off from it.
   const { closed, readOnly } = walledOff(roots);
   if (insideAny(path, closed)) {
-    throw new ConfinementError(`${path} is in the ***plain project the code is built from, which is turri's and the person's, not part of the code: no agent reads or writes it. What you build from is in your prompt.`);
+    throw new ConfinementError(`${path} is in the ***plain project the code is built from, or turri's own records of it - turri's and the person's, not part of the code: no agent reads or writes them. What you build from is in your prompt.`);
   }
   if (verb === "write" && insideAny(path, readOnly)) {
     throw new ConfinementError(`${path} is the person's own git repository: it is read, never written. turri keeps the history of your work itself.`);
