@@ -292,6 +292,7 @@ export function initConfig(dir: string, options?: InitConfigOptions): Promise<{
 export interface InitConfigOptions {
     bedrock?: BedrockChoice;
     buildInto?: string;
+    captureFrom?: string;
     catalogue?: ModelCatalogue;
     force?: boolean;
     global?: boolean;
@@ -883,7 +884,12 @@ export interface OpenedProject extends ProjectPlace {
 }
 
 // @public
-export function openProject(dir: string): Promise<OpenedProject>;
+export function openProject(dir: string, options?: OpenProjectOptions): Promise<OpenedProject>;
+
+// @public
+export interface OpenProjectOptions {
+    buildInto?: boolean;
+}
 
 // @public
 export function overriddenBy(dir: string, text: string, setting: Setting, module?: string): string[];
@@ -916,6 +922,7 @@ export interface ProjectConfig {
     baseFolder?: string;
     buildInto?: string;
     cacheKeep?: number;
+    captureFrom?: string;
     codingModel?: ModelChoice;
     commandTimeout?: number;
     compactAt?: number;
@@ -963,15 +970,16 @@ export type ProjectFound =
 "project"
 /** The folder's `plain/` is its project. */
 | "plain-folder"
-/** The folder is inside the codebase a project builds into: that project. */
+/** The folder is inside the codebase of a project above it - the one it builds into, or is captured from: that project. */
 | "built-into"
-/** No project: the folder is a codebase, and its project is set up in its `plain/`, building into it. */
+/** No project: the folder is a codebase, and its project is set up in its `plain/`, captured from it. */
 | "set-up"
 /** No project, and none set up: an empty folder, the home folder or the disk's root - turri opens where it is. */
 | "none";
 
 // @public
 export interface ProjectPlace {
+    buildsInto?: boolean;
     codebase?: string;
     dir: string;
     found: ProjectFound;

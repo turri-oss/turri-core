@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { readProjectConfig } from "../config.ts";
 import { renderPrompt } from "../prompts.ts";
-import { slashed } from "../regenerate/paths.ts";
+import { isProjectDir, slashed } from "../regenerate/paths.ts";
 import { captureWorkDir } from "./capture.ts";
 import { progressFinished } from "./progress.ts";
 
@@ -77,10 +78,21 @@ function readRecord(plainDir: string): PiecesRecord | undefined {
 }
 
 /**
- * The codebase a capture into `plainDir` is of, when `plainDir` is a capture's project: as its pieces record it, from
- * the project - or, for a capture an earlier turri started, as its map does.
+ * The codebase a capture into `plainDir` is of, when `plainDir` is a capture's project - a project, never a codebase whose
+ * root holds a project's `.turri`: as its config names it
+ * (`capture-from:`), else as its pieces record it, from the project - or, for a capture an earlier turri started, as its
+ * map does.
  */
 export function capturedCodebase(plainDir: string): string | undefined {
+  // Only a project is a capture's: a codebase a project builds into holds that project's .turri at its root, the
+  // capture's records with it, and is no captured project for that.
+  if (!isProjectDir(plainDir)) return undefined;
+  try {
+    const named = readProjectConfig(plainDir).captureFrom;
+    if (named !== undefined && named !== "") return resolve(plainDir, named);
+  } catch {
+    /* a config that does not read: the capture's own record says */
+  }
   const kept = readRecord(plainDir)?.codebase;
   if (kept !== undefined) return resolve(plainDir, kept);
   try {

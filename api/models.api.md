@@ -195,6 +195,7 @@ export interface ProjectConfig {
     baseFolder?: string;
     buildInto?: string;
     cacheKeep?: number;
+    captureFrom?: string;
     codingModel?: ModelChoice;
     commandTimeout?: number;
     compactAt?: number;

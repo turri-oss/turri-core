@@ -44,6 +44,22 @@ const PLACE_FILE = "place.json";
 /** The `build-into:` folders known in this process, by their resolved path. */
 const known = new Map<string, BuildInto>();
 
+/**
+ * Whether a project builds into the codebase its ***plain is captured from - `build-into:` and `capture-from:` naming the
+ * same folder: its code is regenerated there, on the files a base folder of its capture was copied from, so its
+ * `base-folder:` is ignored (base-folder.ts). A config that does not read is no such project.
+ */
+export function buildsIntoCapturedCodebase(projectDir: string): boolean {
+  let config;
+  try {
+    config = readProjectConfig(projectDir);
+  } catch {
+    return false;
+  }
+  const { buildInto, captureFrom } = config;
+  return buildInto !== undefined && buildInto !== "" && captureFrom !== undefined && captureFrom !== "" && resolve(projectDir, buildInto) === resolve(projectDir, captureFrom);
+}
+
 /** The `build-into:` folder of a project, as its config names it, and remembered as such; none when it names none. */
 export function buildIntoOf(projectDir: string): BuildInto | undefined {
   const project = resolve(projectDir);
@@ -344,7 +360,9 @@ export function buildIntoProblem(projectDir: string): string | undefined {
   }
   const named = config.buildInto ?? "";
   if (!existsSync(place.code) || !statSync(place.code).isDirectory()) return `the folder it builds into, ${named} (build-into:), is ${existsSync(place.code) ? "not a folder" : "not there"} - nothing is built until it is`;
-  if (config.baseFolder !== undefined) return `build-into: and base-folder: are both set - the folder built into is what the code starts from, so take base-folder: out`;
+  if (config.baseFolder !== undefined && !buildsIntoCapturedCodebase(place.project)) {
+    return `build-into: and base-folder: are both set - the folder built into is what the code starts from, so take base-folder: out (it is ignored only when build-into: names the codebase capture-from: does)`;
+  }
   const modules = join(place.project, MODULES_DIR);
   const built = existsSync(modules) ? readdirSync(modules).filter((name) => !name.startsWith(".") && existsSync(join(modules, name, "code"))) : [];
   if (built.length > 0) return `${built.join(", ")} ${built.length === 1 ? "is" : "are"} built in ${MODULES_DIR}/, before build-into: was set - remove ${MODULES_DIR}/ to build into ${named} from the start`;

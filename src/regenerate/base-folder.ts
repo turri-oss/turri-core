@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { CONFIG_KEYS, configForSpec } from "../config.ts";
 import { recordHistory } from "./lineage.ts";
 import { BASE_RECORD_FILE, projectDirOf } from "./paths.ts";
-import { recordDirOf } from "./place.ts";
+import { buildsIntoCapturedCodebase, recordDirOf } from "./place.ts";
 import { asCommitted } from "./records.ts";
 
 export { BASE_RECORD_FILE };
@@ -47,11 +47,17 @@ export class MissingBaseFolderError extends Error {
   }
 }
 
-/** The base folder a module's codebase starts from - its own file's over the project's - as named and as a path; none when the config names none. */
+/**
+ * The base folder a module's codebase starts from - its own file's over the project's - as named and as a path; none when
+ * the config names none, or when the project builds into the codebase it is captured from (`buildsIntoCapturedCodebase`):
+ * the code is regenerated there, on the files the base folder holds copies of, so it is ignored.
+ */
 export function baseFolderOf(plainFile: string): { named: string; path: string } | undefined {
   const named = configForSpec(plainFile).baseFolder;
   if (named === undefined) return undefined;
-  return { named, path: resolve(projectDirOf(resolve(plainFile)), named) };
+  const project = projectDirOf(resolve(plainFile));
+  if (buildsIntoCapturedCodebase(project)) return undefined;
+  return { named, path: resolve(project, named) };
 }
 
 /** Folders never copied from a base folder that git does not keep: its history, installed dependencies, caches. */

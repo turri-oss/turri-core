@@ -28,7 +28,7 @@ export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpe
 export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../config-edit.ts";
 export { globalModels, initConfig, PLAIN_PAINT, type InitConfigOptions, type ModelPair, type Paint } from "../init-config.ts";
 export { MODULES_DIR, projectDirOf, turriDirOf } from "../regenerate/paths.ts";
-export { openProject, PROJECT_FOLDER, projectPlaceFor, type OpenedProject, type ProjectFound, type ProjectPlace } from "../open-project.ts";
+export { openProject, PROJECT_FOLDER, projectPlaceFor, type OpenedProject, type OpenProjectOptions, type ProjectFound, type ProjectPlace } from "../open-project.ts";
 export { defaultParallelJobs } from "../regenerate/jobs.ts";
 export { describeDrift, describeModules, type DriftReport } from "../regenerate/loop.ts";
 export { readDrift, launchModule } from "../project.ts";

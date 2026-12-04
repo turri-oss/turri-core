@@ -218,6 +218,11 @@ describe("/capture", () => {
       // Only what turri reads, by the names it reads them by: the captured project's banner says nothing of its config.
       expect(config).toContain("# Try each pulse.\nlaunch-after-pulse: true\n");
       expect(config).not.toMatch(/release-after-pulse|test-advisor|on: true/);
+      // The codebase it is captured from, and what of it is neither code nor tests copied into base/ by turri.
+      expect(config).toContain("capture-from: ..");
+      expect(config).toContain("base-folder: base");
+      expect(readFileSync(join(plainDir, "base", "README.md"), "utf8")).toBe("# app\n");
+      expect(existsSync(join(plainDir, "base", "src"))).toBe(false);
       expect(readFileSync(join(plainDir, ".turri", "capture", "map.md"), "utf8")).toContain("### src/main.py - 3 lines, python");
       expect(existsSync(join(plainDir, ".turri", "capture", "map.json"))).toBe(true);
       expect(briefs()).toHaveLength(1);
@@ -389,6 +394,48 @@ describe("/capture", () => {
     }
   });
 
+  it("captures the codebase a project is captured from, into that project, from there with no path - building into nothing", async () => {
+    const root = codebase();
+    const plainDir = join(root, "plain");
+    mkdirSync(plainDir);
+    writeFileSync(join(plainDir, "config.turri.yaml"), "capture-from: ..\n");
+    process.chdir(plainDir);
+    const { session, capture, briefs } = await captureChat();
+    try {
+      await capture("");
+      expect(briefs()).toHaveLength(1);
+      const brief = briefs()[0]!.message;
+      expect(brief.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1 });
+      expect(brief.content).not.toContain("builds into this codebase");
+      expect(brief.content).toContain("The regenerated code starts from that folder.");
+      const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
+      expect(config).toContain("capture-from: ..");
+      expect(config).toContain("base-folder: base");
+      expect(config).not.toContain("build-into:");
+      expect(readFileSync(join(plainDir, "base", "README.md"), "utf8")).toBe("# app\n");
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("refuses to capture another codebase into a project captured from one", async () => {
+    const root = codebase();
+    const other = join(project, "other");
+    mkdirSync(other);
+    writeFileSync(join(other, "main.py"), "print(1)\n");
+    const plainDir = join(root, "plain");
+    mkdirSync(plainDir);
+    writeFileSync(join(plainDir, "config.turri.yaml"), "capture-from: ..\n");
+    const { session, chat, capture, briefs } = await captureChat();
+    try {
+      await capture(`./other --into ${plainDir}`);
+      expect(briefs()).toHaveLength(0);
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${plainDir} is captured from ${root} (capture-from:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.` } });
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("captures the codebase a project builds into, into that project - its config kept, conformance tests on - and goes on there", async () => {
     const root = codebase();
     const plainDir = join(root, "plain");
@@ -409,8 +456,7 @@ describe("/capture", () => {
       const brief = briefs()[0]!.message;
       expect(brief.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1, what: "only the /links, leave the rest" });
       expect(brief.content).toContain(`${plainDir} builds into this codebase (\`build-into:\` in its config): turri regenerates the code in the codebase itself`);
-      expect(brief.content).toContain("no base folder, and no `base-folder:`");
-      expect(brief.content).not.toContain("base-folder: base");
+      expect(brief.content).toContain("the base folder is not used while");
       // The codebase mapped without the project in it - turri's folder at the codebase's root - and the project's config
       // kept, conformance tests turned on.
       const map = readFileSync(join(root, ".turri", "capture", "map.md"), "utf8");
@@ -420,6 +466,12 @@ describe("/capture", () => {
       const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
       expect(config).toContain("# The person's own.");
       expect(config).toContain("build-into: ..");
+      // base/ written and named, and ignored: build-into: names the codebase capture-from: does.
+      expect(config).toContain("capture-from: ..");
+      expect(config).toContain("base-folder: base");
+      expect(existsSync(join(plainDir, "base", "README.md"))).toBe(true);
+      const { buildIntoProblem } = await import("../src/regenerate/place.ts");
+      expect(buildIntoProblem(plainDir)).toBeUndefined();
       expect(config).toContain("conformance-tests: true");
       expect(config).not.toContain("conformance-tests: false");
       expect(readFileSync(join(plainDir, ".gitignore"), "utf8")).toBe("/.turri/*\n");
@@ -435,6 +487,12 @@ describe("/capture", () => {
       expect(submitted).toContain("/regenerate, here, regenerates what is captured so far");
       for (const handler of chat.handlers.get("agent_settled") ?? []) await handler({}, ctx);
       expect(done).toEqual([expect.objectContaining({ type: "captureDone", root, plainDir: process.cwd() })]);
+
+      // The next piece goes on there too: the codebase, holding the project's .turri - the capture's records in it - at
+      // its root, is no captured project for that.
+      await capture("the rest of the endpoints");
+      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 2 of ${root}`) } });
+      expect(briefs()).toHaveLength(2);
     } finally {
       await session.dispose();
     }

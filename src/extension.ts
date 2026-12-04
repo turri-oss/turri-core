@@ -1966,6 +1966,8 @@ export function projectConfigBlock(root: string): string {
       hasWhere: !file.here,
       hasBuildInto: config.buildInto !== undefined && of !== "module",
       buildInto: config.buildInto ?? "",
+      hasCaptureFrom: config.captureFrom !== undefined && config.buildInto === undefined && of !== "module",
+      captureFrom: config.captureFrom ?? "",
       showReview: sets(own?.review !== undefined),
       review: config.review === true,
       reviewFalse: config.review === false,

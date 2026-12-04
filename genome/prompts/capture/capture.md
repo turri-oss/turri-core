@@ -173,16 +173,12 @@ You are done when:
   that runs everything comes last. The stack, the conventions and the concepts more than one module uses are in import
   modules, in {{plainDir}}/template, each defined once.
 {{/if}}
-{{#if buildsInto}}
-- What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - stays
-  where it is in the codebase, which the regenerated code is built on: no base folder, and no `base-folder:`, which
-  turri refuses beside `build-into:`.
-{{else}}
 - What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
-  {{plainDir}}/base at the paths it has, with `base-folder: base` in {{plainDir}}/config.turri.yaml: the regenerated
-  code starts from that folder. What is not the software - vendored, generated, build and development tooling, docs - is
-  left out.
-{{/if}}
+  {{plainDir}}/base already, at the paths it has: turri copied there every file of the codebase that is neither code nor
+  tests, and named it in `base-folder:`, and copies them again at each /capture. {{#if buildsInto}}The regenerated code is
+  built on the codebase itself, where those files are, so the base folder is not used while {{plainDir}} builds into it.
+  {{else}}The regenerated code starts from that folder. {{/if}}The ***plain refers to what the software reads there by its
+  path. The folder is turri's, made again from the codebase at each /capture.
 {{#if part}}
 - The code of this piece is accounted for: captured, or left out with why. The rest of the codebase is for the pieces to
   come: neither captured nor said to be left out.

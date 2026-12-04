@@ -135,6 +135,19 @@ describe("a base folder", () => {
     expect(baseFolderDrift(codeOf("app"), join(dir, "app.plain"))).toBeUndefined();
   });
 
+  it("is ignored by a project that builds into the codebase it is captured from - nothing seeded, nothing said - and used by one that builds into nothing", async () => {
+    const folder = join(dir, "codebase");
+    mkdirSync(folder);
+    writeFileSync(join(dir, "config.turri.yaml"), "module: app.plain\nbase-folder: existing\nbuild-into: codebase\ncapture-from: codebase\n");
+    expect(seedFromBaseFolder(join(dir, "seeded"), join(dir, "app.plain"), "app")).toBeUndefined();
+    expect(existsSync(join(dir, "seeded"))).toBe(false);
+    expect(checkModule(join(dir, "app.plain")).warnings ?? []).toEqual([]);
+    expect(await checkBaseFolders(dir)).toEqual([]);
+
+    writeFileSync(join(dir, "config.turri.yaml"), "module: app.plain\nbase-folder: existing\ncapture-from: codebase\n");
+    expect(seedFromBaseFolder(codeOf("app"), join(dir, "app.plain"), "app")).toMatchObject({ folder: "existing", files: ["assets/logo.svg", "src/main.py"] });
+  });
+
   it("not there stops the first pulse before it starts - and parse, doctor and drift say so beforehand", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), "module: app.plain\nbase-folder: nowhere\n");
     expect(() => seedFromBaseFolder(codeOf("app"), join(dir, "app.plain"), "app")).toThrow(MissingBaseFolderError);

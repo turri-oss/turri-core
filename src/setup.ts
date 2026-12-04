@@ -12,6 +12,7 @@ import { checkModels, modelsInUse, piModelAccess, type ModelAccess } from "./mod
 import { asksModels, modelChoices, specsOf, type DoctorModels, type DoctorOptions } from "./doctor-checks.ts";
 import { applyBedrockRegion, bedrockRegionFor, describeBedrockRegion, regionInGeography, type BedrockRegion } from "./bedrock-region.ts";
 import { baseFilesAsync } from "./regenerate/base-folder.ts";
+import { buildsIntoCapturedCodebase } from "./regenerate/place.ts";
 import { readScript, scriptAgainstMachine, stackOnMachineAsync, type StackNeed } from "./stack.ts";
 
 /**
@@ -256,6 +257,8 @@ export async function checkClaudeSubscription(project: string, env: NodeJS.Proce
  * that requires nothing starts from one, and its first pulse stops when it is not there. Nothing when none is named.
  */
 export async function checkBaseFolders(project: string): Promise<Check[]> {
+  // Built into the codebase it is captured from, the project ignores its base folder: the code is there already.
+  if (buildsIntoCapturedCodebase(project)) return [];
   const named = new Map<string, string[]>();
   for (const [module, config] of [[undefined, readProjectConfig(project)] as const, ...moduleConfigsOf(project).map((module) => [module, readProjectConfig(project, module)] as const)]) {
     if (config.baseFolder === undefined) continue;

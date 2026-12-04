@@ -617,6 +617,13 @@ export interface ProjectConfig {
    * The project's alone. Unset: each module is built in `plain_modules/<module>/code`, on a copy of the one it requires.
    */
   buildInto?: string;
+  /**
+   * The codebase the project's ***plain is captured from, by path from the project's folder (`..` for a project in `plain/`
+   * inside it): where `/capture` with no path captures from, and what `base-folder:` is ignored for when `build-into:`
+   * names the same folder - the code is regenerated there, on the files the base folder was copied from. Written by
+   * `openProject` and by capture. The project's alone. Unset: the project is captured from no codebase.
+   */
+  captureFrom?: string;
   /** Path from the root to the unit testing script. */
   unittestsScript?: string;
   /** Path from the root to the conformance testing script. */
@@ -698,6 +705,7 @@ export const CONFIG_KEYS = {
   conformanceTests: "conformance-tests",
   baseFolder: "base-folder",
   buildInto: "build-into",
+  captureFrom: "capture-from",
   unittestsScript: "unittests-script",
   conformanceTestsScript: "conformance-tests-script",
   prepareEnvironmentScript: "prepare-environment-script",
@@ -743,7 +751,7 @@ function readLayeredConfig(root: string, module?: string): ProjectConfig {
   // The project's alone: one conversation, one module built when none is named.
   const merged: ProjectConfig = { ...project };
   for (const key of Object.keys(CONFIG_KEYS) as Array<keyof ProjectConfig>) {
-    if (key === "module" || key === "buildInto" || key === "harnessModel" || key === "parallelJobs" || key === "rulesOff" || key === "compactAt" || key === "ledgerKeep" || key === "debug" || key === "cacheKeep" || key === "toolchains" || key === "agentEnv" || own[key] === undefined) continue;
+    if (key === "module" || key === "buildInto" || key === "captureFrom" || key === "harnessModel" || key === "parallelJobs" || key === "rulesOff" || key === "compactAt" || key === "ledgerKeep" || key === "debug" || key === "cacheKeep" || key === "toolchains" || key === "agentEnv" || own[key] === undefined) continue;
     (merged as Record<string, unknown>)[key] = own[key];
   }
   merged.agentEnv = joinAgentEnv(project.agentEnv, own.agentEnv);
@@ -757,12 +765,13 @@ function readLayeredConfig(root: string, module?: string): ProjectConfig {
 /**
  * A project's config over the person's global one, key by key: the project's value wherever it has one, the global's
  * where it has none. `models:` entries join, the project's winning a role; `agent-env` and `toolchains` add up; a global
- * `module` or `build-into` is never read - a module, and where its code is, are a project's.
+ * `module`, `build-into` or `capture-from` is never read - a module, where its code is and what it is captured from are a project's.
  */
 function overGlobal(project: ProjectConfig): ProjectConfig {
   const global = readConfigFile(globalConfigFile());
   delete global.module;
   delete global.buildInto;
+  delete global.captureFrom;
   if (Object.keys(withoutUndefined(global)).length === 0) return project;
   const merged: ProjectConfig = { ...withoutUndefined(global), ...withoutUndefined(project) };
   merged.agentEnv = joinAgentEnv(global.agentEnv, project.agentEnv);
@@ -972,6 +981,7 @@ function readConfigFileNow(path: string): ProjectConfig {
     conformanceTests: typeof raw[CONFIG_KEYS.conformanceTests] === "boolean" ? (raw[CONFIG_KEYS.conformanceTests] as boolean) : undefined,
     baseFolder: text(raw[CONFIG_KEYS.baseFolder]),
     buildInto: text(raw[CONFIG_KEYS.buildInto]),
+    captureFrom: text(raw[CONFIG_KEYS.captureFrom]),
     unittestsScript: text(raw[CONFIG_KEYS.unittestsScript]),
     conformanceTestsScript: text(raw[CONFIG_KEYS.conformanceTestsScript]),
     prepareEnvironmentScript: text(raw[CONFIG_KEYS.prepareEnvironmentScript]),

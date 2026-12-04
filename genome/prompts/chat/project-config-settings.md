@@ -1,7 +1,8 @@
 {{!-- One config file's settings, for the chat's agent: a project's (`here`, the session's folder, or one in `folder`,
 built in `modulesDir`) or a module's own (`ofModule`, over `projectFile`, for `fileModule`) - which says only what it
 sets itself (each `show...`). A project whose modules have files of their own (`perModule`) leaves their scripts to them.
-`hasBuildInto`: the project builds into `buildInto`, as written in the file. --}}
+`hasBuildInto`: the project builds into `buildInto`, as written in the file. `hasCaptureFrom`: it is captured from
+`captureFrom` and builds into no folder. --}}
 {{#if ofModule}}
 {{file}}, over {{projectFile}}, for {{fileModule}}.plain and every module built on it that has no file of its own - what it sets itself, and the testing scripts it builds with; the rest is {{projectFile}}'s:
 {{else}}
@@ -20,6 +21,12 @@ sets itself (each `show...`). A project whose modules have files of their own (`
   write only what the change needs - a module when there is none yet, its implementation reqs the application's stack and
   layout as its code shows them (read it), and a functional spec for the change - then parse and regenerate. What no spec
   describes stays as it is. /capture is for writing down what is already there, if the person wants that.
+{{/if}}
+{{#if hasCaptureFrom}}
+- capture-from: {{captureFrom}} - this ***plain is captured from that codebase, and regenerated in plain_modules/: the
+  codebase is never written. Built into it instead, the code is regenerated in the codebase itself, on the code there:
+  `build-into: {{captureFrom}}` in this file, before any module is built in plain_modules/ - which `turri --in-place` writes
+  as it opens.
 {{/if}}
 {{#if ofProject}}
 - conformance tests: written for every functional spec with scenarios - the conformance and acceptance scenarios of its test plain file - once the module's code is built, before anything is built on it. A functional spec with an empty test plain file is not tested. To have one tested, write its scenarios with the file tools, then call regenerate.

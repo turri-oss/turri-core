@@ -431,8 +431,12 @@ export function quickStartConfig(vendor: Vendor = "other", bedrock?: BedrockChoi
     "",
     "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
     "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in",
-    "# plain_modules/<module>/code. Not with base-folder.",
+    "# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.",
     "# build-into: ..",
+    "",
+    "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures",
+    "# it, and capture copies what of it is not code or tests into base/, named as base-folder.",
+    "# capture-from: ..",
     "",
     "# Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,",
     "# provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max.",
@@ -713,6 +717,11 @@ export interface InitConfigOptions {
    */
   buildInto?: string;
   /**
+   * The codebase the project is captured from, by path from `dir` - `..` for a project in `plain/` inside an existing
+   * codebase, as `openProject` sets one up: written as `capture-from:`, `dir` made when it is not there.
+   */
+  captureFrom?: string;
+  /**
    * The two models are the person's global config's (`globalModels`), given as `models`: the project's file names none of
    * its own - its two lines commented out - so it reads them from there, as every project does, and follows a change to them.
    */
@@ -743,7 +752,7 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
   const { vendor, bedrock, models, given } = chosen;
   const global = options.global === true;
   const folder = global ? globalConfigDir() : resolve(dir);
-  if (global || options.buildInto !== undefined) mkdirSync(folder, { recursive: true });
+  if (global || options.buildInto !== undefined || options.captureFrom !== undefined) mkdirSync(folder, { recursive: true });
   // The modules' old files, config.<module>.yaml, copied to their new names; config.turri.yaml is written below.
   else adoptLegacyConfig(folder, { projectFile: false });
   const path = join(folder, CONFIG_FILE);
@@ -762,16 +771,18 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     if (old !== undefined && old !== value) config = withSetting(config, key, value);
   }
   const buildInto = global ? undefined : options.buildInto;
+  const captureFrom = global ? undefined : options.captureFrom;
   if (options.modelsFromGlobal === true && !global && !existing) {
     // The project names no models of its own: its two lines say where they come from instead.
     for (const key of [CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel]) {
       config = config.replace(new RegExp(`^${key}:.*$`, "m"), `# ${key}: your global ${shownGlobalConfigFile()}'s - set it here to override it for this project`);
     }
   }
-  if (buildInto !== undefined) {
-    // In the template's place for it, its comment above it: the commented line is the one set.
-    const commented = new RegExp(`^# ${CONFIG_KEYS.buildInto}:.*$`, "m");
-    config = commented.test(config) ? config.replace(commented, `${CONFIG_KEYS.buildInto}: ${buildInto}`) : withSetting(config, CONFIG_KEYS.buildInto, buildInto);
+  // Each in the template's place for it, its comment above it: the commented line is the one set.
+  for (const [key, value] of [[CONFIG_KEYS.captureFrom, captureFrom], [CONFIG_KEYS.buildInto, buildInto]] as const) {
+    if (value === undefined) continue;
+    const commented = new RegExp(`^# ${key}:.*$`, "m");
+    config = commented.test(config) ? config.replace(commented, `${key}: ${value}`) : withSetting(config, key, value);
   }
   writeFileSync(path, config);
   const fromGlobal = options.modelsFromGlobal === true && !global && !existing;
@@ -788,6 +799,7 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
       "",
       `  ${paint.muted("you talk to")}   ${talk}`,
       `  ${paint.muted("it codes")}      ${code}`,
+      ...(captureFrom !== undefined && buildInto === undefined ? [`  ${paint.muted("it captures")}   ${resolve(folder, captureFrom)} ${paint.muted(`(capture-from: ${captureFrom}) - regenerated in plain_modules/, the codebase never written`)}`] : []),
       ...(buildInto !== undefined ? [`  ${paint.muted("it builds in")}  ${resolve(folder, buildInto)} ${paint.muted(`(build-into: ${buildInto}) - on the code there, never over it`)}`] : []),
       ...(shared.carried.length > 0
         ? [

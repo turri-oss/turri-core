@@ -173,6 +173,9 @@ describe("a project built into one folder", () => {
     mkdirSync(join(project, "assets"));
     writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\nbase-folder: assets\n");
     await expect(refused()).rejects.toThrow(/build-into: and base-folder: are both set/);
+    // Captured from another folder than it builds into: the base folder is still refused.
+    writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\ncapture-from: ../elsewhere\nbase-folder: assets\n");
+    await expect(refused()).rejects.toThrow(/build-into: and base-folder: are both set/);
 
     writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\n");
     mkdirSync(join(project, "plain_modules", "c", "code"), { recursive: true });

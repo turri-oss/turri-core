@@ -27,25 +27,64 @@ const codebase = (name = "app") => {
 };
 
 describe("where turri opens", () => {
-  it("sets a codebase's project up in its plain/, building into it with the global config's models - and opens there from then on", async () => {
+  it("sets a codebase's project up in its plain/, captured from it and building into nothing, with the global config's models - and opens there from then on", async () => {
     const app = codebase();
     // Asked first, nothing is written.
-    expect(projectPlaceFor(app)).toEqual({ dir: join(app, "plain"), found: "set-up", codebase: app });
+    expect(projectPlaceFor(app)).toEqual({ dir: join(app, "plain"), found: "set-up", codebase: app, buildsInto: false });
     expect(existsSync(join(app, "plain"))).toBe(false);
 
     const opened = await openProject(app);
-    expect(opened).toMatchObject({ dir: join(app, "plain"), found: "set-up", codebase: app });
-    expect(opened.note).toContain("plain");
+    expect(opened).toMatchObject({ dir: join(app, "plain"), found: "set-up", codebase: app, buildsInto: false });
+    expect(opened.note).toContain("capture-from: ..");
+    expect(opened.note).toContain("turri --in-place");
     const config = readProjectConfig(join(app, "plain"));
-    expect(config.buildInto).toBe("..");
+    expect(config.captureFrom).toBe("..");
+    expect(config.buildInto).toBeUndefined();
     expect(readFileSync(join(app, "plain", "config.turri.yaml"), "utf8")).not.toMatch(/^coding-model:/m);
     expect(projectModels(config).coding?.model).toBe("anthropic/claude-haiku-5-5");
     expect(readFileSync(join(app, "src", "main.py"), "utf8")).toBe("print('hi')\n");
 
     // Started again in the codebase, in its project, or anywhere in its code: the same project.
-    expect(await openProject(app)).toMatchObject({ dir: join(app, "plain"), found: "plain-folder", codebase: app });
-    expect(await openProject(join(app, "plain"))).toEqual({ dir: join(app, "plain"), found: "project", codebase: app });
-    expect(await openProject(join(app, "src"))).toMatchObject({ dir: join(app, "plain"), found: "built-into", codebase: app });
+    expect(await openProject(app)).toMatchObject({ dir: join(app, "plain"), found: "plain-folder", codebase: app, buildsInto: false });
+    expect(await openProject(join(app, "plain"))).toEqual({ dir: join(app, "plain"), found: "project", codebase: app, buildsInto: false });
+    expect(await openProject(join(app, "src"))).toMatchObject({ dir: join(app, "plain"), found: "built-into", codebase: app, buildsInto: false });
+  });
+
+  it("sets a codebase's project up building into it when asked", async () => {
+    const app = codebase();
+    const opened = await openProject(app, { buildInto: true });
+    expect(opened).toMatchObject({ dir: join(app, "plain"), found: "set-up", codebase: app, buildsInto: true });
+    expect(opened.note).toContain("build-into: ..");
+    const config = readProjectConfig(join(app, "plain"));
+    expect(config.buildInto).toBe("..");
+    expect(config.captureFrom).toBe("..");
+    expect(await openProject(join(app, "src"))).toMatchObject({ dir: join(app, "plain"), found: "built-into", codebase: app, buildsInto: true });
+  });
+
+  it("makes a project captured from a codebase build into it when asked - unless modules are built in plain_modules already", async () => {
+    const app = codebase();
+    await openProject(app);
+    const turned = await openProject(app, { buildInto: true });
+    expect(turned).toMatchObject({ dir: join(app, "plain"), found: "plain-folder", codebase: app, buildsInto: true });
+    expect(turned.note).toContain("It builds into the codebase now (build-into: ..)");
+    expect(readProjectConfig(join(app, "plain")).buildInto).toBe("..");
+    // Asked again: it builds into it already, and nothing more is said.
+    expect((await openProject(app, { buildInto: true })).note).not.toContain("now");
+
+    const built = codebase("built");
+    await openProject(built);
+    mkdirSync(join(built, "plain", "plain_modules", "app", "code"), { recursive: true });
+    const kept = await openProject(built, { buildInto: true });
+    expect(kept).toMatchObject({ buildsInto: false });
+    expect(kept.note).toContain("app is built there already");
+    expect(readProjectConfig(join(built, "plain")).buildInto).toBeUndefined();
+
+    // A project captured from no codebase has none to build into.
+    const project = join(dir, "todo");
+    mkdirSync(project);
+    writeFileSync(join(project, "config.turri.yaml"), "module: todo\n");
+    expect((await openProject(project, { buildInto: true })).note).toContain("captured from no codebase");
+    expect(readProjectConfig(project).buildInto).toBeUndefined();
   });
 
   it("says when the global config names no models yet", async () => {
@@ -86,6 +125,8 @@ describe("where turri opens", () => {
     const empty = join(dir, "empty");
     mkdirSync(join(empty, ".git"), { recursive: true });
     expect(await openProject(empty)).toEqual({ dir: empty, found: "none" });
+    // Asked to build into a codebase, it says there is none here, and still sets nothing up.
+    expect(await openProject(empty, { buildInto: true })).toEqual({ dir: empty, found: "none", note: "This folder holds no codebase to build into - --in-place does nothing here." });
     expect(existsSync(join(empty, "plain"))).toBe(false);
 
     const home = codebase("home");

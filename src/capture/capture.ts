@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, readProjectConfig, splitModelSpec } from "../config.ts";
 import { currentValue, shownValue, withKeysTurriReads, withSetting, writeSetting } from "../config-edit.ts";
@@ -138,12 +138,17 @@ export function captureRefusal(target: CaptureTarget, configFrom: string): strin
   }
   if (existsSync(plainDir) && !statSync(plainDir).isDirectory()) return `${plainDir} is a file: capture writes its ***plain into a folder of its own. Nothing was started.`;
   if (resolve(plainDir) === resolve(root)) return `The ***plain goes into a folder of its own, never the codebase's own folder: name another with --into. Nothing was started.`;
-  // A project that builds into the codebase is where its capture goes, as it is: its config, and any ***plain of the person's.
+  // A project that builds into the codebase, or is captured from it, is where its capture goes, as it is: its config, and
+  // any ***plain of the person's.
   const into = builtInto(plainDir);
   if (into !== undefined && resolve(into) !== resolve(root)) {
     return `${plainDir} builds into ${into} (build-into:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`;
   }
-  if (into === undefined && existsSync(plainDir) && !existsSync(captureWorkDir(plainDir))) {
+  const from = capturedCodebase(plainDir);
+  if (from !== undefined && resolve(from) !== resolve(root)) {
+    return `${plainDir} is captured from ${from} (capture-from:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`;
+  }
+  if (into === undefined && from === undefined && existsSync(plainDir) && !existsSync(captureWorkDir(plainDir))) {
     const held = readdirSync(plainDir).filter((entry) => entry !== ".turri" && entry !== ".DS_Store");
     if (held.length > 0) return `${plainDir} holds ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", ..." : ""} and no capture of turri's: capture writes its ***plain into a folder of its own - name another with --into. Nothing was started.`;
   }
@@ -167,7 +172,7 @@ export function configInUse(dir: string): string | undefined {
 }
 
 /** The keys of a config in use that name the original project's own things: never carried into a capture. */
-const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.baseFolder, CONFIG_KEYS.buildInto, CONFIG_KEYS.unittestsScript, CONFIG_KEYS.conformanceTestsScript, CONFIG_KEYS.prepareEnvironmentScript];
+const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.baseFolder, CONFIG_KEYS.buildInto, CONFIG_KEYS.captureFrom, CONFIG_KEYS.unittestsScript, CONFIG_KEYS.conformanceTestsScript, CONFIG_KEYS.prepareEnvironmentScript];
 
 /**
  * The captured project's first config. It starts as the config in use where the capture was started - the person's models,
@@ -191,7 +196,7 @@ export async function captureConfig(source: string | undefined, given: { harness
   }
   const header = [
     "# Written by turri capture.",
-    ...(carried !== "" ? [`# It started as the config in use where the capture was started - ${source} - without what was that project's own:`, "# its module, testing scripts, base folder and test folder."] : []),
+    ...(carried !== "" ? [`# It started as the config in use where the capture was started - ${source} - without what was that project's own:`, "# its module, testing scripts, base folder, test folder and the codebases it builds into and is captured from."] : []),
     "# Every key is in turri's docs/config.md.",
   ];
   return `${header.join("\n")}\n${text.replace(/^\s*\n/, "")}`;
@@ -243,15 +248,43 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
     // in the project it writes - one there already, a project that builds into the codebase, kept as it is otherwise.
     writeSetting(plainDir, CONFIG_KEYS.conformanceTests, true);
   }
+  // The codebase the project is captured from, as its config says it: where /capture with no path captures from.
+  if (readProjectConfig(plainDir).captureFrom === undefined) writeSetting(plainDir, CONFIG_KEYS.captureFrom, slashed(relative(plainDir, root)) || ".");
   const gitignore = join(plainDir, ".gitignore");
   if (!existsSync(gitignore)) writeFileSync(gitignore, "plain_modules/**/.plaingit/\ndist/\n");
   const map = await mapCodebase(root, [plainDir]);
   writeFileSync(join(work, MAP_TEXT), `${mapText(map)}\n`);
   writeFileSync(join(work, MAP_DATA), `${JSON.stringify(map)}\n`);
+  writeBase(root, plainDir, map);
   const { piece, earlier, goesOn } = chosen;
   const into = builtInto(plainDir);
   const buildsInto = into !== undefined && resolve(into) === resolve(root);
   return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, buildsInto, map };
+}
+
+/** The base folder a capture writes in the project it captures into, as `base-folder:` names it. */
+export const CAPTURE_BASE = "base";
+
+/**
+ * The base folder of a captured project, written by the harness, never by an agent: every file of the codebase the map
+ * sorts as neither code nor tests - what the software reads as it runs among them - copied whole into `<plainDir>/base`
+ * at the path it has, and named in `base-folder:`. Made again at each /capture, so it holds what the codebase holds
+ * now: a file gone from the codebase goes from it too. A project whose `base-folder:` names another folder, or that
+ * has a `base/` of its own no `base-folder:` names, is left as it is - that folder is the person's.
+ */
+export function writeBase(root: string, plainDir: string, map: CodeMap): void {
+  const named = readProjectConfig(plainDir).baseFolder;
+  const base = join(plainDir, CAPTURE_BASE);
+  if (named === undefined ? existsSync(base) : slashed(named).replace(/\/$/, "") !== CAPTURE_BASE) return;
+  rmSync(base, { recursive: true, force: true });
+  mkdirSync(base, { recursive: true });
+  for (const file of map.files) {
+    if (file.kind !== "other") continue;
+    const target = join(base, ...file.path.split("/"));
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(root, ...file.path.split("/")), target);
+  }
+  if (named === undefined) writeSetting(plainDir, CONFIG_KEYS.baseFolder, CAPTURE_BASE);
 }
 
 /** What the chat's agent is told to do: the capture's brief - the piece, its guide, the pieces before it - with the map's summary. */

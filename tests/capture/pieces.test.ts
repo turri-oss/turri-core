@@ -102,6 +102,11 @@ describe("a capture into a project that builds into a codebase", () => {
 describe("a capture's pieces", () => {
   const plainDir = () => join(dir, "plain");
   const kept = () => capturePieces(plainDir());
+  // A capture's project, as a capture writes it first: its config.
+  beforeEach(() => {
+    mkdirSync(plainDir(), { recursive: true });
+    writeFileSync(join(plainDir(), "config.turri.yaml"), "conformance-tests: true\n");
+  });
 
   it("starts the whole codebase as its first piece when nothing is asked for", () => {
     const chosen = choosePiece([], {}, 1000);
@@ -162,6 +167,14 @@ describe("a capture's pieces", () => {
     expect(capturedCodebase(plainDir())).toBeUndefined();
     writeFileSync(join(plainDir(), ".turri", "capture", "map.json"), JSON.stringify({ root: at("app") }));
     expect(capturedCodebase(plainDir())).toBe(at("app"));
+  });
+
+  it("is no capture's project in a codebase whose root holds the .turri of a project that builds into it", () => {
+    // The capture's records, at the codebase's root - as turri keeps them for a project in plain/ that builds into it.
+    const codebase = join(dir, "app");
+    mkdirSync(join(codebase, ".turri", "capture"), { recursive: true });
+    writeFileSync(join(codebase, ".turri", "capture", "pieces.json"), JSON.stringify({ codebase: "..", pieces: [{ started: 1 }] }));
+    expect(capturedCodebase(codebase)).toBeUndefined();
   });
 
   it("names a piece in a few words", () => {
