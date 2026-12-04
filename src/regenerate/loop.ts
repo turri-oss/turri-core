@@ -38,7 +38,7 @@ import { configForSpec, configModuleFor, moduleConfigFile, moduleConfigsOf, test
 import { describeSpecChange, type ChainEnd } from "./prompt.ts";
 import { resolveTemplateDirs } from "./paths.ts";
 import { builtTips, chainsToTheEnd, copyRequiredCode, copyRequiredTests, followLastModule, importingModules, isImportModule, isOneCodebase, newlyRequired, oneCodebaseChain, resolveRequiresChain, startFromScratch, takeOutTests, type ChainEntry } from "./requires.ts";
-import { buildIntoOf, buildIntoProblem, placeOfCode } from "./place.ts";
+import { buildIntoOf, buildIntoProblem, placeOfCode, recordDirOf } from "./place.ts";
 import { describeSpecDiff, renderSpecDiff, specFilesOf, type SpecSnapshot } from "./regenerate.ts";
 import { locateDiffLines, type DiffWhere } from "./diff-where.ts";
 import { agentChanges, changeDiffInFiles } from "./change-view.ts";
@@ -782,7 +782,7 @@ export function createWorkLoop(options: {
    */
   const baseOfState = (state: ModuleState): ModuleStatus["base"] => {
     const dir = tipEntry(state).buildDir;
-    const at = [BASE_RECORD_FILE, RECORD_FILE].map((name) => modifiedAt(join(dir, name))).join(":");
+    const at = [BASE_RECORD_FILE, RECORD_FILE].map((name) => modifiedAt(join(recordDirOf(dir), name))).join(":");
     if (state.base?.at !== at) {
       const started = baseOfCodebase(dir);
       state.base = { at, base: started !== undefined ? { folder: started.folder, files: started.files.length } : undefined };
@@ -1068,7 +1068,7 @@ export function createWorkLoop(options: {
           const testing = [...planned.cases.add, ...planned.cases.patch, ...planned.cases.again];
           const missing = notBuilt(readRecord(tip.buildDir), planned.step.tree, testing, tip.moduleName);
           if (missing.length > 0) {
-            const record = relative(options.cwd, join(tip.buildDir, RECORD_FILE));
+            const record = relative(options.cwd, join(recordDirOf(tip.buildDir), RECORD_FILE));
             const notBuiltText = `${refsOf(tip.moduleName, missing)} ${missing.length === 1 ? "is" : "are"} not built`;
             return {
               report:

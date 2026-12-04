@@ -57,7 +57,7 @@ The other rules say what a spec means. This one says what turri does with a chan
 
 ## How bad code is fixed
 
-- Never edit the code under `plain_modules/`: the next regeneration does not keep it, and the code record no longer says what the code is
+- Never edit the code under `plain_modules/`: the code record no longer says what the code is, and the edit lasts only until that code is regenerated - turri builds on it as found, a collaborator's pulled work alike, and never takes it as spec
 - In order of cost: change the spec where it is wrong or silent; regenerate the functional specs whose code went bad again, by name; regenerate the module from scratch, or its whole chain - only when the person asks for it or agrees to it
 - Bad conformance tests are fixed the same way, their code untouched: `conform` naming a functional spec whose tests are written writes them again, anew from its scenarios; `conform` from scratch takes out the tests folder at the tip of the module's chain and writes them again - from the tests of the module the tip requires, or, its whole chain, from nothing - only when the person asks for it
 - Pulses regenerate in the background: the spec can be changed while they run, and need not wait for them. A change inside what a running pulse regenerates steers it; the rest is planned again around it

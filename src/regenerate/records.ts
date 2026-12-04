@@ -131,6 +131,21 @@ function mapResources(value: unknown, map: (resource: DigestedResource) => Diges
 }
 
 /**
+ * A file's bytes as git keeps them: a text file's line endings LF. A clone on Windows checks text files out with CRLF
+ * (`core.autocrlf`), and a file read so has not changed - what is hashed to tell a change is these. A file holding a
+ * NUL byte is binary, as git takes it, and is as it is.
+ */
+export function asCommitted(bytes: Buffer): Buffer {
+  if (bytes.includes(0) || !bytes.includes(13)) return bytes;
+  return Buffer.from(bytes.toString("latin1").split("\r\n").join("\n"), "latin1");
+}
+
+/** A linked file's digest, of its bytes as git keeps them (`asCommitted`): what links it is built again only when it changed. */
+export function digestOf(bytes: Buffer): string {
+  return createHash("sha256").update(asCommitted(bytes)).digest("hex");
+}
+
+/**
  * A module's tree with the hash of each linked resource's content beside its link: the file is part of the spec,
  * so a change to what it holds is a change to the item that links it - and, a definition linking it, to every
  * functional spec using the concept. Found as the parser finds it: the spec's own folder first, then the other
@@ -142,7 +157,7 @@ export function withResourceDigests(tree: MarshalledPlainSource, dirs: string[])
       // Each file hashed once for a parse scope: a module's tree holds every functional spec it inherits, links and all.
       const digest = keptForParse(`digest\0${path}`, () => {
         try {
-          return createHash("sha256").update(readFileSync(path)).digest("hex");
+          return digestOf(readFileSync(path));
         } catch {
           return undefined;
         }

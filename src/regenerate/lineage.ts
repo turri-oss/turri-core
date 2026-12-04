@@ -27,6 +27,9 @@ export { HISTORY_DIR };
 
 const AUTHOR = ["-c", "user.name=turri", "-c", "user.email=turri@localhost", "-c", "commit.gpgsign=false"];
 
+/** The commit of what a unit of work found changed and no unit of work left: someone's, pulled or written by hand. */
+const FOUND = "the person's changes, as turri found them";
+
 /**
  * Kept out of history: the history itself - git skips only a folder named `.git` on its own -
  * installed dependencies, and caches.
@@ -142,10 +145,9 @@ export function landWork(dir: string, subject: string, body?: string): string | 
   return landed;
 }
 
-/** A unit of work in a `build-into:` folder over: what is uncommitted there from now on is the person's. */
+/** A unit of work over in a history: what is uncommitted there from now on is someone's - a pull, the person's. */
 function landedIn(history: History): void {
-  const place = placeOfHistory(history);
-  if (place !== undefined) markUnderWay(place, false);
+  markUnderWay(history, false);
 }
 
 /** A commit made or failed, in the ledger - nothing for a step that changed nothing. */
@@ -229,6 +231,7 @@ function testsPathIn(history: History): string | undefined {
   return place.testsChosen ? historyOf(place.tests).path : undefined;
 }
 
+/** Put back what a unit of work under way in `dir`'s histories left - one that did not land: the paths put back or removed. */
 export function resetToLastCommit(dir: string): string[] {
   return historiesOf(dir).flatMap(resetHistory);
 }
@@ -237,9 +240,12 @@ export function resetToLastCommit(dir: string): string[] {
 function resetHistory(history: History): string[] {
   try {
     if (!hasHistory(history) || headOf(history) === undefined) return [];
-    // A `build-into:` folder's changes are put back only when a unit of work left them: any other is the person's.
-    const place = placeOfHistory(history);
-    if (place !== undefined && !workUnderWay(place)) return [];
+    // Changes are put back only when a unit of work left them: any other is someone's - pulled, or the person's own.
+    if (!workUnderWay(history)) {
+      // A module's tests' build output is turri's own whoever changed the rest, and goes as it always has.
+      if (placeOfHistory(history) === undefined) cleanTestsBuild(history);
+      return [];
+    }
     const status = git(history, ["status", "--porcelain", "--untracked-files=all"]);
     if (status.status !== 0) return [];
     const changed = status.stdout
@@ -247,10 +253,13 @@ function resetHistory(history: History): string[] {
       .filter((line) => line.trim() !== "")
       .map((line) => line.slice(3));
     cleanTestsBuild(history);
-    if (changed.length === 0) return [];
+    if (changed.length === 0) {
+      markUnderWay(history, false);
+      return [];
+    }
     git(history, ["reset", "-q", "--hard", "HEAD"]);
     git(history, ["clean", "-q", "-fd"]);
-    if (place !== undefined) markUnderWay(place, false);
+    markUnderWay(history, false);
     record({ kind: "history.reset", undone: changed.length, paths: changed.slice(0, 20) }, ledgerPlaceOf(history));
     return changed;
   } catch {
@@ -287,10 +296,10 @@ function historiesOfAll(dirs: string[]): History[] {
 }
 
 /**
- * The start of every unit of work that writes a module's code or tests: each module folder it
- * writes back at its last commit - saying so when that undid anything - and that commit kept, to
- * go back to if the work fails. A module with no commit yet is given one first, so there always
- * is one.
+ * The start of every unit of work that writes a module's code or tests: each history it writes put back at its last
+ * commit when a unit of work was under way there when turri stopped - saying so when that undid anything - and what
+ * else changed committed as found, a collaborator's work pulled or the person's own; that commit kept, to go back to if
+ * the work fails. A history with no commit yet is given one first, of what is there, so there always is one.
  */
 export function startWork(dirs: string[], moduleName: string): WorkStart {
   const modules: WorkStart["modules"] = [];
@@ -300,13 +309,13 @@ export function startWork(dirs: string[], moduleName: string): WorkStart {
       const commit = ensureCommit(history);
       if (commit === undefined) continue;
       const undone = resetHistory(history);
-      const place = placeOfHistory(history);
-      if (place !== undefined) {
-        // What else changed in the folder is the person's: the work starts from it, committed as found.
-        const found = commitAll(history, "the person's changes, as turri found them");
-        recorded(history, "the person's changes, as turri found them", found, false);
-        markUnderWay(place, true);
-        modules.push({ moduleDir, commit: found.commit ?? commit });
+      // What else changed is someone's - a collaborator's work pulled, the person's own: the work starts from it,
+      // committed as found.
+      const found = commitAll(history, FOUND);
+      recorded(history, FOUND, found, false);
+      markUnderWay(history, true);
+      modules.push({ moduleDir, commit: found.commit ?? commit });
+      if (placeOfHistory(history) !== undefined) {
         if (undone.length > 0) reportActivity(`${moduleName}: ${undone.length} change${undone.length === 1 ? "" : "s"} an unfinished run left in ${codebaseLabelOf(moduleDir)} undone`);
         continue;
       }
@@ -317,7 +326,6 @@ export function startWork(dirs: string[], moduleName: string): WorkStart {
             `run left behind undone (${shown}${undone.length > 5 ? ", …" : ""})`,
         );
       }
-      modules.push({ moduleDir, commit });
     } catch {
       // History is a record, not a gate: without it, the work goes on.
     }
@@ -336,8 +344,7 @@ export function markWork(dirs: string[]): WorkStart {
       const commit = ensureCommit(history);
       if (commit === undefined) continue;
       modules.push({ moduleDir: history.workTree, commit });
-      const place = placeOfHistory(history);
-      if (place !== undefined) markUnderWay(place, true);
+      markUnderWay(history, true);
     } catch {
       // History is a record, not a gate.
     }
@@ -354,8 +361,7 @@ export function abandonWork(start: WorkStart | undefined, moduleName: string, wh
   for (const { moduleDir, commit } of start?.modules ?? []) {
     const history = historyAt(moduleDir);
     try {
-      const place = placeOfHistory(history);
-      if (place !== undefined) markUnderWay(place, false);
+      markUnderWay(history, false);
       const moved = git(history, ["rev-parse", "HEAD"]).stdout.trim() !== commit;
       const status = git(history, ["status", "--porcelain", "--untracked-files=all"]).stdout.trim();
       if (!moved && status === "") continue;

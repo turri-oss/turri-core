@@ -17,7 +17,7 @@ import { STDLIB_ROOT } from "../plain/stdlib.ts";
 import { conformanceDirOf } from "./conformance.ts";
 import { chainSpec, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
 import { isWithin, projectDirOf, slashed } from "./paths.ts";
-import { HISTORY_DIR } from "./lineage.ts";
+import { historyOf, recordDirOf } from "./place.ts";
 import { codeTree, hasScenarios, marksTestsAgain, readRecord, RECORD_FILE } from "./records.ts";
 import { pureRenames } from "./renames.ts";
 import { specFilesOf } from "./regenerate.ts";
@@ -325,7 +325,12 @@ const started = (entry: ChainEntry) => {
 
 /** The files a module's page is read from: its spec files, its records, and its history - a commit moves the record read. */
 function depsOf(entry: ChainEntry, codebase: ChainEntry, testsDir: string): string[] {
-  const history = (dir: string) => [join(dirname(dir), HISTORY_DIR, "logs", "HEAD"), join(dir, RECORD_FILE)];
+  // A record where it is kept, and the history it is committed in: beside the code by default, a `build-into:` folder's
+  // in turri's own (place.ts).
+  const history = (dir: string) => {
+    const records = recordDirOf(dir);
+    return [join(historyOf(records).gitDir, "logs", "HEAD"), join(records, RECORD_FILE)];
+  };
   // Its test plain files, and their folder: one added or taken out changes what the map reads.
   const testPlain = [join(testDirOf(entry.plainFile), entry.moduleName), ...testPlainFilesOf(entry.plainFile)];
   return [entry.plainFile, ...testPlain, ...history(codebase.buildDir), ...history(testsDir), dirname(dirname(codebase.buildDir))];

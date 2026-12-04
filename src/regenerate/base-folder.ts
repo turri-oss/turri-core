@@ -7,6 +7,7 @@ import { CONFIG_KEYS, configForSpec } from "../config.ts";
 import { recordHistory } from "./lineage.ts";
 import { BASE_RECORD_FILE, projectDirOf } from "./paths.ts";
 import { recordDirOf } from "./place.ts";
+import { asCommitted } from "./records.ts";
 
 export { BASE_RECORD_FILE };
 
@@ -109,12 +110,12 @@ const isFile = (path: string) => {
   }
 };
 
-/** What a base folder holds now, as one hash: each file's path and bytes. */
+/** What a base folder holds now, as one hash: each file's path and bytes, as git keeps them (`asCommitted`). */
 export function hashBase(folder: string, files: string[] = baseFiles(folder)): string {
   const hash = createHash("sha256");
   for (const file of files) {
     hash.update(file).update("\0");
-    hash.update(readFileSync(join(folder, file))).update("\0");
+    hash.update(asCommitted(readFileSync(join(folder, file)))).update("\0");
   }
   return hash.digest("hex");
 }

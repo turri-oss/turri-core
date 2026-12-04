@@ -275,17 +275,39 @@ export function skillRunDir(cwd: string, skillName: string): string {
 }
 
 /**
- * What the scratch dir's .gitignore says: everything in it is ignored but `skills/` - the project's own skills
- * (skills.ts), which are written by hand and kept in its history.
+ * What the scratch dir's .gitignore says. What turri keeps for this machine alone - the ledger, sessions, caches, logs,
+ * its own histories, a unit of work under way - is ignored. What is the project's work is not, so a clone of the
+ * repository goes on where the work left off, on any machine: the project's own skills (skills.ts), written by hand,
+ * and what turri knows of the code a `build-into:` folder holds - its records and working notes, `build-into/code` and
+ * `build-into/tests`, and `build-into/place.json` (place.ts). The file itself is committed too, so every clone ignores
+ * the same.
  */
-export const SCRATCH_IGNORE = "*\n!skills/\n!skills/**\n";
+export const SCRATCH_IGNORE = [
+  "# turri's own folder. What it keeps for this machine alone - the ledger, sessions, caches, logs, its histories - is",
+  "# ignored; what is the project's work is committed, so a clone goes on where the work left off: the project's own",
+  "# skills, and the records and notes of the code a build-into: folder holds.",
+  "*",
+  "!.gitignore",
+  "!skills/",
+  "!skills/**",
+  "!build-into/",
+  "!build-into/place.json",
+  "!build-into/code/",
+  "!build-into/code/**",
+  "!build-into/tests/",
+  "!build-into/tests/**",
+  "",
+].join("\n");
 
-/** Make `path`, inside a scratch dir, and see that the scratch dir ignores itself, its skills apart. Returns `path`. */
+/** What turri wrote in a scratch dir's .gitignore before: one found as it was is brought up to date. */
+const EARLIER_SCRATCH_IGNORES = ["*\n", "*\n!skills/\n!skills/**\n"];
+
+/** Make `path`, inside a scratch dir, and see that the scratch dir ignores what is this machine's alone. Returns `path`. */
 export function ensureInScratch(scratch: string, path: string): string {
   mkdirSync(path, { recursive: true });
   const ignore = join(scratch, ".gitignore");
-  // One written before skills were kept here ignored them too: it is brought up to date.
-  if (!existsSync(ignore) || readFileSync(ignore, "utf8") === "*\n") writeFileSync(ignore, SCRATCH_IGNORE);
+  // One turri wrote earlier is brought up to date; one the person changed is theirs.
+  if (!existsSync(ignore) || EARLIER_SCRATCH_IGNORES.includes(readFileSync(ignore, "utf8"))) writeFileSync(ignore, SCRATCH_IGNORE);
   return path;
 }
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { plainFileParser } from "../../src/plain/parser.ts";
 import { recordHistory } from "../../src/regenerate/lineage.ts";
 import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
-import { chainTree, codeTree, conformanceTarget, hasScenarios, inheritedRecord, inheritedTestsRecord, isOldRecord, notBuilt, readRecord, RECORD_FILE, testedFuncIds, writeCodeRecord } from "../../src/regenerate/records.ts";
+import { chainTree, codeTree, conformanceTarget, digestOf, hasScenarios, inheritedRecord, inheritedTestsRecord, isOldRecord, notBuilt, readRecord, RECORD_FILE, testedFuncIds, writeCodeRecord } from "../../src/regenerate/records.ts";
 import { writePlain } from "../test-plain.ts";
 import { listFiles } from "../../src/regenerate/testing.ts";
 
@@ -211,4 +211,14 @@ describe("conformance is optional", () => {
     mkdirSync(build, { recursive: true });
     return build;
   }
+});
+
+describe("a linked file's digest", () => {
+  it("is the same for a text file checked out with CRLF, as git on Windows does - and a binary file's is its bytes", () => {
+    const lf = Buffer.from("openapi: 3.1.0\ninfo:\n  title: shorty\n");
+    expect(digestOf(Buffer.from("openapi: 3.1.0\r\ninfo:\r\n  title: shorty\r\n"))).toBe(digestOf(lf));
+    expect(digestOf(Buffer.from("a\nb\n"))).not.toBe(digestOf(Buffer.from("a\nc\n")));
+    // A NUL byte makes it binary, as git takes it: a CR LF in it is its own.
+    expect(digestOf(Buffer.from([0x89, 0x50, 0x00, 0x0d, 0x0a]))).not.toBe(digestOf(Buffer.from([0x89, 0x50, 0x00, 0x0a])));
+  });
 });

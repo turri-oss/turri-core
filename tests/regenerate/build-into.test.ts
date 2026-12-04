@@ -8,14 +8,18 @@ import { createJobRegistry } from "../../src/regenerate/jobs.ts";
 import { createWorkLoop, type JobRunner } from "../../src/regenerate/loop.ts";
 import { readRecord, writeCodeRecord } from "../../src/regenerate/records.ts";
 import { abandonWork, historyLog, landWork, recordHistory, startWork } from "../../src/regenerate/lineage.ts";
-import { buildIntoOf, recordedTop, recordTop, workUnderWay } from "../../src/regenerate/place.ts";
-import { turriDirOf } from "../../src/regenerate/paths.ts";
+import { buildIntoOf, chooseTests, historyOf, recordedTop, recordTop, workUnderWay } from "../../src/regenerate/place.ts";
+import { ensureInScratch, SCRATCH_IGNORE, turriDirOf } from "../../src/regenerate/paths.ts";
 import { exportModule } from "../../src/regenerate/launch.ts";
 import { agentShell } from "../../src/regenerate/agent-shell.ts";
 import { confinedTools } from "../../src/regenerate/confine.ts";
 import { bubblewrapArgs, sandboxAvailable, seatbeltProfile } from "../../src/regenerate/os-sandbox.ts";
 import { listFiles } from "../../src/regenerate/testing.ts";
 import { checkModule } from "../../src/module-check.ts";
+import { createSpecMapSource } from "../../src/regenerate/spec-map.ts";
+import { workspaceBlock } from "../../src/regenerate/workspace.ts";
+import { resolveRequiresChain, startFromScratch } from "../../src/regenerate/requires.ts";
+import { FUNCTIONAL_REQUIREMENTS } from "../../src/plain/spec.ts";
 import { writePlain } from "../test-plain.ts";
 
 /**
@@ -63,6 +67,28 @@ function runner() {
 }
 
 describe("a project built into one folder", () => {
+  it("shows on the map what the folder's record says now - the code started from scratch, a pulse landed", async () => {
+    writePlain(project, "a.plain", module(["Store a task."]));
+    // Its conformance tests' folder chosen, in the code: their record is kept apart from it, beside the code's.
+    chooseTests(buildIntoOf(project)!, "conformance");
+    const { run } = runner();
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: project, planner: false, run });
+    await loop.bringUp("a.plain");
+    await loop.drain();
+    const source = createSpecMapSource({ files: () => [join(project, "a.plain")], plan: () => ({ files: [], codebases: [] }), every: 0 });
+    const states = () => source.read()[0]!.items.filter((item) => item.section === FUNCTIONAL_REQUIREMENTS).map((item) => item.state);
+    expect(states()).toEqual(["built"]);
+
+    startFromScratch(resolveRequiresChain(join(project, "a.plain"), [])[0]!, "asked for");
+    expect(states()).toEqual(["new"]);
+
+    await loop.bringUp("a.plain");
+    await loop.drain();
+    expect(states()).toEqual(["built"]);
+    // Its coding agent is told so too: the record is in turri's own folder, not in the code.
+    expect(workspaceBlock({ dir: app, hasMyDiff: true, implementationReqs: [], probe: () => undefined })).toContain("holds the code built so far");
+  });
+
   it("builds the whole chain in that folder, bottom first, with nothing in plain_modules and turri's records kept in its .turri, at the folder's root", async () => {
     writePlain(project, "c.plain", module(["Store a task."]));
     writePlain(project, "b.plain", module(["List the tasks."], "c"));
@@ -238,11 +264,29 @@ describe("a unit of work in a folder built into", () => {
     writeCodeRecord(app, { "functional specs": [] } as never);
     landWork(app, "pulse 1 landed");
     recordTop(place, "c");
-    // The records' history has the notes, say, uncommitted - a unit's start puts them back.
+    // turri killed under way, the notes half-written - the next unit's start puts them back.
+    startWork([app], "c");
     writeFileSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"), "half\n");
     startWork([app], "c");
+    expect(existsSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"))).toBe(false);
     expect(recordedTop(place)).toBe("c");
-    expect(workUnderWay(place)).toBe(true);
+    expect(workUnderWay(historyOf(app))).toBe(true);
+    expect(workUnderWay(historyOf(join(app, ".turri", "build-into", "code")))).toBe(true);
+  });
+
+  it("starts from records and code a collaborator's turri landed and pulled - never putting them back to this machine's last commit", () => {
+    startWork([app], "c");
+    writeFileSync(join(app, "src", "main.py"), "print('mine')\n");
+    writeCodeRecord(app, { "functional specs": [] } as never);
+    landWork(app, "pulse 1 landed");
+    // A git pull: a pulse landed on another machine - the code, and its record and notes beside it.
+    writeFileSync(join(app, "src", "main.py"), "print('theirs')\n");
+    writeFileSync(join(app, ".turri", "build-into", "code", ".turri.json"), '{"functional specs": ["theirs"]}\n');
+    writeFileSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"), "# Working notes\n\n- theirs\n");
+    startWork([app], "c");
+    expect(readFileSync(join(app, "src", "main.py"), "utf8")).toBe("print('theirs')\n");
+    expect(readFileSync(join(app, ".turri", "build-into", "code", ".turri.json"), "utf8")).toBe('{"functional specs": ["theirs"]}\n');
+    expect(readFileSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"), "utf8")).toContain("- theirs");
   });
 
   it("puts back what a unit left when turri stopped under way, and only that", () => {
@@ -376,7 +420,7 @@ describe("the testing scripts of a folder built into", () => {
 });
 
 describe("the project of a folder built into", () => {
-  it("keeps turri's .turri at the application's root, ignoring itself but for the project's skills - and writes no .gitignore of the person's", () => {
+  it("keeps turri's .turri at the application's root, ignoring what is this machine's - and writes no .gitignore of the person's", () => {
     writeFileSync(join(project, ".gitignore"), "notes.local\n");
     writeFileSync(join(app, ".gitignore"), "*.log\n");
     buildIntoOf(project);
@@ -393,6 +437,46 @@ describe("the project of a folder built into", () => {
     const shown = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: app, encoding: "utf8" }).stdout;
     expect(shown).toContain(".turri/skills/deploy/SKILL.md");
     expect(shown).not.toMatch(/ledger/);
+  });
+
+  it("lets the person's repository commit what turri built of the folder - the records, the notes, the place - and never its histories", () => {
+    spawnSync("git", ["init", "-q"], { cwd: app });
+    const place = buildIntoOf(project)!;
+    startWork([app], "c");
+    writeFileSync(join(app, "src", "built.py"), "built\n");
+    writeCodeRecord(app, { "functional specs": [] } as never);
+    writeFileSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"), "# Working notes\n");
+    landWork(app, "pulse 1 landed");
+    recordTop(place, "c");
+    mkdirSync(join(app, ".turri", "build-into", "tests"), { recursive: true });
+    writeFileSync(join(app, ".turri", "build-into", "tests", ".turri.json"), "{}\n");
+    // A unit under way, and what turri keeps for this machine.
+    startWork([app], "c");
+    mkdirSync(join(app, ".turri", "ledger"), { recursive: true });
+    writeFileSync(join(app, ".turri", "ledger", "run.jsonl"), "{}\n");
+
+    const shown = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: app, encoding: "utf8" })
+      .stdout.split("\n")
+      .map((line) => line.slice(3))
+      .filter((path) => path.startsWith(".turri/"))
+      .sort();
+    expect(shown).toEqual([
+      ".turri/.gitignore",
+      ".turri/build-into/code/.turri-notes.md",
+      ".turri/build-into/code/.turri.json",
+      ".turri/build-into/place.json",
+      ".turri/build-into/tests/.turri.json",
+    ]);
+  });
+
+  it("brings a .turri/.gitignore an earlier turri wrote up to date, and leaves one the person changed", () => {
+    mkdirSync(join(app, ".turri"), { recursive: true });
+    writeFileSync(join(app, ".turri", ".gitignore"), "*\n!skills/\n!skills/**\n");
+    buildIntoOf(project);
+    expect(readFileSync(join(app, ".turri", ".gitignore"), "utf8")).toBe(SCRATCH_IGNORE);
+    writeFileSync(join(app, ".turri", ".gitignore"), "*\n!skills/\n!mine/\n");
+    ensureInScratch(join(app, ".turri"), join(app, ".turri", "tmp"));
+    expect(readFileSync(join(app, ".turri", ".gitignore"), "utf8")).toBe("*\n!skills/\n!mine/\n");
   });
 
   it("moves the .turri an earlier turri kept in the project to the application's root, its records with it", () => {

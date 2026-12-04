@@ -4,6 +4,7 @@ import { join, resolve, sep } from "node:path";
 import { projectImplementationReqs, stackOf } from "../stack.ts";
 import { MODULES_DIR, projectRootOf } from "./paths.ts";
 import { RECORD_FILE } from "./paths.ts";
+import { recordDirOf } from "./place.ts";
 import { listFiles } from "./testing.ts";
 import { renderPrompt } from "../prompts.ts";
 
@@ -98,7 +99,8 @@ export function workspaceBlock(input: WorkspaceInput): string {
   return renderPrompt("regenerate/workspace", {
     dir: input.dir,
     empty: files.length === 0,
-    built: existsSync(join(input.dir, RECORD_FILE)),
+    // A record where it is kept: a `build-into:` folder's in turri's own (place.ts).
+    built: existsSync(join(recordDirOf(input.dir), RECORD_FILE)),
     files: `${files.length} file${files.length === 1 ? "" : "s"}`,
     hasMyDiff: input.hasMyDiff,
     hasToolchains: toolchains.length > 0,

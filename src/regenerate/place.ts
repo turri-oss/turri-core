@@ -188,7 +188,7 @@ export function historyOf(dir: string): History {
   // A place's records are kept in the state folder, beside what is not theirs: the code's own history, what the place
   // records of itself and whether a unit of work is under way - put back with the records, those would undo the code's.
   const records = [...known.values()].some((known) => known.state === moduleDir);
-  return { gitDir: join(moduleDir, HISTORY_DIR), workTree: moduleDir, path: basename(dir), excludes: records ? ["/history/", `/${PLACE_FILE}`, `/${UNDER_WAY_FILE}`] : [] };
+  return { gitDir: join(moduleDir, HISTORY_DIR), workTree: moduleDir, path: basename(dir), excludes: records ? ["/history/", `/${PLACE_FILE}`, `/${EARLIER_UNDER_WAY_FILE}`] : [] };
 }
 
 /** What a `build-into:` folder's history keeps out: the project's folder, when it is inside, and the folder's own `.git`. */
@@ -230,12 +230,15 @@ export function codebaseLabelOf(dir: string): string {
 }
 
 /**
- * A `build-into:` folder is the person's too: what turri's history does not hold of it may be theirs, not a run's left
- * behind. So a unit of work there says it is under way, in the state folder, until it lands or is undone - and only a
- * folder a unit was under way in when turri stopped is put back to its last commit; any other change is the person's,
- * committed as found.
+ * What a history does not hold of its work tree may be someone's work, not a run's left behind: a `git pull` of a
+ * collaborator's, the person's own changes - a `build-into:` folder's above all. So a unit of work says it is under way,
+ * in the history's git directory - this machine's alone, never committed - until it lands or is undone; only a history
+ * a unit was under way in when turri stopped is put back to its last commit, and any other change is committed as found.
  */
-const UNDER_WAY_FILE = "work-under-way";
+const UNDER_WAY_FILE = "turri-work-under-way";
+
+/** Where a `build-into:` folder's unit of work said it was under way before the mark moved into its history. */
+const EARLIER_UNDER_WAY_FILE = "work-under-way";
 
 /** The place whose code history this is, when it is one. */
 export function placeOfHistory(history: History): BuildInto | undefined {
@@ -243,18 +246,23 @@ export function placeOfHistory(history: History): BuildInto | undefined {
   return place !== undefined && history.gitDir === join(place.state, "history") ? place : undefined;
 }
 
-/** Whether a unit of work was under way in a place - started, and neither landed nor undone. */
-export function workUnderWay(place: BuildInto): boolean {
-  return existsSync(join(place.state, UNDER_WAY_FILE));
+/** Whether a unit of work was under way in a history - started, and neither landed nor undone. */
+export function workUnderWay(history: History): boolean {
+  if (existsSync(join(history.gitDir, UNDER_WAY_FILE))) return true;
+  const place = placeOfHistory(history);
+  return place !== undefined && existsSync(join(place.state, EARLIER_UNDER_WAY_FILE));
 }
 
-/** Say a unit of work is under way in a place, or that none is. */
-export function markUnderWay(place: BuildInto, underWay: boolean): void {
-  const file = join(place.state, UNDER_WAY_FILE);
+/** Say a unit of work is under way in a history, or that none is. */
+export function markUnderWay(history: History, underWay: boolean): void {
+  const file = join(history.gitDir, UNDER_WAY_FILE);
   if (underWay) {
-    mkdirSync(place.state, { recursive: true });
-    writeFileSync(file, `${new Date().toISOString()}\n`);
-  } else rmSync(file, { force: true });
+    if (existsSync(history.gitDir)) writeFileSync(file, `${new Date().toISOString()}\n`);
+    return;
+  }
+  rmSync(file, { force: true });
+  const place = placeOfHistory(history);
+  if (place !== undefined) rmSync(join(place.state, EARLIER_UNDER_WAY_FILE), { force: true });
 }
 
 /**

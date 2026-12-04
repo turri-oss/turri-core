@@ -144,13 +144,21 @@ A provider a [pi](https://pi.dev) extension registers - a Claude subscription th
 
 Each `plain_modules/<module>` is a git repository whose git directory is `.plaingit` rather than `.git`, so it stays plain files to your own repository. A commit is made after every step that changes the module - a regeneration, a functionality regenerated, a conformance run, a \*\*\*plain change. `/lineage [module]` and `turri lineage <module> [commit]` show it; the chat reads it with git.
 
-The last commit is also the last known good state. Every regeneration, functionality regenerated, \*\*\*plain change and conformance run starts by putting the codebase it works in back to it, so if turri was stopped or restarted mid-pulse, whatever that pulse left half-written is undone first - and one that does not pass is undone the same way when it ends, commits and all. Only work that passed is committed. Installed dependencies and caches are not in the history and stay.
+The last commit is also the last known good state. A unit of work - a regeneration, a functionality regenerated, a \*\*\*plain change, a conformance run - says it is under way in the history (`.plaingit/turri-work-under-way`) until it lands or is undone, so if turri was stopped or restarted mid-pulse, whatever that pulse left half-written is undone as the next one starts - and one that does not pass is undone the same way when it ends, commits and all. Only work that passed is committed. What changed with no unit under way is not turri's to undo - a collaborator's work you pulled, your own edits: the next unit commits it as found, `the person's changes, as turri found them`, and starts from it. Installed dependencies and caches are not in the history and stay.
 
 The history is turri's own: the hooks your git config names (`core.hooksPath` - gitleaks, husky) do not run on its commits. When work that passed cannot be committed all the same - a `.plaingit/index.lock` a git stopped mid-commit left, a full disk - the pulse does not land: the next start would undo it while turri took it as built. It is rolled back, and the stop says what git said and how to fix it. Any other step's commit failing leaves only a gap in the history. With git directly:
 
 ```bash
 git --git-dir=plain_modules/<module>/.plaingit --work-tree=plain_modules/<module> log
 ```
+
+## Working with others
+
+A turri project is committed and shared like any repository, and a clone goes on where the work left off - on another machine, another OS, at another path. What turri has built is in the files it commits beside the code: each module's record and working notes in `plain_modules/<module>/code/` and `tests/`, and a `build-into:` folder's in `.turri/build-into/` (`code/`, `tests/`, `place.json`) at the folder's root. Commit them with the code and the \*\*\*plain.
+
+What is one machine's stays on it, ignored: a module's history (`.plaingit`, kept out by the project's `.gitignore`), a `build-into:` folder's histories, the ledger, the chats, the agents' homes and caches - `.turri/.gitignore` says which, and is committed itself. A clone has no history: its first pulse makes one from what the clone holds, and builds on it. A pull of a collaborator's work is never undone by turri - with no unit of work under way, what changed is committed as found and built on - so two people regenerating the same project pull and push as with any code; two pulses that changed the same files merge as any two commits do.
+
+A text file a clone checks out with other line endings - Git for Windows' CRLF - has not changed: what links it is not regenerated.
 
 ## Agent logs
 
@@ -189,7 +197,7 @@ Never in it: prompts, replies, thinking, tool arguments and results, file conten
 
 In the chat, `pulses` is the way in: it lists the last three runs of earlier sessions under this session's pulses, a line a pulse - runs and pulses newest first - and more with `runs`; with a pulse's id it tells one, this session's or an earlier one's - for an earlier one, as the ledger recorded it: its rounds, its test runs and how many failed the same way, the verdicts, the healers, what turri refused, what its history recorded, its log, and the \*\*\*plain diff it regenerated. A pulse not ended is still running when it is of the run reading the ledger, and never ended - its run stopped while it ran - when it is another's; the side panel's pulses list has them as **earlier sessions** (see [the side panel](#in-a-conversation)).
 
-It is for looking up, never for deciding: what to build comes from the records alone (see [what the code is built from](regenerating.md#what-the-code-is-built-from)), so deleting `.turri/ledger/` loses nothing but what can be looked up. When a run first writes to the project, the files of runs that have ended are gzipped and the oldest pruned past `ledger-keep:` megabytes - 100 unset, `0` for none at all; a run still going is never touched. `.turri` ignores itself, so the ledger is never committed, and nothing of it is sent anywhere. A ledger that cannot be written is said once and given up on, never failing the work.
+It is for looking up, never for deciding: what to build comes from the records alone (see [what the code is built from](regenerating.md#what-the-code-is-built-from)), so deleting `.turri/ledger/` loses nothing but what can be looked up. When a run first writes to the project, the files of runs that have ended are gzipped and the oldest pruned past `ledger-keep:` megabytes - 100 unset, `0` for none at all; a run still going is never touched. `.turri` ignores it, so the ledger is never committed, and nothing of it is sent anywhere. A ledger that cannot be written is said once and given up on, never failing the work.
 
 ## From the command line
 

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ensureInScratch } from "../src/regenerate/paths.ts";
+import { ensureInScratch, SCRATCH_IGNORE } from "../src/regenerate/paths.ts";
 import { catalogueLine, chosenCommand, createCommandGate, startPicked, discoverSkills, leftOutNote, startedByCommandOnly } from "../src/skills.ts";
 
 let root: string;
@@ -89,7 +89,7 @@ describe("the skills turri can run", () => {
 });
 
 describe("the scratch folder", () => {
-  it("ignores everything in it but the project's skills", () => {
+  it("ignores everything in it but the project's skills, and its own .gitignore", () => {
     execFileSync("git", ["init", "-q"], { cwd: project });
     const scratch = join(project, ".turri");
     ensureInScratch(scratch, join(scratch, "runs", "onboard"));
@@ -100,17 +100,20 @@ describe("the scratch folder", () => {
 
     const status = execFileSync("git", ["status", "--porcelain", "-uall"], { cwd: project, encoding: "utf8" });
     expect(status.split("\n").filter((line) => line !== "").sort()).toEqual([
+      "?? .turri/.gitignore",
       "?? .turri/skills/notes/SKILL.md",
       "?? .turri/skills/notes/references/rubric.md",
     ]);
   });
 
-  it("brings up to date a .gitignore written before skills were kept in it, and leaves one of the person's own", () => {
+  it("brings up to date a .gitignore an earlier turri wrote, and leaves one of the person's own", () => {
     const scratch = join(project, ".turri");
     mkdirSync(scratch);
-    writeFileSync(join(scratch, ".gitignore"), "*\n");
-    ensureInScratch(scratch, join(scratch, "runs"));
-    expect(readFileSync(join(scratch, ".gitignore"), "utf8")).toBe("*\n!skills/\n!skills/**\n");
+    for (const earlier of ["*\n", "*\n!skills/\n!skills/**\n"]) {
+      writeFileSync(join(scratch, ".gitignore"), earlier);
+      ensureInScratch(scratch, join(scratch, "runs"));
+      expect(readFileSync(join(scratch, ".gitignore"), "utf8")).toBe(SCRATCH_IGNORE);
+    }
 
     writeFileSync(join(scratch, ".gitignore"), "*\n!notes.md\n");
     ensureInScratch(scratch, join(scratch, "runs"));

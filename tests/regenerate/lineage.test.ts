@@ -145,6 +145,7 @@ describe("starting from the last commit", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
     writeFileSync(join(tests, "test_app.py"), "assert True\n");
     recordHistory(code, "render app fs 1");
+    startWork([code, tests], "app");
 
     // The run that was cut short: a file half-rewritten, one half-added, one deleted.
     writeFileSync(join(code, "app.py"), "print('h");
@@ -164,6 +165,17 @@ describe("starting from the last commit", () => {
     expect(existsSync(join(code, "new_pkg"))).toBe(false);
     expect(readFileSync(join(tests, "test_app.py"), "utf8")).toBe("assert True\n");
     expect(existsSync(join(code, "node_modules", "left-pad", "index.js"))).toBe(true);
+  });
+
+  it("keeps what changed with no unit of work under way - a collaborator's work pulled, the person's own", () => {
+    writeFileSync(join(code, "app.py"), "print('hi')\n");
+    recordHistory(code, "render app fs 1");
+    // A git pull brings what a collaborator's turri built: changed code, a new file.
+    writeFileSync(join(code, "app.py"), "print('hi, from a collaborator')\n");
+    writeFileSync(join(code, "pulled.py"), "x = 1\n");
+    expect(resetToLastCommit(code)).toEqual([]);
+    expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('hi, from a collaborator')\n");
+    expect(existsSync(join(code, "pulled.py"))).toBe(true);
   });
 
   it("does nothing when everything is committed", () => {
@@ -198,6 +210,8 @@ describe("a unit of work", () => {
   it("starts by putting back what an interrupted run left, and keeps what history does not track", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
     recordHistory(code, "render app fs 1");
+    // turri killed under way: the unit neither lands nor is undone.
+    startWork([code], "app");
     writeFileSync(join(code, "app.py"), "print('h");
     writeFileSync(join(code, "half.py"), "def half(");
     mkdirSync(join(code, ".venv"), { recursive: true });
@@ -207,6 +221,24 @@ describe("a unit of work", () => {
     expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('hi')\n");
     expect(existsSync(join(code, "half.py"))).toBe(false);
     expect(existsSync(join(code, ".venv", "installed"))).toBe(true);
+  });
+
+  it("starts from what changed with no unit under way - a pull, the person's own - committed as found, and undoes only its own work", () => {
+    writeFileSync(join(code, "app.py"), "print('mine')\n");
+    recordHistory(code, "render app fs 1");
+    // A collaborator's pulse, pulled: the code and its record as their turri landed them.
+    writeFileSync(join(code, "app.py"), "print('theirs')\n");
+    writeFileSync(join(code, ".turri.json"), "{}\n");
+    const start = startWork([code], "app");
+    expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('theirs')\n");
+    expect(historyLog(code).split("\n")[0]).toContain("the person's changes, as turri found them");
+    expect(tracked(moduleDir())).toContain("code/.turri.json");
+
+    // The unit fails: undone to what was pulled, never to before it.
+    writeFileSync(join(code, "app.py"), "print('broken')\n");
+    abandonWork(start, "app", "it failed");
+    expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('theirs')\n");
+    expect(readFileSync(join(code, ".turri.json"), "utf8")).toBe("{}\n");
   });
 
   it("that fails is undone whole: its changes, its new files and the commits it made - not the dependencies", () => {
