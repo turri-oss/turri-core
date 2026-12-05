@@ -94,6 +94,13 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+
+/**
+ * A spec the person's git applied a diff to: as their git config writes it - with Git for Windows' core.autocrlf, CRLF,
+ * as the rest of their checkout - read with the line endings the parser reads it with.
+ */
+const specText = (file: string) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+
 describe("applying the spec diff with git", () => {
   it("applies it, accepts it already applied, and refuses one that fits neither way", () => {
     const before = plain(["One."]);
@@ -102,7 +109,7 @@ describe("applying the spec diff with git", () => {
     const diff = diffOf(before, after);
 
     expect(applySpecDiff(diff, dir)).toBe("applied");
-    expect(readFileSync(join(dir, "app.plain"), "utf8")).toBe(after);
+    expect(specText(join(dir, "app.plain"))).toBe(after);
     expect(applySpecDiff(diff, dir)).toBe("already applied");
 
     writePlain(dir, "app.plain", plain(["Something else entirely."]));
@@ -630,7 +637,7 @@ describe("rendering a spec diff before any functional spec exists", () => {
 
     const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
 
-    expect(readFileSync(join(dir, "app.plain"), "utf8")).toBe(after);
+    expect(specText(join(dir, "app.plain"))).toBe(after);
     expect(prompts.at(-1)).toContain('<definitions change="1 added">\nAdded:\n  - :User: is a person.\n</definitions>');
     expect(result.passed).toBe(true);
     expect(readRecord(result.buildDir)).toEqual({
@@ -670,7 +677,7 @@ describe("conformance for a spec change", () => {
     const change = describeSpecChange(changesBetween(serializeTree(treeBefore), serializeTree(treeOf())));
     const result = await renderSpecDiffConformance({ plainFile: "app.plain", diff, change, cwd: dir, applied: "already applied" });
 
-    expect(readFileSync(join(dir, "app.plain"), "utf8")).toBe(after);
+    expect(specText(join(dir, "app.plain"))).toBe(after);
     // The conformance agent was asked, and the whole suite with it passes.
     const conformancePrompt = prompts.find((prompt) => prompt.includes("You are the conformance agent"))!;
     // The conformance agent is shown the change section by section, as the coding agent was.

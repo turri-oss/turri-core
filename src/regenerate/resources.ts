@@ -1,12 +1,12 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
 import { resourceFile } from "../plain/files.ts";
 import { collectLinkedResources, type MarshalledPlainSource } from "../plain/spec.ts";
 import { scriptKind } from "./test-scripts.ts";
-import { ensureInScratch, modulesScratchDir, slashed } from "./paths.ts";
+import { ensureInScratch, isWithin, modulesScratchDir, slashed } from "./paths.ts";
 
 export interface LoadedResource {
   text: string;
@@ -188,8 +188,8 @@ export function createCopyResourceTool(options: { resources: LoadedResource[]; d
         };
       }
       const target = resolve(root, to ?? codeCopyOf(resource.target));
-      const inside = relative(root, target);
-      if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+      const inside = slashed(relative(root, target));
+      if (target === root || !isWithin(target, root)) {
         return { content: [{ type: "text" as const, text: `Not copied: ${to} is not inside your folder, ${root}.` }], details: {} };
       }
       mkdirSync(dirname(target), { recursive: true });

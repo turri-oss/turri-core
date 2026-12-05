@@ -200,8 +200,11 @@ describe("a report of a write turri's own sandbox refused", () => {
 
   it("is a write the sandbox refused, the lock first - even when the lock file was never made", async () => {
     const { sandboxGapOf } = await import("../../src/regenerate/environment-error.ts");
-    const gap = sandboxGapOf([report.missing, report.neededBy, report.shownBy].join("\n"), { exists: (path) => path === dirname(lock), platform: "darwin", project: "/Users/me/projects/app" });
-    expect(gap).toEqual({ paths: [lock], folder: dirname(lock), access: "write", lock: true });
+    // Read as on a Mac - its home a Mac's, whatever OS runs the test.
+    const macLock = "/Users/me/.konan/dependencies/.extracted.lock";
+    const said = [report.missing, report.neededBy, report.shownBy.replace(lock, macLock)].join("\n");
+    const gap = sandboxGapOf(said, { exists: (path) => path === "/Users/me/.konan/dependencies", platform: "darwin", project: "/Users/me/projects/app" });
+    expect(gap).toEqual({ paths: [macLock], folder: "/Users/me/.konan/dependencies", access: "write", lock: true });
   });
 
   it("takes a file read that names a lock file for a read", async () => {

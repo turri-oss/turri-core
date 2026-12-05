@@ -840,8 +840,9 @@ export function namedRanges(text: string, map: CodeMap): Map<string, Range[]> {
   const code = new Map(map.files.filter((file) => file.kind === "code").map((file) => [file.path, file]));
   const ranges = new Map<string, Range[]>();
   const rootPrefix = `${map.root.split("\\").join("/")}/`;
-  for (const match of text.matchAll(/([\w./@+-]+\.[A-Za-z0-9]+)(?::(\d+)(?:\s*-\s*(\d+))?)?/g)) {
-    let path = match[1]!.replace(/^\.\//, "");
+  // A path the agent was given on Windows has backslashes: read as the codebase's names are, with /.
+  for (const match of text.matchAll(/([\w./\\@+-]+\.[A-Za-z0-9]+)(?::(\d+)(?:\s*-\s*(\d+))?)?/g)) {
+    let path = match[1]!.split("\\").join("/").replace(/^\.\//, "");
     if (path.startsWith(rootPrefix)) path = path.slice(rootPrefix.length);
     // A path in a copy of the codebase - a writer's - ends with the codebase's own.
     if (!code.has(path)) path = [...code.keys()].filter((known) => path.endsWith(`/${known}`)).sort((a, b) => b.length - a.length)[0] ?? path;

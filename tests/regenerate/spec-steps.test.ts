@@ -230,7 +230,8 @@ describe("any two trees", () => {
           expect(step.before).toBe(current);
           writeFileSync(join(dir, "spec.before"), current);
           writeFileSync(join(dir, "step.diff"), step.diff.replaceAll("spec.after", "spec.before"));
-          const applied = spawnSync("git", ["apply", "--unidiff-zero", "step.diff"], { cwd: dir, encoding: "utf8" });
+          // The bytes as the step has them, whatever the machine's git config (Git for Windows: core.autocrlf=true).
+          const applied = spawnSync("git", ["-c", "core.autocrlf=false", "apply", "--unidiff-zero", "step.diff"], { cwd: dir, encoding: "utf8" });
           expect(applied.stderr).toBe("");
           expect(readFileSync(join(dir, "spec.before"), "utf8")).toBe(step.after);
           expect(serializeTree(step.tree)).toBe(step.after);

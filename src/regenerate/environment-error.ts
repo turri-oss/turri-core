@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, posix } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { passedCredentials } from "./agent-env.ts";
@@ -114,11 +114,12 @@ const VERSION = /^v?\d+\.\d+/;
 const INSIDE_INSTALL = new Set(["bin", "lib", "lib64", "libexec", "share", "include", "node_modules"]);
 
 /** The toolchain folder a file is part of: its version manager's install, else the folder above its bin or lib, else its own. */
+/** A path Seatbelt or bubblewrap hid - a macOS or Linux path, whatever OS reads it: taken apart with `/`. */
 function toolchainFolder(path: string): string {
-  const parts = path.split(sep);
-  for (let at = parts.length - 2; at > 0; at -= 1) if (VERSION.test(parts[at]!)) return parts.slice(0, at + 1).join(sep);
+  const parts = path.split("/");
+  for (let at = parts.length - 2; at > 0; at -= 1) if (VERSION.test(parts[at]!)) return parts.slice(0, at + 1).join("/");
   const inside = parts.findIndex((part, at) => at > 1 && INSIDE_INSTALL.has(part));
-  return inside > 1 ? parts.slice(0, inside).join(sep) : dirname(path);
+  return inside > 1 ? parts.slice(0, inside).join("/") : posix.dirname(path);
 }
 
 /**
@@ -135,12 +136,12 @@ export function sandboxGapOf(text: string, options: { project?: string; exists?:
   const system = platform === "darwin" ? MACOS_MACHINE : LINUX_MACHINE;
   const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
   const named = [...text.matchAll(/(?:^|[\s'"`(=:])(\/[^\s'"`()<>,;]+)/g)].map((match) => match[1]!.replace(/[.:]+$/, ""));
-  const isLock = (path: string) => LOCK_FILE.test(basename(path));
+  const isLock = (path: string) => LOCK_FILE.test(posix.basename(path));
   // A lock file the tool could not create is not there: its folder is.
   const found = [...new Set(named)].filter(
     (path) =>
       path.split("/").length > 3 &&
-      (exists(path) || (isLock(path) && exists(dirname(path)))) &&
+      (exists(path) || (isLock(path) && exists(posix.dirname(path)))) &&
       !system.some((root) => within(path, root)) &&
       (options.project === undefined || !within(path, options.project)),
   );

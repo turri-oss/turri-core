@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "./test-plain.ts";
 import { setConfigOverrides, projectModels, readProjectConfig, booleanOption, roleModel, splitModelSpec } from "../src/config.ts";
@@ -162,7 +163,7 @@ describe("how the run report says the run ended", () => {
     writeFileSync(
       child,
       [
-        `import { startRunReport } from ${JSON.stringify(resolve("src/run-report.ts"))};`,
+        `import { startRunReport } from ${JSON.stringify(pathToFileURL(resolve("src/run-report.ts")).href)};`,
         `startRunReport({ file: ${JSON.stringify(file)}, command: ["regenerate"], specFile: "app.plain", projectDir: ${JSON.stringify(dir)}, models: { harness: {}, coding: {}, judge: {} } });`,
         `process.on("SIGTERM", () => process.exit(143));`,
         `console.log("ready");`,
@@ -173,6 +174,11 @@ describe("how the run report says the run ended", () => {
     await new Promise<void>((done) => proc.stdout.once("data", () => done()));
     // Written as it started: a run killed outright still leaves one.
     expect(JSON.parse(readFileSync(file, "utf8")).outcome.status).toBe("running");
+    if (process.platform === "win32") {
+      // Windows has no signals to send another process: kill ends it outright, no handler run - the report stays "running".
+      proc.kill();
+      return;
+    }
     const code = await new Promise<number | null>((done) => {
       proc.once("exit", (exit) => done(exit));
       proc.kill("SIGTERM");

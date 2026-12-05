@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -199,7 +200,8 @@ describe("can_it_fail, the testing scripts run in place", () => {
 
   it("puts the file back when turri exits during the run", () => {
     writeFileSync(script, "sleep 30\n");
-    const module = resolve("src/regenerate/test-scripts.ts");
+    // A file URL: an absolute path is not one on Windows, where import() reads its drive letter as a scheme.
+    const module = pathToFileURL(resolve("src/regenerate/test-scripts.ts")).href;
     const child = spawnSync(
       process.execPath,
       ["--input-type=module", "-e", `const { runOnCode } = await import(${JSON.stringify(module)}); setTimeout(() => process.exit(3), 1000); await runOnCode(${JSON.stringify(code)}, ${JSON.stringify(script)}, "unit testing script, with the change", { file: "calc.sh", text: "the bug" });`],

@@ -352,7 +352,8 @@ describe("an agent in a folder built into", () => {
     const records = await shell.run("cat .turri/ledger/run.jsonl");
     expect(records.exitCode).toBe(126);
     expect(records.output).toMatch(/turri's own records of it/);
-    const ok = await shell.run('echo "home=$HOME"');
+    // Git Bash writes a Windows path its own way (/tmp/..., /c/...): cygpath gives it back as Windows names it.
+    const ok = await shell.run('echo "home=$(cygpath -w "$HOME" 2>/dev/null || echo "$HOME")"');
     expect(ok.output).toContain(`home=${join(app, ".turri", "home", "app")}`);
     expect(existsSync(join(project, ".turri"))).toBe(false);
   });
@@ -374,7 +375,8 @@ describe("an agent in a folder built into", () => {
     expect(readFileSync(join(project, "c.plain"), "utf8")).toContain("Store a task.");
   });
 
-  it("closes the project and turri's .turri in the OS sandbox's rules, the shell's own folders in it opened again, and the .git read only", () => {
+  // Seatbelt's and bubblewrap's rules: macOS's and Linux's sandboxes - Windows has none turri drives.
+  it.skipIf(process.platform === "win32")("closes the project and turri's .turri in the OS sandbox's rules, the shell's own folders in it opened again, and the .git read only", () => {
     const home = join(app, ".turri", "home", "app");
     mkdirSync(home, { recursive: true });
     const turri = join(app, ".turri");

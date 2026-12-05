@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createJobRegistry } from "../../src/regenerate/jobs.ts";
 import { chainSpec, createWorkLoop, functionalityCompletion } from "../../src/regenerate/loop.ts";
@@ -83,7 +83,7 @@ describe("the order a project's modules are built in", () => {
   /** A module's file, requiring those named. */
   const module = (name: string, requires: string[] = [], body = "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n") =>
     writeFileSync(join(dir, `${name}.plain`), `${requires.length > 0 ? `---\nrequires:\n${requires.map((each) => `  - ${each}`).join("\n")}\n---\n\n` : ""}${body}`);
-  const names = (files: string[]) => files.map((file) => file.split("/").pop()!.replace(".plain", ""));
+  const names = (files: string[]) => files.map((file) => basename(file, ".plain"));
 
   it("puts each module after every module it requires - taken by name, each brought in after what it requires", () => {
     module("ocean");

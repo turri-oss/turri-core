@@ -1,17 +1,23 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { slashed } from "../../src/regenerate/paths.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "../test-plain.ts";
 import { renderConformanceTests } from "../../src/regenerate/conformance.ts";
 import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
-import { findTestScripts, projectRootFor, requireTestScripts, withTestingScripts } from "../../src/regenerate/test-scripts.ts";
+import { findTestScripts, onThisMachine, projectRootFor, requireTestScripts, withTestingScripts } from "../../src/regenerate/test-scripts.ts";
 
 let root: string;
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "turri-test-scripts-")));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+// A test may work from inside root: out of it before it goes, as Windows will not remove the folder a process is in.
+const startedIn = process.cwd();
+afterEach(() => {
+  process.chdir(startedIn);
+  rmSync(root, { recursive: true, force: true });
+});
 
 const put = (path: string, content = "#!/bin/bash\n") => {
   mkdirSync(join(root, path, ".."), { recursive: true });
@@ -99,8 +105,8 @@ describe("finding the testing scripts", () => {
   });
 
   it("belongs to the project that holds the build's plain_modules", () => {
-    expect(projectRootFor("/p/specs/app.plain", "/p/plain_modules/app/code")).toBe("/p");
-    expect(projectRootFor("/p/specs/app.plain", "/elsewhere/build")).toBe("/p/specs");
+    expect(projectRootFor("/p/specs/app.plain", "/p/plain_modules/app/code")).toBe(resolve("/p"));
+    expect(projectRootFor("/p/specs/app.plain", "/elsewhere/build")).toBe(resolve("/p/specs"));
   });
 });
 
@@ -141,9 +147,7 @@ describe("the testing scripts, in an agent's prompt", () => {
     );
     mkdirSync(join(root, "tests", "app"), { recursive: true });
     writeFileSync(join(root, "tests", "app", "it-prints-hello.plain"), testPlainFile("app", "it-prints-hello", { conformance: ["# says-hello\nIt prints hello."] }));
-    const cwd = process.cwd();
     process.chdir(root);
-    onTestFinished(() => process.chdir(cwd));
     const buildDir = join(root, "plain_modules", "app", "code");
 
     const coding = (await renderSpecDiff({ plainFile: join(root, "app.plain"), diff: "+It prints hello.", applied: "already applied", cwd: root, dryRun: true })).task!;
@@ -170,7 +174,8 @@ describe("the testing scripts, run", () => {
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "app.py"), "print('hi')\n");
     const script = join(root, "run_unittests.sh");
-    writeFileSync(script, 'echo "cwd=$(pwd)"; echo "build=$1"; ls "$1"; echo "key=${ANTHROPIC_API_KEY:-none}"; echo "host=$(uname -s)"\n');
+    // Git Bash writes a Windows path its own way (/tmp/...): cygpath gives it back as Windows names it.
+    writeFileSync(script, 'echo "cwd=$(cygpath -w "$(pwd)" 2>/dev/null || echo "$(pwd)")"; echo "build=$1"; ls "$1"; echo "key=${ANTHROPIC_API_KEY:-none}"; echo "host=$(uname -s)"\n');
     const before = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = "sk-secret";
     try {
@@ -178,10 +183,10 @@ describe("the testing scripts, run", () => {
       expect(run.exitCode).toBe(0);
       expect(run.output).toContain(`cwd=${root}\n`);
       // In place: the real build folder, not a copy.
-      expect(run.output).toContain(`build=${code}\n`);
+      expect(run.output).toContain(`build=${slashed(code)}\n`);
       expect(run.output).toContain("app.py");
       expect(run.output).toContain("key=none");
-      expect(run.output).toContain(`host=${process.platform === "darwin" ? "Darwin" : "Linux"}`);
+      expect(run.output).toMatch(new RegExp(`host=${{ darwin: "Darwin", win32: "MINGW|MSYS" }[process.platform as string] ?? "Linux"}`));
     } finally {
       if (before === undefined) delete process.env.ANTHROPIC_API_KEY;
       else process.env.ANTHROPIC_API_KEY = before;
@@ -211,18 +216,18 @@ describe("the testing scripts, run on a copy", () => {
     writeFileSync(join(root, "config.yaml"), "testing-scripts-run-on: copy\n");
     const script = join(root, "test_scripts", "run_unittests.sh");
     mkdirSync(join(root, "test_scripts"));
-    writeFileSync(script, 'echo "build=$1"; ls "$1"; echo "me=$0"; echo "home=$HOME"; echo "key=${ANTHROPIC_API_KEY:-none}"; touch "$1/made-by-the-run"\n');
+    writeFileSync(script, 'echo "build=$1"; ls "$1"; echo "me=$0"; echo "home=$(cygpath -w "$HOME" 2>/dev/null || echo "$HOME")"; echo "key=${ANTHROPIC_API_KEY:-none}"; touch "$1/made-by-the-run"\n');
     const before = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = "sk-secret";
     try {
       const run = await runUnitScript(code, script);
       expect(run.exitCode, run.output).toBe(0);
-      expect(run.output).toMatch(new RegExp(`build=${join(root, "plain_modules", ".turri", "scripts").replace(/[/.]/g, "\\$&")}/[\\w-]+/app-[\\w-]+\n`));
+      expect(run.output).toMatch(new RegExp(`build=${slashed(join(root, "plain_modules", ".turri", "scripts")).replace(/[/.]/g, "\\$&")}/[\\w-]+/app-[\\w-]+\n`));
       expect(run.output).toContain("app.py");
       // The copy names itself as the project's script.
       expect(run.output).toContain("me=test_scripts/run_unittests.sh");
       // The person's own environment - their home - but not turri's provider keys.
-      expect(run.output).toContain(`home=${process.env.HOME}`);
+      expect(run.output).toContain(`home=${homedir()}`);
       expect(run.output).toContain("key=none");
       // The code is left as it was, and the copy is gone.
       expect(readdirSync(code)).toEqual(["app.py"]);
@@ -290,5 +295,35 @@ describe("an agent's own test runs, watched for a loop", () => {
     // Only the notes changed: the code is where it was at the last failing run.
     writeFileSync(join(root, ".turri-notes.md"), "- tried again\n");
     expect(watch.see(failed("no such table: users"))).toBe("stop");
+  });
+});
+
+describe("a command, looked for on the PATH", () => {
+  it("finds a Windows program by PATHEXT's extensions, under a Path named in any case", () => {
+    mkdirSync(join(root, "bin"));
+    writeFileSync(join(root, "bin", "uv.exe"), "", { mode: 0o755 });
+    writeFileSync(join(root, "bin", "lint.cmd"), "", { mode: 0o755 });
+    const env = { Path: `C:\\elsewhere;${join(root, "bin")}`, PATHEXT: ".COM;.EXE;.BAT;.CMD" };
+    expect(onThisMachine("uv", env, "win32")).toBe(join(root, "bin", "uv.exe"));
+    expect(onThisMachine("lint", env, "win32")).toBe(join(root, "bin", "lint.cmd"));
+    expect(onThisMachine("uv.exe", env, "win32")).toBe(join(root, "bin", "uv.exe"));
+    expect(onThisMachine("python", env, "win32")).toBeUndefined();
+  });
+
+  it("finds a script Git Bash runs by its shebang, and never a folder of the command's name", () => {
+    mkdirSync(join(root, "bin"));
+    mkdirSync(join(root, "bin", "tool"));
+    writeFileSync(join(root, "bin", "pytest"), "#!/usr/bin/env python\n", { mode: 0o755 });
+    const env = { PATH: join(root, "bin") };
+    expect(onThisMachine("pytest", env, "win32")).toBe(join(root, "bin", "pytest"));
+    expect(onThisMachine("tool", env, "win32")).toBeUndefined();
+  });
+
+  it("finds only the executable file of that name elsewhere", () => {
+    mkdirSync(join(root, "bin"));
+    writeFileSync(join(root, "bin", "uv.exe"), "", { mode: 0o755 });
+    writeFileSync(join(root, "bin", "uv"), "", { mode: 0o755 });
+    expect(onThisMachine("uv", { PATH: join(root, "bin") }, "linux")).toBe(join(root, "bin", "uv"));
+    expect(onThisMachine("uv", { Path: join(root, "bin") }, "linux")).toBeUndefined();
   });
 });

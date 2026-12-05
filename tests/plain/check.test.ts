@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkModule } from "../../src/module-check.ts";
 import { checkPlainFile, checkPlainTargets, formatCheckResults } from "../../src/plain/check.ts";
@@ -292,7 +292,7 @@ describe("test plain files of a module", () => {
   it("lists every .plain file in the module's folder of the test folder, sorted", () => {
     todo();
     write("tests/todo/more/extra.plain", testPlainFile("todo", "add-task"));
-    expect(testPlainFilesOf(join(dir, "todo.plain")).map((path) => path.slice(dir.length + 1))).toEqual([
+    expect(testPlainFilesOf(join(dir, "todo.plain")).map((path) => relative(dir, path).split(sep).join("/"))).toEqual([
       "tests/todo/add-task.plain",
       "tests/todo/list-tasks.plain",
       "tests/todo/more/extra.plain",
@@ -303,7 +303,7 @@ describe("test plain files of a module", () => {
     writeFileSync(join(dir, "config.turri.yaml"), "test-dir: scenarios\n");
     write("todo.plain", TODO);
     write("scenarios/todo/add-task.plain", testPlainFile("todo", "add-task"));
-    expect(testPlainFilesOf(join(dir, "todo.plain")).map((path) => path.slice(dir.length + 1))).toEqual(["scenarios/todo/add-task.plain"]);
+    expect(testPlainFilesOf(join(dir, "todo.plain")).map((path) => relative(dir, path).split(sep).join("/"))).toEqual(["scenarios/todo/add-task.plain"]);
     expect(testPlainFileRefusal(join(dir, "scenarios", "todo", "add-task.plain"))).toContain("is a test plain file of `todo`");
   });
 
