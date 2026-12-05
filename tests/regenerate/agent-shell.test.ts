@@ -44,7 +44,8 @@ describe("an agent's command", () => {
 
   it("runs in the module's own environment, not the person's", async () => {
     const shell = agentShell({ workdir: code });
-    const result = await shell.run('echo "home=$HOME"; echo "key=${ANTHROPIC_API_KEY:-none}"');
+    // Git Bash writes a Windows path its own way (/tmp/..., /c/...): cygpath gives it back as Windows names it.
+    const result = await shell.run('echo "home=$(cygpath -w "$HOME" 2>/dev/null || echo "$HOME")"; echo "key=${ANTHROPIC_API_KEY:-none}"');
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain(`home=${join(project, "plain_modules", ".turri", "home", "app")}`);
     expect(result.output).toContain("key=none");

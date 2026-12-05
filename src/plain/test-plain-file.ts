@@ -65,6 +65,8 @@ const at = (lineNumber: number, name: string) => `Syntax error at line ${lineNum
  * stripped. Raises the YAML error as it is.
  */
 export function loadFrontmatter(text: string): { metadata: Record<string, unknown>; content: string } {
+  // A file saved on Windows (CRLF, or a lone CR) has the same front matter.
+  text = text.split("\r\n").join("\n").split("\r").join("\n");
   const match = /^-{3,}[ \t]*\n(?:([\s\S]*?)\n)?-{3,}[ \t]*(?:\n|$)/.exec(text);
   if (match === null) return { metadata: {}, content: text.trim() };
   const block = match[1] ?? "";

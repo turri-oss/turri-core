@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, relative } from "node:path";
-import { codebaseDirOf, codebaseHistoryOf, placeOfCode, treeAt } from "./place.ts";
+import { codebaseDirOf, codebaseHistoryOf, HISTORY_GIT_CONFIG, placeOfCode, treeAt } from "./place.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { distDirFor, ensureInScratch, projectDirOf, slashed, turriDirOf } from "./paths.ts";
 import { findCodebaseTip, type ChainEntry } from "./requires.ts";
@@ -52,7 +52,7 @@ export interface ExportedCode {
 /** git on a codebase's history, by its folder (`codebaseDirOf`): a module's `.plaingit`, or a `build-into:` folder's. */
 function git(moduleDir: string, args: string[]) {
   const history = codebaseHistoryOf(moduleDir);
-  return spawnSync("git", ["--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8" });
+  return spawnSync("git", [...HISTORY_GIT_CONFIG, "--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8" });
 }
 
 /** A commit of the module's history, whole - `HEAD` its last - when it has one with code in it. */
@@ -162,14 +162,19 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
   for (const entry of readdirSync(dir)) rmSync(join(dir, entry), { recursive: true, force: true });
   // tar extracts where it runs, given no path: GNU tar reads escapes in the paths it is given, so a Windows path
   // through Git Bash's tar (`-C C:\Users\anton`) names a folder that is not there - `\a` a bell.
+  // The tree by its id, found here rather than in bash: Git Bash's runtime takes the braces out of `<commit>^{tree}` as it
+  // reads its arguments on Windows, leaving `<commit>^tree`, which git cannot read.
+  const tree = git(moduleDir, ["rev-parse", "--verify", "--quiet", treeAt(history, commit)]).stdout.trim();
+  if (tree === "") throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: its history has no ${history.path === "" ? "tree" : history.path} at that commit`);
   const exported = spawnSync(
     "bash",
     // git from the top of the history's work tree: run from inside it - a `build-into:` folder holds the project, and
     // dist/ in it - git archive would take only the folder it is run in.
-    ["-o", "pipefail", "-c", 'git -C "$3" --git-dir "$1" archive --format=tar "$2" | tar -x -f -', "export", slashed(history.gitDir), treeAt(history, commit), slashed(history.workTree)],
+    ["-o", "pipefail", "-c", 'git -c core.autocrlf=false -C "$3" --git-dir "$1" archive --format=tar "$2" | tar -x -f -', "export", slashed(history.gitDir), tree, slashed(history.workTree)],
     { encoding: "utf8", cwd: dir },
   );
-  if (exported.status !== 0) throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${(exported.stderr ?? "").trim()}`);
+  // bash that could not start at all - not on the PATH, as on Windows without Git Bash on it - says so in `error`, not on stderr.
+  if (exported.status !== 0) throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${exported.error !== undefined ? `bash could not start (${exported.error.message})` : (exported.stderr ?? "").trim()}`);
   // turri's own files: the code record, the notes, and the record of the base folder it started from.
   for (const file of [RECORD_FILE, NOTES_FILE, BASE_RECORD_FILE]) rmSync(join(dir, file), { force: true });
   return described(entry, moduleDir, dir, commit, { instead });
@@ -303,6 +308,70 @@ function dropRecord(file: string | undefined): boolean {
   }
 }
 
+/** Windows: no process groups and no ps - a launch's group is the tree of processes under the one it started. */
+const WINDOWS = process.platform === "win32";
+
+/** A process, as Windows says it: its parent, when it started (ms) and its command line. */
+interface WindowsProcess {
+  pid: number;
+  ppid: number;
+  started: number;
+  command: string;
+}
+
+/**
+ * Every process, as Windows' Win32_Process says them through PowerShell - undefined when it cannot say. A parent's pid
+ * is kept after the parent ends, and may be given again: a child is only one started after its parent.
+ */
+function windowsProcesses(): WindowsProcess[] | undefined {
+  const script =
+    "Get-CimInstance Win32_Process | ForEach-Object { " +
+    "$started = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }; " +
+    "\"$($_.ProcessId)`t$($_.ParentProcessId)`t$started`t$($_.CommandLine -replace '[\r\n\t]', ' ')\" }";
+  const found = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (found.status !== 0) return undefined;
+  const rows: WindowsProcess[] = [];
+  for (const line of found.stdout.split(/\r?\n/)) {
+    const [pid, ppid, started, ...command] = line.split("\t");
+    if (pid === undefined || ppid === undefined || started === undefined || !/^\d+$/.test(pid)) continue;
+    rows.push({ pid: Number(pid), ppid: Number(ppid), started: Number(started), command: command.join("\t").trim() });
+  }
+  return rows;
+}
+
+/** The tree under `root` - its id, though it may have ended - started no earlier than `since`: those processes' pids. */
+function treeUnder(rows: WindowsProcess[], root: number, since: number): number[] {
+  const tree: number[] = [];
+  const started = new Map<number, number>([[root, since]]);
+  for (let at = [root]; at.length > 0; ) {
+    const next: number[] = [];
+    for (const row of rows) {
+      const parent = started.get(row.ppid);
+      if (!at.includes(row.ppid) || parent === undefined || row.started < parent || started.has(row.pid)) continue;
+      started.set(row.pid, row.started);
+      tree.push(row.pid);
+      next.push(row.pid);
+    }
+    at = next;
+  }
+  return tree;
+}
+
+/** A process and those it was started under, nearest first - on Windows, what may be the launch it is one of. */
+function ancestry(rows: WindowsProcess[], pid: number): number[] {
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  const chain = [pid];
+  for (let row = byPid.get(pid); row !== undefined && !chain.includes(row.ppid); ) {
+    const parent = byPid.get(row.ppid);
+    // Its parent ended: its id may still be the launch's. A parent started after it is another process, given the id since.
+    if (parent === undefined) chain.push(row.ppid);
+    if (parent === undefined || parent.started > row.started) break;
+    chain.push(parent.pid);
+    row = parent;
+  }
+  return chain;
+}
+
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -314,12 +383,20 @@ const alive = (pid: number): boolean => {
 };
 
 /**
- * The processes of the group a launch started, as `ps` says them now - none when it has none left, or ps cannot say
- * (Windows): what cannot be told to be turri's is never stopped. Theirs only when the group is the one the record names:
+ * The processes of the group a launch started, as `ps` says them now - on Windows, the tree under the process it
+ * started, as Win32_Process says it - none when it has none left, or nothing can say: what cannot be told to be turri's
+ * is never stopped. Theirs only when the group is the one the record names:
  * its leader started when the record says, or - the leader gone - every one of them started after it. A pid is not given
  * again while a group of that id has a process left.
  */
 function groupOf(record: LaunchRecord): number[] {
+  const slack = 5000;
+  if (WINDOWS) {
+    const rows = windowsProcesses() ?? [];
+    const leader = rows.find((row) => row.pid === record.pgid);
+    if (leader !== undefined) return Math.abs(leader.started - record.startedAt) <= slack ? [leader.pid, ...treeUnder(rows, leader.pid, leader.started)] : [];
+    return treeUnder(rows, record.pgid, record.startedAt - slack);
+  }
   const listed = spawnSync("ps", ["-A", "-o", "pid=,pgid=,lstart="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   if (listed.status !== 0) return [];
   const members: Array<{ pid: number; started: number }> = [];
@@ -329,7 +406,6 @@ function groupOf(record: LaunchRecord): number[] {
     members.push({ pid: Number(match[1]), started: Date.parse(match[3]!) });
   }
   if (members.length === 0) return [];
-  const slack = 5000;
   const leader = members.find((member) => member.pid === record.pgid);
   const theirs =
     leader !== undefined
@@ -339,6 +415,7 @@ function groupOf(record: LaunchRecord): number[] {
 }
 
 const groupAlive = (pgid: number): boolean => {
+  if (WINDOWS) return alive(pgid);
   try {
     process.kill(-pgid, 0);
     return true;
@@ -363,6 +440,7 @@ export async function stopLeftBehind(projectDir: string, codebase?: string | str
     return [];
   }
   const stopping: LaunchRecord[] = [];
+  const members = new Map<LaunchRecord, number[]>();
   for (const name of names) {
     const file = join(dir, name);
     let record: LaunchRecord;
@@ -377,12 +455,14 @@ export async function stopLeftBehind(projectDir: string, codebase?: string | str
     const group = groupOf(record);
     // Taken by whoever takes the record out first: a sweep at the session's start and one before a launch never both stop it.
     if (!dropRecord(file) || group.length === 0) continue;
-    signalGroup(record.pgid, "SIGTERM");
+    signalGroup(record.pgid, "SIGTERM", group);
+    members.set(record, group);
     stopping.push(record);
   }
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline && stopping.some((record) => groupAlive(record.pgid))) await sleep(100);
-  for (const record of stopping) if (groupAlive(record.pgid)) signalGroup(record.pgid, "SIGKILL");
+  // Looked at again: what has ended since may have given its id to another process.
+  for (const record of stopping) if (groupAlive(record.pgid)) signalGroup(record.pgid, "SIGKILL", WINDOWS ? groupOf(record) : members.get(record));
   return stopping;
 }
 
@@ -461,7 +541,16 @@ export function logTail(log: string, lines = 40, chars = 4000): string {
   }
 }
 
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
+/**
+ * Signal a process group. On Windows, which has neither, the tree under each process is killed: `members`, a record's
+ * processes as `groupOf` found them still its own, or else `pid` - this session's own child, alive. Never a recorded id
+ * as it is: Windows soon gives an ended process's id to another, and `taskkill /T` would kill that and what it started.
+ */
+function signalGroup(pid: number, signal: NodeJS.Signals, members?: number[]): void {
+  if (WINDOWS) {
+    for (const member of members ?? [pid]) spawnSync("taskkill", ["/T", "/F", "/PID", String(member)], { stdio: "ignore", windowsHide: true });
+    return;
+  }
   try {
     // Its own process group: the server and whatever it started.
     process.kill(-pid, signal);
@@ -566,8 +655,10 @@ function readRecords(logDir: string): Array<{ record: LaunchRecord; file: string
  * a pid given to another process since is not turri's.
  */
 export function whoHolds(pid: number, logDir: string): Holder {
-  const group = Number(psField(pid, "pgid") ?? Number.NaN);
-  if (Number.isFinite(group)) {
+  const rows = WINDOWS ? windowsProcesses() : undefined;
+  // The groups it may be of: its process group - on Windows, each process it was started under, and itself.
+  const groups = rows !== undefined ? ancestry(rows, pid) : [Number(psField(pid, "pgid") ?? Number.NaN)].filter(Number.isFinite);
+  for (const group of groups) {
     const own = [...processes.values()].find(({ info }) => info.exited === undefined && info.pid === group);
     if (own !== undefined) return { kind: "this", pid, process: own.info };
     for (const { record, file } of readRecords(logDir)) {
@@ -576,11 +667,28 @@ export function whoHolds(pid: number, logDir: string): Holder {
       return { kind: "left", pid, record, file };
     }
   }
-  return { kind: "unknown", pid, command: psField(pid, "command") ?? "a process ps cannot name" };
+  const command = rows !== undefined ? rows.find((row) => row.pid === pid)?.command || undefined : psField(pid, "command");
+  return { kind: "unknown", pid, command: command ?? "a process ps cannot name" };
 }
 
-/** The processes listening on a TCP port, as lsof says them - undefined when it cannot say (no lsof). */
+/**
+ * The processes listening on a TCP port, as lsof says them - on Windows, netstat - undefined when it cannot say (no
+ * lsof). netstat's state is in the system's language: a listening socket is the one with no remote end, `:0`.
+ */
 export function listenersOf(port: number): number[] | undefined {
+  if (WINDOWS) {
+    const listed = spawnSync("netstat", ["-a", "-n", "-o", "-p", "TCP"], { encoding: "utf8", windowsHide: true });
+    const listed6 = spawnSync("netstat", ["-a", "-n", "-o", "-p", "TCPv6"], { encoding: "utf8", windowsHide: true });
+    if (listed.error !== undefined) return undefined;
+    const pids = new Set<number>();
+    for (const line of `${listed.stdout}\n${listed6.stdout ?? ""}`.split(/\r?\n/)) {
+      const fields = line.trim().split(/\s+/);
+      if (fields.length < 5 || !/^TCP/i.test(fields[0]!) || !fields[1]!.endsWith(`:${port}`) || !/:0$/.test(fields[2]!)) continue;
+      const pid = Number(fields[fields.length - 1]);
+      if (Number.isInteger(pid) && pid > 0) pids.add(pid);
+    }
+    return [...pids];
+  }
   const found = spawnSync("lsof", ["-t", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" });
   if (found.error !== undefined) return undefined;
   return [...new Set(found.stdout.split("\n").map((line) => Number(line.trim())).filter((pid) => Number.isInteger(pid) && pid > 0))];
@@ -645,10 +753,10 @@ export async function freeHeld(holders: Holder[], held: string): Promise<Freed[]
       seen.add(record.pgid);
       // Taken by whoever takes the record out first, as stopLeftBehind does.
       if (!dropRecord(holder.file)) continue;
-      signalGroup(record.pgid, "SIGTERM");
+      signalGroup(record.pgid, "SIGTERM", WINDOWS ? groupOf(record) : []);
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline && groupAlive(record.pgid)) await sleep(100);
-      if (groupAlive(record.pgid)) signalGroup(record.pgid, "SIGKILL");
+      if (groupAlive(record.pgid)) signalGroup(record.pgid, "SIGKILL", WINDOWS ? groupOf(record) : undefined);
       freed.push({ name: record.name, moduleName: record.moduleName, pid: record.pid, held, earlier: true, ...(record.url !== undefined ? { url: record.url } : {}), ...(record.commit !== undefined ? { commit: record.commit } : {}) });
     }
   }

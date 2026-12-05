@@ -1,7 +1,7 @@
 import { moduleOfTestPlainFile, refuseTestPlainFile, testPlainFileRefusal } from "./test-plain-files.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { conversationCommand, conversationSettled, conversationWriting } from "./regenerate/conversation-writes.ts";
 import { fileURLToPath } from "node:url";
 import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionFactory, ModelRegistry } from "@earendil-works/pi-coding-agent";
@@ -928,7 +928,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     const where = skillCwd(cwd, plainFile);
     const key = `${where}\0${skill.name}`;
     const kind = scriptKindOfSkill(skill.name);
-    const shown = plainFile !== undefined ? relative(cwd, plainFile) || basename(plainFile) : undefined;
+    const shown = plainFile !== undefined ? slashed(relative(cwd, plainFile)) || basename(plainFile) : undefined;
     if (backgroundSkillRuns.has(key)) {
       const waiting = backgroundSkillQueue.get(key) ?? [];
       const runningFor = backgroundSkillFor.get(key);
@@ -956,7 +956,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       });
       backgroundSkillQueue.set(key, waiting);
       return {
-        text: `${skill.name} is running in the background for ${relative(cwd, runningFor) || basename(runningFor)}; the run for ${shown} starts once it ends, and what it does comes back to this chat then.${kind !== undefined ? ` Until it has written its ${kind === "unit" ? "unit testing script" : "conformance testing script"}, the modules that need it wait for it.` : ""} Do not start it again.`,
+        text: `${skill.name} is running in the background for ${slashed(relative(cwd, runningFor)) || basename(runningFor)}; the run for ${shown} starts once it ends, and what it does comes back to this chat then.${kind !== undefined ? ` Until it has written its ${kind === "unit" ? "unit testing script" : "conformance testing script"}, the modules that need it wait for it.` : ""} Do not start it again.`,
         details: { background: true, ...runDetails(kind, shown) },
       };
     }
@@ -1309,7 +1309,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       const specsChanged = changes.filter((path) => path.endsWith(".plain"));
       const named = specsChanged.map((path) => {
         const owner = moduleOfTestPlainFile(resolve(cwd, path));
-        return owner === undefined ? path : `${path} (a test plain file of ${owner.plainFile !== undefined ? relative(cwd, owner.plainFile) : owner.module})`;
+        return owner === undefined ? path : `${path} (a test plain file of ${owner.plainFile !== undefined ? slashed(relative(cwd, owner.plainFile)) : owner.module})`;
       });
       const unrendered =
         specsChanged.length > 0
@@ -1452,7 +1452,7 @@ async function commandModule(
     }
     if (modules.length === 1 || !ctx.hasUI) plainFile = modules[0]!;
     else {
-      const label = (file: string) => relative(cwd, file) || basename(file);
+      const label = (file: string) => slashed(relative(cwd, file)) || basename(file);
       const picked = await ctx.ui.select(`${words.verb === "regenerate" ? "Regenerate" : "Conform"} which module?`, modules.map(label));
       plainFile = modules.find((file) => label(file) === picked);
       if (plainFile === undefined) return undefined;
@@ -1460,7 +1460,7 @@ async function commandModule(
   }
   const check = checkModule(plainFile);
   if (!check.ok) {
-    say(`${relative(cwd, plainFile) || plainFile} does not parse, so nothing can be ${words.outcome} from it yet:\n${formatCheckResults([check])}`, "error");
+    say(`${slashed(relative(cwd, plainFile)) || plainFile} does not parse, so nothing can be ${words.outcome} from it yet:\n${formatCheckResults([check])}`, "error");
     return undefined;
   }
   return { plainFile, rest };
@@ -1479,8 +1479,16 @@ export function asksOneByOne(words: string): boolean {
   return /\b(one[\s-]+(by|at)[\s-]+(one|a[\s-]+time)|separately|each[\s-]+(on[\s-]+its[\s-]+own|alone))\b/i.test(words);
 }
 
-/** Keep a command's output in the transcript without adding a message to the model's context. */
+/**
+ * Keep a command's output in the transcript without adding a message to the model's context. Unattended - pi's print
+ * and json modes, `turri -p "/capture ..."` - nobody sees the chat's entries: a refusal or a warning is written to
+ * standard error as well, and a refusal ends the run with exit code 1, so a script hears it.
+ */
 function showCommandEntry(pi: ExtensionAPI, ctx: ExtensionContext, entry: CommandOutcome & { text: string }): void {
+  if ((ctx.mode === "print" || ctx.mode === "json") && (entry.level === "error" || entry.level === "warning")) {
+    process.stderr.write(`${entry.text}\n`);
+    if (entry.level === "error") process.exitCode = 1;
+  }
   try {
     appendChatEntry(pi, COMMAND_OUTCOME, entry);
   } catch {
@@ -1812,7 +1820,7 @@ export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMach
     if (script === undefined) return [];
     const text = readScript(script);
     const found = text !== undefined ? scriptAgainstMachine(text) : [];
-    return found.length > 0 ? [`- ${relative(cwd, script)} does not fit this machine: it ${found.join("; ")} - the person's to fix.`] : [];
+    return found.length > 0 ? [`- ${slashed(relative(cwd, script))} does not fit this machine: it ${found.join("; ")} - the person's to fix.`] : [];
   });
   const needs = [
     ...needing.map(({ module, needs, missing, older }) =>
@@ -1909,13 +1917,14 @@ export function projectConfigBlock(root: string): string {
   const describe = (dir: string): string[] => {
     const modules = moduleConfigsOf(dir);
     const here = dir === root;
-    const folder = here ? "" : `${relative(root, dir)}${sep}`;
-    const at = (name: string) => (here ? name : join(relative(root, dir), name));
+    // Names for the agent, whose shell is bash - Git Bash on Windows: written with `/` on every OS.
+    const folder = here ? "" : `${slashed(relative(root, dir))}/`;
+    const at = (name: string) => (here ? name : posix.join(slashed(relative(root, dir)), name));
     return [
       settings(
         readProjectConfig(dir),
         withConfigModule(undefined, () => findTestScripts(dir)),
-        { file: at(projectConfigFile(dir)), projectFile: projectConfigFile(dir), here, folder, modulesDir: here ? "" : join(relative(root, dir), "plain_modules") },
+        { file: at(projectConfigFile(dir)), projectFile: projectConfigFile(dir), here, folder, modulesDir: here ? "" : posix.join(slashed(relative(root, dir)), "plain_modules") },
         modules.length > 0 ? "project of module files" : "project",
       ),
       // A module's own file: over the project's, for it and every module built on it that has no file of its own.
@@ -1988,11 +1997,11 @@ export function projectConfigBlock(root: string): string {
       limits: limits.join(", "),
       perModule: of === "project of module files",
       hasUnit: scripts.unit !== undefined,
-      unit: scripts.unit !== undefined ? relative(root, scripts.unit) : "",
+      unit: scripts.unit !== undefined ? slashed(relative(root, scripts.unit)) : "",
       hasConformance: scripts.conformance !== undefined,
-      conformance: scripts.conformance !== undefined ? relative(root, scripts.conformance) : "",
+      conformance: scripts.conformance !== undefined ? slashed(relative(root, scripts.conformance)) : "",
       hasPrepare: scripts.prepare !== undefined,
-      prepare: scripts.prepare !== undefined ? relative(root, scripts.prepare) : "",
+      prepare: scripts.prepare !== undefined ? slashed(relative(root, scripts.prepare)) : "",
       showRunOn: sets(own?.testingScriptsRunOn !== undefined),
       copy: config.testingScriptsRunOn === "copy",
     });
@@ -2843,7 +2852,8 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
         const built = what !== undefined ? "what is captured so far" : "it";
         const regenerate = here
           ? `/regenerate, here, regenerates ${built}, its first module first`
-          : `turri opened in ${into} regenerates ${built}, its first module first: \`cd ${folder} && turri\`, then /regenerate`;
+          : // Two commands, not `cd ... && turri`: Windows PowerShell 5.1, Windows Terminal's default, has no `&&`.
+            `turri opened in ${into} regenerates ${built}, its first module first: \`cd ${folder}\`, then \`turri\`, then /regenerate`;
         const goOn = here ? "here" : `here, or from turri opened in ${into}`;
         return {
           content: [

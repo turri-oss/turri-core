@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, resolve, sep } from "node:path";
 import { spawnAsync } from "../spawn-async.ts";
 import { isWithin } from "./paths.ts";
 
@@ -191,7 +191,7 @@ function darwinToolCaches({ temp, cache }: { temp?: string; cache?: string }): s
   const rules: string[] = [];
   const regex = (path: string) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (temp !== undefined) rules.push(`(allow file-read-data file-write* (regex #"^${regex(temp)}/xcrun_db"))`);
-  if (cache !== undefined) rules.push(`(allow file-read-data file-write* (subpath ${sbplString(join(cache, "clang"))}) (subpath ${sbplString(join(cache, "com.apple.dt.xcrun"))}))`);
+  if (cache !== undefined) rules.push(`(allow file-read-data file-write* (subpath ${sbplString(posix.join(cache, "clang"))}) (subpath ${sbplString(posix.join(cache, "com.apple.dt.xcrun"))}))`);
   return rules.length > 0 ? [";; The developer tools' own scratch files.", ...rules] : [];
 }
 
@@ -311,7 +311,7 @@ interface ProbeRun {
 function noProbe(): Wall | undefined {
   if (process.platform === "darwin") return existsSync("/usr/bin/sandbox-exec") ? undefined : { kind: "none", why: "this macOS has no sandbox-exec (Seatbelt)" };
   if (process.platform === "linux") return undefined;
-  if (process.platform === "win32") return { kind: "none", why: "Windows has no OS sandbox turri drives: the command check and the audit hold alone" };
+  if (process.platform === "win32") return { kind: "none", why: "Windows has no OS sandbox turri drives" };
   return { kind: "none", why: `${process.platform} has no OS sandbox turri drives` };
 }
 

@@ -52,7 +52,7 @@ import { ATTEMPTS } from "./stop-report.ts";
 import { ARBITER_AFTER, arbitrateReview, dismissedNote, REVIEW_LIMIT } from "./arbiter.ts";
 import { sectionsOf, type RequiredSpec } from "./state.ts";
 import { configForSpec, inheritModel, modelOnly, modelSpec, testDirOf } from "../config.ts";
-import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs, slashed } from "./paths.ts";
 import { placeOfCode } from "./place.ts";
 import { chooseTestsFolder } from "./tests-folder.ts";
 import { renderPrompt } from "../prompts.ts";
@@ -327,7 +327,7 @@ export async function renderConformanceTests(
   }
 
   mkdirSync(conformanceDir, { recursive: true });
-  reportLogNote(`  conformance testing script: ${relative(root, scripts.conformance!)}`);
+  reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
   reportActivity(`  the suite so far: ${listFiles(conformanceDir).length} files in ${relative(root, conformanceDir)}`);
 
   const runs: TestRun[] = [];

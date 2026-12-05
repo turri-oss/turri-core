@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, delimiter, dirname, join, posix, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { commandTimeoutMs, CONFIG_FILE, CONFIG_KEYS, configModuleFor, configModuleOf, configModulePinned, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readProjectConfig } from "../config.ts";
 import { reportActivity, reportLogNote, reportNote } from "./activity.ts";
 import { record, signatureHash } from "./ledger.ts";
@@ -48,7 +48,7 @@ export interface TestScripts {
   conformance?: string;
   /**
    * `prepare_environment_<lang>.sh <build>` - optional: run on the build before every run of the
-   * conformance testing script, which runs only once it passes. turri never writes one.
+   * conformance testing script, which runs only once it passes. turri writes none; unattended, the script repair may fix one a pulse failed on (script-repair.ts).
    */
   prepare?: string;
   /** Why a script was not found where one was looked for: a name in config.turri.yaml, two in a folder. */
@@ -307,7 +307,8 @@ export function requireTestScripts(
 export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: ScriptKind[], root: string): string {
   const used = kinds.filter((kind) => scripts[kind] !== undefined);
   if (used.length === 0) return prompt;
-  const named = (path: string) => (path.startsWith(`${root}${sep}`) ? path.slice(root.length + 1) : basename(path));
+  // A name for the agent, whose shell is bash - Git Bash on Windows - written with `/` on every OS.
+  const named = (path: string) => (path !== root && isWithin(path, root) ? slashed(relative(root, path)) : basename(path));
   const script = (kind: string, path: string) => `<script kind="${kind}" path="${named(path)}">\n${readFileSync(path, "utf8").trimEnd()}\n</script>`;
   // The prepare script runs before the conformance testing script: shown with it, before it.
   const prepare = used.includes("conformance") ? scripts.prepare : undefined;
@@ -390,10 +391,10 @@ function stageTests(testsDirs: string[], target: string): number {
   return taken.size;
 }
 
-/** What the project calls a script: its path from the spec's folder when it is under it. */
+/** What the project calls a script: its path from the spec's folder when it is under it - a name, with `/` on every OS. */
 function shown(script: string): string {
   const parent = dirname(dirname(script));
-  return isWithin(script, parent) ? relative(parent, script) : basename(script);
+  return isWithin(script, parent) ? slashed(relative(parent, script)) : basename(script);
 }
 
 /** For tests: a shorter limit than the project's. Unset, a test run has the project's command time limit (`command-timeout`). */
@@ -457,8 +458,8 @@ async function runScript(cwd: string, script: string, args: string[], logDir: st
       ? `  ✗ ${shown(script)} did not finish in ${Math.round(timeoutMs / 1000)}s - stopped, counted as failed`
       : `  ${exitCode === 0 ? "✓" : "✗"} ${shown(script)} exited ${exitCode} after ${took}s`,
   );
-  // The copy's path, where the script names itself, reads as the project's script.
-  const text = options.named !== undefined ? output.split(options.named).join(shown(script)) : output;
+  // The copy's path, where the script names itself, reads as the project's script - as bash was handed it, with /, too.
+  const text = options.named !== undefined ? output.split(options.named).join(shown(script)).split(slashed(options.named)).join(shown(script)) : output;
   const noted = withScriptLineNote(text, script);
   // Its failures, counts and end are what the agent is shown; the whole is kept, a read_output away.
   const log = keepTestOutput(logDir, basename(script), noted);
@@ -867,19 +868,38 @@ export function missingToolchain(run: Pick<ScriptRun, "exitCode" | "output">): {
   return command !== undefined ? { command } : undefined;
 }
 
-/** Where `command` is on this machine's PATH - `env`'s, by default turri's own - or undefined when it is not there. */
-export function onThisMachine(command: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  for (const dir of (env.PATH ?? "").split(delimiter)) {
+/**
+ * Where `command` is on this machine's PATH - `env`'s, by default turri's own - or undefined when it is not there. On
+ * Windows a program is a file with one of PATHEXT's extensions (`uv` is `uv.exe`), or a script Git Bash runs by its
+ * shebang, and the variables' names are in any case (`Path`); elsewhere it is the executable file of that name.
+ */
+export function onThisMachine(command: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
+  const windows = platform === "win32";
+  const read = (name: string) => (windows ? env[Object.keys(env).find((key) => key.toUpperCase() === name) ?? name] : env[name]);
+  const extensions = windows ? (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((ext) => ext.toLowerCase()) : [];
+  const names = [...extensions.map((ext) => `${command}${ext}`), command];
+  for (const dir of (read("PATH") ?? "").split(windows ? ";" : ":")) {
     if (dir === "") continue;
-    const path = join(dir, command);
-    try {
-      accessSync(path, constants.X_OK);
-      return path;
-    } catch {
-      /* not here */
+    for (const name of names) {
+      const path = join(dir, name);
+      try {
+        accessSync(path, constants.X_OK);
+      } catch {
+        continue;
+      }
+      if (!isFolder(path)) return path;
     }
   }
   return undefined;
+}
+
+/** Whether a path is a folder. A Windows app execution alias - the Store's `python.exe` - runs, and cannot be stat'ed. */
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** What a failed script run means, for the agent that has to fix it. */

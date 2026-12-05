@@ -107,7 +107,7 @@ describe("a run of work", () => {
     const app = spec("app", "Print one.");
     const report = join(dir, "out", "report.json");
     await expect(runWork(session(), "regenerate", { plainFile: app, funcIds: ["2"], report })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
-    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({ outcome: { status: "refused", error: expect.stringContaining("Name the functional spec as app:2") } });
+    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({ outcome: { status: "refused", error: expect.stringMatching(/^2 names no functional spec: name one as <module>:<func-id>. app's are app:[a-z0-9-]+\. Nothing was done\.$/) } });
   });
 
   it("refuses, as a TurriError, a config that does not parse and an export into the project", async () => {

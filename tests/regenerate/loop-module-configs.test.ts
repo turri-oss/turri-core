@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pinnedConfigModule, withConfigModule } from "../../src/config.ts";
@@ -48,7 +48,7 @@ function runner() {
   };
   const run: JobRunner = async (job) => {
     const unit = findTestScripts(dir).unit;
-    ran.push({ module: job.moduleName, title: job.planned.title, config: pinnedConfigModule(), unit: unit !== undefined ? relative(dir, unit) : undefined });
+    ran.push({ module: job.moduleName, title: job.planned.title, config: pinnedConfigModule(), unit: unit !== undefined ? relative(dir, unit).split(sep).join("/") : undefined });
     const hold = gate.hold;
     gate.hold = undefined;
     if (hold !== undefined) await hold;

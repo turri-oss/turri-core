@@ -172,6 +172,13 @@ export function testsDirOf(codeDir: string): string {
   return placeOfCode(codeDir)?.tests ?? join(dirname(codeDir), "tests");
 }
 
+/**
+ * git's settings for a history, before its command: it keeps the code's bytes as they are. Git for Windows sets
+ * `core.autocrlf=true` for every repository, which would commit a file written CRLF as LF and write every file it checks
+ * out, resets or archives CRLF - code that is not what its agent wrote, and its tests with it.
+ */
+export const HISTORY_GIT_CONFIG = ["-c", "core.autocrlf=false"];
+
 /** A history: a git directory, the work tree it keeps, and the folder in it the work is in (`""`: all of it). */
 export interface History {
   gitDir: string;

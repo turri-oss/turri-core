@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
+import { slashed } from "../../src/regenerate/paths.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderConformanceTests } from "../../src/regenerate/conformance.ts";
 import { runConformanceScript } from "../../src/regenerate/test-scripts.ts";
@@ -87,7 +88,8 @@ describe("the harness's run of the conformance testing script", () => {
       expect(result.output).toContain("test_scripts/prepare_environment_sh.sh prepared the build first, and passed.");
       // Both on the same build: what the prepare script made for it, the conformance testing script finds.
       expect(result.output).toContain("ready");
-      expect(result.output).toContain(`tests=${conformanceDir}`);
+      // A path handed to bash is written with /.
+      expect(result.output).toContain(`tests=${slashed(conformanceDir)}`);
     } finally {
       rmSync(`/tmp/turri_prepared_${basename(buildDir)}`, { force: true });
     }

@@ -820,7 +820,8 @@ describe("the sentinel's tools", () => {
     mkdirSync(project);
     writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\n");
     const bash = sentinelFileTools(project).find((each) => each.name === "bash") as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
-    const result = await bash.execute("call", { command: "echo \"$HOME\"" }, undefined, undefined, {});
+    // Git Bash writes a Windows path its own way (/tmp/...): cygpath gives it back as Windows names it.
+    const result = await bash.execute("call", { command: process.platform === "win32" ? "cygpath -w \"$HOME\"" : "echo \"$HOME\"" }, undefined, undefined, {});
     // The project's own .turri is the codebase's, at its root.
     expect(result.content[0]!.text).toContain(join(app, ".turri", "home", `.${SENTINEL}`));
     expect(existsSync(join(project, ".turri"))).toBe(false);

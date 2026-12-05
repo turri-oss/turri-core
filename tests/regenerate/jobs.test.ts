@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createJobRegistry, describeJob, firstRegeneration, SCRIPT_REPAIRS, shouldWait, type Job } from "../../src/regenerate/jobs.ts";
 import { EnvironmentError, scriptFaultError } from "../../src/regenerate/environment-error.ts";
 import type { ScriptFault, ScriptRepair } from "../../src/regenerate/script-repair.ts";
+import { MissingBaseFolderError } from "../../src/regenerate/base-folder.ts";
 
 const outcome = (report: string) => ({ report });
 
@@ -290,6 +291,77 @@ describe("a job that fails on its testing script", () => {
     expect(repair.mock.calls[1]![1].why).toContain("Sort the imports.");
     expect(repair.mock.calls[1]![1].why).toContain("The last attempt ended with:\nexit 1: attempt 2");
     expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === "the testing scripts are not at fault, or were not repaired - going on")).toBe(true);
+  });
+
+  it("fails for good at once on a base folder that is not there - no second try, no repair, no diagnosis", async () => {
+    let runs = 0;
+    const diagnose = vi.fn(async () => diagnosis);
+    const repair = vi.fn(async () => fixedIt);
+    let laterRan = false;
+    const registry = createJobRegistry({ retries: 1, diagnose, repair });
+    const job = registry.start({
+      kind: "render",
+      summary: "app.plain fs 1",
+      lanes: ["/project/plain_modules/app"],
+      run: async () => {
+        runs += 1;
+        throw new MissingBaseFolderError("app", "base", "/project/base");
+      },
+    });
+    const behind = registry.start({ kind: "render", summary: "app.plain fs 2", lanes: ["/project/plain_modules/app"], run: async () => ((laterRan = true), { report: "built" }) });
+    const done = await registry.wait(job.id);
+    expect(runs).toBe(1);
+    expect(done.status).toBe("failed");
+    expect(done.failedForGood).toBe(true);
+    expect(done.error).toContain("Stopped before building app: its codebase is to start from the base folder base");
+    expect(repair).not.toHaveBeenCalled();
+    expect(diagnose).not.toHaveBeenCalled();
+    expect((await registry.wait(behind.id)).status).toBe("failed");
+    expect(laterRan).toBe(false);
+  });
+
+  it("is tried again when the model provider failed, then fails for good - its scripts never looked at, and no diagnosis", async () => {
+    let runs = 0;
+    const diagnose = vi.fn(async () => diagnosis);
+    const repair = vi.fn(async () => fixedIt);
+    const registry = createJobRegistry({ retries: 1, diagnose, repair });
+    const providerDown = () => Object.assign(new Error("global.anthropic.claude-haiku-5-5: The pending stream has been canceled (caused by: getaddrinfo ENOTFOUND bedrock-runtime.eu-central-1.amazonaws.com)"), { name: "ProviderError" });
+    const job = registry.start({
+      kind: "render",
+      summary: "tally.plain fs 1",
+      lanes: ["/project/plain_modules/tally"],
+      run: async () => {
+        runs += 1;
+        throw providerDown();
+      },
+    });
+    const done = await registry.wait(job.id);
+    expect(runs).toBe(2);
+    expect(done.status).toBe("failed");
+    expect(done.failedForGood).toBe(true);
+    expect(done.error).toMatch(/^The model provider failed 2 times, so the pulse and every pulse queued behind it have stopped/);
+    expect(done.error).toContain("getaddrinfo ENOTFOUND");
+    expect(repair).not.toHaveBeenCalled();
+    expect(diagnose).not.toHaveBeenCalled();
+  });
+
+  it("goes on as any failure when the provider failed once and the work then failed on its own", async () => {
+    let runs = 0;
+    const repair = vi.fn(async (_job: Job, _fault: ScriptFault) => undefined);
+    const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
+    const job = registry.start({
+      kind: "render",
+      summary: "tally.plain fs 1",
+      run: async () => {
+        runs += 1;
+        if (runs === 1) throw Object.assign(new Error("model: fetch failed"), { name: "ProviderError" });
+        return { report: "exit 1: the tests fail", details: { passed: false } };
+      },
+    });
+    const done = await registry.wait(job.id);
+    expect(done.status).toBe("failed");
+    expect(done.error).toContain("Sort the imports.");
+    expect(repair).toHaveBeenCalledTimes(1);
   });
 
   it("has a script the debugger found at fault repaired at once - no second try and no diagnosis first", async () => {

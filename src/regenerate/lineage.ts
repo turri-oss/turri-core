@@ -5,7 +5,7 @@ import { reportActivity } from "./activity.ts";
 import { historyError } from "./environment-error.ts";
 import { firstLine, record } from "./ledger.ts";
 import { HISTORY_DIR, projectRootOf } from "./paths.ts";
-import { codebaseLabelOf, hasHistory, historiesOf, historyOf, inHistory, markUnderWay, pathspecOf, placeOfCode, placeOfHistory, recordDirOf, workUnderWay, type History } from "./place.ts";
+import { codebaseLabelOf, hasHistory, HISTORY_GIT_CONFIG, historiesOf, historyOf, inHistory, markUnderWay, pathspecOf, placeOfCode, placeOfHistory, recordDirOf, workUnderWay, type History } from "./place.ts";
 
 /**
  * Version history for each module's generated code and tests.
@@ -54,7 +54,7 @@ function git(history: History, args: string[], input?: string) {
   const { gitDir, workTree } = history;
   // The history is turri's, not the person's: hooks their git config names - gitleaks, husky - would refuse some of its
   // commits, and the next start would put back what landed. Its own hooks folder holds only git's samples.
-  return spawnSync("git", [...AUTHOR, "-c", `core.hooksPath=${join(gitDir, "hooks")}`, "--git-dir", gitDir, "--work-tree", workTree, ...args], {
+  return spawnSync("git", [...AUTHOR, ...HISTORY_GIT_CONFIG, "-c", `core.hooksPath=${join(gitDir, "hooks")}`, "--git-dir", gitDir, "--work-tree", workTree, ...args], {
     cwd: workTree,
     encoding: "utf8",
     input,
@@ -534,7 +534,7 @@ export function workSnapshot(dir: string): string | undefined {
   const folder = pathspecOf(history);
   // An index of its own, so the module's - what the next commit is made from - is never touched.
   const env = { ...process.env, GIT_INDEX_FILE: join(history.gitDir, "turri-snapshot-index") };
-  const run = (args: string[]) => spawnSync("git", ["--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8", env });
+  const run = (args: string[]) => spawnSync("git", [...HISTORY_GIT_CONFIG, "--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8", env });
   if (run(["read-tree", "--empty"]).status !== 0) return undefined;
   if (run(["add", "-A", "--", folder]).status !== 0) return undefined;
   const tree = run(["write-tree"]);

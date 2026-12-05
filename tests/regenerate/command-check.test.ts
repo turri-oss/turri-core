@@ -378,6 +378,8 @@ describe("on Windows", () => {
     ["its own folder, relative with backslashes", "type src\\app.py"],
     ["the system", "C:\\Windows\\System32\\where.exe node"],
     ["a program in Program Files", '"C:\\Program Files\\nodejs\\node.exe" --version'],
+    ["Git Bash's null device and standard streams", "make 2>/dev/null >/dev/stderr < /dev/null"],
+    ["a write to the null device", "mkdir -p build 2>/dev/null && echo done > /dev/null"],
   ])("lets %s through", (_what, command) => {
     expect(refused(command, win)).toBeUndefined();
   });

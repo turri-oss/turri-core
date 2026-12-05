@@ -266,6 +266,42 @@ describe("/capture", () => {
     }
   });
 
+  it("says a refusal on standard error and exits 1 when nobody sees the chat - turri capture, pi's print mode", async () => {
+    const root = codebase();
+    const { session, capture, briefs } = await captureChat();
+    const written: string[] = [];
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((text) => (written.push(String(text)), true));
+    const exitCode = process.exitCode;
+    try {
+      mkdirSync(join(root, "plain"));
+      writeFileSync(join(root, "plain", "notes.txt"), "mine\n");
+      await capture("./app", { hasUI: false, mode: "print" });
+      expect(briefs()).toHaveLength(0);
+      expect(written.join("")).toContain("holds notes.txt and no capture of turri's");
+      expect(process.exitCode).toBe(1);
+    } finally {
+      stderr.mockRestore();
+      process.exitCode = exitCode;
+      await session.dispose();
+    }
+  });
+
+  it("keeps a refusal in the chat alone in the terminal, where the person reads it", async () => {
+    const root = codebase();
+    const { session, capture } = await captureChat();
+    const stderr = vi.spyOn(process.stderr, "write");
+    try {
+      mkdirSync(join(root, "plain"));
+      writeFileSync(join(root, "plain", "notes.txt"), "mine\n");
+      await capture("./app");
+      expect(stderr.mock.calls.map(([text]) => String(text)).join("")).not.toContain("notes.txt");
+      expect(process.exitCode ?? 0).toBe(0);
+    } finally {
+      stderr.mockRestore();
+      await session.dispose();
+    }
+  });
+
   it("captures the piece the person names, with their guide, then the next one built on it - going on with one stopped before it was done", async () => {
     const root = codebase();
     writeFileSync(join(project, "guide.md"), "Name the modules after what a person does with the app: src/main.py starts it.\n");
@@ -632,7 +668,7 @@ describe("/capture", () => {
       conformance();
       await waiting;
       expect(ended).toContain(`The capture is done: every testing script is on disk, and the project in ${plainDir} checks out.`);
-      expect(ended).toContain("`cd app/plain && turri`");
+      expect(ended).toContain(`\`cd ${join("app", "plain")}\`, then \`turri\`, then /regenerate`);
       // Its progress at the end - with no plan given, as here - and taken off as the turn is over.
       expect(progress.at(-1)).toMatchObject({ current: 0, fraction: 1, working: false });
 

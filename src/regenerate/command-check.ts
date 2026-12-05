@@ -477,6 +477,8 @@ function expanded(word: string, fence: CommandFence, known: Known): string | und
 function resolveWord(word: string, cwd: string | undefined, fence: CommandFence, paths: Paths, known: Known = new Map()): string | undefined {
   const path = expanded(word, fence, known);
   if (path === undefined || (cwd === undefined && !paths.path.isAbsolute(path))) return undefined;
+  // On Windows the shell is Git Bash, whose /dev/null and streams are its own devices - not C:\dev on the disk.
+  if (paths.win && DEVICES.some((device) => path === device || path.startsWith(`${device}/`))) return undefined;
   return paths.path.resolve(cwd ?? "", path);
 }
 
