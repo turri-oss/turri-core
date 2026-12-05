@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { slashed } from "../../src/regenerate/paths.ts";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { readProjectConfig } from "../../src/config.ts";
 import { withActivity, type ActivitySink } from "../../src/regenerate/activity.ts";
@@ -35,7 +36,8 @@ const embedded = (extra = "") =>
     "#!/bin/bash",
     'PLAIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"',
     'HOST="$(cd "$PLAIN_DIR/.." && pwd)"',
-    'echo "plain: $PLAIN_DIR"; echo "cwd: $(pwd)"; echo "build: $1"; echo "tests: $2"',
+    // Git Bash writes a Windows path its own way (/tmp/...): cygpath gives it back as Windows names it.
+    'echo "plain: $(cygpath -w "$PLAIN_DIR" 2>/dev/null || echo "$PLAIN_DIR")"; echo "cwd: $(cygpath -w "$(pwd)" 2>/dev/null || echo "$(pwd)")"; echo "build: $1"; echo "tests: $2"',
     'echo "key: ${ANTHROPIC_API_KEY:-none}"',
     'cp -R "$1/src/integrations/." "$HOST/src/integrations/"',
     extra,
@@ -60,7 +62,8 @@ describe("testing-scripts-run-on: in-place", () => {
     expect(unit.exitCode).toBe(0);
     expect(unit.output).toContain(`plain: ${project}`);
     expect(unit.output).toContain(`cwd: ${project}`);
-    expect(unit.output).toContain(`build: ${code}`);
+    // A path handed to bash is written with /.
+    expect(unit.output).toContain(`build: ${slashed(code)}`);
     expect(unit.output).toContain("key: none");
     expect(readFileSync(join(host, "src", "integrations", "hubspot", "client.py"), "utf8")).toBe("x = 1\n");
     // Nothing copied into a fake host in turri's scratch.
@@ -68,7 +71,7 @@ describe("testing-scripts-run-on: in-place", () => {
 
     writeFileSync(join(project, "test_scripts", "run_conformance_tests.sh"), embedded());
     const conformance = await runConformanceScript(code, [tests], { conformance: join(project, "test_scripts", "run_conformance_tests.sh") });
-    expect(conformance.output).toContain(`tests: ${tests}`);
+    expect(conformance.output).toContain(`tests: ${slashed(tests)}`);
   });
 
   it("still stops a run past the time limit, and what it started with it", async () => {

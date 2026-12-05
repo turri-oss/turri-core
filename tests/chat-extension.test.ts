@@ -668,7 +668,7 @@ describe("/capture", () => {
       conformance();
       await waiting;
       expect(ended).toContain(`The capture is done: every testing script is on disk, and the project in ${plainDir} checks out.`);
-      expect(ended).toContain("`cd app/plain && turri`");
+      expect(ended).toContain(`\`cd ${join("app", "plain")}\`, then \`turri\`, then /regenerate`);
       // Its progress at the end - with no plan given, as here - and taken off as the turn is over.
       expect(progress.at(-1)).toMatchObject({ current: 0, fraction: 1, working: false });
 

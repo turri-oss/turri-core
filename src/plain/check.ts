@@ -192,7 +192,8 @@ export function checkTestFolder(projectDir: string): CheckResult | undefined {
   const strays = projectTestFiles(projectDir).filter((file) => file.problem !== undefined);
   if (strays.length === 0) return undefined;
   return {
-    file: [...new Set(strays.map(({ testDir }) => `${shown(testDir, projectDir)}${sep}`))].join(", "),
+    // The test folder by its name in the project, as every other name in the check is written: with `/` on every OS.
+    file: [...new Set(strays.map(({ testDir }) => `${shown(testDir, projectDir)}/`))].join(", "),
     ok: false,
     errorType: `${strays.length} test plain file${strays.length === 1 ? "" : "s"} outside a module's folder`,
     problems: strays.map((stray) => `${stray.file} - ${stray.problem}`),
@@ -257,7 +258,7 @@ function scenarioCounts(spec: CheckedFunctionalSpec): string {
 export function formatCheckResults(results: CheckResult[]): string {
   const lines: string[] = [];
   for (const result of results) {
-    const name = result.file.endsWith(sep) ? result.file : basename(result.file);
+    const name = result.file.endsWith("/") ? result.file : basename(result.file);
     if (result.ok) {
       const specs = result.functionalSpecs ?? [];
       const requires =

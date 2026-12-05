@@ -16,6 +16,18 @@ import { NOTES_FILE } from "../../src/regenerate/notes.ts";
 import { RECORD_FILE } from "../../src/regenerate/records.ts";
 import { BASE_RECORD_FILE } from "../../src/regenerate/paths.ts";
 
+/** A process turri did not start, in a process group of its own: sleep, through bash - Git Bash's on Windows. */
+const sleeper = () => spawn("bash", ["-c", "exec sleep 30"], { detached: true, stdio: "ignore" });
+
+/** Kill a process and everything it started: its group - on Windows, which has none, its tree. */
+function killTree(pid: number): void {
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore" });
+    return;
+  }
+  process.kill(-pid, "SIGKILL");
+}
+
 let dir: string;
 /** The temporary folder the test runs in: `dir`, unless a test put its project deeper. */
 let top: string;
@@ -116,6 +128,23 @@ describe("exporting a codebase for a launch", () => {
     // The work under way is the job's: it is left as it was.
     expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('hel");
     expect(existsSync(join(code, "wip.py"))).toBe(true);
+  });
+
+  it("exports the code as its agent wrote it - every line ending as it was - though git's config, as Git for Windows sets it, would change them", () => {
+    // Git for Windows sets core.autocrlf=true for every repository: commit, checkout and archive would each rewrite line endings.
+    const config = join(dir, "gitconfig");
+    writeFileSync(config, "[core]\n\tautocrlf = true\n");
+    const before = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = config;
+    try {
+      built("app", { "app.py": "print('hello')\n", "run.bat": "@echo off\r\necho hello\r\n" });
+      const deployment = exportModule(spec("app"));
+      expect(readFileSync(join(deployment.dir, "app.py"), "utf8")).toBe("print('hello')\n");
+      expect(readFileSync(join(deployment.dir, "run.bat"), "utf8")).toBe("@echo off\r\necho hello\r\n");
+    } finally {
+      if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = before;
+    }
   });
 
   it("exports into a folder whose path tar would read escapes in, as a Windows path through Git Bash", () => {
@@ -258,7 +287,7 @@ describe("what a launch starts", () => {
       expect(blocked.text).toContain("`/halt launched base` in that turri's chat");
       expect(blocked.text).not.toContain("did not start");
     } finally {
-      process.kill(-theirs.pid!, "SIGKILL");
+      killTree(theirs.pid!);
     }
   }, 30_000);
 
@@ -282,13 +311,13 @@ describe("what a launch starts", () => {
     expect(freed.map((each) => each.moduleName)).toEqual(["base"]);
     expect(runningLaunched()).toEqual([]);
 
-    const stranger = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+    const stranger = sleeper();
     stranger.unref();
     try {
-      await expect(tool.execute("t", { pid: stranger.pid!, holds: "the socket" }, undefined, undefined, undefined as never)).rejects.toThrow(/Not stopped: pid \d+ \(sleep 30\), which turri did not start/);
+      await expect(tool.execute("t", { pid: stranger.pid!, holds: "the socket" }, undefined, undefined, undefined as never)).rejects.toThrow(/Not stopped: pid \d+ \([^)]*sleep 30[^)]*\), which turri did not start/);
       expect(() => process.kill(stranger.pid!, 0)).not.toThrow();
     } finally {
-      process.kill(-stranger.pid!, "SIGKILL");
+      killTree(stranger.pid!);
     }
   }, 30_000);
 
@@ -771,10 +800,10 @@ describe("what the chat is told of a launch", () => {
 describe("what an earlier session left running", () => {
   /** A server a turri that has since ended started: its own process group, and turri's record of it. */
   function leftRunning(over: Partial<LaunchRecord> = {}): { pid: number; record: string } {
-    const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+    const child = sleeper();
     child.unref();
     // A turri that ended: a process that has exited.
-    const ended = spawnSync("true");
+    const ended = spawnSync(process.execPath, ["-e", ""]);
     const record: LaunchRecord = { pid: child.pid!, pgid: child.pid!, name: "backend", moduleName: "app", command: "sleep 30", dir: join(dir, "dist", "app"), url: "http://127.0.0.1:8000", startedAt: Date.now(), turri: ended.pid!, ...over };
     const file = join(dir, ".turri", "launch", "running", `${child.pid}.json`);
     mkdirSync(join(file, ".."), { recursive: true });
@@ -793,7 +822,7 @@ describe("what an earlier session left running", () => {
   afterEach(() => {
     for (const pid of left.splice(0)) {
       try {
-        process.kill(-pid, "SIGKILL");
+        killTree(pid);
       } catch {
         /* gone */
       }

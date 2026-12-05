@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "../test-plain.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
 import { projectDirOf } from "../../src/regenerate/paths.ts";
@@ -10,13 +10,17 @@ import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
 import { writeTestScripts } from "../test-scripts.ts";
 
 let root: string;
+let cwd: string;
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "turri-project-dir-")));
-  const cwd = process.cwd();
+  cwd = process.cwd();
   process.chdir(root);
-  onTestFinished(() => process.chdir(cwd));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+// Out of the folder before it goes: Windows will not remove the folder a process is in.
+afterEach(() => {
+  process.chdir(cwd);
+  rmSync(root, { recursive: true, force: true });
+});
 
 const spec = "***implementation reqs***\n\n- Python, as [the notes](resources/notes.md) say.\n\n***functional specs***\n\n# it-prints-hello\nIt prints hello.\n";
 

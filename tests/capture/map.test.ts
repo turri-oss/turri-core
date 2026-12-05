@@ -149,5 +149,7 @@ describe("the map of a codebase", () => {
     expect(accountedFor("greet/hello: src/greet.py:1-2", map)).toEqual({ lines: 2, total: 18, missing: ["src/greet.py: bye (5-6)", "src/notes.go: lines 1-12"], more: 0 });
     const copied = accountedFor(`a: /tmp/turri-subagent/x/code/src/greet.py:5-6, ${join(dir, "src", "notes.go")}`, map);
     expect(copied.missing).toEqual(["src/greet.py: hello (1-2)"]);
+    // A writer's copy on Windows, as its agent was shown it.
+    expect(accountedFor("greet/hello: C:\\Users\\me\\AppData\\Local\\Temp\\x\\code\\src\\greet.py:1-2", map).lines).toBe(2);
   });
 });

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1102,7 +1102,7 @@ describe("the work loop", () => {
         const before = pulses();
         const recordBefore = JSON.stringify(readRecord(codeDir()));
         // The tests cannot be relabelled: the records are rewritten first, and put back with the rest.
-        execFileSync("chmod", ["444", join(testsDir(), "test_say.py")]);
+        chmodSync(join(testsDir(), "test_say.py"), 0o444);
         renamedTo("say-hello", "greet");
         await loop.bringUp("app.plain");
         await loop.drain();

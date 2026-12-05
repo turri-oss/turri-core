@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   describeRemovals,
@@ -129,7 +129,7 @@ describe("read_output: the whole of an output that was cut", () => {
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     const lines = Array.from({ length: 5000 }, (_, n) => (n === 41 ? "ERROR: the first failure" : `line ${n + 1} ${"x".repeat(20)}`));
-    const id = keepFullOutput(code, "run_unittests_python.sh", lines.join("\n"))!.split("/").pop()!;
+    const id = basename(keepFullOutput(code, "run_unittests_python.sh", lines.join("\n"))!);
     const tool = readOutputTool(code);
     expect(await execute(tool, { id, offset: 40, limit: 3 })).toBe(`40: ${lines[39]}\n41: ${lines[40]}\n42: ERROR: the first failure\n[lines 40-42 of 5000]`);
     expect(await execute(tool, { id, pattern: "ERROR" })).toBe("42: ERROR: the first failure\n[1 line of 5000 matches ERROR]");

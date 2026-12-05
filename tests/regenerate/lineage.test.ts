@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EnvironmentError } from "../../src/regenerate/environment-error.ts";
 import { abandonWork, committedText, diffSinceSnapshot, head, historyLog, historyShow, landWork, markWork, recordHistory, resetToLastCommit, startWork, workDiff, workSnapshot } from "../../src/regenerate/lineage.ts";
@@ -321,7 +321,8 @@ describe("work that lands", () => {
     const hooks = join(root, "hooks");
     mkdirSync(hooks);
     writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\ngit diff --cached | grep -q SECRET_KEY && exit 1\nexit 0\n", { mode: 0o755 });
-    writeFileSync(join(root, "gitconfig"), `[core]\n\thooksPath = ${hooks}\n`);
+    // A backslash in a git config file starts an escape: a Windows path is written with /, which git reads on every OS.
+    writeFileSync(join(root, "gitconfig"), `[core]\n\thooksPath = ${hooks.split(sep).join("/")}\n`);
     process.env.GIT_CONFIG_GLOBAL = join(root, "gitconfig");
 
     writeFileSync(join(code, "app.py"), "print('before')\n");

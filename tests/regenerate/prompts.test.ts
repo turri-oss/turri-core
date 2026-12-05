@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildConformancePrompt, buildSpecDiffPrompt, futureOf, reviewedSpec, scenarioContext, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
 import { codeWork } from "../../src/regenerate/drift.ts";
@@ -39,14 +40,14 @@ function codingPrompt(overrides: Partial<SpecDiffPromptInput> = {}): string {
 describe("template directory resolution", () => {
   it("puts the plain file's own directory first", () => {
     const dirs = resolveTemplateDirs(SIMPLE);
-    expect(dirs[0]).toMatch(/tests\/data$/);
+    expect(dirs[0]!.endsWith(join("tests", "data"))).toBe(true);
   });
 
   it("picks up a sibling template directory when there is one", () => {
     const dirs = resolveTemplateDirs("tests/data/templates/code_variables.plain", [
       "tests/data/plainfileparser",
     ]);
-    expect(dirs.some((dir) => dir.endsWith("tests/data/plainfileparser"))).toBe(true);
+    expect(dirs.some((dir) => dir.endsWith(join("tests", "data", "plainfileparser")))).toBe(true);
   });
 });
 

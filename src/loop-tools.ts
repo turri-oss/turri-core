@@ -13,7 +13,7 @@ import { whyFailed } from "./regenerate/diagnose-job.ts";
 import { didNotLand } from "./regenerate/failure-reports.ts";
 import { runningLaunched, stopLaunched } from "./regenerate/launch.ts";
 import type { LaunchTrack } from "./launch-track.ts";
-import { projectDirOf } from "./regenerate/paths.ts";
+import { projectDirOf, slashed } from "./regenerate/paths.ts";
 import { findTestScripts } from "./regenerate/test-scripts.ts";
 import { scriptBeingWritten } from "./regenerate/scripts-being-written.ts";
 import { planWork } from "./work.ts";
@@ -66,7 +66,7 @@ export function unbuildableConfig(plainFile: string): string | undefined {
   if (files.length === 0 || own !== undefined || findTestScripts(root).unit !== undefined || scriptBeingWritten(root, "unit")) return undefined;
   const scripts = files.map((each) => {
     const unit = withConfigModule(each, () => findTestScripts(root).unit);
-    return `${moduleConfigFile(each)}${unit !== undefined ? ` (${relative(root, unit)})` : ""}`;
+    return `${moduleConfigFile(each)}${unit !== undefined ? ` (${slashed(relative(root, unit))})` : ""}`;
   });
   const name = basename(plainFile, ".plain");
   return (

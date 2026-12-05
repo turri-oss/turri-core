@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,9 @@ import { maskingStream } from "./masking.ts";
  * starts (`sweepOrphanedGroups`).
  *
  * On Windows there are no process groups: a command's process tree is killed with `taskkill /T /F`, which reaches what
- * is still a child of it - best effort, and nothing watches a turri killed outright.
+ * is still a child of it - best effort, and nothing watches a turri killed outright. A process id is only killed while
+ * turri's own child of that id has not exited: Windows soon gives an ended process's id to another, and `taskkill /T`
+ * of that id would kill whatever now has it, and everything it started.
  */
 
 export interface RunResult {
@@ -71,6 +73,8 @@ const WINDOWS = process.platform === "win32";
 
 /** Every group this turri started that may still be running: by its leader's process id, which is the group's id. */
 const groups = new Set<number>();
+/** The child each group was started as: on Windows, killed only while it has not exited, its id still its own. */
+const roots = new Map<number, ChildProcess>();
 
 /** A pulse running: the groups it started, and the modules it works in. */
 interface Pulse {
@@ -159,7 +163,8 @@ function watch(): void {
   }
 }
 
-function track(group: number): void {
+function track(group: number, root: ChildProcess): void {
+  roots.set(group, root);
   stopGroupsOnExit();
   groups.add(group);
   pulse.getStore()?.groups.add(group);
@@ -169,6 +174,7 @@ function track(group: number): void {
 
 function forget(group: number): void {
   groups.delete(group);
+  roots.delete(group);
   writeRecord();
 }
 
@@ -186,7 +192,10 @@ function groupAlive(group: number): boolean {
 /** Kill a group, everything in it. */
 function killGroup(group: number): void {
   if (WINDOWS) {
-    spawnSync("taskkill", ["/T", "/F", "/PID", String(group)], { stdio: "ignore", windowsHide: true });
+    // Its id is its own while the child has not exited - Node holds the process until it has seen it end. After, the id
+    // may be another process's: what the command left running is out of reach by its tree.
+    const root = roots.get(group);
+    if (root !== undefined && root.exitCode === null && root.signalCode === null) spawnSync("taskkill", ["/T", "/F", "/PID", String(group)], { stdio: "ignore", windowsHide: true });
     return;
   }
   try {
@@ -278,7 +287,7 @@ export async function runCommand(command: string, options: RunOptions): Promise<
     windowsHide: true,
   });
   const group = child.pid;
-  if (group !== undefined) track(group);
+  if (group !== undefined) track(group, child);
 
   // The credentials passed to agents are masked as the output streams, before anything sees it.
   let output = "";
@@ -350,7 +359,7 @@ export function startInBackground(command: string, options: { cwd: string; env?:
     child.on("error", () => undefined);
     child.unref();
     if (child.pid === undefined) throw new Error(`${argv[0]} could not be started`);
-    track(child.pid);
+    track(child.pid, child);
     return { pid: child.pid };
   } finally {
     closeSync(log);

@@ -9,7 +9,7 @@ import { ask, BEGIN, createExecutor, DEFAULT_TURN_LIMIT_MS, timeTurns } from "..
 import { renderPrompt } from "../prompts.ts";
 import { withActivity } from "../regenerate/activity.ts";
 import { confinedTools } from "../regenerate/confine.ts";
-import { projectRootOf } from "../regenerate/paths.ts";
+import { projectRootOf, slashed } from "../regenerate/paths.ts";
 import { copyCodebase } from "./inventory.ts";
 
 /**
@@ -116,7 +116,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
         (writes !== undefined ? basename(writes) : undefined) ||
         (resultName !== undefined && /^(note|result|report)$/.test(resultName) ? basename(dirname(resultFile!)) : resultName) ||
         basename(folders[0]!);
-      const shown = (path: string) => relative(cwd, path) || ".";
+      const shown = (path: string) => slashed(relative(cwd, path)) || ".";
 
       let release: () => void;
       try {

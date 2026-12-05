@@ -84,7 +84,7 @@ describe("the standard library", () => {
     writePlain(root, "app.plain", importing("stdlib/backend/python-fastapi"));
     const result = checkPlainFile(join(root, "app.plain"));
     expect(result.ok).toBe(false);
-    expect(result.ok ? "" : result.error).toMatch(/'stdlib\/backend\/python-fastapi' is a reserved name .* but .*stdlib\/backend\/python-fastapi\.plain is a module of that name/);
+    expect(result.ok ? "" : result.error).toMatch(/'stdlib\/backend\/python-fastapi' is a reserved name .* but .*stdlib[\\/]backend[\\/]python-fastapi\.plain is a module of that name/);
   });
 
   it("says a stdlib/ name it does not have is not in the standard library, whatever the project holds", () => {

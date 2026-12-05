@@ -1,4 +1,5 @@
 import { relative, resolve } from "node:path";
+import { slashed } from "./paths.ts";
 import type { JobCases } from "./drift.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/spec.ts";
 import { reportLogNote, reportStage, unitOf } from "./activity.ts";
@@ -98,7 +99,7 @@ export async function renderSpecDiffConformance(options: RenderSpecDiffConforman
   const root = projectRootFor(tip.plainFile, tip.buildDir);
   const scripts = findTestScripts(root, tip.plainFile, tip.buildDir);
   requireTestScripts(moduleName, scripts, { conformance: true });
-  reportLogNote(`  conformance testing script: ${relative(root, scripts.conformance!)}`);
+  reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
 
   const buildDir = tip.buildDir;
   const conformanceDir = conformanceDirOf(tip);

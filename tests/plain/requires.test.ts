@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseModuleChain, plainFileParser } from "../../src/plain/parser.ts";
+import { parseModuleChain, plainFileParser, readPlainSourceMetadata } from "../../src/plain/parser.ts";
+import { loadFrontmatter } from "../../src/plain/test-plain-file.ts";
+import { requiresOrder } from "../../src/regenerate/requires-chain.ts";
 import { MissingFunctionalitiesError, ModuleDoesNotExistError, PlainSyntaxError } from "../../src/plain/errors.ts";
 
 /** Port of tests/test_requires.py. */
@@ -236,5 +238,32 @@ describe("requires", () => {
     const chain = parseModuleChain("Top.plain", [dir]);
     expect(namesOf(chain)).toEqual(["Base", "Middle", "Top"]);
     for (const [, tree] of chain) expect("functional specs" in tree).toBe(true);
+  });
+});
+
+describe("a module saved with Windows line endings", () => {
+  /** The modules of `requiresByModule`, written as an editor on Windows saves them: every line ending CRLF. */
+  function writtenWithCrlf(requiresByModule: Record<string, string[]>): string {
+    const dir = tmp();
+    writeModulesUsingRequiredExports(dir, requiresByModule);
+    for (const moduleName of Object.keys(requiresByModule)) {
+      const file = join(dir, `${moduleName}.plain`);
+      writeFileSync(file, readFileSync(file, "utf8").split("\n").join("\r\n"));
+    }
+    return dir;
+  }
+
+  it("has the same front matter - what it requires - as one saved with LF", () => {
+    const dir = writtenWithCrlf({ base: [], app: ["base"] });
+    const text = readFileSync(join(dir, "app.plain"), "utf8");
+    expect(text).toContain("\r\n");
+    expect(readPlainSourceMetadata(text).metadata["requires"]).toEqual(["base"]);
+    expect(loadFrontmatter(text).metadata["requires"]).toEqual(["base"]);
+  });
+
+  it("is parsed with the modules it requires, first in the order they are built", () => {
+    const dir = writtenWithCrlf({ base: [], app: ["base"] });
+    expect(namesOf(parseModuleChain("app.plain", [dir]))).toEqual(["base", "app"]);
+    expect(requiresOrder(dir)).toEqual([join(dir, "base.plain"), join(dir, "app.plain")]);
   });
 });

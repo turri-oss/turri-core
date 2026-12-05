@@ -1068,7 +1068,7 @@ export function createWorkLoop(options: {
           const testing = [...planned.cases.add, ...planned.cases.patch, ...planned.cases.again];
           const missing = notBuilt(readRecord(tip.buildDir), planned.step.tree, testing, tip.moduleName);
           if (missing.length > 0) {
-            const record = relative(options.cwd, join(recordDirOf(tip.buildDir), RECORD_FILE));
+            const record = slashed(relative(options.cwd, join(recordDirOf(tip.buildDir), RECORD_FILE)));
             const notBuiltText = `${refsOf(tip.moduleName, missing)} ${missing.length === 1 ? "is" : "are"} not built`;
             return {
               report:

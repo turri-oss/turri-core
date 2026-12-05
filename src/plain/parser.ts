@@ -366,6 +366,8 @@ export function restoreStrippedLines(plainSourceText: string, content: string): 
 }
 
 export function readPlainSourceMetadata(plainSourceText: string): FrontmatterPost {
+  // Read as Python's text mode reads a file: a file saved on Windows (CRLF) has the same front matter.
+  plainSourceText = normalizeLineEndings(plainSourceText);
   let metadata: Record<string, unknown> = {};
   let content = plainSourceText;
 

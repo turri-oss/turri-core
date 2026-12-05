@@ -49,7 +49,7 @@ import { workspaceBlock } from "./workspace.ts";
 import { ATTEMPTS, describeStop } from "./stop-report.ts";
 import { summarizeDiff } from "./job-panel.ts";
 import { conversationWriting } from "./conversation-writes.ts";
-import { resolveTemplateDirs } from "./paths.ts";
+import { resolveTemplateDirs, slashed } from "./paths.ts";
 import { type ChainEntry, copyRequiredCode, findCodebaseTip, newlyRequired } from "./requires.ts";
 import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "./base-folder.ts";
 import { resourceFile } from "../plain/files.ts";
@@ -328,7 +328,7 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
   // The code is judged by its unit tests alone: the conformance testing script is the conformance job's.
   const scripts = withoutConformance(findTestScripts(root, tip.plainFile, tip.buildDir));
   requireTestScripts(moduleName, scripts, { conformance: false });
-  reportLogNote(`  unit testing script: ${relative(root, scripts.unit)}`);
+  reportLogNote(`  unit testing script: ${slashed(relative(root, scripts.unit))}`);
   const lastFuncId = [...getFrids(tree)].at(-1);
   const buildDir = tip.buildDir;
   // From scratch there is no build directory yet, and everything the agent runs runs in it.
@@ -670,7 +670,7 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
         ...(options.cases !== undefined ? { cases: options.cases } : {}),
         label: `${moduleName} spec change`,
         ...(mutationTesting ? { unitScript: scripts.unit! } : {}),
-        testingScript: { path: relative(root, scripts.unit!), content: readFileSync(scripts.unit!, "utf8") },
+        testingScript: { path: slashed(relative(root, scripts.unit!)), content: readFileSync(scripts.unit!, "utf8") },
         model: options.judgeModel ?? modelSpec(inheritModel(configForSpec(tip.plainFile).judgeModel, modelOnly(options.model))),
         send: async (next) => {
           response = await ask(executor, next, options.onDelta);
