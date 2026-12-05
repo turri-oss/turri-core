@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -87,5 +87,19 @@ describe("a command's process tree, on Windows", () => {
       children.at(-1)!.end();
     });
     expect(taskkills).toEqual([`/T /F /PID ${running}`]);
+  });
+});
+
+describe("the records of turris that have ended, on Windows", () => {
+  it("are taken out at the next start, and nothing is killed by their ids", () => {
+    const records = join(dir, "turri-groups");
+    mkdirSync(records, { recursive: true });
+    // A pid no process has, and this process's own: a turri that has ended, and one that runs.
+    writeFileSync(join(records, "2000000000"), "4004\n");
+    writeFileSync(join(records, String(process.pid)), "4008\n");
+    expect(shell.sweepOrphanedGroups(records)).toBe(0);
+    expect(existsSync(join(records, "2000000000"))).toBe(false);
+    expect(existsSync(join(records, String(process.pid)))).toBe(true);
+    expect(taskkills).toEqual([]);
   });
 });

@@ -17,7 +17,8 @@ import { maskingStream } from "./masking.ts";
  * starts (`sweepOrphanedGroups`).
  *
  * On Windows there are no process groups: a command's process tree is killed with `taskkill /T /F`, which reaches what
- * is still a child of it - best effort, and nothing watches a turri killed outright. A process id is only killed while
+ * is still a child of it - best effort, and nothing watches a turri killed outright: the sweep only takes its record out.
+ * A process id is only killed while
  * turri's own child of that id has not exited: Windows soon gives an ended process's id to another, and `taskkill /T`
  * of that id would kill whatever now has it, and everything it started.
  */
@@ -236,7 +237,15 @@ export function killAllGroups(): void {
  * `dir`. A running turri's are its own. Returns how many groups were still there to kill.
  */
 export function sweepOrphanedGroups(dir: string = groupRecordsDir()): number {
-  if (WINDOWS || !existsSync(dir)) return 0;
+  if (!existsSync(dir)) return 0;
+  if (WINDOWS) {
+    // What a dead turri started cannot be told from what has its ids since, so nothing is killed: its record is taken out.
+    for (const name of readdirSync(dir)) {
+      const owner = Number(name);
+      if (Number.isInteger(owner) && owner !== process.pid && !processAlive(owner)) rmSync(join(dir, name), { force: true });
+    }
+    return 0;
+  }
   let killed = 0;
   for (const name of readdirSync(dir)) {
     const owner = Number(name);
