@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { availableParallelism } from "node:os";
 import { withPulse } from "./shell.ts";
+import { MissingBaseFolderError } from "./base-folder.ts";
 import { describeEnvironmentError, EnvironmentError, missingCredentials } from "./environment-error.ts";
 import { addAgentReport, describeAgents, JobStoppedError, withActivity, type AgentReport, type AgentTally, type BuildingSpec, type SpecConflict, type TranscriptEntry, type UsageReport } from "./activity.ts";
 import { projectOfLanes, startJobLog, type JobLog } from "./job-log.ts";
@@ -219,6 +220,15 @@ const MAX_TRANSCRIPT_CHARS = 600_000;
 
 /** How many times a job that failed has its testing scripts looked at, and repaired where they are at fault. */
 export const SCRIPT_REPAIRS = 2;
+
+/**
+ * Whether a pulse failed on the model provider itself - pi.ts's ProviderError, once its own retries are spent - rather
+ * than on its work. Told by name, so the job registry loads no pi.
+ */
+function providerFailed(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) if (cause.name === "ProviderError") return true;
+  return false;
+}
 
 /** What a stopped job says when the person stopped it. */
 export const STOPPED_ON_REQUEST = "Stopped on request.";
@@ -507,6 +517,12 @@ export function createJobRegistry(options?: {
             return outcome!;
           }
           if (error === undefined && !didNotPass(outcome!)) return outcome!;
+          // What the person alone can put right, found before the pulse starts - a base folder that is not there: no
+          // retry, repair or diagnosis would find it otherwise, so the pulse fails for good at once, saying what to do.
+          if (error instanceof MissingBaseFolderError) {
+            job.failedForGood = true;
+            throw error;
+          }
           // The environment lacks something: no retry would find it - the pulse stops, the module's later pulses wait,
           // and the person is told. What the harness found itself is worked out at once; what an agent said goes as it is.
           // Where the registry repairs testing scripts, its scripts are looked at first: one the debugger found at fault is
@@ -538,9 +554,13 @@ export function createJobRegistry(options?: {
             throw new Error([job.environment, ...(job.diagnosis !== undefined ? ["", job.diagnosis] : [])].join("\n"));
           }
           failures.push(error !== undefined ? (error instanceof Error ? error.message : String(error)) : outcome!.report);
+          // The model provider failed - down, unreachable - past what pi.ts waits out: the scripts are not at fault, and the
+          // repair and the diagnosis would call the same provider. The pulse is tried again, as the provider may be back, and
+          // then fails for good, saying it was the provider's.
+          const providerDown = providerFailed(error);
           if (attempt < retries) {
             // A testing script at fault fails every try alike: it is looked at before the pulse is tried again.
-            if (await repaired({ why: failures.at(-1)! })) {
+            if (!providerDown && (await repaired({ why: failures.at(-1)! }))) {
               failures = [];
               attempt = -1;
               continue;
@@ -552,6 +572,9 @@ export function createJobRegistry(options?: {
           job.failedForGood = true;
           // What its last attempt said of itself - where its gate stopped it - stays with the job that failed.
           if (outcome?.details !== undefined) job.details = outcome.details;
+          if (providerDown) {
+            throw new Error(`The model provider failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so the pulse and every pulse queued behind it have stopped - nothing about the work, the spec or the testing scripts. Run it again once the provider answers.\n\nThe last attempt ended with:\n${failures.at(-1)!.trim().slice(-4000)}`);
+          }
           if (options?.diagnose !== undefined) {
             sink.stage("the pulse failed again - working out why, and what has to be done");
             job.diagnosis = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, failures, log?.file)));

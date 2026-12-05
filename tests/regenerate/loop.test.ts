@@ -1200,6 +1200,9 @@ describe("the work loop", () => {
       expect(conformanceRefusal(file, ["app:say-goodbye"])).toEqual({ stepsMissing: true, text: expect.stringMatching(/^app:say-goodbye has no scenarios - no test plain file.*Nothing was started\.$/) });
       expect(conformanceRefusal(file, ["app:say-thanks"])).toEqual({ stepsMissing: false, text: "app has no functional spec app:say-thanks. Nothing was started." });
       expect(conformanceRefusal(file, ["say-hello"])).toEqual({ stepsMissing: false, text: expect.stringMatching(/^Name the functional spec as app:say-hello/) });
+      // A number - as functional specs were once named - is told the func-id it stands for; a name of none, the module's.
+      expect(conformanceRefusal(file, ["2"])).toEqual({ stepsMissing: false, text: "Name the functional spec as app:say-goodbye - a func-id with its module, never a number: functional spec 2 of app is say-goodbye. Nothing was done." });
+      expect(conformanceRefusal(file, ["3"])).toEqual({ stepsMissing: false, text: "3 names no functional spec: name one as <module>:<func-id>. app's are app:say-hello, app:say-goodbye. Nothing was done." });
       expect(conformanceRefusal(file)).toBeUndefined();
       expect(conformanceRefusal(file, ["app:say-hello"])).toBeUndefined();
     });
