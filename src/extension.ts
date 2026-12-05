@@ -1479,8 +1479,16 @@ export function asksOneByOne(words: string): boolean {
   return /\b(one[\s-]+(by|at)[\s-]+(one|a[\s-]+time)|separately|each[\s-]+(on[\s-]+its[\s-]+own|alone))\b/i.test(words);
 }
 
-/** Keep a command's output in the transcript without adding a message to the model's context. */
+/**
+ * Keep a command's output in the transcript without adding a message to the model's context. Unattended - pi's print
+ * and json modes, `turri -p "/capture ..."` - nobody sees the chat's entries: a refusal or a warning is written to
+ * standard error as well, and a refusal ends the run with exit code 1, so a script hears it.
+ */
 function showCommandEntry(pi: ExtensionAPI, ctx: ExtensionContext, entry: CommandOutcome & { text: string }): void {
+  if ((ctx.mode === "print" || ctx.mode === "json") && (entry.level === "error" || entry.level === "warning")) {
+    process.stderr.write(`${entry.text}\n`);
+    if (entry.level === "error") process.exitCode = 1;
+  }
   try {
     appendChatEntry(pi, COMMAND_OUTCOME, entry);
   } catch {
