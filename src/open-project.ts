@@ -16,7 +16,7 @@ import { isWithin, MODULES_DIR } from "./regenerate/paths.ts";
  *   captured from (`capture-from:`) - so turri opens in that project;
  * - the folder's `plain/` holds ***plain, or the folder does - a project with no config yet;
  * - none of these, and the folder holds files: it is a codebase of the person's, and turri sets its project up in its
- *   `plain/`, captured from it (`capture-from: ..`) and regenerated in `plain_modules/` - building into the codebase
+ *   `plain/` - one new or empty, never a `plain/` holding files of the person's - captured from it (`capture-from: ..`) and regenerated in `plain_modules/` - building into the codebase
  *   (`build-into: ..`) only when asked (`OpenProjectOptions.buildInto`) - the models the person's global config's;
  * - none of these, and the folder is empty - a project started from nothing - or is the home folder or the disk's root:
  *   turri opens where it is, setting nothing up.
@@ -135,6 +135,8 @@ export function projectPlaceFor(dir: string): ProjectPlace {
   if (holdsPlain(plain)) return placeAt(plain, "plain-folder");
   if (holdsPlain(at)) return placeAt(at, "project");
   if (at === home || dirname(at) === at || isWithin(home, at) || !isFolder(at) || isEmpty(at)) return { dir: at, found: "none" };
+  // A plain/ of the person's own - files in it, no project, no ***plain - is theirs: no project is set up over it.
+  if (existsSync(plain) && !isEmpty(plain)) return { dir: at, found: "none" };
   return { dir: plain, found: "set-up", codebase: at, buildsInto: false };
 }
 
@@ -157,6 +159,11 @@ export async function openProject(dir: string, options: OpenProjectOptions = {})
   const place = projectPlaceFor(at);
   const shown = (path: string) => (isWithin(path, at) && path !== at ? relative(at, path) : path);
   if (place.found === "none") {
+    // A codebase whose plain/ holds files of the person's: its project is not set up there, and that is said.
+    const plain = join(at, PROJECT_FOLDER);
+    if (place.dir === at && isFolder(plain) && !isEmpty(plain) && !isEmpty(at)) {
+      return { ...place, note: `${shown(plain)} holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.` };
+    }
     // Asked to build into a codebase where there is none - an empty folder, the home folder, the disk's root: said, not done.
     return options.buildInto === true ? { ...place, note: "This folder holds no codebase to build into - --in-place does nothing here." } : place;
   }

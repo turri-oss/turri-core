@@ -121,6 +121,21 @@ describe("where turri opens", () => {
     expect(projectPlaceFor(app)).toMatchObject({ found: "set-up", dir: join(app, "plain") });
   });
 
+  it("sets no project up in a plain/ that holds files of the person's, and says so - an empty one it does", async () => {
+    const app = codebase();
+    mkdirSync(join(app, "plain"));
+    writeFileSync(join(app, "plain", "notes.txt"), "mine\n");
+    expect(projectPlaceFor(app)).toEqual({ dir: app, found: "none" });
+    const opened = await openProject(app, { buildInto: true });
+    expect(opened).toMatchObject({ dir: app, found: "none" });
+    expect(opened.note).toBe("plain holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.");
+    expect(existsSync(join(app, "plain", "config.turri.yaml"))).toBe(false);
+
+    rmSync(join(app, "plain", "notes.txt"));
+    writeFileSync(join(app, "plain", ".DS_Store"), "");
+    expect(await openProject(app)).toMatchObject({ dir: join(app, "plain"), found: "set-up", codebase: app });
+  });
+
   it("opens where it is, setting nothing up, in an empty folder and in the home folder", async () => {
     const empty = join(dir, "empty");
     mkdirSync(join(empty, ".git"), { recursive: true });
