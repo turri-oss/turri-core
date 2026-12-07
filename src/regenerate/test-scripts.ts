@@ -48,7 +48,7 @@ export interface TestScripts {
   conformance?: string;
   /**
    * `prepare_environment_<lang>.sh <build>` - optional: run on the build before every run of the
-   * conformance testing script, which runs only once it passes. turri never writes one.
+   * conformance testing script, which runs only once it passes. turri writes none; unattended, the script repair may fix one a pulse failed on (script-repair.ts).
    */
   prepare?: string;
   /** Why a script was not found where one was looked for: a name in config.turri.yaml, two in a folder. */
