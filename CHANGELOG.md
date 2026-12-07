@@ -2,7 +2,7 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
-## Unreleased
+## 0.7.0 - 2026-12-07
 
 ### Added
 
