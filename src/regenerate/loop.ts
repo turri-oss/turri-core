@@ -1838,7 +1838,7 @@ export function createWorkLoop(options: {
         const asked = resolve(options.cwd, plainFile);
         const own = resolveRequiresChain(asked, [], undefined, { allowNoFunctionalities: true });
         const module = tipOf(own).moduleName;
-        const funcIds = funcIdsNamed(module, [...new Set(Array.isArray(given) ? given : [given])]);
+        const funcIds = funcIdsNamed(module, [...new Set(Array.isArray(given) ? given : [given])], tipOf(own).funcIds);
         const chains = chainsFor(asked);
         for (const chain of chains) {
           const tip = tipOf(chain);
@@ -2356,12 +2356,23 @@ function refsOf(module: string, specs: Array<{ module?: string; funcId: string }
 
 /**
  * The func-ids a person names in a module, each as `module:func-id` - a bare func-id, or another module's, is refused:
- * a func-id is unique in its module only.
+ * a func-id is unique in its module only. Refused, a bare name is told the functional spec it means, from the module's
+ * func-ids in order (`funcIds`): a func-id of it with its module, and a number - as functional specs were once named - its
+ * func-id there; otherwise the module's func-ids to name one of.
  */
-export function funcIdsNamed(module: string, names: string[]): string[] {
+export function funcIdsNamed(module: string, names: string[], funcIds: string[] = []): string[] {
   return names.map((name) => {
     const at = name.lastIndexOf(":");
-    if (at === -1) throw new Error(`Name the functional spec as ${module}:${name} - a func-id with its module. Nothing was done.`);
+    if (at === -1) {
+      const byNumber = /^[1-9]\d*$/.test(name) ? funcIds[Number(name) - 1] : undefined;
+      const meant = funcIds.includes(name) ? name : byNumber;
+      if (meant !== undefined) {
+        const how = meant === name ? "a func-id with its module" : `a func-id with its module, never a number: functional spec ${name} of ${module} is ${meant}`;
+        throw new Error(`Name the functional spec as ${module}:${meant} - ${how}. Nothing was done.`);
+      }
+      const known = funcIds.length > 0 ? ` ${module}'s are ${namesOf(module, funcIds)}.` : "";
+      throw new Error(`${name} names no functional spec: name one as <module>:<func-id>.${known} Nothing was done.`);
+    }
     const [named, funcId] = [name.slice(0, at), name.slice(at + 1)];
     if (named !== module) throw new Error(`${name} is not a functional spec of ${module}: name ${named}'s .plain file for it. Nothing was done.`);
     return funcId;
@@ -2397,7 +2408,7 @@ export class FunctionalSpecNotFound extends Error {}
  */
 function conformanceAskedIn(own: ChainEntry[], funcIds: string[] | undefined): { named: string[] | undefined; spec: MarshalledPlainSource; withScenarios: string[] } {
   const self = tipOf(own);
-  const named = funcIds === undefined ? undefined : funcIdsNamed(self.moduleName, [...new Set(funcIds)]);
+  const named = funcIds === undefined ? undefined : funcIdsNamed(self.moduleName, [...new Set(funcIds)], self.funcIds);
   const spec = chainSpec(own).tree;
   const withScenarios = testedFuncIds(spec);
   // No scenarios: the steps still to take, from the first one missing - the test reqs and the script come before them.
