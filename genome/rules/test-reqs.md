@@ -50,8 +50,12 @@ When writing or editing a `***test reqs***` section in a `.plain` file, always f
 
 ```plain
 ***test reqs***
+
 - :ConformanceTests: should be implemented using pytest framework.
+
 - :ConformanceTests: will be run using "pytest" command.
+
 - :ConformanceTests: must be implemented and executed - do not skip tests.
+
 - :ConformanceTests: should mock all external HTTP calls.
 ```

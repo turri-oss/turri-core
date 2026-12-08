@@ -63,8 +63,12 @@ When writing or editing an `***implementation reqs***` section in a `.plain` fil
 
 ```plain
 ***implementation reqs***
+
 - :Implementation: should be in Python 3.12.
+
 - :Implementation: should use pip for dependency management.
+
 - :ReportExporter: writes a :CsvFile: with streaming writes, never holding the full dataset in memory.
+
 - :UnitTests: should use pytest, run with `pytest tests/`.
 ```

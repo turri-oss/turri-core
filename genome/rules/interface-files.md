@@ -18,6 +18,7 @@ resources under `resources/interface/`. The prose stays short; the interface sta
 ***definitions***
 
 - :TasksApi: is the HTTP API, exactly as [tasks API](resources/interface/http.openapi.yaml) describes it.
+
 - :TasksCli: is the command line, exactly as [tasks CLI](resources/interface/cli.md) describes it.
 ```
 

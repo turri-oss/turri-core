@@ -30,7 +30,9 @@ place to write implementation reqs, nor somewhere for what fits nowhere: every r
 ***implementation reqs***
 
 - :Implementation: should be in Python 3.11, with FastAPI.
+
 - :Implementation: takes the exact detail of the reqs below from the [tasks annex](resources/annex/tasks.md).
+
 - :ProviderTask: is turned into a :Task: by a mapping of its own before it is stored.
 ```
 
