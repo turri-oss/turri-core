@@ -90,7 +90,8 @@ import { LOADING_PROVIDERS } from "./installed-providers.ts";
 import { machineChange, machineChangeReason, runsBuiltCode, writesPlain } from "./regenerate/command-check.ts";
 import { beginCapture, captureConsole, describeCaptured } from "./quiet.ts";
 import { loadRules, renderRulesBlock } from "./rules.ts";
-import { registerSettings, ruleNames } from "./settings.ts";
+import { givenWay, registerSettings, ruleNames, type LiveHooks } from "./settings.ts";
+import { registerLogin } from "./login-command.ts";
 import { writeSetting } from "./config-edit.ts";
 import { describeStdlib } from "./stdlib.ts";
 import { DECLINED, runAsk, type AskUser, type AskUserIO, type AskUserRequest, type DialogAsked } from "./ask.ts";
@@ -2435,32 +2436,47 @@ function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
 
   // /settings: every setting of config.turri.yaml from the chat, each taking effect as it says - what turri fixed at its
   // start changed here, as it runs.
+  const live = {
+    chatModel: async (spec, ctx) => {
+      if (spec === undefined) return "The conversation keeps the model it runs on now; turri starts on pi's own choice next time.";
+      const { model, thinking } = splitModelSpec(spec);
+      if (model !== undefined) {
+        const resolved = resolveModel(model, ctx.modelRegistry);
+        if (!resolved.ok) return `The conversation keeps its model: ${model} cannot be used here.\n${describeResolution(resolved)}`;
+        const slash = resolved.model.indexOf("/");
+        const found = ctx.modelRegistry.find(resolved.model.slice(0, slash), resolved.model.slice(slash + 1));
+        if (found === undefined || !(await pi.setModel(withCacheLifetimes(found)))) return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
+      }
+      if (thinking !== undefined) pi.setThinkingLevel(thinking);
+      return `The conversation runs on ${spec} now.`;
+    },
+    parallelJobs: (count) => {
+      const limit = count ?? parallelJobs(cwd);
+      jobs.setMaxRunning(limit);
+      return `Up to ${limit} pulse${limit === 1 ? "" : "s"} run at once now.`;
+    },
+    harnessChanged: () => session.onHarnessModel(),
+  } satisfies LiveHooks;
   registerSettings(pi, {
     cwd,
     rules: ruleNames,
     chatSpec: () => modelSpec(projectModels(readProjectConfig(cwd)).harness),
     // pi's own menu, last in /settings: the front end opens it where it has one.
     openPiMenu: () => session.host.openPiSettings?.() ?? false,
-    live: {
-      chatModel: async (spec, ctx) => {
-        if (spec === undefined) return "The conversation keeps the model it runs on now; turri starts on pi's own choice next time.";
-        const { model, thinking } = splitModelSpec(spec);
-        if (model !== undefined) {
-          const resolved = resolveModel(model, ctx.modelRegistry);
-          if (!resolved.ok) return `The conversation keeps its model: ${model} cannot be used here.\n${describeResolution(resolved)}`;
-          const slash = resolved.model.indexOf("/");
-          const found = ctx.modelRegistry.find(resolved.model.slice(0, slash), resolved.model.slice(slash + 1));
-          if (found === undefined || !(await pi.setModel(withCacheLifetimes(found)))) return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
-        }
-        if (thinking !== undefined) pi.setThinkingLevel(thinking);
-        return `The conversation runs on ${spec} now.`;
-      },
-      parallelJobs: (count) => {
-        const limit = count ?? parallelJobs(cwd);
-        jobs.setMaxRunning(limit);
-        return `Up to ${limit} pulse${limit === 1 ? "" : "s"} run at once now.`;
-      },
-      harnessChanged: () => session.onHarnessModel(),
+    live,
+  });
+
+  // /login: the models chosen as turri login chooses them, written, then their providers signed in to - in pi's own
+  // dialog where the front end has it.
+  registerLogin(pi, {
+    cwd,
+    ...(session.host.signIn !== undefined ? { signIn: session.host.signIn } : {}),
+    modelsWritten: async (ctx, { reachable }) => {
+      const said = [givenWay(cwd, "harnessModel", "the harness model"), givenWay(cwd, "codingModel", "the coding model")];
+      if (reachable) said.push(await live.chatModel(modelSpec(projectModels(readProjectConfig(cwd)).harness), ctx));
+      await live.harnessChanged();
+      const lines = said.filter((line) => line !== undefined);
+      return lines.length > 0 ? lines.join("\n") : undefined;
     },
   });
 }

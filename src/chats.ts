@@ -113,6 +113,8 @@ export interface TurriHost {
   reveal?(target: { kind: "pulses" | "pulse" | "map"; id?: string }, context: { chat: string }): boolean;
   /** pi's own settings, the last entry of /settings: opened where the front end has them. False or unset: said to open only there. */
   openPiSettings?(): boolean;
+  /** Sign in to a provider - pi's own dialog - where the front end has it: true once opened. Unset or false: /login says what to set. */
+  signIn?(provider: string): boolean | Promise<boolean>;
   /** A notice is over - answered, dismissed, or superseded by a newer one about its module: the host takes its card down. */
   onNoticeOver?(notice: Notice): void;
   /**

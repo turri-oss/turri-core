@@ -79,7 +79,7 @@ The launch agent finds the guidance as for any launch: what the chat passed to `
 - **With the [sentinel](sentinel.md) on**, the terminal puts the finished pulse in notifications. Once the launch holds its commit, the sentinel tests it and adds its conclusion there - with how you try it yourself, as the launch said it: where it runs, or for a command-line tool or a library the commands to run from `dist/<module>` (`Conclusion.tryIt`, which the chat is told too). The person hears how to try what was launched whoever tests it. A launch that did not come up is a finding like any other. A front end hears every launch as it is asked for, starts and ends (a `launch` event) - one out already once, as launched - and what its agent says as it streams (`launchOutput`).
 - **With `sentinel: false`**, finished pulses still appear in the terminal's notifications. The chat that asked for the pulse hears when the launch ends: where it runs, or why it did not come up - unless a newer launch replaced it, whose end is told instead. It then does what it was told to do once something is launched - a host such as a desktop app tells it, in its `surface`, to open it where the person can watch and say what to test.
 
-Off without the key: launching after a pulse is then the chat's, when its guidance says so. `turri init-config` writes `launch-after-pulse: true`.
+Off without the key: launching after a pulse is then the chat's, when its guidance says so. `turri login` writes `launch-after-pulse: true`.
 
 ## On the command line
 

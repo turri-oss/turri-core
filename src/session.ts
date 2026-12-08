@@ -111,6 +111,11 @@ export interface Frontend {
   reveal?(target: RevealTarget, context: { chat: string }): boolean;
   /** pi's own settings, the last entry of /settings: opened where the front end has them. */
   openPiSettings?(): boolean;
+  /**
+   * Sign in to a provider, where the front end has a sign-in of its own - pi's dialog in the terminal: true once it is
+   * opened. /login asks it after the models are chosen, and `/login <provider>` alone. Unset or false: /login says what to set.
+   */
+  signIn?(provider: string): boolean | Promise<boolean>;
   /** The last word on a chat's whole system prompt, as turri built it for the turn. */
   systemPrompt?(prompt: string, context: { chat: string }): string;
   /**
@@ -572,6 +577,7 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     noticesShown: frontend?.shows?.notices === true,
     ...(frontend?.reveal !== undefined ? { reveal: frontend.reveal } : {}),
     ...(frontend?.openPiSettings !== undefined ? { openPiSettings: frontend.openPiSettings } : {}),
+    ...(frontend?.signIn !== undefined ? { signIn: frontend.signIn } : {}),
   };
   const core: TurriCore = createTurriCore(host, {
     // How the run is recorded in the ledger: in the front end's own word - the core cannot tell a terminal from an app.

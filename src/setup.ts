@@ -131,7 +131,7 @@ async function checkProvider(project: string = process.cwd()): Promise<Check> {
     level: "missing",
     name: "Model provider",
     detail: "no model has credentials",
-    fix: "run `pi` and use /login, or set an API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, ...)",
+    fix: "turri login - /login in the chat - or set an API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, ...)",
   };
 }
 
@@ -142,7 +142,7 @@ async function checkProvider(project: string = process.cwd()): Promise<Check> {
 export async function checkProjectModels(project: string, access?: ModelAccess, given: DoctorModels = {}): Promise<Check[]> {
   const used = modelsInUse({ ...readProjectConfig(project, configModuleOf(project)), ...modelChoices(given) });
   if (used.length === 0) {
-    return [{ level: "missing", name: "Models", detail: "config.turri.yaml names none", fix: "turri init-config writes the two models - or name them here: --harness-model, --coding-model" }];
+    return [{ level: "missing", name: "Models", detail: "config.turri.yaml names none", fix: "turri login writes the two models and signs in to them - or name them here: --harness-model, --coding-model" }];
   }
   let verdicts;
   try {

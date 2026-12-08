@@ -91,7 +91,7 @@ describe("where turri opens", () => {
     vi.stubEnv("TURRI_HOME", join(dir, "nowhere"));
     const opened = await openProject(codebase());
     expect(opened.found).toBe("set-up");
-    expect(opened.note).toContain("turri init-config --global");
+    expect(opened.note).toContain("turri login --global");
   });
 
   it("opens in a folder's plain/ that holds ***plain and no config yet", () => {

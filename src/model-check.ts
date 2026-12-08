@@ -144,7 +144,7 @@ export async function piModelAccess(): Promise<ModelAccess> {
 }
 
 /** The credentials pi reads for a provider, as its sign-in says them. */
-function signIn(provider: string): string {
+export function signIn(provider: string): string {
   const keys: Record<string, string> = {
     anthropic: "ANTHROPIC_API_KEY, or /login in turri",
     openai: "OPENAI_API_KEY, or /login in turri",

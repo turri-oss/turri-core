@@ -2,6 +2,22 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
+## Unreleased
+
+### Added
+
+- **`/login` in the chat chooses the models a project runs on and signs in to them**, as `turri login` does at a terminal: it offers to keep the models `config.turri.yaml` names, or asks for others - the global config's pair first, then each vendor's - writes them, signs in to the first provider not signed in to yet through the front end's sign-in, naming the rest, and puts the chats on the new `harness-model`. `/login <provider>` signs in to one ([signing in from the chat](docs/config.md#signing-in-from-the-chat)).
+- **login says how each provider is signed in to, and switches it**: `OpenAI: signed in with OPENAI_API_KEY, set in your shell`, an API key pi keeps, or your account - kept, or another way taken: the account (a ChatGPT subscription, say), another key, or back to the shell's key, the sign-in pi keeps forgotten. `signInState(source, provider, usingOAuth)` in `@turri-dev/core/models` says it for any front end.
+- **OpenAI's ChatGPT sign-in names turri, not pi** - "Use ChatGPT to sign in to turri": `signInOptions(provider, getDeviceId)` in `@turri-dev/core/models` gives pi's login turri's name where a provider shows one, `SIGN_IN_NAME`. Codex's sign-in keeps pi's, which OpenAI checks rather than shows.
+- **The page the browser lands on once signed in shows turri's mark, not pi's logo** - pi draws it and takes no other: `showingTurriPage(signIn)` in `@turri-dev/core/models` runs a sign-in with turri's jellyfish in its place (`turriSignInPage`), the rest of pi's page as it is.
+- **`Frontend.signIn(provider)`**: the front end's own sign-in to a provider, which `/login` opens - pi's dialog in the terminal. Without it, `/login` says what to set ([the front end](docs/core.md#the-front-end)).
+- **login's questions are the core's** (`askLogin`, `loginContext`, `providersOf`, `modelsNamedIn` and their types in `@turri-dev/core/project`), so every front end asks them the same; `signInHelp(models)` says how to sign in to a pair, and `signInHint(provider)`, in `@turri-dev/core/models`, to one provider.
+
+### Changed
+
+- **The global config's models are offered, no longer taken without asking.** A project starting from them names none of its own and follows the global config, as before, but only once the person picks them, first in the list - an existing config's models now give way to them too, its other settings kept.
+- **`initConfig` says what it wrote in parts** (`InitConfigResult.parts`: what was written, how to sign in, what next) and names the file (`path`), for a front end that signs in between them. Its sign-in line names `turri login` and `/login` rather than pi's `/login` alone.
+
 ## 0.7.0 - 2026-12-07
 
 ### Added

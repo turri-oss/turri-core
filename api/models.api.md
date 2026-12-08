@@ -240,6 +240,67 @@ export interface RoleChoice extends ModelChoice {
 export type SentinelSetting = boolean | "ask";
 
 // @public
+export function showingTurriPage<T>(signIn: () => Promise<T>): Promise<T>;
+
+// @public
+export const SIGN_IN_NAME = "turri";
+
+// @public
+export function signInHint(provider: string): string;
+
+// @public
+export function signInOptions(provider: string, getDeviceId: () => string): {
+    getDeviceId: () => string;
+    agentName?: string;
+};
+
+// @public
+export interface SignInSource {
+    // (undocumented)
+    getProvider(id: string): {
+        name: string;
+        auth: {
+            oauth?: {
+                name: string;
+                loginLabel?: string;
+            };
+            apiKey?: {
+                name: string;
+                login?: unknown;
+            };
+        };
+    } | undefined;
+    // (undocumented)
+    getProviderAuthStatus(id: string): {
+        configured: boolean;
+        source?: string;
+        label?: string;
+    };
+}
+
+// @public (undocumented)
+export interface SignInState {
+    how?: string;
+    name: string;
+    others: SignInWay[];
+    // (undocumented)
+    provider: string;
+}
+
+// @public
+export function signInState(source: SignInSource, provider: string, usingOAuth: boolean, env?: NodeJS.ProcessEnv): SignInState;
+
+// @public
+export interface SignInWay {
+    // (undocumented)
+    detail?: string;
+    // (undocumented)
+    label: string;
+    // (undocumented)
+    type: "oauth" | "api_key" | "environment";
+}
+
+// @public
 export function splitModelSpec(spec: string | undefined): ModelChoice;
 
 // @public (undocumented)
@@ -247,6 +308,9 @@ export const THINKING_LEVELS: readonly ["off", "minimal", "low", "medium", "high
 
 // @public (undocumented)
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
+// @public
+export function turriSignInPage(html: string): string;
 
 // @public
 export type Vendor = "anthropic" | "openai" | "google" | "amazon-bedrock" | "claude-code" | "other";

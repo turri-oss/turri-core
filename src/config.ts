@@ -78,7 +78,7 @@ export function globalConfigDir(): string {
   return process.env.TURRI_HOME?.trim() || join(homedir(), ".turri");
 }
 
-/** The person's global config file, `~/.turri/config.turri.yaml`: read under every project's, written by `init-config --global`. */
+/** The person's global config file, `~/.turri/config.turri.yaml`: read under every project's, written by `turri login --global`. */
 export function globalConfigFile(): string {
   return join(globalConfigDir(), CONFIG_FILE);
 }
@@ -251,7 +251,7 @@ export function adoptLegacyConfig(root: string, options: { projectFile?: boolean
   renameOldKeys(root);
   if (!usesLegacyConfig(root)) return [];
   const copies: Array<[string, string]> = [
-    // `projectFile: false`: the modules' files alone - turri init-config writes config.turri.yaml itself.
+    // `projectFile: false`: the modules' files alone - turri login writes config.turri.yaml itself.
     ...(options.projectFile !== false && existsSync(join(root, LEGACY_CONFIG_FILE)) ? [[LEGACY_CONFIG_FILE, CONFIG_FILE] as [string, string]] : []),
     ...legacyModuleConfigs(root).map((module) => [legacyModuleConfigFile(module), moduleConfigFile(module)] as [string, string]),
   ];

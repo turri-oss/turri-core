@@ -38,6 +38,9 @@ interface AgentTally {
 export function asJob(view: PulseView): Job;
 
 // @public
+export function askLogin(ask: LoginQuestions, given: LoginGiven, context: LoginContext): Promise<LoginAnswer | undefined>;
+
+// @public
 interface BedrockChoice {
     // (undocumented)
     maker?: BedrockMaker;
@@ -283,10 +286,7 @@ export function historyShow(module: string, commit: string, options?: {
 }): string;
 
 // @public
-export function initConfig(dir: string, options?: InitConfigOptions): Promise<{
-    written: boolean;
-    message: string;
-}>;
+export function initConfig(dir: string, options?: InitConfigOptions): Promise<InitConfigResult>;
 
 // @public (undocumented)
 export interface InitConfigOptions {
@@ -300,6 +300,21 @@ export interface InitConfigOptions {
     modelsFromGlobal?: boolean;
     paint?: Paint;
     vendor?: Vendor;
+}
+
+// @public
+export interface InitConfigResult {
+    // (undocumented)
+    message: string;
+    // (undocumented)
+    parts?: {
+        written: string;
+        signIn: string;
+        next: string;
+    };
+    path?: string;
+    // (undocumented)
+    written: boolean;
 }
 
 // @public (undocumented)
@@ -780,6 +795,56 @@ export interface LedgerQuery {
 }
 
 // @public
+export type LoginAnswer = {
+    keep: true;
+    models: ModelPair;
+} | {
+    fromGlobal: true;
+    models: ModelPair;
+} | {
+    vendor: Vendor;
+    bedrock?: BedrockChoice;
+    models?: ModelPair;
+};
+
+// @public
+export interface LoginChoice {
+    // (undocumented)
+    detail?: string;
+    // (undocumented)
+    label: string;
+}
+
+// @public
+export interface LoginContext {
+    catalogue: () => Promise<ModelCatalogue>;
+    current?: ModelPair;
+    global?: ModelPair;
+}
+
+// @public
+export function loginContext(dir: string, options: {
+    global?: boolean;
+    catalogue: () => Promise<ModelCatalogue>;
+}): LoginContext;
+
+// @public
+export interface LoginGiven {
+    // (undocumented)
+    maker?: BedrockMaker;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    vendor?: Vendor;
+}
+
+// @public
+export interface LoginQuestions {
+    // (undocumented)
+    choose(question: string, choices: LoginChoice[]): Promise<number | undefined>;
+}
+
+// @public
 interface ModelCatalogue {
     models(provider: string): CatalogueModel[];
 }
@@ -808,6 +873,9 @@ interface ModelSet {
     // (undocumented)
     strong: string;
 }
+
+// @public
+export function modelsNamedIn(path: string): ModelPair | undefined;
 
 // @public
 interface ModuleCompletion {
@@ -998,6 +1066,9 @@ export interface ProjectTestPlainFile {
     path: string;
     problem?: string;
 }
+
+// @public
+export function providersOf(models: ModelPair): string[];
 
 // @public
 interface PulseCases {
@@ -1226,6 +1297,9 @@ export type SettingValues = {
 
 // @public
 export function shownGlobalConfigFile(): string;
+
+// @public
+export function signInHelp(models: ModelPair, paint?: Paint): string;
 
 // @public
 export function skillModel(root: string, role?: "harness" | "coding"): string | undefined;

@@ -8,9 +8,9 @@ import { closestModels, piModelCatalogue, type CatalogueModel, type ModelCatalog
 import { EXTENSION_PROVIDERS } from "./installed-providers.ts";
 
 /**
- * `turri init-config`: a project's first config.turri.yaml - the two models, a strong one to talk to and a smaller one to
- * write the code - so a new project starts with a choice that works rather than an empty file. It asks which vendor's
- * models you use and fills in theirs. Every other setting is written out with the value turri uses for it (DEFAULTS),
+ * A project's first config.turri.yaml - the two models, a strong one to talk to and a smaller one to write the code - so a
+ * new project starts with a choice that works rather than an empty file: what `turri login` and the chat's /login write,
+ * once login.ts has asked which models, and a capture or `openProject` starts from. It fills in the vendor's models. Every other setting is written out with the value turri uses for it (DEFAULTS),
  * so the file says how the project is built; the optional ones, which have no value of their own - the testing
  * scripts, `module`, `judge-model` - are there commented out, with an example.
  *
@@ -564,9 +564,20 @@ function signInText(vendor: Vendor, bedrock?: BedrockChoice, models?: ModelSet, 
     paint.bold(`Sign in to ${keys.map((key) => key.vendor).join(" and ")}`),
     ...keys.map((key) => (key.variable !== "" ? `  ${set(key.variable)}` : `  ${paint.muted(`the key pi reads for ${key.vendor} - https://pi.dev`)}`)),
     "",
-    paint.muted(`${keep} Or start turri and type /login.`),
+    paint.muted(`${keep} Or sign in with turri login - /login in the chat.`),
     ...(vendor === "other" && models === undefined ? [paint.muted("Another provider: change the two models to any pi supports, and set its key - https://pi.dev.")] : []),
   ];
+}
+
+/**
+ * How to sign in to a pair of models' providers, as initConfig says it once it writes them - for models already written:
+ * the vendor and Bedrock's maker and geography read from the models.
+ */
+export function signInHelp(models: ModelPair, paint: Paint = PLAIN_PAINT): string {
+  const providers = [...new Set([models.harness, models.coding].map((spec) => spec.split("/")[0]!))];
+  const vendor: Vendor = providers.length === 1 && Object.hasOwn(VENDORS, providers[0]!) ? (providers[0] as Vendor) : "other";
+  const place = vendor === "amazon-bedrock" ? bedrockPlaceOf(models.harness) : undefined;
+  return signInText(vendor, place !== undefined ? { maker: place.maker, region: place.geography } : undefined, { ...models, strong: models.strong ?? models.harness }, paint).join("\n");
 }
 
 /** Names joined as a sentence says them: "a", "a and b", "a, b and c". */
@@ -704,7 +715,7 @@ export interface InitConfigOptions {
   models?: ModelPair;
   /** pi's catalogue, to check the models against - read from pi when it is needed and not given. */
   catalogue?: ModelCatalogue;
-  /** How the message is coloured: plain unless given - `turri init-config` gives turri's colours for a terminal. */
+  /** How the message is coloured: plain unless given - `turri login` gives turri's colours for a terminal. */
   paint?: Paint;
   /**
    * Write the person's global config, `~/.turri/config.turri.yaml`, not the project's: read under every project's
@@ -728,6 +739,18 @@ export interface InitConfigOptions {
   modelsFromGlobal?: boolean;
 }
 
+/**
+ * What initConfig did: written or not, and what it says of it - whole, and once written in its parts, for a front end
+ * that does the sign-in itself between them: what was written, how to sign in to the models, what to do next.
+ */
+export interface InitConfigResult {
+  written: boolean;
+  message: string;
+  parts?: { written: string; signIn: string; next: string };
+  /** The file written. */
+  path?: string;
+}
+
 /** The two models the person's global config names, `~/.turri/config.turri.yaml` - none unless it names both. */
 export function globalModels(): ModelPair | undefined {
   let config: ProjectConfig;
@@ -745,7 +768,7 @@ export function globalModels(): ModelPair | undefined {
  * there gets the new project models, keeping turn limits and other settings; `force` writes the
  * whole of it again. Says what it did; a model pi's catalogue does not have writes nothing and says so.
  */
-export async function initConfig(dir: string, options: InitConfigOptions = {}): Promise<{ written: boolean; message: string }> {
+export async function initConfig(dir: string, options: InitConfigOptions = {}): Promise<InitConfigResult> {
   const chosen = await chosenModels(options);
   if ("problem" in chosen) return { written: false, message: chosen.problem };
   const paint = options.paint ?? PLAIN_PAINT;
@@ -772,8 +795,9 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
   }
   const buildInto = global ? undefined : options.buildInto;
   const captureFrom = global ? undefined : options.captureFrom;
-  if (options.modelsFromGlobal === true && !global && !existing) {
-    // The project names no models of its own: its two lines say where they come from instead.
+  if (options.modelsFromGlobal === true && !global) {
+    // The project names no models of its own: its two lines say where they come from instead - in a new file, or one
+    // whose models give way to the global config's.
     for (const key of [CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel]) {
       config = config.replace(new RegExp(`^${key}:.*$`, "m"), `# ${key}: your global ${shownGlobalConfigFile()}'s - set it here to override it for this project`);
     }
@@ -785,47 +809,52 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     config = commented.test(config) ? config.replace(commented, `${key}: ${value}`) : withSetting(config, key, value);
   }
   writeFileSync(path, config);
-  const fromGlobal = options.modelsFromGlobal === true && !global && !existing;
+  const fromGlobal = options.modelsFromGlobal === true && !global;
   const here = global || resolve(process.cwd()) === folder;
   const shownPath = global ? shownGlobalConfigFile() : path;
   // From the global config, as it names them - its thinking its own; otherwise as written here.
   const [talk, code] = [harness, coding].map((model, at) => (fromGlobal ? model : `${model}:${at === 0 ? HARNESS_THINKING : ROLE_THINKING.coding}`));
+  const written = [
+    "",
+    `${paint.success("✓")} ${existing ? `Set the project models in ${paint.bold(shownPath)}` : `Wrote ${paint.bold(shownPath)}`}`,
+    `  ${paint.muted(fromGlobal ? `with your models from ${shownGlobalConfigFile()} - the project names none of its own` : `with ${whose(vendor, models, given)}${existing ? " - everything else in it left as it was (--force writes it all again)" : ""}`)}`,
+    "",
+    `  ${paint.muted("you talk to")}   ${talk}`,
+    `  ${paint.muted("it codes")}      ${code}`,
+    ...(captureFrom !== undefined && buildInto === undefined ? [`  ${paint.muted("it captures")}   ${resolve(folder, captureFrom)} ${paint.muted(`(capture-from: ${captureFrom}) - regenerated in plain_modules/, the codebase never written`)}`] : []),
+    ...(buildInto !== undefined ? [`  ${paint.muted("it builds in")}  ${resolve(folder, buildInto)} ${paint.muted(`(build-into: ${buildInto}) - on the code there, never over it`)}`] : []),
+    ...(shared.carried.length > 0
+      ? [
+          "",
+          paint.muted(
+            `Took from ${LEGACY_CONFIG_FILE} what turri reads too - ${shared.carried.map(([key]) => key).join(", ")}.` +
+              (shared.left.length > 0 ? ` Not taken, turri does not read them: ${shared.left.join(", ")}.` : ""),
+          ),
+        ]
+      : []),
+    "",
+  ];
+  // Its models are the ones turri already runs on: signed in to already.
+  const signIn = fromGlobal ? [] : [...signInText(vendor, bedrock, given ? models : undefined, paint), ""];
+  const next = [
+    paint.bold("Then"),
+    ...(here ? [] : [`  ${paint.accent(`cd ${folder}`)}`]),
+    `  ${paint.accent("turri doctor")}   ${paint.muted("validates your login, and checks everything else turri needs")}`,
+    `  ${paint.accent("turri")}`,
+    "",
+    paint.muted(
+      global
+        ? "turri reads this config under every project's config.turri.yaml: a project's own file overrides any key of it."
+        : `turri reads this config when it starts in ${here ? "this folder" : folder} or one below it, over your global ${shownGlobalConfigFile()} when you have one.`,
+    ),
+    paint.muted(`Every other setting is in the file at its default - docs/config.md has them all.`),
+    "",
+  ];
   return {
     written: true,
-    message: [
-      "",
-      `${paint.success("✓")} ${existing ? `Set the project models in ${paint.bold(shownPath)}` : `Wrote ${paint.bold(shownPath)}`}`,
-      `  ${paint.muted(fromGlobal ? `with your models from ${shownGlobalConfigFile()} - the project names none of its own` : `with ${whose(vendor, models, given)}${existing ? " - everything else in it left as it was (--force writes it all again)" : ""}`)}`,
-      "",
-      `  ${paint.muted("you talk to")}   ${talk}`,
-      `  ${paint.muted("it codes")}      ${code}`,
-      ...(captureFrom !== undefined && buildInto === undefined ? [`  ${paint.muted("it captures")}   ${resolve(folder, captureFrom)} ${paint.muted(`(capture-from: ${captureFrom}) - regenerated in plain_modules/, the codebase never written`)}`] : []),
-      ...(buildInto !== undefined ? [`  ${paint.muted("it builds in")}  ${resolve(folder, buildInto)} ${paint.muted(`(build-into: ${buildInto}) - on the code there, never over it`)}`] : []),
-      ...(shared.carried.length > 0
-        ? [
-            "",
-            paint.muted(
-              `Took from ${LEGACY_CONFIG_FILE} what turri reads too - ${shared.carried.map(([key]) => key).join(", ")}.` +
-                (shared.left.length > 0 ? ` Not taken, turri does not read them: ${shared.left.join(", ")}.` : ""),
-            ),
-          ]
-        : []),
-      "",
-      // Its models are the ones turri already runs on: signed in to already.
-      ...(fromGlobal ? [] : [...signInText(vendor, bedrock, given ? models : undefined, paint), ""]),
-      paint.bold("Then"),
-      ...(here ? [] : [`  ${paint.accent(`cd ${folder}`)}`]),
-      `  ${paint.accent("turri doctor")}   ${paint.muted("validates your login, and checks everything else turri needs")}`,
-      `  ${paint.accent("turri")}`,
-      "",
-      paint.muted(
-        global
-          ? "turri reads this config under every project's config.turri.yaml: a project's own file overrides any key of it."
-          : `turri reads this config when it starts in ${here ? "this folder" : folder} or one below it, over your global ${shownGlobalConfigFile()} when you have one.`,
-      ),
-      paint.muted(`Every other setting is in the file at its default - docs/config.md has them all.`),
-      "",
-    ].join("\n"),
+    message: [...written, ...signIn, ...next].join("\n"),
+    parts: { written: written.join("\n"), signIn: signIn.join("\n"), next: next.join("\n") },
+    path,
   };
 }
 

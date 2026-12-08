@@ -306,7 +306,7 @@ describe("turri init-config", () => {
     expect(message).toMatch(/it codes +openai\/gpt-6-luna:low/);
     // Windows has no export: setx keeps the key for new terminals.
     expect(message).toContain(process.platform === "win32" ? 'setx OPENAI_API_KEY "..."' : "export OPENAI_API_KEY=...");
-    expect(message).toContain("type /login");
+    expect(message).toContain("sign in with turri login - /login in the chat");
     expect(message).toContain(`turri reads this config when it starts in ${dir} or one below it, over your global`);
     expect(message).toContain(`Then\n  cd ${dir}\n  turri doctor   validates your login, and checks everything else turri needs\n  turri`);
     // Written to a pipe, as here, it has no colours.

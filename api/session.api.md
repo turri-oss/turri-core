@@ -462,6 +462,7 @@ export interface Frontend {
         map?: boolean;
         files?: boolean;
     };
+    signIn?(provider: string): boolean | Promise<boolean>;
     surface?: string;
     systemPrompt?(prompt: string, context: {
         chat: string;

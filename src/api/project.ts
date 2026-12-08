@@ -1,6 +1,6 @@
 /**
  * `@turri-dev/core/project`: a project on disk, with no session open - its modules checked in it, its config read, its
- * settings' catalogue and edits, a project's first config (`initConfig`), how far its modules are built and what drifted, their history, the
+ * settings' catalogue and edits, a project's first config (`initConfig`) and login's questions of which models it runs on (`askLogin`), how far its modules are built and what drifted, their history, the
  * ledger of what turri did, the chats of its last run, capturing an existing codebase into ***plain, and launching its
  * code on its own - and where turri opens from the folder it is started in (`openProject`).
  */
@@ -26,7 +26,8 @@ export function credentialsFile(agentDir = getAgentDir()): string {
 export { projectFiles, type ProjectFiles, type ProjectTestPlainFile } from "../project-files.ts";
 export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpec, configLines, configuredModel, debugMode, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, globalConfigDir, globalConfigFile, hasProjectConfig, shownGlobalConfigFile, moduleConfigsOf, readProjectConfig, skillModel, testDirOf, type AgentRole, type ConfigLine, type ConfigLineKind, type ProjectConfig, type RoleChoice, type SentinelSetting, type ThinkingLevel } from "../config.ts";
 export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../config-edit.ts";
-export { globalModels, initConfig, PLAIN_PAINT, type InitConfigOptions, type ModelPair, type Paint } from "../init-config.ts";
+export { globalModels, initConfig, PLAIN_PAINT, signInHelp, type InitConfigOptions, type InitConfigResult, type ModelPair, type Paint } from "../init-config.ts";
+export { askLogin, loginContext, modelsNamedIn, providersOf, type LoginAnswer, type LoginChoice, type LoginContext, type LoginGiven, type LoginQuestions } from "../login.ts";
 export { MODULES_DIR, projectDirOf, turriDirOf } from "../regenerate/paths.ts";
 export { openProject, PROJECT_FOLDER, projectPlaceFor, type OpenedProject, type OpenProjectOptions, type ProjectFound, type ProjectPlace } from "../open-project.ts";
 export { defaultParallelJobs } from "../regenerate/jobs.ts";

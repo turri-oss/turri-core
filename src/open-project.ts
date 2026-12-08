@@ -194,7 +194,7 @@ export async function openProject(dir: string, options: OpenProjectOptions = {})
       (inPlace
         ? `turri set this codebase's project up in ${shown(place.dir)} and runs there: it builds into the codebase (build-into: ..), on the code already in it.`
         : `turri set this codebase's project up in ${shown(place.dir)} and runs there: it is captured from the codebase (capture-from: ..) and regenerated in plain_modules/, the codebase never written - turri --in-place builds into it instead.`) +
-      (globalModels() === undefined ? " Your global config names no models yet - turri init-config --global sets them." : ""),
+      (globalModels() === undefined ? " Your global config names no models yet - turri login --global sets them." : ""),
   };
 }
 

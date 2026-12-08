@@ -40,5 +40,6 @@ export {
 } from "../init-config.ts";
 export type { AgentRole, ProjectConfig, RoleChoice, SentinelSetting } from "../config.ts";
 export { AGENT_ROLES } from "../config.ts";
-export { piModelCatalogue, type CatalogueModel, type ModelCatalogue } from "../model-check.ts";
+export { piModelCatalogue, signIn as signInHint, type CatalogueModel, type ModelCatalogue } from "../model-check.ts";
 export { installedModelRuntime, EXTENSION_PROVIDERS } from "../installed-providers.ts";
+export { showingTurriPage, SIGN_IN_NAME, signInOptions, signInState, turriSignInPage, type SignInSource, type SignInState, type SignInWay } from "../sign-in.ts";

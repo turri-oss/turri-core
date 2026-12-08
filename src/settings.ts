@@ -100,7 +100,7 @@ export async function changeSetting(
 }
 
 /** A model this session was opened with, given way to the file's: said, or nothing when there was none. */
-function givenWay(cwd: string, which: "codingModel" | "harnessModel", what: string): string | undefined {
+export function givenWay(cwd: string, which: "codingModel" | "harnessModel", what: string): string | undefined {
   const given = modelSpec(configOverrides(cwd)[which]);
   if (given === undefined) return undefined;
   dropConfigOverride(cwd, which);

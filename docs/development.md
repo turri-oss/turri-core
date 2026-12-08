@@ -53,7 +53,9 @@ The workflow signs in to npm with npm's trusted publishing (OIDC), not a token: 
 | `src/session-events.ts` | what the core says happened, internally, and foreground skill progress as data - the session turns it into its events |
 | `tests/boundary.test.ts` | the core's boundary with the terminal: no pi-tui, none of pi's terminal, no renderer, key or screen of the core's own |
 | `src/setup.ts`, `src/doctor-tool.ts`, `src/environment.ts`, `src/stack.ts` | what `turri doctor` and the chat's `doctor` tool check - this machine, and in a project what its modules need of it; `turri doctor` prints them in turri's CLI |
-| `src/init-config.ts` | a project's first `config.turri.yaml`, as `turri init-config` and a host write it |
+| `src/init-config.ts` | a project's first `config.turri.yaml`, as `turri login` and a host write it |
+| `src/login.ts` | login's questions - keep the models, the global pair, a vendor's - asked the same by `turri login` and `/login` |
+| `src/login-command.ts` | the chat's `/login`: the questions, the config written, the sign-in through the front end's `signIn` |
 | `src/chats.ts`, `src/chat-scope.ts`, `src/chat-records.ts` | the session's [chats](chats.md): which chat a pulse is told to, each chat's scope - its id and stack - and `.turri/chats.json` |
 | `src/chat-queue.ts` | a message taken out of a session's queue (`unqueue`) |
 | `src/sentinel.ts`, `src/sentinel-chat.ts` | [the sentinel](sentinel.md): its prompt, what it is told of a pulse, its fenced tools, its guidance; notices - what is appended of them, the dialog, their answers |
