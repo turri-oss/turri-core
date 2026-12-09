@@ -1,7 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { IMPORT_DIRECTIVE, keptForParse, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/parser.ts";
-import { getFrids, getInheritedFunctionalSpecs } from "../plain/spec.ts";
+import { FUNCTIONAL_REQUIREMENTS, getFrids, getInheritedFunctionalSpecs, REQUIRED_FUNCTIONAL_SPECS } from "../plain/spec.ts";
+import { readTakeOut, specKey, writeTakeOut } from "./code-map.ts";
 import { buildDirUnder, modulesRoot, projectDirOf } from "./paths.ts";
 import { placeOfCode, recordDirOf, recordedTop, recordTop, testsDirOf } from "./place.ts";
 import { notesPath } from "./notes.ts";
@@ -329,19 +330,38 @@ export function newlyRequired(chain: ChainEntry[]): { modules: string[]; rebuild
   return undefined;
 }
 
+/** The functional specs a code record holds as written, as the code map names them: `module:func-id`. */
+export function recordedSpecs(buildDir: string, module: string): string[] {
+  const record = readRecord(buildDir, { raw: true });
+  if (record === null) return [];
+  const items = (section: string) => (record[section] as Array<{ id?: string; module?: string }> | undefined) ?? [];
+  return [
+    ...items(REQUIRED_FUNCTIONAL_SPECS).map((item) => specKey(item.module ?? module, item.id ?? "")),
+    ...items(FUNCTIONAL_REQUIREMENTS).map((item) => specKey(module, item.id ?? "")),
+  ];
+}
+
 /**
  * Take a module back to nothing - its code, its conformance tests and what they were built from -
  * so it is built again from the start, on the module it now requires. Committed, so the code that
  * was there is in its history.
+ *
+ * A `build-into:` folder is the person's application, never deleted, and nothing of it changes here: its functional
+ * specs are written down to build again (code-map.ts `TakeOut`) - a rebuild under way, which the record reads without
+ * from then on, so they are planned as adds. The rebuild's first pulse takes their code and the conformance tests out,
+ * pointed at the code map, before it builds; the record changes only as its pulses land (docs/regenerating.md). Code no
+ * functional spec describes stays, and so do its notes.
  */
 export function startFromScratch(entry: ChainEntry, why: string): void {
   const place = placeOfCode(entry.buildDir);
   if (place !== undefined) {
-    // A `build-into:` folder is the person's, never taken out: what turri knows of it is - its record and its
-    // conformance tests - so every functional spec is built again on the code as it is. Its notes, about that code, stay.
-    rmSync(join(recordDirOf(entry.buildDir), RECORD_FILE), { force: true });
-    takeOutTests(place.tests);
-    recordHistory(entry.buildDir, `start from scratch: ${why}`);
+    const top = recordedTop(place) ?? entry.moduleName;
+    // Asked again during a rebuild: what it has still to build again is built again too.
+    const specs = [...new Set([...(readTakeOut(entry.buildDir)?.specs ?? []), ...recordedSpecs(entry.buildDir, top)])];
+    if (specs.length > 0) {
+      writeTakeOut(entry.buildDir, { specs, top, takenOut: false });
+      recordHistory(entry.buildDir, `start from scratch: ${why}`);
+    }
     return;
   }
   const testsDir = testsDirOf(entry.buildDir);

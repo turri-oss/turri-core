@@ -316,13 +316,42 @@ export function placeContaining(dir: string): BuildInto | undefined {
 }
 
 /**
+ * A `build-into:` folder being built again from scratch: while its pulse runs, every copy of the code it replaces that
+ * the folder holds is out of reach - the person's `.git`, and what the folder's `.gitignore` keeps out of it but its
+ * installed dependencies (a built bundle in `dist/`, `.wrangler/`, caches), as `sealOldCode` was given them. By code folder.
+ */
+const sealed = new Map<string, string[]>();
+
+/**
+ * Seal a `build-into:` folder's old code for a from-scratch pulse: its `.git` and `ignored` (absolute paths) closed to
+ * every agent working in it until the returned function is called.
+ */
+export function sealOldCode(codeDir: string, ignored: string[]): () => void {
+  const place = placeOfCode(codeDir);
+  // Sealed already - by the pulse around this: it opens it.
+  if (place === undefined || sealed.has(place.code)) return () => undefined;
+  sealed.set(place.code, [join(place.code, ".git"), ...ignored]);
+  return () => {
+    sealed.delete(place.code);
+  };
+}
+
+/** Whether a `build-into:` folder's old code is sealed now: a from-scratch pulse runs there. */
+export function isSealed(codeDir: string): boolean {
+  return sealed.has(resolve(codeDir));
+}
+
+/**
  * What an agent working in these roots may not reach inside them: a `build-into:` folder's project - the specs, the
  * config - and turri's own `.turri`, the records among it, each when it is inside the folder (`closed`), and the
- * folder's own `.git`, which it reads but never writes (`readOnly`): the person's repository is theirs.
+ * folder's own `.git`, which it reads but never writes (`readOnly`): the person's repository is theirs. While the folder
+ * is built again from scratch, its `.git` and its ignored build outputs are closed too (`sealed`): they hold the code
+ * the pulse replaces.
  */
-export function walledOff(roots: string[]): { closed: string[]; readOnly: string[] } {
+export function walledOff(roots: string[]): { closed: string[]; readOnly: string[]; sealed: string[] } {
   const closed = new Set<string>();
   const readOnly = new Set<string>();
+  const shut = new Set<string>();
   for (const place of known.values()) {
     if (!roots.some((root) => isWithin(resolve(root), place.code) || isWithin(place.code, resolve(root)))) continue;
     // An agent of the project's own - the sentinel, reading it whole - is not walled off from it.
@@ -330,9 +359,11 @@ export function walledOff(roots: string[]): { closed: string[]; readOnly: string
     if (!ofProject) {
       for (const inside of [place.project, turriDirOf(place.project)]) if (isWithin(inside, place.code) && inside !== place.code) closed.add(inside);
     }
-    readOnly.add(join(place.code, ".git"));
+    const old = sealed.get(place.code);
+    if (old !== undefined && !ofProject) for (const path of old) shut.add(path);
+    else readOnly.add(join(place.code, ".git"));
   }
-  return { closed: [...closed], readOnly: [...readOnly] };
+  return { closed: [...closed], readOnly: [...readOnly], sealed: [...shut] };
 }
 
 /** What in a `build-into:` folder is not its code: the ***plain project in it, and the conformance tests' folder once chosen. */

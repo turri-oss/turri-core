@@ -78,6 +78,15 @@ export function globalConfigDir(): string {
   return process.env.TURRI_HOME?.trim() || join(homedir(), ".turri");
 }
 
+/**
+ * The person's own guidance for turri's chats, `~/.turri/AGENTS.md`: put in the system prompt of every chat - the
+ * sentinel's too - each turn, first among the context files, as pi puts its own `~/.pi/agent/AGENTS.md`. The agents of a
+ * pulse are never given it, nor any context file (pi.ts).
+ */
+export function globalAgentsFile(): string {
+  return join(globalConfigDir(), "AGENTS.md");
+}
+
 /** The person's global config file, `~/.turri/config.turri.yaml`: read under every project's, written by `turri login --global`. */
 export function globalConfigFile(): string {
   return join(globalConfigDir(), CONFIG_FILE);

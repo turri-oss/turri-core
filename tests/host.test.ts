@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { askUserVia, chatAskUserTool, createTurriCore, NO_USER_ANSWER, type TurriHost } from "../src/extension.ts";
+import { globalAgentsFile } from "../src/config.ts";
 import { sideQuestionPrompt } from "../src/btw.ts";
 import { TURRI_IDENTITY } from "../src/identity.ts";
 import { stopJob } from "../src/loop-tools.ts";
@@ -345,5 +346,39 @@ describe("config settings for a host", () => {
     expect(host.readSetting(project, "review")).toBe(false);
     expect(host.readSetting(project, "agent-env.files")).toEqual([".env"]);
     expect(host.readSetting(project, "parallel-jobs")).toBeUndefined();
+  });
+});
+
+describe("the person's own AGENTS.md in ~/.turri", () => {
+  /** A turn's start as pi runs it: its context files rendered into the prompt each time a handler reads it. */
+  async function turn(contextFiles: Array<{ path: string; content: string }>) {
+    const { pi, handlers } = handlersPi();
+    createTurriCore().extension(pi);
+    const options = { skills: [], contextFiles };
+    const render = () => ["pi's own prompt", ...options.contextFiles.map((file) => `## ${file.path}\n${file.content}`)].join("\n\n");
+    let forced: string | undefined;
+    for (const handler of handlers.get("before_agent_start") ?? []) {
+      const result = (await handler({ get systemPrompt() { return forced ?? render(); }, systemPromptOptions: options }, { hasUI: false })) as { systemPrompt?: string } | undefined;
+      if (result?.systemPrompt !== undefined) forced = result.systemPrompt;
+    }
+    return { files: options.contextFiles, prompt: forced ?? render() };
+  }
+
+  it("is put in every turn of a chat, first among the context files, as pi's own global one is - an edit reaching the next turn", async () => {
+    const project = { path: "/work/app/AGENTS.md", content: "The app's own guidance." };
+    try {
+      writeFileSync(globalAgentsFile(), "\uFEFFAnswer in British English.\n");
+      const first = await turn([project]);
+      expect(first.files).toEqual([{ path: globalAgentsFile(), content: "Answer in British English.\n" }, project]);
+      expect(first.prompt).toContain(`## ${globalAgentsFile()}\nAnswer in British English.`);
+      writeFileSync(globalAgentsFile(), "Keep answers short.\n");
+      expect((await turn([project])).prompt).toContain("Keep answers short.");
+    } finally {
+      rmSync(globalAgentsFile(), { force: true });
+    }
+  });
+
+  it("adds nothing when there is none", async () => {
+    expect((await turn([])).files).toEqual([]);
   });
 });

@@ -79,7 +79,7 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
   const toolchains = readProjectConfig(root, configModuleOf(root)).toolchains ?? [];
   const machine = machineFor(env, TOOLCHAIN_VARIABLES, toolchains);
   const writable = writableFor(env, moduleDir);
-  const { closed, readOnly } = walledOff([...read, ...write]);
+  const { closed, readOnly, sealed } = walledOff([...read, ...write]);
 
   const commandFence: CommandFence = {
     cwd: workdir,
@@ -92,6 +92,7 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
     platform: process.platform === "win32" ? "win32" : "posix",
     ...(closed.length > 0 ? { closed } : {}),
     ...(readOnly.length > 0 ? { readOnly } : {}),
+    ...(sealed.length > 0 ? { sealed } : {}),
   };
   const sandboxFence: SandboxFence = {
     cwd: workdir,
@@ -100,7 +101,8 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
     writable,
     machine,
     deny: ["code", "tests"].map((part) => join(moduleDir, part, RECORD_FILE)),
-    ...(closed.length > 0 ? { closed } : {}),
+    // The old code a from-scratch pulse replaces is closed as the ***plain project is.
+    ...(closed.length + sealed.length > 0 ? { closed: [...closed, ...sealed] } : {}),
     ...(readOnly.length > 0 ? { readOnly } : {}),
   };
   const wall = options.wall ?? sandboxAvailable();

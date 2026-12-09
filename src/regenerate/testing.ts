@@ -7,7 +7,7 @@ import { maskSecrets } from "./masking.ts";
 import { NOTES_FILE } from "./notes.ts";
 import { modulesScratchDir, slashed } from "./paths.ts";
 import { notCodeIn } from "./place.ts";
-import { BASE_RECORD_FILE, RECORD_FILE } from "./paths.ts";
+import { BASE_RECORD_FILE, CODE_MAP_FILE, RECORD_FILE, TAKE_OUT_FILE } from "./paths.ts";
 import { missingToolchain, runUnitScript, scriptFailure, type ScriptRun } from "./test-scripts.ts";
 import { pulseWrote } from "./pulse-files.ts";
 
@@ -216,6 +216,8 @@ export const NOT_CODE = new Set([
   NOTES_FILE,
   RECORD_FILE,
   BASE_RECORD_FILE,
+  CODE_MAP_FILE,
+  TAKE_OUT_FILE,
 ]);
 
 /** Whether a codebase holds a file of its own - as `listFiles` counts them - stopping at the first. */

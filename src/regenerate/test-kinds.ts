@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/spec.ts";
 import { listFiles } from "./testing.ts";
+import { readBaseRecord } from "./base-folder.ts";
 import { renderPrompt } from "../prompts.ts";
 
 /**
@@ -167,11 +168,15 @@ export function labelsPrompt(module: string, funcId: string, missing: string[], 
 /**
  * Conformance tests in the code folder, where they do not belong: they live in the module's tests folder, which the
  * harness runs as the conformance suite. Found by their label, or by a test file under a name or folder that says
- * conformance or acceptance - one written without a label is misplaced all the same.
+ * conformance or acceptance - one written without a label is misplaced all the same. What the codebase started from, its
+ * base folder's files (`.turri-base.json`), is never one: it is the person's, kept as it is - docs or prompts that name
+ * a label among them.
  */
 export function misplacedConformanceTests(codeDir: string): string[] {
   const label = /conformance tests of [a-z0-9_]+:[a-z0-9]|(conformance|acceptance) scenario \S+ of [a-z0-9_]+:[a-z0-9]/i;
+  const fromBase = new Set(readBaseRecord(codeDir)?.files ?? []);
   return listFiles(codeDir).filter((file) => {
+    if (fromBase.has(file)) return false;
     const parts = file.toLowerCase().split("/");
     const named = parts.some((part) => /conformance|acceptance/.test(part)) && /test/.test(parts.at(-1)!);
     if (named) return true;

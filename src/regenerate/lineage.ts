@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { reportActivity } from "./activity.ts";
 import { historyError } from "./environment-error.ts";
 import { firstLine, record } from "./ledger.ts";
-import { HISTORY_DIR, projectRootOf } from "./paths.ts";
+import { HISTORY_DIR, isWithin, projectRootOf, turriDirOf } from "./paths.ts";
 import { codebaseLabelOf, hasHistory, HISTORY_GIT_CONFIG, historiesOf, historyOf, inHistory, markUnderWay, pathspecOf, placeOfCode, placeOfHistory, recordDirOf, workUnderWay, type History } from "./place.ts";
 
 /**
@@ -565,4 +565,28 @@ export function diffSinceSnapshot(dir: string, snapshot: string): string {
 /** Diff paths relative to the folder a history keeps: nothing to say for the whole work tree. */
 function relativeTo(history: History): string[] {
   return history.path === "" ? [] : [`--relative=${history.path}`];
+}
+
+/** Kept open while a folder's old code is sealed: installed dependencies, and the environment's settings - neither is code. */
+const OPEN_WHILE_SEALED = /(^|\/)(node_modules|\.venv|venv|vendor|\.env(\.[^/]*)?)\/?$/;
+
+/**
+ * What a `build-into:` folder's `.gitignore` files keep out of it - build outputs, caches, local state - as absolute
+ * paths, a folder ignored whole as the folder: what a from-scratch pulse may not read, as it can hold the old code
+ * (`sealOldCode`). Read with turri's own history of the folder, never the person's `.git`; its installed dependencies,
+ * its `.env` files and turri's own folders are left out. Nothing when it has no history.
+ */
+export function ignoredOutputs(codeDir: string): string[] {
+  const place = placeOfCode(codeDir);
+  if (place === undefined) return [];
+  const history = historyOf(codeDir);
+  if (!hasHistory(history)) return [];
+  const listed = git(history, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
+  if (listed.status !== 0) return [];
+  return listed.stdout
+    .split("\0")
+    .filter((path) => path !== "" && !OPEN_WHILE_SEALED.test(path))
+    .map((path) => join(place.code, ...path.replace(/\/$/, "").split("/")))
+    // turri's own folder - the agents' homes and caches among it - and the project are walled off as they always are.
+    .filter((path) => ![turriDirOf(place.project), ...(place.project !== place.code ? [place.project] : [])].some((own) => isWithin(path, own) || isWithin(own, path)));
 }

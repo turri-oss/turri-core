@@ -358,6 +358,13 @@ export type DiffWhere = Record<number, {
 export interface DriftReport {
     baseFolder?: string;
     code: JobCases | null | undefined;
+    codeMap?: Array<{
+        spec: string;
+        files: Array<{
+            file: string;
+            what: string;
+        }>;
+    }>;
     conformance: JobCases | null | undefined;
     conformanceOff?: true;
     conformanceOnly?: string[];
@@ -373,6 +380,9 @@ export interface DriftReport {
     };
     // (undocumented)
     startOver?: ModuleStatus["startOver"];
+    // (undocumented)
+    takenOut?: true;
+    takingOut?: string[];
     why?: string;
 }
 

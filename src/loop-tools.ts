@@ -6,7 +6,7 @@ import { Type } from "typebox";
 import { brokenConfig, CONFIG_FILE, readProjectConfig, moduleConfigFile, configModuleFor, moduleConfigsOf, withConfigModule } from "./config.ts";
 import { checkModule } from "./module-check.ts";
 import { formatCheckResults } from "./plain/check.ts";
-import { describeDrift, describeModules, type ModuleStatus, type WorkLoop } from "./regenerate/loop.ts";
+import { describeDrift, describeModules, takeOutNote, type ModuleStatus, type WorkLoop } from "./regenerate/loop.ts";
 import { describeJob, pulseName, type Job, type JobRegistry } from "./regenerate/jobs.ts";
 import { currentChat } from "./chat-scope.ts";
 import { whyFailed } from "./regenerate/diagnose-job.ts";
@@ -291,6 +291,7 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       "A change to a file the spec links - an API surface, a mapping document - is a change to the spec: regenerate sees it by itself, and regenerates every functional spec that uses what links it.",
       "Never stop pulses and start them again yourself to follow a spec change: regenerate does it.",
       "Set from_scratch only when the user asks for the module to be regenerated from scratch - started over, its code deleted - in this conversation, or agrees to it when a module's status says it has to start over: never to fix a pulse that did not land.",
+      "In a folder turri builds into (build-into:), from_scratch deletes nothing of the person's: the first pulse takes the functional specs' code out, pointed at the code map - the files each pulse changed, and what it added there - and lands with what it builds, the pulses after it building the rest again; code no functional spec describes is kept. Tell the user that before they agree.",
       'from_scratch "module" takes out the code where the module is built; the modules below keep theirs, and the module starts from a copy of the code below it. "chain" takes out every codebase of its requires chain, the base\'s too, and builds all of it again from the bottom: use it after modules were split, merged or moved (refactor-module), or when the user asks for the whole chain.',
     ],
     parameters: Type.Object({
@@ -304,7 +305,7 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       from_scratch: Type.Optional(
         Type.Union([Type.Literal("module"), Type.Literal("chain")], {
           description:
-            "Only when the user asks for it: the module's code and conformance tests deleted - committed first, so its lineage keeps them - and the whole module regenerated from its spec. " +
+            "Only when the user asks for it: the module's code and conformance tests deleted - committed first, so its lineage keeps them - and the whole module regenerated from its spec; in a folder built into, its functional specs' code taken out and built again. " +
             '"chain": every module of its requires chain too, built again from the bottom',
         }),
       ),
@@ -336,7 +337,10 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
           if (waiting !== undefined) endWait(waiting.jobs, waiting.wait);
           throw error;
         }
-        return loopReply(loop, statuses, wait, waiting);
+        const reply = await loopReply(loop, statuses, wait, waiting);
+        // From scratch in a folder built into: what is taken out and built again, said first.
+        const takingOut = given.from_scratch !== undefined && !wait ? takeOutNote(loop.drift(plainFile)) : "";
+        return takingOut === "" ? reply : { ...reply, content: [{ type: "text" as const, text: `${takingOut}\n${reply.content[0]!.text}` }] };
       });
     },
   });

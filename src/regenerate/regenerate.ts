@@ -11,6 +11,7 @@ import {
   getFrids,
   getInheritedFunctionalSpecs,
   getSpecificationsForFrid,
+  REQUIRED_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
   type Specifications,
@@ -23,9 +24,12 @@ import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "./codebase.ts
 import { confinedTools } from "./confine.ts";
 import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
 import type { JobCases } from "./drift.ts";
-import { abandonWork, landWork, startWork } from "./lineage.ts";
+import { abandonWork, ignoredOutputs, landWork, startWork } from "./lineage.ts";
+import { byFileText, mapPulse, readCodeMap, readTakeOut, specKey, withoutGone, withoutSpecs, writeCodeMap, writeTakeOut, type CodeMap } from "./code-map.ts";
+import { takeOutTests } from "./requires.ts";
+import { takeOut } from "./take-out.ts";
 import { healing, record, signatureHash } from "./ledger.ts";
-import { createWorkLedger, SUBMIT_WORK_NOTE } from "./submit-work.ts";
+import { createWorkLedger, SUBMIT_WORK_MISSING, SUBMIT_WORK_NOTE } from "./submit-work.ts";
 import { CODER_COMPACTION } from "./compaction.ts";
 import { gapMark, gapsSince, NOTES_TURN, notesForSession, passedOutcome, recordNote, withNotes, type SpecGap } from "./notes.ts";
 import {
@@ -49,14 +53,14 @@ import { workspaceBlock } from "./workspace.ts";
 import { ATTEMPTS, describeStop } from "./stop-report.ts";
 import { summarizeDiff } from "./job-panel.ts";
 import { conversationWriting } from "./conversation-writes.ts";
-import { resolveTemplateDirs, slashed } from "./paths.ts";
+import { isWithin, resolveTemplateDirs, slashed } from "./paths.ts";
 import { type ChainEntry, copyRequiredCode, findCodebaseTip, newlyRequired } from "./requires.ts";
 import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "./base-folder.ts";
 import { resourceFile } from "../plain/files.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
 import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
 import { misplacedConformanceTests, misplacedTestsPrompt } from "./test-kinds.ts";
-import { placeOfCode } from "./place.ts";
+import { placeOfCode, sealOldCode } from "./place.ts";
 import { sectionsOf } from "./state.ts";
 import { codeTree, inheritedRecord, readRecord, withResourceDigests, writeCodeRecord } from "./records.ts";
 import { changesBetween, sameSpec, serializeTree } from "./spec-steps.ts";
@@ -274,6 +278,29 @@ export interface RenderSpecDiffResult {
 }
 
 export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<RenderSpecDiffResult> {
+  // What a from-scratch rebuild sealed is opened again however the pulse ends.
+  const unseal: Array<() => void> = [];
+  try {
+    return await render(options, unseal);
+  } finally {
+    for (const open of unseal) open();
+  }
+}
+
+/** The functional specs a change touches - added, changed or taken out of `before` to `after` - as `module:func-id`. */
+function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSource, moduleName: string): { built: string[]; taken: string[] } {
+  const items = (tree: MarshalledPlainSource) => {
+    const byKey = new Map<string, string>();
+    for (const item of (tree[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? []) byKey.set(specKey(moduleName, item.id ?? ""), JSON.stringify(item));
+    for (const item of (tree[REQUIRED_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? []) byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
+    return byKey;
+  };
+  const was = items(before);
+  const now = items(after);
+  return { built: [...now].filter(([key, text]) => was.get(key) !== text).map(([key]) => key), taken: [...was.keys()].filter((key) => !now.has(key)) };
+}
+
+async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>): Promise<RenderSpecDiffResult> {
   const cwd = resolve(options.cwd ?? process.cwd());
   const templateDirs = options.templateDirs ?? [];
   const applied = options.applied ?? applySpecDiff(options.diff, cwd);
@@ -347,6 +374,34 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
   // What the agent is shown it starts from: a dry run copies nothing, and reads the code it would start from where it is.
   const seen = dryRun && source !== undefined ? source.buildDir : buildDir;
 
+  // A `build-into:` folder being built again from scratch: every pulse of it runs with the old code out of reach - the
+  // person's git history, the build outputs the folder ignores - and its first takes the code of every functional spec
+  // still to build again out, pointed at the code map, before it builds its own: the two land together, or not at all.
+  const place = placeOfCode(buildDir);
+  const rebuilding = place !== undefined ? readTakeOut(buildDir) : undefined;
+  const takenOutMap: CodeMap | undefined = rebuilding !== undefined ? readCodeMap(buildDir) : undefined;
+  /** The functional specs of the rebuild this pulse builds: where their code was, for its agent. */
+  const pulseSpecs = options.cases !== undefined ? [...options.cases.add, ...options.cases.patch, ...options.cases.again].map((spec) => specKey(spec.module ?? moduleName, spec.funcId)) : undefined;
+  const rebuiltHere = rebuilding?.specs.filter((spec) => pulseSpecs === undefined || pulseSpecs.includes(spec));
+  /** What the take-out said it took out: in the commit it lands in. */
+  let tookOut: string | undefined;
+  if (rebuilding !== undefined && !dryRun) {
+    unseal.push(sealOldCode(buildDir, ignoredOutputs(buildDir)));
+    if (!rebuilding.takenOut) {
+      try {
+        const out = await takeOut({ buildDir, moduleName, specs: rebuilding.specs, map: takenOutMap!, ...(options.model !== undefined ? { model: options.model } : {}), onDelta: options.onDelta });
+        if (out.timedOut) stage("the take-out's time is up - the build goes on from what it left");
+        // Their conformance tests go with them, to be written anew. Out of the agent's sight now when they are in the
+        // folder - the history puts them back if the pulse does not land - and their record only as it lands.
+        if (isWithin(place!.tests, buildDir)) rmSync(place!.tests, { recursive: true, force: true });
+        tookOut = out.response.trim();
+      } catch (error) {
+        abandonWork(unit, moduleName, "the take-out failed");
+        throw error;
+      }
+    }
+  }
+
   stage("mapping the codebase and writing the prompt");
   // The agent is given the spec the code is built from - the state before the change - and the change: the spec
   // before it, plus the diff, is the spec after it. Read from the codebase as it is now, code copied up from a
@@ -402,6 +457,9 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     linkedResources,
     codebase: codebaseMap(seen),
     empty: listFiles(seen).length === 0,
+    ...(rebuiltHere !== undefined && byFileText(takenOutMap!, rebuiltHere) !== "" ? { takenOut: byFileText(takenOutMap!, rebuiltHere) } : {}),
+    // Where each functional spec's code is - a rebuild's taken out already, and shown apart as taken out.
+    codeMap: withoutSpecs(readCodeMap(seen), rebuilding?.specs ?? []),
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     ...(startedFrom !== undefined ? { base: startedFrom } : {}),
     ...(placeOfCode(seen) !== undefined ? { buildInto: true } : {}),
@@ -687,6 +745,12 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     // A steer that came during the review: the agent's turn, and the tests until they pass - within its rounds.
     while (verified && steering !== undefined && waitingSteer(steering) !== undefined) verified = await untilPassing();
 
+    // The code map is the account's: work that lands has handed one over - asked for once, when it has not.
+    if (verified && work.count() === 0) {
+      stage("asking the coding agent to hand the work over");
+      response = await ask(executor, SUBMIT_WORK_MISSING, options.onDelta);
+    }
+
     // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
     if (verified) {
       stage("checking the working notes were left");
@@ -724,7 +788,25 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
     stage("recording what the code is built from, and committing it");
     // Steered, it is built from the spec as it was steered to - the record the loop moved with it.
     writeCodeRecord(buildDir, steering?.target ?? tree);
-    landWork(buildDir, `spec diff: ${summarizeDiff(options.diff)}`, options.diff);
+    // Where each functional spec's code is: the files the diff changed, what the agent said each added.
+    const key = (spec: { funcId: string; module?: string }) => specKey(spec.module ?? moduleName, spec.funcId);
+    const touched = options.cases !== undefined
+      ? { built: [...options.cases.add, ...options.cases.patch, ...options.cases.again].map(key), taken: options.cases.delete.map(key) }
+      : touchedSpecs(builtNow, steering?.target ?? tree, moduleName);
+    // Built again: what the map said of their code before is the old code's, gone.
+    const rebuilt = rebuilding?.specs.filter((spec) => touched.built.includes(spec)) ?? [];
+    const mapped = mapPulse(withoutSpecs(readCodeMap(buildDir), rebuilt), { files: [...files.added, ...files.changed], built: touched.built, taken: touched.taken, claims: work.changes() });
+    writeCodeMap(buildDir, withoutGone(mapped, buildDir));
+    // The rebuild goes on without what this pulse built, taken out from now on - the last pulse of it takes it away.
+    // The rebuild goes on without what this pulse built (writeCodeRecord took it off), taken out from now on - nor builds
+    // a functional spec the ***plain no longer has: the last pulse of it takes the marker away.
+    const left = readTakeOut(buildDir);
+    const wanted = spec.ahead !== undefined ? new Set(spec.ahead.flatMap((end) => [...touchedSpecs({}, end.tree, end.module).built])) : undefined;
+    if (left !== undefined) writeTakeOut(buildDir, { ...left, specs: left.specs.filter((each) => wanted === undefined || wanted.has(each)), takenOut: true });
+    if (tookOut !== undefined) takeOutTests(place!.tests);
+    // The take-out and the build: one commit, the take-out's account in it.
+    if (tookOut !== undefined) landWork(buildDir, `take out and build again: ${moduleName}`, [tookOut !== "" ? `Taken out: ${tookOut}` : "", options.diff].filter(Boolean).join("\n\n"));
+    else landWork(buildDir, `spec diff: ${summarizeDiff(options.diff)}`, options.diff);
   };
 
   if (!unitPassed) {

@@ -7,6 +7,10 @@ import { load as loadYaml } from "js-yaml";
 export const RECORD_FILE = ".turri.json";
 /** What a codebase started from, when it started from a base folder (base-folder.ts): beside the code record, never code. */
 export const BASE_RECORD_FILE = ".turri-base.json";
+/** Where each functional spec's code is - the files its pulses changed, what each added (code-map.ts): beside the code record, never code. */
+export const CODE_MAP_FILE = ".turri-codemap.json";
+/** A `build-into:` folder's functional specs to take out before they are built again from scratch (code-map.ts): beside the code record. */
+export const TAKE_OUT_FILE = ".turri-take-out.json";
 /** A module's history, beside its `code/` and `tests/` (lineage.ts): a git directory not named `.git`, so the project's own repo does not take it for an embedded one. */
 export const HISTORY_DIR = ".plaingit";
 

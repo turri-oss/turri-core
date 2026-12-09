@@ -1,6 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
+import type { CodeChange } from "./code-map.ts";
 
 /**
  * The work, handed over for review: what the agent that did it says it did.
@@ -23,10 +24,15 @@ export interface WorkAnswer {
 export interface WorkAccount {
   summary: string;
   answers: WorkAnswer[];
+  /** The files the pulse changed, each with the functional specs it is for and what it added there: the code map's. */
+  changes: CodeChange[];
 }
 
 /** What the agent is told, at the end of its task: how it hands its work over. */
 export const SUBMIT_WORK_NOTE = renderPrompt("regenerate/submit-work").split("\n");
+
+/** What the agent is told when its work passes and it handed nothing over: submit_work, now. */
+export const SUBMIT_WORK_MISSING = renderPrompt("regenerate/submit-work-missing");
 
 /** What the agent is told with a review's problems: how it answers them. */
 export const SUBMIT_AFTER_REVIEW = renderPrompt("regenerate/submit-work-after-review").split("\n");
@@ -40,18 +46,25 @@ export interface WorkLedger {
   take: () => WorkAccount[];
   /** The last account handed over, taken or not: what the agent last said it did. */
   last: () => WorkAccount | undefined;
+  /** Every change handed over in the pulse, taken or not, in order: the newest for a file last. */
+  changes: () => CodeChange[];
+  /** How many accounts were handed over in the pulse, taken or not. */
+  count: () => number;
 }
 
 export function createWorkLedger(): WorkLedger {
   let accounts: WorkAccount[] = [];
   let last: WorkAccount | undefined;
+  const changes: CodeChange[] = [];
+  let count = 0;
   const tool = defineTool({
     name: "submit_work",
     label: "Submit the work",
     description:
       "Hand your work over for review, last in a turn: a short summary of what you did, and for each problem a review " +
-      "raised, by its number - fixed, or declined and why, and the files. The reviewer checks it against the diff.",
-    promptSnippet: "hand the work over for review - what you did, and your answer to each problem raised",
+      "raised, by its number - fixed, or declined and why, and the files - and the changes: each file you changed in the " +
+      "pulse, the func-ids it is for, and what you added there. The reviewer checks it against the diff.",
+    promptSnippet: "hand the work over - what you did, the files you changed and what each added, and your answer to each problem raised",
     parameters: Type.Object({
       summary: Type.String({ description: "What you did in this turn and why, in a few sentences - the pulse's report: what the code does now, a check you ran said as a check" }),
       answers: Type.Optional(
@@ -65,9 +78,20 @@ export function createWorkLedger(): WorkLedger {
           { description: "After a review: one answer for each problem it raised. Omit on a first turn." },
         ),
       ),
+      changes: Type.Array(
+        Type.Object({
+          file: Type.String({ description: "A file you changed or added, by its path from your folder" }),
+          funcIds: Type.Array(Type.String(), { description: "The func-ids of the functional specs the change is for" }),
+          what: Type.String({ description: "What the pulse added in the file, in a sentence or two - names to find, no code" }),
+        }),
+        { description: "Every file you changed or added in this pulse so far: turri's map of where each functional spec's code is" },
+      ),
     }),
     async execute(_id, params) {
-      last = { summary: params.summary, answers: (params.answers ?? []) as WorkAnswer[] };
+      const given = ((params as { changes?: CodeChange[] }).changes ?? []).filter((change) => typeof change?.file === "string");
+      last = { summary: params.summary, answers: (params.answers ?? []) as WorkAnswer[], changes: given.map((change) => ({ file: change.file, funcIds: Array.isArray(change.funcIds) ? change.funcIds : [], what: typeof change.what === "string" ? change.what : "" })) };
+      changes.push(...last.changes);
+      count += 1;
       accounts.push(last);
       return { content: [{ type: "text" as const, text: "Handed over." }], details: {}, terminate: true };
     },
@@ -76,6 +100,8 @@ export function createWorkLedger(): WorkLedger {
     tool,
     peek: () => [...accounts],
     last: () => last,
+    changes: () => [...changes],
+    count: () => count,
     take() {
       const taken = accounts;
       accounts = [];

@@ -1,14 +1,15 @@
 import { moduleOfTestPlainFile, refuseTestPlainFile, testPlainFileRefusal } from "./test-plain-files.ts";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { conversationCommand, conversationSettled, conversationWriting } from "./regenerate/conversation-writes.ts";
 import { fileURLToPath } from "node:url";
 import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionFactory, ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines, configEditGuard, configWriteRefusal } from "./config.ts";
+import { AGENT_ROLES, chatHarnessModel, CONFIG_FILE, configForSpec, globalAgentsFile, configOverrides, readConfigFile, configModuleFor, hasProjectConfig, LEGACY_CONFIG_FILE, projectConfigFile, moduleConfigFile, moduleConfigFileIn, configModuleOf, moduleConfigsOf, withConfigModule, modelOnly, modelSpec, projectModels, readProjectConfig, roleModel, splitModelSpec, configLines, configEditGuard, configWriteRefusal } from "./config.ts";
 import { isWithin, modulesRoot, projectDirOf, skillRunDir, slashed } from "./regenerate/paths.ts";
+import { buildIntoOf } from "./regenerate/place.ts";
 import { sweepOrphanedGroups } from "./regenerate/shell.ts";
 import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "./stack.ts";
 import { renderPrompt } from "./prompts.ts";
@@ -44,7 +45,7 @@ import { checkPlainTool } from "./parse-tool.ts";
 import { changedFiles, projectFiles } from "./plain-files.ts";
 import { failureEvidence, whyFailed } from "./regenerate/diagnose-job.ts";
 import { didNotLand } from "./regenerate/failure-reports.ts";
-import { conformanceRefusal, createWorkLoop, TestingStepsMissing, describeModules, isUpToDate, type ModuleStatus, type PlannedPulse, type WorkLoop } from "./regenerate/loop.ts";
+import { bringUpOrRegenerateAgain, conformanceRefusal, createWorkLoop, TestingStepsMissing, describeModules, isUpToDate, takeOutNote, type ModuleStatus, type PlannedPulse, type WorkLoop } from "./regenerate/loop.ts";
 import { didNotPass, PANEL_KEY } from "./regenerate/job-panel.ts";
 import { emitSessionEvent, type SkillProgress } from "./session-events.ts";
 import { followHarnessModel, nothingSent, outOfReachText, type NothingSent } from "./chat-model.ts";
@@ -306,6 +307,23 @@ export type { TurriHost } from "./chats.ts";
 function conversationSystemPrompt(base: string, host: TurriHost, blocks: string[], chat: string): string {
   const prompt = [base, conversationIdentity(host.surface), ...blocks].filter((part) => part !== "").join("\n\n");
   return host.systemPrompt !== undefined ? host.systemPrompt(prompt, chat) : prompt;
+}
+
+/**
+ * The person's `~/.turri/AGENTS.md` put among a chat's context files - first, as pi's own global one is, read afresh
+ * each turn so an edit reaches the next. pi renders them into the system prompt's project context.
+ */
+export function withGlobalAgents(options: { contextFiles?: Array<{ path: string; content: string }> }): void {
+  const path = globalAgentsFile();
+  let content: string;
+  try {
+    content = readFileSync(path, "utf8").replace(/^\uFEFF/, "");
+  } catch {
+    return;
+  }
+  const files = options.contextFiles ?? [];
+  if (files.some((file) => file.path === path)) return;
+  options.contextFiles = [{ path, content }, ...files];
 }
 
 /** Whether the person has been told which of pi's skills turri left out: once a session, not once a chat. */
@@ -711,6 +729,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
   const machine = machineNeeds(cwd);
   pi.on("agent_settled", () => machine.refreshSoon());
   pi.on("before_agent_start", (event, ctx) => {
+    withGlobalAgents(event.systemPromptOptions);
     const offered = event.systemPromptOptions.skills;
     const leftOut = offered.filter((skill) => supersededByTurri(skill, turriRuns));
     if (leftOut.length > 0) {
@@ -1355,7 +1374,7 @@ function registerRegenerate(pi: ExtensionAPI, cwd: string, jobs: JobRegistry) {
   // /regenerate: the same as the tool, from the person - a module brought up to its spec as it is now, cut into pulses
   // by the planner: one functional spec at a time, a few together or the whole module in one, as it judges.
   pi.registerCommand("regenerate", {
-    description: "Regenerate a module from its ***plain as it is now, in pulses the planner cuts - named functional specs though they did not change, or all of it from scratch, its whole chain too when asked: /regenerate [module | file.plain] [module:func-id ...] [from scratch [whole chain]]",
+    description: "Regenerate a module from its ***plain as it is now, in pulses the planner cuts - all its functional specs again when it is up to date, named functional specs though they did not change, or all of it from scratch, its whole chain too when asked: /regenerate [module | file.plain] [module:func-id ...] [from scratch [whole chain]]",
     handler: async (args, ctx) => {
       const command = `/regenerate ${args.trim()}`.trim();
       await echoCommand(pi, command);
@@ -1387,7 +1406,9 @@ function registerRegenerate(pi: ExtensionAPI, cwd: string, jobs: JobRegistry) {
       // began, not a chat that stays empty until the first pulse starts. The plan is said under it once it is made.
       say(
         scratch
-          ? `Deleting ${module}'s code${chain ? " and its whole chain's" : ""} and then starting regeneration…`
+          ? buildIntoOf(projectDirOf(plainFile)) !== undefined
+            ? `Taking ${module}'s functional specs${chain ? " and its whole chain's" : ""} out of the folder it builds into, to build them again…`
+            : `Deleting ${module}'s code${chain ? " and its whole chain's" : ""} and then starting regeneration…`
           : again.length > 0
             ? `Planning ${again.join(", ")} again…`
             : `Planning ${module}'s pulses…`,
@@ -1405,15 +1426,15 @@ function registerRegenerate(pi: ExtensionAPI, cwd: string, jobs: JobRegistry) {
               ? loop.fromScratch(target, { ...request, chain })
               : again.length > 0
                 ? loop.regenerateAgain(target, again, request)
-                : loop.bringUp(target, request),
+                : // Up to date already: all its functional specs regenerated again, its code kept and redone.
+                  bringUpOrRegenerateAgain(loop, cwd, target, request),
           );
-          // Nothing to do: say how to build it again anyway.
+          // From scratch in a folder built into: what is taken out and built again, said first.
+          const takingOut = scratch ? takeOutNote(loop.drift(target)) : "";
+          // Nothing to do even so - a module with no functional specs, or one that is all built and nothing else was asked.
           const upToDate = statuses.length > 0 && statuses.every(isUpToDate);
-          const hint = upToDate
-            ? `\nTo regenerate parts of it anyway, name their functional specs - /regenerate ${basename(target)} ${module}:<func-id> - or start over with /regenerate ${basename(target)} from scratch.`
-            : "";
           // Pulses started: the agent says so, and that the person need not wait - a plan alone leaves the chat silent.
-          shownAfterCommand(pi, ctx, command, describeModules(statuses) + hint, "info", true, upToDate ? undefined : COMMAND_STARTED_REACTION);
+          shownAfterCommand(pi, ctx, command, (takingOut !== "" ? `${takingOut}\n` : "") + describeModules(statuses), "info", true, upToDate ? undefined : COMMAND_STARTED_REACTION);
         } catch (error) {
           say(error instanceof Error ? error.message : String(error), "error");
         }

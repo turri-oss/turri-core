@@ -115,7 +115,7 @@ const RULES_DIR = join(dirname(dirname(fileURLToPath(import.meta.url))), "genome
  * project's, the user's ~/.pi/agent one - into its system prompt; a rendering agent works in
  * plain_modules/<module>/code, so it would be given whatever the project says about itself. An
  * agent turri starts sees only what turri gives it. The conversation still loads
- * them, as pi does.
+ * them, as pi does, and the person's ~/.turri/AGENTS.md before them (`withGlobalAgents` in extension.ts).
  *
  * Nor any of pi's skills. pi lists every skill it finds - the user's, the project's - in the system prompt, for the
  * agent to load when one fits; an agent turri starts has one job, and turri runs its gated skills itself,

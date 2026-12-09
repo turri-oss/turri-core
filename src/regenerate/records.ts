@@ -36,7 +36,8 @@ import { keptForParse } from "../plain/parser.ts";
 // Defined beside the paths, which import nothing of turri's: what reads it as it loads - testing.ts - never waits on this module.
 export { RECORD_FILE } from "./paths.ts";
 import { RECORD_FILE } from "./paths.ts";
-import { recordDirOf } from "./place.ts";
+import { placeOfCode, recordDirOf } from "./place.ts";
+import { readTakeOut, writeTakeOut, type TakeOut } from "./code-map.ts";
 
 /**
  * A functional spec in the code record marked to regenerate again: its code is built, and is to be regenerated again
@@ -392,17 +393,44 @@ function readFileText(path: string): string | undefined {
  * when the last unit of work landed, never what an agent's shell changed since - or, with `onDisk`,
  * the file as it is. Null when there is none.
  */
-export function readRecord(dir: string, options: { onDisk?: boolean } = {}): MarshalledPlainSource | null {
+export function readRecord(dir: string, options: { onDisk?: boolean; raw?: boolean } = {}): MarshalledPlainSource | null {
   const at = recordDirOf(dir);
   const committed = options.onDisk === true ? undefined : committedText(at, RECORD_FILE);
-  return readRecordText(committed ?? readFileText(join(at, RECORD_FILE)));
+  const record = readRecordText(committed ?? readFileText(join(at, RECORD_FILE)));
+  // A `build-into:` folder being built again from scratch: the functional specs still to build again are not built, as
+  // far as the work is concerned - planned and built as adds. The file itself changes only as a pulse lands. `raw`: as written.
+  if (record === null || options.raw === true || placeOfCode(dir) === undefined) return record;
+  const rebuilding = readTakeOut(dir);
+  return rebuilding === undefined ? record : withoutRebuilt(record, rebuilding);
 }
 
-/** Write the code record of a code folder: the tree, as the code sees it - in the folder, or where its place keeps it (place.ts). */
+/** A code record without the functional specs a rebuild has still to build again. */
+export function withoutRebuilt(record: MarshalledPlainSource, rebuilding: TakeOut): MarshalledPlainSource {
+  const items = (section: string) => (record[section] as Item[] | undefined) ?? [];
+  return withoutEmpty({
+    ...record,
+    [FUNCTIONAL_REQUIREMENTS]: items(FUNCTIONAL_REQUIREMENTS).filter((item) => !rebuilding.specs.includes(`${rebuilding.top}:${item.id ?? ""}`)),
+    [REQUIRED_FUNCTIONAL_SPECS]: items(REQUIRED_FUNCTIONAL_SPECS).filter((item) => !rebuilding.specs.includes(`${item.module ?? rebuilding.top}:${item.id ?? ""}`)),
+  });
+}
+
+/**
+ * Write the code record of a code folder: the tree, as the code sees it - in the folder, or where its place keeps it
+ * (place.ts). A rebuild from scratch under way there loses the functional specs the record now holds: built again.
+ */
 export function writeCodeRecord(codeDir: string, tree: MarshalledPlainSource): void {
   const at = recordDirOf(codeDir);
   mkdirSync(at, { recursive: true });
-  writeFileSync(join(at, RECORD_FILE), `${JSON.stringify(codeTree(tree), null, 2)}\n`);
+  const record = codeTree(tree);
+  writeFileSync(join(at, RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
+  const rebuilding = placeOfCode(codeDir) !== undefined ? readTakeOut(codeDir) : undefined;
+  if (rebuilding === undefined) return;
+  const items = (section: string) => (record[section] as Item[] | undefined) ?? [];
+  const built = new Set([
+    ...items(FUNCTIONAL_REQUIREMENTS).map((item) => `${rebuilding.top}:${item.id ?? ""}`),
+    ...items(REQUIRED_FUNCTIONAL_SPECS).map((item) => `${item.module ?? rebuilding.top}:${item.id ?? ""}`),
+  ]);
+  writeTakeOut(codeDir, { ...rebuilding, specs: rebuilding.specs.filter((spec) => !built.has(spec)) });
 }
 
 /** Write the tests record of a tests folder: a conformance target, as it now is built. */

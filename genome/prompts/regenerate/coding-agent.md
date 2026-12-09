@@ -78,6 +78,12 @@ the scenarios of the functional specs you build or change expect.
 - Write the implementation first, then unit tests covering it.
 - Your tests are unit tests, in the code.
 {{/if}}
+- Mark the code with the functional spec it implements: a short comment at each function, class, component, route
+  or handler a functional spec's behaviour lives in - and at its unit tests - naming it as `module:func-id`, with a
+  few words of what it does for it. Code several functional specs share names each of them; code none owns - setup,
+  wiring, a general helper - names none. The marks are how you, the next agent and the person find a functional
+  spec's code: keep them true - code you change, move or take out takes its marks with it, and one now for another
+  functional spec is marked anew.
 - Honour every implementation req.
 - Keep the build's identity as it is: its name, coordinates, version, package and main class. Change one only
   when the specification asks you to - other builds and the conformance tests point at them.

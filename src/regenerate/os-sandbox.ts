@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, resolve, sep } from "node:path";
 import { spawnAsync } from "../spawn-async.ts";
 import { isWithin } from "./paths.ts";
@@ -206,8 +206,13 @@ export function bubblewrapArgs(fence: SandboxFence, options: { proc: "mount" | "
   // The record: covered by an empty file, unreadable and unwritable.
   for (const path of fence.deny) if (existsSync(path)) args.push("--ro-bind", "/dev/null", real(path));
   // A `build-into:` folder's ***plain project: an empty folder over it, the shell's own folders in it bound again; its .git read only.
+  // A file closed - an ignored build output, while the folder is built again from scratch - is an empty one.
   for (const dir of fence.closed ?? []) {
     if (!existsSync(dir)) continue;
+    if (!statSync(dir).isDirectory()) {
+      args.push("--ro-bind", "/dev/null", real(dir));
+      continue;
+    }
     args.push("--tmpfs", real(dir));
     for (const path of fence.writable) if (isWithin(real(path), real(dir))) args.push("--bind", real(path), real(path));
   }

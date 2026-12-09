@@ -35,9 +35,14 @@ export interface CommandFence {
   closed?: string[];
   /** Inside the roots, what it reads but never writes - a `build-into:` folder's own `.git`. */
   readOnly?: string[];
+  /**
+   * Inside the roots, the code a from-scratch pulse replaces - a `build-into:` folder's `.git` and its ignored build
+   * outputs: not reached at all, and git's history refused.
+   */
+  sealed?: string[];
 }
 
-export type CheckRule = "path" | "record" | "credential" | "install" | "system" | "kill";
+export type CheckRule = "path" | "record" | "credential" | "install" | "system" | "kill" | "history";
 
 export type CheckResult = { ok: true } | { ok: false; rule: CheckRule; reason: string };
 
@@ -593,6 +598,28 @@ function reach(fence: CommandFence): string {
   return `${own}, beside its home (\`~\`), \`$TMPDIR\` and the machine's system folders and toolchains.`;
 }
 
+/** git's commands that read or put back what its history holds: what a from-scratch pulse may not run. */
+const GIT_HISTORY = new Set([
+  "log", "show", "diff", "restore", "checkout", "switch", "stash", "reset", "revert", "cherry-pick", "blame", "annotate",
+  "cat-file", "rev-list", "reflog", "archive", "grep", "ls-tree", "ls-files", "whatchanged", "format-patch", "bundle",
+  "rebase", "merge", "pull", "fetch", "clone", "worktree", "difftool", "shortlog", "range-diff", "fsck", "unpack-objects",
+]);
+
+/** Why one simple command reads git's history, or nothing when it does not. */
+function readsGitHistory(segment: string): string | undefined {
+  const found = programOf(segment);
+  if (found === undefined || found.program !== "git") return undefined;
+  const args = [...found.args];
+  // git's own options before its command: `-C <dir>`, `-c <name=value>`, `--git-dir=<dir>`, `--no-pager`.
+  while (args[0] !== undefined && args[0].startsWith("-")) {
+    const option = args.shift()!;
+    if (option === "--git-dir" || option.startsWith("--git-dir=") || option === "--work-tree" || option.startsWith("--work-tree=")) return `git ${option.split("=")[0]}`;
+    if (option === "-C" || option === "-c") args.shift();
+  }
+  const command = args[0];
+  return command !== undefined && GIT_HISTORY.has(command) ? `git ${command}` : undefined;
+}
+
 /** Check one command line against a role's fence: `{ ok: true }`, or which rule it breaks and what to do instead. */
 export function checkCommand(command: string, fence: CommandFence): CheckResult {
   const paths = new Paths(fence.platform ?? (process.platform === "win32" ? "win32" : "posix"));
@@ -601,6 +628,21 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
 
   if (command.includes(RECORD_FILE)) {
     return refusal("record", `${RECORD_FILE} is the harness's record of what the code is built from: no agent reads or writes it, and nothing in it is yours to go by.`);
+  }
+
+  // Built again from scratch, the code it replaces is out of reach: git's history first, which holds it all.
+  if ((fence.sealed ?? []).length > 0) {
+    for (const segment of simpleCommands(command)) {
+      const why = readsGitHistory(segment);
+      if (why !== undefined) {
+        return refusal(
+          "history",
+          `${why} reads the git history, and this pulse builds the functional specs again from scratch: the code it replaces - ` +
+            "in the history, and in the build outputs the folder's .gitignore keeps out - is out of reach, so no git command " +
+            "that reads or puts back history runs. Write the code from the spec in your prompt.",
+        );
+      }
+    }
   }
 
   // Installs and kills, a simple command at a time; downloads run as programs, on the whole line.
@@ -625,6 +667,9 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
   let cwd: string | undefined = fence.cwd;
   const outside = (word: string): CheckResult | undefined => {
     const target = resolveWord(word, cwd, fence, paths, known);
+    if (target !== undefined && paths.inside(target, fence.sealed ?? []) && !paths.inside(target, fence.writable ?? [])) {
+      return refusal("path", `\`${word}\` holds the code this pulse replaces (${target}) - the person's git history, or a build output the folder's .gitignore keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from the spec in your prompt.`);
+    }
     if (target !== undefined && paths.inside(target, fence.closed ?? []) && !paths.inside(target, fence.writable ?? [])) {
       return refusal("path", `\`${word}\` is in the ***plain project the code is built from, or turri's own records of it (${target}) - not part of the code: no agent reads or writes them. What you build from is in your prompt.`);
     }
@@ -639,10 +684,10 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
         if (refused !== undefined) return refused;
       }
       // A folder closed inside the roots is reached by a relative path too: `cat plain/app.plain`.
-      if ((fence.closed ?? []).length > 0) {
+      if ((fence.closed ?? []).length + (fence.sealed ?? []).length > 0) {
         for (const word of relativeWords(segment)) {
           const refused = outside(word);
-          if (refused !== undefined && refused.ok === false && refused.reason.includes("***plain project")) return refused;
+          if (refused !== undefined && refused.ok === false && (refused.reason.includes("***plain project") || refused.reason.includes("from scratch"))) return refused;
         }
       }
       for (const word of writeTargets(segment)) {

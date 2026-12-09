@@ -133,6 +133,15 @@ describe("conformance tests in the code folder", () => {
     expect(misplacedConformanceTests(tests)).toEqual([]);
   });
 
+  it("are never the files the codebase started from in its base folder, whatever labels they name", () => {
+    write("src/app.py", "print('hi')\n");
+    write("docs/regenerating.md", `Each file is labelled ${conformanceLabel("todo", "log-in")}.\n`);
+    write("conformance/test_base.py", "def test_x(): pass\n");
+    write("tests/test_login.py", `# ${conformanceLabel("todo", "log-in")}\ndef test_login(): pass\n`);
+    write(".turri-base.json", JSON.stringify({ folder: "base", hash: "x", files: ["docs/regenerating.md", "conformance/test_base.py"] }));
+    expect(misplacedConformanceTests(tests)).toEqual(["tests/test_login.py"]);
+  });
+
   it("are sent back to be removed by the code agent, and moved by the conformance agent", () => {
     expect(misplacedTestsPrompt(["tests/test_login.py"], "/p/code")).toContain("are not yours to write");
     expect(misplacedTestsPrompt(["tests/test_login.py"], "/p/code", "/p/tests")).toContain("live in your working directory, /p/tests");

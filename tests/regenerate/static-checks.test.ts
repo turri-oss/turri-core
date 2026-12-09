@@ -68,7 +68,7 @@ let cwd: string;
 const plain = (fs: string[]) => `***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${fs.join("\n\n")}\n`;
 const diff = ["diff --git a/app.plain b/app.plain", "--- a/app.plain", "+++ b/app.plain", "@@ -8 +8,4 @@", " One.", "+", "+# two", "+Two.", ""].join("\n");
 /** What the agent was sent about its work: its notes turns, which come once it passed, left out. */
-const work = () => prompts.filter((prompt) => !prompt.includes("call update_notes"));
+const work = () => prompts.filter((prompt) => !prompt.includes("call update_notes") && !prompt.startsWith("The work passes. Call submit_work"));
 const code = (file: string) => join(dir, "plain_modules", "app", "code", file);
 const render = () => renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
 

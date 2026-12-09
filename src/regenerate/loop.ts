@@ -6,7 +6,8 @@ import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_
 import { testPlainFilesOf } from "../test-plain-files.ts";
 import { reportActivity, reportStage, withPlace } from "./activity.ts";
 import { llmChunkAgents, MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB, planChunks, stepsOf, type ChunkAgents, type PlanInput } from "./chunk-plan.ts";
-import { commitNotes, landWork, lastCommit, recordHistory, resetToLastCommit } from "./lineage.ts";
+import { readCodeMap, readTakeOut } from "./code-map.ts";
+import { commitNotes, ignoredOutputs, landWork, lastCommit, recordHistory, resetToLastCommit } from "./lineage.ts";
 import { firstLine, record } from "./ledger.ts";
 import { NOTES_FILE, recordPulse, type SpecGap } from "./notes.ts";
 import { formatDuration, type Job, type JobDetails, type JobRegistry, type PulseCases } from "./jobs.ts";
@@ -38,7 +39,7 @@ import { configForSpec, configModuleFor, moduleConfigFile, moduleConfigsOf, test
 import { describeSpecChange, type ChainEnd } from "./prompt.ts";
 import { resolveTemplateDirs } from "./paths.ts";
 import { builtTips, chainsToTheEnd, copyRequiredCode, copyRequiredTests, followLastModule, importingModules, isImportModule, isOneCodebase, newlyRequired, oneCodebaseChain, resolveRequiresChain, startFromScratch, takeOutTests, type ChainEntry } from "./requires.ts";
-import { buildIntoOf, buildIntoProblem, placeOfCode, recordDirOf } from "./place.ts";
+import { buildIntoOf, buildIntoProblem, placeOfCode, recordDirOf, sealOldCode } from "./place.ts";
 import { describeSpecDiff, renderSpecDiff, specFilesOf, type SpecSnapshot } from "./regenerate.ts";
 import { locateDiffLines, type DiffWhere } from "./diff-where.ts";
 import { agentChanges, changeDiffInFiles } from "./change-view.ts";
@@ -238,6 +239,17 @@ export interface DriftReport {
   conformanceOnly?: string[];
   /** Conformance tests are off here (`conformance-tests:`): none written or run. */
   conformanceOff?: true;
+  /**
+   * Where each built functional spec's code is, from the code map (code-map.ts): by `module:func-id`, the files its
+   * pulses changed and what each added there.
+   */
+  codeMap?: Array<{ spec: string; files: Array<{ file: string; what: string }> }>;
+  /**
+   * Regenerated from scratch in the folder it builds into: the functional specs still to build again, every pulse
+   * sealed from the old code until none is left. Their code is taken out by the rebuild's first pulse - `takenOut` once it has landed.
+   */
+  takingOut?: string[];
+  takenOut?: true;
 }
 
 /** What is left to regenerate, as the conversation and the command line read it. */
@@ -270,6 +282,17 @@ export function describeDrift(reports: DriftReport[]): string {
       if (report.baseFolder !== undefined) lines.push(`  ${report.baseFolder}`);
       if (report.running !== undefined) lines.push(`  regenerating now: pulse ${report.running.jobId} - ${report.running.title}`);
       if (report.why !== undefined) lines.push(`  ${report.why}`);
+      if (report.takingOut !== undefined) {
+        const n = `${report.takingOut.length} functional spec${report.takingOut.length === 1 ? "" : "s"}`;
+        lines.push(report.takenOut === true ? `  regenerated from scratch: their code taken out, ${n} still to build again` : `  regenerated from scratch: the next pulse takes out the code of ${n}, and the pulses build ${report.takingOut.length === 1 ? "it" : "them"} again`);
+      }
+      if (report.codeMap !== undefined && report.codeMap.length > 0) {
+        lines.push("  where the code of each functional spec is (the code map):");
+        for (const { spec, files } of report.codeMap) {
+          lines.push(`    ${spec}:`);
+          for (const { file, what } of files) lines.push(`      ${file}${what !== "" ? ` - ${what}` : ""}`);
+        }
+      }
       if (report.startOver !== undefined) {
         lines.push(
           report.startOver.old === true
@@ -280,6 +303,22 @@ export function describeDrift(reports: DriftReport[]): string {
       return lines.join("\n");
     })
     .join("\n") + verdict;
+}
+
+/**
+ * What regenerating from scratch does in a folder built into, as the person is told it once it is asked: for each
+ * codebase with a take-out under way, how many functional specs are taken out of how many files, then built again.
+ * Empty when none is.
+ */
+export function takeOutNote(reports: DriftReport[]): string {
+  return reports
+    .filter((report) => report.takingOut !== undefined)
+    .map((report) => {
+      const specs = report.takingOut!;
+      const files = new Set((report.codeMap ?? []).filter((entry) => specs.includes(entry.spec)).flatMap((entry) => entry.files.map((file) => file.file)));
+      return `${report.module}: ${specs.length} functional spec${specs.length === 1 ? "" : "s"} taken out of ${files.size} file${files.size === 1 ? "" : "s"}, then built again; code no spec describes is kept.`;
+    })
+    .join("\n");
 }
 
 export interface WorkLoop {
@@ -1093,6 +1132,9 @@ export function createWorkLoop(options: {
         if (tip.requires === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
         // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from. A code job works
         // to its step of it, and keeps the spec to the end of the chain the look read (`ahead`): the future, and the scenarios.
+        // A rebuild from scratch under way in a `build-into:` folder: the old code is out of every pulse's reach, the
+        // conformance agent's too, until its last pulse lands (a code pulse seals it itself, as it builds).
+        const unseal = conformance && placeOfCode(tip.buildDir) !== undefined && readTakeOut(tip.buildDir) !== undefined ? sealOldCode(tip.buildDir, ignoredOutputs(tip.buildDir)) : () => undefined;
         const result = await (conformance ? runConformance : run)(
           {
             plainFile: tip.plainFile,
@@ -1105,7 +1147,7 @@ export function createWorkLoop(options: {
             ...(steering !== undefined ? { steering } : {}),
           },
           onDelta,
-        );
+        ).finally(unseal);
         return {
           report: result.report,
           details: {
@@ -1919,6 +1961,14 @@ export function createWorkLoop(options: {
                 if (only !== undefined && tests.length > 0) report.conformanceOnly = [...only.specs].map((key) => (key.startsWith(":") ? `${tip.moduleName}${key}` : key));
               }
               if (state.running !== undefined) report.running = { jobId: state.running.jobId, title: state.running.planned.title };
+              const map = readCodeMap(tip.buildDir);
+              const mapped = Object.keys(map).sort();
+              if (mapped.length > 0) report.codeMap = mapped.map((key) => ({ spec: key, files: Object.entries(map[key]!).map(([file, what]) => ({ file, what })) }));
+              const rebuilding = placeOfCode(tip.buildDir) !== undefined ? readTakeOut(tip.buildDir) : undefined;
+              if (rebuilding !== undefined) {
+                report.takingOut = rebuilding.specs;
+                if (rebuilding.takenOut) report.takenOut = true;
+              }
               const halted = state.held?.why ?? state.halted?.why ?? state.conformanceHalted?.why;
               if (halted !== undefined) report.why = halted;
               else {
@@ -2491,6 +2541,19 @@ async function promptOf(next: { plainFile: string; spec: SpecSnapshot; planned: 
 /** Nothing runs, is planned or is waiting there, as its code is built from its spec as it is. */
 export function isUpToDate(status: ModuleStatus): boolean {
   return status.why === UP_TO_DATE && status.running === undefined && status.planned.length === 0 && status.startOver === undefined;
+}
+
+/**
+ * The person's /regenerate with nothing named: the module brought up to its spec, and - once that finds every codebase
+ * up to date - all its functional specs regenerated again, as though named, its code kept and redone where each is.
+ * The modules it requires keep theirs. A module with no functional specs is said to be up to date, as ever.
+ */
+export async function bringUpOrRegenerateAgain(loop: WorkLoop, cwd: string, plainFile: string, options: { model?: string } = {}): Promise<ModuleStatus[]> {
+  const statuses = await loop.bringUp(plainFile, options);
+  if (statuses.length === 0 || !statuses.every(isUpToDate)) return statuses;
+  const tip = resolveRequiresChain(resolve(cwd, plainFile), [], undefined, { allowNoFunctionalities: true }).at(-1)!;
+  if (tip.funcIds.length === 0) return statuses;
+  return loop.regenerateAgain(plainFile, tip.funcIds.map((funcId) => `${tip.moduleName}:${funcId}`), options);
 }
 
 export function describeModules(statuses: ModuleStatus[], options: { for?: "chat" | "command line" } = {}): string {

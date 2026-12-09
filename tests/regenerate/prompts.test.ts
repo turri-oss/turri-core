@@ -433,3 +433,49 @@ describe("the build's identity, and the code's build files", () => {
     expect(conformance).not.toContain("<how to invoke it>");
   });
 });
+
+describe("the code map, in the prompts of the agents that change the code", () => {
+  const map = {
+    "demo:mine-one": { "src/mine.py": "the mine-one command", "tests/test_mine.py": "its unit tests" },
+    "demo:mine-two": { "src/mine.py": "the mine-two command" },
+    "base:greet": { "src/greet.py": "" },
+  };
+  const conformanceSpecs = { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Mine one."], conformance_tests: [], acceptance_tests: [] };
+
+  it("shows the coding agent where each functional spec's code is, file by file", () => {
+    const render = codingPrompt({ codeMap: map });
+    expect(render).toContain("<code map>");
+    expect(render).toContain("- src/mine.py: demo:mine-one - the mine-one command; demo:mine-two - the mine-two command");
+    expect(render).toContain("- src/greet.py: base:greet\n");
+    expect(render).not.toContain("Only the files of the functional specs this job touches are listed");
+  });
+
+  it("shows only the files of the job's functional specs once the map is too long to show whole", async () => {
+    const { codeMapBlock } = await import("../../src/regenerate/prompt.ts");
+    const long = { ...map, "demo:other": Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`src/other_${i}.py`, "more"])) };
+    const block = codeMapBlock(long, ["demo:mine-one"])!;
+    expect(block).toContain("Only the files of the functional specs this job touches are listed");
+    expect(block).toContain("- src/mine.py: demo:mine-one - the mine-one command");
+    expect(block).not.toContain("src/other_0.py");
+    expect(block).not.toContain("demo:mine-two");
+    expect(codeMapBlock(long, [])).toBeNull();
+    expect(codeMapBlock({}, ["demo:mine-one"])).toBeNull();
+  });
+
+  it("shows the coding agent nothing of it when there is none", () => {
+    expect(codingPrompt({ codeMap: {} })).not.toContain("<code map>");
+    expect(codingPrompt()).not.toContain("<code map>");
+  });
+
+  it("shows the conformance agent where the code it tests is", () => {
+    const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b", codeMap: map });
+    expect(conformance).toContain("<code map>");
+    expect(conformance).toContain("- tests/test_mine.py: demo:mine-one - its unit tests");
+  });
+
+  it("asks the coding agent to mark its code with the functional spec it implements, and the conformance agent to keep the marks true", () => {
+    expect(codingPrompt()).toContain("Mark the code with the functional spec it implements");
+    const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b" });
+    expect(conformance).toContain("Code you change keeps its marks true.");
+  });
+});

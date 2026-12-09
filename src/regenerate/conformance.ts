@@ -60,6 +60,7 @@ import { buildConformancePrompt, functionalitiesByModule, moduleSection, scenari
 import { diffFiles, digestFiles } from "./codebase.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
 import { baseOfCodebase } from "./base-folder.ts";
+import { readCodeMap } from "./code-map.ts";
 import {
   findTestRemovals,
   inventoryTests,
@@ -304,6 +305,7 @@ export async function renderConformanceTests(
       touched,
       ...(startedFrom !== undefined ? { base: startedFrom } : {}),
       ...(place !== undefined ? { buildInto: true } : {}),
+      codeMap: readCodeMap(buildDir),
     }),
     scripts,
     ["conformance", "unit"],

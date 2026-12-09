@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { credentialRefusal, isCredentialFile } from "./credentials.ts";
@@ -16,7 +16,7 @@ import {
 import { Type } from "typebox";
 import { renderPrompt } from "../prompts.ts";
 import { NOTES_FILE } from "./notes.ts";
-import { projectDirOf, RECORD_FILE } from "./paths.ts";
+import { CODE_MAP_FILE, projectDirOf, RECORD_FILE, TAKE_OUT_FILE } from "./paths.ts";
 import { walledOff } from "./place.ts";
 import { commandTimeoutMs } from "../config.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./testing.ts";
@@ -154,6 +154,9 @@ function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
 
 /** The record of what the code is built from is the harness's: no agent reads it either - nothing in it is theirs to go by. */
 function refuseRecord(path: string): void {
+  if (basename(path) === CODE_MAP_FILE || basename(path) === TAKE_OUT_FILE) {
+    throw new ConfinementError(`${basename(path)} is turri's own record of where each functional spec's code is: no agent reads or writes it - hand your changes over with submit_work.`);
+  }
   if (basename(path) !== RECORD_FILE) return;
   throw new ConfinementError(`${RECORD_FILE} is the harness's record of what the code is built from: no agent reads or writes it.`);
 }
@@ -171,13 +174,23 @@ function refuseKeptOutput(raw: string, path: string, cwd: string): void {
  */
 function refuseWalledOff(path: string, verb: "read" | "write", roots: string[]): void {
   // The walls of the agent's folders, not of the path: the project's own agents are not walled off from it.
-  const { closed, readOnly } = walledOff(roots);
+  const { closed, readOnly, sealed } = walledOff(roots);
+  if (insideAny(path, sealed)) throw new ConfinementError(sealedRefusal(path));
   if (insideAny(path, closed)) {
     throw new ConfinementError(`${path} is in the ***plain project the code is built from, or turri's own records of it - turri's and the person's, not part of the code: no agent reads or writes them. What you build from is in your prompt.`);
   }
   if (verb === "write" && insideAny(path, readOnly)) {
     throw new ConfinementError(`${path} is the person's own git repository: it is read, never written. turri keeps the history of your work itself.`);
   }
+}
+
+/** Why the old code of a folder built again from scratch is out of reach - said by the file tools and the command check. */
+export function sealedRefusal(path: string): string {
+  return (
+    `${path} holds the code this pulse replaces - the person's git history, or a build output the folder's .gitignore ` +
+    "keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from " +
+    "the spec in your prompt."
+  );
 }
 
 function check(raw: string | undefined, cwd: string, roots: string[], verb: "read" | "write", allowed: Allowed = {}): void {
@@ -248,6 +261,32 @@ function guardedOps(roots: string[], verb: "read" | "write", allowed: Allowed = 
       refuseHarnessFiles(path, allowed);
     }
   };
+}
+
+/**
+ * A file deleted, fenced as `write` is - for an agent with no shell to delete one with (the take-out, take-out.ts).
+ * A folder is not deleted: its files are, one by one.
+ */
+export function createDeleteTool(workdir: string, write: string[]): AnyTool {
+  const root = resolve(workdir);
+  const roots = write.map((dir) => resolve(dir));
+  const ops = guardedOps(roots, "write");
+  return defineTool({
+    name: "delete",
+    label: "Delete a file",
+    description: "Delete a file in your folder, by its path. A folder is not deleted: delete its files.",
+    promptSnippet: "delete a file",
+    parameters: Type.Object({ path: Type.String({ description: "The file's path, from your folder or absolute" }) }),
+    async execute(_id, params) {
+      check(params.path, root, roots, "write");
+      const path = absolutize(params.path, root);
+      ops(path);
+      if (!existsSync(path)) return { content: [{ type: "text" as const, text: `${params.path} is not there.` }], details: {} };
+      if (statSync(path).isDirectory()) return { content: [{ type: "text" as const, text: `${params.path} is a folder: delete its files.` }], details: {} };
+      rmSync(path);
+      return { content: [{ type: "text" as const, text: `Deleted ${params.path}.` }], details: {} };
+    },
+  }) as AnyTool;
 }
 
 export interface ConfinedTools {

@@ -20,6 +20,11 @@ async function agentRunning(command: string, session: StubSession, prompt: strin
     });
     return "Done.";
   }
+  // Asked to hand the work over once it passes, it does - not a turn the test is about either.
+  if (prompt.startsWith("The work passes. Call submit_work")) {
+    await session.tools.find((candidate) => candidate.name === "submit_work")?.execute("id", { summary: "Done.", changes: [] });
+    return "Handed over.";
+  }
   // Its task is its instructions: the turn that begins it reads as the task.
   prompts.push(prompt === BEGIN ? (session.task ?? prompt) : prompt);
   // The conformance agent checks its suite; the coding agent, which has none, its unit tests.
@@ -163,6 +168,7 @@ describe("rendering a spec diff", () => {
         return "Done.";
       }
       if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
+      if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
       coderTurns += 1;
       // It keeps failing the same way until it is told the cause.
       const told = prompt.includes("use StaticPool in the test engine");
@@ -213,6 +219,7 @@ describe("rendering a spec diff", () => {
           return "Done.";
         }
         if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
+      if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
         // It hangs until it is told what hangs.
         const told = prompt.includes("drop the HANG marker");
         await own("write")!.execute("id", { path: "test_app.py", content: told ? hanging.replace("# HANG", "# no longer hangs") : hanging });
@@ -268,6 +275,7 @@ describe("rendering a spec diff", () => {
           return "Done.";
         }
         if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
+      if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
         seen.coderTurns += 1;
         await own("write")!.execute("id", { path: "test_app.py", content: passing });
         return agentRunning("python3 -m unittest discover", session, prompt);
@@ -330,6 +338,7 @@ describe("rendering a spec diff", () => {
         return "Done.";
       }
       if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
+      if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
       prompts.push(prompt === BEGIN ? (session.task ?? prompt) : prompt);
       if (prompt.includes("take self first")) {
         await own("write")!.execute("id", { path: "test_app.py", content: variant("self, url, params=None") });

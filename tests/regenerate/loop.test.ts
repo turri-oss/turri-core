@@ -1817,6 +1817,49 @@ describe("a module being planned", () => {
 
 });
 
+describe("the person's /regenerate with nothing named", () => {
+  it("regenerates every functional spec of an up-to-date module again, its code kept", async () => {
+    const { bringUpOrRegenerateAgain } = await import("../../src/regenerate/loop.ts");
+    writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
+    const { run } = runner();
+    const again: string[][] = [];
+    const loop = createWorkLoop({
+      registry: createJobRegistry(),
+      cwd: dir,
+      planner: false,
+      run: (job, onDelta) => (again.push(job.planned.cases.again.map((spec) => spec.funcId)), run(job, onDelta)),
+    });
+    // Not built yet: built as ever, nothing regenerated again.
+    await bringUpOrRegenerateAgain(loop, dir, "app.plain");
+    await loop.drain();
+    expect(again.flat()).toEqual([]);
+    again.length = 0;
+
+    // Built from the spec as it is: every functional spec regenerated again, its code not taken out.
+    await bringUpOrRegenerateAgain(loop, dir, "app.plain");
+    expect(JSON.stringify(readRecord(codeDir()))).toContain("regenerate_again");
+    await loop.drain();
+    expect(again.flat().sort()).toEqual(["say-goodbye", "say-hello"]);
+    expect(historyLog(codeDir())).not.toContain("start from scratch");
+    expect(JSON.stringify(readRecord(codeDir()))).not.toContain("regenerate_again");
+  });
+
+  it("starts nothing more while the module has work left from a spec change - that is regenerated alone", async () => {
+    const { bringUpOrRegenerateAgain } = await import("../../src/regenerate/loop.ts");
+    writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
+    const { ran, run } = runner();
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    ran.length = 0;
+    writePlain(dir, "app.plain", app([["say-hello", "Say hello loudly."], "Say goodbye."]));
+    await bringUpOrRegenerateAgain(loop, dir, "app.plain");
+    await loop.drain();
+    expect(ran.map((pulse) => pulse.patch)).toEqual([["say-hello"]]);
+    expect(JSON.stringify(readRecord(codeDir()))).not.toContain("regenerate_again");
+  });
+});
+
 describe("a module regenerated from scratch", () => {
   it("has its code taken out, kept in its history, and all of it regenerated from its spec - built though nothing changed", async () => {
     const { historyLog } = await import("../../src/regenerate/lineage.ts");

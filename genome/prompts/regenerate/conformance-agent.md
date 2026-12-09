@@ -80,6 +80,8 @@ Write conformance tests for {{functionality}}.
   the software itself - it does not build or start, or does what the specification says it must not - is
   fixed in the code, never worked around in the tests: no mocking, no skipping, no changing what they
   expect, no pointing them elsewhere.
+- The code is marked with the functional spec each part implements, in comments naming it as `module:func-id`:
+  they help you find it. Code you change keeps its marks true.
 - The code's unit tests are kept passing: run them with run_unit_tests after you change the code. Where a
   conformance test found what the unit tests missed, make it show in a unit test too. Write no conformance
   test in the code folder, and remove a unit test only when it asserts nothing meaningful - saying which and why.

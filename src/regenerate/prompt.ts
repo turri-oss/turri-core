@@ -17,6 +17,7 @@ import type { JobCases } from "./drift.ts";
 import type { RequiredSpec } from "./state.ts";
 import { isMove, resourcesChanged, scenarioLines, type SpecChange } from "./spec-steps.ts";
 import { renderPrompt } from "../prompts.ts";
+import { byFileText, specKey, type CodeMap } from "./code-map.ts";
 
 /**
  * Everything already in the code: the required modules' functional specs, bottom of the
@@ -149,8 +150,36 @@ export function baseFolderBlock(base: { folder: string; files: string[] } | unde
   });
 }
 
+/** The most lines of the code map a prompt shows whole: past it, only the files of the job's functional specs. */
+const CODE_MAP_LINES = 150;
+
+/**
+ * The code map as an agent is shown it, file by file (code-map.ts): whole, or - past `CODE_MAP_LINES` - only the files
+ * of `focus`, the functional specs the job touches (`module:func-id`). Null when there is nothing to show.
+ */
+export function codeMapBlock(map: CodeMap, focus: string[]): string | null {
+  const whole = byFileText(map);
+  if (whole === "") return null;
+  if (whole.split("\n").length <= CODE_MAP_LINES) return renderPrompt("regenerate/code-map", { map: whole, cut: false });
+  const focused = byFileText(map, focus);
+  return focused === "" ? null : renderPrompt("regenerate/code-map", { map: focused, cut: true });
+}
+
+/** The functional specs a job touches by case, as the code map names them: `module:func-id`. */
+export function touchedKeys(cases: JobCases | undefined, moduleName: string, which: Array<"add" | "patch" | "again" | "delete">): string[] {
+  if (cases === undefined) return [];
+  return which.flatMap((kind) => cases[kind].map((spec) => specKey(spec.module ?? moduleName, spec.funcId)));
+}
+
 export interface SpecDiffPromptInput {
   moduleName: string;
+  /** Where the code of the codebase's functional specs is (code-map.ts), shown as `<code map>`: see `codeMapBlock`. */
+  codeMap?: CodeMap;
+  /**
+   * Built again from scratch in a `build-into:` folder: what the take-out before it removed, file by file - the code
+   * map's paths and what each pulse added there (code-map.ts `byFileText`).
+   */
+  takenOut?: string;
   /** The spec change, as a diff of the .plain files. */
   diff: string;
   /** The change item by item, from what the code is built from to the spec it ends on: shown section by section in place of the diff. */
@@ -558,6 +587,8 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
     all.length === 0 ? null : `<already implemented>\n${functionalitiesByModule(all, input.moduleName, "implemented")}\n</already implemented>`,
     input.codebase ? `<codebase>\n${input.codebase}\n</codebase>` : null,
     baseFolderBlock(input.base),
+    input.takenOut !== undefined ? renderPrompt("regenerate/taken-out", { map: input.takenOut }).trim() : null,
+    input.codeMap !== undefined ? codeMapBlock(input.codeMap, touchedKeys(input.cases, input.moduleName, ["patch", "again", "delete"])) : null,
     linkedResourcesSection(input.linkedResources),
     input.changes !== undefined && input.changes.length > 0
       ? specChangeBlock(describeSpecChange(input.changes, input.moduleName))
@@ -618,6 +649,8 @@ export interface ConformancePromptInput {
   diff?: string;
   /** The module each definition and req belongs to: see `sectionModules`. */
   modules?: SectionModules;
+  /** Where the code of the codebase's functional specs is (code-map.ts), shown as `<code map>`: see `codeMapBlock`. */
+  codeMap?: CodeMap;
 }
 
 /**
@@ -646,6 +679,10 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     alreadyImplemented(input.moduleName, input.diff !== undefined ? functionalities : functionalities.slice(0, -1), input.funcIds, input.required ?? []),
     // What came from the base folder the codebase started from: a fix of the code keeps it.
     baseFolderBlock(input.base),
+    // Where the code is: what the tests reach, and what a failing test may show wrong.
+    input.codeMap !== undefined
+      ? codeMapBlock(input.codeMap, forChange ? touchedKeys(input.cases, input.moduleName, ["add", "patch", "again", "delete"]) : [specKey(input.moduleName, input.funcId ?? "")])
+      : null,
     linkedResourcesSection(input.linkedResources),
     input.diff !== undefined
       ? specChangeBlock(input.diff, true)
