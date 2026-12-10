@@ -6,13 +6,15 @@ import { adoptRun, forgetChat, forgetSessionFile, recordRun, type ChatRecord, ty
 import { debugMode, type SentinelSetting } from "./config.ts";
 import type { AskUserIO } from "./ask.ts";
 import { firstLine, record } from "./regenerate/ledger.ts";
-import type { Job, JobRegistry } from "./regenerate/jobs.ts";
+import { pulseModule, type Job, type JobRegistry } from "./regenerate/jobs.ts";
 import type { Launch } from "./launch-track.ts";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { newNotice, noticeTask, SENTINEL, sentinelStartChoice, wentWrong, type ChatRole, type Conclusion, type Notice, type NoticeAnswer, type NoticeInput, type SentinelCheck } from "./notice.ts";
 import { emitSessionEvent, type SessionEvent } from "./session-events.ts";
 import { createSessionSpending, type SessionSpending } from "./session-spending.ts";
 import type { ModelOutOfReach } from "./chat-model.ts";
+import type { PulseCheckpointFinding } from "./pulse-checkpoint.ts";
+import type { SubagentRegistry, SubagentRun } from "./capture/subagent.ts";
 
 /**
  * The chats of a turri session.
@@ -62,6 +64,8 @@ export interface TurriHost {
   onEvent?(event: SessionEvent): void;
   /** A job started, moved to another stage, did something, or ended. */
   onJobChange?(job: Job): void;
+  /** A sub-agent was queued, started, reported trace/usage, or ended (`final`). */
+  onSubagentChange?(subagent: SubagentRun, final: boolean): void;
   /** What is planned changed with no job - a module being planned, or planned. */
   onPlanChange?(): void;
   /** The dialogs ask_user puts its questions in - the conversation's and a skill's interview - instead of the terminal's. */
@@ -107,10 +111,10 @@ export interface TurriHost {
    */
   noticesShown?: boolean;
   /**
-   * The person asked to see something the front end shows - `/pulses` - in the chat named: true when it shows it. Unset
+   * The person asked to see something the front end shows - `/pulses`, `/subagents` - in the chat named: true when it shows it. Unset
    * or false, the chat lists it in text.
    */
-  reveal?(target: { kind: "pulses" | "pulse" | "map"; id?: string }, context: { chat: string }): boolean;
+  reveal?(target: { kind: "pulses" | "pulse" | "map" | "subagents" | "subagent"; id?: string }, context: { chat: string }): boolean;
   /** pi's own settings, the last entry of /settings: opened where the front end has them. False or unset: said to open only there. */
   openPiSettings?(): boolean;
   /** Sign in to a provider - pi's own dialog - where the front end has it: true once opened. Unset or false: /login says what to set. */
@@ -153,6 +157,8 @@ export interface ChatInstance {
   concluded(conclusion: Conclusion): void;
   /** The person answered a notice with something to do: the chat's agent started on it. */
   act(task: string): void;
+  /** A silent background 5-minute pulse checkpoint spotted a problem: delivered to the chat once idle. */
+  pulseCheckpoint?(job: Job, finding: PulseCheckpointFinding): void;
   /** How hard the chat's model thinks now: sub-agents started from it think as hard. */
   thinkingLevel(): string | undefined;
   /** The chat's context, as its tools get it - for its model and its providers. */
@@ -208,6 +214,7 @@ export interface TurriCore {
   readonly cwd: string;
   readonly host: TurriHost;
   readonly jobs: JobRegistry;
+  readonly subagents?: SubagentRegistry;
   /** turri's extension, for pi to build into each chat's session. */
   readonly extension: ExtensionFactory;
   /** Whether chats can be opened beside the one there is - with a driver that has somewhere to put them. */
@@ -248,8 +255,10 @@ export interface TurriCore {
   adopt(session: AgentSession): ChatState;
   /** For a driver: `chat` is on the screen now. */
   showing(chat: ChatState): void;
-  /** For the extension: a pulse ended - told to the chat that asked for it, or, with the sentinel on, to the sentinel. */
+  /** For the extension: a pulse ended - told to the chat that asked for it, or, with the sentinel on, to the sentinel (failed pulses always notify the chat). */
   jobFinished(job: Job): void;
+  /** For the extension: a background 5-minute pulse checkpoint spotted a problem in a running pulse - told to the chat once idle. */
+  jobCheckpoint(job: Job, finding: PulseCheckpointFinding): void;
   /**
    * For the extension: a launch started, or ended. Started, the sentinel's check of a pulse or a check of its codebase is
    * paused, to carry on once the codebase's launches are settled. Ended, one after a pulse, with the sentinel off: told to
@@ -288,6 +297,7 @@ export interface CoreOptions {
   cwd: string;
   host: TurriHost;
   jobs: JobRegistry;
+  subagents?: SubagentRegistry;
   /** The extension, as it builds itself into a chat. */
   extension: (pi: ExtensionAPI, link: ChatLink) => void;
   /** Record the open chats in .turri/chats.json - not for pi's print, json and rpc modes. */
@@ -372,6 +382,8 @@ const TITLE_CHARS = 32;
 
 /** What the sentinel is given: a pulse that finished, or functional specs a host asked it to check. */
 type SentinelWork = { pulse: Job } | { check: SentinelCheck };
+/** What waits while the person is asked whether to start the sentinel: a failed pulse already told to its chat carries `announced`. */
+type HeldWork = { pulse: Job; announced?: true } | { check: SentinelCheck };
 
 /** A chat's open questions: `onChange` told as each opens and closes - the chat's "question" status. */
 function watchedQuestions(onChange: () => void): Set<() => void> {
@@ -434,7 +446,7 @@ export function createChats(options: CoreOptions): TurriCore {
    */
   let consent: "unasked" | "asking" | "given" | "declined" = "unasked";
   let asking: Notice | undefined;
-  const held: SentinelWork[] = [];
+  const held: HeldWork[] = [];
   const run: RunRecord = { run: randomUUID().slice(0, 8), pid: process.pid, started: new Date().toISOString(), chats: [] };
 
   const changed = () => {
@@ -536,6 +548,7 @@ export function createChats(options: CoreOptions): TurriCore {
     cwd,
     host,
     jobs,
+    ...(options.subagents !== undefined ? { subagents: options.subagents } : {}),
     extension: (pi) => options.extension(pi, core.attach(pi)),
     get canOpen() {
       return driver !== undefined;
@@ -711,7 +724,12 @@ export function createChats(options: CoreOptions): TurriCore {
       if (consent === "asking" && setting() !== "ask") settleStart(setting() === true ? "given" : "declined", "superseded");
       if (core.sentinelOn()) {
         if (consent === "asking" || (setting() === "ask" && consent === "unasked" && sentinelChat() === undefined && askToStart(job))) {
-          held.push({ pulse: job });
+          if (wentWrong(job)) {
+            toAsker(job);
+            held.push({ pulse: job, announced: true });
+          } else {
+            held.push({ pulse: job });
+          }
           changed();
           return;
         }
@@ -719,6 +737,19 @@ export function createChats(options: CoreOptions): TurriCore {
         return;
       }
       toAsker(job);
+    },
+
+    jobCheckpoint(job, finding) {
+      const asked = chats.find((chat) => chat.id === job.chat && chat.role !== SENTINEL && chat.instance !== undefined);
+      const where = asked ?? personFacing();
+      if (where === undefined) return;
+      if (where.id !== shownId) where.unread = true;
+      try {
+        where.instance?.pulseCheckpoint?.(job, finding);
+      } catch {
+        /* a chat let go before the checkpoint reached it */
+      }
+      changed();
     },
 
     launchChanged(launch) {
@@ -809,7 +840,7 @@ export function createChats(options: CoreOptions): TurriCore {
       const check = conclusion.check !== undefined ? checks.get(conclusion.check) : undefined;
       const target = personFacing(chats.find((chat) => chat.id === job?.chat));
       if (target === undefined) return undefined;
-      const module = conclusion.module ?? job?.module ?? check?.module;
+      const module = conclusion.module ?? (job !== undefined ? pulseModule(job) : undefined) ?? check?.module;
       const pulse = conclusion.pulse ?? job?.pulse;
       // How the person tries it themselves, as the launch the sentinel tested in said it: they hear it whoever tested it.
       let tryIt: string | undefined;
@@ -913,15 +944,15 @@ export function createChats(options: CoreOptions): TurriCore {
 
   /** A pulse ended, told to the chat that asked for it - as without a sentinel - or the chat shown, when that one is closed. */
   function toAsker(job: Job): void {
-    const asked = chats.find((chat) => chat.id === job.chat);
-    const chat = asked?.instance !== undefined ? asked : (core.shownChat() ?? chats[0]);
+    const asked = chats.find((chat) => chat.id === job.chat && chat.role !== SENTINEL);
+    const chat = asked?.instance !== undefined ? asked : (personFacing() ?? core.shownChat() ?? chats[0]);
     if (chat === undefined) return;
     if (chat.id !== shownId) chat.unread = true;
     try {
       chat.instance?.announce(job);
     } catch {
       // A chat let go as the pulse ended: the one shown is told instead.
-      const shown = core.shownChat();
+      const shown = personFacing() ?? core.shownChat();
       if (shown !== undefined && shown !== chat) shown.instance?.announce(job);
     }
     changed();
@@ -983,33 +1014,39 @@ export function createChats(options: CoreOptions): TurriCore {
       if ("check" in work) {
         if (core.sentinelOn()) sentinelChecks(work.check);
         else unchecked(work.check, "the person did not start the sentinel");
-      } else if (core.sentinelOn()) sentinelFinished(work.pulse);
-      else toAsker(work.pulse);
+      } else if (core.sentinelOn()) sentinelFinished(work.pulse, { announced: work.announced });
+      else if (work.announced !== true) toAsker(work.pulse);
     }
     changed();
   }
 
   /**
-   * A pulse ended, with the sentinel on: the chat the person looks at says so - its agent told of one that landed, to
-   * tell the person it landed and what the sentinel does with it, and nothing more; of one that went wrong, not, the
-   * sentinel's notice being what it hears of it - and the sentinel is given it, opened in the background when it is not
-   * open.
+   * A pulse ended, with the sentinel on: one that landed is shown in the chat the person looks at, its agent told to say
+   * it landed and what the sentinel does with it; one that failed or did not pass always notifies its chat so the agent
+   * tells the person and reacts at once - and the sentinel is given every finished pulse in the background.
    */
-  function sentinelFinished(job: Job): void {
+  function sentinelFinished(job: Job, options: { announced?: boolean } = {}): void {
     const asked = chats.find((chat) => chat.id === job.chat && chat.role !== SENTINEL);
     const where = personFacing(asked);
-    if (where !== undefined) {
-      if (where.id !== shownId) where.unread = true;
-      try {
-        where.instance?.landed(job, { tell: !wentWrong(job) });
-      } catch {
-        /* a chat let go as the pulse ended: the sentinel still hears of it */
+    const wrong = wentWrong(job);
+    if (options.announced !== true) {
+      if (wrong) {
+        toAsker(job);
+      } else if (where !== undefined) {
+        if (where.id !== shownId) where.unread = true;
+        try {
+          where.instance?.landed(job, { tell: true });
+        } catch {
+          /* a chat let go as the pulse ended: the sentinel still hears of it */
+        }
       }
     }
     changed();
     toSentinel(async () => {
       // No room for it, or nowhere to open it: the pulse is told as it is without one.
-      const sentinel = await openSentinel(() => (asked ?? where)?.instance?.announce(job));
+      const sentinel = await openSentinel(() => {
+        if (!wrong && options.announced !== true) (asked ?? where)?.instance?.announce(job);
+      });
       if (sentinel !== undefined) await takeWork(sentinel, { pulse: job });
     });
   }

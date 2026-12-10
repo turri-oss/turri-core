@@ -476,6 +476,13 @@ describe("the code map, in the prompts of the agents that change the code", () =
   it("asks the coding agent to mark its code with the functional spec it implements, and the conformance agent to keep the marks true", () => {
     expect(codingPrompt()).toContain("Mark the code with the functional spec it implements");
     const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b" });
-    expect(conformance).toContain("Code you change keeps its marks true.");
+    expect(conformance).toContain("every file you change has\n  that comment updated in the same edit");
+  });
+
+  it("asks the coding agent to open each file with a few lines of what it is, and the conformance agent to keep them true", () => {
+    expect(codingPrompt()).toContain("the\n  functional specs whose behaviour is in it, each as `module:func-id` - often several");
+    expect(codingPrompt()).toContain("Every file you change, you update its opening comment in the same edit");
+    const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b" });
+    expect(conformance).toContain("Each file opens with a short comment on what it holds and the\n  functional specs whose behaviour is in it.");
   });
 });

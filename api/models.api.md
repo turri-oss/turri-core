@@ -195,6 +195,7 @@ export interface ProjectConfig {
     baseFolder?: string;
     buildInto?: string;
     cacheKeep?: number;
+    captureConformance?: boolean;
     captureFrom?: string;
     codingModel?: ModelChoice;
     commandTimeout?: number;
@@ -207,12 +208,14 @@ export interface ProjectConfig {
     launchAfterPulse?: boolean;
     ledgerKeep?: number;
     maxLinesPerPulse?: number;
+    // (undocumented)
     maxSpecsPerPulse?: number;
     models?: Partial<Record<AgentRole | "default", RoleChoice>>;
     module?: string;
     mutationTesting?: boolean;
     parallelJobs?: number;
     prepareEnvironmentScript?: string;
+    pulseMode?: PulseMode;
     review?: boolean;
     rulesOff?: string[];
     sentinel?: SentinelSetting;
@@ -229,6 +232,9 @@ export function projectModels(config: Pick<ProjectConfig, "harnessModel" | "codi
     coding?: ModelChoice;
     judge?: ModelChoice;
 };
+
+// @public
+export type PulseMode = "auto" | "module";
 
 // @public
 export interface RoleChoice extends ModelChoice {

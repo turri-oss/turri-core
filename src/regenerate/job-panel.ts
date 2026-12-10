@@ -28,7 +28,7 @@ export function finishedMark(job: Job, paint: MarkPaint = PLAIN_MARKS): string {
   return paint.success("✓");
 }
 
-export function pulseCost(job: Job): string {
+export function pulseCost(job: Pick<Job, "usage">): string {
   return job.usage.cost > 0 ? ` · $${job.usage.cost.toFixed(2)}` : "";
 }
 

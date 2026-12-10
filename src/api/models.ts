@@ -38,7 +38,7 @@ export {
   type Vendor,
   type VendorPreset,
 } from "../init-config.ts";
-export type { AgentRole, ProjectConfig, RoleChoice, SentinelSetting } from "../config.ts";
+export type { AgentRole, ProjectConfig, PulseMode, RoleChoice, SentinelSetting } from "../config.ts";
 export { AGENT_ROLES } from "../config.ts";
 export { piModelCatalogue, signIn as signInHint, type CatalogueModel, type ModelCatalogue } from "../model-check.ts";
 export { installedModelRuntime, EXTENSION_PROVIDERS } from "../installed-providers.ts";

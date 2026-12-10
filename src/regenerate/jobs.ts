@@ -768,7 +768,7 @@ export function createJobRegistry(options?: {
   };
 }
 
-export function formatDuration(job: Job): string {
+export function formatDuration(job: Pick<Job, "startedAt" | "finishedAt">): string {
   return formatElapsed((job.finishedAt ?? Date.now()) - job.startedAt);
 }
 
@@ -795,13 +795,43 @@ export function firstRegeneration(jobs: Job[], since: number): { started?: numbe
 }
 
 /**
+ * The module whose ***plain a pulse actually regenerates or tests. When a chain is built in its tip codebase (such as
+ * `sp-engine -> sp-ui -> multiplayer` in a `build-into:` project), `job.module` names the tip codebase (`multiplayer`)
+ * while the pulse's functional specs or diff may belong to a module below (`sp-engine` or `sp-ui`).
+ */
+export function pulseModule(job: Pick<Job, "module" | "cases" | "diff">): string | undefined {
+  if (job.module === undefined) return undefined;
+  if (job.cases === undefined) return job.module;
+  const touched = [...job.cases.add, ...job.cases.patch, ...job.cases.again, ...job.cases.delete];
+  const modules = [...new Set(touched.map((spec) => spec.module).filter((name) => name !== ""))];
+  if (modules.length === 1) return modules[0];
+  if (modules.length > 1) return modules.join(", ");
+  if (job.diff !== undefined && job.diff.trim() !== "") {
+    const files: string[] = [];
+    for (const line of job.diff.split("\n")) {
+      const match = /^\+\+\+ (?:b\/)?(.+\.plain)$/.exec(line);
+      if (match === null) continue;
+      const path = match[1]!;
+      // Skip imported templates (`template/...`) and test plain files (`tests/<module>/<func-id>.plain`).
+      if (path.includes("/")) continue;
+      const name = path.replace(/\.plain$/, "");
+      if (name !== "" && !files.includes(name)) files.push(name);
+    }
+    if (files.length === 1) return files[0];
+    if (files.length > 1) return files.join(", ");
+  }
+  return job.module;
+}
+
+/**
  * What a pulse is called wherever it is shown in a line: its module, kind and number - `shorty · regenerate pulse 3`,
  * `shorty · conformance pulse 6` - never what it regenerates, which is the agents' words and long. A job of no module,
  * what was asked for.
  */
 export function pulseName(job: Job): string {
-  if (job.module === undefined) return job.summary;
-  return job.pulse !== undefined ? `${job.module} · ${job.kind} pulse ${job.pulse}` : `${job.module} ${job.kind}`;
+  const module = pulseModule(job);
+  if (module === undefined) return job.summary;
+  return job.pulse !== undefined ? `${module} · ${job.kind} pulse ${job.pulse}` : `${module} ${job.kind}`;
 }
 
 /** What the agent is told when it checks on a job. */

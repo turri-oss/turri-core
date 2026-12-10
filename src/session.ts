@@ -8,7 +8,7 @@ import type { ModelOutOfReach } from "./chat-model.ts";
 import { lastRun, type RunRecord } from "./chat-records.ts";
 import { interruptChat, type ChatInfo, type ChatState, type TurriCore, type TurriHost } from "./chats.ts";
 import type { ClientInfo } from "./client.ts";
-import { configFilesOf, modelSpec, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec, type ConfigOverrides } from "./config.ts";
+import { configFilesOf, modelSpec, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec, type ConfigOverrides, type PulseMode } from "./config.ts";
 import { readSetting, settingOf, type SettingKey, type SettingValues } from "./config-edit.ts";
 import { createTurriCore, parallelJobs, plannedLoop, sessionLaunchesOf, sessionLoop, turnOnConformance } from "./extension.ts";
 import { PACKAGE_ROOT } from "./environment.ts";
@@ -32,6 +32,7 @@ import type { Launch } from "./launch-track.ts";
 import type { Conclusion, Notice, NoticeAnswer } from "./notice.ts";
 import type { SessionEvent, SkillProgress } from "./session-events.ts";
 import type { CaptureProgress } from "./capture/progress.ts";
+import type { SubagentRun } from "./capture/subagent.ts";
 import type { SessionSpending } from "./session-spending.ts";
 import { changeSetting, givenValue, reachable, ruleNames, settingCandidates } from "./settings.ts";
 import { discoverSkills } from "./skills.ts";
@@ -50,8 +51,10 @@ export type Question =
   | { kind: "select"; title: string; options: string[]; /** What to read to answer it. */ context?: string; /** The option to start on. */ at?: number }
   | { kind: "input"; title: string; context?: string };
 
-/** Where a front end shows what turri asks it to: every pulse, one pulse, the spec map. */
-export type RevealTarget = { kind: "pulses" | "map" } | { kind: "pulse"; id: string };
+/** Where a front end shows what turri asks it to: every pulse, one pulse, the spec map, or the sub-agents. */
+export type RevealTarget =
+  | { kind: "pulses" | "map" | "subagents" }
+  | { kind: "pulse" | "subagent"; id: string };
 
 /** turri makes each chat's pi session itself, and lets it go. */
 export interface ManagedSessions {
@@ -137,6 +140,10 @@ export interface SessionOverrides {
   mutationTesting?: boolean;
   /** Keep what turri writes for a person debugging it (logs, sessions, outputs). */
   debug?: boolean;
+  /** Whether `/capture` writes test reqs, testing scenarios and a conformance testing script (`--skip-capture-conformance` sets false). */
+  captureConformance?: boolean;
+  /** How work is cut into pulses: `auto` or `module` (`--pulse-per-module` sets `module`). */
+  pulseMode?: PulseMode;
 }
 
 export interface TurriOptions {
@@ -170,6 +177,8 @@ export interface TurriEventMap {
   notification: { chat?: string; text: string; level: "info" | "warning" | "error" };
   /** A pulse started, moved on, or ended; `final` once it ended and is not run again as another. */
   job: { job: Job; final: boolean };
+  /** A sub-agent was queued, started, updated its trace/usage, or ended (`final`). */
+  subagent: { subagent: SubagentRun; final: boolean };
   /** What is planned changed, with no pulse changing. */
   plan: Record<never, never>;
   /** A launch asked for, started, or ended. */
@@ -410,6 +419,14 @@ export interface Turri {
     halt(target: HaltTarget): Promise<string>;
   };
 
+  readonly subagents: {
+    /** Every sub-agent queued, running or finished this session, oldest first. */
+    list(): SubagentRun[];
+    get(id: string): SubagentRun | undefined;
+    /** Whether any sub-agent is running or queued now. */
+    busy(): boolean;
+  };
+
   readonly launches: {
     /** This session's launches, oldest first. */
     list(): Launch[];
@@ -559,6 +576,9 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     onJobChange: (job) => {
       emit({ type: "job", job: snapshot(job), final: job.replacedBy === undefined && (job.status === "succeeded" || job.status === "failed" || job.status === "stopped") });
       mapMoved();
+    },
+    onSubagentChange: (subagent, final) => {
+      emit({ type: "subagent", subagent: snapshot(subagent), final });
     },
     onPlanChange: () => {
       emit({ type: "plan" });
@@ -816,6 +836,14 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
         return haltLaunched(target.launched, sessionLaunchesOf(core.jobs)?.track);
       },
     },
+    subagents: {
+      list: () => snapshot(core.subagents?.list() ?? []),
+      get: (id) => {
+        const found = core.subagents?.get(id);
+        return found !== undefined ? snapshot(found) : undefined;
+      },
+      busy: () => core.subagents?.busy() === true,
+    },
     launches: {
       list: () => snapshot(sessionLaunchesOf(core.jobs)?.track.list() ?? []),
       running: () => runningLaunched(),
@@ -937,6 +965,8 @@ function sessionConfigOverrides(overrides: SessionOverrides | undefined): Config
     ...(overrides.review !== undefined ? { review: overrides.review } : {}),
     ...(overrides.mutationTesting !== undefined ? { mutationTesting: overrides.mutationTesting } : {}),
     ...(overrides.debug !== undefined ? { debug: overrides.debug } : {}),
+    ...(overrides.captureConformance !== undefined ? { captureConformance: overrides.captureConformance } : {}),
+    ...(overrides.pulseMode !== undefined ? { pulseMode: overrides.pulseMode } : {}),
   } as ConfigOverrides;
 }
 

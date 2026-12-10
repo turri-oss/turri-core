@@ -36,6 +36,7 @@ export type SettingValues = {
   "launch-after-pulse": boolean;
   sentinel: boolean | "ask";
   "conformance-tests": boolean;
+  "capture-conformance": boolean;
   "test-dir": string;
   "base-folder": string;
   "unittests-script": string;
@@ -43,6 +44,7 @@ export type SettingValues = {
   "prepare-environment-script": string;
   "testing-scripts-run-on": "in-place" | "copy";
   "parallel-jobs": number;
+  "pulse-mode": "auto" | "module";
   "max-specs-per-pulse": number;
   "max-lines-per-pulse": number;
   "turn-limit": number;
@@ -157,6 +159,7 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
     "launch-after-pulse": { about: "whether every pulse that lands code is launched, in the background", kind: "boolean", unset: "false", effect: "next-landing" },
     sentinel: { about: "whether a chat of its own checks every finished pulse, tests what is launched, and tells you what is wrong - ask: you are asked before it first opens", kind: "choice", options: ["ask", "true", "false"], unset: "ask", effect: "next-landing", personOnly: true },
     "conformance-tests": { about: "whether functional specs' scenarios are written and conformance tested - false: none, and the chat's conform refused", kind: "boolean", unset: "false", effect: "now", personOnly: true },
+    "capture-conformance": { about: "whether /capture writes test reqs, testing scenarios and a conformance testing script - false skips them", kind: "boolean", unset: "true", effect: "now", projectOnly: true },
     "test-dir": { about: "the folder of the test plain files, a folder per module in it, by path from the project root", kind: "path", unset: "tests", effect: "now" },
     "base-folder": { about: "a folder a codebase that requires no other module starts from, by path from the project root - code to build on, files to use, copied in once", kind: "path", unset: "none: it starts empty", effect: "next-pulse" },
     "unittests-script": { about: "the unit testing script, by path from the project root", kind: "path", unset: "the one run_unittests*.sh found", effect: "next-test-run" },
@@ -164,6 +167,7 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
     "prepare-environment-script": { about: "run on the build before every conformance testing script run, by path from the project root - optional", kind: "path", unset: "the one prepare_environment*.sh found, else none", effect: "next-test-run" },
     "testing-scripts-run-on": { about: "what the testing scripts run on: the code itself, or a fresh copy", kind: "choice", options: ["in-place", "copy"], unset: "in-place", effect: "next-test-run" },
     "parallel-jobs": { about: "how many pulses run at once, on modules that share nothing", kind: "number", options: ["1", "2", "3", "4", "6"], min: 1, unset: "half this machine's cores, one to four", effect: "now", projectOnly: true },
+    "pulse-mode": { about: "how work is cut into pulses: auto (planner groups up to max-specs-per-pulse) or module (one whole pulse per module)", kind: "choice", options: ["auto", "module"], unset: "auto", effect: "next-plan" },
     "max-specs-per-pulse": { about: "the most functional specs the planner groups into one pulse", kind: "number", options: ["1", "2", "3", "4", "5", "6"], min: 1, unset: "3", effect: "next-plan" },
     "max-lines-per-pulse": { about: "the most lines of ***plain in one pulse before a group is split", kind: "number", options: ["60", "120", "200", "300"], min: 1, unset: "120", effect: "next-plan" },
     "turn-limit": { about: "seconds each agent turn has, for every role without its own - 0 for none", kind: "number", options: SECONDS, min: 0, unset: "120", effect: "next-pulse" },

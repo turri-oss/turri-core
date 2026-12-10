@@ -93,6 +93,8 @@ export const SENTINEL_CHECK_MESSAGE = "turri_sentinel_check";
 export const SENTINEL_RESUME_MESSAGE = "turri_sentinel_resume";
 /** A pulse landed, told to the chat the person is in while the sentinel has it. */
 export const JOB_LANDED_MESSAGE = "turri_job_landed";
+/** A silent background checkpoint spotted a problem in a pulse still running after 5 minutes. */
+export const PULSE_CHECKPOINT_MESSAGE = "turri_pulse_checkpoint";
 /** A notice the person answered with something to do: the task. */
 export const NOTICE_ANSWER_MESSAGE = "turri_notice_answer";
 /** A launch this chat is to hear of ended. */
@@ -133,6 +135,7 @@ export interface ChatMessageMap {
   [SENTINEL_CHECK_MESSAGE]: { checkId: string; module: string; funcIds: string[] };
   [SENTINEL_RESUME_MESSAGE]: undefined;
   [JOB_LANDED_MESSAGE]: JobRef;
+  [PULSE_CHECKPOINT_MESSAGE]: JobRef;
   [NOTICE_ANSWER_MESSAGE]: undefined;
   [LAUNCH_MESSAGE]: { launch: string; status: LaunchStatus; replacedBy?: string };
   [CAPTURE_MESSAGE]: { root: string; plainDir: string; started?: number; piece?: number; what?: string };
@@ -211,6 +214,7 @@ const MESSAGE_SCHEMAS = {
   [SENTINEL_CHECK_MESSAGE]: Type.Object({ checkId: Str, module: Str, funcIds: Type.Array(Str) }),
   [SENTINEL_RESUME_MESSAGE]: undefined,
   [JOB_LANDED_MESSAGE]: JobRefSchema,
+  [PULSE_CHECKPOINT_MESSAGE]: JobRefSchema,
   [NOTICE_ANSWER_MESSAGE]: undefined,
   [LAUNCH_MESSAGE]: Type.Object({ launch: Str, status: Type.Enum(["waiting", "running", "launched", "failed", "stopped", "superseded"]), replacedBy: Opt(Str) }),
   [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str, started: Opt(Type.Number()), piece: Opt(Type.Number()), what: Opt(Str) }),
@@ -235,7 +239,7 @@ const entriesMatch: { [K in keyof ChatEntryMap]: Same<StaticOf<(typeof ENTRY_SCH
 };
 const messagesMatch: { [K in keyof ChatMessageMap]: Same<StaticOf<(typeof MESSAGE_SCHEMAS)[K]>, ChatMessageMap[K]> } = {
   turri_command_outcome: true, turri_job: true, turri_sentinel_concluded: true, turri_skill_run: true, turri_spec_conflict: true,
-  turri_sentinel_pulse: true, turri_sentinel_check: true, turri_sentinel_resume: true, turri_job_landed: true, turri_notice_answer: true, turri_launch: true, turri_capture: true,
+  turri_sentinel_pulse: true, turri_sentinel_check: true, turri_sentinel_resume: true, turri_job_landed: true, turri_pulse_checkpoint: true, turri_notice_answer: true, turri_launch: true, turri_capture: true,
   turri_capture_report: true,
 };
 void entriesMatch;

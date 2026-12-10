@@ -216,6 +216,8 @@ export interface ChatMessageMap {
     // (undocumented)
     [NOTICE_ANSWER_MESSAGE]: undefined;
     // (undocumented)
+    [PULSE_CHECKPOINT_MESSAGE]: JobRef;
+    // (undocumented)
     [SENTINEL_CHECK_MESSAGE]: {
         checkId: string;
         module: string;
@@ -344,6 +346,9 @@ export function createTurri(options?: TurriOptions): Promise<Turri>;
 export function describeAgents(tallies: AgentTally[]): string[];
 
 // @public
+export function describeUsage(usage: UsageReport | undefined): string;
+
+// @public
 export function didNotPass(job: Job): boolean;
 
 // @public
@@ -448,7 +453,7 @@ export interface FailurePlace {
 export function focusOf(pages: MarkedPage[]): MarkedPage | undefined;
 
 // @public (undocumented)
-export function formatDuration(job: Job): string;
+export function formatDuration(job: Pick<Job, "startedAt" | "finishedAt">): string;
 
 // @public
 export interface Frontend {
@@ -1381,6 +1386,9 @@ export interface ProjectTestPlainFile {
 }
 
 // @public
+export const PULSE_CHECKPOINT_MESSAGE = "turri_pulse_checkpoint";
+
+// @public
 export interface PulseCases {
     // (undocumented)
     add: PulseSpec[];
@@ -1393,7 +1401,10 @@ export interface PulseCases {
 }
 
 // @public (undocumented)
-export function pulseCost(job: Job): string;
+export function pulseCost(job: Pick<Job, "usage">): string;
+
+// @public
+export type PulseMode = "auto" | "module";
 
 // @public
 export function pulseName(job: Job): string;
@@ -1474,9 +1485,9 @@ export type Question = {
 
 // @public
 export type RevealTarget = {
-    kind: "pulses" | "map";
+    kind: "pulses" | "map" | "subagents";
 } | {
-    kind: "pulse";
+    kind: "pulse" | "subagent";
     id: string;
 };
 
@@ -1586,6 +1597,7 @@ export interface SentinelCheck {
 
 // @public
 export interface SessionOverrides {
+    captureConformance?: boolean;
     // (undocumented)
     codingModel?: string;
     debug?: boolean;
@@ -1595,6 +1607,7 @@ export interface SessionOverrides {
     judgeModel?: string;
     // (undocumented)
     mutationTesting?: boolean;
+    pulseMode?: PulseMode;
     // (undocumented)
     review?: boolean;
 }
@@ -1636,6 +1649,7 @@ export type SettingValues = {
     "launch-after-pulse": boolean;
     sentinel: boolean | "ask";
     "conformance-tests": boolean;
+    "capture-conformance": boolean;
     "test-dir": string;
     "base-folder": string;
     "unittests-script": string;
@@ -1643,6 +1657,7 @@ export type SettingValues = {
     "prepare-environment-script": string;
     "testing-scripts-run-on": "in-place" | "copy";
     "parallel-jobs": number;
+    "pulse-mode": "auto" | "module";
     "max-specs-per-pulse": number;
     "max-lines-per-pulse": number;
     "turn-limit": number;
@@ -1824,6 +1839,40 @@ export interface StartOverQuestion {
     title: string;
 }
 
+// @public (undocumented)
+export interface SubagentRun {
+    activity: string[];
+    agents: AgentTally[];
+    chat?: string;
+    error?: string;
+    // (undocumented)
+    finishedAt?: number;
+    folders: string[];
+    // (undocumented)
+    id: string;
+    model?: string;
+    name: string;
+    now?: {
+        label: string;
+        since: number;
+    };
+    // (undocumented)
+    queuedAt: number;
+    resultFile?: string;
+    sequence: number;
+    shell: boolean;
+    startedAt: number;
+    // (undocumented)
+    status: SubagentStatus;
+    task: string;
+    transcript: TranscriptEntry[];
+    usage: UsageReport;
+    writes?: string;
+}
+
+// @public (undocumented)
+export type SubagentStatus = "queued" | "running" | "succeeded" | "failed" | "stopped";
+
 // @public
 export type TestingStep = "test reqs" | "conformance testing script" | "scenarios";
 
@@ -1935,6 +1984,12 @@ export interface Turri {
         }, options?: SkillRunOptions): Promise<SkillResult>;
     };
     spending(): SessionSpending;
+    // (undocumented)
+    readonly subagents: {
+        list(): SubagentRun[];
+        get(id: string): SubagentRun | undefined;
+        busy(): boolean;
+    };
     // (undocumented)
     readonly work: {
         status(): WorkStatus;
@@ -2098,6 +2153,10 @@ export interface TurriEventMap {
     };
     spending: {
         spending: SessionSpending;
+    };
+    subagent: {
+        subagent: SubagentRun;
+        final: boolean;
     };
 }
 

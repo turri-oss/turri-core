@@ -68,6 +68,7 @@ A :User: can edit a :Task: using :TaskModalSpec:.
 
 ## When to link
 - Link content too long or too structured to state inline, or used from more than one place (through a concept, as above); state a short fact in the text instead
+- Link authored user-observable artefacts that have no external asset file of their own - colour palettes, theme/layout tokens, inline or procedural graphics and icon definitions, embedded templates or prompts, message catalogues, and curated preset or lookup tables - from files under `resources/` (or the module's annex under `resources/annex/`) so `.plain` stays concise while regenerated software reproduces the exact visuals, text and data
 - Never link generated code - it lives in `plain_modules/`, not `resources/`
 - The exact interface goes in interface files under `resources/interface/` (`interface-files.md`); the exact detail of
   implementation reqs in the module's annex under `resources/annex/` (`annexes.md`)

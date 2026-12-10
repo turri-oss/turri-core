@@ -13,7 +13,7 @@ Under `sentinel: ask`, the first finished pulse adds a question to notifications
 - **Not this session**, or **Dismiss** - no sentinel until turri starts again;
 - **Turn it off for this project** - `sentinel: false` is written.
 
-Finished pulses appear in notifications immediately. Their reviews wait until you answer. Leaving the tab or pressing `esc` keeps the question open. Once you answer, turri does not ask again in the same session.
+Finished pulses appear in notifications immediately, and a pulse that fails or does not pass always notifies its chat at once so the chat's agent tells you and reacts without waiting for your answer. Reviews of landed pulses wait until you answer. Leaving the tab or pressing `esc` keeps the question open. Once you answer, turri does not ask again in the same session.
 
 `/sentinel` sets it from the chat - `/sentinel ask`, `/sentinel on`, `/sentinel off`, or `/sentinel` alone to pick - written to `config.turri.yaml` as `/settings sentinel` does.
 

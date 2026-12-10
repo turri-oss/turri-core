@@ -61,6 +61,8 @@ export interface PlanInput {
   testPlainPath?: TestPlainPath;
   /** How big a pulse may be - the config's `max-specs-per-pulse` and `max-lines-per-pulse`; unset, MAX_SPECS_PER_JOB and MAX_LINES_PER_JOB. */
   limits?: PulseLimits;
+  /** `module`: one whole pulse per module, skipping the planner and the size limits. Default: `auto`. */
+  pulseMode?: "auto" | "module";
 }
 
 /** How big a pulse may be: how many functional specs, and how many lines of spec with the definitions they bring. */
@@ -447,6 +449,7 @@ function newRequiredSpecsOf(net: SpecChange[], current: MarshalledPlainSource): 
 }
 
 interface Chunk {
+  module?: string;
   title: string;
   specs: SpecChange[];
   definitions: SpecChange[];
@@ -457,11 +460,25 @@ interface Chunk {
   joined?: SpecChange[];
 }
 
+/** The module a tree item came from in a requires chain (`item.module`, else `defaultModule`). */
+function changeModuleOf(change: SpecChange, defaultModule: string | undefined): string | undefined {
+  for (const side of [change.after, change.before]) {
+    if (side === undefined) continue;
+    try {
+      const mod = (JSON.parse(side) as { module?: unknown }).module;
+      if (typeof mod === "string" && mod !== "") return mod;
+    } catch {
+      /* not an object with a module tag */
+    }
+  }
+  return defaultModule;
+}
+
 /**
  * The definitions each chunk uses, in order: the concepts its items name, and those its definitions name in turn -
- * each definition with the first chunk that uses it. Those nothing uses go with the last.
+ * each definition with the first chunk that uses it. Those nothing uses go with their own module's last chunk (else the last).
  */
-function placeDefinitions(chunks: Chunk[], definitions: SpecChange[]): void {
+function placeDefinitions(chunks: Chunk[], definitions: SpecChange[], defaultModule?: string): void {
   const byConcept = new Map<string, SpecChange>();
   for (const definition of definitions) for (const concept of definedBy(textOf(definition))) byConcept.set(concept, definition);
   const placed = new Set<SpecChange>();
@@ -477,7 +494,13 @@ function placeDefinitions(chunks: Chunk[], definitions: SpecChange[]): void {
     }
   }
   const left = definitions.filter((definition) => !placed.has(definition));
-  if (left.length > 0 && chunks.length > 0) chunks.at(-1)!.definitions.push(...left);
+  if (left.length > 0 && chunks.length > 0) {
+    for (const definition of left) {
+      const mod = changeModuleOf(definition, defaultModule);
+      const own = mod !== undefined ? [...chunks].reverse().find((chunk) => chunk.module === mod) : undefined;
+      (own ?? chunks.at(-1)!).definitions.push(definition);
+    }
+  }
 }
 
 /**
@@ -649,14 +672,7 @@ const WHAT: Record<string, string> = {
 /** A change to what is built as the grouping agent is shown it: what it is, how it changes, and its text as it is now - or was, taken out. */
 function builtChangeOf(change: SpecChange, number: number, moduleName: string | undefined): BuiltChange {
   const id = funcIdOf(change);
-  let module: string | undefined;
-  if (change.section === REQUIRED_FUNCTIONAL_SPECS) {
-    try {
-      module = (JSON.parse(change.after ?? change.before ?? "{}") as { module?: string }).module;
-    } catch {
-      // Not an item with a module.
-    }
-  } else if (change.section === FUNCTIONAL_REQUIREMENTS) module = moduleName;
+  const module = changeModuleOf(change, moduleName);
   return {
     number,
     kind: change.kind === "change" ? "changed" : change.kind === "remove" ? "taken out" : "added",
@@ -753,17 +769,65 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
     };
   });
   const bySpec = new Map(specs.map((change, index) => [index + 1, change]));
+  const byNumbered = new Map(numbered.map((spec) => [spec.number, spec]));
   const firstBuilt = () => builtChanges.filter((change) => (builtTo.get(change) ?? "first") === "first");
   const chunksFor = (list: Array<{ specs: number[]; title: string }>): Chunk[] => [
     ...(firstBuilt().length > 0 ? [{ title: builtTitle(firstBuilt()), specs: [], definitions: [], reqs: [], built: firstBuilt() }] : []),
-    ...list.map((group) => ({
-      title: group.title,
-      specs: group.specs.map((number) => bySpec.get(number)!),
-      definitions: [],
-      reqs: [],
-      joined: builtChanges.filter((change) => group.specs.includes(builtTo.get(change) as number)),
-    })),
+    ...list.map((group) => {
+      const mod = group.specs[0] !== undefined ? (byNumbered.get(group.specs[0])?.module ?? input.moduleName) : input.moduleName;
+      return {
+        ...(mod !== undefined ? { module: mod } : {}),
+        title: group.title,
+        specs: group.specs.map((number) => bySpec.get(number)!),
+        definitions: [],
+        reqs: [],
+        joined: builtChanges.filter((change) => group.specs.includes(builtTo.get(change) as number)),
+      };
+    }),
   ];
+
+  // Whole-module mode (`pulse-mode: module` / `--pulse-per-module`): every functional spec of a module goes into one
+  // pulse, with each module's own definitions and reqs kept in that module's pulse - never spilled into pulse 1.
+  if (input.pulseMode === "module" && !(input.track === "conformance" && input.separately === true)) {
+    const moduleGroups: Array<{ module: string; specs: number[]; title: string }> = [];
+    for (const spec of numbered) {
+      const mod = spec.module ?? input.moduleName ?? "";
+      const last = moduleGroups.at(-1);
+      if (last !== undefined && last.module === mod) last.specs.push(spec.number);
+      else moduleGroups.push({ module: mod, specs: [spec.number], title: "" });
+    }
+    for (const group of moduleGroups) {
+      group.title = editTitle(group.specs.map((number) => bySpec.get(number)!));
+    }
+    for (let index = 0; index < builtChanges.length; index += 1) {
+      const change = builtChanges[index]!;
+      const mod = builtShown[index]?.module;
+      const target =
+        (mod !== undefined ? moduleGroups.find((group) => group.module === mod) : undefined) ??
+        (moduleGroups.length === 1 ? moduleGroups[0] : undefined);
+      if (target !== undefined) builtTo.set(change, target.specs[0]!);
+    }
+    const buildModuleDraft = (): DraftJob[] => {
+      const moduleChunks = chunksFor(moduleGroups);
+      const newModuleChunks = moduleChunks.filter((chunk) => chunk.built === undefined);
+      const chunkForChange = (change: SpecChange): Chunk | undefined => {
+        const mod = changeModuleOf(change, input.moduleName);
+        return (mod !== undefined ? newModuleChunks.find((chunk) => chunk.module === mod) : undefined) ?? newModuleChunks[0] ?? moduleChunks[0];
+      };
+      for (const change of [...implementationReqs, ...testReqs, ...otherAdds]) {
+        chunkForChange(change)?.reqs.push(change);
+      }
+      placeDefinitions(moduleChunks, definitions, input.moduleName);
+      return draftOf(moduleChunks, net);
+    };
+    const moduleDraft = buildModuleDraft();
+    if (checkDraft(input, moduleDraft).length === 0) return moduleDraft;
+    builtTo.clear();
+    const separatedBuiltDraft = buildModuleDraft();
+    if (checkDraft(input, separatedBuiltDraft).length === 0) return separatedBuiltDraft;
+    const whole: DraftJob = { title: editTitle(net), reason: "the whole of the work, in one job", changes: net.map((change) => change.id) };
+    if (checkDraft(input, [whole]).length === 0) return [whole];
+  }
   const conformance = input.track === "conformance";
   // The conformance tests are grouped and their reqs placed by the harness: their agents are only asked for titles.
   const planners = conformance ? undefined : agents;
@@ -821,7 +885,7 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   let chunks = chunksFor(groups);
 
   // 2. The definitions each group uses.
-  placeDefinitions(chunks, definitions);
+  placeDefinitions(chunks, definitions, input.moduleName);
 
   // 3. Where each implementation req and test req goes.
   const newChunks = () => chunks.filter((chunk) => chunk.built === undefined);
@@ -840,15 +904,19 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
     if (placement === undefined && planners !== undefined) record({ kind: "planner.fellBack", step: "place", why: answer === undefined ? "no placement was given" : firstLine(placeProblems(placeInput, answer).join(" "), 300) });
     if (placement === undefined && planners !== undefined) say("the placement did not hold - every implementation req with the first pulse, every test req with the first conformance pulse");
   }
-  /** A req's chunk: its group, the built job, or the first job of the new work for "all". */
-  const chunkOf = (to: Target): Chunk => (to === "built" ? builtChunk()! : to === "all" ? newChunks()[0]! : newChunks()[to - 1]!);
+  /** A req's chunk: its group, the built job, or - for "all" - the first job of its own module's new work (else the first). */
+  const firstChunkFor = (change: SpecChange): Chunk => {
+    const mod = changeModuleOf(change, input.moduleName);
+    return (mod !== undefined ? newChunks().find((chunk) => chunk.module === mod) : undefined) ?? newChunks()[0]!;
+  };
+  const chunkOf = (to: Target, change: SpecChange): Chunk => (to === "built" ? builtChunk()! : to === "all" ? firstChunkFor(change) : newChunks()[to - 1]!);
   const place = () => {
     for (const chunk of chunks) chunk.reqs = [];
-    implementationReqs.forEach((change, index) => chunkOf(placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all").reqs.push(change));
-    testReqs.forEach((change, index) => chunkOf(placement?.testReqs.find((entry) => entry.req === index + 1)?.to ?? 1).reqs.push(change));
-    newChunks()[0]?.reqs.push(...otherAdds);
+    implementationReqs.forEach((change, index) => chunkOf(placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all", change).reqs.push(change));
+    testReqs.forEach((change, index) => chunkOf(placement?.testReqs.find((entry) => entry.req === index + 1)?.to ?? "all", change).reqs.push(change));
+    for (const change of otherAdds) firstChunkFor(change)?.reqs.push(change);
     // What the reqs name is defined with them, or before.
-    placeDefinitions(chunks, definitions);
+    placeDefinitions(chunks, definitions, input.moduleName);
   };
   place();
 
@@ -858,7 +926,7 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
     /** The size of the group starting at `first` in a trial grouping, its definitions placed as they would be. */
     const sizeIn = (list: Array<{ specs: number[]; title: string }>, first: number): number => {
       const trial = chunksFor(list);
-      placeDefinitions(trial, definitions);
+      placeDefinitions(trial, definitions, input.moduleName);
       const chunk = trial.find((candidate) => candidate.specs[0] === bySpec.get(first));
       return chunk !== undefined ? movableSize(chunk) : 0;
     };

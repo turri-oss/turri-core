@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, createExecutor } from "../pi.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
 import { reportActivity } from "./activity.ts";
 import { record } from "./ledger.ts";
@@ -212,7 +213,7 @@ export async function createUnitReviewer(options: {
     tools: [...fence.names, ...canItFail.map((tool) => tool.name), "submit_review"],
     model: options.model,
     label: `${options.label} reviewer`, role: "reviewer",
-    system: fence.note,
+    system: [fence.note, projectAgentsBlock(projectAgentsFiles(options.buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task: unitReviewTask({ ...options, canItFail: options.unitScript !== undefined }),
     compaction: { instructions: REVIEWER_COMPACTION },
     budget: { calls: REVIEWER_CALLS, finish: ["submit_review"] },

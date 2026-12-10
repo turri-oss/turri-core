@@ -5,6 +5,7 @@ import { compileSkill, type Reporter } from "./graph.ts";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { createExecutor } from "./pi.ts";
 import { plainWriteTools } from "./plain-files.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "./project-agents.ts";
 import { skillShell } from "./self-invocation.ts";
 import { toolchainsBlock } from "./stack.ts";
 import { clearOfStop, describeToolCall, describeToolResult, withStopSignal } from "./regenerate/activity.ts";
@@ -200,7 +201,7 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     // A skill writes specs; the rules it is held to are in its system prompt - and what this machine can build, so the
     // stack it offers or chooses is one that can be regenerated here.
     rules: true,
-    system: toolchainsBlock(),
+    system: [toolchainsBlock(), projectAgentsBlock(projectAgentsFiles(opts.cwd), { code: false })].filter((part) => part !== "").join("\n\n"),
     resumeFrom: resumed?.sessionFile,
     // Its run picks it back up (resume) and the side questions read it (btw): saved whatever the mode.
     saveSession: true,

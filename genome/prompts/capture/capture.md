@@ -63,22 +63,57 @@ is left out, the order you go in. What must hold, below, holds whatever it says:
 not, keep to what must hold and tell the person why{{#if unattended}}, in the report{{/if}}. Your writers and helpers
 know only the tasks you write: give each what of the guide bears on its task.
 {{/if}}
+{{#if agentsInContext}}
+
+The codebase has an AGENTS.md (`{{agentsFile}}`), which is in your context and is given automatically to your `subagent`s
+and `cultivate` skills: follow its workflow guidance for this capture (such as pacing, a quick first-guess demo pass, or
+sharing info upfront) as well as its stack, tooling, build/test commands and domain notes, within what must hold below.
+{{/if}}
+{{#if hasAgents}}
+
+The codebase has an AGENTS.md (`{{agentsFile}}`), also given automatically to your `subagent`s and `cultivate` skills:
+
+{{agents}}
+
+Follow its workflow guidance for this capture (such as pacing, a quick first-guess demo pass, or sharing info upfront) as
+well as its stack, tooling, build/test commands and domain notes, within what must hold below.
+{{/if}}
 
 What must hold:
 - The codebase is read, never written: you write only in {{plainDir}}.
 - The ***plain says what the code does now - not what it should do, nor what its docs claim. Every fact comes from the
-  code, its tests or running it, never from a name alone. Behaviour that looks wrong is captured as it is, and said in
-  the report.
+  code, its tests or running it, never from a name alone (unless an AGENTS.md in your context, `--guide` or the person's
+  words ask for a quick / best-first-guess pass: then infer a clean first draft from the map, AGENTS.md and key entry
+  points, and note what was inferred in the report). Behaviour that looks wrong is captured as it is, and said in the
+  report.
 - Every ***plain rule in your system prompt holds, for every line written.
-- The person sees how far you have got only through capture_progress. Give it your plan first, from the map, before
-  any other work of the capture - the phases you will go through, each with its share of the work - then move it as you
-  go: each phase as you start it, its items as they are done, and what you are on.
+- Keep `capture_progress` up to date so the person sees your progress bar: give it your plan first, from the map, before
+  other work of the capture - the phases you will go through, each with its share of the work - then move it as you go:
+  each phase as you start it, its items as they are done, and what you are on. If an AGENTS.md in your context, `--guide`
+  or the person's words ask you to provide info upfront, share a concise upfront overview in the chat right as you start
+  (alongside or right after your first `capture_progress` call).
+- When an AGENTS.md in your context, `--guide` or the person's words ask for a quick / best-first-guess / demo capture,
+  optimise for speed: plan straight from the map, AGENTS.md and the main entry points without reading every file or
+  spawning slow sub-agents, write the first minimal parsing module immediately so {{#if conformance}}both `cultivate` testing-script skills
+  run{{else}}the `cultivate` unit-testing-script skill runs{{/if}} in parallel with the rest of your writing, {{#if conformance}}skip running scenarios on a copy of the original and {{/if}}skip exhaustive
+  `capture_coverage` sweeps, and record in `{{work}}/report.md` that this was a quick first-guess pass and what was
+  inferred or deferred.
+{{#if conformance}}
 - The testing scripts are written in the background while you capture, never waited for. As soon as the first module
   parses - write it first - start both with cultivate, implement-unit-testing-script and
   implement-conformance-testing-script side by side, `plainFile` that module by its whole path,
   {{plainDir}}/<module>.plain (a path is read from this chat's folder), and go on. A part on a stack of its own has its own
   config.turri.<module>.yaml and its own scripts, started as soon as its first module parses. They are no phase of your
   plan{{#if earlier}}; a piece before may have written them already{{/if}}.
+{{else}}
+- Conformance is off for this capture (`capture-conformance: false` / `--skip-capture-conformance`): write NO
+  `***test reqs***` (and import no conformance template), write NO test plain files or testing scenarios
+  (`tests/<module>/<func-id>.plain`), and write NO conformance testing script. Start ONLY
+  `implement-unit-testing-script` with `cultivate`, `plainFile` {{plainDir}}/<module>.plain, as soon as the first module
+  parses, and go on (never call `implement-conformance-testing-script`). A part on a stack of its own gets its own
+  `config.turri.<module>.yaml` and its own unit testing script. It is no phase of your plan{{#if earlier}}; a piece before
+  may have written it already{{/if}}.
+{{/if}}
 - What the code leaves open, you decide, and say in the report.
 {{#if unattended}}
   Nobody is here to answer: never ask.
@@ -87,21 +122,42 @@ What must hold:
 {{/if}}
 
 The level - where a capture most often goes wrong:
-- The ***plain is the software as its users see it - a person, a client, a calling program: what goes in and what comes
-  out, the interface, outputs, messages, errors and the state it keeps. How it is built is the coding agent's to choose.
-- So it never names a private function, an internal class or its fields, a variable, the algorithm or a library the
-  code happens to use - unless the interface shows it: what callers call or import, what the original's tests use, what
-  an output depends on. A functional spec that another implementation, with the same interface and the same outputs,
-  would fail says too much. Implementation reqs name the stack, never the code's own structure.
+- **Intent first - never bury intent in technical detail.** The ***plain is the software as its users see it - a
+  person, a client, a calling program: what it achieves, what goes in and what comes out, outputs, messages, errors and
+  the state it keeps, written so a human sees the intent at a glance. How it is built inside is the coding agent's to
+  choose.
+- **No raw code function, method or constant names in `.plain` (never write `` `getWormSprites()` `` in `.plain`).**
+  Adding obscure function, method, field or constant names into `.plain` makes it unreadable:
+  - Internal helpers, private classes or fields (`nextDist`, `nextIndex`), local variables, and library or canvas API
+    calls (`fillRect`, `drawImage`) never appear in `.plain` or interface files at all.
+  - When a function, method, class or constant IS part of the public interface (what callers import or call), **still
+    do not put its raw code identifier into `.plain`**. Instead, create a readable `:Concept:` in `***definitions***`
+    and link that `:Concept:` via comment/text on the declaration in `{{plainDir}}/resources/interface/...` alongside
+    `func-id:`. Never list source filenames with symbol inventories (`sprites.ts (WORM_SIZE, getWormSprites)`) in
+    `***implementation reqs***`.
+- **Preserve user-observable content, visuals and authored data embedded in code - in `resources/`, never paraphrased
+  away.** `{{plainDir}}/base` only receives *non-code* files; anything authored inside source files is **not** in
+  `base/`. Separate *incidental mechanics* (helper decomposition, internal data structures, caching - left to the coding
+  agent) from *authored definitions that shape what a user actually sees, reads or receives*: visual designs, colour
+  palettes, theme and layout tokens, inline or procedural graphics/icons/artwork, shaders, terminal formatting, embedded
+  prompts or HTML/email/document templates, user-facing copy and message catalogues, and curated presets or domain
+  lookup tables. Summarising those vaguely ("draws an icon", "uses a warm palette", "sends a prompt") causes
+  regeneration to invent completely different visuals, text or outputs. Keep `.plain` prose short and intent-first, and
+  capture those embedded artefacts **exact** in `{{plainDir}}/resources/` (in `resources/annex/<module>.md` or a
+  dedicated file under `resources/` linked through a `:Concept:`), stripped of private code boilerplate.
+- **Equations of all types - especially rendering math - go into the annex by default.** Whenever exact fidelity needs
+  equations, formulas, rendering or canvas math, coordinate projections, pixel or hitbox offsets, animation frame
+  schedules, bit-shifts, timing curves, numerical thresholds or tables of constants, keep the clear domain **intent** in
+  `.plain` and put the equations and technical detail into `{{plainDir}}/resources/annex/<module>.md` (keyed by
+  `## :Concept:` or `## <func-id>`, and linked once from `***implementation reqs***`). The annex is still never a dump
+  for private variable names or line-by-line code transcription (`annexes.md`).
 - It is far shorter than the code. A functional spec says what an operation achieves, not each step the code takes: a
   module that reads like its code told in prose is at the wrong level.
 - It is exact where the interface is: names, parameters, defaults, outputs, messages, exit codes, formats - in
   interface files, {{plainDir}}/resources/interface, a file a surface in the surface's own standard, every entry
-  naming its functional specs by func-id, as the rules say. An interface file the codebase has - an OpenAPI file, its
-  .proto files - is copied in as it is, its func-ids added. The prose of the functional specs stays short.
-- A req's detail too long to read among the implementation reqs - a field-by-field transformation, a table of codes -
-  goes in the module's annex, {{plainDir}}/resources/annex/<module>.md, under the concept its req names. The annex is
-  never where what the level leaves out goes: what fails the rules for implementation reqs is in no file.
+  naming its functional specs by func-id (and linking its `:Concept:` in text/comment for code surfaces), as the rules
+  say. An interface file the codebase has - an OpenAPI file, its .proto files - is copied in as it is, its func-ids
+  added. The prose of the functional specs stays short and speaks in `:Concepts:`.
 
 The codebase was mapped by code, with no model: every file sorted into code, tests and the rest; each code file parsed -
 its definitions with their signatures and lines, the code it uses, the tests that use it; the code in build order, each
@@ -157,9 +213,11 @@ Ways that work - hints, not steps: take what helps this codebase, and leave the 
   the modules before them define; read what each returns against the whole before it lands - a concept defined once,
   behaviour specified once - and copy it in, editing what does not fit, never typing it out again. Below that size,
   writers cost more time than they save: each spends minutes getting to know its part, and sees only that part.
+{{#if conformance}}
 - Check the scenarios against the original in batches, never one at a time - and past a few modules, hand the checks to
   sub-agents side by side, `shell: true`, each a few modules' scenarios to run on its copy and return what does not
   hold, while you go on. Write each check once, as the scenario: never a second time in a harness of your own.
+{{/if}}
 - Review your work with sub-agents only when the capture is too large for you to hold; a small one you have read whole -
   check it as you write it.
 
@@ -178,31 +236,44 @@ You are done when:
   tests, and named it in `base-folder:`, and copies them again at each /capture. {{#if buildsInto}}The regenerated code is
   built on the codebase itself, where those files are, so the base folder is not used while {{plainDir}} builds into it.
   {{else}}The regenerated code starts from that folder. {{/if}}The ***plain refers to what the software reads there by its
-  path. The folder is turri's, made again from the codebase at each /capture.
+  path. The folder is turri's, made again from the codebase at each /capture. Authored user-observable assets that live
+  *inside source code files* (visuals, inline or procedural graphics, colour palettes, style/theme tokens, embedded
+  templates or prompts, user-facing copy, curated presets and domain tables) are **not** in `base/`: they are captured
+  exact under `{{plainDir}}/resources/` (in the module's annex or a linked resource file) so regenerated software
+  reproduces the same look, copy and outputs rather than inventing new ones.
 {{#if part}}
-- The code of this piece is accounted for: captured, or left out with why. The rest of the codebase is for the pieces to
-  come: neither captured nor said to be left out.
+- The code of this piece is accounted for: captured, or left out with why. On a quick first-guess pass asked for by
+  AGENTS.md, `--guide` or the person's words, capture the core user-facing functionality and note what was deferred in
+  the report. The rest of the codebase is for the pieces to come: neither captured nor said to be left out.
 {{else}}
 - All the code is accounted for: captured{{#if earlier}} - by this piece or the ones before{{/if}} - or left out with why.
+  On a quick first-guess pass asked for by AGENTS.md, `--guide` or the person's words, capture the core user-facing
+  functionality and note what was deferred in the report.
 {{/if}}
+{{#if conformance}}
 - Every functional spec that needs scenarios by the rules has its test plain file - conformance tests are on in
   {{plainDir}}, whatever you are told of this chat's own folder - and every scenario has been run on the original, as its
-  conformance test will be, from outside through the interface, and holds.
+  conformance test will be, from outside through the interface, and holds (unless AGENTS.md, `--guide` or the person's
+  words ask for a quick first-guess pass: then skip running scenarios on the original and note that in the report).
+{{else}}
+- No test plain files, testing scenarios, `***test reqs***` or conformance testing script were written: conformance is
+  off in {{plainDir}}.
+{{/if}}
 - {{#if part}}What this piece captures of the interface is exact{{else}}The interface is exact{{/if}}. Regenerated, the
   software must have the same interface: a library every public function, class and method, with its parameters,
   defaults, results and errors; a server every route, method, path, parameter, body, header and status code; a command
   line every command, subcommand, argument and option - each of its names - with its default, output and exit code; a
-  user interface every screen and control and what each does; and for all of them the environment variables,
-  configuration files and keys, files read and written, and formats. Check it against the map: the definitions the
+  user interface every screen, control, visual presentation and what each does; and for all of them the environment
+  variables, configuration files and keys, files read and written, and formats. Check it against the map: the definitions the
   entry points, the callers and the original's tests reach. It is in the interface files, every entry naming the
   functional specs it is for, every func-id named one that exists.
-- The testing scripts are written - submit_capture waits for any still being written.
+- {{#if conformance}}The testing scripts are{{else}}The unit testing script is{{/if}} written - submit_capture waits for any still being written.
 - Every module parses, every config file in {{plainDir}} parses - a setting changed in a line of its own, every comment
   line kept whole - and {{work}}/report.md says what was captured, the modules in order, their functional specs, what was
   left out and why, every decision, what you were unsure of, and what to do next{{#if earlier}} - piece by piece: this
   piece's added, what it says of the pieces before kept{{/if}}.
 
-Then call submit_capture with the report in a few lines, before you say anything to the person: it waits for the testing
-scripts still being written in the background, checks the project, and says what is left - or, once it is done, what to
-tell the person. Until it says the {{#if part}}piece{{else}}capture{{/if}} is done, it is not: never tell the person it
-is, nor sum it up.
+Then call submit_capture with the report in a few lines, before you tell the person the {{#if part}}piece{{else}}capture{{/if}}
+is done: it waits for the testing scripts still being written in the background, checks the project, and says what is
+left - or, once it is done, what to tell the person. Until it says the {{#if part}}piece{{else}}capture{{/if}} is done, it
+is not: never tell the person it is, nor sum up the finished capture ahead of it.

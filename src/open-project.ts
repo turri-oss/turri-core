@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { CONFIG_KEYS, readProjectConfig } from "./config.ts";
+import { CONFIG_FILE, CONFIG_KEYS, readProjectConfig, type PulseMode } from "./config.ts";
 import { writeSetting } from "./config-edit.ts";
 import { globalModels, initConfig } from "./init-config.ts";
 import { isWithin, MODULES_DIR } from "./regenerate/paths.ts";
@@ -59,6 +59,10 @@ export interface OpenProjectOptions {
    * never written.
    */
   buildInto?: boolean;
+  /** Write `capture-conformance:` into the opened or newly set-up project's `config.turri.yaml` (`--skip-capture-conformance`). */
+  captureConformance?: boolean;
+  /** Write `pulse-mode:` into the opened or newly set-up project's `config.turri.yaml` (`--pulse-per-module`). */
+  pulseMode?: PulseMode;
 }
 
 /** Where turri opened, once a project was set up where one is wanted: with what to tell the person, a line or two. */
@@ -170,6 +174,7 @@ export async function openProject(dir: string, options: OpenProjectOptions = {})
   if (place.found !== "set-up") {
     const turned = options.buildInto === true ? buildIntoCodebase(place) : undefined;
     const now = turned?.place ?? place;
+    applyOpenSettings(now.dir, options);
     const where =
       now.found === "project"
         ? undefined
@@ -187,6 +192,7 @@ export async function openProject(dir: string, options: OpenProjectOptions = {})
     written = { written: false, message: error instanceof Error ? error.message : String(error) };
   }
   if (!written.written) return { dir: at, found: "none", note: `turri could not set up a project in ${place.dir}: ${written.message.trim()}` };
+  applyOpenSettings(place.dir, options);
   return {
     ...place,
     buildsInto: inPlace,
@@ -203,6 +209,23 @@ export async function openProject(dir: string, options: OpenProjectOptions = {})
  * `OpenProjectOptions.buildInto` asks: nothing for one that builds into its codebase already, and said, not done, for one
  * captured from none, or with modules built in `plain_modules/` - built there, they would be built again from nothing.
  */
+function applyOpenSettings(projectDir: string, options: OpenProjectOptions): void {
+  if (!existsSync(join(projectDir, CONFIG_FILE))) return;
+  try {
+    if (options.captureConformance !== undefined) {
+      writeSetting(projectDir, CONFIG_KEYS.captureConformance, options.captureConformance);
+      if (options.captureConformance === false && readProjectConfig(projectDir).conformanceTests === true) {
+        writeSetting(projectDir, CONFIG_KEYS.conformanceTests, false);
+      }
+    }
+    if (options.pulseMode !== undefined) {
+      writeSetting(projectDir, CONFIG_KEYS.pulseMode, options.pulseMode);
+    }
+  } catch {
+    /* a config that does not parse is left for turri to report */
+  }
+}
+
 function buildIntoCodebase(place: ProjectPlace): { place?: ProjectPlace; note?: string } {
   if (place.buildsInto === true) return {};
   let captureFrom: string | undefined;

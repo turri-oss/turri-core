@@ -449,6 +449,16 @@ describe("/capture", () => {
       expect(config).toContain("base-folder: base");
       expect(config).not.toContain("build-into:");
       expect(readFileSync(join(plainDir, "base", "README.md"), "utf8")).toBe("# app\n");
+      // Capturing a subfolder path inside the codebase from plain/ writes into plain/, never <subfolder>/plain.
+      mkdirSync(join(root, "src", "sp_ui", "sandworm"), { recursive: true });
+      writeFileSync(join(root, "src", "sp_ui", "sandworm", "worm.py"), "WORM = 1\n");
+      await capture("../src/sp_ui/sandworm");
+      expect(existsSync(join(root, "src", "sp_ui", "sandworm", "plain"))).toBe(false);
+      expect(briefs().at(-1)!.message.details).toMatchObject({
+        root,
+        plainDir,
+        what: "src/sp_ui/sandworm",
+      });
     } finally {
       await session.dispose();
     }
@@ -727,6 +737,28 @@ describe("/capture", () => {
       await capture("app", { waitForIdle });
       expect(waitForIdle).toHaveBeenCalledOnce();
     } finally {
+      await session.dispose();
+    }
+  });
+
+  it("skips test reqs, scenarios and the conformance testing script when capture-conformance is false or --skip-capture-conformance overrides it", async () => {
+    const { setConfigOverrides } = await import("../src/config.ts");
+    const root = codebase();
+    setConfigOverrides(project, { captureConformance: false });
+    const { session, capture, briefs } = await captureChat();
+    try {
+      await capture("./app");
+      const plainDir = join(root, "plain");
+      const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
+      expect(config).toContain("conformance-tests: false");
+      expect(config).toContain("capture-conformance: false");
+      const content = briefs()[0]!.message.content;
+      expect(content).toContain("Conformance is off for this capture");
+      expect(content).toContain("write NO\n  `***test reqs***`");
+      expect(content).toContain("never call `implement-conformance-testing-script`");
+      expect(content).not.toContain("implement-unit-testing-script and\n  implement-conformance-testing-script side by side");
+    } finally {
+      setConfigOverrides(project, undefined);
       await session.dispose();
     }
   });

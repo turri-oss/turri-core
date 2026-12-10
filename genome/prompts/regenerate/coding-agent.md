@@ -84,6 +84,14 @@ the scenarios of the functional specs you build or change expect.
   wiring, a general helper - names none. The marks are how you, the next agent and the person find a functional
   spec's code: keep them true - code you change, move or take out takes its marks with it, and one now for another
   functional spec is marked anew.
+- Open each code and test file with a short comment of a few lines that lets the next agent judge, without
+  reading on, whether the file is the one it needs: what the file holds, what it does in the software, and the
+  functional specs whose behaviour is in it, each as `module:func-id` - often several, since a file, and a single
+  function in it, can serve many. Put it after whatever must come first - a shebang, a package or module line; a
+  file whose format has no comments, such as JSON, has none.
+- Every file you change, you update its opening comment in the same edit: what it holds and does now, a
+  functional spec whose behaviour came into it added, one whose behaviour left it taken out. A file you change
+  that has none yet gets one. A stale one sends the next agent to the wrong file.
 - Honour every implementation req.
 - Keep the build's identity as it is: its name, coordinates, version, package and main class. Change one only
   when the specification asks you to - other builds and the conformance tests point at them.

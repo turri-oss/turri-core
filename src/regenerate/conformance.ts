@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { basename, extname, relative, resolve } from "node:path";
 import { ask, BEGIN, createExecutor, refuseIfModelIsBlind, type TurnOptions } from "../pi.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
 import { PLAIN_SOURCE_FILE_EXTENSION, plainFileParser } from "../plain/parser.ts";
 import {
   ACCEPTANCE_TESTS,
@@ -478,7 +479,7 @@ export async function renderConformanceTests(
     model: options.model,
     label: `${label} conformance agent`,
     role: "conformance",
-    system: `${fence.note}\n\n${workspaceBlock({ dir: conformanceDir, hasMyDiff: true })}`,
+    system: [fence.note, workspaceBlock({ dir: conformanceDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(conformanceDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task,
     compaction: { instructions: CONFORMANCE_COMPACTION },
     checkEnvironment: { run: () => runConformanceScript(buildDir, [conformanceDir], scripts), script: scripts.conformance!, kind: "conformance" },

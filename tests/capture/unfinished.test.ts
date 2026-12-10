@@ -25,4 +25,21 @@ describe("a capture's report", () => {
     utimesSync(report, anHourAgo, anHourAgo);
     expect(captureUnfinished(plainDir, { since })).toContain(stale);
   });
+
+  it("requires only the unit testing script when conformance tests are off in the captured project", () => {
+    writeFileSync(captureReportFile(plainDir), "# Captured app\n");
+    writeFileSync(join(plainDir, "config.turri.yaml"), "conformance-tests: false\ncapture-conformance: false\n");
+    writeFileSync(
+      join(plainDir, "app.plain"),
+      "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# greet\nSay hello.\n",
+    );
+    const missingUnit = captureUnfinished(plainDir);
+    expect(missingUnit).toHaveLength(1);
+    expect(missingUnit[0]).toContain("unit testing script");
+    expect(missingUnit.join("\n")).not.toContain("conformance testing script");
+
+    mkdirSync(join(plainDir, "test_scripts"), { recursive: true });
+    writeFileSync(join(plainDir, "test_scripts", "run_unittests_python.sh"), "#!/usr/bin/env bash\nexit 0\n");
+    expect(captureUnfinished(plainDir)).toEqual([]);
+  });
 });

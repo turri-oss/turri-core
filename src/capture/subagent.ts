@@ -1,14 +1,17 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { currentChat } from "../chat-scope.ts";
 import { readProjectConfig, roleTurnLimitMs } from "../config.ts";
 import { ask, BEGIN, createExecutor, DEFAULT_TURN_LIMIT_MS, timeTurns } from "../pi.ts";
+import { projectAgentsBlock, subagentAgentsFiles } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
-import { withActivity } from "../regenerate/activity.ts";
+import { addAgentReport, describeUsage, withActivity, type ActivitySink, type AgentTally, type TranscriptEntry, type UsageReport } from "../regenerate/activity.ts";
 import { confinedTools } from "../regenerate/confine.ts";
+import { formatDuration } from "../regenerate/jobs.ts";
 import { projectRootOf, slashed } from "../regenerate/paths.ts";
 import { copyCodebase } from "./inventory.ts";
 
@@ -32,6 +35,214 @@ const SUBAGENT_TURN_MS = 10 * 60 * 1000;
 const NUDGES = 6;
 
 export const SUBMIT_SUBAGENT_RESULT = "submit_subagent_result";
+
+const MAX_SUBAGENT_ACTIVITY = 300;
+const MAX_SUBAGENT_TRANSCRIPT = 200;
+
+export type SubagentStatus = "queued" | "running" | "succeeded" | "failed" | "stopped";
+
+export interface SubagentRun {
+  id: string;
+  /** Short name shown in the sub-agents panel: e.g. `slice-1`, `engine`. */
+  name: string;
+  /** The chat that started it, when started from one. */
+  chat?: string;
+  /** The model (and thinking level) it runs on. */
+  model?: string;
+  status: SubagentStatus;
+  /** Monotonic creation order, for deterministic newest-first sorting. */
+  sequence: number;
+  queuedAt: number;
+  /** When the sub-agent got a slot and began working (0 while queued). */
+  startedAt: number;
+  finishedAt?: number;
+  /** Folders it reads, relative to the chat's folder. */
+  folders: string[];
+  /** Folder it writes in, relative to the chat's folder, when given. */
+  writes?: string;
+  /** Whether it runs in an isolated copy with a shell. */
+  shell: boolean;
+  /** File its result was saved to, relative to the chat's folder, when given. */
+  resultFile?: string;
+  /** The task prompt the chat gave it. */
+  task: string;
+  /** Tool calls and steps recorded as it ran - its trace. */
+  activity: string[];
+  /** What is happening right now, and since when. */
+  now?: { label: string; since: number };
+  /** Every model response it had, added up (tokens and dollar cost). */
+  usage: UsageReport;
+  /** Agent tally: turns, compactions, tokens, cost and model. */
+  agents: AgentTally[];
+  /** Bounded conversation transcript entries. */
+  transcript: TranscriptEntry[];
+  /** Why it failed or was stopped, when it did not succeed. */
+  error?: string;
+}
+
+export interface SubagentRegistry {
+  list(): SubagentRun[];
+  get(id: string): SubagentRun | undefined;
+  busy(): boolean;
+  enqueue(input: {
+    name: string;
+    chat?: string;
+    model?: string;
+    folders: string[];
+    writes?: string;
+    shell: boolean;
+    resultFile?: string;
+    task: string;
+  }): SubagentRun;
+  start(id: string): void;
+  setModel(id: string, model: string | undefined): void;
+  recordActivity(id: string, line: string): void;
+  sink(id: string, options?: { onActivity?(line: string): void; signal?: AbortSignal }): ActivitySink;
+  finish(id: string, status: "succeeded" | "failed" | "stopped", error?: string): void;
+}
+
+export function createSubagentRegistry(options: { onChange?(subagent: SubagentRun, final: boolean): void } = {}): SubagentRegistry {
+  const runs: SubagentRun[] = [];
+  const byId = new Map<string, SubagentRun>();
+  let sequence = 0;
+
+  const notify = (run: SubagentRun, final = false) => {
+    try {
+      options.onChange?.(run, final);
+    } catch {
+      /* an observer's throw never interrupts a sub-agent */
+    }
+  };
+
+  return {
+    list: () => [...runs],
+    get: (id) => byId.get(id),
+    busy: () => runs.some((run) => run.status === "running" || run.status === "queued"),
+    enqueue(input) {
+      sequence += 1;
+      const run: SubagentRun = {
+        id: randomUUID().slice(0, 8),
+        name: input.name,
+        ...(input.chat !== undefined ? { chat: input.chat } : {}),
+        ...(input.model !== undefined && input.model !== "" ? { model: input.model } : {}),
+        status: "queued",
+        sequence,
+        queuedAt: Date.now(),
+        startedAt: 0,
+        folders: input.folders,
+        ...(input.writes !== undefined ? { writes: input.writes } : {}),
+        shell: input.shell,
+        ...(input.resultFile !== undefined ? { resultFile: input.resultFile } : {}),
+        task: input.task,
+        activity: [],
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+        agents: [],
+        transcript: [],
+      };
+      runs.push(run);
+      byId.set(run.id, run);
+      notify(run, false);
+      return run;
+    },
+    start(id) {
+      const run = byId.get(id);
+      if (run === undefined || run.status !== "queued") return;
+      run.status = "running";
+      run.startedAt = Date.now();
+      notify(run, false);
+    },
+    setModel(id, model) {
+      const run = byId.get(id);
+      if (run === undefined || model === undefined || model === "" || run.model === model) return;
+      run.model = model;
+      notify(run, false);
+    },
+    recordActivity(id, line) {
+      const run = byId.get(id);
+      if (run === undefined) return;
+      const trimmed = line.trim();
+      if (trimmed === "") return;
+      run.activity.push(trimmed);
+      if (run.activity.length > MAX_SUBAGENT_ACTIVITY) run.activity.splice(0, run.activity.length - MAX_SUBAGENT_ACTIVITY);
+      notify(run, false);
+    },
+    sink(id, sinkOptions = {}) {
+      return {
+        stage: () => {},
+        activity: (line) => {
+          const trimmed = line.trim();
+          sinkOptions.onActivity?.(trimmed);
+          const run = byId.get(id);
+          if (run === undefined || trimmed === "") return;
+          run.activity.push(trimmed);
+          if (run.activity.length > MAX_SUBAGENT_ACTIVITY) run.activity.splice(0, run.activity.length - MAX_SUBAGENT_ACTIVITY);
+          notify(run, false);
+        },
+        now: (label, nowOptions) => {
+          const run = byId.get(id);
+          if (run === undefined) return;
+          if (label === undefined) run.now = undefined;
+          else run.now = { label, since: nowOptions?.keepSince === true && run.now !== undefined ? run.now.since : Date.now() };
+          notify(run, false);
+        },
+        usage: (spent) => {
+          const run = byId.get(id);
+          if (run === undefined) return;
+          run.usage = {
+            input: run.usage.input + spent.input,
+            output: run.usage.output + spent.output,
+            cacheRead: run.usage.cacheRead + spent.cacheRead,
+            cacheWrite: run.usage.cacheWrite + spent.cacheWrite,
+            cost: run.usage.cost + spent.cost,
+          };
+          notify(run, false);
+        },
+        agent: (tally) => {
+          const run = byId.get(id);
+          if (run === undefined) return;
+          addAgentReport(run.agents, tally);
+          if (tally.model !== undefined && tally.model !== "") run.model = tally.model;
+          notify(run, false);
+        },
+        transcript: (entry) => {
+          const run = byId.get(id);
+          if (run === undefined) return;
+          run.transcript.push(entry);
+          if (run.transcript.length > MAX_SUBAGENT_TRANSCRIPT) run.transcript.splice(0, run.transcript.length - MAX_SUBAGENT_TRANSCRIPT);
+          notify(run, false);
+        },
+        ...(sinkOptions.signal !== undefined ? { signal: sinkOptions.signal } : {}),
+      };
+    },
+    finish(id, status, error) {
+      const run = byId.get(id);
+      if (run === undefined) return;
+      if (run.startedAt === 0) run.startedAt = run.queuedAt;
+      run.status = status;
+      run.finishedAt = Date.now();
+      run.now = undefined;
+      if (error !== undefined && error !== "") run.error = error;
+      notify(run, true);
+    },
+  };
+}
+
+/** Text summary of sub-agents for `/subagents` when a front end has no side panel. */
+export function listSubagents(registry: SubagentRegistry | undefined): string {
+  const runs = registry?.list() ?? [];
+  if (runs.length === 0) return "No sub-agents have run in this session.";
+  return [...runs]
+    .reverse()
+    .map((run) => {
+      const mark = run.status === "running" ? "▶" : run.status === "queued" ? "·" : run.status === "succeeded" ? "✓" : run.status === "stopped" ? "■" : "✗";
+      const model = run.model !== undefined ? ` · ${run.model}` : "";
+      const time = run.status === "queued" ? "" : ` · ${formatDuration(run)}`;
+      const spent = describeUsage(run.usage);
+      const cost = spent !== "" ? ` · ${spent}` : "";
+      return `${mark} ${run.name}${model}${time}${cost}`;
+    })
+    .join("\n");
+}
 
 let running = 0;
 const waiting: Array<() => void> = [];
@@ -67,6 +278,8 @@ export interface SubagentDeps {
   cwd: string;
   /** The model a sub-agent runs on, now: the chat's. Its thinking is the chat's too. */
   model: (ctx: ExtensionContext) => string | undefined;
+  /** Session registry tracking running, queued and finished sub-agents for the side panel. */
+  registry?: SubagentRegistry;
 }
 
 const failed = (text: string) => ({ content: [{ type: "text" as const, text }], details: { failed: true } });
@@ -117,16 +330,32 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
         (resultName !== undefined && /^(note|result|report)$/.test(resultName) ? basename(dirname(resultFile!)) : resultName) ||
         basename(folders[0]!);
       const shown = (path: string) => slashed(relative(cwd, path)) || ".";
+      const requestedModel = deps.model(ctx);
+      const tracked = deps.registry?.enqueue({
+        name,
+        ...(currentChat()?.id !== undefined ? { chat: currentChat()!.id } : {}),
+        ...(requestedModel !== undefined ? { model: requestedModel } : {}),
+        folders: folders.map(shown),
+        ...(writes !== undefined ? { writes: shown(writes) } : {}),
+        shell: params.shell === true,
+        ...(resultFile !== undefined ? { resultFile: shown(resultFile) } : {}),
+        task: params.task.trim(),
+      });
 
       let release: () => void;
       try {
         release = await slot(signal);
       } catch {
+        if (tracked !== undefined) deps.registry?.finish(tracked.id, "stopped", `Sub-agent ${name} was stopped before it started.`);
         return failed(`Sub-agent ${name} was stopped before it started.`);
       }
+      if (tracked !== undefined) deps.registry?.start(tracked.id);
       const recent: string[] = [];
-      const update = (line?: string) => {
-        if (line !== undefined) recent.splice(0, recent.length, ...[...recent, line].slice(-5));
+      const update = (line?: string, recordInRegistry = true) => {
+        if (line !== undefined) {
+          recent.splice(0, recent.length, ...[...recent, line].slice(-5));
+          if (recordInRegistry && tracked !== undefined) deps.registry?.recordActivity(tracked.id, line);
+        }
         onUpdate?.({ content: [{ type: "text", text: [`sub-agent ${name}`, ...recent.map((entry) => `  ${entry}`)].join("\n") }], details: {} });
       };
       update();
@@ -162,16 +391,17 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
             return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
           },
         }) as ToolDefinition;
+        const agentsBlock = projectAgentsBlock(subagentAgentsFiles(cwd, folders, writes), { code: false });
         const session = await createExecutor({
           cwd: workdir,
           customTools: [...fence.tools, submit],
           tools: [...fence.names, submit.name],
           // The chat's model and, with no role, the chat's thinking: it writes ***plain as the chat would.
-          model: deps.model(ctx),
+          model: requestedModel,
           // It may write ***plain, and every agent that writes ***plain is given every rule.
           rules: true,
           label: `subagent ${name}`,
-          system: fence.note,
+          system: [fence.note, agentsBlock].filter((part) => part !== "").join("\n\n"),
           task: renderPrompt("capture/subagent", {
             task: params.task.trim(),
             folders: folders.map((folder) => `- ${folder}`).join("\n"),
@@ -184,20 +414,26 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
           }),
           compaction: { instructions: renderPrompt("capture/subagent-compaction") },
         });
+        if (tracked !== undefined && session.model !== undefined) {
+          const thinking = session.thinkingLevel;
+          deps.registry?.setModel(tracked.id, `${session.model.provider}/${session.model.id}${thinking ? `:${thinking}` : ""}`);
+        }
         const limit = roleTurnLimitMs(readConfigOf(cwd), undefined) ?? DEFAULT_TURN_LIMIT_MS;
         timeTurns(session, limit === 0 ? 0 : Math.max(limit, SUBAGENT_TURN_MS));
         const stop = () => void session.abort();
         signal?.addEventListener("abort", stop, { once: true });
         try {
           await withActivity(
-            {
-              stage: () => {},
-              activity: (line) => update(line.trim()),
-              now: () => {},
-              usage: () => {},
-              transcript: () => {},
-              ...(signal !== undefined ? { signal } : {}),
-            },
+            tracked !== undefined && deps.registry !== undefined
+              ? deps.registry.sink(tracked.id, { onActivity: (line) => update(line, false), ...(signal !== undefined ? { signal } : {}) })
+              : {
+                  stage: () => {},
+                  activity: (line) => update(line.trim(), false),
+                  now: () => {},
+                  usage: () => {},
+                  transcript: () => {},
+                  ...(signal !== undefined ? { signal } : {}),
+                },
             async () => {
               await ask(session, BEGIN);
               for (let nudge = 0; result === undefined && nudge < NUDGES && signal?.aborted !== true; nudge += 1) {
@@ -209,18 +445,28 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
           signal?.removeEventListener("abort", stop);
           session.dispose();
         }
-        if (signal?.aborted === true) return failed(`Sub-agent ${name} was stopped.`);
-        if (result === undefined) return failed(`Sub-agent ${name} ended without a result: it never called ${SUBMIT_SUBAGENT_RESULT}. Start it again with a narrower task.`);
+        if (signal?.aborted === true) {
+          if (tracked !== undefined) deps.registry?.finish(tracked.id, "stopped", `Sub-agent ${name} was stopped.`);
+          return failed(`Sub-agent ${name} was stopped.`);
+        }
+        if (result === undefined) {
+          const message = `Sub-agent ${name} ended without a result: it never called ${SUBMIT_SUBAGENT_RESULT}. Start it again with a narrower task.`;
+          if (tracked !== undefined) deps.registry?.finish(tracked.id, "failed", message);
+          return failed(message);
+        }
         if (resultFile !== undefined) {
           mkdirSync(dirname(resultFile), { recursive: true });
           writeFileSync(resultFile, result.endsWith("\n") ? result : `${result}\n`);
         }
+        if (tracked !== undefined) deps.registry?.finish(tracked.id, "succeeded");
         return {
           content: [{ type: "text" as const, text: `${resultFile !== undefined ? `The result of sub-agent ${name}, saved to ${shown(resultFile)}:\n\n` : ""}${result}` }],
           details: { name, ...(resultFile !== undefined ? { resultFile } : {}), ...(writes !== undefined ? { writes } : {}) },
         };
       } catch (error) {
-        return failed(`Sub-agent ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
+        const message = `Sub-agent ${name} failed: ${error instanceof Error ? error.message : String(error)}`;
+        if (tracked !== undefined) deps.registry?.finish(tracked.id, signal?.aborted === true ? "stopped" : "failed", message);
+        return failed(message);
       } finally {
         if (runDir !== undefined) removeCopy(runDir);
         release();

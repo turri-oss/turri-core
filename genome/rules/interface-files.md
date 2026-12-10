@@ -22,12 +22,36 @@ resources under `resources/interface/`. The prose stays short; the interface sta
 - :TasksCli: is the command line, exactly as [tasks CLI](resources/interface/cli.md) describes it.
 ```
 
-- Functional specs use the concept and name the entry in prose; they never link the file again (`linked-resources.md`):
+- Functional specs use the concept and never link the interface file again (`linked-resources.md`). For protocol routes or CLI subcommands (`POST /tasks`, `tasks add`), name the route or command in prose; for **code functions, methods, classes and constants**, never put raw code identifiers in `.plain` (see *No code function names in `.plain`* below):
 
 ```plain
 # add-task
 A :User: adds a :Task: with `POST /tasks` of :TasksApi: or `tasks add` of :TasksCli:.
 - A :Task: with the title of one that is open already is refused.
+```
+
+## No code function names in `.plain`
+- Never put raw code function, method, field or constant names (such as `` `getWormSprites()` ``, `` `drawWorm(ctx, w, cameraY)` ``, or `` `WORM_WARN_TICKS` ``) into a `.plain` file — obscure code identifiers bury the intent and make `.plain` unreadable
+- **If it is internal** (helper functions, private fields, local state counters, framework/canvas calls like `fillRect`), leave it out completely — neither in `.plain` nor in `resources/interface/`
+- **If it is part of a public code interface**, define a readable domain `:Concept:` in `***definitions***` and link that `:Concept:` via text/comment on the entry in the interface file alongside `func-id:`. Refer only to the `:Concept:` in `.plain`:
+
+```plain
+***definitions***
+
+- :SandwormApi: is the public sandworm module surface, exactly as [sandworm interface](resources/interface/sandworm.d.ts) describes it.
+
+- :WormSprites: of :SandwormApi: provides the cached emerging-jaw animation frames for a :Sandworm:.
+
+***functional specs***
+
+# sandworm-sprites
+:WormSprites: returns the cached pair of animation frames depicting an emerging :Sandworm: above a churned sand collar, reusing the same cached pair across calls.
+```
+
+```ts
+// :WormSprites: - cached emerging-jaw animation frames.
+// func-id: sandworm-sprites
+export declare function getWormSprites(): WormSprites;
 ```
 
 ## In the surface's own standard

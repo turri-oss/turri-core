@@ -237,6 +237,17 @@ describe("the sentinel in a host", () => {
     expect(sessions[1]!.sent).toEqual(["turri_sentinel_pulse"]);
   });
 
+  it("triggers a turn in the person's chat when a pulse fails, even with sentinel on and pulseEndsShown", async () => {
+    const turri = await createTurri({ pulseEndsShown: true });
+    const mine = await turri.openChat();
+    turri.focus(mine.id);
+    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => { throw new Error("unit tests exited 1"); } });
+    await turri.jobs.wait(job.id);
+    await settled();
+    expect(sessions[0]!.delivered).toMatchObject([{ customType: "turri_job", turn: true }]);
+    expect(sessions[0]!.delivered[0]!.content).toContain("unit tests exited 1");
+  });
+
   it("runs on the chat's model, with its thinking, when models.sentinel names none - not on the model its session started on", async () => {
     writeFileSync("config.turri.yaml", "harness-model: amazon-bedrock/claude-chat:high\ncoding-model: amazon-bedrock/claude-coder\nsentinel: true\n");
     const turri = await createTurri();

@@ -10,7 +10,7 @@ import { readCodeMap, readTakeOut } from "./code-map.ts";
 import { commitNotes, ignoredOutputs, landWork, lastCommit, recordHistory, resetToLastCommit } from "./lineage.ts";
 import { firstLine, record } from "./ledger.ts";
 import { NOTES_FILE, recordPulse, type SpecGap } from "./notes.ts";
-import { formatDuration, type Job, type JobDetails, type JobRegistry, type PulseCases } from "./jobs.ts";
+import { formatDuration, pulseModule, type Job, type JobDetails, type JobRegistry, type PulseCases } from "./jobs.ts";
 import { moduleLanes } from "./lanes.ts";
 import {
   adoptDigests,
@@ -1000,9 +1000,11 @@ export function createWorkLoop(options: {
     const tip = tipEntry(state);
     const job = options.registry.get(running.jobId);
     if (job !== undefined) {
+      const mod = job.cases !== undefined ? pulseModule({ module: tip.moduleName, cases: job.cases }) : undefined;
+      const entry = (mod !== undefined ? state.chain.find((candidate) => candidate.moduleName === mod) : undefined) ?? tip;
       const shown = changeDiffInFiles(
         agentChanges(changesBetween(serializeTree(running.from), serializeTree(steering.agent)), "code"),
-        relative(projectDirOf(tip.plainFile), tip.plainFile) || basename(tip.plainFile),
+        slashed(relative(projectDirOf(entry.plainFile), entry.plainFile)) || basename(entry.plainFile),
         (diff) => whereInFiles(diff, state.chain),
       );
       options.registry.setDiff(job.id, shown.diff, shown.where);
@@ -1029,12 +1031,27 @@ export function createWorkLoop(options: {
     // A pure rename is turri's to make before the next pulse, not a delete and an add: the work is planned from the code as renamed.
     const renamed = track === "code" ? pureRenames(from, readRecord(testsDirOf(state)), spec.tree, tip.moduleName) : undefined;
     const base = renamed !== undefined && renamed.renames.length > 0 && renamed.code !== null ? codeTree(renamed.code) : from;
-    const input: PlanInput = { base, current, specFile, specText, track, moduleName: tip.moduleName, limits, ...(separately ? { separately } : {}), ...(testPlainPath !== undefined ? { testPlainPath } : {}) };
+    const pulseMode = config.pulseMode;
+    const input: PlanInput = {
+      base,
+      current,
+      specFile,
+      specText,
+      track,
+      moduleName: tip.moduleName,
+      limits,
+      ...(pulseMode !== undefined ? { pulseMode } : {}),
+      ...(separately ? { separately } : {}),
+      ...(testPlainPath !== undefined ? { testPlainPath } : {}),
+    };
     const model = typeof options.plannerModel === "function" ? options.plannerModel(tip.plainFile) : options.plannerModel;
     // In the module's project, wherever turri was started: its config - its models: entries, its debug setting - is the
     // project's, and what the planner spends is recorded in the project's ledger, with the pulses it plans.
     const project = projectDirOf(tip.plainFile);
-    const agents = options.planner === false ? undefined : (options.planner ?? llmChunkAgents({ cwd: project, model: model ?? state.model, label: `${basename(tip.plainFile)} planner` }));
+    const agents =
+      options.planner === false || pulseMode === "module"
+        ? undefined
+        : (options.planner ?? llmChunkAgents({ cwd: project, model: model ?? state.model, label: `${basename(tip.plainFile)} planner` }));
     reportStage(`${tip.moduleName}: planning the ${track === "code" ? "work" : "conformance tests"} into pulses`);
     const notes: string[] = [];
     const draft = await withPlace({ project, module: tip.moduleName }, () => planChunks(input, agents, notes));
@@ -1079,16 +1096,20 @@ export function createWorkLoop(options: {
     const steering = conformance ? undefined : createSteering(planned.step.tree, tip.moduleName);
     // Shown as its agent is given it: the job's own items, from whichever file they are written in - its imports too, and
     // for the conformance tests the test plain files of the functional specs whose scenarios it carries out.
-    const moduleFile = slashed(relative(projectDirOf(tip.plainFile), tip.plainFile)) || basename(tip.plainFile);
+    const cases = pulseCases(planned.cases, tip.moduleName);
+    const pulseMod = pulseModule({ module: tip.moduleName, cases });
+    const pulseEntry = (pulseMod !== undefined ? state.chain.find((entry) => entry.moduleName === pulseMod) : undefined) ?? tip;
+    const moduleFile = slashed(relative(projectDirOf(pulseEntry.plainFile), pulseEntry.plainFile)) || basename(pulseEntry.plainFile);
+    const tipFile = slashed(relative(projectDirOf(tip.plainFile), tip.plainFile)) || basename(tip.plainFile);
     const shown = changeDiffInFiles(
       agentChanges(planned.step.changes, planned.track),
       moduleFile,
       (diff) => whereInFiles(diff, state.chain),
-      conformance ? { module: tip.moduleName, pathOf: testPlainPathOf(spec.tree, tip.moduleName, tip.plainFile, dirname(moduleFile)) } : undefined,
+      conformance ? { module: tip.moduleName, pathOf: testPlainPathOf(spec.tree, tip.moduleName, tip.plainFile, dirname(tipFile)) } : undefined,
     );
     const job: Job = options.registry.start({
       kind: conformance ? "conformance" : "regenerate",
-      summary: `${basename(tip.plainFile)} ${conformance ? "conformance: " : ""}${planned.title}`,
+      summary: `${basename(pulseEntry.plainFile)} ${conformance ? "conformance: " : ""}${planned.title}`,
       module: tip.moduleName,
       // Numbered as regen numbers it: the module's pulses this session, from 1.
       pulse: (state.pulses ?? 0) + 1,
@@ -1097,7 +1118,7 @@ export function createWorkLoop(options: {
       // Its lines where they are written: the module's .plain file, those it imports, and those of the modules below it.
       diffWhere: shown.where,
       // The functional specs it covers, by case - its own module's, and those of modules below it.
-      cases: pulseCases(planned.cases, tip.moduleName),
+      cases,
       ...(state.model !== undefined ? { model: state.model } : {}),
       lanes: [...moduleLanes(tip.plainFile)],
       rerun: `turri regenerate ${relative(options.cwd, tip.plainFile) || basename(tip.plainFile)}`,
@@ -2195,8 +2216,9 @@ export function createWorkLoop(options: {
       return [...early, ...order.flatMap((key) => {
         const state = modules.get(key)!;
         const tip = tipEntry(state);
-        const status = statusOf(state);
+        const { status, jobs } = describe(state);
         let before = status.running?.jobId;
+        let next = state.running?.number ?? state.pulses ?? 0;
         if (before !== undefined) lastOf.set(tip.moduleName, before);
         // Looked ahead at: every row of it says it waits for the module to be asked for.
         const held = state.lookedAhead === true && state.running === undefined;
@@ -2233,7 +2255,9 @@ export function createWorkLoop(options: {
             ),
           ];
         }
+        const moduleFile = slashed(relative(projectDirOf(tip.plainFile), tip.plainFile)) || basename(tip.plainFile);
         return status.planned.map((job, index): Job => {
+          const plannedJob = jobs[index];
           const planned = row(
             `planned-${tip.moduleName}-${index + 1}`,
             `${basename(tip.plainFile)} ${job.track === "conformance" ? "conformance: " : ""}${job.title}`,
@@ -2245,7 +2269,31 @@ export function createWorkLoop(options: {
             before !== undefined ? [before] : [],
             job.track === "conformance",
           );
-          if (job.planning === true) planned.planning = { since: state.planningSince ?? preparing.get(tip.moduleName)?.since ?? now };
+          if (job.planning === true) {
+            planned.planning = { since: state.planningSince ?? preparing.get(tip.moduleName)?.since ?? now };
+          } else {
+            planned.pulse = (next += 1);
+            if (job.afterCode === true && job.specs !== undefined && job.specs.length > 0) {
+              planned.cases = {
+                add: job.specs.map((spec) => {
+                  const colon = spec.indexOf(":");
+                  return colon === -1 ? { module: tip.moduleName, funcId: spec } : { module: spec.slice(0, colon), funcId: spec.slice(colon + 1) };
+                }),
+                patch: [],
+                again: [],
+                delete: [],
+              };
+            } else {
+              const cases = pulseCases(job.cases, tip.moduleName);
+              planned.cases = cases;
+              const specCount = cases.add.length + cases.patch.length + cases.again.length + cases.delete.length;
+              if (specCount === 0 && plannedJob !== undefined) {
+                const shown = changeDiffInFiles(agentChanges(plannedJob.step.changes, plannedJob.track), moduleFile, (diff) => whereInFiles(diff, state.chain));
+                planned.diff = shown.diff;
+                planned.diffWhere = shown.where;
+              }
+            }
+          }
           before = planned.id;
           lastOf.set(tip.moduleName, planned.id);
           return planned;

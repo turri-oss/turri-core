@@ -177,13 +177,13 @@ describe("the sentinel", () => {
     expect(told(opened!.id).briefs).toEqual([{ job: "app pulse 1", asked: "new chat", focused: "new chat" }]);
   });
 
-  it("has a pulse that went wrong to itself: the chat the person looks at shows it, its agent not told", async () => {
+  it("notifies the chat at once when a pulse fails, while still briefing the sentinel", async () => {
     const { core, jobs, told, sentinel } = session();
     const mine = await core.open();
     jobs.start(pulse("app pulse 1", "app", "fails"));
     await settled();
-    expect(told(mine.id).landed).toEqual([{ job: "app pulse 1", tell: false }]);
-    expect(told(mine.id).announced).toEqual([]);
+    expect(told(mine.id).landed).toEqual([]);
+    expect(told(mine.id).announced).toEqual(["app pulse 1"]);
     expect(told(sentinel()!.id).briefs.map((brief) => brief.job)).toEqual(["app pulse 1"]);
   });
 
@@ -569,6 +569,22 @@ describe("asking to start the sentinel", () => {
     await settled();
     expect(told(mine.id).notices).toEqual([]);
     expect(told(sentinel()!.id).briefs.map((brief) => brief.job)).toEqual(["app pulse 1"]);
+  });
+
+  it("notifies the chat immediately when a pulse fails under sentinel: ask, without announcing it twice once answered", async () => {
+    for (const action of [0, 1] as const) {
+      const { core, jobs, told, sentinel } = session({ sentinel: "ask" });
+      const mine = await core.open();
+      jobs.start(pulse("app pulse 1", "app", "fails"));
+      await settled();
+      expect(told(mine.id).announced).toEqual(["app pulse 1"]);
+      expect(told(mine.id).notices.map((notice) => notice.kind)).toEqual(["sentinel-start"]);
+      core.answer(told(mine.id).notices[0]!.id, { action });
+      await settled();
+      expect(told(mine.id).announced).toEqual(["app pulse 1"]);
+      if (action === 0) expect(told(sentinel()!.id).briefs.map((brief) => brief.job)).toEqual(["app pulse 1"]);
+      else expect(sentinel()).toBeUndefined();
+    }
   });
 });
 

@@ -63,8 +63,8 @@ describe("/settings's settings", () => {
       const name = Object.entries({
         module: "module", "harness-model": "harnessModel", "coding-model": "codingModel", "judge-model": "judgeModel",
         review: "review", "mutation-testing": "mutationTesting", "allow-to-stop-jobs": "allowToStopJobs", "launch-after-pulse": "launchAfterPulse", sentinel: "sentinel",
-        "conformance-tests": "conformanceTests", "test-dir": "testDir", "base-folder": "baseFolder", "unittests-script": "unittestsScript", "conformance-tests-script": "conformanceTestsScript", "prepare-environment-script": "prepareEnvironmentScript",
-        "testing-scripts-run-on": "testingScriptsRunOn", "parallel-jobs": "parallelJobs", "max-specs-per-pulse": "maxSpecsPerPulse",
+        "conformance-tests": "conformanceTests", "capture-conformance": "captureConformance", "test-dir": "testDir", "base-folder": "baseFolder", "unittests-script": "unittestsScript", "conformance-tests-script": "conformanceTestsScript", "prepare-environment-script": "prepareEnvironmentScript",
+        "testing-scripts-run-on": "testingScriptsRunOn", "parallel-jobs": "parallelJobs", "pulse-mode": "pulseMode", "max-specs-per-pulse": "maxSpecsPerPulse",
         "max-lines-per-pulse": "maxLinesPerPulse", "turn-limit": "turnLimit", "compact-at": "compactAt", "rules-off": "rulesOff",
         "agent-env": "agentEnv", toolchains: "toolchains", "ledger-keep": "ledgerKeep", debug: "debug", "cache-keep": "cacheKeep", "command-timeout": "commandTimeout",
       }).find(([written]) => written === top)?.[1];

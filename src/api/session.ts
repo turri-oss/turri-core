@@ -55,6 +55,7 @@ export {
   NOTICE_ANSWER_MESSAGE,
   NOTICE_ENTRY,
   NOTICE_OVER_ENTRY,
+  PULSE_CHECKPOINT_MESSAGE,
   SENTINEL_CHECK_MESSAGE,
   SENTINEL_PULSE_MESSAGE,
   SENTINEL_RESUME_MESSAGE,
@@ -78,6 +79,7 @@ export {
 } from "../chat-entries.ts";
 export type { SkillProgress } from "../session-events.ts";
 export type { CaptureProgress, CapturePhase } from "../capture/progress.ts";
+export type { SubagentRun, SubagentStatus } from "../capture/subagent.ts";
 export type { SessionSpending } from "../session-spending.ts";
 export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeAction, type NoticeAnswer, type NoticeSeverity, type NoticeState, type SentinelCheck } from "../notice.ts";
 export type { CheckRequest } from "../sentinel-check.ts";
@@ -85,7 +87,7 @@ export { launchText, type Launch, type LaunchStatus, type LaunchStopped } from "
 export { formatDuration, pulseName, type Job, type JobDetails, type PulseCases, type PulseSpec } from "../regenerate/jobs.ts";
 export type { ScriptRepair } from "../regenerate/script-repair.ts";
 export { didNotPass, pulseCost } from "../regenerate/job-panel.ts";
-export { describeAgents, type ModelEvent, type TranscriptEntry } from "../regenerate/activity.ts";
+export { describeAgents, describeUsage, type ModelEvent, type TranscriptEntry } from "../regenerate/activity.ts";
 export type { SpecGap } from "../regenerate/notes.ts";
 export type { DriftReport, ModuleStatus, PlannedPulse } from "../regenerate/loop.ts";
 export type { ModuleStanding } from "../regenerate/standing.ts";
@@ -97,7 +99,7 @@ export type { ExportResult, StartOverQuestion, WorkRequest, WorkResult, WorkRunO
 // The types the session's data reaches, each nameable by a front end.
 export type { ChatRole, NoticeInput } from "../notice.ts";
 export type { ChatRecord } from "../chat-records.ts";
-export type { ConfigLine, ConfigLineKind } from "../config.ts";
+export type { ConfigLine, ConfigLineKind, PulseMode } from "../config.ts";
 export type { ModelRole, SettingKey, SettingValues } from "../config-edit.ts";
 export type { JobRef, TranscriptRecord } from "../chat-entries.ts";
 export type { JobStatus } from "../regenerate/jobs.ts";

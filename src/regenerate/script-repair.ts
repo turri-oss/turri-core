@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
 import { projectTooling, TOOLING_CONFIG_KEYS, toolingFileTools } from "../tooling.ts";
 import { MODULES_DIR, slashed } from "./paths.ts";
@@ -137,7 +138,7 @@ export async function repairTestingScript(options: {
     // An agent of its own on the main chat model - models: chat, else harness-model - not the coding agent's.
     role: "chat",
     // What a testing script must do: the skill that writes it, as its rules.
-    system: skillRules(options.harnessDir, kinds),
+    system: [skillRules(options.harnessDir, kinds), projectAgentsBlock(projectAgentsFiles(projectDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task: repairPrompt({ ...options, kinds, skills, tooling }),
     budget: { calls: REPAIR_CALLS, finish: ["submit_script_repair"] },
   });

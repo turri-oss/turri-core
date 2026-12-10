@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../pi.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
 import { confinedTools } from "./confine.ts";
 import { createWebTools, WEB_TOOLS } from "./web.ts";
@@ -139,7 +140,7 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
     ...(input.model !== undefined ? { model: input.model } : {}),
     label: `${input.label} debugger`,
     role: "debugger",
-    system: fence.note,
+    system: [fence.note, projectAgentsBlock(projectAgentsFiles(input.buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task: debugPrompt(input),
     budget: { calls: DEBUGGER_CALLS, finish: ["submit_diagnosis"] },
   });

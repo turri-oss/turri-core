@@ -88,6 +88,12 @@ export async function changeSetting(
     const gave = givenWay(cwd, "codingModel", "the coding model");
     if (gave !== undefined) notes.push(gave);
   }
+  if (setting.key === "capture-conformance") {
+    dropConfigOverride(cwd, "captureConformance");
+  }
+  if (setting.key === "pulse-mode") {
+    dropConfigOverride(cwd, "pulseMode");
+  }
   if (setting.key === "parallel-jobs") {
     const said = hooks.parallelJobs(typeof value === "number" ? value : undefined);
     if (said !== undefined) notes.push(said);

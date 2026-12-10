@@ -17,6 +17,7 @@ import {
   type Specifications,
 } from "../plain/spec.ts";
 import { ask, BEGIN, createExecutor, refuseIfModelIsBlind } from "../pi.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
 import { reportActivity, reportLogNote, reportStage, unitOf } from "./activity.ts";
 import { debugFailure, diagnosisText } from "./debugger.ts";
@@ -520,7 +521,7 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     model: options.model,
     label: `${moduleName} spec change coding agent`,
     role: "coding",
-    system: `${fence.note}\n\n${workspaceBlock({ dir: buildDir, hasMyDiff: true })}`,
+    system: [fence.note, workspaceBlock({ dir: buildDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task,
     compaction: { instructions: CODER_COMPACTION },
     images: resourceImages(linkedResources),

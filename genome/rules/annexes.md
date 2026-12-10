@@ -9,13 +9,35 @@ and nothing else. It is a linked resource under `resources/annex/`, one Markdown
 place to write implementation reqs, nor somewhere for what fits nowhere: every rule of `impl-reqs.md` still holds.
 
 ## What goes where - one test, in order
-1. **Is it an implementation req at all?** How, not what - something the code must do this way. What the software
-   does is a functional spec or the interface (`interface-files.md`); what nothing needs is nowhere, the annex included
-2. **Does it say in a line of plain words?** Then it is an implementation req in the ***plain, and that is all:
+1. **Keep the intent in `***plain`**, in plain domain words a person reads at a glance: what the software achieves and how it behaves. What nothing needs (internal variable names, private helpers, incidental library calls) goes nowhere, the annex included
+2. **Does an implementation constraint fit in one line of plain words with no formulas?** Then it is an implementation req in the ***plain, and that is all:
    `- :Implementation: should be in Python 3.11, with FastAPI.`
-3. **Only when its exact detail would bury the reqs around it** - a field-by-field JSON transformation, a table of
-   codes, an algorithm's steps, the layout of a format the code writes - the decision stays in the ***plain as one
-   line naming its concept, and the detail goes in the annex, under that concept
+3. **Equations of all types, authored visual/content definitions, and dense technical detail go into the annex (or a linked resource under `resources/`) by default.** Whenever exact fidelity needs equations, formulas, rendering or canvas math, coordinate projections, pixel or hitbox offsets, animation frame schedules, timing curves, numerical constant tables, field-by-field transformations, algorithm steps - or user-observable content authored directly in code rather than external asset files (colour palettes, style/theme tokens, inline or procedural graphics/icons, embedded templates or prompts, curated presets and lookup tables) - keep the **intent** in the ***plain (one line in `***implementation reqs***` linking the annex, or a `:Concept:` linking a file under `resources/`, and intent-level prose in `***functional specs***`) and put the exact equations, visuals and structured data in the annex or resource file. Never bury intent in inline formulas inside `.plain`, and never paraphrase user-observable visuals or content so vaguely that regeneration invents different ones
+
+## Equations and rendering detail - BAD vs GOOD
+
+BAD - intent buried in rendering equations, pixel offsets and tick math inside `.plain`:
+
+```plain
+# sandworm-rendering
+:SandwormRenderer: computes `baseY = Math.round(w.y - cameraY + 24)` and skips drawing when `baseY < -10` or `baseY - 24 > viewHeight + 10`.
+- While `w.t < 24`, draws a tremor band near `baseY` (dark crack once `w.t / 24 > 0.55`).
+- While `w.t >= 24`, alternates frames via `(w.t >> 3) % 2` across `24 <= w.t < 34` (min 6 px) and `w.t >= 114` (min 5 px) above a 4 px collar.
+```
+
+GOOD - readable intent in `.plain`, equations and pixel geometry in `resources/annex/sandworm.md`:
+
+```plain
+***implementation reqs***
+
+- :Implementation: takes the exact rendering geometry, timing curves and hitbox equations from the [sandworm annex](resources/annex/sandworm.md).
+
+***functional specs***
+
+# sandworm-rendering
+:SandwormRenderer: draws visible :Sandworm: hazards onto the slope canvas in depth order, showing a ground tremor during the warning phase before animating the emerging and submerging worm above an anchored sand collar.
+- Off-screen hazards outside the vertical viewport margin are culled without drawing.
+```
 
 ## Every section is keyed by an id the ***plain has
 - A section's `##` heading is a concept - the detail of a req about it, `:Implementation:` for the whole module - or a

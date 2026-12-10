@@ -339,6 +339,8 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   // The provider stalling: a request to the model that nothing has come back on - not a token, not an error - for
   // long. Said once for each silence; the turn goes on waiting, its own time limit ending it if it must.
   let toolsRunning = 0;
+  let lastActiveAt = Date.now();
+  let onSessionActivity: ((retryDelayMs?: number) => void) | undefined;
   let stall: ReturnType<typeof setTimeout> | undefined;
   const watchForStall = (afterMs = PROVIDER_STALL_MS) => {
     if (stall !== undefined) clearTimeout(stall);
@@ -349,13 +351,18 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   };
 
   const unsubscribe = session.subscribe((event) => {
+    lastActiveAt = Date.now();
     if (event.type === "tool_execution_start") toolsRunning += 1;
     if (event.type === "tool_execution_end") toolsRunning = Math.max(0, toolsRunning - 1);
     // pi tries a failed request again itself first: the provider failing is said then, not only once pi gives up.
     if (event.type === "auto_retry_start") {
       reportModelEvent({ kind: "provider_retry", ...modelEventOf(session), error: event.errorMessage, attempt: event.attempt, of: event.maxAttempts, waitMs: event.delayMs });
       watchForStall(event.delayMs + PROVIDER_STALL_MS);
-    } else watchForStall();
+      onSessionActivity?.(event.delayMs);
+    } else {
+      watchForStall();
+      onSessionActivity?.();
+    }
     if (event.type === "message_update") {
       const update = event.assistantMessageEvent;
       if (update.type === "text_delta") {
@@ -459,29 +466,77 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   // harness, and a clock in the prompt only hurries the work. It ends at the next request to the model, not in the
   // middle of one: a request aborted in flight is billed whole and uncached, and its answer thrown away. What is running
   // then - the model answering, a tool - finishes; past the grace on top of the limit, it is ended where it is.
-  const limitMs = timedSessions.get(session) ?? 0;
+  // For liveness-timed roles (coding and conformance), reaching `limitMs` only opens the silence watch: while tokens
+  // stream or tools execute, the turn keeps going until either `silenceMs` elapses with 0 tokens and 0 running tools, or
+  // the outer cap `maxMs` is reached (which yields cleanly at `turn_start`).
+  const timing = timedSessions.get(session);
+  const limitMs = timing?.limitMs ?? 0;
+  const silenceMs = timing?.silenceMs;
+  const maxMs = Math.max(limitMs, timing?.maxMs ?? limitMs);
   const timed = limitMs > 0;
+  const liveness = timed && silenceMs !== undefined && silenceMs > 0;
   let outOfTime = false;
+  let pastSoftLimit = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let outerTimer: ReturnType<typeof setTimeout> | undefined;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let backstop: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
-  const endTurn = (how: string) => {
+  const endTurn = (reachedMs: number, how: string) => {
     if (stopped) return;
     stopped = true;
-    reportActivity(`  stopped the agent's turn: its ${formatLimit(limitMs)} are up`);
-    debug?.note(`turn stopped: its ${formatLimit(limitMs)} are up${how}`);
-    stopTurn(session, `its ${formatLimit(limitMs)} were up`);
+    if (silenceTimer !== undefined) {
+      clearTimeout(silenceTimer);
+      silenceTimer = undefined;
+    }
+    reportActivity(`  stopped the agent's turn: its ${formatLimit(reachedMs)} are up`);
+    debug?.note(`turn stopped: its ${formatLimit(reachedMs)} are up${how}`);
+    stopTurn(session, `its ${formatLimit(reachedMs)} were up`);
+  };
+  const scheduleSilence = (waitMs = silenceMs ?? 0) => {
+    if (silenceTimer !== undefined) {
+      clearTimeout(silenceTimer);
+      silenceTimer = undefined;
+    }
+    if (!liveness || !pastSoftLimit || outOfTime || stopped || toolsRunning > 0 || waitMs <= 0) return;
+    silenceTimer = setTimeout(() => {
+      silenceTimer = undefined;
+      if (toolsRunning > 0 || outOfTime || stopped) return;
+      endTurn(limitMs, ` - silent for ${seconds(silenceMs!)}`);
+    }, waitMs);
+  };
+  onSessionActivity = (retryDelayMs) => {
+    if (!liveness || !pastSoftLimit || outOfTime || stopped) return;
+    scheduleSilence((retryDelayMs ?? 0) + silenceMs!);
   };
   const atNextRequest = timed
     ? session.subscribe((event) => {
-        if (outOfTime && (event as { type?: string }).type === "turn_start") endTurn("");
+        if (outOfTime && (event as { type?: string }).type === "turn_start") endTurn(liveness ? maxMs : limitMs, "");
       })
     : undefined;
   if (timed) {
-    timer = setTimeout(() => {
-      outOfTime = true;
-      backstop = setTimeout(() => endTurn(" - and the grace after it: ended where it was"), TURN_GRACE_MS);
-    }, limitMs);
+    if (liveness) {
+      timer = setTimeout(() => {
+        pastSoftLimit = true;
+        if (outOfTime || stopped || toolsRunning > 0) return;
+        const silentFor = Date.now() - lastActiveAt;
+        if (silentFor >= silenceMs!) endTurn(limitMs, ` - silent for ${seconds(silenceMs!)}`);
+        else scheduleSilence(silenceMs! - silentFor);
+      }, limitMs);
+      outerTimer = setTimeout(() => {
+        if (silenceTimer !== undefined) {
+          clearTimeout(silenceTimer);
+          silenceTimer = undefined;
+        }
+        outOfTime = true;
+        backstop = setTimeout(() => endTurn(maxMs, " - and the grace after it: ended where it was"), TURN_GRACE_MS);
+      }, maxMs);
+    } else {
+      timer = setTimeout(() => {
+        outOfTime = true;
+        backstop = setTimeout(() => endTurn(limitMs, " - and the grace after it: ended where it was"), TURN_GRACE_MS);
+      }, limitMs);
+    }
   }
   // What the model is sent, and only that: its task is its system prompt, which the log already holds whole.
   debug?.prompt(text);
@@ -500,6 +555,8 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
     throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    if (outerTimer !== undefined) clearTimeout(outerTimer);
+    if (silenceTimer !== undefined) clearTimeout(silenceTimer);
     if (backstop !== undefined) clearTimeout(backstop);
     if (stall !== undefined) clearTimeout(stall);
     atNextRequest?.();
@@ -537,6 +594,14 @@ export const DEFAULT_TURN_LIMIT_MS = 120 * 1000;
 
 /** How long past the turn limit what is running then - the model answering, a tool - may take to finish. */
 export const TURN_GRACE_MS = Number(process.env.TURRI_TURN_GRACE ?? 60) * 1000;
+
+/**
+ * For coding and conformance turns past `turn-limit`: how long the stream must stay completely silent (0 tokens and 0
+ * running tools) before the turn is ended early, and the hard outer cap at which the turn yields cleanly at the next
+ * model request so the harness can compact context and run its test script.
+ */
+export const TURN_SILENCE_MS = Number(process.env.TURRI_TURN_SILENCE ?? 30) * 1000;
+export const TURN_OUTER_CAP_MS = Number(process.env.TURRI_TURN_OUTER_CAP ?? 600) * 1000;
 
 /** A session's task, in its instructions, until its first turn shows it in the transcript. */
 const pendingTask = new WeakMap<object, string>();
@@ -655,7 +720,14 @@ export async function compactIfDue(session: AgentSession): Promise<boolean> {
 }
 
 /** The sessions whose turns are timed, and how long each turn may take: the agents a render starts, not the conversation or a skill's. */
-const timedSessions = new WeakMap<object, number>();
+export interface TurnTimingOptions {
+  /** Past `limitMs`, end early only after `silenceMs` with 0 model tokens and 0 running tools. */
+  silenceMs?: number;
+  /** Hard outer cap (`>= limitMs`) at which the turn yields cleanly before the next model request. */
+  maxMs?: number;
+}
+
+const timedSessions = new WeakMap<object, { limitMs: number; silenceMs?: number; maxMs?: number }>();
 
 /** Which agent a session is, and what it runs on - for its transcript entries. */
 const agentLabels = new WeakMap<object, { label: string; model?: string }>();
@@ -676,10 +748,16 @@ function modelEventOf(session: AgentSession): { model?: string; role?: string; l
 
 /**
  * Have this session's turns timed, as an agent a render starts has: `limitMs` each - its role's in the config - or
- * the default.
+ * the default. With `options.silenceMs`, reaching `limitMs` keeps active turns alive until either `silenceMs` of full
+ * silence (0 tokens, 0 running tools) or `options.maxMs` is reached.
  */
-export function timeTurns(session: object, limitMs?: number): void {
-  timedSessions.set(session, limitMs ?? DEFAULT_TURN_LIMIT_MS);
+export function timeTurns(session: object, limitMs?: number, options?: TurnTimingOptions): void {
+  const effective = limitMs ?? DEFAULT_TURN_LIMIT_MS;
+  timedSessions.set(session, {
+    limitMs: effective,
+    ...(options?.silenceMs !== undefined ? { silenceMs: options.silenceMs } : {}),
+    ...(options?.maxMs !== undefined ? { maxMs: options.maxMs } : {}),
+  });
 }
 
 /** How many calls to one tool may fail in a row, nothing going through, before the agent's turn is stopped. */
@@ -926,7 +1004,18 @@ export async function createExecutor(opts: {
   // After both, so the log's header says what it really runs on.
   if (opts.label !== undefined) startDebugLog(session, { cwd: opts.cwd, label: opts.label, tools: opts.tools });
   // An agent a render starts - it has a label - has its turns timed: as long as its role's turns may take.
-  if (opts.label !== undefined) timeTurns(session, config !== undefined ? roleTurnLimitMs(config, opts.role) : undefined);
+  // Coding and conformance agents keep working past their soft limit while tokens stream or tools run, stopping early
+  // after TURN_SILENCE_MS of silence and yielding cleanly at TURN_OUTER_CAP_MS.
+  if (opts.label !== undefined) {
+    const configured = config !== undefined ? roleTurnLimitMs(config, opts.role) : undefined;
+    const effective = configured ?? DEFAULT_TURN_LIMIT_MS;
+    const liveness = effective > 0 && (opts.role === "coding" || opts.role === "conformance");
+    timeTurns(
+      session,
+      effective,
+      liveness ? { silenceMs: TURN_SILENCE_MS, maxMs: Math.max(effective, TURN_OUTER_CAP_MS) } : undefined,
+    );
+  }
   sendReasoningEffort(session);
   // An agent given the rules shares them, and pi's prompt before them, with every agent like it: a cache point after
   // them, so its own sandbox, task and folder after are all it writes to the cache.

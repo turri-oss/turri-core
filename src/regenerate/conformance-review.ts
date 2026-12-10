@@ -1,6 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, createExecutor } from "../pi.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
 import { confinedTools } from "./confine.ts";
 import { scenariosOf, scenarioText, type TestedSpec } from "./test-kinds.ts";
@@ -125,7 +126,7 @@ export async function createTestReviewer(options: {
     tools: [...fence.names, "submit_review"],
     model: options.model,
     label: `${options.label} test reviewer`, role: "test-reviewer",
-    system: fence.note,
+    system: [fence.note, projectAgentsBlock(projectAgentsFiles(options.conformanceDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task: testReviewTask(options),
     compaction: { instructions: REVIEWER_COMPACTION },
     budget: { calls: REVIEWER_CALLS, finish: ["submit_review"] },

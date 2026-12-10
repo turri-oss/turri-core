@@ -47,8 +47,8 @@ When writing or editing an `***implementation reqs***` section in a `.plain` fil
 ## Conciseness
 - State each req in the fewest plain words that stay exact — see `concise-specs.md`
 - Do not restate the standard behavior of a technology this section already names
-- A req whose exact detail would bury this section - a field-by-field transformation, a table of codes, an
-  algorithm's steps - stays here as one line naming its concept, and the detail goes in the module's annex (`annexes.md`)
+- Never list source filenames with inventories of exported code identifiers (`sprites.ts (WORM_SIZE, getWormSprites)`); public code symbols belong in `resources/interface/` (`interface-files.md`), never in `.plain`
+- Equations of all types (rendering, geometry, pixel/coordinate math, timing formulas, numerical thresholds), field-by-field transformations, tables of codes, and algorithm steps go by default into the module's annex (`annexes.md`), keeping one short line here naming the concept or linking the annex
 
 ## No duplication
 - Do not duplicate guidance already present in the file or its imports

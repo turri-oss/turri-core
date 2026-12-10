@@ -75,6 +75,92 @@ describe("an agent's turn", () => {
     await session.abort();
     await reply;
   });
+
+  it("keeps a coding/conformance turn alive past turn-limit while tokens stream or tools run, stopping only on silence or at the outer cap", async () => {
+    // 1. Active tokens + a long running tool keep the turn alive well past `limitMs` (150ms) and `silenceMs` (120ms), finishing naturally!
+    {
+      const listeners: Array<(event: unknown) => void> = [];
+      let aborted = 0;
+      const session = {
+        subscribe(listener: (event: unknown) => void) {
+          listeners.push(listener);
+          return () => void listeners.splice(listeners.indexOf(listener), 1);
+        },
+        async prompt() {
+          const emit = (event: unknown) => {
+            for (const listener of [...listeners]) listener(event);
+          };
+          for (let i = 0; i < 4; i += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            emit({ type: "message_update", assistantMessageEvent: { type: "toolcall_delta", delta: "x", partial: { content: [] }, contentIndex: 0 } });
+          }
+          // A tool runs longer than silenceMs: must NOT be killed while toolsRunning > 0!
+          emit({ type: "tool_execution_start", toolCallId: "t1", toolName: "run_unit_tests", args: {} });
+          await new Promise((resolve) => setTimeout(resolve, 220));
+          emit({ type: "tool_execution_end", toolCallId: "t1", toolName: "run_unit_tests", isError: false, result: { content: [] } });
+          emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "All tests pass." } });
+        },
+        async abort() {
+          aborted += 1;
+        },
+      } as unknown as AgentSession;
+
+      timeTurns(session, 150, { silenceMs: 120, maxMs: 2000 });
+      const reply = await ask(session, "Build the module.");
+      expect(aborted).toBe(0);
+      expect(reply).toBe("All tests pass.");
+    }
+
+    // 2. Past `limitMs`, 0 tokens and 0 running tools for `silenceMs` stops the stalled turn early.
+    {
+      const { session, aborted } = slowSession();
+      timeTurns(session, 150, { silenceMs: 120, maxMs: 5000 });
+      const started = Date.now();
+      const reply = await ask(session, "Build the module.");
+      expect(Date.now() - started).toBeLessThan(1500);
+      expect(aborted()).toBe(1);
+      expect(reply).toContain("[the turn was stopped:");
+    }
+
+    // 3. Churning continuously up to `maxMs` yields cleanly at `turn_start` once the in-flight step finishes.
+    {
+      const listeners: Array<(event: unknown) => void> = [];
+      let finish: () => void = () => {};
+      let aborted = 0;
+      const session = {
+        subscribe(listener: (event: unknown) => void) {
+          listeners.push(listener);
+          return () => void listeners.splice(listeners.indexOf(listener), 1);
+        },
+        prompt: () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+            const emit = (event: unknown) => {
+              for (const listener of [...listeners]) listener(event);
+            };
+            let ticks = 0;
+            const interval = setInterval(() => {
+              ticks += 1;
+              emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", delta: "." } });
+              if (ticks === 8) {
+                clearInterval(interval);
+                emit({ type: "message_end", message: { role: "assistant", stopReason: "toolUse" } });
+                emit({ type: "turn_start" });
+              }
+            }, 50);
+          }),
+        abort: async () => {
+          aborted += 1;
+          finish();
+        },
+      } as unknown as AgentSession;
+
+      timeTurns(session, 100, { silenceMs: 120, maxMs: 300 });
+      const reply = await ask(session, "Keep churning.");
+      expect(aborted).toBe(1);
+      expect(reply).toContain("[the turn was stopped:");
+    }
+  });
 });
 
 describe("a provider that fails for a moment", () => {

@@ -29,10 +29,17 @@ How you work:
   claim. Give the file and line that shows each.
 - What a user, a client or a calling program sees - the interface, inputs, outputs, messages, errors, state - over how
   the code is laid out inside.
-- ***plain you write holds to every ***plain rule in your system prompt: it says what the code does now, as the
-  software's users see it, exact where exactness is the contract. It never names a private function, an internal class
-  or its fields, or the algorithm or library the code happens to use, unless the interface shows it - and it is far
-  shorter than the code: what each operation achieves, not each step the code takes.
+- ***plain you write holds to every ***plain rule in your system prompt: it leads with clear human-readable **intent**
+  (what each operation achieves), never burying intent in technical detail. Never drop or vaguely paraphrase authored
+  user-observable content embedded inside source code (visual designs, colour palettes, style/theme tokens, inline or
+  procedural graphics/icons, embedded templates or prompts, user-facing copy, curated presets and domain lookup tables):
+  extract those exact for `resources/` (the module's annex or a dedicated linked resource file) so regeneration
+  reproduces the same visuals, text and outputs. Equations of all types - especially rendering math, coordinate
+  projections, pixel/hitbox offsets, timing curves and formulas - also go by default into the module's annex
+  (`resources/annex/<module>.md`), never inline in `.plain`. Never put raw code function, method, field or constant
+  names (like `` `getWormSprites()` ``) into `.plain`: internal identifiers are omitted altogether, and public interface
+  identifiers are represented by a `:Concept:` in `***definitions***` linked via text/comment in
+  `resources/interface/...`. It is far shorter than the code: what each operation achieves, not each step it takes.
 - Read narrowly: of a long file, the lines you need - found with grep, or the map's lines of its definitions - not the
   whole of it; your whole conversation is read again with every call. Send the calls that do not wait on each other
   together, in one turn.

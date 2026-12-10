@@ -22,7 +22,7 @@ import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRun
 import { builtInto, captureBrief, captureCoverage, capturedText, captureRefusal, captureReportFile, captureStartedText, captureTarget, captureUnfinished, prepareCapture } from "./capture/capture.ts";
 import { capturedCodebase, finishPiece } from "./capture/pieces.ts";
 import { finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "./capture/progress.ts";
-import { subagentTool } from "./capture/subagent.ts";
+import { createSubagentRegistry, listSubagents, subagentTool } from "./capture/subagent.ts";
 import { createAskUserTool } from "./tools.ts";
 import { planWork } from "./work.ts";
 import { asksFromScratch, asksWholeChain, driftTool, endWait, fromWorkingDir, haltLaunched, haltTool, loopReply, startWait, toldByWaitingCall, MODEL_PARAM, regenerateTool, stopJob, WAIT_PARAM, whenBuildable, WORKING_DIR_PARAM } from "./loop-tools.ts";
@@ -103,6 +103,7 @@ import { setSurface, surfaceOf } from "./surface.ts";
 import { createChats, scopedToChat, type ChatLink, type TurriCore, type TurriHost } from "./chats.ts";
 import { ignoredGuidance, keepGuidance, landedNote, pulseEndsBlock, SENTINEL, SENTINEL_TOOLS, sentinelBrief, sentinelCheckBrief, sentinelPrompt, sentinelSetting, sentinelStartNotice, specConflictNotice, type SentinelCheck } from "./sentinel.ts";
 import { noticeDialogs, registerSentinel } from "./sentinel-chat.ts";
+import { checkpointDelivery, createPulseCheckpoints, type PulseCheckpoints } from "./pulse-checkpoint.ts";
 import { currentChat } from "./chat-scope.ts";
 import { clientIdentity, setClient, type ClientInfo } from "./client.ts";
 import { answerSideQuestion, askWithAsides, BTW_HOW, runningSkill, skillRunStarted, skillSessionText, transcriptOf } from "./btw.ts";
@@ -364,7 +365,13 @@ export function createTurriCore(
   // One activity light for every chat. Only plan changes need to read the plan; streaming job updates do not.
   let planning = false;
   const running = new Set<string>();
-  const busy = () => planning || running.size > 0;
+  const subagents = createSubagentRegistry({
+    onChange: (subagent, final) => {
+      updateActivity();
+      host.onSubagentChange?.(subagent, final);
+    },
+  });
+  const busy = () => planning || running.size > 0 || subagents.busy();
   const updateActivity = (job?: Job) => {
     const before = busy();
     if (!job) planning = workLoops.get(jobs)?.loop.planned().some((row) => row.planning !== undefined) ?? false;
@@ -416,16 +423,19 @@ export function createTurriCore(
       : {}),
     onChange: (job) => {
       updateActivity(job);
+      checkpoints?.watch(job);
       host.onJobChange?.(job);
     },
     onFinish: (job) => {
       updateActivity(job);
+      checkpoints?.stop(job.id);
       host.onJobChange?.(job);
       // Queued again as another job: that one says how it went.
       if (job.replacedBy !== undefined) return;
       core?.jobFinished(job);
     },
   });
+  let checkpoints: PulseCheckpoints | undefined;
   // The session's launches (docs/launch.md): a codebase's one at a time, the newest commit winning, on the coding model
   // of the codebase - and what the sentinel waits on of them.
   const launches = createSessionLaunches({
@@ -454,11 +464,12 @@ export function createTurriCore(
   const spending = createSessionSpending();
   core = createChats({
     spending,
-    onDispose: () => { stopModelEvents(); closeLedger?.(); setClient(undefined); },
+    onDispose: () => { checkpoints?.dispose(); stopModelEvents(); closeLedger?.(); setClient(undefined); },
     cwd,
     launches,
     host,
     jobs,
+    subagents,
     extension: (pi, link) => turriExtension(pi, core!, link, busy),
     // A finished pulse goes to the sentinel when the project wants one - read as each pulse finishes - the person asked
     // first under `sentinel: ask`, and what they choose for the project written.
@@ -470,6 +481,21 @@ export function createTurriCore(
     ...(options.dialogs !== undefined ? { dialogs: options.dialogs } : {}),
   });
   const session = core;
+  checkpoints = createPulseCheckpoints({
+    cwd,
+    active: () => session.canOpen && session.chats().some((chat) => chat.role !== SENTINEL),
+    model: (job) => {
+      const target = session.shownChat();
+      const live = target?.instance?.context()?.model;
+      if (live !== undefined) return `${live.provider}/${live.id}`;
+      try {
+        return modelSpec(projectModels(readProjectConfig(cwd, job.configModule)).harness);
+      } catch {
+        return undefined;
+      }
+    },
+    deliver: (job, finding) => session.jobCheckpoint(job, finding),
+  });
   hosts.set(jobs, host);
   // What the model is told of where the person watches the work, deep in the tools too: the host's surface, or the terminal.
   setSurface(jobs, host.surface);
@@ -672,6 +698,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     );
   };
   const notices = noticeDialogs(pi, session, link, contextNow);
+  const pulseCheckpoints = checkpointDelivery(pi, link, contextNow, (id) => jobs.get(id));
   link.live({
     announce,
     landed,
@@ -682,6 +709,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     notice: notices.put,
     noticeOver: notices.over,
     concluded: notices.concluded,
+    pulseCheckpoint: pulseCheckpoints.put,
     act: (task) => {
       sendChatMessage(pi, { customType: NOTICE_ANSWER_MESSAGE, content: task, display: false }, { triggerTurn: true, deliverAs: "followUp" });
     },
@@ -911,7 +939,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
   registerCapture(pi, session, link);
   // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
   // codebase, as the chat tasks them: a capture's writers, and any chat's.
-  pi.registerTool(subagentTool({ cwd, model: chatModelOf }));
+  pi.registerTool(subagentTool({ cwd, model: chatModelOf, ...(session.subagents !== undefined ? { registry: session.subagents } : {}) }));
 
   const { skills } = discoveredSkills;
   if (skills.length === 0) return;
@@ -2455,6 +2483,14 @@ function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
     },
   });
 
+  pi.registerCommand("subagents", {
+    description: "The sub-agents: every sub-agent running, queued and finished, with its trace, model, time and cost",
+    handler: async (_args, ctx) => {
+      if (session.host.reveal?.({ kind: "subagents" }, { chat: currentChat()?.id ?? "" }) === true) return;
+      shownAfterCommand(pi, ctx, "/subagents", listSubagents(session.subagents), "info");
+    },
+  });
+
   // /settings: every setting of config.turri.yaml from the chat, each taking effect as it says - what turri fixed at its
   // start changed here, as it runs.
   const live = {
@@ -2728,12 +2764,16 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
       const overrides = configOverrides(cwd);
       const harnessModel = modelSpec(overrides.harnessModel);
       const codingModel = modelSpec(overrides.codingModel);
+      const captureConformance = overrides.captureConformance;
+      const pulseMode = overrides.pulseMode;
       let prepared;
       try {
         prepared = await prepareCapture(target, {
           configFrom: cwd,
           ...(harnessModel !== undefined && harnessModel !== "" ? { harnessModel } : {}),
           ...(codingModel !== undefined && codingModel !== "" ? { codingModel } : {}),
+          ...(captureConformance !== undefined ? { conformance: captureConformance } : {}),
+          ...(pulseMode !== undefined ? { pulseMode } : {}),
         });
       } catch (error) {
         return refuse(`Nothing was started: ${error instanceof Error ? error.message : String(error)}`);
@@ -2748,7 +2788,7 @@ function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
         // The piece it captures: submit_capture marks it done.
         {
           customType: CAPTURE_MESSAGE,
-          content: captureBrief(prepared, { unattended }),
+          content: captureBrief(prepared, { unattended, chatCwd: cwd }),
           display: false,
           details: { root: prepared.root, plainDir: prepared.plainDir, started: Date.now(), piece: prepared.piece.number, ...(prepared.piece.what !== undefined ? { what: prepared.piece.what } : {}) },
         },

@@ -47,11 +47,27 @@ describe("/capture's words", () => {
     expect(captureTarget("billing:\n- invoices\n- refunds --guide g.md", at("app"))).toMatchObject({ what: "billing:\n- invoices\n- refunds" });
   });
 
-  it("goes on capturing the codebase a captured project is of when run in that project with no path", () => {
+  it("goes on capturing the codebase a captured project is of when run in that project with no path or a path inside that codebase", () => {
     expect(captureTarget("the authoring functionality", at("app", "plain"), at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain"), what: "the authoring functionality" });
     expect(captureTarget("", at("app", "plain"), at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain") });
-    // A path given is the codebase, as anywhere.
-    expect(captureTarget("../other", at("app", "plain"), at("app"))).toEqual({ root: at("app", "other"), plainDir: at("app", "other", "plain") });
+    // A path inside the project's own codebase is a piece of that codebase captured into the project, never a new <subfolder>/plain.
+    expect(captureTarget("../src/sp_ui/sandworm", at("app", "plain"), at("app"))).toEqual({
+      root: at("app"),
+      plainDir: at("app", "plain"),
+      what: "src/sp_ui/sandworm",
+    });
+    expect(captureTarget("../src/sp_ui/sandworm and its hooks", at("app", "plain"), at("app"))).toEqual({
+      root: at("app"),
+      plainDir: at("app", "plain"),
+      what: "src/sp_ui/sandworm and its hooks",
+    });
+    expect(captureTarget("src/sp_ui/sandworm", at("app", "plain"), at("app"))).toEqual({
+      root: at("app"),
+      plainDir: at("app", "plain"),
+      what: "src/sp_ui/sandworm",
+    });
+    // A path outside the project's codebase is another codebase, as anywhere.
+    expect(captureTarget("../../other", at("app", "plain"), at("app"))).toEqual({ root: at("other"), plainDir: at("other", "plain") });
   });
 
   it("says what is wrong with an option given without its value, or twice", () => {
@@ -89,6 +105,23 @@ describe("a capture into a project that builds into a codebase", () => {
     expect(captureRefusal(captureTarget("../../other --into .", plainDir) as CaptureTarget, plainDir)).toBe(
       `${plainDir} builds into ${root} (build-into:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`,
     );
+  });
+
+  it("captures a subfolder of a codebase with an existing plain/ project into that project even when called from the codebase root", () => {
+    const root = existingCodebase();
+    const plainDir = join(root, "plain");
+    const sub = join(root, "src", "sp_ui", "sandworm");
+    mkdirSync(sub, { recursive: true });
+    expect(captureTarget("./src/sp_ui/sandworm", root)).toEqual({
+      root,
+      plainDir,
+      what: "src/sp_ui/sandworm",
+    });
+    expect(captureTarget("../src/sp_ui/sandworm", plainDir, root)).toEqual({
+      root,
+      plainDir,
+      what: "src/sp_ui/sandworm",
+    });
   });
 
   it("takes a folder that builds into none for no project of a codebase", () => {

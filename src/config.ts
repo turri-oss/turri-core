@@ -562,6 +562,9 @@ function modelsSetting(value: unknown): ProjectConfig["models"] {
 /** `sentinel:` - on, off, or `ask`: on once the person says so, asked before it first opens in a session. */
 export type SentinelSetting = boolean | "ask";
 
+/** How work is cut into pulses: `auto` (planner groups up to max-specs-per-pulse) or `module` (one whole pulse per module). */
+export type PulseMode = "auto" | "module";
+
 export interface ProjectConfig {
   /** The .plain file the module command builds when it is given none. */
   module?: string;
@@ -615,6 +618,12 @@ export interface ProjectConfig {
    */
   conformanceTests?: boolean;
   /**
+   * Whether `/capture` writes test reqs, testing scenarios and a conformance testing script, turning `conformance-tests: true`
+   * on in the captured project. False (`capture-conformance: false`, or `turri --skip-capture-conformance`): skips all three
+   * and leaves conformance tests off. Unset: true.
+   */
+  captureConformance?: boolean;
+  /**
    * A folder, from the project's folder, that a codebase requiring no other module starts from - a copy of it, once,
    * before its first pulse: code to build on, files to use (src/regenerate/base-folder.ts). Unset: it starts empty.
    */
@@ -657,6 +666,8 @@ export interface ProjectConfig {
    */
   compactAt?: number;
   /** The most functional specs the planner puts in one pulse. Unset: 3. A module's own file wins. */
+  /** How work is cut into pulses: `auto` (default) or `module` (one whole pulse per module, skipping the planner). */
+  pulseMode?: PulseMode;
   maxSpecsPerPulse?: number;
   /** The most lines of spec - its functional specs and the definitions they bring - in one pulse; past it, split. Unset: 120. */
   maxLinesPerPulse?: number;
@@ -712,6 +723,7 @@ export const CONFIG_KEYS = {
   sentinel: "sentinel",
   testDir: "test-dir",
   conformanceTests: "conformance-tests",
+  captureConformance: "capture-conformance",
   baseFolder: "base-folder",
   buildInto: "build-into",
   captureFrom: "capture-from",
@@ -722,6 +734,7 @@ export const CONFIG_KEYS = {
   parallelJobs: "parallel-jobs",
   rulesOff: "rules-off",
   compactAt: "compact-at",
+  pulseMode: "pulse-mode",
   maxSpecsPerPulse: "max-specs-per-pulse",
   maxLinesPerPulse: "max-lines-per-pulse",
   agentEnv: "agent-env",
@@ -813,7 +826,7 @@ export function commandTimeoutMs(root?: string): number {
  * No config file is edited. Set by the session as it opens and cleared as it closes; a key the person sets with
  * /settings drops the session's value for it.
  */
-export type ConfigOverrides = Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug">>;
+export type ConfigOverrides = Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode">>;
 
 /** The open sessions' overrides, by their project's folder. */
 const sessionOverrides = new Map<string, ConfigOverrides>();
@@ -988,6 +1001,7 @@ function readConfigFileNow(path: string): ProjectConfig {
     sentinel: typeof raw[CONFIG_KEYS.sentinel] === "boolean" || raw[CONFIG_KEYS.sentinel] === "ask" ? (raw[CONFIG_KEYS.sentinel] as SentinelSetting) : undefined,
     testDir: text(raw[CONFIG_KEYS.testDir]),
     conformanceTests: typeof raw[CONFIG_KEYS.conformanceTests] === "boolean" ? (raw[CONFIG_KEYS.conformanceTests] as boolean) : undefined,
+    captureConformance: typeof raw[CONFIG_KEYS.captureConformance] === "boolean" ? (raw[CONFIG_KEYS.captureConformance] as boolean) : undefined,
     baseFolder: text(raw[CONFIG_KEYS.baseFolder]),
     buildInto: text(raw[CONFIG_KEYS.buildInto]),
     captureFrom: text(raw[CONFIG_KEYS.captureFrom]),
@@ -1008,6 +1022,7 @@ function readConfigFileNow(path: string): ProjectConfig {
       typeof raw[CONFIG_KEYS.parallelJobs] === "number" && Number.isInteger(raw[CONFIG_KEYS.parallelJobs]) && (raw[CONFIG_KEYS.parallelJobs] as number) >= 1
         ? (raw[CONFIG_KEYS.parallelJobs] as number)
         : undefined,
+    pulseMode: raw[CONFIG_KEYS.pulseMode] === "auto" || raw[CONFIG_KEYS.pulseMode] === "module" ? (raw[CONFIG_KEYS.pulseMode] as PulseMode) : undefined,
     maxSpecsPerPulse: positiveInteger(raw[CONFIG_KEYS.maxSpecsPerPulse]),
     maxLinesPerPulse: positiveInteger(raw[CONFIG_KEYS.maxLinesPerPulse]),
     ledgerKeep:

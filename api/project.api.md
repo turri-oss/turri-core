@@ -967,6 +967,8 @@ export function openProject(dir: string, options?: OpenProjectOptions): Promise<
 // @public
 export interface OpenProjectOptions {
     buildInto?: boolean;
+    captureConformance?: boolean;
+    pulseMode?: PulseMode;
 }
 
 // @public
@@ -1000,6 +1002,7 @@ export interface ProjectConfig {
     baseFolder?: string;
     buildInto?: string;
     cacheKeep?: number;
+    captureConformance?: boolean;
     captureFrom?: string;
     codingModel?: ModelChoice;
     commandTimeout?: number;
@@ -1012,12 +1015,14 @@ export interface ProjectConfig {
     launchAfterPulse?: boolean;
     ledgerKeep?: number;
     maxLinesPerPulse?: number;
+    // (undocumented)
     maxSpecsPerPulse?: number;
     models?: Partial<Record<AgentRole | "default", RoleChoice>>;
     module?: string;
     mutationTesting?: boolean;
     parallelJobs?: number;
     prepareEnvironmentScript?: string;
+    pulseMode?: PulseMode;
     review?: boolean;
     rulesOff?: string[];
     sentinel?: SentinelSetting;
@@ -1091,6 +1096,9 @@ interface PulseCases {
     // (undocumented)
     patch: PulseSpec[];
 }
+
+// @public
+export type PulseMode = "auto" | "module";
 
 // @public
 interface PulseSpec {
@@ -1280,6 +1288,7 @@ export type SettingValues = {
     "launch-after-pulse": boolean;
     sentinel: boolean | "ask";
     "conformance-tests": boolean;
+    "capture-conformance": boolean;
     "test-dir": string;
     "base-folder": string;
     "unittests-script": string;
@@ -1287,6 +1296,7 @@ export type SettingValues = {
     "prepare-environment-script": string;
     "testing-scripts-run-on": "in-place" | "copy";
     "parallel-jobs": number;
+    "pulse-mode": "auto" | "module";
     "max-specs-per-pulse": number;
     "max-lines-per-pulse": number;
     "turn-limit": number;

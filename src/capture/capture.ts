@@ -1,11 +1,14 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, posix, relative, resolve, sep } from "node:path";
-import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, readProjectConfig, splitModelSpec } from "../config.ts";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, readProjectConfig, splitModelSpec, type PulseMode } from "../config.ts";
 import { currentValue, shownValue, withKeysTurriReads, withSetting, writeSetting } from "../config-edit.ts";
+import { conformanceTestsOn } from "../conformance-switch.ts";
 import { quickStartForCapture } from "../init-config.ts";
 import { checkModules } from "../module-check.ts";
+import { agentsFileIn, type AgentsFile } from "../project-agents.ts";
 import { renderPrompt } from "../prompts.ts";
-import { isProjectDir, slashed, turriDirOf } from "../regenerate/paths.ts";
+import { isProjectDir, isWithin, slashed, turriDirOf } from "../regenerate/paths.ts";
 import { projectSources } from "../regenerate/requires-chain.ts";
 import { findTestScripts, testingScriptSkill } from "../regenerate/test-scripts.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
@@ -66,12 +69,35 @@ export function builtInto(dir: string): string | undefined {
 }
 
 /**
+ * When `dir` is inside a codebase that an existing project above it (`<root>/plain` or `<root>`) already captures from or
+ * builds into - and not inside that project itself - return that codebase and project: a subfolder of a codebase with its
+ * own project is a piece of that codebase, captured into its project, never a new `<subfolder>/plain`.
+ */
+function owningProjectOf(dir: string): { root: string; plainDir: string } | undefined {
+  const target = resolve(dir);
+  const home = resolve(homedir());
+  for (let up = dirname(target); up !== dirname(up) && up !== home; up = dirname(up)) {
+    for (const candidate of [join(up, "plain"), up]) {
+      if (!isProjectDir(candidate)) continue;
+      const project = resolve(candidate);
+      if (isWithin(target, project)) continue;
+      const of = capturedCodebase(project) ?? builtInto(project);
+      if (of === undefined) continue;
+      const root = resolve(of);
+      if (isWithin(target, root)) return { root, plainDir: project };
+    }
+  }
+  return undefined;
+}
+
+/**
  * `/capture [path] [what to capture] [--guide <file>] [--into <folder>]`, read: the codebase, where its ***plain goes, what
  * of it to capture and the guide - or what is wrong with the words. The codebase is the first word when it is written as
  * a path - `.`, `..`, or with a slash in it: `./app`, `../app`, `/work/app` - so a word of what to capture is never taken
  * for a folder; the rest, as the person wrote it, is what to capture. With no path, it is `cwd` - or, when `cwd` is a
  * project of a codebase, `codebase`: the one a capture that wrote it is of, or the one it builds into (`build-into:`).
- * Then the capture goes on there, into `cwd`.
+ * A path inside `codebase` (such as `/capture ../src/sp_ui/sandworm` or `/capture src/sp_ui/sandworm` from `plain/`) is a
+ * piece of `codebase` captured into that project, never a new `<subfolder>/plain`.
  */
 export function captureTarget(args: string, cwd: string, codebase?: string): CaptureTarget | { problem: string } {
   const words = [...args.matchAll(/\S+/g)].map((match) => ({ word: match[0], from: match.index, to: match.index + match[0].length }));
@@ -102,15 +128,52 @@ export function captureTarget(args: string, cwd: string, codebase?: string): Cap
     from = words[at]!.to;
   }
   what = `${what}${args.slice(from)}`.replace(/[ \t]{2,}/g, " ").trim();
-  const intoHere = path === undefined && codebase !== undefined;
-  const root = intoHere ? codebase : resolve(cwd, path ?? ".");
   const guide = given["--guide"];
-  return {
-    root,
-    plainDir: given["--into"] !== undefined ? resolve(cwd, given["--into"]) : intoHere ? cwd : join(root, "plain"),
-    ...(what !== "" ? { what } : {}),
-    ...(guide !== undefined ? { guide: { file: guide, path: resolve(cwd, guide) } } : {}),
+  const withPiece = (root: string, plainDir: string, subpath?: string): CaptureTarget => {
+    const piece = [subpath ?? "", what].filter((part) => part !== "").join(" ");
+    return {
+      root,
+      plainDir,
+      ...(piece !== "" ? { what: piece } : {}),
+      ...(guide !== undefined ? { guide: { file: guide, path: resolve(cwd, guide) } } : {}),
+    };
   };
+
+  if (given["--into"] !== undefined) {
+    const intoHere = path === undefined && codebase !== undefined;
+    const root = intoHere ? resolve(codebase) : resolve(cwd, path ?? ".");
+    return withPiece(root, resolve(cwd, given["--into"]));
+  }
+
+  const cwdDir = resolve(cwd);
+  if (path === undefined) {
+    if (codebase !== undefined) return withPiece(resolve(codebase), cwdDir);
+    return withPiece(cwdDir, join(cwdDir, "plain"));
+  }
+
+  const fromCwd = resolve(cwdDir, path);
+  if (codebase !== undefined) {
+    const codebaseDir = resolve(codebase);
+    if (fromCwd === codebaseDir) return withPiece(codebaseDir, cwdDir);
+    if (isWithin(fromCwd, codebaseDir) && !isWithin(fromCwd, cwdDir)) {
+      return withPiece(codebaseDir, cwdDir, slashed(relative(codebaseDir, fromCwd)));
+    }
+    if (!path.startsWith(".") && !isAbsolute(path)) {
+      const fromCodebase = resolve(codebaseDir, path);
+      if (isWithin(fromCodebase, codebaseDir) && !isWithin(fromCodebase, cwdDir)) {
+        return withPiece(codebaseDir, cwdDir, slashed(relative(codebaseDir, fromCodebase)));
+      }
+    }
+  }
+
+  const owner = owningProjectOf(fromCwd);
+  if (owner !== undefined) {
+    return fromCwd === owner.root
+      ? withPiece(owner.root, owner.plainDir)
+      : withPiece(owner.root, owner.plainDir, slashed(relative(owner.root, fromCwd)));
+  }
+
+  return withPiece(fromCwd, join(fromCwd, "plain"));
 }
 
 /** A word written as a path: `.`, `..`, or one with a slash - or the OS's separator - in it. */
@@ -181,13 +244,16 @@ const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.base
  * old name of a renamed key under its new one. With none in use, init-config's. Then conformance tests on, and the models
  * the session was opened with over the file's.
  */
-export async function captureConfig(source: string | undefined, given: { harnessModel?: string; codingModel?: string }): Promise<string> {
+export async function captureConfig(source: string | undefined, given: { harnessModel?: string; codingModel?: string; conformance?: boolean; pulseMode?: PulseMode }): Promise<string> {
   const carried = source !== undefined && existsSync(source) ? readFileSync(source, "utf8") : "";
   // Only what turri reads, under the names it reads them by: a key it renamed, or one it no longer has, would be said under
   // the captured project's banner from its first start.
   let text = withKeysTurriReads(carried || (await quickStartForCapture(splitModelSpec(given.harnessModel).model, splitModelSpec(given.codingModel).model)));
   for (const key of ORIGINAL_ONLY) text = withSetting(text, key, undefined);
-  text = withSetting(text, CONFIG_KEYS.conformanceTests, true);
+  const conformance = given.conformance !== false;
+  text = withSetting(text, CONFIG_KEYS.conformanceTests, conformance);
+  if (!conformance) text = withSetting(text, CONFIG_KEYS.captureConformance, false);
+  if (given.pulseMode !== undefined) text = withSetting(text, CONFIG_KEYS.pulseMode, given.pulseMode);
   // Where the setting takes effect: under models: when that role's entry overrides the top-level key.
   for (const [role, key, value] of [["chat", CONFIG_KEYS.harnessModel, given.harnessModel], ["coding", CONFIG_KEYS.codingModel, given.codingModel]] as const) {
     if (value === undefined || value === "") continue;
@@ -217,6 +283,10 @@ export interface PreparedCapture {
   planKept: boolean;
   /** Whether the project builds into the codebase (`build-into:`): its code is regenerated there, in place. */
   buildsInto: boolean;
+  /** Whether conformance (test reqs, testing scenarios, conformance testing script) is captured. Default: true. */
+  conformance: boolean;
+  /** The codebase's own AGENTS.md, when it has one. */
+  agents?: AgentsFile;
   map: CodeMap;
 }
 
@@ -226,7 +296,7 @@ export interface PreparedCapture {
  * and the codebase's map - always the whole of it, whatever the piece - written into it, as the agents read it and as
  * data. A new piece starts with no plan.
  */
-export async function prepareCapture(target: CaptureTarget, options: { configFrom: string; harnessModel?: string; codingModel?: string; now?: number }): Promise<PreparedCapture> {
+export async function prepareCapture(target: CaptureTarget, options: { configFrom: string; harnessModel?: string; codingModel?: string; conformance?: boolean; pulseMode?: PulseMode; now?: number }): Promise<PreparedCapture> {
   const { root, plainDir } = target;
   const guide = target.guide !== undefined ? { file: target.guide.file, text: readFileSync(target.guide.path, "utf8") } : undefined;
   const chosen = choosePiece(capturePieces(plainDir), { ...(target.what !== undefined ? { what: target.what } : {}), ...(guide !== undefined ? { guide } : {}) }, options.now);
@@ -235,18 +305,31 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   keepPiece(plainDir, root, chosen);
   if (!chosen.goesOn) forgetProgress(plainDir);
   const configFile = join(plainDir, CONFIG_FILE);
+  const conformance =
+    options.conformance ??
+    (existsSync(configFile) ? readProjectConfig(plainDir).captureConformance : undefined) ??
+    readProjectConfig(options.configFrom).captureConformance ??
+    true;
   if (!existsSync(configFile)) {
     writeFileSync(
       configFile,
       await captureConfig(configInUse(options.configFrom), {
         ...(options.harnessModel !== undefined ? { harnessModel: options.harnessModel } : {}),
         ...(options.codingModel !== undefined ? { codingModel: options.codingModel } : {}),
+        ...(options.pulseMode !== undefined ? { pulseMode: options.pulseMode } : {}),
+        conformance,
       }),
     );
-  } else if (readProjectConfig(plainDir).conformanceTests !== true) {
-    // A capture's scenarios are run on the original, and are the conformance tests its code is regenerated against: on
-    // in the project it writes - one there already, a project that builds into the codebase, kept as it is otherwise.
-    writeSetting(plainDir, CONFIG_KEYS.conformanceTests, true);
+  } else {
+    if (conformance && readProjectConfig(plainDir).conformanceTests !== true) {
+      // A capture's scenarios are run on the original, and are the conformance tests its code is regenerated against: on
+      // in the project it writes - one there already, a project that builds into the codebase, kept as it is otherwise.
+      writeSetting(plainDir, CONFIG_KEYS.conformanceTests, true);
+    } else if (!conformance && readProjectConfig(plainDir).conformanceTests === true) {
+      writeSetting(plainDir, CONFIG_KEYS.conformanceTests, false);
+    }
+    if (options.conformance === false) writeSetting(plainDir, CONFIG_KEYS.captureConformance, false);
+    if (options.pulseMode !== undefined) writeSetting(plainDir, CONFIG_KEYS.pulseMode, options.pulseMode);
   }
   // The codebase the project is captured from, as its config says it: where /capture with no path captures from.
   if (readProjectConfig(plainDir).captureFrom === undefined) writeSetting(plainDir, CONFIG_KEYS.captureFrom, slashed(relative(plainDir, root)) || ".");
@@ -259,7 +342,8 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   const { piece, earlier, goesOn } = chosen;
   const into = builtInto(plainDir);
   const buildsInto = into !== undefined && resolve(into) === resolve(root);
-  return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, buildsInto, map };
+  const agents = agentsFileIn(root);
+  return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, buildsInto, conformance, ...(agents !== undefined ? { agents } : {}), map };
 }
 
 /** The base folder a capture writes in the project it captures into, as `base-folder:` names it. */
@@ -288,9 +372,11 @@ export function writeBase(root: string, plainDir: string, map: CodeMap): void {
 }
 
 /** What the chat's agent is told to do: the capture's brief - the piece, its guide, the pieces before it - with the map's summary. */
-export function captureBrief(prepared: PreparedCapture, options: { unattended: boolean }): string {
-  const { root, plainDir, map, piece, earlier } = prepared;
+export function captureBrief(prepared: PreparedCapture, options: { unattended: boolean; chatCwd?: string }): string {
+  const { root, plainDir, map, piece, earlier, agents } = prepared;
   const requested = piece.what !== undefined || piece.guide !== undefined;
+  const agentsInContext = agents !== undefined && options.chatCwd !== undefined && isWithin(resolve(options.chatCwd), resolve(root));
+  const hasAgents = agents !== undefined && !agentsInContext;
   return renderPrompt("capture/capture", {
     root,
     plainDir,
@@ -300,6 +386,7 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     goesOn: prepared.goesOn,
     planKept: prepared.planKept,
     buildsInto: prepared.buildsInto,
+    conformance: prepared.conformance !== false,
     unattended: options.unattended,
     part: piece.what !== undefined,
     what: piece.what?.trim() ?? "",
@@ -310,6 +397,10 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     guided: piece.guide !== undefined,
     guide: piece.guide?.text.trim() ?? "",
     guideFile: piece.guide?.file ?? "",
+    agentsInContext,
+    hasAgents,
+    agentsFile: agents?.path ?? "",
+    agents: hasAgents ? agents.content : "",
     requested,
     request: requested ? pieceRequestFile(plainDir, piece.number) : "",
     pieceFolder: pieceFolder(plainDir, piece.number),
@@ -408,7 +499,8 @@ export function captureUnfinished(plainDir: string, run: { since?: number } = {}
       continue; // two config files among the modules it requires: its check above says so
     }
     const scripts = findTestScripts(plainDir, module);
-    for (const kind of ["unit", "conformance"] as const) {
+    const kinds = conformanceTestsOn(module) ? (["unit", "conformance"] as const) : (["unit"] as const);
+    for (const kind of kinds) {
       const key = `${kind}\0${configModule ?? ""}`;
       if (scripts[kind] !== undefined || asked.has(key)) continue;
       asked.add(key);

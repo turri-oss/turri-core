@@ -150,4 +150,14 @@ describe("where turri opens", () => {
     expect(await openProject(home)).toEqual({ dir: home, found: "none" });
     expect(existsSync(join(home, "plain"))).toBe(false);
   });
+
+  it("writes capture-conformance and pulse-mode into config.turri.yaml when given on startup", async () => {
+    const app = codebase();
+    const opened = await openProject(app, { buildInto: true, captureConformance: false, pulseMode: "module" });
+    expect(opened.dir).toBe(join(app, "plain"));
+    const config = readFileSync(join(app, "plain", "config.turri.yaml"), "utf8");
+    expect(config).toMatch(/^build-into: \.\.$/m);
+    expect(config).toMatch(/^capture-conformance: false$/m);
+    expect(config).toMatch(/^pulse-mode: module$/m);
+  });
 });
