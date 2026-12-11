@@ -9,7 +9,7 @@ import { createWorkLoop, type JobRunner } from "../../src/regenerate/loop.ts";
 import { readRecord, writeCodeRecord } from "../../src/regenerate/records.ts";
 import { abandonWork, historyLog, landWork, recordHistory, startWork } from "../../src/regenerate/lineage.ts";
 import { buildIntoOf, chooseTests, historyOf, recordedTop, recordTop, workUnderWay } from "../../src/regenerate/place.ts";
-import { ensureInScratch, SCRATCH_IGNORE, turriDirOf } from "../../src/regenerate/paths.ts";
+import { ensureInScratch, SCRATCH_IGNORE, slashed, turriDirOf } from "../../src/regenerate/paths.ts";
 import { exportModule } from "../../src/regenerate/launch.ts";
 import { agentShell } from "../../src/regenerate/agent-shell.ts";
 import { confinedTools } from "../../src/regenerate/confine.ts";
@@ -397,30 +397,168 @@ describe("an agent in a folder built into", () => {
 });
 
 describe("the testing scripts of a folder built into", () => {
-  it("run on a copy of the code alone - neither the ***plain project nor the conformance tests folder in it - never on the application in place", async () => {
-    const { runConformanceScript, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+  it("run in place on the application folder by default so installed dependencies and caches are reused, and on a copy of the code alone when testing-scripts-run-on: copy is set", async () => {
+    const { runConformanceScript, runOnCode, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
     const { chooseTests } = await import("../../src/regenerate/place.ts");
     const place = buildIntoOf(project)!;
     const tests = chooseTests(place, "conformance");
     mkdirSync(tests, { recursive: true });
     writeFileSync(join(tests, "test_delete.py"), "# conformance tests of app:delete\n");
-    // Each script lists what it was given, and passes.
-    const lists = '#!/bin/bash\necho "build=$1"\n(cd "$1" && find . -type f | sort)\n[ -n "$2" ] && (cd "$2" && find . -type f | sort | sed "s/^/tests: /")\nexit 0\n';
+    mkdirSync(join(app, "node_modules", "cached"), { recursive: true });
+    writeFileSync(join(app, "node_modules", "cached", "index.js"), "export default 1;\n");
+    const lists =
+      '#!/bin/bash\necho "build=$1"\n[ -d "$1/node_modules/cached" ] && echo "deps=reused"\n(cd "$1" && find . -maxdepth 2 -type f | sort)\n[ -n "$2" ] && (cd "$2" && find . -type f | sort | sed "s/^/tests: /")\nexit 0\n';
     writeFileSync(join(project, "run_unittests_python.sh"), lists, { mode: 0o755 });
     writeFileSync(join(project, "run_conformance_tests_python.sh"), lists, { mode: 0o755 });
 
+    // Default (`in-place`): `$1` is the real application folder, with its existing installed dependencies in reach.
     const unit = await runUnitScript(app, join(project, "run_unittests_python.sh"));
     expect(unit.exitCode).toBe(0);
+    expect(unit.output).toContain(`build=${slashed(app)}\n`);
+    expect(unit.output).toContain("deps=reused");
     expect(unit.output).toContain("./src/main.py");
-    expect(unit.output).toContain("./NOTES.txt");
-    expect(unit.output).not.toMatch(/\.\/plain\/|\.\/conformance\/|config\.turri\.yaml/);
-    expect(unit.output).not.toContain(`build=${app}\n`);
+
+    // `can_it_fail` mutates the file in place for the one run and restores it right after.
+    writeFileSync(join(project, "check_main.sh"), '#!/bin/bash\ncat "$1/src/main.py"\n', { mode: 0o755 });
+    const mutated = await runOnCode(app, join(project, "check_main.sh"), "unit testing script", { file: "src/main.py", text: "mutated\n" });
+    expect(mutated.output).toContain("mutated");
+    expect(readFileSync(join(app, "src", "main.py"), "utf8")).not.toBe("mutated\n");
 
     const conformance = await runConformanceScript(app, [tests], { unit: join(project, "run_unittests_python.sh"), conformance: join(project, "run_conformance_tests_python.sh") });
     expect(conformance.exitCode).toBe(0);
-    expect(conformance.output).toContain("./src/main.py");
+    expect(conformance.output).toContain(`build=${slashed(app)}\n`);
     expect(conformance.output).toContain("tests: ./test_delete.py");
-    expect(conformance.output).not.toMatch(/\.\/plain\/|\.\/conformance\//);
+
+    // `testing-scripts-run-on: copy`: stages a copy of the code alone - neither `plain/` nor `conformance/` nor `node_modules/`.
+    writeFileSync(join(project, "config.turri.yaml"), `${readFileSync(join(project, "config.turri.yaml"), "utf8")}\ntesting-scripts-run-on: copy\n`);
+    const copiedUnit = await runUnitScript(app, join(project, "run_unittests_python.sh"));
+    expect(copiedUnit.exitCode).toBe(0);
+    expect(copiedUnit.output).toContain("./src/main.py");
+    expect(copiedUnit.output).toContain("./NOTES.txt");
+    expect(copiedUnit.output).not.toContain("deps=reused");
+    expect(copiedUnit.output).not.toMatch(/\.\/plain\/|\.\/conformance\/|config\.turri\.yaml/);
+    expect(copiedUnit.output).not.toContain(`build=${slashed(app)}\n`);
+
+    const copiedConformance = await runConformanceScript(app, [tests], { unit: join(project, "run_unittests_python.sh"), conformance: join(project, "run_conformance_tests_python.sh") });
+    expect(copiedConformance.exitCode).toBe(0);
+    expect(copiedConformance.output).toContain("./src/main.py");
+    expect(copiedConformance.output).toContain("tests: ./test_delete.py");
+    expect(copiedConformance.output).not.toMatch(/\.\/plain\/|\.\/conformance\//);
+  });
+
+  it("bundled existing-codebase TypeScript reference scripts reuse node_modules in place, exclude plain/.turri/conformance, and catch misplaced conformance tests without tripping on $2", async () => {
+    const { copyFileSync } = await import("node:fs");
+    const { PACKAGE_ROOT } = await import("../../src/environment.ts");
+    const { runConformanceScript, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const place = buildIntoOf(project)!;
+    const tests = chooseTests(place, "conformance_tests");
+    mkdirSync(tests, { recursive: true });
+    writeFileSync(join(tests, "app.spec.ts"), "// conformance scenario add-task of c:store\n");
+
+    mkdirSync(join(project, "test_scripts"), { recursive: true });
+    const unitScript = join(project, "test_scripts", "run_unittests_typescript.sh");
+    const confScript = join(project, "test_scripts", "run_conformance_tests_typescript.sh");
+    copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-unit-testing-script", "assets", "run_unittests_existing_typescript.sh"), unitScript);
+    copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "run_conformance_tests_existing_typescript.sh"), confScript);
+
+    writeFileSync(join(app, "package.json"), '{"name":"demo","private":true}\n');
+    writeFileSync(join(app, "package-lock.json"), '{"name":"demo","lockfileVersion":3}\n');
+    writeFileSync(join(app, "tsconfig.json"), '{"compilerOptions":{"noEmit":true}}\n');
+
+    // Pre-installed stub tools in ./node_modules, with a stamp newer than package.json / package-lock.json.
+    const bin = join(app, "node_modules", ".bin");
+    mkdirSync(bin, { recursive: true });
+    for (const pkg of ["@playwright/test", "@types/node", "typescript", "typescript-eslint", "eslint", "prettier"]) {
+      mkdirSync(join(app, "node_modules", ...pkg.split("/")), { recursive: true });
+    }
+    const stub = (name: string, body: string) => writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+    stub("prettier", 'echo "prettier_args:$*"; exit "${STUB_PRETTIER_EXIT:-0}"');
+    stub("eslint", 'echo "eslint_args:$*"; exit 0');
+    stub("tsc", 'echo "tsc_args:$*"; exit 0');
+    stub("vitest", 'echo "vitest_args:$*"; exit 0');
+    stub("playwright", 'if [ "$1" = "install" ]; then exit 0; fi; echo "1 passed (0.1s)"; exit 0');
+    await new Promise((done) => setTimeout(done, 25));
+    writeFileSync(join(app, "node_modules", ".package-lock.json"), "{}\n");
+
+    const unit = await runUnitScript(app, unitScript);
+    expect(unit.exitCode, unit.output).toBe(0);
+    expect(unit.output).toContain("skipping install");
+    expect(unit.output).toContain("prettier_args:--list-different --ignore-unknown . !.turri/** !plain/** !conformance_tests/**");
+    expect(unit.output).toContain("eslint_args:--max-warnings 0 --ignore-pattern .turri/** --ignore-pattern plain/** --ignore-pattern conformance_tests/** .");
+    expect(unit.output).toContain("vitest_args:run --exclude .turri/** --exclude plain/** --exclude conformance_tests/**");
+
+    // Static check failure alone returns exit 80 while still running unit tests.
+    process.env.STUB_PRETTIER_EXIT = "1";
+    try {
+      const checksFailed = await runUnitScript(app, unitScript);
+      expect(checksFailed.exitCode).toBe(80);
+      expect(checksFailed.output).toContain("vitest_args:run");
+    } finally {
+      delete process.env.STUB_PRETTIER_EXIT;
+    }
+
+    // Conformance run in place: does not trip on conformance_tests/ inside app/, reuses node_modules, leaves no files in app/ or conformance_tests/.
+    const conf = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });
+    expect(conf.exitCode, conf.output).toBe(0);
+    expect(conf.output).toContain("reusing in place");
+    expect(existsSync(join(app, "tsconfig.conformance.json"))).toBe(false);
+    expect(existsSync(join(app, "playwright.conformance.config.mjs"))).toBe(false);
+
+    // A misplaced conformance test written into src/ IS caught with exit 1.
+    writeFileSync(join(app, "src", "misplaced.test.ts"), "// conformance scenario wrong of c:store\n");
+    const misplaced = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });
+    expect(misplaced.exitCode).toBe(1);
+    expect(misplaced.output).toContain("conformance tests found in the codebase folder");
+  });
+
+  it("bundled existing-codebase Python reference scripts reuse .venv in place, exclude plain/.turri/conformance, and catch zero-test or misplaced conformance runs", async () => {
+    const { copyFileSync } = await import("node:fs");
+    const { PACKAGE_ROOT } = await import("../../src/environment.ts");
+    const { runConformanceScript, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const place = buildIntoOf(project)!;
+    const tests = chooseTests(place, "conformance_tests");
+    mkdirSync(tests, { recursive: true });
+    writeFileSync(join(tests, "test_store.py"), "# conformance scenario add-task of c:store\n");
+
+    mkdirSync(join(project, "test_scripts"), { recursive: true });
+    const unitScript = join(project, "test_scripts", "run_unittests_python.sh");
+    const confScript = join(project, "test_scripts", "run_conformance_tests_python.sh");
+    copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-unit-testing-script", "assets", "run_unittests_existing_python.sh"), unitScript);
+    copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "run_conformance_tests_existing_python.sh"), confScript);
+
+    writeFileSync(join(app, "pyproject.toml"), '[project]\nname = "demo"\nversion = "0.1.0"\n');
+    const venvBin = join(app, ".venv", process.platform === "win32" ? "Scripts" : "bin");
+    mkdirSync(venvBin, { recursive: true });
+    const stub = (name: string, body: string) => writeFileSync(join(venvBin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+    stub("python", 'echo "python_args:$*"; echo "${STUB_PYTEST_OUT:-1 passed in 0.01s}"; exit "${STUB_PYTEST_EXIT:-0}"');
+    stub("pytest", "exit 0");
+    stub("ruff", 'echo "ruff_args:$*"; exit 0');
+    stub("mypy", 'echo "mypy_args:$*"; exit 0');
+    await new Promise((done) => setTimeout(done, 25));
+    writeFileSync(join(app, ".venv", ".turri-deps-stamp"), "");
+
+    const unit = await runUnitScript(app, unitScript);
+    expect(unit.exitCode, unit.output).toBe(0);
+    expect(unit.output).toContain("skipping install");
+    expect(unit.output).toContain("ruff_args:format --check --output-format concise --extend-exclude .turri,plain,conformance_tests .");
+    expect(unit.output).toContain("python_args:-m pytest --ignore=.turri --ignore=plain --ignore=conformance_tests");
+
+    const conf = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });
+    expect(conf.exitCode, conf.output).toBe(0);
+    expect(conf.output).toContain("reusing in place");
+    expect(existsSync(join(app, "conformance-mypy.ini"))).toBe(false);
+
+    // Zero tests discovered (pytest exit 5) is caught as exit 1.
+    process.env.STUB_PYTEST_EXIT = "5";
+    process.env.STUB_PYTEST_OUT = "collected 0 items";
+    try {
+      const zero = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });
+      expect(zero.exitCode).toBe(1);
+      expect(zero.output).toContain("no conformance tests discovered");
+    } finally {
+      delete process.env.STUB_PYTEST_EXIT;
+      delete process.env.STUB_PYTEST_OUT;
+    }
   });
 });
 

@@ -59,7 +59,11 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 - prepare script: {{prepare}} - run on the build before every conformance testing script run, which runs only once it passes
 {{/if}}
 {{#if hasBuildInto}}
-- testing scripts: run on this machine on a fresh copy of the code alone - without this project and the conformance tests folder in it - whatever testing-scripts-run-on says.
+{{#if copy}}
+- testing-scripts-run-on: copy - the testing scripts run on this machine on a fresh copy of the code alone - without this project and the conformance tests folder in it; `testing-scripts-run-on: in-place` (the default) runs them on the codebase in place.
+{{else}}
+- testing-scripts-run-on: in-place - the testing scripts run on this machine on the codebase in place, reusing its installed dependencies and build caches; `testing-scripts-run-on: copy` runs them on a fresh copy of the code alone.
+{{/if}}
 {{else}}
 {{#if showRunOn}}
 {{#if copy}}

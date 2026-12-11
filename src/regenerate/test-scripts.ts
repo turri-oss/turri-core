@@ -318,11 +318,13 @@ export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: 
   ]);
 
   const tools = used.map((kind) => (kind === "unit" ? "run_unit_tests" : "run_conformance_tests")).join(" and ");
-  const inPlace = buildIntoOf(root) === undefined && (scripts.runOn ?? readProjectConfig(root).testingScriptsRunOn) !== "copy";
+  const inPlace = (scripts.runOn ?? readProjectConfig(root).testingScriptsRunOn) !== "copy";
+  const buildInto = buildIntoOf(root) !== undefined;
   return renderPrompt("regenerate/test-scripts", {
     scripts: rendered.join("\n\n"),
     one: used.length === 1,
     inPlace,
+    buildInto,
     runs: used
       .map((kind) => (kind === "unit" ? renderPrompt("regenerate/test-scripts-run-unit") : renderPrompt("regenerate/test-scripts-run-conformance", { prepare: prepare !== undefined })))
       .join(", "),
@@ -408,9 +410,9 @@ export function setScriptTimeoutForTests(ms: number | undefined): void {
 /**
  * The project a build belongs to - the folder above its `plain_modules`, or the project that builds into it, where the
  * testing scripts' own paths start - and whether they run on the code in place (the default), rather than on a fresh
- * copy (`testing-scripts-run-on: copy`). A folder built into is always run on a copy: the person's application holds
- * what is not its code - the ***plain project, the conformance tests folder - which the copy leaves out (`listFiles`), so
- * a script sees the code alone and no unit test run picks up a conformance test.
+ * copy (`testing-scripts-run-on: copy`). In place, a `build-into:` folder's scripts run directly on the application
+ * folder, reusing its installed dependencies and build caches; on a copy (`testing-scripts-run-on: copy`), the copy
+ * leaves out what is not its code - the ***plain project and the conformance tests folder (`listFiles`).
  */
 /** Whether the testing scripts run on the code in `buildDir` itself, not on a copy of it. */
 export function scriptsRunInPlace(buildDir: string): boolean {
@@ -419,7 +421,9 @@ export function scriptsRunInPlace(buildDir: string): boolean {
 
 function projectOfBuild(buildDir: string): { root: string; inPlace: boolean } {
   const place = placeOfCode(buildDir);
-  if (place !== undefined) return { root: place.project, inPlace: false };
+  if (place !== undefined) {
+    return { root: place.project, inPlace: readProjectConfig(place.project, configModuleOf(place.project)).testingScriptsRunOn !== "copy" };
+  }
   const parts = resolve(buildDir).split(sep);
   const index = parts.lastIndexOf("plain_modules");
   const root = index > 0 ? parts.slice(0, index).join(sep) : dirname(resolve(buildDir));
@@ -641,32 +645,31 @@ export async function runOnCode(
 export async function runConformanceScript(buildDir: string, testsDirs: string[], scripts: TestScripts): Promise<ScriptRun> {
   if (scripts.conformance === undefined) throw new Error("No conformance testing script to run.");
   const project = projectOfBuild(buildDir);
-  const staging = stagingFor(buildDir);
-  rmSync(staging.root, { recursive: true, force: true });
-  ensureInModulesScratch(buildDir, staging.root);
-  try {
-    let build: string;
-    let tests: string;
-    if (project.inPlace) {
-      // The real folders: the real tests folder when there is one; several merged into one, first.
-      build = resolve(buildDir);
-      if (testsDirs.length === 1) tests = resolve(testsDirs[0]!);
-      else {
-        stageTests(testsDirs, staging.tests);
-        tests = staging.tests;
-      }
-    } else {
-      const code = stageBuild(buildDir, staging.build);
-      const count = stageTests(testsDirs, staging.tests);
-      reportActivity(`  copying ${code} files of the code and the whole conformance suite (${count} files) for the conformance testing script`);
-      const prepared = scripts.prepare !== undefined ? await runOnCopy(staging.root, scripts.prepare, [staging.build], buildDir) : undefined;
-      if (prepared !== undefined && prepared.exitCode !== 0) return preparationFailed(prepared, scripts.conformance);
-      return withPrepared(await runOnCopy(staging.root, scripts.conformance, [staging.build, staging.tests], buildDir), prepared);
-    }
+  if (project.inPlace && testsDirs.length === 1) {
+    const build = resolve(buildDir);
+    const tests = resolve(testsDirs[0]!);
     // The environment first, on the same build the conformance tests get: the conformance testing script runs only once it passes.
     const prepared = scripts.prepare !== undefined ? await runScript(project.root, scripts.prepare, [build], buildDir) : undefined;
     if (prepared !== undefined && prepared.exitCode !== 0) return preparationFailed(prepared, scripts.conformance);
     return withPrepared(await runScript(project.root, scripts.conformance, [build, tests], buildDir), prepared);
+  }
+  const staging = stagingFor(buildDir);
+  rmSync(staging.root, { recursive: true, force: true });
+  ensureInModulesScratch(buildDir, staging.root);
+  try {
+    if (project.inPlace) {
+      const build = resolve(buildDir);
+      stageTests(testsDirs, staging.tests);
+      const prepared = scripts.prepare !== undefined ? await runScript(project.root, scripts.prepare, [build], buildDir) : undefined;
+      if (prepared !== undefined && prepared.exitCode !== 0) return preparationFailed(prepared, scripts.conformance);
+      return withPrepared(await runScript(project.root, scripts.conformance, [build, staging.tests], buildDir), prepared);
+    }
+    const code = stageBuild(buildDir, staging.build);
+    const count = stageTests(testsDirs, staging.tests);
+    reportActivity(`  copying ${code} files of the code and the whole conformance suite (${count} files) for the conformance testing script`);
+    const prepared = scripts.prepare !== undefined ? await runOnCopy(staging.root, scripts.prepare, [staging.build], buildDir) : undefined;
+    if (prepared !== undefined && prepared.exitCode !== 0) return preparationFailed(prepared, scripts.conformance);
+    return withPrepared(await runOnCopy(staging.root, scripts.conformance, [staging.build, staging.tests], buildDir), prepared);
   } finally {
     rmSync(staging.root, { recursive: true, force: true });
   }

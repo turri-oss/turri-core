@@ -18,19 +18,14 @@ metadata:
 
 # Implement Conformance Testing Script
 
-This skill produces a single executable script that runs the **conformance tests** for a generated build folder, following a consistent, language-agnostic pattern.
+This skill produces a single executable script that runs the **conformance tests** for a module's codebase, following one of **two patterns** chosen from `config.turri.yaml`:
 
-The reference implementations are:
-
-- [assets/run_conformance_tests_java.sh](assets/run_conformance_tests_java.sh) — Java.
-- [assets/run_conformance_tests_python.sh](assets/run_conformance_tests_python.sh) — Python.
-- [assets/run_conformance_tests_<lang>.ps1](assets/run_conformance_tests_*.ps1) — Windows PowerShell equivalents, for running the scripts by hand on Windows.
-
-Read both `.sh` references before writing anything — every script you produce must be a faithful translation of the same pattern into the target language's tooling.
+- **Existing-codebase (in-place) pattern — when `build-into:` is set in `config.turri.yaml`** (and `testing-scripts-run-on` is not `copy`): `$1` is the person's existing application folder on disk, and `$2` (the conformance tests folder) typically sits inside `$1`. Read [assets/run_conformance_tests_existing_typescript.sh](assets/run_conformance_tests_existing_typescript.sh) and [assets/run_conformance_tests_existing_python.sh](assets/run_conformance_tests_existing_python.sh) first. **Never copy `$1` to `/tmp`** and never wipe or reinstall its dependencies when up to date: reuse `$1` and its installed dependencies (`node_modules`, `.venv`, build caches) in place, keep a small `mktemp -d` scratch directory **only** for pinned conformance check configs, test-runner caches/outputs, and any conformance-only packages that `$1` does not declare itself, and prune `$2`, `.turri`, and the `***plain` project folder when checking `$1` for misplaced conformance tests.
+- **Clean-room staging (`/tmp`) pattern — when `build-into:` is not set** (`plain_modules/<module>/code`, or when `testing-scripts-run-on: copy` is configured): read [assets/run_conformance_tests_java.sh](assets/run_conformance_tests_java.sh) and [assets/run_conformance_tests_python.sh](assets/run_conformance_tests_python.sh) first (PowerShell equivalents for by-hand Windows runs live in [assets/run_conformance_tests_*.ps1](assets/run_conformance_tests_*.ps1)). `$1` is copied into a per-run `mktemp -d` working folder in `/tmp`, dependencies are installed there, and the folder is removed on exit.
 
 ## How the harness uses the script
 
-A module's conformance tests live in one folder, `plain_modules/<module>/tests` — the module's whole conformance suite: every functional spec's tests, plus those carried up from the modules it requires. There are no per-functional-spec subfolders.
+A module's conformance tests live in one folder (`plain_modules/<module>/tests` by default, or the chosen conformance tests folder inside a `build-into:` codebase) — the module's whole conformance suite: every functional spec's tests, plus those carried up from the modules it requires. There are no per-functional-spec subfolders.
 
 turri (not the agent that writes the tests) runs the script once per check, against the whole suite:
 
@@ -38,9 +33,9 @@ turri (not the agent that writes the tests) runs the script once per check, agai
 bash run_conformance_tests_<lang>.sh <build_folder> <conformance_tests_folder>
 ```
 
-Both arguments are absolute paths (on Windows written with forward slashes, `C:/Users/...`): `<build_folder>` is the module's generated code (`plain_modules/<module>/code`), and `<conformance_tests_folder>` is the folder holding the whole suite. The harness runs the script on the person's machine - macOS, Linux or Windows, where bash is Git Bash - with its toolchains, in the person's own environment - and its exit code alone decides whether the conformance tests pass.
+Both arguments are absolute paths (on Windows written with forward slashes, `C:/Users/...`): `<build_folder>` is the module's codebase (`plain_modules/<module>/code`, or the `build-into:` folder), and `<conformance_tests_folder>` is the folder holding the whole suite. The harness runs the script on the person's machine - macOS, Linux or Windows, where bash is Git Bash - with its toolchains, in the person's own environment - and its exit code alone decides whether the conformance tests pass.
 
-Every conformance script is self-contained: toolchain check, argument validation, stage the build into `<temp>/<lang>_<basename of $1>`, install dependencies there in isolation, check the tests in `$2` statically, run the suite in `$2` against it, clean up on exit. Nothing is prepared ahead of time by another script - unless the project already has a `prepare_environment*.sh` (a prepare script the project brought, or one `prepare-environment-script:` names): turri runs it on the same build before every run of the conformance script, so keep it, and let the conformance script rely on what it sets up rather than doing it again. Never write a prepare script yourself.
+Every conformance script is self-contained: toolchain check, argument validation, dependency readiness (reused in place for Pattern A, or staged in `/tmp` for Pattern B), static checks of the tests in `$2`, running the suite in `$2` against the build, and cleaning up any `/tmp` scratch folder on exit. Nothing is prepared ahead of time by another script - unless the project already has a `prepare_environment*.sh` (a prepare script the project brought, or one `prepare-environment-script:` names): turri runs it on the same build before every run of the conformance script, so keep it, and let the conformance script rely on what it sets up rather than doing it again. Never write a prepare script yourself.
 
 ## How conformance scripts differ from unit-test scripts
 
@@ -57,7 +52,17 @@ The harness runs only Bash (`.sh`) scripts, on macOS, Linux and Windows (Git Bas
 
 A PowerShell (`.ps1`) copy is optional and only for people who run the script by hand in PowerShell; the harness never runs it. Write one only if the user asks for it. The same pattern applies to both — only the syntax changes.
 
-## The Pattern
+## Pattern A — Existing Codebase (`build-into:` set in `config.turri.yaml`)
+
+Use this pattern whenever `config.turri.yaml` sets `build-into:` (unless `testing-scripts-run-on: copy` overrides it). Read [assets/run_conformance_tests_existing_typescript.sh](assets/run_conformance_tests_existing_typescript.sh) and [assets/run_conformance_tests_existing_python.sh](assets/run_conformance_tests_existing_python.sh).
+
+1. **Toolchain check & argument validation.** Require `$1` (`BUILD_FOLDER`) and `$2` (`CONFORMANCE_TESTS_FOLDER`), resolving both with `$(cd "$arg" 2>/dev/null && pwd)` up front (`69` on missing toolchain or missing argument, `2` on non-existent folder).
+2. **Check for misplaced conformance tests in `$BUILD_FOLDER` — pruning `$CONFORMANCE_TESTS_FOLDER`, `.turri`, and the `***plain` project folder.** In a `build-into:` project, `$CONFORMANCE_TESTS_FOLDER` (`$2`) and `plain/` live *inside* `$BUILD_FOLDER` (`$1`). Always prune `-path "$CONFORMANCE_TESTS_FOLDER"`, `-path "$PLAIN_PROJECT_DIR"`, `.turri`, `.git`, and dependency/build directories with `find ... -prune` before checking files for conformance labels or names, so the guard catches misplaced tests in the codebase without tripping on `$2` or `plain/`.
+3. **Create a lightweight `/tmp` scratch folder — without copying `$BUILD_FOLDER`.** `SCRATCH_DIR="$(mktemp -d "/tmp/<lang>_conformance_$(basename "$BUILD_FOLDER").XXXXXX")"` with `trap 'chmod -R u+w "$SCRATCH_DIR" 2>/dev/null; rm -rf "$SCRATCH_DIR"' EXIT`. **Never copy `$BUILD_FOLDER` into `$SCRATCH_DIR`.** `$SCRATCH_DIR` holds only temporary conformance configs (`tsconfig.conformance.json`, `playwright.conformance.config.mjs`, `conformance-mypy.ini`), runner caches/output (`test-results`, `mypy_cache`, `pytest_cache`, `pytest_tmp`), and any conformance-only packages missing from `$BUILD_FOLDER`'s own dependencies — so zero untracked debris ever lands in `$BUILD_FOLDER` or `$CONFORMANCE_TESTS_FOLDER`.
+4. **Reuse `$BUILD_FOLDER`'s dependencies in place.** Ensure `$BUILD_FOLDER/node_modules` or `$BUILD_FOLDER/.venv` (or Go/Cargo/Maven caches) is up to date using manifest/lockfile mtime checks (`-nt`) or `uv sync` — zero install work when already current. If the conformance runner or static checks need extra tools that `$BUILD_FOLDER` itself does not install (e.g. `@playwright/test`, `eslint`, `prettier`, `ruff`, `mypy`), install **only** those missing tools into `$SCRATCH_DIR` (using `NODE_PATH` in Node.js, or a scratch overlay `.venv` linked to `$BUILD_FOLDER/.venv`'s `site-packages` via a `.pth` file in Python) so `$BUILD_FOLDER`'s own `node_modules` / `.venv` and manifests are never mutated.
+5. **Static checks of `$CONFORMANCE_TESTS_FOLDER` alone, then run the suite in `$CONFORMANCE_TESTS_FOLDER`.** Write pinned check/runner configs into `$SCRATCH_DIR`, serve or import the application directly from `$BUILD_FOLDER`, check the "no tests discovered" guard (`exit 1`), and return `0`, `80` (suite passed, static checks failed), or the test runner's non-zero exit code.
+
+## Pattern B — Clean-Room Staging (`plain_modules/<module>/code`, when `build-into:` is not set)
 
 1. **Toolchain check.** Verify that the required language runtime / build tool (and the required version, if any) is installed. If not, print an error and exit with code `69`.
 2. **Argument validation.** Require **two** positional arguments: `<build_folder>` and `<conformance_tests_folder>`. If either is missing, print usage and exit with code `69`.
@@ -78,7 +83,9 @@ A PowerShell (`.ps1`) copy is optional and only for people who run the script by
 
 ### Read-only inputs — hard rule
 
-A conformance script has **two** read-only inputs: the source build folder (`$1`) and the conformance tests folder (`$2`). Neither one may be written to under any circumstances. The script must never:
+`$2` (the conformance tests folder) is **always** read-only in both patterns, and in Pattern B (`plain_modules/<module>/code`, when `build-into:` is not set) `$1` (the source build folder) is read-only too. In Pattern A (`build-into:`), `$1` is reused in place for its ignored dependencies and build caches, while all temporary conformance configs, test caches, reports, and extra conformance-only packages still go in `$SCRATCH_DIR` so neither `$1` nor `$2` receives untracked debris.
+
+In Pattern B, the script must never:
 
 - install dependencies into `$1` or `$2` (no `pip install` inside `$1`/`$2`, no `npm install` inside them, no `mvn install` writing into them, no Cargo build artifacts ending up under them),
 - write a virtualenv / `node_modules` / `.m2` / `.gocache` / `.cargo` directory inside `$1` or `$2`,
@@ -94,15 +101,28 @@ If you find yourself about to issue any command whose `cwd` is `$1` or `$2`, or 
 
 ### Tests in the build folder
 
-A conformance test written into the build folder is in the wrong place: nothing runs it as part of the conformance suite, and a runner that discovers tests from the working folder would run it as if it were one - a suite that seems to pass whatever `$2` holds. So the script catches it before it runs anything (step 4b), and says where it belongs. In Bash:
+A conformance test written into the build folder outside `$CONFORMANCE_TESTS_FOLDER` is in the wrong place: nothing runs it as part of the conformance suite, and a runner that discovers tests from the working folder would run it as if it were one - a suite that seems to pass whatever `$2` holds. So the script catches it before it runs anything, and says where it belongs. Use `find ... -prune` to skip `$CONFORMANCE_TESTS_FOLDER` (which sits inside `$1` in `build-into:` projects), the `***plain` project folder (`$PLAIN_PROJECT_DIR`), `.turri`, `.git`, and dependency/build folders — portable across BSD, GNU and Git Bash:
 
 ```bash
-MISPLACED=$(grep -rlE --exclude=".turri*" --exclude-dir=.venv --exclude-dir=node_modules --exclude-dir=target \
-  "(conformance tests|(conformance|acceptance) scenario [a-z0-9-]+) of [^[:space:]:]+:[a-z0-9-]+" "$1" 2>/dev/null; \
-  find "$1" -type f \( -ipath "*conformance*" -o -ipath "*acceptance*" \) -iname "*test*" \
-  -not -name ".turri*" -not -path "*/.venv/*" -not -path "*/node_modules/*" -not -path "*/target/*" 2>/dev/null)
+CANDIDATE_FILES="$(mktemp "/tmp/turri_conformance_scan.XXXXXX")" || exit 69
+find "$BUILD_FOLDER" \
+  \( -path "$CONFORMANCE_TESTS_FOLDER" -o -path "$PLAIN_PROJECT_DIR" \
+     -o -name .git -o -name .turri -o -name .plaingit \
+     -o -name node_modules -o -name .venv -o -name venv -o -name target -o -name dist -o -name build \) -prune \
+  -o -type f ! -name ".turri*" -print > "$CANDIDATE_FILES" 2>/dev/null
+MISPLACED_BY_LABEL=""
+if [ -s "$CANDIDATE_FILES" ]; then
+  MISPLACED_BY_LABEL="$(tr '\n' '\0' < "$CANDIDATE_FILES" | xargs -0 grep -lE "(conformance tests|(conformance|acceptance) scenario [a-z0-9-]+) of [^[:space:]:]+:[a-z0-9-]+" 2>/dev/null || true)"
+fi
+MISPLACED_BY_NAME="$(find "$BUILD_FOLDER" \
+  \( -path "$CONFORMANCE_TESTS_FOLDER" -o -path "$PLAIN_PROJECT_DIR" \
+     -o -name .git -o -name .turri -o -name .plaingit \
+     -o -name node_modules -o -name .venv -o -name venv -o -name target -o -name dist -o -name build \) -prune \
+  -o -type f ! -name ".turri*" \( -ipath "*conformance*" -o -ipath "*acceptance*" \) -iname "*test*" -print 2>/dev/null || true)"
+rm -f "$CANDIDATE_FILES"
+MISPLACED="$(printf "%s\n%s\n" "$MISPLACED_BY_LABEL" "$MISPLACED_BY_NAME" | sed '/^$/d' | sort -u)"
 if [ -n "$MISPLACED" ]; then
-  printf "Conformance tests found in the build folder %s - they belong in the conformance tests folder %s:\n%s\n" "$1" "$CONFORMANCE_TESTS_FOLDER" "$(echo "$MISPLACED" | sort -u)" >&2
+  printf "Error: conformance tests found in the build folder %s - they belong in the conformance tests folder %s:\n%s\n" "$BUILD_FOLDER" "$CONFORMANCE_TESTS_FOLDER" "$MISPLACED" >&2
   exit 1
 fi
 ```
@@ -215,28 +235,29 @@ The harness never runs `.ps1` scripts. These notes apply only to an optional cop
 
 ## Workflow
 
-1. Take the target **language**, **conformance test framework** and **dependency manifest** (`pom.xml`, `requirements.txt` / `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`, ...) from the module the script is for: its stack - the `stdlib/...` template it imports, and its conformance template `stdlib/<kind>/conformance/<stack>` - its ***test reqs***, and the project. You run in the background, with nobody to ask: decide what they leave open, the choice most consistent with them, and say what you decided in your result.
-2. Read [assets/run_conformance_tests_java.sh](assets/run_conformance_tests_java.sh) and [assets/run_conformance_tests_python.sh](assets/run_conformance_tests_python.sh) to refresh the exact structure.
-3. Translate each step into the equivalent Bash commands for the target language. The toolchain check, dependency install, and test invocation are the language-specific parts; the rest is mechanical.
-4. Pick the right row from the [Dependency isolation](#dependency-isolation) table — use the same flag/env var in steps 7, 7b and 8 — and the checks from [Static checks of the tests](#static-checks-of-the-tests).
-5. Add the language-appropriate "no tests discovered" guard from [No tests discovered detection](#no-tests-discovered-detection), and the guard against conformance tests in the build folder from [Tests in the build folder](#tests-in-the-build-folder).
-6. Save the new script as `test_scripts/run_conformance_tests_<lang>.sh` and `chmod +x` it. Write a `.ps1` copy only if the user wants to run it by hand on Windows.
-7. **Make sure turri finds the script.** Do not link it from the ***plain - turri finds the conformance testing script in the project root (the folder that holds `plain_modules/`) and puts it, whole, into the prompts of the agents that write and review the conformance tests itself, whenever conformance tests are written for a build; a link to it from the ***plain is ignored. It looks, in order, at `config.turri.yaml` in the root (`conformance-tests-script: <path relative to the root>`) - with the module's own `config.turri.<module>.yaml` over it - or the one of a module it requires - then for the one `run_conformance_tests*.sh` in the root, then for the one in `test_scripts/`. Saving the script in `test_scripts/` (or the root) is enough when it is the only one there. If the project keeps it elsewhere, name it in `config.turri.yaml` as `conformance-tests-script:` - and when the project has only a `config.yaml`, copy it to `config.turri.yaml` first (and each `config.<name>.yaml` to `config.turri.<name>.yaml`) and edit the copy; `config.yaml` may be another tool's, and is never written. If the project has modules on different stacks - e.g. a Python backend and a React frontend side by side, sharing only an imported module - each part names its own script in a file of its own beside `config.turri.yaml`: `conformance-tests-script:` in `config.turri.backend.yaml` for `backend.plain`, in `config.turri.frontend.yaml` for `frontend.plain`. A module's file builds it and every module built on it that has no file of its own, so name it after the module at the bottom of the chain - `config.turri.backend.yaml` builds `backend_auth.plain`, which requires `backend.plain`, too - and turri works it out with nothing to choose; two files among the modules one requires is an error. turri never guesses between two. The script is required: without one, no conformance or acceptance test is written or run. The `***test reqs***` still describe the conformance framework and command in words; do not paraphrase the script into them.
+1. Check `config.turri.yaml` (and any `config.turri.<module>.yaml` for the module) first to choose the pattern:
+   - **`build-into:` is set** (and `testing-scripts-run-on` is not `copy`) -> **Pattern A (Existing Codebase, in-place)**. Read [assets/run_conformance_tests_existing_typescript.sh](assets/run_conformance_tests_existing_typescript.sh) and [assets/run_conformance_tests_existing_python.sh](assets/run_conformance_tests_existing_python.sh). Reuse `$1` and its installed dependencies/build caches in place, keep only temporary configs, caches/outputs, and any missing conformance-only tools in a `mktemp -d` scratch folder, and prune `$2`, `.turri`, and the `***plain` project folder in the misplaced-tests guard.
+   - **`build-into:` is not set** -> **Pattern B (Clean-Room Staging in `/tmp`)**. Read [assets/run_conformance_tests_java.sh](assets/run_conformance_tests_java.sh) and [assets/run_conformance_tests_python.sh](assets/run_conformance_tests_python.sh).
+   Take the target **language**, **conformance test framework** and **dependency manifest** (`pom.xml`, `requirements.txt` / `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`, ...) from the module's stack (`stdlib/...` and `stdlib/<kind>/conformance/<stack>`), its `***test reqs***`, and the project. You run in the background, with nobody to ask: decide what they leave open, the choice most consistent with them, and say what you decided in your result.
+2. Translate each step of the chosen pattern into the equivalent Bash commands for the target language.
+3. For Pattern B, pick the right row from the [Dependency isolation](#dependency-isolation) table — use the same flag/env var in steps 7, 7b and 8 — and the checks from [Static checks of the tests](#static-checks-of-the-tests). For Pattern A, reuse `$BUILD_FOLDER`'s dependencies in place and put pinned static-check configs and caches in `$SCRATCH_DIR`.
+4. Add the language-appropriate "no tests discovered" guard from [No tests discovered detection](#no-tests-discovered-detection), and the `find ... -prune` guard against misplaced conformance tests from [Tests in the build folder](#tests-in-the-build-folder).
+5. Save the new script as `test_scripts/run_conformance_tests_<lang>.sh` and `chmod +x` it. Write a `.ps1` copy only if the user wants to run it by hand on Windows.
+6. **Make sure turri finds the script.** Do not link it from the ***plain - turri finds the conformance testing script in the project root (the folder that holds `plain_modules/`, or `plain/` inside a `build-into:` codebase) and puts it, whole, into the prompts of the agents that write and review the conformance tests itself, whenever conformance tests are written for a build; a link to it from the ***plain is ignored. It looks, in order, at `config.turri.yaml` in the root (`conformance-tests-script: <path relative to the root>`) - with the module's own `config.turri.<module>.yaml` over it - or the one of a module it requires - then for the one `run_conformance_tests*.sh` in the root, then for the one in `test_scripts/`. Saving the script in `test_scripts/` (or the root) is enough when it is the only one there. If the project keeps it elsewhere, name it in `config.turri.yaml` as `conformance-tests-script:` - and when the project has only a `config.yaml`, copy it to `config.turri.yaml` first (and each `config.<name>.yaml` to `config.turri.<name>.yaml`) and edit the copy; `config.yaml` may be another tool's, and is never written. If the project has modules on different stacks - e.g. a Python backend and a React frontend side by side, sharing only an imported module - each part names its own script in a file of its own beside `config.turri.yaml`: `conformance-tests-script:` in `config.turri.backend.yaml` for `backend.plain`, in `config.turri.frontend.yaml` for `frontend.plain`. A module's file builds it and every module built on it that has no file of its own, so name it after the module at the bottom of the chain - `config.turri.backend.yaml` builds `backend_auth.plain`, which requires `backend.plain`, too - and turri works it out with nothing to choose; two files among the modules one requires is an error. turri never guesses between two. The script is required: without one, no conformance or acceptance test is written or run. The `***test reqs***` still describe the conformance framework and command in words; do not paraphrase the script into them.
 
 ## Anti-Patterns
 
-- **(Hard mistake) Don't install into, build into, or otherwise write to the source build folder (`$1`) or the conformance tests folder (`$2`).** Both arguments are read-only input. Every install, cache, build artifact, log, JUnit XML, coverage report, compiled test class, and temp file must land in `<temp>/<lang>_<basename>`. This includes never running `pip install`, `npm install`, `mvn install`, or `cargo build` with `$1` or `$2` as their `cwd` or target; never letting a venv / `node_modules` / `.m2` / `.gocache` / `.cargo` directory appear inside `$1` or `$2`; and never running the test command from inside either folder. The whole point of staging into the system temp directory is so the build folder remains a clean artifact of the regeneration and the conformance tests folder remains a clean tree under the user's version control — writing to either one corrupts those guarantees.
-- **(Hard mistake) Don't build any path by concatenating a raw argument.** `$1` and `$2` arrive from turri as absolute paths. Patterns like `WORKING_FOLDER=.tmp/$1`, `WORKING_FOLDER=<lang>_$1`, or `"$current_dir/$2"` silently produce doubled paths (`/project//abs/path/...`) — the classic symptom is `ImportError: Start directory is not importable` or "folder does not exist" pointing at a path that contains the project root twice. Always derive the working folder from `$(basename "$1")` / `Split-Path -Leaf`, and use the `$CONFORMANCE_TESTS_FOLDER` resolved in step 3.
-- **Don't rely on anything being set up before the script runs.** The script is self-contained: it stages the build and installs dependencies itself, every time. Don't look for a pre-warmed working folder or environment left by an earlier run.
-- **Don't copy the conformance tests folder into the working folder.** Only the build folder is staged. The test folder is read in place from `$CONFORMANCE_TESTS_FOLDER`.
-- **Don't compute the test path after `cd`.** Resolve `$2` to an absolute path in step 3; otherwise a relative `$2` will be resolved against the working folder and silently miss the tests.
+- **(Hard mistake in Pattern A — `build-into:`) Don't copy an existing `build-into:` codebase (`$1`) to `/tmp`, don't wipe/reinstall its dependencies (`npm ci`, fresh `.venv`) when up to date, and don't forget to prune `$2`, `.turri`, and `plain/` in the misplaced-tests scan.** Reuse `$1` and its installed dependencies in place, keep temporary configs, caches, outputs, and any conformance-only packages in `$SCRATCH_DIR`, and never write temporary config files or test artifacts into `$1` or `$2`.
+- **(Hard mistake in Pattern B — `plain_modules/`) Don't install into, build into, or otherwise write to a `plain_modules/<module>/code` source build folder (`$1`), and never write to the conformance tests folder (`$2`) in either pattern.** `$2` is always read-only input, and in Pattern B `$1` is read-only input too.
+- **(Hard mistake) Don't build any path by concatenating a raw argument.** `$1` and `$2` arrive from turri as absolute paths. Patterns like `WORKING_FOLDER=.tmp/$1`, `WORKING_FOLDER=<lang>_$1`, or `"$current_dir/$2"` silently produce doubled paths (`/project//abs/path/...`) — the classic symptom is `ImportError: Start directory is not importable` or "folder does not exist" pointing at a path that contains the project root twice. Always resolve arguments with `$(cd "$arg" && pwd)` and derive temp folder names from `$(basename "$1")` / `Split-Path -Leaf`.
+- **Don't copy the conformance tests folder into the working/scratch folder.** The test folder is always read in place from `$CONFORMANCE_TESTS_FOLDER`.
+- **Don't compute the test path after `cd`.** Resolve `$2` to an absolute path up front; otherwise a relative `$2` will be resolved against the working/scratch folder and silently miss the tests.
 - **Don't expect per-functional-spec subfolders in `$2`.** `$2` holds the module's whole conformance suite; point the test command at it and let the runner discover every test in it.
-- **Don't run tests from anywhere but the conformance tests folder, and don't let conformance tests in the build folder pass unnoticed.** The build's tests are the unit testing script's; a conformance test in the build folder is misplaced, and the script fails on it (step 4b) instead of running it or ignoring it.
+- **Don't run tests from anywhere but the conformance tests folder, and don't let conformance tests in the build folder pass unnoticed.** The build's tests are the unit testing script's; a conformance test in the build folder outside `$2` is misplaced, and the script fails on it instead of running it or ignoring it.
 - **Don't skip the "no tests discovered" check.** A conformance suite that finds zero tests and exits `0` is the worst possible failure mode — it looks like success.
 - **Don't skip the toolchain check**, even when "everyone has it installed" — exit code `69` is what the calling system relies on to detect a missing runtime.
-- **Don't reuse the source folder in place.** Always copy into `<temp>/<lang>_<basename>` first; turri relies on this isolation.
-- **Don't skip cleanup.** Register the `trap` / `finally` removal of the working folder right after creating it, so it is removed on success and failure alike - read-only files too: a cleanup that fails with `Permission denied` on Go's module cache leaves the folder behind.
-- **Don't use a fixed working folder** (`/tmp/go_code`). Two runs at once - two projects, two pulses - would share it, each wiping the other's build. `mktemp -d` makes one of the run's own.
+- **Don't skip cleanup.** Register the `trap` / `finally` removal of the `/tmp` working or scratch folder right after creating it, so it is removed on success and failure alike - read-only files too: a cleanup that fails with `Permission denied` on Go's module cache leaves the folder behind.
+- **Don't use a fixed `/tmp` folder** (`/tmp/go_code`). Two runs at once - two projects, two pulses - would share it, each wiping the other's build. `mktemp -d` makes one of the run's own.
 - **Don't change the exit-code contract.** Other parts of the system branch on `69`, `1` and `80` specifically — and these codes must be identical between the Bash script and any PowerShell copy.
 - **Don't check the tests on their own, or the code with them.** The checks run after the install, against what the tests run with, and report the tests' findings alone.
 - **Don't let the tests' own configuration decide the checks.** The flags and the profile are the script's; a config file in `$2` is the conformance agent's to write.
