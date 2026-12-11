@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { slashed } from "../../src/regenerate/paths.ts";
+import { slashed } from "../../src/project/paths.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "../test-plain.ts";
-import { renderConformanceTests } from "../../src/regenerate/conformance.ts";
+import { renderConformanceTests } from "../../src/conformance/conformance.ts";
 import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
-import { findTestScripts, onThisMachine, projectRootFor, requireTestScripts, withTestingScripts } from "../../src/regenerate/test-scripts.ts";
+import { findTestScripts, onThisMachine, projectRootFor, requireTestScripts, withTestingScripts } from "../../src/agent/test-scripts.ts";
 
 let root: string;
 beforeEach(() => {
@@ -93,7 +93,7 @@ describe("finding the testing scripts", () => {
   });
 
   it("does not guess between two prepare scripts in one folder, and leaves them out when conformance is off", async () => {
-    const { withoutConformance } = await import("../../src/regenerate/test-scripts.ts");
+    const { withoutConformance } = await import("../../src/agent/test-scripts.ts");
     put("test_scripts/prepare_environment_java.sh");
     put("test_scripts/prepare_environment_python.sh");
     const found = findTestScripts(root);
@@ -168,7 +168,7 @@ describe("the testing scripts, run", () => {
     const { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const { runUnitScript } = await import("../../src/agent/test-scripts.ts");
     const root = realpathSync(mkdtempSync(join(tmpdir(), "turri-host-scripts-")));
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -195,7 +195,7 @@ describe("the testing scripts, run", () => {
   });
 
   it("tell an agent a missing toolchain is the person's to install on this machine, and to end its turn", async () => {
-    const { scriptFailure } = await import("../../src/regenerate/test-scripts.ts");
+    const { scriptFailure } = await import("../../src/agent/test-scripts.ts");
     const run = { command: "test_scripts/run_unittests_python.sh", exitCode: 69, output: "Error: Python 3.12 or newer is required", timeoutMs: 120_000 };
     const said = scriptFailure(run, "unit testing");
     expect(said).toContain("is not installed on this machine");
@@ -208,7 +208,7 @@ describe("the testing scripts, run on a copy", () => {
     const { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync, readdirSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const { runUnitScript } = await import("../../src/agent/test-scripts.ts");
     const root = realpathSync(mkdtempSync(join(tmpdir(), "turri-copy-scripts-")));
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -243,7 +243,7 @@ describe("the testing scripts, run on a copy", () => {
     const { mkdtempSync, writeFileSync, realpathSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { readProjectConfig } = await import("../../src/config.ts");
+    const { readProjectConfig } = await import("../../src/project/config.ts");
     const root = realpathSync(mkdtempSync(join(tmpdir(), "turri-old-key-")));
     writeFileSync(join(root, "config.yaml"), "run-testing-scripts-in: host\n");
     expect(readProjectConfig(root).testingScriptsRunOn).toBeUndefined();
@@ -258,7 +258,7 @@ describe("an agent's own test runs, watched for a loop", () => {
   const passed = { command: "run_unittests.sh", exitCode: 0, output: "1 passed", timeoutMs: 120_000 };
 
   it("tells the agent the first time the code is back where an earlier run failed, and ends its turn the second time", async () => {
-    const { createLoopWatch } = await import("../../src/regenerate/test-scripts.ts");
+    const { createLoopWatch } = await import("../../src/agent/test-scripts.ts");
     const watch = createLoopWatch(root);
     const variant = (signature: string) => writeFileSync(join(root, "test_pages.py"), `def mock_get(${signature}): ...\n`);
     // Three signatures in turn, the error changing with them: new states, then the first one again.
@@ -284,7 +284,7 @@ describe("an agent's own test runs, watched for a loop", () => {
   });
 
   it("counts the same failure run after run as a loop, though the code changes, and leaves the notes out of the code's state", async () => {
-    const { createLoopWatch, LOOP_RUNS } = await import("../../src/regenerate/test-scripts.ts");
+    const { createLoopWatch, LOOP_RUNS } = await import("../../src/agent/test-scripts.ts");
     const watch = createLoopWatch(root);
     const seen: Array<string | undefined> = [];
     for (let run = 1; run <= LOOP_RUNS; run += 1) {

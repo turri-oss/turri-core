@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeUsage, reportSpec, reportStage, reportTranscript, reportUsage } from "../../src/regenerate/activity.ts";
-import { createJobRegistry, describeJob } from "../../src/regenerate/jobs.ts";
+import { describeUsage, reportSpec, reportStage, reportTranscript, reportUsage } from "../../src/ledger/activity.ts";
+import { createJobRegistry, describeJob } from "../../src/pulses/jobs.ts";
 
 async function jobWith(run: () => void) {
   const jobs = createJobRegistry();
@@ -93,7 +93,7 @@ describe("the functional spec a job is building", () => {
 
 describe("the spec text shown for a functionality", () => {
   it("names its module and func-id as data, and carries its scenarios of both kinds, each under its id, which the conformance tests carry out", async () => {
-    const { buildingSpec } = await import("../../src/regenerate/conformance.ts");
+    const { buildingSpec } = await import("../../src/conformance/conformance.ts");
     const specifications = {
       "functional specs": ["One.", "A :Tuple: supports arithmetic."],
       conformance_tests: [{ id: "subtracts", text: "2 - 1 is 1." }],
@@ -139,7 +139,7 @@ describe("how long the job has been on what it is building now", () => {
   });
 
   it("reads in hours once it passes one", async () => {
-    const { formatElapsed } = await import("../../src/regenerate/jobs.ts");
+    const { formatElapsed } = await import("../../src/pulses/jobs.ts");
     expect(formatElapsed(35 * 60_000)).toBe("35m 0s");
     expect(formatElapsed(3 * 3_600_000 + 5 * 60_000)).toBe("3h 5m");
   });

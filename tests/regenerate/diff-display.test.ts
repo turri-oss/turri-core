@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeDiff } from "../../src/regenerate/job-panel.ts";
+import { summarizeDiff } from "../../src/pulses/job-panel.ts";
 
 const diff = [
   "diff --git a/backend.plain b/backend.plain",

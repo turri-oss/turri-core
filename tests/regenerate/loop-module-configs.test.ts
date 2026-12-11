@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pinnedConfigModule, withConfigModule } from "../../src/config.ts";
-import { regenerateTool, toldByWaitingCall, whenBuildable } from "../../src/loop-tools.ts";
-import { createJobRegistry, describeJob } from "../../src/regenerate/jobs.ts";
-import { createWorkLoop, describeModules, type JobRunner } from "../../src/regenerate/loop.ts";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { readRecord, writeCodeRecord, writeTestsRecord } from "../../src/regenerate/records.ts";
-import { findTestScripts } from "../../src/regenerate/test-scripts.ts";
-import { writingScript } from "../../src/regenerate/scripts-being-written.ts";
+import { pinnedConfigModule, withConfigModule } from "../../src/project/config.ts";
+import { regenerateTool, toldByWaitingCall, whenBuildable } from "../../src/chat/loop-tools.ts";
+import { createJobRegistry, describeJob } from "../../src/pulses/jobs.ts";
+import { createWorkLoop, describeModules, type JobRunner } from "../../src/pulses/loop.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { readRecord, writeCodeRecord, writeTestsRecord } from "../../src/project/records.ts";
+import { findTestScripts } from "../../src/agent/test-scripts.ts";
+import { writingScript } from "../../src/pulses/scripts-being-written.ts";
 import { testPlainFile, writePlain } from "../test-plain.ts";
 
 // A project of two modules on two stacks, as a person sets one up: a Python backend and a TypeScript frontend side by

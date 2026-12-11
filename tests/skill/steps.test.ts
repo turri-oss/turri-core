@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadSkill, readRubric, skillStatus } from "../../src/skill.ts";
+import { loadSkill, readRubric, skillStatus } from "../../src/skills/skill.ts";
 
 let dir: string;
 

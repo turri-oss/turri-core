@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, copyFileSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
-import { isWithin, slashed } from "../regenerate/paths.ts";
+import { isWithin, slashed } from "../project/index.ts";
 
 /**
  * A codebase as capture sees it, with no model: its files - what git sees in a repo, every file but dependencies, caches

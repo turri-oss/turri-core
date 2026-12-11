@@ -2,9 +2,9 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { nodeVersionOk } from "../src/environment.ts";
-import { defaultParallelJobs } from "../src/regenerate/jobs.ts";
-import { sandboxSummary } from "../src/regenerate/os-sandbox.ts";
+import { nodeVersionOk } from "../src/system/environment.ts";
+import { defaultParallelJobs } from "../src/pulses/jobs.ts";
+import { sandboxSummary } from "../src/sandbox/os-sandbox.ts";
 
 describe("the Node turri runs on", () => {
   it("is 22.19 or newer - it runs .ts files itself, and pi needs 22.19", () => {

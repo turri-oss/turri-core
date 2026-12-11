@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ensureInScratch, SCRATCH_IGNORE } from "../src/regenerate/paths.ts";
-import { catalogueLine, chosenCommand, createCommandGate, startPicked, discoverSkills, leftOutNote, startedByCommandOnly } from "../src/skills.ts";
+import { ensureInScratch, SCRATCH_IGNORE } from "../src/project/paths.ts";
+import { catalogueLine, chosenCommand, createCommandGate, startPicked, discoverSkills, leftOutNote, startedByCommandOnly } from "../src/skills/skills.ts";
 
 let root: string;
 let harness: string;

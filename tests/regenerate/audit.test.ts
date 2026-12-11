@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { afterCommand, beforeCommand, type AuditScope } from "../../src/regenerate/audit.ts";
-import { conversationCommand, conversationWriting, resetConversationWrites } from "../../src/regenerate/conversation-writes.ts";
+import { afterCommand, beforeCommand, type AuditScope } from "../../src/sandbox/audit.ts";
+import { conversationCommand, conversationWriting, resetConversationWrites } from "../../src/sandbox/conversation-writes.ts";
 import { applySpecDiff } from "../../src/regenerate/regenerate.ts";
 
 /**
@@ -291,7 +291,7 @@ describe("what the role may change", () => {
 
 describe("what the agent is told", () => {
   it("names what was put back, and why - and nothing at all when nothing was", async () => {
-    const { auditMessage } = await import("../../src/regenerate/audit.ts");
+    const { auditMessage } = await import("../../src/sandbox/audit.ts");
     expect(auditMessage({ putBack: [], left: [], lost: [], conversation: [], others: [], kept: [] })).toBeUndefined();
     const message = auditMessage({ putBack: ["app.plain", "plain_modules/web/code/web.py"], left: [], lost: [], conversation: [], others: [], kept: [] })!;
     expect(message).toContain("turri put back app.plain, plain_modules/web/code/web.py");

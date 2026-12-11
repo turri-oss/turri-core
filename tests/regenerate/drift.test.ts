@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
-import { codeTree, conformanceTarget, isOldRecord, notBuilt, readRecord, RECORD_FILE, writeCodeRecord, writeTestsRecord } from "../../src/regenerate/records.ts";
-import { casesOf, codeWork, conceptsUsed, conformanceWork, stillWanted, whyNotWanted } from "../../src/regenerate/drift.ts";
-import { REGENERATE_AGAIN } from "../../src/regenerate/records.ts";
+import { codeTree, conformanceTarget, isOldRecord, notBuilt, readRecord, RECORD_FILE, writeCodeRecord, writeTestsRecord } from "../../src/project/records.ts";
+import { casesOf, codeWork, conceptsUsed, conformanceWork, stillWanted, whyNotWanted } from "../../src/plan/drift.ts";
+import { REGENERATE_AGAIN } from "../../src/project/records.ts";
 
 /** A functional spec as the parser gives it: its func-id, its body, and its scenarios - acceptance ones here. */
 const spec = (id: string, markdown: string, tests: string[] = []) => ({

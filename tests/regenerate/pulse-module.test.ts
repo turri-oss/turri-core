@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createJobRegistry, pulseModule, pulseName, type Job } from "../../src/regenerate/jobs.ts";
-import { createWorkLoop } from "../../src/regenerate/loop.ts";
-import { createSpecMapSource } from "../../src/regenerate/spec-map.ts";
+import { createJobRegistry, pulseModule, pulseName, type Job } from "../../src/pulses/jobs.ts";
+import { createWorkLoop } from "../../src/pulses/loop.ts";
+import { createSpecMapSource } from "../../src/pulses/spec-map.ts";
 import { writeTestScripts } from "../test-scripts.ts";
 
 function stubJob(overrides: Partial<Job> = {}): Job {

@@ -6,8 +6,8 @@ import { writeTestScripts } from "./test-scripts.ts";
 
 // The planner's agents, counted: no test calls a model. Hello and goodbye go together, counting alone.
 const planned = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("../src/regenerate/chunk-plan.ts", async (original) => ({
-  ...(await original<typeof import("../src/regenerate/chunk-plan.ts")>()),
+vi.mock("../src/plan/chunk-plan.ts", async (original) => ({
+  ...(await original<typeof import("../src/plan/chunk-plan.ts")>()),
   llmChunkAgents: () => ({
     group: async (specs: Array<{ number: number }>) => {
       planned.calls += 1;
@@ -17,7 +17,7 @@ vi.mock("../src/regenerate/chunk-plan.ts", async (original) => ({
   }),
 }));
 
-const { createTurriCore } = await import("../src/extension.ts");
+const { createTurriCore } = await import("../src/chat/extension.ts");
 
 type Tool = { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
 

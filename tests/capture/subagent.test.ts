@@ -15,8 +15,8 @@ type StubSession = { tools: StubTool[]; names: string[]; task: string; options: 
 let agent: (session: StubSession, prompt: string) => Promise<void> = async () => {};
 const sessions: StubSession[] = [];
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: StubTool[]; tools: string[]; task: string }) => {

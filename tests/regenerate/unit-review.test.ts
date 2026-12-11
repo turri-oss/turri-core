@@ -12,8 +12,8 @@ const arbiterPrompts: string[] = [];
 /** Each reviewer session's task - its instructions - one per review loop. */
 const reviewerTasks: string[] = [];
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   type Session = { tools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>; task?: string };
   return {
     ...actual,
@@ -38,10 +38,10 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { changedUnitTests, untilUnitTestsReviewed, UNIT_REVIEW_LIMIT, UNIT_REVIEW_ROUNDS } = await import("../../src/regenerate/unit-review.ts");
-const { digestFiles } = await import("../../src/regenerate/codebase.ts");
-const { readNotes, recordNote } = await import("../../src/regenerate/notes.ts");
-const { recordHistory } = await import("../../src/regenerate/lineage.ts");
+const { changedUnitTests, untilUnitTestsReviewed, UNIT_REVIEW_LIMIT, UNIT_REVIEW_ROUNDS } = await import("../../src/review/unit-review.ts");
+const { digestFiles } = await import("../../src/project/codebase.ts");
+const { readNotes, recordNote } = await import("../../src/agent/notes.ts");
+const { recordHistory } = await import("../../src/project/lineage.ts");
 const { reviewedSpec } = await import("../../src/regenerate/prompt.ts");
 
 let root: string;
@@ -63,7 +63,7 @@ const weak = { file: "test_app.py", kind: "bad" as const, what: "only checks tha
 const better = { file: "test_app.py", kind: "bad" as const, what: "could check the error message too", blocking: false };
 
 /** The stand-in coding agent: it takes each prompt, and - when it reflects - leaves the review's lesson in the notes. */
-function loop(sent: string[], passing = true, reflects = true, fixes?: () => void, work?: import("../../src/regenerate/submit-work.ts").WorkLedger) {
+function loop(sent: string[], passing = true, reflects = true, fixes?: () => void, work?: import("../../src/agent/submit-work.ts").WorkLedger) {
   writeFileSync(join(dir, "main.py"), "import app\n");
   recordHistory(dir, "render app fs 0");
   const atStart = digestFiles(dir);
@@ -220,7 +220,7 @@ describe("the unit test review", () => {
   });
 
   it("gives the reviewer the coding agent's account beside the diff, as a claim to check - and says when it gave none", async () => {
-    const { createWorkLedger } = await import("../../src/regenerate/submit-work.ts");
+    const { createWorkLedger } = await import("../../src/agent/submit-work.ts");
     const work = createWorkLedger();
     const hand = (params: object) => (work.tool.execute as unknown as (id: string, params: object) => Promise<unknown>)("id", params);
     verdicts.push({ pass: false, problems: [weak] }, { pass: true, problems: [] });
@@ -237,7 +237,7 @@ describe("the unit test review", () => {
   });
 
   it("sends the coding agent back once for a problem its account left unanswered", async () => {
-    const { createWorkLedger } = await import("../../src/regenerate/submit-work.ts");
+    const { createWorkLedger } = await import("../../src/agent/submit-work.ts");
     const work = createWorkLedger();
     verdicts.push({ pass: false, problems: [weak, better] }, { pass: true, problems: [] });
     const sent: string[] = [];
@@ -249,7 +249,7 @@ describe("the unit test review", () => {
   });
 
   it("tells the reviewer what the arbiter let go, so it does not raise it again", async () => {
-    const { unitReviewRequest } = await import("../../src/regenerate/unit-review.ts");
+    const { unitReviewRequest } = await import("../../src/review/unit-review.ts");
     const request = unitReviewRequest({ diff: "", changed: [], account: "", earlier: [weak], letGo: [better] });
     expect(request).toContain("The arbiter weighed your last review and let these go");
     expect(request).toContain("could check the error message too");

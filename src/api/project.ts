@@ -6,7 +6,9 @@
  */
 import { join } from "node:path";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
-import { projectStanding as standing, type ModuleStanding } from "../regenerate/standing.ts";
+import { projectStanding as standing, readDrift, type ModuleStanding } from "../pulses/index.ts";
+export { readDrift };
+export { launchModule } from "../launch/index.ts";
 
 /** How far each module is built and conformed, and what drifted, read from disk - a session's `work.standing` knows its live work too. */
 export function projectStanding(projectDir: string, files?: string[]): ModuleStanding[] {
@@ -23,18 +25,17 @@ export function credentialsFile(agentDir = getAgentDir()): string {
   return join(agentDir, "auth.json");
 }
 
-export { projectFiles, type ProjectFiles, type ProjectTestPlainFile } from "../project-files.ts";
-export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpec, configLines, configuredModel, debugMode, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, globalConfigDir, globalConfigFile, hasProjectConfig, shownGlobalConfigFile, moduleConfigsOf, readProjectConfig, skillModel, testDirOf, type AgentRole, type ConfigLine, type ConfigLineKind, type ProjectConfig, type PulseMode, type RoleChoice, type SentinelSetting, type ThinkingLevel } from "../config.ts";
-export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../config-edit.ts";
-export { globalModels, initConfig, PLAIN_PAINT, signInHelp, type InitConfigOptions, type InitConfigResult, type ModelPair, type Paint } from "../init-config.ts";
-export { askLogin, loginContext, modelsNamedIn, providersOf, type LoginAnswer, type LoginChoice, type LoginContext, type LoginGiven, type LoginQuestions } from "../login.ts";
-export { MODULES_DIR, projectDirOf, turriDirOf } from "../regenerate/paths.ts";
-export { openProject, PROJECT_FOLDER, projectPlaceFor, type OpenedProject, type OpenProjectOptions, type ProjectFound, type ProjectPlace } from "../open-project.ts";
-export { defaultParallelJobs } from "../regenerate/jobs.ts";
-export { describeDrift, describeModules, type DriftReport } from "../regenerate/loop.ts";
-export { readDrift, launchModule } from "../project.ts";
-import { historyLog as codeHistoryLog, historyShow as codeHistoryShow } from "../regenerate/lineage.ts";
-import { defaultBuildDir } from "../regenerate/paths.ts";
+export { projectFiles, type ProjectFiles, type ProjectTestPlainFile } from "../project/index.ts";
+export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpec, configLines, configuredModel, debugMode, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, globalConfigDir, globalConfigFile, hasProjectConfig, shownGlobalConfigFile, moduleConfigsOf, readProjectConfig, skillModel, testDirOf, type AgentRole, type ConfigLine, type ConfigLineKind, type ProjectConfig, type PulseMode, type RoleChoice, type SentinelSetting, type ThinkingLevel } from "../project/index.ts";
+export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../project/index.ts";
+export { globalModels, initConfig, PLAIN_PAINT, signInHelp, type InitConfigOptions, type InitConfigResult, type ModelPair, type Paint } from "../models/index.ts";
+export { askLogin, loginContext, modelsNamedIn, providersOf, type LoginAnswer, type LoginChoice, type LoginContext, type LoginGiven, type LoginQuestions } from "../models/index.ts";
+export { MODULES_DIR, projectDirOf, turriDirOf } from "../project/index.ts";
+export { openProject, PROJECT_FOLDER, projectPlaceFor, type OpenedProject, type OpenProjectOptions, type ProjectFound, type ProjectPlace } from "../models/index.ts";
+export { defaultParallelJobs } from "../pulses/index.ts";
+export { describeDrift, describeModules, type DriftReport } from "../pulses/index.ts";
+import { historyLog as codeHistoryLog, historyShow as codeHistoryShow } from "../project/index.ts";
+import { defaultBuildDir } from "../project/index.ts";
 
 /**
  * A module's lineage, newest first: each commit of its code and tests - when, and what it was regenerated from - one a
@@ -48,9 +49,9 @@ export function historyLog(module: string, options: { cwd?: string; limit?: numb
 export function historyShow(module: string, commit: string, options: { cwd?: string } = {}): string {
   return codeHistoryShow(defaultBuildDir(module, options.cwd), commit);
 }
-export { lastRun, type ChatRecord, type RunRecord } from "../chat-records.ts";
-export { ledgerDir, readLedger, type AgentRef, type LedgerEntry, type LedgerEvent, type LedgerKind, type LedgerQuery } from "../regenerate/ledger.ts";
-export { asJob, describePulseView, describeRuns, earlierPulses, ledgerProjects, pulseView, runViews, type PulseView, type RunView } from "../regenerate/ledger-view.ts";
-export { exportCode, type ExportResult } from "../work.ts";
-export { checkModule, checkModules } from "../module-check.ts";
-export type { ModuleStanding } from "../regenerate/standing.ts";
+export { lastRun, type ChatRecord, type RunRecord } from "../chat/index.ts";
+export { ledgerDir, readLedger, type AgentRef, type LedgerEntry, type LedgerEvent, type LedgerKind, type LedgerQuery } from "../ledger/index.ts";
+export { asJob, describePulseView, describeRuns, earlierPulses, ledgerProjects, pulseView, runViews, type PulseView, type RunView } from "../pulses/index.ts";
+export { exportCode, type ExportResult } from "../pulses/index.ts";
+export { checkModule, checkModules } from "../project/index.ts";
+export type { ModuleStanding } from "../pulses/index.ts";

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { agentEnvironment, TOOLCHAIN_VARIABLES } from "../../src/regenerate/agent-env.ts";
+import { agentEnvironment, TOOLCHAIN_VARIABLES } from "../../src/sandbox/agent-env.ts";
 import {
   bubblewrapArgs,
   machineFor,
@@ -12,9 +12,9 @@ import {
   seatbeltProfile,
   whyBubblewrapFailed,
   type SandboxFence,
-} from "../../src/regenerate/os-sandbox.ts";
-import { writableFor } from "../../src/regenerate/agent-shell.ts";
-import { runCommand } from "../../src/regenerate/shell.ts";
+} from "../../src/sandbox/os-sandbox.ts";
+import { writableFor } from "../../src/sandbox/agent-shell.ts";
+import { runCommand } from "../../src/sandbox/shell.ts";
 
 /**
  * The OS sandbox under an agent's command: the profile and arguments it is built from, per role, the same on every

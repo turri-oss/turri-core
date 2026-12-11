@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { writeTestScripts } from "../test-scripts.ts";
 import { writePlain } from "../test-plain.ts";
-import { NOTES_FILE, readNotes } from "../../src/regenerate/notes.ts";
-import { BEGIN } from "../../src/pi.ts";
+import { NOTES_FILE, readNotes } from "../../src/agent/notes.ts";
+import { BEGIN } from "../../src/agent/pi.ts";
 
 /** The agent is stubbed: it writes a unit test and runs the whole suite, and it passes. */
 const prompts: string[] = [];
@@ -44,8 +44,8 @@ async function passingAgent(session: StubSession, prompt: string) {
   });
   return agentRunning("python3 -m unittest discover", session, prompt);
 }
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: async (opts: { customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>; task?: string; label?: string; images?: unknown[]; system?: string; model?: string }) => {
@@ -58,13 +58,13 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
 
 const { applySpecDiff, describeSpecDiff, renderSpecDiff, snapshotSpec } = await import("../../src/regenerate/regenerate.ts");
 const { buildSpecDiffPrompt } = await import("../../src/regenerate/prompt.ts");
-const { codeTree, readRecord } = await import("../../src/regenerate/records.ts");
+const { codeTree, readRecord } = await import("../../src/project/records.ts");
 const { createSteering } = await import("../../src/regenerate/steering.ts");
-const { listFiles } = await import("../../src/regenerate/testing.ts");
+const { listFiles } = await import("../../src/agent/testing.ts");
 /** The spec as the parser has it now. */
 const parsed = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")))[1];
 const { plainFileParser } = await import("../../src/plain/parser.ts");
-const { resolveTemplateDirs } = await import("../../src/regenerate/paths.ts");
+const { resolveTemplateDirs } = await import("../../src/project/paths.ts");
 
 let dir: string;
 let cwd: string;
@@ -91,7 +91,7 @@ beforeEach(async () => {
   prompts.length = 0;
   imagesGiven.length = 0;
   // A test that makes the agent fail must not leave it failing for the next one.
-  const { ask } = await import("../../src/pi.ts");
+  const { ask } = await import("../../src/agent/pi.ts");
   vi.mocked(ask).mockImplementation(passingAgent as never);
 });
 afterEach(() => {
@@ -159,7 +159,7 @@ describe("rendering a spec diff", () => {
     const passing = "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_two(self):\n        self.assertEqual(2, 1 + 1)\n";
     const debuggerSaw: string[] = [];
     let coderTurns = 0;
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       const own = (name: string) => session.tools.find((tool) => tool.name === name);
       if (own("submit_diagnosis")) {
@@ -206,11 +206,11 @@ describe("rendering a spec diff", () => {
       writePlain(dir, "app.plain", plain(["One."]));
       await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
       writeTestScripts(dir, { unit: SLOW_SCRIPT });
-      const { setScriptTimeoutForTests } = await import("../../src/regenerate/test-scripts.ts");
+      const { setScriptTimeoutForTests } = await import("../../src/agent/test-scripts.ts");
       setScriptTimeoutForTests(2000);
       onTestFinished(() => setScriptTimeoutForTests(undefined));
       const debuggerSaw: string[] = [];
-      const { ask } = await import("../../src/pi.ts");
+      const { ask } = await import("../../src/agent/pi.ts");
       vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
         const own = (name: string) => session.tools.find((tool) => tool.name === name);
         if (own("submit_diagnosis")) {
@@ -240,7 +240,7 @@ describe("rendering a spec diff", () => {
 
     it("stops the pulse, rolled back, when the debugger finds nothing hangs and the suite only needs more time", async () => {
       const debuggerSaw = await setUp({ root_cause: "two tests passed and it was still going: the suite needs longer than 2s", fix: "none", too_slow: true });
-      const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+      const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
       const stopped = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir }).then(
         () => undefined,
         (error: unknown) => error,
@@ -266,7 +266,7 @@ describe("rendering a spec diff", () => {
       await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
       writeTestScripts(dir, { unit: BROKEN_SCRIPT });
       const seen = { debugger: [] as string[], coderTurns: 0 };
-      const { ask } = await import("../../src/pi.ts");
+      const { ask } = await import("../../src/agent/pi.ts");
       vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
         const own = (name: string) => session.tools.find((tool) => tool.name === name);
         if (own("submit_diagnosis")) {
@@ -290,7 +290,7 @@ describe("rendering a spec diff", () => {
 
     it("stops the pulse at the debugger's first look, rolled back, when it finds the testing script itself is wrong - saying what to change in it", async () => {
       const seen = await setUp({ root_cause: "the script sets TESTS=1 after the run, throwing the tests' exit code away", fix: "remove the line TESTS=1", at_fault: "script" });
-      const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+      const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
       const testFile = join(dir, "plain_modules", "app", "code", "test_app.py");
       const before = existsSync(testFile) ? readFileSync(testFile, "utf8") : undefined;
       expect(before).not.toBe(passing);
@@ -311,7 +311,7 @@ describe("rendering a spec diff", () => {
 
     it("stops the pulse when the debugger finds this machine lacks what the script runs", async () => {
       const seen = await setUp({ root_cause: "`python: command not found` - this machine has no python", fix: "install Python 3.12", at_fault: "machine" });
-      const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+      const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
       const stopped = await stop();
       expect(stopped).toBeInstanceOf(EnvironmentError);
       expect(seen.debugger).toHaveLength(1);
@@ -330,7 +330,7 @@ describe("rendering a spec diff", () => {
     const variants = ["url, params=None", "url, **kwargs", "url, params=None, **kwargs"];
     const runsInTurn: number[] = [];
     const toldInRuns: string[] = [];
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       const own = (name: string) => session.tools.find((tool) => tool.name === name);
       if (own("submit_diagnosis")) {
@@ -374,7 +374,7 @@ describe("rendering a spec diff", () => {
     writeFileSync(join(dir, "config.yaml"), "review: false\n");
     writePlain(dir, "app.plain", plain(["One."]));
     await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       const own = (name: string) => session.tools.find((tool) => tool.name === name);
       if (prompt === BEGIN) await own("report_spec_gap")!.execute("id", { question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" });
@@ -417,7 +417,7 @@ describe("rendering a spec diff", () => {
 
   it("gives the coding agent can_it_fail where the testing scripts run in place, and its run leaves the code as the agent wrote it", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     let checked = "";
     let task = "";
     vi.mocked(ask).mockImplementation((async (session: StubSession & { task?: string }, prompt: string) => {
@@ -445,7 +445,7 @@ describe("rendering a spec diff", () => {
   it("gives the coding agent no can_it_fail, nor tells it to use one, under mutation-testing: false", async () => {
     writeFileSync(join(dir, "config.yaml"), "mutation-testing: false\n");
     writePlain(dir, "app.plain", plain(["One."]));
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     const coders: Array<{ tools: string[]; task: string }> = [];
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       if (prompt === BEGIN && session.tools.some((tool) => tool.name === "submit_work")) coders.push({ tools: session.tools.map((tool) => tool.name), task: session.task ?? "" });
@@ -473,7 +473,7 @@ describe("rendering a spec diff", () => {
   it("stops at once, saying what to install, when the unit testing script on this machine cannot find its toolchain - its agent never asked for notes", async () => {
     writeTestScripts(dir, { unit: "#!/bin/bash\necho 'run_unittests.sh: line 3: flutter: command not found'\nexit 127\n" });
     writePlain(dir, "app.plain", plain(["One."]));
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockClear();
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
@@ -482,7 +482,7 @@ describe("rendering a spec diff", () => {
       (error: unknown) => error,
     );
 
-    const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
     expect(stopped).toBeInstanceOf(EnvironmentError);
     const said = describeEnvironmentError(stopped as InstanceType<typeof EnvironmentError>);
     expect(said).toContain("**app stopped: the environment lacks `flutter`.**");
@@ -535,7 +535,7 @@ describe("rendering a spec diff", () => {
   });
 
   it("lands on its unit tests without a review when the config turns the review off - and is reviewed when it does not, shown the unit testing script", async () => {
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     let reviews = 0;
     let reviewerTask = "";
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
@@ -573,7 +573,7 @@ describe("rendering a spec diff", () => {
 
   it("reports what its agent handed over with submit_work, not what it said along the way", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       if (prompt.includes("Before you finish: call update_notes")) return passingAgent(session, prompt);
       await passingAgent(session, prompt);
@@ -589,7 +589,7 @@ describe("rendering a spec diff", () => {
 
   it("starts from the notes earlier agents left, and leaves its own, labelled as the spec change - told first that its unit tests passed", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockClear();
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -609,7 +609,7 @@ describe("rendering a spec diff", () => {
   it("stops at the unit tests when they do not pass, and undoes the change - no code, no tree, its agent never asked for notes", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     mkdirSync(join(dir, "plain_modules", "app", "code"), { recursive: true });
-    const { ask } = await import("../../src/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockClear();
     // It writes code, and its unit tests fail.
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
@@ -680,8 +680,8 @@ describe("conformance for a spec change", () => {
     const treeOf = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")), { allowNoFunctionalities: true })[1];
     const treeBefore = treeOf();
     expect((await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir })).passed).toBe(true);
-    const { renderSpecDiffConformance } = await import("../../src/regenerate/conform.ts");
-    const { changesBetween, serializeTree } = await import("../../src/regenerate/spec-steps.ts");
+    const { renderSpecDiffConformance } = await import("../../src/conformance/conform.ts");
+    const { changesBetween, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const { describeSpecChange } = await import("../../src/regenerate/prompt.ts");
     const change = describeSpecChange(changesBetween(serializeTree(treeBefore), serializeTree(treeOf())));
     const result = await renderSpecDiffConformance({ plainFile: "app.plain", diff, change, cwd: dir, applied: "already applied" });
@@ -700,10 +700,10 @@ describe("conformance for a spec change", () => {
 
 describe("the work loop rendering spec diffs", () => {
   it("builds the spec as the files have it, a job at a time - what is built changed first, then a functional spec a job - each told only its own part", async () => {
-    const { createWorkLoop, chainSpec } = await import("../../src/regenerate/loop.ts");
-    const { createJobRegistry } = await import("../../src/regenerate/jobs.ts");
-    const { codeTree, readRecord } = await import("../../src/regenerate/records.ts");
-    const { resolveRequiresChain } = await import("../../src/regenerate/requires.ts");
+    const { createWorkLoop, chainSpec } = await import("../../src/pulses/loop.ts");
+    const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
+    const { codeTree, readRecord } = await import("../../src/project/records.ts");
+    const { resolveRequiresChain } = await import("../../src/project/requires.ts");
     writePlain(dir, "app.plain", plain(["Say one number."]));
     const registry = createJobRegistry();
     const loop = createWorkLoop({ registry, cwd: dir, planner: false });
@@ -743,9 +743,9 @@ describe("the work loop rendering spec diffs", () => {
   });
 
   it("says a job that does not land did not", async () => {
-    const { createWorkLoop } = await import("../../src/regenerate/loop.ts");
-    const { createJobRegistry } = await import("../../src/regenerate/jobs.ts");
-    const { ask } = await import("../../src/pi.ts");
+    const { createWorkLoop } = await import("../../src/pulses/loop.ts");
+    const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
     // An agent that writes nothing, so the unit tests never pass.
     vi.mocked(ask).mockImplementation((async () => "Done.") as never);
     writePlain(dir, "app.plain", plain(["Say one number."]));
@@ -788,7 +788,7 @@ describe("the work loop rendering spec diffs", () => {
     await renderSpecDiff({ plainFile: "app.plain", diff: first, cwd: dir });
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: second, cwd: dir });
 
-    const { historyLog } = await import("../../src/regenerate/lineage.ts");
+    const { historyLog } = await import("../../src/project/lineage.ts");
     expect(historyLog(result.buildDir).split("\n").filter((line) => line.includes("spec diff:"))).toHaveLength(2);
     expect(readRecord(result.buildDir)).toEqual(codeTree(parsed()));
   });
@@ -796,13 +796,13 @@ describe("the work loop rendering spec diffs", () => {
 
 describe("the history of a rendered spec change", () => {
   it("commits the change with the diff it rendered", async () => {
-    const { head, historyLog, historyShow } = await import("../../src/regenerate/lineage.ts");
+    const { head, historyLog, historyShow } = await import("../../src/project/lineage.ts");
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
     const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
     writeFileSync(join(result.buildDir, "app.py"), "x\n"); // what an agent would have written
-    const { recordHistory } = await import("../../src/regenerate/lineage.ts");
+    const { recordHistory } = await import("../../src/project/lineage.ts");
     recordHistory(result.buildDir, "render app:two");
 
     const log = historyLog(result.buildDir);

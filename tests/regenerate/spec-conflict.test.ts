@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conflictKey, createSpecConflictTool, parseRef, specConflictProblem, type RaisedConflict } from "../../src/regenerate/spec-conflict.ts";
+import { conflictKey, createSpecConflictTool, parseRef, specConflictProblem, type RaisedConflict } from "../../src/conformance/spec-conflict.ts";
 
 // Module app requires base: its codebase, and its conformance suite, hold base's functional specs too.
 const app = (funcId: string) => ({ module: "app", funcId });

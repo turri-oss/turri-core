@@ -3,8 +3,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createServiceTools } from "../../src/regenerate/services.ts";
-import { withPulse } from "../../src/regenerate/shell.ts";
+import { createServiceTools } from "../../src/agent/services.ts";
+import { withPulse } from "../../src/sandbox/shell.ts";
 
 let root: string;
 let code: string;

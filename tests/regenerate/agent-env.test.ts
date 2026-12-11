@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { agentEnvironment } from "../../src/regenerate/agent-env.ts";
-import { runCommand } from "../../src/regenerate/shell.ts";
+import { agentEnvironment } from "../../src/sandbox/agent-env.ts";
+import { runCommand } from "../../src/sandbox/shell.ts";
 
 /**
  * The environment every agent command gets: what the host may pass (an allow-list), its toolchains, turri's own -
@@ -118,7 +118,7 @@ describe("agent-env: the credentials a project passes to its agents", () => {
   });
 
   it("adds the pulse's module's own file's to the project's", async () => {
-    const { withConfigModule } = await import("../../src/config.ts");
+    const { withConfigModule } = await import("../../src/project/config.ts");
     writeFileSync(join(project, "config.turri.yaml"), "agent-env:\n  vars: [D365_TENANT_ID]\n");
     writeFileSync(join(project, "config.turri.api.yaml"), "agent-env:\n  vars: [GITHUB_TOKEN]\n");
     expect(agentEnvironment(module, { hostEnv: host, home }).passed).toEqual(["D365_TENANT_ID"]);

@@ -1,7 +1,7 @@
 import { createServer, request, ServerResponse, type AddressInfo } from "node:http";
 import { oauthErrorHtml, oauthSuccessHtml } from "@earendil-works/pi-ai/utils/oauth-page";
 import { describe, expect, it } from "vitest";
-import { showingTurriPage, turriSignInPage } from "../src/sign-in.ts";
+import { showingTurriPage, turriSignInPage } from "../src/models/sign-in.ts";
 
 const PI_COLOURS = ["#F09082", "#4D9ABF", "#F1BE58"];
 

@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { IMPORT_DIRECTIVE, plainFileParser, readPlainSourceMetadata, withParseCache } from "../plain/parser.ts";
-import { isStdlibModule, STDLIB_ROOT } from "../plain/stdlib.ts";
+import { IMPORT_DIRECTIVE, plainFileParser, readPlainSourceMetadata, withParseCache } from "../plain/index.ts";
+import { isStdlibModule, STDLIB_ROOT } from "../plain/index.ts";
 import {
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
@@ -15,24 +15,24 @@ import {
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
   type Specifications,
-} from "../plain/spec.ts";
-import { ask, BEGIN, createExecutor, refuseIfModelIsBlind } from "../pi.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project-agents.ts";
-import { renderPrompt } from "../prompts.ts";
-import { reportActivity, reportLogNote, reportStage, unitOf } from "./activity.ts";
-import { debugFailure, diagnosisText } from "./debugger.ts";
-import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "./codebase.ts";
-import { confinedTools } from "./confine.ts";
+} from "../plain/index.ts";
+import { ask, BEGIN, createExecutor, refuseIfModelIsBlind } from "../agent/index.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
+import { renderPrompt } from "../project/index.ts";
+import { reportActivity, reportLogNote, reportStage, unitOf } from "../ledger/index.ts";
+import { debugFailure, diagnosisText } from "../review/index.ts";
+import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "../project/index.ts";
+import { confinedTools } from "../agent/index.ts";
 import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
-import type { JobCases } from "./drift.ts";
-import { abandonWork, ignoredOutputs, landWork, startWork } from "./lineage.ts";
-import { byFileText, mapPulse, readCodeMap, readTakeOut, specKey, withoutGone, withoutSpecs, writeCodeMap, writeTakeOut, type CodeMap } from "./code-map.ts";
-import { takeOutTests } from "./requires.ts";
+import type { JobCases } from "../plan/index.ts";
+import { abandonWork, ignoredOutputs, landWork, startWork } from "../project/index.ts";
+import { byFileText, mapPulse, readCodeMap, readTakeOut, specKey, withoutGone, withoutSpecs, writeCodeMap, writeTakeOut, type CodeMap } from "../project/index.ts";
+import { takeOutTests } from "../project/index.ts";
 import { takeOut } from "./take-out.ts";
-import { healing, record, signatureHash } from "./ledger.ts";
-import { createWorkLedger, SUBMIT_WORK_MISSING, SUBMIT_WORK_NOTE } from "./submit-work.ts";
-import { CODER_COMPACTION } from "./compaction.ts";
-import { gapMark, gapsSince, NOTES_TURN, notesForSession, passedOutcome, recordNote, withNotes, type SpecGap } from "./notes.ts";
+import { healing, record, signatureHash } from "../ledger/index.ts";
+import { createWorkLedger, SUBMIT_WORK_MISSING, SUBMIT_WORK_NOTE } from "../agent/index.ts";
+import { CODER_COMPACTION } from "../agent/index.ts";
+import { gapMark, gapsSince, NOTES_TURN, notesForSession, passedOutcome, recordNote, withNotes, type SpecGap } from "../agent/index.ts";
 import {
   createLoopWatch,
   createScriptTool,
@@ -44,29 +44,29 @@ import {
   STUCK_ROUNDS,
   withoutConformance,
   withTestingScripts,
-} from "./test-scripts.ts";
-import { createWebTools, WEB_TOOLS } from "./web.ts";
-import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "./self-check.ts";
-import { createServiceTools } from "./services.ts";
+} from "../agent/index.ts";
+import { createWebTools, WEB_TOOLS } from "../agent/index.ts";
+import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "../agent/index.ts";
+import { createServiceTools } from "../agent/index.ts";
 import { createUnitGate } from "./unit-gate.ts";
-import { scriptFaultError, timeLimitError, toolchainError, type EnvironmentError } from "./environment-error.ts";
+import { scriptFaultError, timeLimitError, toolchainError, type EnvironmentError } from "../agent/index.ts";
 import { workspaceBlock } from "./workspace.ts";
 import { ATTEMPTS, describeStop } from "./stop-report.ts";
-import { summarizeDiff } from "./job-panel.ts";
-import { conversationWriting } from "./conversation-writes.ts";
-import { isWithin, resolveTemplateDirs, slashed } from "./paths.ts";
-import { type ChainEntry, copyRequiredCode, findCodebaseTip, newlyRequired } from "./requires.ts";
-import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "./base-folder.ts";
-import { resourceFile } from "../plain/files.ts";
+import { summarizeDiff } from "../plan/index.ts";
+import { conversationWriting } from "../sandbox/index.ts";
+import { isWithin, resolveTemplateDirs, slashed } from "../project/index.ts";
+import { type ChainEntry, copyRequiredCode, findCodebaseTip, newlyRequired } from "../project/index.ts";
+import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "../project/index.ts";
+import { resourceFile } from "../plain/index.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
 import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
-import { misplacedConformanceTests, misplacedTestsPrompt } from "./test-kinds.ts";
-import { placeOfCode, sealOldCode } from "./place.ts";
-import { sectionsOf } from "./state.ts";
-import { codeTree, inheritedRecord, readRecord, withResourceDigests, writeCodeRecord } from "./records.ts";
-import { changesBetween, sameSpec, serializeTree } from "./spec-steps.ts";
-import { untilUnitTestsReviewed } from "./unit-review.ts";
-import { configForSpec, inheritModel, modelOnly, modelSpec, splitModelSpec, testDirOf } from "../config.ts";
+import { misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
+import { placeOfCode, sealOldCode } from "../project/index.ts";
+import { sectionsOf } from "../project/index.ts";
+import { codeTree, inheritedRecord, readRecord, withResourceDigests, writeCodeRecord } from "../project/index.ts";
+import { changesBetween, sameSpec, serializeTree } from "../plan/index.ts";
+import { untilUnitTestsReviewed } from "../review/index.ts";
+import { configForSpec, inheritModel, modelOnly, modelSpec, splitModelSpec, testDirOf } from "../project/index.ts";
 import {
   findTestRemovals,
   inventoryTests,
@@ -79,7 +79,7 @@ import {
   draftPrompt,
   DRAFT_ASKS,
   type MissingToolchain,
-} from "./testing.ts";
+} from "../agent/index.ts";
 
 /**
  * Render a change to the specs, given as a git diff of the .plain files.

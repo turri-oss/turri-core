@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import { compactIfDue, keepCompacted } from "../src/pi.ts";
+import { compactIfDue, keepCompacted } from "../src/agent/pi.ts";
 
 /** A session as compaction sees it: how big its context is, its instructions, and compact itself. */
 function session(tokens: number | null, systemPrompt = "") {

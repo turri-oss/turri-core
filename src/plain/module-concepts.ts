@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { resolveTemplateDirs } from "../regenerate/paths.ts";
+import { resolveTemplateDirs } from "./files.ts";
 import { DEFAULT_CONCEPT_DEFINITIONS, definitionText, extractConceptsFromDefinition } from "./concepts.ts";
 import { renderToMarkdown, type AnyNode } from "./markdown.ts";
 import {

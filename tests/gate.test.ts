@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const turns: Array<() => Promise<void>> = [];
 
-vi.mock("../src/pi.ts", () => ({
+vi.mock("../src/agent/pi.ts", () => ({
   BEGIN: "BEGIN",
   createJudge: async (options: { verdictTool: { execute: (id: string, params: unknown) => Promise<unknown> } }) => ({
     session: { dispose() {}, verdictTool: options.verdictTool },
@@ -20,8 +20,8 @@ vi.mock("../src/pi.ts", () => ({
   },
 }));
 
-const { runGate } = await import("../src/judge.ts");
-const { JobStoppedError } = await import("../src/regenerate/activity.ts");
+const { runGate } = await import("../src/skills/judge.ts");
+const { JobStoppedError } = await import("../src/ledger/activity.ts");
 
 const gate = (judges: number) =>
   runGate({

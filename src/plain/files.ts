@@ -1,5 +1,5 @@
-import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ParseError, TokenizationError } from "liquidjs";
 import { PlainSyntaxError } from "./errors.ts";
 import { createEnvironment } from "./liquid.ts";
@@ -213,4 +213,25 @@ export function liquidErrorMessage(error: Error & { token?: { begin?: number; in
     where = templateName ? ` at ${templateName}:${line}:${column}` : ` at ${line}:${column}`;
   }
   return `Plain syntax error: Invalid Liquid${where}: ${message}`;
+}
+
+/**
+ * Template search order, matching file_utils.get_template_directories: the plain file's
+ * own directory first, then a sibling `template/` directory if there is one (where a
+ * project keeps its import modules), then anything passed in, then PLAIN_TEMPLATE_DIRS.
+ * A `stdlib/...` import is not looked for in them: it is turri's (see plain/stdlib.ts).
+ */
+export function resolveTemplateDirs(plainFile: string, extra: string[] = []): string[] {
+  const own = dirname(resolve(plainFile));
+  const dirs = [own];
+
+  const sibling = join(own, "template");
+  if (existsSync(sibling)) dirs.push(sibling);
+
+  dirs.push(...extra.map((dir) => resolve(dir)));
+
+  const fromEnv = process.env.PLAIN_TEMPLATE_DIRS;
+  if (fromEnv) dirs.push(...fromEnv.split(delimiter).filter(Boolean).map((dir) => resolve(dir)));
+
+  return [...new Set(dirs)];
 }

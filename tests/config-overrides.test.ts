@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { configOverrides, dropConfigOverride, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec } from "../src/config.ts";
+import { configOverrides, dropConfigOverride, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec } from "../src/project/config.ts";
 
 /** A session's own values for config keys: read in its project as config.turri.yaml's, and nowhere else. */
 

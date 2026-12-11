@@ -2,9 +2,9 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setConfigOverrides, readProjectConfig, splitModelSpec } from "../src/config.ts";
-import { checkModels, fixFor, modelsInUse, type ModelAccess } from "../src/model-check.ts";
-import { checkProjectModels } from "../src/setup.ts";
+import { setConfigOverrides, readProjectConfig, splitModelSpec } from "../src/project/config.ts";
+import { checkModels, fixFor, modelsInUse, type ModelAccess } from "../src/models/model-check.ts";
+import { checkProjectModels } from "../src/system/setup.ts";
 
 /** A provider stand-in: the models it knows, and what each answers - an error, or nothing when it answers. */
 function provider(known: Record<string, string[]>, answers: Record<string, string | undefined> = {}): ModelAccess & { asked: string[]; thinking: Array<string | undefined> } {

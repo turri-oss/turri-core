@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unqueue, type QueueOf } from "../src/chat-queue.ts";
+import { unqueue, type QueueOf } from "../src/chat/chat-queue.ts";
 
 describe("a message a skill's agent read", () => {
   it("is taken out of the chat's queue, the rest put back in order and kind - as turri's, not typed again", async () => {

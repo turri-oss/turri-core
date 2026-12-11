@@ -15,8 +15,8 @@ let silent = false;
 /** What a prompt asking it to write must say for the stub to write. */
 let writesOn = "";
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: async (opts: { customTools: StubSession["tools"] }) => ({ tools: opts.customTools, dispose() {} }),
@@ -36,7 +36,7 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
 });
 
 const { renderSpecDiff } = await import("../../src/regenerate/regenerate.ts");
-const { AGAIN_ASKS, DRAFT_ASKS } = await import("../../src/regenerate/testing.ts");
+const { AGAIN_ASKS, DRAFT_ASKS } = await import("../../src/agent/testing.ts");
 
 let dir: string;
 let cwd: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSteering, markTold, steer, steerableChanges, waitingSteer } from "../../src/regenerate/steering.ts";
-import { changesBetween, serializeTree, type SpecChange } from "../../src/regenerate/spec-steps.ts";
+import { changesBetween, serializeTree, type SpecChange } from "../../src/plan/spec-steps.ts";
 
 const item = (markdown: string) => JSON.stringify({ markdown });
 const change = (section: string, before: string, after: string, position = 1): SpecChange => ({ id: `${section}-${position}`, section, kind: "change", before: item(before), after: item(after), position });

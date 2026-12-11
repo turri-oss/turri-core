@@ -28,8 +28,8 @@ const markers: Array<string[] | undefined> = [];
 
 const tool = (session: StubSession, name: string) => session.tools.find((candidate) => candidate.name === name)!;
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: async (opts: { customTools: Tool[]; task?: string; label?: string; model?: string }) => {
@@ -66,12 +66,12 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { createJobRegistry } = await import("../../src/regenerate/jobs.ts");
-const { createWorkLoop, describeDrift, takeOutNote } = await import("../../src/regenerate/loop.ts");
-const { readRecord, RECORD_FILE } = await import("../../src/regenerate/records.ts");
-const { historyLog } = await import("../../src/regenerate/lineage.ts");
-const { buildIntoOf, historyOf } = await import("../../src/regenerate/place.ts");
-const { mapPulse, readCodeMap, readTakeOut, withoutGone, writeCodeMap } = await import("../../src/regenerate/code-map.ts");
+const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
+const { createWorkLoop, describeDrift, takeOutNote } = await import("../../src/pulses/loop.ts");
+const { readRecord, RECORD_FILE } = await import("../../src/project/records.ts");
+const { historyLog } = await import("../../src/project/lineage.ts");
+const { buildIntoOf, historyOf } = await import("../../src/project/place.ts");
+const { mapPulse, readCodeMap, readTakeOut, withoutGone, writeCodeMap } = await import("../../src/project/code-map.ts");
 const { TAKE_OUT_MS, takeOut } = await import("../../src/regenerate/take-out.ts");
 
 let root: string;
@@ -120,7 +120,7 @@ afterEach(() => {
  */
 async function pulses(run: () => Promise<void>, what = (name: string) => `Adds ${name}(), which returns 1.`) {
   let pulse = 0;
-  const { ask, BEGIN } = await import("../../src/pi.ts");
+  const { ask, BEGIN } = await import("../../src/agent/pi.ts");
   const original = vi.mocked(ask).getMockImplementation()!;
   vi.mocked(ask).mockImplementation(async (session: never, prompt: string) => {
     if (prompt === BEGIN && (session as StubSession).label?.includes("coding agent") === true) {
@@ -263,7 +263,7 @@ describe("regenerating from scratch in a folder built into", () => {
   it("gives the take-out 30 seconds, then ends its turn and goes on to the build", async () => {
     vi.useFakeTimers();
     try {
-      const { ask } = await import("../../src/pi.ts");
+      const { ask } = await import("../../src/agent/pi.ts");
       let finish: () => void = () => undefined;
       vi.mocked(ask).mockImplementationOnce(() => new Promise<string>((resolve) => (finish = () => resolve("Stopped."))));
       const going = takeOut({ buildDir: app, moduleName: "a", specs: ["a:one"], map: { "a:one": { "one.py": "Adds one()." } } });
@@ -288,10 +288,10 @@ describe("regenerating from scratch in a folder built into", () => {
 });
 
 describe("the sandbox while a folder is built again from scratch", () => {
-  const agentShell = async () => (await import("../../src/regenerate/agent-shell.ts")).agentShell;
+  const agentShell = async () => (await import("../../src/sandbox/agent-shell.ts")).agentShell;
 
   it("lists the folder's ignored build outputs, never its installed dependencies, .env files or turri's own folders", async () => {
-    const { ignoredOutputs, startWork } = await import("../../src/regenerate/lineage.ts");
+    const { ignoredOutputs, startWork } = await import("../../src/project/lineage.ts");
     writeFileSync(join(app, ".gitignore"), "dist/\nnode_modules/\n.env\n.wrangler/\n");
     mkdirSync(join(app, "node_modules", "dep"), { recursive: true });
     writeFileSync(join(app, "node_modules", "dep", "index.js"), "dep\n");
@@ -303,7 +303,7 @@ describe("the sandbox while a folder is built again from scratch", () => {
   });
 
   it("refuses git's history and the old code's paths in a command, saying why - and lets them be outside it", async () => {
-    const { sealOldCode } = await import("../../src/regenerate/place.ts");
+    const { sealOldCode } = await import("../../src/project/place.ts");
     const shellOf = await agentShell();
     const outside = shellOf({ workdir: app }, { wall: { kind: "none", why: "for the test" } });
     expect((await outside.run("cat .git/HEAD")).output).toContain("ref: refs/heads/main");
@@ -331,7 +331,7 @@ describe("the sandbox while a folder is built again from scratch", () => {
 
   // Seatbelt's and bubblewrap's rules: macOS's and Linux's sandboxes - Windows has none turri drives.
   it.skipIf(process.platform === "win32")("closes the .git and the ignored outputs in the OS sandbox's rules - an ignored file covered by an empty one", async () => {
-    const { bubblewrapArgs, seatbeltProfile } = await import("../../src/regenerate/os-sandbox.ts");
+    const { bubblewrapArgs, seatbeltProfile } = await import("../../src/sandbox/os-sandbox.ts");
     writeFileSync(join(app, "app.min.js"), "old\n");
     const fence = { cwd: app, read: [], write: [app], writable: [], machine: [], deny: [], closed: [join(app, ".git"), join(app, "dist"), join(app, "app.min.js")] };
     const profile = seatbeltProfile(fence, {});
@@ -343,9 +343,9 @@ describe("the sandbox while a folder is built again from scratch", () => {
   });
 
   it.runIf(process.platform !== "win32")("is kept from the old code by the OS sandbox, a path the check cannot read included", async () => {
-    const { sandboxAvailable } = await import("../../src/regenerate/os-sandbox.ts");
+    const { sandboxAvailable } = await import("../../src/sandbox/os-sandbox.ts");
     if (sandboxAvailable().kind === "none") return;
-    const { sealOldCode } = await import("../../src/regenerate/place.ts");
+    const { sealOldCode } = await import("../../src/project/place.ts");
     const open = sealOldCode(app, [join(app, "dist")]);
     try {
       const shell = (await agentShell())({ workdir: app });

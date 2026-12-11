@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { projectModels, readProjectConfig } from "../src/config.ts";
-import { initConfig, quickStartConfig } from "../src/init-config.ts";
-import { registerLogin, type LoginCommandOptions } from "../src/login-command.ts";
-import { askLogin, loginContext, type LoginChoice, type LoginQuestions } from "../src/login.ts";
-import type { ModelCatalogue } from "../src/model-check.ts";
-import { signInState, type SignInSource } from "../src/sign-in.ts";
+import { projectModels, readProjectConfig } from "../src/project/config.ts";
+import { initConfig, quickStartConfig } from "../src/models/init-config.ts";
+import { registerLogin, type LoginCommandOptions } from "../src/chat/login-command.ts";
+import { askLogin, loginContext, type LoginChoice, type LoginQuestions } from "../src/models/login.ts";
+import type { ModelCatalogue } from "../src/models/model-check.ts";
+import { signInState, type SignInSource } from "../src/models/sign-in.ts";
 
 // pi's catalogue from a folder of the test's own, and the global config in one too: never the person's.
 let agentDir: string;

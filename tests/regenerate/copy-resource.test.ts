@@ -50,7 +50,7 @@ describe("a linked resource longer than the prompt shows", () => {
   });
 
   it("is read by the agent's file tools and its shell where the prompt says it is, and written by neither", async () => {
-    const { confinedTools } = await import("../../src/regenerate/confine.ts");
+    const { confinedTools } = await import("../../src/agent/confine.ts");
     const [resource] = resources();
     const fence = confinedTools({ workdir: code, read: [code, specFolderOf(code)], write: [code], noBash: true });
     const tool = (name: string) => fence.tools.find((candidate) => candidate.name === name)! as unknown as { execute: (id: string, p: object, ...rest: unknown[]) => Promise<{ content: Array<{ text?: string }> }> };

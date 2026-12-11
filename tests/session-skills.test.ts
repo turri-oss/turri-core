@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunSkillOptions } from "../src/genome.ts";
-import type { SkillReport } from "../src/session.ts";
+import type { RunSkillOptions } from "../src/skills/genome.ts";
+import type { SkillReport } from "../src/session/session.ts";
 
 /**
  * A skill run through the session (`skills.run`), outside any chat: which skill it runs, and what it says of it. No
@@ -11,8 +11,8 @@ import type { SkillReport } from "../src/session.ts";
  */
 
 const runs: RunSkillOptions[] = [];
-vi.mock("../src/genome.ts", async (actual) => ({
-  ...(await actual<typeof import("../src/genome.ts")>()),
+vi.mock("../src/skills/genome.ts", async (actual) => ({
+  ...(await actual<typeof import("../src/skills/genome.ts")>()),
   runSkill: async (options: RunSkillOptions) => {
     runs.push(options);
     const { report } = options;
@@ -31,8 +31,8 @@ vi.mock("../src/genome.ts", async (actual) => ({
   },
 }));
 
-const { createTurri } = await import("../src/session.ts");
-const { isTurriError } = await import("../src/errors.ts");
+const { createTurri } = await import("../src/session/session.ts");
+const { isTurriError } = await import("../src/project/errors.ts");
 
 let dir: string;
 let cwd: string;

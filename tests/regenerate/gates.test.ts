@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { describeStop } from "../../src/regenerate/stop-report.ts";
-import { type TestRun, verifyUnitSuite } from "../../src/regenerate/testing.ts";
-import { setScriptTimeoutForTests } from "../../src/regenerate/test-scripts.ts";
+import { type TestRun, verifyUnitSuite } from "../../src/agent/testing.ts";
+import { setScriptTimeoutForTests } from "../../src/agent/test-scripts.ts";
 import { UNIT_SCRIPT, writeTestScripts } from "../test-scripts.ts";
 
 let root: string;
@@ -96,7 +96,7 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
       const verdict = await verifyUnitSuite(code, [], script());
       expect(verdict.ok).toBe(true);
     }
-    const { runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const { runUnitScript } = await import("../../src/agent/test-scripts.ts");
     for (let i = 0; i < 3; i += 1) {
       const run = await runUnitScript(code, script());
       expect(run.output).toContain("test_app.py");

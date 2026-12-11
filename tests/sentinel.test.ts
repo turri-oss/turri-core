@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { inChat } from "../src/chat-scope.ts";
-import { createChats, MAX_CHATS, type ChatLink, type SentinelLaunches, type TurriCore, type TurriHost } from "../src/chats.ts";
-import { createJobRegistry, type Job } from "../src/regenerate/jobs.ts";
-import { LAUNCHED_ONLY } from "../src/launch-session.ts";
-import { describeNotice, noticeTask, SENTINEL, SENTINEL_TOOLS, sentinelBrief, sentinelCheckBrief, sentinelFileTools, sentinelPrompt, whoHoldsTool, type Notice, type SentinelCheck } from "../src/sentinel.ts";
+import { inChat } from "../src/ledger/chat-scope.ts";
+import { createChats, MAX_CHATS, type ChatLink, type SentinelLaunches, type TurriCore, type TurriHost } from "../src/chat/chats.ts";
+import { createJobRegistry, type Job } from "../src/pulses/jobs.ts";
+import { LAUNCHED_ONLY } from "../src/sentinel/launch-session.ts";
+import { describeNotice, noticeTask, SENTINEL, SENTINEL_TOOLS, sentinelBrief, sentinelCheckBrief, sentinelFileTools, sentinelPrompt, whoHoldsTool, type Notice, type SentinelCheck } from "../src/sentinel/sentinel.ts";
 import { createServer } from "node:net";
 
 /**
@@ -556,7 +556,7 @@ describe("asking to start the sentinel", () => {
   });
 
   it("tells the terminal how to switch to it - the chat it opens as, after those open", async () => {
-    const { startTitle } = await import("../src/sentinel-chat.ts");
+    const { startTitle } = await import("../src/chat/sentinel-chat.ts");
     const notice = { summary: "app pulse 1 finished - start the sentinel?" } as Notice;
     expect(startTitle(notice, 1)).toBe("app pulse 1 finished - start the sentinel?\nUse \"/chat 2\" to open the sentinel.");
   });
@@ -627,7 +627,7 @@ describe("the sentinel's conclusion", () => {
   });
 
   it("tells the chat to say what the sentinel found, and how the person tries it when its launch said", async () => {
-    const { concludedNote } = await import("../src/sentinel.ts");
+    const { concludedNote } = await import("../src/sentinel/sentinel.ts");
     const tryIt = "From dist/tidy: `go run ./cmd/tidy plan <folder>`.";
     expect(concludedNote({ job: "p1", verdict: "holds", summary: "plan sorts by kind", module: "tidy", pulse: 1, tryIt })).toBe(
       `The sentinel is done with tidy pulse 1 (p1): it holds.\nplan sorts by kind\n\nHow the person tries it themselves, as its launch said it: ${tryIt}\n\nTell the person, in a line, that the sentinel checked it and it holds - and what it checked - and how they try it themselves, in a line or two, from what its launch said. Do nothing else about it.`,
@@ -639,7 +639,7 @@ describe("the sentinel's conclusion", () => {
   });
 
   it("tells the chat to say what the sentinel found, and do nothing more", async () => {
-    const { concludedNote } = await import("../src/sentinel.ts");
+    const { concludedNote } = await import("../src/sentinel/sentinel.ts");
     expect(concludedNote({ job: "p1", verdict: "holds", summary: "GET /ping answers pong", module: "app", pulse: 2 })).toBe(
       "The sentinel is done with app pulse 2 (p1): it holds.\nGET /ping answers pong\n\nTell the person, in a line, that the sentinel checked it and it holds - and what it checked. Do nothing else about it.",
     );
@@ -811,7 +811,7 @@ describe("what the sentinel is told of a pulse", () => {
 
 describe("what the person's chat is told of a pulse that landed", () => {
   it("says it landed and what the sentinel does with it - and to tell the person, and do nothing else", async () => {
-    const { landedNote } = await import("../src/sentinel.ts");
+    const { landedNote } = await import("../src/sentinel/sentinel.ts");
     const job = { id: "p1", kind: "regenerate", summary: "x", module: "app", pulse: 2, status: "succeeded", startedAt: 0, finishedAt: 2000, report: "landed fs 2", details: { passed: true, landed: true } } as unknown as Job;
     const text = landedNote(job, { launching: true });
     expect(text).toContain("Pulse p1 - app · regenerate pulse 2 - landed");
@@ -1052,7 +1052,7 @@ describe("what the sentinel is told of a check", () => {
 
 describe("the sentinel's resume", () => {
   it("brings the module it names up again - after a fix of its own - and says what was started", async () => {
-    const { resumeTool } = await import("../src/sentinel.ts");
+    const { resumeTool } = await import("../src/sentinel/sentinel.ts");
     const asked: string[] = [];
     const tool = resumeTool(async (plainFile) => (asked.push(plainFile), "app: 1 pulse planned")) as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
     const result = await tool.execute("call", { plain_file: "app.plain" }, undefined, undefined, {});

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { moduleLanes } from "../../src/regenerate/lanes.ts";
+import { moduleLanes } from "../../src/pulses/lanes.ts";
 
 let root: string;
 beforeEach(() => {

@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { projectFiles } from "../src/project-files.ts";
-import { requiresOrder } from "../src/regenerate/requires-chain.ts";
-import { projectStanding } from "../src/regenerate/standing.ts";
+import { projectFiles } from "../src/project/project-files.ts";
+import { requiresOrder } from "../src/project/requires-chain.ts";
+import { projectStanding } from "../src/pulses/standing.ts";
 
 /**
  * The files that make a project, as turri reads them (project-files.ts): what a front end lists, the same as what

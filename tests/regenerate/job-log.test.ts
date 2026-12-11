@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { reportActivity, reportAgent, reportNote, reportStage, reportTranscript } from "../../src/regenerate/activity.ts";
-import { createJobRegistry, describeJob } from "../../src/regenerate/jobs.ts";
+import { reportActivity, reportAgent, reportNote, reportStage, reportTranscript } from "../../src/ledger/activity.ts";
+import { createJobRegistry, describeJob } from "../../src/pulses/jobs.ts";
 
 let root: string;
 let lane: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksFromScratch, asksWholeChain } from "../src/loop-tools.ts";
+import { asksFromScratch, asksWholeChain } from "../src/chat/loop-tools.ts";
 
 describe("a /regenerate that asks for its module from scratch", () => {
   it("is heard in the words people use for it", () => {

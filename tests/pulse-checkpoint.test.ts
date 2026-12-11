@@ -15,8 +15,8 @@ let scriptedSubmission: { status: "progressing" | "problem"; summary?: string; e
   status: "progressing",
 };
 
-vi.mock("../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/pi.ts")>();
+vi.mock("../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: (typeof executorCalls)[number]) => {
@@ -40,10 +40,10 @@ const {
   createPulseCheckpoints,
   runPulseCheckpoint,
   SUBMIT_PULSE_CHECKPOINT,
-} = await import("../src/pulse-checkpoint.ts");
-const { PULSE_CHECKPOINT_MESSAGE } = await import("../src/chat-entries.ts");
-import type { Job } from "../src/regenerate/jobs.ts";
-import type { ChatLink } from "../src/chats.ts";
+} = await import("../src/chat/pulse-checkpoint.ts");
+const { PULSE_CHECKPOINT_MESSAGE } = await import("../src/chat/chat-entries.ts");
+import type { Job } from "../src/pulses/jobs.ts";
+import type { ChatLink } from "../src/chat/chats.ts";
 
 let projectDir: string;
 beforeEach(() => {

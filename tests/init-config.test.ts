@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_ROLES, CONFIG_KEYS, configFileProblem, projectModels, readProjectConfig, ROLE_THINKING } from "../src/config.ts";
+import { AGENT_ROLES, CONFIG_KEYS, configFileProblem, projectModels, readProjectConfig, ROLE_THINKING } from "../src/project/config.ts";
 import {
   BEDROCK_REGIONS,
   bedrockAwsRegion,
@@ -13,11 +13,11 @@ import {
   bedrockNeedsAwsRegion,
   bedrockPlaceOf,
   bedrockRegionOf,
-  DEFAULTS, defaultParallel, globalModels, initConfig, QUICK_START_CONFIG, quickStartConfig, VENDORS, vendorOf, withModels, type Vendor } from "../src/init-config.ts";
-import { defaultParallelJobs } from "../src/regenerate/jobs.ts";
-import { DEFAULT_COMPACT_AT, DEFAULT_TURN_LIMIT_MS } from "../src/pi.ts";
-import { DEFAULT_LEDGER_KEEP_MB } from "../src/regenerate/ledger.ts";
-import { MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB } from "../src/regenerate/chunk-plan.ts";
+  DEFAULTS, defaultParallel, globalModels, initConfig, QUICK_START_CONFIG, quickStartConfig, VENDORS, vendorOf, withModels, type Vendor } from "../src/models/init-config.ts";
+import { defaultParallelJobs } from "../src/pulses/jobs.ts";
+import { DEFAULT_COMPACT_AT, DEFAULT_TURN_LIMIT_MS } from "../src/agent/pi.ts";
+import { DEFAULT_LEDGER_KEEP_MB } from "../src/ledger/ledger.ts";
+import { MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB } from "../src/plan/chunk-plan.ts";
 
 // pi's catalogue is read from a folder of the test's own: never the real ~/.pi/agent, which reading it writes to.
 let agentDir: string;
@@ -406,7 +406,7 @@ describe("turri init-config with the two models given", () => {
   });
 
   it("has an AWS region for every geography pi's catalogue serves Bedrock's models in, and says which need AWS_REGION set", async () => {
-    const { piModelCatalogue } = await import("../src/model-check.ts");
+    const { piModelCatalogue } = await import("../src/models/model-check.ts");
     const catalogue = await piModelCatalogue();
     const geographies = new Set(bedrockMakers(catalogue).flatMap((offer) => offer.regions));
     for (const geography of geographies) {
@@ -419,7 +419,7 @@ describe("turri init-config with the two models given", () => {
   });
 
   it("offers turri's own pair where it has one, else the strongest that reasons to talk to and the cheapest costing a fifth of it to code", async () => {
-    const { piModelCatalogue } = await import("../src/model-check.ts");
+    const { piModelCatalogue } = await import("../src/models/model-check.ts");
     const catalogue = await piModelCatalogue();
     expect(bedrockDefaultModels(catalogue, { maker: "anthropic", region: "eu" })).toEqual(bedrockModels({ maker: "anthropic", region: "eu" }));
     expect(bedrockDefaultModels(catalogue, { maker: "xai", region: "global" })).toEqual({

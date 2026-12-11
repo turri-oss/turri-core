@@ -17,8 +17,8 @@ let submits: Array<{ folder: string; why: string }> = [];
 const told: string[] = [];
 const tasks: string[] = [];
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: StubSession["tools"]; task?: string }) => ({ tools: opts.customTools, task: opts.task, dispose() {} })),
@@ -36,8 +36,8 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { buildIntoOf, testsDirOf } = await import("../../src/regenerate/place.ts");
-const { chooseTestsFolder, testsFolderRefusal } = await import("../../src/regenerate/tests-folder.ts");
+const { buildIntoOf, testsDirOf } = await import("../../src/project/place.ts");
+const { chooseTestsFolder, testsFolderRefusal } = await import("../../src/conformance/tests-folder.ts");
 
 let root: string;
 let app: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ask } from "../../src/pi.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
+import { ask } from "../../src/agent/pi.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 function gate() {
   let release!: () => void;

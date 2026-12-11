@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { TurriEvent } from "../src/session.ts";
+import type { TurriEvent } from "../src/session/session.ts";
 
 /**
  * turri's session as every front end opens it (session.ts): with none - unattended - with turri making the chats' pi
@@ -78,13 +78,13 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
   };
 });
 
-const { createTurri } = await import("../src/session.ts");
-const { isTurriError } = await import("../src/errors.ts");
-const { readProjectConfig } = await import("../src/config.ts");
-const { chainSpec } = await import("../src/regenerate/loop.ts");
-const { recordHistory } = await import("../src/regenerate/lineage.ts");
-const { writeCodeRecord } = await import("../src/regenerate/records.ts");
-const { resolveRequiresChain } = await import("../src/regenerate/requires.ts");
+const { createTurri } = await import("../src/session/session.ts");
+const { isTurriError } = await import("../src/project/errors.ts");
+const { readProjectConfig } = await import("../src/project/config.ts");
+const { chainSpec } = await import("../src/pulses/loop.ts");
+const { recordHistory } = await import("../src/project/lineage.ts");
+const { writeCodeRecord } = await import("../src/project/records.ts");
+const { resolveRequiresChain } = await import("../src/project/requires.ts");
 
 let dir: string;
 let cwd: string;
@@ -187,7 +187,7 @@ describe("a front end with no chats", () => {
 
 describe("the run a session is in the ledger", () => {
   it("is recorded in the front end's own word for how it runs turri - frontend, or unattended with none, when it says none", async () => {
-    const { onLedgerEvent, record } = await import("../src/regenerate/ledger.ts");
+    const { onLedgerEvent, record } = await import("../src/ledger/ledger.ts");
     vi.stubEnv("TURRI_LEDGER", "on");
     const modes: unknown[] = [];
     const stop = onLedgerEvent((entry) => void (entry.kind === "run.started" && modes.push(entry.mode)));
@@ -230,7 +230,7 @@ describe("the files that make the project, for a front end that lists them", () 
 
 describe("what failed, as a session tells it", () => {
   it("names the pulse and run it happened in, and whether a provider's error was waited out or is for good", async () => {
-    const { readLedger, record } = await import("../src/regenerate/ledger.ts");
+    const { readLedger, record } = await import("../src/ledger/ledger.ts");
     vi.stubEnv("TURRI_LEDGER", "on");
     const turri = await createTurri({ frontend: {} });
     try {

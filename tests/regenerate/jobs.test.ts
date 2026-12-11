@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createJobRegistry, describeJob, firstRegeneration, SCRIPT_REPAIRS, shouldWait, type Job } from "../../src/regenerate/jobs.ts";
-import { EnvironmentError, scriptFaultError } from "../../src/regenerate/environment-error.ts";
-import type { ScriptFault, ScriptRepair } from "../../src/regenerate/script-repair.ts";
-import { MissingBaseFolderError } from "../../src/regenerate/base-folder.ts";
+import { createJobRegistry, describeJob, firstRegeneration, SCRIPT_REPAIRS, shouldWait, type Job } from "../../src/pulses/jobs.ts";
+import { EnvironmentError, scriptFaultError } from "../../src/agent/environment-error.ts";
+import type { ScriptFault, ScriptRepair } from "../../src/review/script-repair.ts";
+import { MissingBaseFolderError } from "../../src/project/base-folder.ts";
 
 const outcome = (report: string) => ({ report });
 

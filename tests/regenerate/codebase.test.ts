@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { codebaseMap, diffFiles, digestFiles } from "../../src/regenerate/codebase.ts";
+import { codebaseMap, diffFiles, digestFiles } from "../../src/project/codebase.ts";
 import { buildSpecDiffPrompt } from "../../src/regenerate/prompt.ts";
 
 let dir: string;

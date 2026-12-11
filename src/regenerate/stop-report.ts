@@ -1,7 +1,15 @@
 import { basename } from "node:path";
-import type { SpecConflict } from "./activity.ts";
-import type { RenderConformanceTestsResult } from "./conformance.ts";
-import type { MissingToolchain, TestRun } from "./testing.ts";
+import type { SpecConflict } from "../ledger/index.ts";
+import type { MissingToolchain, TestRun } from "../agent/index.ts";
+
+export interface ConformanceStopFacts {
+  runs: TestRun[];
+  rounds?: number;
+  specConflict?: { functionalities: Array<{ module: string; funcId: string }>; reason: string };
+  stuck?: { failure: string; rounds: number; error: string; times: number; changedNothing?: boolean };
+  review?: Array<{ file: string; test?: string; kind: "missing" | "bad"; what: string }>;
+  unlabelled?: string[];
+}
 
 /**
  * What to tell the person when a build gives up.
@@ -27,7 +35,7 @@ export interface StopFacts {
   at: StopPoint;
   /** The unit test runs, the last of which is the failing one. */
   runs?: TestRun[];
-  conformance?: Pick<RenderConformanceTestsResult, "runs" | "rounds" | "specConflict" | "stuck" | "review" | "unlabelled">;
+  conformance?: ConformanceStopFacts;
   /** How many times the harness judged it before it stopped - the unit tests' attempts. */
   attempts?: number;
   /** The unit testing script could not run: what it needs is not installed where it runs. */

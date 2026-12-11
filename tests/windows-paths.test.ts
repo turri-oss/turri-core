@@ -7,11 +7,11 @@ vi.mock("node:path", async () => {
   return { ...actual.win32, default: actual.win32 };
 });
 
-const { isWithin, slashed, resolveTemplateDirs, registerBuildInto, projectRootOf, modulesScratchDir, scratchDir } = await import("../src/regenerate/paths.ts");
-const { importLabel } = await import("../src/regenerate/spec-map.ts");
-const { ownChanges } = await import("../src/background-skills.ts");
-const { sandboxGapOf } = await import("../src/regenerate/environment-error.ts");
-const { scriptCommand } = await import("../src/regenerate/test-scripts.ts");
+const { isWithin, slashed, resolveTemplateDirs, registerBuildInto, projectRootOf, modulesScratchDir, scratchDir } = await import("../src/project/paths.ts");
+const { importLabel } = await import("../src/pulses/spec-map.ts");
+const { ownChanges } = await import("../src/chat/background-skills.ts");
+const { sandboxGapOf } = await import("../src/agent/environment-error.ts");
+const { scriptCommand } = await import("../src/agent/test-scripts.ts");
 const { captureTarget } = await import("../src/capture/capture.ts");
 
 describe("paths on Windows", () => {

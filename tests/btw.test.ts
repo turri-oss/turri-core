@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AskUserRequest } from "../src/ask.ts";
-import { TURRI_IDENTITY } from "../src/identity.ts";
+import type { AskUserRequest } from "../src/agent/ask.ts";
+import { TURRI_IDENTITY } from "../src/chat/identity.ts";
 
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<unknown> };
 
 // The side agent, scripted: it answers from its task, and its tools are kept to be looked at.
 const seen: { task?: string; tools: string[]; disposed: boolean } = { tools: [], disposed: false };
-vi.mock("../src/pi.ts", () => ({
+vi.mock("../src/agent/pi.ts", () => ({
   BEGIN: "Begin.",
   createExecutor: async (opts: { task?: string; tools: string[]; customTools: Tool[] }) => {
     seen.task = opts.task;
@@ -19,7 +19,7 @@ vi.mock("../src/pi.ts", () => ({
   ask: async () => "A frid is a functionality id.",
 }));
 
-const { answerSideQuestion, askWithAsides, BTW_HOW, sideQuestionOf, sideQuestionPrompt, skillRunStarted, runningSkill, skillSessionText, transcriptOf } = await import("../src/btw.ts");
+const { answerSideQuestion, askWithAsides, BTW_HOW, sideQuestionOf, sideQuestionPrompt, skillRunStarted, runningSkill, skillSessionText, transcriptOf } = await import("../src/chat/btw.ts");
 
 let root: string;
 beforeEach(() => {

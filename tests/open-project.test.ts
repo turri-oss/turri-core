@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openProject, projectPlaceFor } from "../src/open-project.ts";
-import { projectModels, readProjectConfig } from "../src/config.ts";
+import { openProject, projectPlaceFor } from "../src/models/open-project.ts";
+import { projectModels, readProjectConfig } from "../src/project/config.ts";
 
 let dir: string;
 beforeEach(() => {

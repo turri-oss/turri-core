@@ -3,16 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writePlain } from "./test-plain.ts";
-import { lastCommit, recordHistory } from "../src/regenerate/lineage.ts";
-import type { Job, JobRegistry, PulseCases } from "../src/regenerate/jobs.ts";
+import { lastCommit, recordHistory } from "../src/project/lineage.ts";
+import type { Job, JobRegistry, PulseCases } from "../src/pulses/jobs.ts";
 
 /** The launches the agent was given, held until the test lets each go. */
 const held: Array<() => void> = [];
-vi.mock("../src/launch-agent.ts", () => ({
+vi.mock("../src/launch/launch-agent.ts", () => ({
   runLaunchAgent: () => new Promise((resolve) => held.push(() => resolve({ launched: true, summary: "runs" }))),
 }));
 
-const { createSessionLaunches } = await import("../src/launch-session.ts");
+const { createSessionLaunches } = await import("../src/sentinel/launch-session.ts");
 
 let dir: string;
 beforeEach(() => {
@@ -138,7 +138,7 @@ describe("what a host's check is tested in", () => {
 
 describe("the chat's launch tool", () => {
   it("tells the chat that asked when a newer launch takes its place, and the newer one's end - never that its own is up", async () => {
-    const { launchTool } = await import("../src/launch-tools.ts");
+    const { launchTool } = await import("../src/launch/launch-tools.ts");
     const launches = createSessionLaunches({ cwd: dir, jobs: { list: () => [] } as unknown as JobRegistry, model: () => undefined, onChange: () => {} });
     landed("p0", 0, ["greet"]);
     const heard: string[] = [];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { whyFailed } from "../../src/regenerate/diagnose-job.ts";
-import type { Job } from "../../src/regenerate/jobs.ts";
+import { whyFailed } from "../../src/pulses/diagnose-job.ts";
+import type { Job } from "../../src/pulses/jobs.ts";
 
 const job = (overrides: Partial<Job>): Job =>
   ({

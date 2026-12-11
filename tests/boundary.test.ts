@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix, sep } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -51,7 +51,7 @@ interface PassedOn {
   name: string;
 }
 const PASSED_ON: PassedOn[] = [
-  { file: "src/chats.ts", within: "scopedToChat", on: "target", name: "registerShortcut" },
+  { file: "src/chat/chats.ts", within: "scopedToChat", on: "target", name: "registerShortcut" },
 ];
 const siteOf = (site: PassedOn) => `${site.file} ${site.within}: ${site.on}.${site.name}`;
 
@@ -272,7 +272,7 @@ describe("the core's boundary with the terminal", () => {
   it("reads every file of the core", () => {
     const files = coreFiles().map((each) => each.file);
     expect(files.length).toBeGreaterThan(100);
-    expect(files).toEqual(expect.arrayContaining(["src/extension.ts", "src/chats.ts", "src/regenerate/loop.ts"]));
+    expect(files).toEqual(expect.arrayContaining(["src/chat/extension.ts", "src/chat/chats.ts", "src/pulses/loop.ts"]));
   });
 
   it("imports no pi-tui, including for text measurement", () => {
@@ -297,10 +297,10 @@ describe("the core's boundary with the terminal", () => {
   });
 
   it("finds pi's registerShortcut used anywhere else in the file that passes it on", () => {
-    const chats = readFileSync("src/chats.ts", "utf8");
+    const chats = readFileSync("src/chat/chats.ts", "utf8");
     const lines = (text: string) => text.split("\n").length;
-    expect(crossings("src/chats.ts", `${chats}\nexport function more(pi: ExtensionAPI) {\n  pi.registerShortcut("ctrl+h", { handler() {} });\n}\n`).map((crossing) => crossing.message)).toEqual([
-      `src/chats.ts:${lines(chats) + 2} uses registerShortcut - the terminal's view does`,
+    expect(crossings("src/chat/chats.ts", `${chats}\nexport function more(pi: ExtensionAPI) {\n  pi.registerShortcut("ctrl+h", { handler() {} });\n}\n`).map((crossing) => crossing.message)).toEqual([
+      `src/chat/chats.ts:${lines(chats) + 2} uses registerShortcut - the terminal's view does`,
     ]);
   });
 
@@ -442,10 +442,119 @@ describe("the core's boundary with the terminal", () => {
       "",
     ].join("\n");
     const passed: string[] = [];
-    expect(crossings("src/chats.ts", text, (site) => passed.push(site)).map((crossing) => crossing.message)).toEqual([
-      "src/chats.ts:2 uses registerShortcut - the terminal's view does",
-      "src/chats.ts:6 uses registerShortcut - the terminal's view does",
+    expect(crossings("src/chat/chats.ts", text, (site) => passed.push(site)).map((crossing) => crossing.message)).toEqual([
+      "src/chat/chats.ts:2 uses registerShortcut - the terminal's view does",
+      "src/chat/chats.ts:6 uses registerShortcut - the terminal's view does",
     ]);
-    expect(passed).toEqual(["src/chats.ts scopedToChat: target.registerShortcut"]);
+    expect(passed).toEqual(["src/chat/chats.ts scopedToChat: target.registerShortcut"]);
+  });
+});
+
+/**
+ * The core's internal libraries under `src/`, ordered from lowest layer (0) to highest (`api`).
+ * Every `.ts` file under `src/` lives inside one of these folders (no loose files at `src/` root),
+ * every library except `api` exposes an explicit `index.ts` contract, and every cross-library import
+ * goes strictly downward through `../<library>/index.ts`.
+ */
+const LIBRARY_ORDER = [
+  // Layer 0: Foundations
+  "plain",
+  "project",
+  "ledger",
+  "models",
+  // Layer 1: Sandbox, System & Agent Runtime
+  "sandbox",
+  "system",
+  "agent",
+  // Layer 2: Domain Workflows
+  "plan",
+  "review",
+  "regenerate",
+  "conformance",
+  "skills",
+  "launch",
+  "pulses",
+  "capture",
+  // Layer 3: Sentinel, Chat, Session & Public API
+  "sentinel",
+  "chat",
+  "session",
+  "api",
+] as const;
+
+const LIBRARY_RANK: Record<string, number> = Object.fromEntries(LIBRARY_ORDER.map((lib, index) => [lib, index]));
+
+function libraryCrossings(file: string, text: string): string[] {
+  const parts = file.split("/");
+  const fromLib = parts[1];
+  if (parts.length < 3 || fromLib === undefined || !(fromLib in LIBRARY_RANK)) {
+    return [`${file}:1 sits outside the core's declared libraries (${LIBRARY_ORDER.join(", ")})`];
+  }
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const violations: string[] = [];
+  const at = (node: ts.Node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
+  const check = (node: ts.Node, spec: string | undefined) => {
+    if (spec === undefined || !spec.startsWith(".")) return;
+    const target = posix.normalize(posix.join(posix.dirname(file), spec));
+    const targetParts = target.split("/");
+    if (targetParts[0] !== "src") return;
+    const toLib = targetParts[1];
+    if (toLib === undefined || !(toLib in LIBRARY_RANK)) {
+      violations.push(`${at(node)} imports ${spec} (${target}) outside declared libraries`);
+      return;
+    }
+    if (toLib === fromLib) return;
+    if (target !== `src/${toLib}/index.ts`) {
+      violations.push(`${at(node)} imports ${spec} directly instead of src/${toLib}/index.ts`);
+    }
+    if (LIBRARY_RANK[toLib]! > LIBRARY_RANK[fromLib]!) {
+      violations.push(`${at(node)} imports upward from ${fromLib} (layer ${LIBRARY_RANK[fromLib]}) into ${toLib} (layer ${LIBRARY_RANK[toLib]})`);
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined) {
+      check(node, stringOf(node.moduleSpecifier));
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      check(node, stringOf(node.argument.literal));
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      check(node, stringOf(node.arguments[0]));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return violations;
+}
+
+describe("the core's layered library boundaries", () => {
+  it("keeps every source file inside a declared library with zero loose .ts files at src/ root", () => {
+    const loose = coreFiles()
+      .map(({ file }) => file)
+      .filter((file) => {
+        const parts = file.split("/");
+        return parts.length < 3 || !(parts[1]! in LIBRARY_RANK);
+      });
+    expect(loose, loose.join("\n")).toEqual([]);
+  });
+
+  it("exposes an explicit index.ts interface on every internal library", () => {
+    const missing = LIBRARY_ORDER.filter((lib) => lib !== "api" && !existsSync(join("src", lib, "index.ts")));
+    expect(missing).toEqual([]);
+  });
+
+  it("imports across libraries strictly downward and only through each library's index.ts", () => {
+    const found = coreFiles().flatMap(({ file, text }) => libraryCrossings(file, text));
+    expect(found, found.join("\n")).toEqual([]);
+  });
+
+  it("catches loose files, internal file bypasses, and upward layer imports", () => {
+    expect(libraryCrossings("src/loose.ts", "export const x = 1;\n")).toEqual([
+      `src/loose.ts:1 sits outside the core's declared libraries (${LIBRARY_ORDER.join(", ")})`,
+    ]);
+    expect(libraryCrossings("src/regenerate/regenerate.ts", 'import { createExecutor } from "../agent/pi.ts";\n')).toEqual([
+      "src/regenerate/regenerate.ts:1 imports ../agent/pi.ts directly instead of src/agent/index.ts",
+    ]);
+    expect(libraryCrossings("src/project/config.ts", 'import { createTurri } from "../session/index.ts";\n')).toEqual([
+      "src/project/config.ts:1 imports upward from project (layer 1) into session (layer 17)",
+    ]);
   });
 });

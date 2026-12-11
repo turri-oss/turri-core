@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseModuleChain, plainFileParser, readPlainSourceMetadata } from "../../src/plain/parser.ts";
 import { loadFrontmatter } from "../../src/plain/test-plain-file.ts";
-import { requiresOrder } from "../../src/regenerate/requires-chain.ts";
+import { requiresOrder } from "../../src/project/requires-chain.ts";
 import { MissingFunctionalitiesError, ModuleDoesNotExistError, PlainSyntaxError } from "../../src/plain/errors.ts";
 
 /** Port of tests/test_requires.py. */

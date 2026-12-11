@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyBedrockRegion, bedrockRegionFor, describeBedrockRegion, profileRegion, regionInGeography, TURRI_AWS_REGION } from "../src/bedrock-region.ts";
+import { applyBedrockRegion, bedrockRegionFor, describeBedrockRegion, profileRegion, regionInGeography, TURRI_AWS_REGION } from "../src/models/bedrock-region.ts";
 import * as host from "../src/api/models.ts";
-import { checkBedrockRegion } from "../src/setup.ts";
+import { checkBedrockRegion } from "../src/system/setup.ts";
 
 let dir: string;
 beforeEach(() => {

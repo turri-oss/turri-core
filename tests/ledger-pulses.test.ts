@@ -2,12 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { reportStage } from "../src/regenerate/activity.ts";
-import { createJobRegistry } from "../src/regenerate/jobs.ts";
-import { healing, record, startLedger, stopLedger } from "../src/regenerate/ledger.ts";
-import { describePastPulse, describeRuns, earlierPulses, ledgerProjects } from "../src/regenerate/ledger-view.ts";
-import { reportsDir } from "../src/regenerate/failure-reports.ts";
-import { forgetSecretsForTests, registerSecrets } from "../src/regenerate/masking.ts";
+import { reportStage } from "../src/ledger/activity.ts";
+import { createJobRegistry } from "../src/pulses/jobs.ts";
+import { healing, record, startLedger, stopLedger } from "../src/ledger/ledger.ts";
+import { describePastPulse, describeRuns, earlierPulses, ledgerProjects } from "../src/pulses/ledger-view.ts";
+import { reportsDir } from "../src/pulses/failure-reports.ts";
+import { forgetSecretsForTests, registerSecrets } from "../src/ledger/masking.ts";
 
 let project: string;
 let pulse: string;

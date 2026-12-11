@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { conformanceDirFor } from "../../src/regenerate/conformance.ts";
-import { buildDirUnder, defaultBuildDir, testsDirUnder } from "../../src/regenerate/paths.ts";
+import { conformanceDirFor } from "../../src/conformance/conformance.ts";
+import { buildDirUnder, defaultBuildDir, testsDirUnder } from "../../src/project/paths.ts";
 
 describe("module layout", () => {
   it("puts code and unit tests under plain_modules/<module>/code", () => {

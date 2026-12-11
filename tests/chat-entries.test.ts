@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BANNER_ENTRY, isChatEntry, isChatEntryOf, JOB_LANDED_MESSAGE, LAUNCH_MESSAGE, NOTICE_ENTRY, NOTICE_ANSWER_MESSAGE, SIDE_ENTRY, type ChatEntry } from "../src/chat-entries.ts";
+import { BANNER_ENTRY, isChatEntry, isChatEntryOf, JOB_LANDED_MESSAGE, LAUNCH_MESSAGE, NOTICE_ENTRY, NOTICE_ANSWER_MESSAGE, SIDE_ENTRY, type ChatEntry } from "../src/chat/chat-entries.ts";
 
 /** What a front end reads of a chat: turri's own records told from pi's and from each other, by their type. */
 

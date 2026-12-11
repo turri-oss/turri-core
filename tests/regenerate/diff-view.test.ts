@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locateDiffLines } from "../../src/regenerate/diff-where.ts";
+import { locateDiffLines } from "../../src/plain/diff-where.ts";
 
 describe("line numbers in a spec diff", () => {
   // The diff is of the spec as read - what app.plain imports laid into it - so its own numbers are not the file's.
@@ -69,7 +69,7 @@ describe("placing a spec diff's lines in their files", () => {
   });
 
   it("says a linked resource's content changed - which item links it, in which file, and its new hash", async () => {
-    const { resourceDiff } = await import("../../src/regenerate/spec-steps.ts");
+    const { resourceDiff } = await import("../../src/plan/spec-steps.ts");
     const item = (digest: string) => JSON.stringify({ markdown: "- :HubSpotMapping: is described in `[resource]resources/mapping.md`.", linked_resources: [{ digest, target: "resources/mapping.md", text: "resources/mapping.md" }] });
     const resource = resourceDiff([{ id: "1", section: "definitions", kind: "change", before: item("a1"), after: item("b2"), position: 1 }], "hubspot.plain");
     expect(resource).toContain("+resources/mapping.md, linked by :HubSpotMapping: in hubspot.plain: its content changed, sha256 b2");

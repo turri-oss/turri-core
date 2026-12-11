@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realp
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkModule } from "../../src/module-check.ts";
+import { checkModule } from "../../src/project/module-check.ts";
 import {
   baseFiles,
   baseFolderDrift,
@@ -12,14 +12,14 @@ import {
   MissingBaseFolderError,
   readBaseRecord,
   seedFromBaseFolder,
-} from "../../src/regenerate/base-folder.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { createWorkLoop, describeDrift, type JobRunner } from "../../src/regenerate/loop.ts";
+} from "../../src/project/base-folder.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { createWorkLoop, describeDrift, type JobRunner } from "../../src/pulses/loop.ts";
 import { baseFolderBlock, buildConformancePrompt, buildSpecDiffPrompt, reviewedSpec } from "../../src/regenerate/prompt.ts";
-import { writeCodeRecord } from "../../src/regenerate/records.ts";
-import { listFiles } from "../../src/regenerate/testing.ts";
-import { checkBaseFolders } from "../../src/setup.ts";
+import { writeCodeRecord } from "../../src/project/records.ts";
+import { listFiles } from "../../src/agent/testing.ts";
+import { checkBaseFolders } from "../../src/system/setup.ts";
 import { writeTestScripts } from "../test-scripts.ts";
 
 // A project whose code starts from a base folder: an existing app's source, an image, and what never belongs in a

@@ -3,16 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writePlain } from "./test-plain.ts";
-import { recordHistory } from "../src/regenerate/lineage.ts";
-import type { LaunchAgentInput } from "../src/launch-agent.ts";
-import type { TurriEvent } from "../src/session.ts";
+import { recordHistory } from "../src/project/lineage.ts";
+import type { LaunchAgentInput } from "../src/launch/launch-agent.ts";
+import type { TurriEvent } from "../src/session/session.ts";
 
 /**
  * What a session sends as it goes on, unasked: a launch's agent's words as they stream, and the spec map as it changes
  * while a front end shows it. No model is called: the launch agent is a stand-in that says two things and comes up.
  */
 
-vi.mock("../src/launch-agent.ts", () => ({
+vi.mock("../src/launch/launch-agent.ts", () => ({
   runLaunchAgent: async (input: LaunchAgentInput) => {
     input.onDelta?.("starting ");
     input.onDelta?.("the server");
@@ -20,8 +20,8 @@ vi.mock("../src/launch-agent.ts", () => ({
   },
 }));
 
-const { createTurri } = await import("../src/session.ts");
-const { isTurriError } = await import("../src/errors.ts");
+const { createTurri } = await import("../src/session/session.ts");
+const { isTurriError } = await import("../src/project/errors.ts");
 
 let dir: string;
 let cwd: string;

@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Job } from "../src/regenerate/jobs.ts";
-import type { StartOverQuestion } from "../src/work.ts";
+import type { Job } from "../src/pulses/jobs.ts";
+import type { StartOverQuestion } from "../src/pulses/work.ts";
 
 /**
  * A run of work through the session's loop (work.ts): what it planned, how it settles a start over, and how it ends -
@@ -24,31 +24,31 @@ async function scriptedAgent(session: StubSession, prompt: string): Promise<stri
   await tool("run_unit_tests")!.execute("id", {});
   return "Done.";
 }
-vi.mock("../src/pi.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/pi.ts")>()),
+vi.mock("../src/agent/pi.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/agent/pi.ts")>()),
   createExecutor: vi.fn(async (opts: { customTools?: StubSession["tools"] }) => ({ tools: opts.customTools ?? [], dispose: () => {}, abort: async () => {}, turns: 0 })),
   ask: vi.fn(scriptedAgent),
 }));
 /** What the last run report was made from: its atExit is what the process's exit runs, after a signal too. */
-const reports: { sources?: import("../src/run-report.ts").ReportSources } = {};
-vi.mock("../src/run-report.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/run-report.ts")>();
+const reports: { sources?: import("../src/pulses/run-report.ts").ReportSources } = {};
+vi.mock("../src/pulses/run-report.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/pulses/run-report.ts")>();
   return {
     ...actual,
     startRunReport: (options: Parameters<typeof actual.startRunReport>[0]) => {
       const reporter = actual.startRunReport({ ...options, onExit: false });
-      return { ...reporter, attach: (sources: import("../src/run-report.ts").ReportSources) => ((reports.sources = sources), reporter.attach(sources)) };
+      return { ...reporter, attach: (sources: import("../src/pulses/run-report.ts").ReportSources) => ((reports.sources = sources), reporter.attach(sources)) };
     },
   };
 });
 
-const { runWork } = await import("../src/work.ts");
-const { isTurriError, TurriError } = await import("../src/errors.ts");
-const { createJobRegistry } = await import("../src/regenerate/jobs.ts");
-const { createWorkLoop, chainSpec } = await import("../src/regenerate/loop.ts");
-const { recordHistory } = await import("../src/regenerate/lineage.ts");
-const { writeCodeRecord } = await import("../src/regenerate/records.ts");
-const { resolveRequiresChain } = await import("../src/regenerate/requires.ts");
+const { runWork } = await import("../src/pulses/work.ts");
+const { isTurriError, TurriError } = await import("../src/project/errors.ts");
+const { createJobRegistry } = await import("../src/pulses/jobs.ts");
+const { createWorkLoop, chainSpec } = await import("../src/pulses/loop.ts");
+const { recordHistory } = await import("../src/project/lineage.ts");
+const { writeCodeRecord } = await import("../src/project/records.ts");
+const { resolveRequiresChain } = await import("../src/project/requires.ts");
 const { writeTestScripts } = await import("./test-scripts.ts");
 
 let dir: string;

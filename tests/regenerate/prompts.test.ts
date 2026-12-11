@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildConformancePrompt, buildSpecDiffPrompt, futureOf, reviewedSpec, scenarioContext, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
-import { codeWork } from "../../src/regenerate/drift.ts";
-import { codeTree } from "../../src/regenerate/records.ts";
-import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
+import { codeWork } from "../../src/plan/drift.ts";
+import { codeTree } from "../../src/project/records.ts";
+import { resolveTemplateDirs } from "../../src/project/paths.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
@@ -305,7 +305,7 @@ describe("how to read the specification", () => {
 describe("a linked resource the conformance tests check against", () => {
   it("is the tests' own copy, in the tests folder: the code's copy is under test with the rest of the code", async () => {
     const { specPrimer } = await import("../../src/regenerate/prompt.ts");
-    const { testReviewTask } = await import("../../src/regenerate/conformance-review.ts");
+    const { testReviewTask } = await import("../../src/review/conformance-review.ts");
     // The agents that write and judge the conformance tests are told so; the coding agent keeps the one copy the code reads.
     expect(specPrimer({ testReqs: true })).toContain("That copy is the code's, and under test with the rest of it.");
     expect(specPrimer({ testReqs: true })).toContain("reads the tests' own copy, in the tests folder, by\n  its path from the test's own file");
@@ -382,7 +382,7 @@ describe("functional specs, by the module they belong to", () => {
 
 describe("the build's identity, and the code's build files", () => {
   it("sends every failure back with how to fix it: understand, find the root cause, reproduce, fix, check the whole suite, note it", async () => {
-    const { scriptFailure } = await import("../../src/regenerate/test-scripts.ts");
+    const { scriptFailure } = await import("../../src/agent/test-scripts.ts");
     const run = { command: "run_unittests.sh", exitCode: 1, output: "FAILED test_app.py::test_x - AssertionError", timeoutMs: 1 };
     const prompts = [scriptFailure(run, "unit testing"), scriptFailure(run, "conformance testing")];
     for (const prompt of prompts) {

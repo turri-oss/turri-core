@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { askedForCommandLine, refusal, selfInvocation, skillShell } from "../src/self-invocation.ts";
+import { askedForCommandLine, refusal, selfInvocation, skillShell } from "../src/agent/self-invocation.ts";
 
 describe("a shell command that runs turri again", () => {
   it("is caught in every form it is written", () => {

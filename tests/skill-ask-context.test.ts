@@ -2,13 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AskUserRequest } from "../src/ask.ts";
+import type { AskUserRequest } from "../src/agent/ask.ts";
 
 type Listener = (event: unknown) => void;
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<unknown> };
 
 // The skill's agent, scripted: it states a brief in its reply, then asks whether it is right.
-vi.mock("../src/pi.ts", () => {
+vi.mock("../src/agent/pi.ts", () => {
   let tools: Tool[] = [];
   const listeners: Listener[] = [];
   // What the person said to it meanwhile, read as pi reads a steer: at its next step.
@@ -75,7 +75,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("a skill's agent at work", () => {
   it("is reported as it works - each tool call, and its words from the start of each reply", async () => {
-    const { runSkill } = await import("../src/genome.ts");
+    const { runSkill } = await import("../src/skills/genome.ts");
     const activity: string[] = [];
     let saying = "";
     await runSkill({
@@ -101,7 +101,7 @@ describe("a skill's agent at work", () => {
 
 describe("what the person says while a skill runs", () => {
   it("is passed to its agent, and said to be read once the agent reads it - none passed after the run", async () => {
-    const { runSkill } = await import("../src/genome.ts");
+    const { runSkill } = await import("../src/skills/genome.ts");
     let tell: ((text: string) => void) | undefined;
     const opened: boolean[] = [];
     const read: string[] = [];
@@ -129,7 +129,7 @@ describe("what the person says while a skill runs", () => {
 
 describe("a skill's question", () => {
   it("keeps what its agent said since its last question, for its record - and only that", async () => {
-    const { runSkill } = await import("../src/genome.ts");
+    const { runSkill } = await import("../src/skills/genome.ts");
     const asked: AskUserRequest[] = [];
     await runSkill({
       skillDir: join(root, "skill"),
@@ -144,7 +144,7 @@ describe("a skill's question", () => {
   });
 
   it("comes with the agent's last message alone, not its account of the work since the last answer - and a message with no words keeps the one before", async () => {
-    const { runSkill } = await import("../src/genome.ts");
+    const { runSkill } = await import("../src/skills/genome.ts");
     const asked: AskUserRequest[] = [];
     (globalThis as { narrating?: boolean }).narrating = true;
     try {
@@ -164,7 +164,7 @@ describe("a skill's question", () => {
   });
 
   it("is given to the dialog apart from that text, for it to show above it", async () => {
-    const { runAsk } = await import("../src/ask.ts");
+    const { runAsk } = await import("../src/agent/ask.ts");
     const shown: Array<[string, string | undefined]> = [];
     await runAsk(
       { question: "Is this the right brief?", options: ["Build it"], context: "- The problem: invoices get lost." },

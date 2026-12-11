@@ -3,13 +3,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import type { JobCases } from "../../src/regenerate/drift.ts";
-import { moduleLanes } from "../../src/regenerate/lanes.ts";
-import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, skipsReview, UP_TO_DATE, type JobRunner } from "../../src/regenerate/loop.ts";
-import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/regenerate/records.ts";
-import { historyLog, lastCommit, recordHistory } from "../../src/regenerate/lineage.ts";
-import { copyRequiredCode } from "../../src/regenerate/requires.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import type { JobCases } from "../../src/plan/drift.ts";
+import { moduleLanes } from "../../src/pulses/lanes.ts";
+import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, skipsReview, UP_TO_DATE, type JobRunner } from "../../src/pulses/loop.ts";
+import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/project/records.ts";
+import { historyLog, lastCommit, recordHistory } from "../../src/project/lineage.ts";
+import { copyRequiredCode } from "../../src/project/requires.ts";
 import { snapshotSpec } from "../../src/regenerate/regenerate.ts";
 import { testPlainFile, writePlain } from "../test-plain.ts";
 
@@ -186,7 +186,7 @@ describe("the work loop", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     expect(registry.list()).toHaveLength(1);
-    const { testingScriptChanged } = await import("../../src/regenerate/scripts-being-written.ts");
+    const { testingScriptChanged } = await import("../../src/pulses/scripts-being-written.ts");
     // Told of a change that changed nothing: it stays halted.
     testingScriptChanged();
     await loop.drain();
@@ -207,7 +207,7 @@ describe("the work loop", () => {
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: told });
     await loop.bringUp("app.plain");
     await loop.drain();
-    const { readNotes } = await import("../../src/regenerate/notes.ts");
+    const { readNotes } = await import("../../src/agent/notes.ts");
     const git = (...args: string[]) => execFileSync("git", ["--git-dir", join(dir, "plain_modules", "app", ".plaingit"), "--work-tree", join(dir, "plain_modules", "app"), ...args], { encoding: "utf8" });
     const pulses = readNotes(codeDir()).pulses;
     expect(pulses).toHaveLength(2);
@@ -1695,8 +1695,8 @@ describe("the work loop", () => {
 
 describe("a codebase built without a module it now requires", () => {
   it("is left as it is until starting it over is asked for - then its code goes, kept in its history, and the chain is built from the bottom", async () => {
-    const { describeModules } = await import("../../src/regenerate/loop.ts");
-    const { historyLog } = await import("../../src/regenerate/lineage.ts");
+    const { describeModules } = await import("../../src/pulses/loop.ts");
+    const { historyLog } = await import("../../src/project/lineage.ts");
     const { existsSync } = await import("node:fs");
     writePlain(dir, "app.plain", app(["Say hello."]));
     const { ran, run } = runner();
@@ -1724,7 +1724,7 @@ describe("a codebase built without a module it now requires", () => {
   });
 
   it("says it has to be started over in a drift no session has looked at - readDrift and turri drift", async () => {
-    const { describeDrift } = await import("../../src/regenerate/loop.ts");
+    const { describeDrift } = await import("../../src/pulses/loop.ts");
     writePlain(dir, "app.plain", app(["Say hello."]));
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run });
     await loop.bringUp("app.plain");
@@ -1819,7 +1819,7 @@ describe("a module being planned", () => {
 
 describe("the person's /regenerate with nothing named", () => {
   it("regenerates every functional spec of an up-to-date module again, its code kept", async () => {
-    const { bringUpOrRegenerateAgain } = await import("../../src/regenerate/loop.ts");
+    const { bringUpOrRegenerateAgain } = await import("../../src/pulses/loop.ts");
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
     const { run } = runner();
     const again: string[][] = [];
@@ -1845,7 +1845,7 @@ describe("the person's /regenerate with nothing named", () => {
   });
 
   it("starts nothing more while the module has work left from a spec change - that is regenerated alone", async () => {
-    const { bringUpOrRegenerateAgain } = await import("../../src/regenerate/loop.ts");
+    const { bringUpOrRegenerateAgain } = await import("../../src/pulses/loop.ts");
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
@@ -1862,7 +1862,7 @@ describe("the person's /regenerate with nothing named", () => {
 
 describe("a module regenerated from scratch", () => {
   it("has its code taken out, kept in its history, and all of it regenerated from its spec - built though nothing changed", async () => {
-    const { historyLog } = await import("../../src/regenerate/lineage.ts");
+    const { historyLog } = await import("../../src/project/lineage.ts");
     const { existsSync } = await import("node:fs");
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
     const { ran, run } = runner();
@@ -1898,7 +1898,7 @@ describe("a module regenerated from scratch", () => {
   });
 
   it("with its whole chain, takes every codebase of the chain back to nothing and builds all of it again from the bottom", async () => {
-    const { historyLog } = await import("../../src/regenerate/lineage.ts");
+    const { historyLog } = await import("../../src/project/lineage.ts");
     writePlain(dir, "greeting.plain", app(["Say hello."]));
     writePlain(dir, "app.plain", `---\nrequires:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
     const { ran, run } = runner();
@@ -2229,7 +2229,7 @@ describe("drift", () => {
     const code = runner();
     const registry = createJobRegistry();
     const loop = createWorkLoop({ registry, cwd: dir, planner: false, run: code.run });
-    const { describeDrift } = await import("../../src/regenerate/loop.ts");
+    const { describeDrift } = await import("../../src/pulses/loop.ts");
     // Nothing regenerated: all of it.
     const fresh = loop.drift("app.plain");
     expect(fresh[0]!.code).toMatchObject({ add: [{ funcId: "say-hello" }, { funcId: "say-goodbye" }] });

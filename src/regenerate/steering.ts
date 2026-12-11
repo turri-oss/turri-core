@@ -1,7 +1,7 @@
-import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, type MarshalledPlainSource } from "../plain/spec.ts";
+import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { describeSpecChange } from "./prompt.ts";
-import { renderPrompt } from "../prompts.ts";
-import { applyChanges, changesBetween, parseTree, serializeTree, type SpecChange } from "./spec-steps.ts";
+import { renderPrompt } from "../project/index.ts";
+import { applyChanges, changesBetween, parseTree, serializeTree, type SpecChange } from "../plan/index.ts";
 
 /**
  * JobSteering a running code job: the spec changed while it regenerates, inside what it is regenerating - a functional

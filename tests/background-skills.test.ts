@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { ChatLink } from "../src/chats.ts";
-import { doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText } from "../src/background-skills.ts";
+import type { ChatLink } from "../src/chat/chats.ts";
+import { doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText } from "../src/chat/background-skills.ts";
 
 describe("a skill run in the background", () => {
   it("is said to be running as it starts - on which model, for which module - and the chat told to go on, not wait", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createJobRegistry, describeJob } from "../../src/regenerate/jobs.ts";
+import { createJobRegistry, describeJob } from "../../src/pulses/jobs.ts";
 
 function gated() {
   let release!: () => void;

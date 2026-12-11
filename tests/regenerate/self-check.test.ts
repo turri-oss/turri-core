@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "../../src/regenerate/self-check.ts";
-import { unitReviewTask } from "../../src/regenerate/unit-review.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "../../src/agent/self-check.ts";
+import { unitReviewTask } from "../../src/review/unit-review.ts";
 
 let root: string;
 let code: string;
@@ -99,7 +99,7 @@ describe("can_it_fail", () => {
     }, 300_000);
 
     it("gives up soon on a bug that makes the code hang, and says it hung - never that a test caught it", async () => {
-      const { runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+      const { runUnitScript } = await import("../../src/agent/test-scripts.ts");
       writeFileSync(join(code, "calc.sh"), "add() { echo $(( $1 + $2 )); }\n");
       const script = join(root, "test_scripts", "run_unittests.sh");
       mkdirSync(join(root, "test_scripts"));
@@ -157,7 +157,7 @@ describe("can_it_fail, the testing scripts run in place", () => {
   }, 60_000);
 
   it("puts the file back after a bug that makes the code hang, and says it hung - never that a test caught it", async () => {
-    const { runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const { runUnitScript } = await import("../../src/agent/test-scripts.ts");
     // A passing run in place first: the limit is three times as long as it took, and never under 15 seconds.
     expect((await runUnitScript(code, script)).exitCode).toBe(0);
     const hung = await call(createCanItFailTool({ buildDir: code, script }), { file: "calc.sh", find: "echo $(( $1 + $2 ))", replace: "while true; do :; done" });
@@ -167,8 +167,8 @@ describe("can_it_fail, the testing scripts run in place", () => {
   }, 120_000);
 
   it("is recorded in the ledger as a run on code broken on purpose - apart from the test runs that count", async () => {
-    const { runOnCode, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
-    const { readLedger, startLedger, stopLedger } = await import("../../src/regenerate/ledger.ts");
+    const { runOnCode, runUnitScript } = await import("../../src/agent/test-scripts.ts");
+    const { readLedger, startLedger, stopLedger } = await import("../../src/ledger/ledger.ts");
     startLedger({ mode: "test", project: root });
     try {
       await runUnitScript(code, script);
@@ -180,7 +180,7 @@ describe("can_it_fail, the testing scripts run in place", () => {
   }, 60_000);
 
   it("puts the file back when the run itself fails to start", async () => {
-    const { runOnCode } = await import("../../src/regenerate/test-scripts.ts");
+    const { runOnCode } = await import("../../src/agent/test-scripts.ts");
     const missing = join(root, "test_scripts", "gone.sh");
     const run = await runOnCode(code, missing, "unit testing script, with the change", { file: "calc.sh", text: "broken" }).catch((error: unknown) => error);
     expect(run).toBeDefined();
@@ -188,7 +188,7 @@ describe("can_it_fail, the testing scripts run in place", () => {
   }, 60_000);
 
   it("refuses a second change to a file another run has changed already, and puts back the first's original", async () => {
-    const { runOnCode } = await import("../../src/regenerate/test-scripts.ts");
+    const { runOnCode } = await import("../../src/agent/test-scripts.ts");
     writeFileSync(script, "sleep 1\n");
     const first = runOnCode(code, script, "unit testing script, with the change", { file: "calc.sh", text: "first" });
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -201,7 +201,7 @@ describe("can_it_fail, the testing scripts run in place", () => {
   it("puts the file back when turri exits during the run", () => {
     writeFileSync(script, "sleep 30\n");
     // A file URL: an absolute path is not one on Windows, where import() reads its drive letter as a scheme.
-    const module = pathToFileURL(resolve("src/regenerate/test-scripts.ts")).href;
+    const module = pathToFileURL(resolve("src/agent/test-scripts.ts")).href;
     const child = spawnSync(
       process.execPath,
       ["--input-type=module", "-e", `const { runOnCode } = await import(${JSON.stringify(module)}); setTimeout(() => process.exit(3), 1000); await runOnCode(${JSON.stringify(code)}, ${JSON.stringify(script)}, "unit testing script, with the change", { file: "calc.sh", text: "the bug" });`],

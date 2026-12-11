@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /** The conformance agent, stubbed: it records what it was given, and leaves a labelled test where it was asked to. */
 const conformanceRuns: Array<{ plainFile: string; funcId: string; buildDir: string; conformanceDir: string; diff?: string; module?: string; specs?: string }> = [];
 let passing = true;
-vi.mock("../../src/regenerate/conformance.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/regenerate/conformance.ts")>();
+vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/conformance/conformance.ts")>();
   return {
     ...actual,
     renderConformanceTests: async (options: {
@@ -30,10 +30,10 @@ vi.mock("../../src/regenerate/conformance.ts", async (importOriginal) => {
   };
 });
 
-const { renderSpecDiffConformance, describeSpecDiffConformance } = await import("../../src/regenerate/conform.ts");
-const { readRecord, writeCodeRecord } = await import("../../src/regenerate/records.ts");
+const { renderSpecDiffConformance, describeSpecDiffConformance } = await import("../../src/conformance/conform.ts");
+const { readRecord, writeCodeRecord } = await import("../../src/project/records.ts");
 const { plainFileParser } = await import("../../src/plain/parser.ts");
-const { resolveTemplateDirs } = await import("../../src/regenerate/paths.ts");
+const { resolveTemplateDirs } = await import("../../src/project/paths.ts");
 const { testPlainFile, writePlain } = await import("../test-plain.ts");
 
 /** A functional spec given a conformance scenario in its test plain file: it has conformance tests to write. */
@@ -169,10 +169,10 @@ describe("conformance for a spec diff", () => {
 
 describe("the work loop's conformance jobs", () => {
   it("write the tests of what the code is built from, run the whole suite with them, and record and commit what they are written for", async () => {
-    const { createWorkLoop } = await import("../../src/regenerate/loop.ts");
-    const { createJobRegistry } = await import("../../src/regenerate/jobs.ts");
-    const { readRecord, writeCodeRecord } = await import("../../src/regenerate/records.ts");
-    const { recordHistory, historyLog } = await import("../../src/regenerate/lineage.ts");
+    const { createWorkLoop } = await import("../../src/pulses/loop.ts");
+    const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
+    const { readRecord, writeCodeRecord } = await import("../../src/project/records.ts");
+    const { recordHistory, historyLog } = await import("../../src/project/lineage.ts");
     // The code, as a render lands it: its record, committed.
     const run = async (job: { buildDir: string; spec: { tree: object }; planned: { title: string } }) => {
       mkdirSync(job.buildDir, { recursive: true });
@@ -202,10 +202,10 @@ describe("the work loop's conformance jobs", () => {
   });
 
   it("leave nothing of a conformance job that does not pass, and halt the module - nothing is built on it", async () => {
-    const { createWorkLoop } = await import("../../src/regenerate/loop.ts");
-    const { createJobRegistry } = await import("../../src/regenerate/jobs.ts");
-    const { readRecord, writeCodeRecord } = await import("../../src/regenerate/records.ts");
-    const { recordHistory } = await import("../../src/regenerate/lineage.ts");
+    const { createWorkLoop } = await import("../../src/pulses/loop.ts");
+    const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
+    const { readRecord, writeCodeRecord } = await import("../../src/project/records.ts");
+    const { recordHistory } = await import("../../src/project/lineage.ts");
     passing = false;
     const built: string[] = [];
     const run = async (job: { buildDir: string; spec: { tree: object }; planned: { title: string } }) => {

@@ -1,8 +1,8 @@
 import type { AgentSession, ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
-import { currentChat, inChat } from "../src/chat-scope.ts";
-import { createChats, INTERRUPT_SETTLE_MS, interruptChat, MAX_CHATS, scopedToChat, type ChatLink, type Stoppable, type TurriCore } from "../src/chats.ts";
-import { createJobRegistry, type Job } from "../src/regenerate/jobs.ts";
+import { currentChat, inChat } from "../src/ledger/chat-scope.ts";
+import { createChats, INTERRUPT_SETTLE_MS, interruptChat, MAX_CHATS, scopedToChat, type ChatLink, type Stoppable, type TurriCore } from "../src/chat/chats.ts";
+import { createJobRegistry, type Job } from "../src/pulses/jobs.ts";
 
 /** A pi session as the session follows it: its events, sent by the test. */
 function fakeSession() {

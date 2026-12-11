@@ -70,7 +70,7 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
   };
 });
 
-const { createTurri } = await import("../src/session.ts");
+const { createTurri } = await import("../src/session/session.ts");
 
 let dir: string;
 let cwd: string;
@@ -95,7 +95,7 @@ const offered = (chat: number) => ({
 
 describe("a host looking ahead", () => {
   it("shows the next prompt and holds the plan across chats without starting a pulse", async () => {
-    const planner = vi.spyOn(await import("../src/regenerate/chunk-plan.ts"), "llmChunkAgents").mockReturnValue({ group: async () => undefined, place: async () => undefined });
+    const planner = vi.spyOn(await import("../src/plan/chunk-plan.ts"), "llmChunkAgents").mockReturnValue({ group: async () => undefined, place: async () => undefined });
     writeTestScripts(dir);
     writeFileSync(join(dir, "config.turri.yaml"), `${readFileSync(join(dir, "config.turri.yaml"), "utf8")}harness-model: p/talk:medium\ncoding-model: p/code:low\n`);
     const session = await createTurri({ frontend: {} });

@@ -14,7 +14,7 @@ import {
   sameSpec,
   serializeTree,
   type SpecStep,
-} from "../../src/regenerate/spec-steps.ts";
+} from "../../src/plan/spec-steps.ts";
 import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
 
 const item = (markdown: string, extra: object = {}) => ({ markdown, ...extra });
@@ -246,7 +246,7 @@ describe("any two trees", () => {
 
 describe("a spec change as ***plain text", () => {
   it("has only the module's own sections, and only those with something in them - never the functional specs it inherits", async () => {
-    const { plainText, diffSpecText, serializeTree } = await import("../../src/regenerate/spec-steps.ts");
+    const { plainText, diffSpecText, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const before = serializeTree({
       "functional specs": [{ markdown: "- A :User: can sign up." }],
       "required functional specs": [{ markdown: "- The base can boot." }],
@@ -297,7 +297,7 @@ describe("a spec change laid out as the module's file", () => {
 
   it("writes the spec back as the file has it: preamble, the file's order of definitions, its spacing", async () => {
     const { plainFileParser } = await import("../../src/plain/parser.ts");
-    const { layoutOf, plainText, serializeTree } = await import("../../src/regenerate/spec-steps.ts");
+    const { layoutOf, plainText, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const { mkdtempSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -308,7 +308,7 @@ describe("a spec change laid out as the module's file", () => {
   });
 
   it("writes functional specs a blank line apart whatever the file's reqs do: only definitions and reqs are written tight", async () => {
-    const { layoutOf, plainText, serializeTree } = await import("../../src/regenerate/spec-steps.ts");
+    const { layoutOf, plainText, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const file = ["***implementation reqs***", "", "- Python.", "- FastAPI.", "", "***functional specs***", "", "# one", "One.", "", "# two", "Two.", ""].join("\n");
     const layout = layoutOf(file);
     expect([...layout.tight]).toEqual(["implementation reqs"]);
@@ -317,7 +317,7 @@ describe("a spec change laid out as the module's file", () => {
   });
 
   it("numbers a step's lines as the file's, so its hunks point where the change is in the file", async () => {
-    const { layoutOf, diffSpecText, serializeTree } = await import("../../src/regenerate/spec-steps.ts");
+    const { layoutOf, diffSpecText, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const before = serializeTree({
       definitions: [{ markdown: "- :User: is a person." }, { markdown: "- :Profile: is what others see of a :User:." }],
       "implementation reqs": [{ markdown: "- :Implementation: is in Python." }, { markdown: "- :Implementation: uses FastAPI." }],
@@ -372,7 +372,7 @@ describe("a restructuring of the specs", () => {
 
 describe("a spec diff of a spec in a folder of the project", () => {
   it("is taken by the path it has from where turri runs - plain/hubspot.plain - folders and all", async () => {
-    const { diffSpecText, serializeTree } = await import("../../src/regenerate/spec-steps.ts");
+    const { diffSpecText, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const before = serializeTree({ "functional specs": [{ markdown: "- One." }] } as never);
     const after = serializeTree({ "functional specs": [{ markdown: "- One." }, { markdown: "- Two." }] } as never);
     const diff = diffSpecText(before, after, "plain/hubspot.plain");
@@ -386,20 +386,20 @@ describe("a linked resource that changed", () => {
     JSON.stringify({ markdown, linked_resources: [{ target: "api.yaml", ...(digest !== undefined ? { digest } : {}) }], ...extra });
 
   it("is one the item linked before and whose content is different now - with both its hashes", async () => {
-    const { resourcesChanged } = await import("../../src/regenerate/spec-steps.ts");
+    const { resourcesChanged } = await import("../../src/plan/spec-steps.ts");
     expect(resourcesChanged(linking("- :Api: is the API.", "aaa"), linking("- :Api: is the API.", "bbb"))).toEqual([{ target: "api.yaml", was: "aaa", now: "bbb" }]);
     expect(resourcesChanged(linking("- :Api: is the API.", undefined), linking("- :Api: is the API.", "bbb"))).toEqual([{ target: "api.yaml", now: "bbb" }]);
   });
 
   it("is never one whose content is the same, nor one the item did not link before", async () => {
-    const { resourcesChanged } = await import("../../src/regenerate/spec-steps.ts");
+    const { resourcesChanged } = await import("../../src/plan/spec-steps.ts");
     expect(resourcesChanged(linking("- :Api: is the API.", "aaa"), linking("- :Api: is the API, v2.", "aaa"))).toEqual([]);
     expect(resourcesChanged(JSON.stringify({ markdown: "- :Api: is the API." }), linking("- :Api: is the API.", "aaa"))).toEqual([]);
     expect(resourcesChanged(undefined, "not json")).toEqual([]);
   });
 
   it("is shown once however many items link it, with every one of them, and not for an item added", async () => {
-    const { resourceDiff } = await import("../../src/regenerate/spec-steps.ts");
+    const { resourceDiff } = await import("../../src/plan/spec-steps.ts");
     const diff = resourceDiff(
       [
         { id: "1", section: "definitions", kind: "change", before: linking("- :Api: is the API.", "aaa"), after: linking("- :Api: is the API.", "bbb"), position: 1 },

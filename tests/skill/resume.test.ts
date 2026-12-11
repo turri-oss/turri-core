@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { Command, MemorySaver } from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "../test-plain.ts";
-import { interruptedRun } from "../../src/genome.ts";
-import { compileSkill } from "../../src/graph.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { createWorkLoop } from "../../src/regenerate/loop.ts";
-import { writeCodeRecord } from "../../src/regenerate/records.ts";
-import type { Skill } from "../../src/skill.ts";
+import { interruptedRun } from "../../src/skills/genome.ts";
+import { compileSkill } from "../../src/skills/graph.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { createWorkLoop } from "../../src/pulses/loop.ts";
+import { writeCodeRecord } from "../../src/project/records.ts";
+import type { Skill } from "../../src/skills/skill.ts";
 
 /** An agent session that records what it is asked and answers nothing. */
 function fakeSession() {

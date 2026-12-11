@@ -40,7 +40,7 @@ afterAll(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-const { forgetInstalledProviders, installedProviders, runtimeWithProviders, LOADING_PROVIDERS } = await import("../src/installed-providers.ts");
+const { forgetInstalledProviders, installedProviders, runtimeWithProviders, LOADING_PROVIDERS } = await import("../src/models/installed-providers.ts");
 beforeEach(() => forgetInstalledProviders());
 
 describe("the providers a person's installed pi extensions register", () => {
@@ -55,19 +55,19 @@ describe("the providers a person's installed pi extensions register", () => {
   it("are in the model runtime a command with no conversation has - its agents', doctor's model check and init-config's catalogue", async () => {
     const runtime = await runtimeWithProviders(await installedProviders(project));
     expect(runtime.getModels("company-gateway").map((model) => model.id)).toEqual(["big-model"]);
-    const { piModelAccess, piModelCatalogue } = await import("../src/model-check.ts");
+    const { piModelAccess, piModelCatalogue } = await import("../src/models/model-check.ts");
     expect((await piModelAccess()).known("company-gateway")).toEqual(["big-model"]);
     expect((await piModelCatalogue()).models("company-gateway")).toMatchObject([{ id: "big-model", type: "chat" }]);
   });
 
   it("are what turri's agents run on when no conversation gives them providers - a command run headless", async () => {
-    const { refuseIfModelIsBlind, ModelCannotReadImagesError } = await import("../src/pi.ts");
+    const { refuseIfModelIsBlind, ModelCannotReadImagesError } = await import("../src/agent/pi.ts");
     // Found among the installed providers: a model that reads text alone, refused images.
     await expect(refuseIfModelIsBlind("company-gateway/big-model", 1)).rejects.toBeInstanceOf(ModelCannotReadImagesError);
   });
 
   it("leave a session's extension, built into a pi they load, a no-op while they load", async () => {
-    const { createTurri } = await import("../src/session.ts");
+    const { createTurri } = await import("../src/session/session.ts");
     const turri = await createTurri();
     process.env[LOADING_PROVIDERS] = "1";
     try {

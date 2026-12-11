@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { LaunchRecord } from "../../src/regenerate/launch.ts";
+import type { LaunchRecord } from "../../src/launch/launch.ts";
 
 /**
  * What a dead turri's launch left, stopped as it is on Windows, on any OS: Win32_Process says which processes are still
@@ -25,14 +25,14 @@ vi.mock("node:child_process", async (importOriginal) => ({
   },
 }));
 
-let launch: typeof import("../../src/regenerate/launch.ts");
+let launch: typeof import("../../src/launch/launch.ts");
 let dir: string;
 const platform = process.platform;
 
 beforeAll(async () => {
   Object.defineProperty(process, "platform", { value: "win32" });
   vi.resetModules();
-  launch = await import("../../src/regenerate/launch.ts");
+  launch = await import("../../src/launch/launch.ts");
   dir = mkdtempSync(join(tmpdir(), "turri-launch-windows-"));
   writeFileSync(join(dir, "config.turri.yaml"), "module: app\n");
 });

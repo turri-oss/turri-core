@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureSignature } from "../../src/regenerate/conformance.ts";
+import { failureSignature } from "../../src/conformance/conformance.ts";
 
 const run = (output: string) => ({ command: "run_conformance_tests_python.sh", exitCode: 1, output });
 const rejected = (correlation: string) =>

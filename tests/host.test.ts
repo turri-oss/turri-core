@@ -2,21 +2,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { askUserVia, chatAskUserTool, createTurriCore, NO_USER_ANSWER, type TurriHost } from "../src/extension.ts";
-import { globalAgentsFile } from "../src/config.ts";
-import { sideQuestionPrompt } from "../src/btw.ts";
-import { TURRI_IDENTITY } from "../src/identity.ts";
-import { stopJob } from "../src/loop-tools.ts";
-import { CONFORMANCE_OFF_REFUSAL } from "../src/conformance-switch.ts";
-import { record, startLedger, stopLedger } from "../src/regenerate/ledger.ts";
-import { refusal, TOOLS_NOT_CLI } from "../src/self-invocation.ts";
-import { NEW_PROJECT } from "../src/new-project.ts";
-import type { AskUserIO } from "../src/ask.ts";
-import type { Job, JobRegistry } from "../src/regenerate/jobs.ts";
+import { askUserVia, chatAskUserTool, createTurriCore, NO_USER_ANSWER, type TurriHost } from "../src/chat/extension.ts";
+import { globalAgentsFile } from "../src/project/config.ts";
+import { sideQuestionPrompt } from "../src/chat/btw.ts";
+import { TURRI_IDENTITY } from "../src/chat/identity.ts";
+import { stopJob } from "../src/chat/loop-tools.ts";
+import { CONFORMANCE_OFF_REFUSAL } from "../src/project/conformance-switch.ts";
+import { record, startLedger, stopLedger } from "../src/ledger/ledger.ts";
+import { refusal, TOOLS_NOT_CLI } from "../src/agent/self-invocation.ts";
+import { NEW_PROJECT } from "../src/chat/new-project.ts";
+import type { AskUserIO } from "../src/agent/ask.ts";
+import type { Job, JobRegistry } from "../src/pulses/jobs.ts";
 
 // No test calls a model: a pulse that fails for good is diagnosed by an agent on the coding model - here, by none.
-vi.mock("../src/regenerate/diagnose.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/regenerate/diagnose.ts")>()),
+vi.mock("../src/review/diagnose.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/review/diagnose.ts")>()),
   diagnoseFailure: async () => undefined,
 }));
 

@@ -11,8 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Each run of the skill, by the .plain file it is for, and what ends it. */
 const runs: Array<{ for: string; end: () => void }> = [];
-vi.mock("../src/genome.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/genome.ts")>()),
+vi.mock("../src/skills/genome.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/skills/genome.ts")>()),
   runSkill: (opts: { context?: string; skillDir: string }) =>
     new Promise((resolve) => {
       const shown = /It is for ([^,.\s]+\.plain)/.exec(opts.context ?? "")?.[1] ?? "?";
@@ -20,8 +20,8 @@ vi.mock("../src/genome.ts", async (importOriginal) => ({
     }),
 }));
 
-const { createTurriCore } = await import("../src/extension.ts");
-const { scriptBeingWritten } = await import("../src/regenerate/scripts-being-written.ts");
+const { createTurriCore } = await import("../src/chat/extension.ts");
+const { scriptBeingWritten } = await import("../src/pulses/scripts-being-written.ts");
 
 let project: string;
 let before: string;

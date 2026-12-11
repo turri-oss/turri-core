@@ -4,15 +4,15 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { currentChat } from "../chat-scope.ts";
-import { readProjectConfig, roleTurnLimitMs } from "../config.ts";
-import { ask, BEGIN, createExecutor, DEFAULT_TURN_LIMIT_MS, timeTurns } from "../pi.ts";
-import { projectAgentsBlock, subagentAgentsFiles } from "../project-agents.ts";
-import { renderPrompt } from "../prompts.ts";
-import { addAgentReport, describeUsage, withActivity, type ActivitySink, type AgentTally, type TranscriptEntry, type UsageReport } from "../regenerate/activity.ts";
-import { confinedTools } from "../regenerate/confine.ts";
-import { formatDuration } from "../regenerate/jobs.ts";
-import { projectRootOf, slashed } from "../regenerate/paths.ts";
+import { currentChat } from "../ledger/index.ts";
+import { readProjectConfig, roleTurnLimitMs } from "../project/index.ts";
+import { ask, BEGIN, createExecutor, DEFAULT_TURN_LIMIT_MS, timeTurns } from "../agent/index.ts";
+import { projectAgentsBlock, subagentAgentsFiles } from "../project/index.ts";
+import { renderPrompt } from "../project/index.ts";
+import { addAgentReport, describeUsage, withActivity, type ActivitySink, type AgentTally, type TranscriptEntry, type UsageReport } from "../ledger/index.ts";
+import { confinedTools } from "../agent/index.ts";
+import { formatDuration } from "../pulses/index.ts";
+import { projectRootOf, slashed } from "../project/index.ts";
 import { copyCodebase } from "./inventory.ts";
 
 /**

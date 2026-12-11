@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CHAT_OPTION, DONE_OPTION, OTHER_OPTION, TICKED, UNTICKED, isChat, missingOptions, runAsk, type AskUserIO } from "../../src/ask.ts";
+import { CHAT_OPTION, DONE_OPTION, OTHER_OPTION, TICKED, UNTICKED, isChat, missingOptions, runAsk, type AskUserIO } from "../../src/agent/ask.ts";
 
 /** A scripted user: each select/input call returns the next queued reply. */
 function scriptedUser(replies: Array<string | undefined>): AskUserIO & { calls: string[][]; at: Array<number | undefined> } {
@@ -159,7 +159,7 @@ describe("picking several", () => {
 
 describe("the tool the model sees", () => {
   it("passes the snake_case parameters through to the policy", async () => {
-    const { createAskUserTool } = await import("../../src/tools.ts");
+    const { createAskUserTool } = await import("../../src/skills/tools.ts");
     const ask = vi.fn(async () => "picked");
     const tool = createAskUserTool(ask);
 
@@ -175,7 +175,7 @@ describe("the tool the model sees", () => {
   });
 
   it("does not count a choice to talk about the question as its answer, and tells a skill's agent to answer in the question asked again", async () => {
-    const { createAskUserTool } = await import("../../src/tools.ts");
+    const { createAskUserTool } = await import("../../src/skills/tools.ts");
     const answered = vi.fn();
     const counted = vi.fn();
     const tool = createAskUserTool(async () => "The user has not answered this question yet: they chose to talk about it first.\nThey said: why?", answered, undefined, { refusal: () => undefined, answered: counted });
@@ -186,14 +186,14 @@ describe("the tool the model sees", () => {
   });
 
   it("tells the conversation's agent to answer a choice to talk in its reply, and end its turn", async () => {
-    const { createAskUserTool } = await import("../../src/tools.ts");
+    const { createAskUserTool } = await import("../../src/skills/tools.ts");
     const tool = createAskUserTool(async () => "The user has not answered this question yet: they chose to talk about it first.\nThey said: why?", undefined, undefined, undefined, "reply");
     const result = await tool.execute("id", { question: "q", options: ["a"] }, undefined, undefined, {} as never);
     expect(result.content[0]!.text).toContain("Answer what they said in your reply, and end your turn there");
   });
 
   it("passes what the user must read to answer as context, and what the agent said before asking as said alone", async () => {
-    const { createAskUserTool } = await import("../../src/tools.ts");
+    const { createAskUserTool } = await import("../../src/skills/tools.ts");
     const ask = vi.fn(async (_request: unknown) => "picked");
     const tool = createAskUserTool(ask, undefined, () => "The probe returned 200.");
     await tool.execute("id", { question: "Is this the brief?", options: ["Yes"], context: "- Problem: lost invoices." }, undefined, undefined, {} as never);
@@ -214,7 +214,7 @@ describe("tool-call markup a model leaks into a question", () => {
   };
 
   it("is never shown: cut out of the options, and a leaked multi_select taken as the argument", async () => {
-    const { cleanRequest, runAsk } = await import("../../src/ask.ts");
+    const { cleanRequest, runAsk } = await import("../../src/agent/ask.ts");
     const leaked = {
       question: "Which CRM should be built first?",
       options: ["HubSpot", "Salesforce\n<parameter name=\"multi_select\">false", "<parameter name=\"multi_select\">false"],
@@ -229,7 +229,7 @@ describe("tool-call markup a model leaks into a question", () => {
   });
 
   it("sends the question back when nothing sensible is left of it", async () => {
-    const { runAsk } = await import("../../src/ask.ts");
+    const { runAsk } = await import("../../src/agent/ask.ts");
     const { shown, io } = recording();
     const answer = await runAsk({ question: "Pick one", options: ["</parameter>", "<parameter name=\"options\">[\"a\"]"] }, io);
     expect(answer).toContain("This question was not asked: its question or options held tool-call markup");

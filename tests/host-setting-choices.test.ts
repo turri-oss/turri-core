@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { THINKING_LEVELS } from "../src/config.ts";
+import { THINKING_LEVELS } from "../src/project/config.ts";
 
 /** The models signed in to: two providers, sixty models between them - more than the terminal's completions show. */
 const MODELS = [
@@ -71,7 +71,7 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
   };
 });
 
-const { createTurri } = await import("../src/session.ts");
+const { createTurri } = await import("../src/session/session.ts");
 
 let dir: string;
 let cwd: string;

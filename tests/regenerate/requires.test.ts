@@ -2,12 +2,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { copyRequiredCode, newlyRequired, resolveRequiresChain } from "../../src/regenerate/requires.ts";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { readRecord, writeCodeRecord } from "../../src/regenerate/records.ts";
+import { copyRequiredCode, newlyRequired, resolveRequiresChain } from "../../src/project/requires.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { readRecord, writeCodeRecord } from "../../src/project/records.ts";
 import { getFrids, getInheritedFunctionalSpecs, getSpecificationItems } from "../../src/plain/spec.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
-import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
+import { resolveTemplateDirs } from "../../src/project/paths.ts";
 
 let dir: string;
 let build: string;

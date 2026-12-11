@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
-import { promptLibrary, promptPartials, promptValues, PROMPTS_DIR } from "../src/prompts.ts";
+import { promptLibrary, promptPartials, promptValues, PROMPTS_DIR } from "../src/project/prompts.ts";
 
 describe("a prompt template", () => {
   const dirs: string[] = [];

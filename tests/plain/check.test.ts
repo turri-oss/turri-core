@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkModule } from "../../src/module-check.ts";
-import { checkPlainFile, checkPlainTargets, formatCheckResults } from "../../src/plain/check.ts";
-import { testPlainFileRefusal, testPlainFilesOf } from "../../src/test-plain-files.ts";
+import { checkModule } from "../../src/project/module-check.ts";
+import { checkPlainFile, checkPlainTargets, formatCheckResults } from "../../src/project/plain-check.ts";
+import { testPlainFileRefusal, testPlainFilesOf } from "../../src/project/test-plain-files.ts";
 
 let dir: string;
 beforeEach(() => {

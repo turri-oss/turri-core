@@ -1,5 +1,5 @@
-import type { MissingToolchain, TestRun } from "./testing.ts";
-import { missingToolchain, runUnitScript, scriptFailure, staticChecksOnly, type ScriptRun } from "./test-scripts.ts";
+import type { MissingToolchain, TestRun } from "../agent/index.ts";
+import { missingToolchain, runUnitScript, scriptFailure, staticChecksOnly, type ScriptRun } from "../agent/index.ts";
 
 /**
  * The coding agent's unit tests: the project's unit testing script, run by the harness. The script is the whole of it -

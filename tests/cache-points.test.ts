@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withCacheLifetimes, withSharedCachePoint } from "../src/pi.ts";
+import { withCacheLifetimes, withSharedCachePoint } from "../src/agent/pi.ts";
 
 const shared = "pi's prompt, the tools' guidelines, and every ***plain rule.\n\n";
 const own = "You may read /tmp/copy-1 only.\n\nYour task: capture the parser.";

@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkClaudeSubscription, checkGit, checkProject, checkSandbox, checkShell } from "../src/setup.ts";
-import { scriptAgainstMachine, stackOf } from "../src/stack.ts";
+import { checkClaudeSubscription, checkGit, checkProject, checkSandbox, checkShell } from "../src/system/setup.ts";
+import { scriptAgainstMachine, stackOf } from "../src/system/stack.ts";
 
 /** What doctor and setup check, now that agents' commands run on this machine. */
 
@@ -130,7 +130,7 @@ describe("what a project's implementation reqs need", () => {
   });
 
   it("reads a toolchain's own version from what its command says, and compares it as far as the pin says", async () => {
-    const { olderThan, versionIn } = await import("../src/stack.ts");
+    const { olderThan, versionIn } = await import("../src/system/stack.ts");
     expect(versionIn("Go", "go version go1.24.3 darwin/arm64")).toBe("1.24.3");
     expect(versionIn("Java", 'openjdk version "21.0.8" 2025-07-15\nOpenJDK Runtime Environment')).toBe("21.0.8");
     expect(versionIn("Node", "v22.11.0")).toBe("22.11.0");
@@ -147,7 +147,7 @@ describe("what a project's implementation reqs need", () => {
 
 describe("the toolchains a stack can be chosen from", () => {
   it("says which of the standard library's languages this machine can build, which it lacks, and to offer only the first", async () => {
-    const { toolchainsBlock, languagesOnMachine } = await import("../src/stack.ts");
+    const { toolchainsBlock, languagesOnMachine } = await import("../src/system/stack.ts");
     // A laptop with uv and Node, no Go, no Rust, no JDK.
     const has = (command: string) => ["uv", "node", "npm"].includes(command);
     expect(languagesOnMachine(has).ready.map((entry) => entry.language)).toEqual(["Python", "TypeScript"]);
@@ -160,7 +160,7 @@ describe("the toolchains a stack can be chosen from", () => {
   });
 
   it("counts Java only with a JDK behind it, as a project's modules are checked", async () => {
-    const { toolchainCheck } = await import("../src/stack.ts");
+    const { toolchainCheck } = await import("../src/system/stack.ts");
     const has = (command: string) => command === "java" || command === "go";
     expect(toolchainCheck(has, () => false)("java")).toBe(false);
     expect(toolchainCheck(has, () => true)("java")).toBe(true);

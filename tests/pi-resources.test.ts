@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DefaultResourceLoader, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { subAgentResources } from "../src/pi.ts";
+import { subAgentResources } from "../src/agent/pi.ts";
 
 let dir: string;
 beforeEach(() => {

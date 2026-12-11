@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
-import { codeTree } from "../../src/regenerate/records.ts";
-import { pureRenames, relabelled, renameText } from "../../src/regenerate/renames.ts";
+import { codeTree } from "../../src/project/records.ts";
+import { pureRenames, relabelled, renameText } from "../../src/plan/renames.ts";
 
 const scenario = (id: string, text: string) => ({ id, text, linked_resources: [] });
 const spec = (id: string, markdown: string, acceptance: Array<ReturnType<typeof scenario>> = [], extra: object = {}) => ({ id, markdown, linked_resources: [], conformance_tests: [], acceptance_tests: acceptance, ...extra });

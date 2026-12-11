@@ -28,8 +28,8 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
   };
 });
 
-const { createJudge } = await import("../src/pi.ts");
-const { createVerdictTool } = await import("../src/tools.ts");
+const { createJudge } = await import("../src/agent/pi.ts");
+const { createVerdictTool } = await import("../src/skills/tools.ts");
 
 let dir: string;
 beforeEach(() => {

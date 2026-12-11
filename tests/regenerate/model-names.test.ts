@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { writePlain } from "../test-plain.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { type CatalogModel, resolveModel } from "../../src/regenerate/model-names.ts";
-import { createWorkLoop, type JobRunner } from "../../src/regenerate/loop.ts";
-import { writeCodeRecord } from "../../src/regenerate/records.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { type CatalogModel, resolveModel } from "../../src/models/model-names.ts";
+import { createWorkLoop, type JobRunner } from "../../src/pulses/loop.ts";
+import { writeCodeRecord } from "../../src/project/records.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

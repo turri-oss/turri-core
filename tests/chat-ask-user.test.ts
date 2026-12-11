@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DECLINED, OTHER_OPTION, type AskUserIO, type DialogAsked } from "../src/ask.ts";
-import { inChat, type ChatScope } from "../src/chat-scope.ts";
-import { askUserVia, chatAskUserTool } from "../src/extension.ts";
+import { DECLINED, OTHER_OPTION, type AskUserIO, type DialogAsked } from "../src/agent/ask.ts";
+import { inChat, type ChatScope } from "../src/ledger/chat-scope.ts";
+import { askUserVia, chatAskUserTool } from "../src/chat/extension.ts";
 
 /** What a dialog was given: its question, its options, and what it shows above the question. */
 type Shown = { title: string; options?: string[]; context?: string };

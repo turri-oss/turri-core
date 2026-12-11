@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { projectImplementationReqs, stackOf } from "../stack.ts";
-import { MODULES_DIR, projectRootOf } from "./paths.ts";
-import { RECORD_FILE } from "./paths.ts";
-import { recordDirOf } from "./place.ts";
-import { listFiles } from "./testing.ts";
-import { renderPrompt } from "../prompts.ts";
+import { projectImplementationReqs, stackOf } from "../system/index.ts";
+import { MODULES_DIR, projectRootOf } from "../project/index.ts";
+import { RECORD_FILE } from "../project/index.ts";
+import { recordDirOf } from "../project/index.ts";
+import { listFiles } from "../agent/index.ts";
+import { renderPrompt } from "../project/index.ts";
 
 /**
  * What an agent is told up front about its folder and this machine, beside its walls - what agents otherwise go looking

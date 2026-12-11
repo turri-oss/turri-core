@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { agentChanges, changeDiff, changeDiffInFiles } from "../../src/regenerate/change-view.ts";
-import { locateDiffLines } from "../../src/regenerate/diff-where.ts";
-import type { SpecChange } from "../../src/regenerate/spec-steps.ts";
+import { agentChanges, changeDiff, changeDiffInFiles } from "../../src/plan/change-view.ts";
+import { locateDiffLines } from "../../src/plain/diff-where.ts";
+import type { SpecChange } from "../../src/plan/spec-steps.ts";
 
 const item = (markdown: string, extra: Record<string, unknown> = {}) => JSON.stringify({ markdown, ...extra });
 const add = (section: string, position: number, markdown: string, extra?: Record<string, unknown>): SpecChange => ({

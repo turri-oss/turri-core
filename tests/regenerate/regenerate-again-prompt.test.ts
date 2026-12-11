@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSpecDiffPrompt, describeSpecChange, reviewedSpec } from "../../src/regenerate/prompt.ts";
-import { unitReviewTask } from "../../src/regenerate/unit-review.ts";
-import { changesBetween, serializeTree } from "../../src/regenerate/spec-steps.ts";
+import { unitReviewTask } from "../../src/review/unit-review.ts";
+import { changesBetween, serializeTree } from "../../src/plan/spec-steps.ts";
 
 /** A tree with its definitions, its reqs, and its functional specs - each a func-id and its text. */
 const tree = (definitions: string[], reqs: string[], specs: Array<[string, string]>) => ({

@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "../src/conformance-switch.ts";
-import { checkModule } from "../src/module-check.ts";
-import { createJobRegistry } from "../src/regenerate/jobs.ts";
-import { recordHistory } from "../src/regenerate/lineage.ts";
-import { createWorkLoop, describeDrift, type JobRunner } from "../src/regenerate/loop.ts";
-import { writeCodeRecord, writeTestsRecord } from "../src/regenerate/records.ts";
+import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "../src/project/conformance-switch.ts";
+import { checkModule } from "../src/project/module-check.ts";
+import { createJobRegistry } from "../src/pulses/jobs.ts";
+import { recordHistory } from "../src/project/lineage.ts";
+import { createWorkLoop, describeDrift, type JobRunner } from "../src/pulses/loop.ts";
+import { writeCodeRecord, writeTestsRecord } from "../src/project/records.ts";
 import { testPlainFile } from "./test-plain.ts";
 import { writeTestScripts } from "./test-scripts.ts";
 

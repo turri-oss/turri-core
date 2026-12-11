@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { followHarnessModel, nothingSent, type ModelOutOfReach, type NothingSent } from "../src/chat-model.ts";
-import type { ChatModelNamed } from "../src/config.ts";
+import { followHarnessModel, nothingSent, type ModelOutOfReach, type NothingSent } from "../src/chat/chat-model.ts";
+import type { ChatModelNamed } from "../src/project/config.ts";
 
 /**
  * turri's stand-in for a model, across a session's chats: what pi's registry holds of it, and where each chat is put, with

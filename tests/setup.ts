@@ -15,11 +15,11 @@ process.env.TURRI_HOME = turriHome;
 // Nor a command time limit from the environment the tests were started in.
 delete process.env.TURRI_COMMAND_TIMEOUT;
 import { afterAll } from "vitest";
-import { killAllGroups } from "../src/regenerate/shell.ts";
 
 // Whatever a test file's commands left running on this machine is killed when it finishes: a worker is ended by a
 // signal, and what it started would otherwise outlive it.
-afterAll(() => {
+afterAll(async () => {
+  const { killAllGroups } = await import("../src/sandbox/shell.ts");
   killAllGroups();
   rmSync(turriHome, { recursive: true, force: true });
 });

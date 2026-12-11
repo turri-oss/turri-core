@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { chainSpec, createWorkLoop, functionalityCompletion } from "../../src/regenerate/loop.ts";
-import { writeCodeRecord } from "../../src/regenerate/records.ts";
-import { requiresOrder, resolveRequiresChain } from "../../src/regenerate/requires.ts";
-import { projectStanding } from "../../src/regenerate/standing.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { chainSpec, createWorkLoop, functionalityCompletion } from "../../src/pulses/loop.ts";
+import { writeCodeRecord } from "../../src/project/records.ts";
+import { requiresOrder, resolveRequiresChain } from "../../src/project/requires.ts";
+import { projectStanding } from "../../src/pulses/standing.ts";
 
 let dir: string;
 beforeEach(() => {

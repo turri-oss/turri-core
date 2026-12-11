@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { confinedTools, ConfinementError, insideAny, sandboxNote } from "../../src/regenerate/confine.ts";
+import { confinedTools, ConfinementError, insideAny, sandboxNote } from "../../src/agent/confine.ts";
 
 let root: string;
 let code: string;

@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "../test-plain.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
-import { projectDirOf } from "../../src/regenerate/paths.ts";
-import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
+import { projectDirOf } from "../../src/project/paths.ts";
+import { resolveTemplateDirs } from "../../src/project/paths.ts";
 import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
 import { writeTestScripts } from "../test-scripts.ts";
 
@@ -64,7 +64,7 @@ describe("a spec at the root of its project", () => {
 
 describe("where a skill run keeps its state", () => {
   it("is .turri/runs/<skill>, which the project's history ignores", async () => {
-    const { skillRunDir, SCRATCH_IGNORE } = await import("../../src/regenerate/paths.ts");
+    const { skillRunDir, SCRATCH_IGNORE } = await import("../../src/project/paths.ts");
     const { existsSync, readFileSync } = await import("node:fs");
     expect(skillRunDir(root, "probe")).toBe(join(root, ".turri", "runs", "probe"));
     expect(readFileSync(join(root, ".turri", ".gitignore"), "utf8")).toBe(SCRATCH_IGNORE);

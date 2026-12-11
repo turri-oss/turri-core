@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { registerSettings, type LiveHooks } from "../src/settings.ts";
-import { configOverrides, modelSpec, projectModels, readProjectConfig, setConfigOverrides } from "../src/config.ts";
-import { createJobRegistry } from "../src/regenerate/jobs.ts";
+import { registerSettings, type LiveHooks } from "../src/chat/settings.ts";
+import { configOverrides, modelSpec, projectModels, readProjectConfig, setConfigOverrides } from "../src/project/config.ts";
+import { createJobRegistry } from "../src/pulses/jobs.ts";
 
 let dir: string;
 beforeEach(() => {

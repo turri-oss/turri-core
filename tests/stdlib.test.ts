@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "./test-plain.ts";
-import { checkPlainFile } from "../src/plain/check.ts";
+import { checkPlainFile } from "../src/project/plain-check.ts";
 import { plainFileParser } from "../src/plain/parser.ts";
-import { resolveTemplateDirs } from "../src/regenerate/paths.ts";
-import { loadRules } from "../src/rules.ts";
-import { conformanceOf, describeStdlib, isStack, stdlibTemplates } from "../src/stdlib.ts";
-import { chatRulesBlock } from "../src/extension.ts";
+import { resolveTemplateDirs } from "../src/project/paths.ts";
+import { loadRules } from "../src/project/rules.ts";
+import { conformanceOf, describeStdlib, isStack, stdlibTemplates } from "../src/plain/catalogue.ts";
+import { chatRulesBlock } from "../src/chat/extension.ts";
 
 let root: string;
 let cwd: string;

@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import { withActivity } from "../../src/regenerate/activity.ts";
-import { debugDir, debugDirFor, startDebugLog } from "../../src/regenerate/debug-log.ts";
-import { SCRATCH_IGNORE } from "../../src/regenerate/paths.ts";
-import { ask, ProviderError } from "../../src/pi.ts";
+import { withActivity } from "../../src/ledger/activity.ts";
+import { debugDir, debugDirFor, startDebugLog } from "../../src/ledger/debug-log.ts";
+import { SCRATCH_IGNORE } from "../../src/project/paths.ts";
+import { ask, ProviderError } from "../../src/agent/pi.ts";
 
 let root: string;
 let codeDir: string;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { JOB_FINISHED_REACTION, pulseEndNote } from "../src/extension.ts";
-import type { Job } from "../src/regenerate/jobs.ts";
-import { TURRI_IDENTITY } from "../src/identity.ts";
+import { JOB_FINISHED_REACTION, pulseEndNote } from "../src/chat/extension.ts";
+import type { Job } from "../src/pulses/jobs.ts";
+import { TURRI_IDENTITY } from "../src/chat/identity.ts";
 
 describe("what the chat is told it is", () => {
   it("knows a job is a pulse - whatever a project's files still call them - and names no front end's views of its own", () => {

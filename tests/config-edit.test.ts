@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readProjectConfig, roleTurnLimitMs } from "../src/config.ts";
-import { currentValue, overriddenBy, parseValue, settingOf, settings, withKeysTurriReads, withSetting, writeSetting } from "../src/config-edit.ts";
-import { QUICK_START_CONFIG } from "../src/init-config.ts";
+import { readProjectConfig, roleTurnLimitMs } from "../src/project/config.ts";
+import { currentValue, overriddenBy, parseValue, settingOf, settings, withKeysTurriReads, withSetting, writeSetting } from "../src/project/config-edit.ts";
+import { QUICK_START_CONFIG } from "../src/models/init-config.ts";
 
 let dir: string;
 beforeEach(() => {

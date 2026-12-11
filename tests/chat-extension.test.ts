@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AskUser, AskUserIO } from "../src/ask.ts";
-import type { TurriCore, TurriHost } from "../src/chats.ts";
-import type { SessionEvent, SkillProgress } from "../src/session-events.ts";
-import type { Job } from "../src/regenerate/jobs.ts";
+import type { AskUser, AskUserIO } from "../src/agent/ask.ts";
+import type { TurriCore, TurriHost } from "../src/chat/chats.ts";
+import type { SessionEvent, SkillProgress } from "../src/chat/events.ts";
+import type { Job } from "../src/pulses/jobs.ts";
 
 /**
  * The seams a front-end draws through (view.ts): each hook called where the terminal's drawing was, with what it read -
@@ -13,14 +13,14 @@ import type { Job } from "../src/regenerate/jobs.ts";
  */
 
 // No test calls a model: a pulse that fails for good is diagnosed by an agent on the coding model - here, by none.
-vi.mock("../src/regenerate/diagnose.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/regenerate/diagnose.ts")>()),
+vi.mock("../src/review/diagnose.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/review/diagnose.ts")>()),
   diagnoseFailure: async () => undefined,
 }));
 
 /** What cultivate runs, scripted: a skill whose interview asks one question, its answer its artifact. */
-vi.mock("../src/genome.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/genome.ts")>()),
+vi.mock("../src/skills/genome.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/skills/genome.ts")>()),
   runSkill: vi.fn(async (options: { askUser: AskUser }) => ({ ok: true, artifacts: {}, output: await options.askUser({ question: "Which stack?", options: ["Flask", "Django"] }) })),
 }));
 
@@ -31,9 +31,9 @@ vi.mock("../src/capture/subagent.ts", async (importOriginal) => {
   return { ...actual, subagentTool: (deps: (typeof subagentDeps)[number]) => (subagentDeps.push(deps), actual.subagentTool(deps as never)) };
 });
 
-const { askUserVia, chatAskUserTool, createTurriCore } = await import("../src/extension.ts");
-const { currentChat } = await import("../src/chat-scope.ts");
-const { DECLINED } = await import("../src/ask.ts");
+const { askUserVia, chatAskUserTool, createTurriCore } = await import("../src/chat/extension.ts");
+const { currentChat } = await import("../src/ledger/chat-scope.ts");
+const { DECLINED } = await import("../src/agent/ask.ts");
 
 let project: string;
 let before: string;
@@ -107,7 +107,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 describe("the banner of each chat", () => {
   it("names in the banner who runs turri - the front end as it said it, else the core", async () => {
-    const { coreIdentity } = await import("../src/environment.ts");
+    const { coreIdentity } = await import("../src/system/environment.ts");
     for (const client of [undefined, { name: "turri", version: "9.9.9", commit: "abcdef1234", changed: true }]) {
       const session = createTurriCore({}, client !== undefined ? { client } : {});
       const { pi, start, entries } = recordingPi();
@@ -516,7 +516,7 @@ describe("/capture", () => {
       expect(config).toContain("capture-from: ..");
       expect(config).toContain("base-folder: base");
       expect(existsSync(join(plainDir, "base", "README.md"))).toBe(true);
-      const { buildIntoProblem } = await import("../src/regenerate/place.ts");
+      const { buildIntoProblem } = await import("../src/project/place.ts");
       expect(buildIntoProblem(plainDir)).toBeUndefined();
       expect(config).toContain("conformance-tests: true");
       expect(config).not.toContain("conformance-tests: false");
@@ -633,7 +633,7 @@ describe("/capture", () => {
   it("ends only once the testing scripts being written are on disk and the project checks out - this run's report written - then tells the front ends", async () => {
     const root = codebase();
     const { session, chat, capture, briefs, progress, done } = await captureChat();
-    const { writingScript } = await import("../src/regenerate/scripts-being-written.ts");
+    const { writingScript } = await import("../src/pulses/scripts-being-written.ts");
     const { writeTestScripts } = await import("./test-scripts.ts");
     try {
       await capture("./app");
@@ -742,7 +742,7 @@ describe("/capture", () => {
   });
 
   it("skips test reqs, scenarios and the conformance testing script when capture-conformance is false or --skip-capture-conformance overrides it", async () => {
-    const { setConfigOverrides } = await import("../src/config.ts");
+    const { setConfigOverrides } = await import("../src/project/config.ts");
     const root = codebase();
     setConfigOverrides(project, { captureConformance: false });
     const { session, capture, briefs } = await captureChat();
@@ -768,7 +768,7 @@ it("reports a foreground skill's phases and retry in its own chat and clears its
   const dir = join(project, ".turri", "skills", "probe");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), "---\nname: probe\ndescription: Check.\nmetadata:\n  phases:\n    stack: chooses\n    product: writes\n---\n\n## Steps\n\n### stack\n\nChoose.\n\n### product\n\nWrite.\n");
-  vi.mocked((await import("../src/genome.ts")).runSkill).mockImplementationOnce(async ({ report }) => {
+  vi.mocked((await import("../src/skills/genome.ts")).runSkill).mockImplementationOnce(async ({ report }) => {
     report.step("stack", 1);
     report.step("stack", 2);
     throw new Error("interrupted test run");
@@ -799,7 +799,7 @@ it("runs a skill for a module of another project - a capture's - in that project
   writeFileSync(join(captured, "config.turri.yaml"), "conformance-tests: true\n");
   writeFileSync(join(captured, "app.plain"), "***plain\n");
   writeFileSync(join(project, "here.plain"), "***plain\n");
-  const runSkill = vi.mocked((await import("../src/genome.ts")).runSkill);
+  const runSkill = vi.mocked((await import("../src/skills/genome.ts")).runSkill);
   for (const _ of [1, 2]) runSkill.mockImplementationOnce(async () => ({ ok: true, artifacts: {}, output: "done" }) as never);
   const session = createTurriCore({});
   const { pi, tools } = recordingPi();

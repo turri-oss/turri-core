@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AskUserRequest } from "../../src/ask.ts";
+import type { AskUserRequest } from "../../src/agent/ask.ts";
 
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
 
@@ -10,7 +10,7 @@ const prompts: string[] = [];
 const replies: string[] = [];
 
 // The skill's agent, scripted: one question in intent; in stack, four questions, then the confirmation.
-vi.mock("../../src/pi.ts", () => {
+vi.mock("../../src/agent/pi.ts", () => {
   let tools: Tool[] = [];
   return {
     createExecutor: async (opts: { customTools: Tool[] }) => {
@@ -44,7 +44,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 async function run(answer: (request: AskUserRequest) => string) {
-  const { runSkill } = await import("../../src/genome.ts");
+  const { runSkill } = await import("../../src/skills/genome.ts");
   const asked: AskUserRequest[] = [];
   await runSkill({
     skillDir: join(root, "skill"),

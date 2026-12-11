@@ -4,21 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { realpathSync } from "node:fs";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { createWorkLoop, type JobRunner } from "../../src/regenerate/loop.ts";
-import { readRecord, writeCodeRecord } from "../../src/regenerate/records.ts";
-import { abandonWork, historyLog, landWork, recordHistory, startWork } from "../../src/regenerate/lineage.ts";
-import { buildIntoOf, chooseTests, historyOf, recordedTop, recordTop, workUnderWay } from "../../src/regenerate/place.ts";
-import { ensureInScratch, SCRATCH_IGNORE, slashed, turriDirOf } from "../../src/regenerate/paths.ts";
-import { exportModule } from "../../src/regenerate/launch.ts";
-import { agentShell } from "../../src/regenerate/agent-shell.ts";
-import { confinedTools } from "../../src/regenerate/confine.ts";
-import { bubblewrapArgs, sandboxAvailable, seatbeltProfile } from "../../src/regenerate/os-sandbox.ts";
-import { listFiles } from "../../src/regenerate/testing.ts";
-import { checkModule } from "../../src/module-check.ts";
-import { createSpecMapSource } from "../../src/regenerate/spec-map.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { createWorkLoop, type JobRunner } from "../../src/pulses/loop.ts";
+import { readRecord, writeCodeRecord } from "../../src/project/records.ts";
+import { abandonWork, historyLog, landWork, recordHistory, startWork } from "../../src/project/lineage.ts";
+import { buildIntoOf, chooseTests, historyOf, recordedTop, recordTop, workUnderWay } from "../../src/project/place.ts";
+import { ensureInScratch, SCRATCH_IGNORE, slashed, turriDirOf } from "../../src/project/paths.ts";
+import { exportModule } from "../../src/launch/launch.ts";
+import { agentShell } from "../../src/sandbox/agent-shell.ts";
+import { confinedTools } from "../../src/agent/confine.ts";
+import { bubblewrapArgs, sandboxAvailable, seatbeltProfile } from "../../src/sandbox/os-sandbox.ts";
+import { listFiles } from "../../src/agent/testing.ts";
+import { checkModule } from "../../src/project/module-check.ts";
+import { createSpecMapSource } from "../../src/pulses/spec-map.ts";
 import { workspaceBlock } from "../../src/regenerate/workspace.ts";
-import { resolveRequiresChain, startFromScratch } from "../../src/regenerate/requires.ts";
+import { resolveRequiresChain, startFromScratch } from "../../src/project/requires.ts";
 import { FUNCTIONAL_REQUIREMENTS } from "../../src/plain/spec.ts";
 import { writePlain } from "../test-plain.ts";
 
@@ -398,8 +398,8 @@ describe("an agent in a folder built into", () => {
 
 describe("the testing scripts of a folder built into", () => {
   it("run in place on the application folder by default so installed dependencies and caches are reused, and on a copy of the code alone when testing-scripts-run-on: copy is set", async () => {
-    const { runConformanceScript, runOnCode, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
-    const { chooseTests } = await import("../../src/regenerate/place.ts");
+    const { runConformanceScript, runOnCode, runUnitScript } = await import("../../src/agent/test-scripts.ts");
+    const { chooseTests } = await import("../../src/project/place.ts");
     const place = buildIntoOf(project)!;
     const tests = chooseTests(place, "conformance");
     mkdirSync(tests, { recursive: true });
@@ -448,8 +448,8 @@ describe("the testing scripts of a folder built into", () => {
 
   it("bundled existing-codebase TypeScript reference scripts reuse node_modules in place, exclude plain/.turri/conformance, and catch misplaced conformance tests without tripping on $2", async () => {
     const { copyFileSync } = await import("node:fs");
-    const { PACKAGE_ROOT } = await import("../../src/environment.ts");
-    const { runConformanceScript, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
+    const { runConformanceScript, runUnitScript } = await import("../../src/agent/test-scripts.ts");
     const place = buildIntoOf(project)!;
     const tests = chooseTests(place, "conformance_tests");
     mkdirSync(tests, { recursive: true });
@@ -513,8 +513,8 @@ describe("the testing scripts of a folder built into", () => {
 
   it("bundled existing-codebase Python reference scripts reuse .venv in place, exclude plain/.turri/conformance, and catch zero-test or misplaced conformance runs", async () => {
     const { copyFileSync } = await import("node:fs");
-    const { PACKAGE_ROOT } = await import("../../src/environment.ts");
-    const { runConformanceScript, runUnitScript } = await import("../../src/regenerate/test-scripts.ts");
+    const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
+    const { runConformanceScript, runUnitScript } = await import("../../src/agent/test-scripts.ts");
     const place = buildIntoOf(project)!;
     const tests = chooseTests(place, "conformance_tests");
     mkdirSync(tests, { recursive: true });

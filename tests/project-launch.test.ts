@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LaunchAgentInput } from "../src/launch-agent.ts";
+import type { LaunchAgentInput } from "../src/launch/launch-agent.ts";
 
 /**
  * A launch of a project's own, with no session (`launchModule`, /project). No model is called: the launch agent is a
@@ -10,7 +10,7 @@ import type { LaunchAgentInput } from "../src/launch-agent.ts";
  */
 
 const called = vi.hoisted(() => [] as Array<{ model?: string; region?: string }>);
-vi.mock("../src/launch-agent.ts", () => ({
+vi.mock("../src/launch/launch-agent.ts", () => ({
   runLaunchAgent: async (input: LaunchAgentInput) => {
     called.push({ ...(input.model !== undefined ? { model: input.model } : {}), ...(process.env.AWS_REGION !== undefined ? { region: process.env.AWS_REGION } : {}) });
     return { launched: true, summary: "runs" };
@@ -18,7 +18,7 @@ vi.mock("../src/launch-agent.ts", () => ({
 }));
 
 const { launchModule } = await import("../src/api/project.ts");
-const { recordHistory } = await import("../src/regenerate/lineage.ts");
+const { recordHistory } = await import("../src/project/lineage.ts");
 const { writePlain } = await import("./test-plain.ts");
 
 const AWS = ["AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE", "AWS_CONFIG_FILE", "TURRI_AWS_REGION"];

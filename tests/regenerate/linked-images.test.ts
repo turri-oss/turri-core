@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
-import { ModelCannotReadImagesError, refuseIfBlind } from "../../src/pi.ts";
+import { ModelCannotReadImagesError, refuseIfBlind } from "../../src/agent/pi.ts";
 import { imageTypeOf, LinkedImageError, loadLinkedResources, resourceImages } from "../../src/regenerate/resources.ts";
 
 /** A PNG's signature and header: enough bytes to stand for one. */

@@ -8,7 +8,7 @@ import {
   pageWindow,
   parseSearchResults,
   webFetch,
-} from "../../src/regenerate/web.ts";
+} from "../../src/agent/web.ts";
 
 // Two rows as DuckDuckGo Lite serves them, and an ad pointing at its own redirect.
 const LITE = `

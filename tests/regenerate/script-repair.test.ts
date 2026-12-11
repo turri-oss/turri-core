@@ -16,8 +16,8 @@ let agent: (session: StubSession) => Promise<void> = async () => {};
 const opened: StubSession[] = [];
 const asked: string[] = [];
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: StubSession["tools"]; task?: string; system?: string; role?: string; model?: string }) => {
@@ -33,9 +33,9 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { repairTestingScript } = await import("../../src/regenerate/script-repair.ts");
-const { PACKAGE_ROOT } = await import("../../src/environment.ts");
-const { renderPrompt } = await import("../../src/prompts.ts");
+const { repairTestingScript } = await import("../../src/review/script-repair.ts");
+const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
+const { renderPrompt } = await import("../../src/project/prompts.ts");
 
 const BROKEN = '#!/usr/bin/env bash\n.venv/bin/python -m isort --isolated --check-only "$2" || CHECKS=1\n';
 const FIXED = '#!/usr/bin/env bash\n.venv/bin/python -m isort --check-only "$2" || CHECKS=1\n';

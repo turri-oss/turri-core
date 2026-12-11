@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clearOfStop, currentStopSignal, describeToolCall, describeToolResult, reportActivity, reportNow, reportStage, withStopSignal } from "../../src/regenerate/activity.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
+import { clearOfStop, currentStopSignal, describeToolCall, describeToolResult, reportActivity, reportNow, reportStage, withStopSignal } from "../../src/ledger/activity.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 

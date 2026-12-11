@@ -19,8 +19,8 @@ let task = "";
 /** What the agent writes, given what it was sent: file contents by path, or nothing. */
 let turn: (prompt: string) => Record<string, string> | undefined = () => undefined;
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: async (opts: { customTools: Tool[]; tools?: string[]; task?: string }) => {
@@ -42,9 +42,9 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { BEGIN } = await import("../../src/pi.ts");
+const { BEGIN } = await import("../../src/agent/pi.ts");
 const { renderSpecDiff, describeSpecDiff } = await import("../../src/regenerate/regenerate.ts");
-const { STATIC_CHECKS_FAILED } = await import("../../src/regenerate/test-scripts.ts");
+const { STATIC_CHECKS_FAILED } = await import("../../src/agent/test-scripts.ts");
 const MAX_FOLLOW_UPS = (await import("../../src/regenerate/stop-report.ts")).ATTEMPTS["unit tests"];
 
 /** Runs the tests, then the checks - every `BAD` a finding - and exits 80 when only the checks failed. */

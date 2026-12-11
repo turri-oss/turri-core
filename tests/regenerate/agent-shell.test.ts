@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { withActivity, type ActivitySink } from "../../src/regenerate/activity.ts";
-import { agentShell } from "../../src/regenerate/agent-shell.ts";
-import { sandboxAvailable } from "../../src/regenerate/os-sandbox.ts";
+import { withActivity, type ActivitySink } from "../../src/ledger/activity.ts";
+import { agentShell } from "../../src/sandbox/agent-shell.ts";
+import { sandboxAvailable } from "../../src/sandbox/os-sandbox.ts";
 
 /**
  * An agent's command on this machine, behind every wall at once: the command check before it, the scrubbed environment

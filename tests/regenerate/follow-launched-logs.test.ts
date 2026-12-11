@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { followLaunchedLogs, runningLaunched, startLaunched, stopLaunched } from "../../src/regenerate/launch.ts";
+import { followLaunchedLogs, runningLaunched, startLaunched, stopLaunched } from "../../src/launch/launch.ts";
 
 let dir: string;
 beforeEach(() => {

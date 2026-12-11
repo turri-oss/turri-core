@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { killAllGroups, runCommand, sweepOrphanedGroups, withPulse } from "../../src/regenerate/shell.ts";
+import { killAllGroups, runCommand, sweepOrphanedGroups, withPulse } from "../../src/sandbox/shell.ts";
 
 /**
  * The one way a command runs on this machine: its own process group, a time limit, a stop, and everything a pulse
@@ -145,7 +145,7 @@ describe.skipIf(process.platform === "win32")("a pulse", () => {
 
 /** A turri, cut down: a node process that runs one command leaving a server in the background, then ends as told. */
 function aTurri(end: "exit" | "SIGTERM" | "SIGKILL"): Promise<number> {
-  const shell = resolve("src/regenerate/shell.ts");
+  const shell = resolve("src/sandbox/shell.ts");
   const script = [
     `const { runCommand } = await import(${JSON.stringify(shell)});`,
     `await runCommand("sleep 60 > /dev/null 2>&1 & echo $! > server.pid", { cwd: ${JSON.stringify(dir)} });`,

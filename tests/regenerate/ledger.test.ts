@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { reportModelEvent, reportStage, withPlace } from "../../src/regenerate/activity.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { healing, ledgerDir, onLedgerEvent, readLedger, record, recordChatInto, startLedger, stopLedger, tidy, type LedgerEntry } from "../../src/regenerate/ledger.ts";
-import { inChat } from "../../src/chat-scope.ts";
-import { asJob, describePulseView, describeRuns, earlierPulses, pulseView, runViews } from "../../src/regenerate/ledger-view.ts";
-import { landWork, startWork } from "../../src/regenerate/lineage.ts";
-import { forgetSecretsForTests, registerSecrets } from "../../src/regenerate/masking.ts";
+import { reportModelEvent, reportStage, withPlace } from "../../src/ledger/activity.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { healing, ledgerDir, onLedgerEvent, readLedger, record, recordChatInto, startLedger, stopLedger, tidy, type LedgerEntry } from "../../src/ledger/ledger.ts";
+import { inChat } from "../../src/ledger/chat-scope.ts";
+import { asJob, describePulseView, describeRuns, earlierPulses, pulseView, runViews } from "../../src/pulses/ledger-view.ts";
+import { landWork, startWork } from "../../src/project/lineage.ts";
+import { forgetSecretsForTests, registerSecrets } from "../../src/ledger/masking.ts";
 
 let project: string;
 

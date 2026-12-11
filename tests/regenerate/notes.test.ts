@@ -17,10 +17,10 @@ import {
   recordPulse,
   sectionNamed,
   withNotes,
-} from "../../src/regenerate/notes.ts";
-import { confinedTools } from "../../src/regenerate/confine.ts";
-import { copyRequiredCode } from "../../src/regenerate/requires.ts";
-import { listFiles } from "../../src/regenerate/testing.ts";
+} from "../../src/agent/notes.ts";
+import { confinedTools } from "../../src/agent/confine.ts";
+import { copyRequiredCode } from "../../src/project/requires.ts";
+import { listFiles } from "../../src/agent/testing.ts";
 
 let root: string;
 let code: string;

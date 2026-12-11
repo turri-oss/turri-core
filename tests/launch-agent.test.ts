@@ -3,8 +3,8 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Launch } from "../src/launch-track.ts";
-import type { ExportedCode } from "../src/regenerate/launch.ts";
+import type { Launch } from "../src/launch/launch-track.ts";
+import type { ExportedCode } from "../src/launch/launch.ts";
 
 /** The task each launch agent was given. */
 const tasks: string[] = [];
@@ -13,8 +13,8 @@ const toolSets: Array<Array<{ name: string; execute: (...args: unknown[]) => Pro
 /** What the scripted agent does with its tools on its first turn - and on the turn it is asked again. */
 const script: { first?: (call: (name: string, params: object) => Promise<unknown>) => Promise<string>; again?: (call: (name: string, params: object) => Promise<unknown>) => Promise<string> } = {};
 
-vi.mock("../src/pi.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/pi.ts")>()),
+vi.mock("../src/agent/pi.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/agent/pi.ts")>()),
   createExecutor: vi.fn(async (opts: { task: string; customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> }) => {
     tasks.push(opts.task);
     toolSets.push(opts.customTools);
@@ -29,8 +29,8 @@ vi.mock("../src/pi.ts", async (importOriginal) => ({
   }),
 }));
 
-const { runLaunchAgent } = await import("../src/launch-agent.ts");
-const { stopLaunched } = await import("../src/regenerate/launch.ts");
+const { runLaunchAgent } = await import("../src/launch/launch-agent.ts");
+const { stopLaunched } = await import("../src/launch/launch.ts");
 
 /** Something else answering at a port - an earlier build left running: a server of the test's own. */
 function squatter(): Promise<{ server: Server; port: number }> {
@@ -193,7 +193,7 @@ describe("the launch agent", () => {
 
 describe("the launch agent's shell", () => {
   it("installs what the launch needs into the project, and refuses what would change the machine", async () => {
-    const { launchShell } = await import("../src/launch-agent.ts");
+    const { launchShell } = await import("../src/launch/launch-agent.ts");
     const shell = launchShell(mkdtempSync(join(tmpdir(), "turri-launch-shell-"))) as unknown as { execute: (...args: unknown[]) => Promise<unknown>; description: string };
     expect(shell.description).toContain("activate does");
     expect(shell.description).toContain("It installs nothing on the machine and changes none of its settings");

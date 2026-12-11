@@ -60,8 +60,8 @@ const mainTest = (extra: string[] = []) =>
   "        out = subprocess.run([sys.executable, 'app.py'], capture_output=True, text=True).stdout\n" +
   `        self.assertEqual(out.strip(), '${firstTestWrong && !fixed.test ? "Hello!" : "hello"}')\n`;
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: StubSession["tools"]; label?: string; task?: string }) => ({
@@ -171,9 +171,9 @@ vi.mock("../../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { renderConformanceTests } = await import("../../src/regenerate/conformance.ts");
-const { withActivity } = await import("../../src/regenerate/activity.ts");
-const { recordNote } = await import("../../src/regenerate/notes.ts");
+const { renderConformanceTests } = await import("../../src/conformance/conformance.ts");
+const { withActivity } = await import("../../src/ledger/activity.ts");
+const { recordNote } = await import("../../src/agent/notes.ts");
 
 /** app.plain up to its functional specs. */
 const APP = "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- :ConformanceTests: use unittest and run the app as a subprocess.\n\n***functional specs***\n\n";
@@ -230,7 +230,7 @@ afterEach(async () => {
 
 describe("the conformance step", { timeout: 180_000 }, () => {
   it("has one agent write the tests from the spec and fix the code they find wrong - the harness's runs deciding", async () => {
-    const { createExecutor } = await import("../../src/pi.ts");
+    const { createExecutor } = await import("../../src/agent/pi.ts");
     const made = (createExecutor as unknown as { mock: { calls: Array<[{ label?: string; task?: string }]> } }).mock.calls;
     const before = made.length;
     const stages: string[] = [];
@@ -271,7 +271,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
 
   it("stops at the harness's first run when the conformance testing script cannot find its toolchain - no turn back to the conformance agent", async () => {
     writeTestScripts(root, { conformance: "#!/bin/bash\necho 'run_conformance_tests.sh: line 3: flutter: command not found'\nexit 127\n" });
-    const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
     const error = await stopped();
     expect(error).toBeInstanceOf(EnvironmentError);
     const said = describeEnvironmentError(error as InstanceType<typeof EnvironmentError>);
@@ -288,7 +288,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     writeFileSync(join(root, "test_scripts", "prepare_environment_python.sh"), prepare);
     // What the coding agents left on the code: the conformance agent reads it, and writes the tests' notes alone.
     recordNote(codeDir, "where", "app.py prints the greeting", "app 1");
-    const { createExecutor } = await import("../../src/pi.ts");
+    const { createExecutor } = await import("../../src/agent/pi.ts");
     const spy = vi.mocked(createExecutor);
     await run();
     const call = spy.mock.calls.find(([opts]) => (opts as { label?: string }).label?.endsWith("conformance agent"))!;
@@ -319,7 +319,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
   });
 
   it("keeps one session for the run: each failing run goes to the agent that wrote the tests, its task given once", async () => {
-    const { createExecutor } = await import("../../src/pi.ts");
+    const { createExecutor } = await import("../../src/agent/pi.ts");
     const made = (createExecutor as unknown as { mock: { calls: Array<[{ label?: string; task?: string }]> } }).mock.calls;
     const before = made.length;
     coderMisses = 1;
@@ -448,7 +448,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
       fix: "Set a valid HUBSPOT_ACCESS_TOKEN",
       at_fault: "environment",
     });
-    const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
     const error = await stopped();
     expect(error).toBeInstanceOf(EnvironmentError);
     expect(asked.filter((turn) => turn.role === "debugger")).toHaveLength(1);
@@ -463,7 +463,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
   it("stops the pulse, rolled back, when the debugger finds the conformance testing script itself is wrong - saying what to change in it", async () => {
     onFailure = "touch tests";
     debuggerSays = () => ({ root_cause: "The script sets TESTS=1 after the run, so it fails whatever the tests do.", fix: "Drop the line that sets TESTS=1.", at_fault: "script" });
-    const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
     const error = await stopped();
     expect(error).toBeInstanceOf(EnvironmentError);
     const said = describeEnvironmentError(error as InstanceType<typeof EnvironmentError>);
@@ -505,7 +505,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
   });
 
   it("does not finish until the tests pass review - a placeholder acceptance test goes back with exactly what is wrong", async () => {
-    const { createExecutor } = await import("../../src/pi.ts");
+    const { createExecutor } = await import("../../src/agent/pi.ts");
     const made = (createExecutor as unknown as { mock: { calls: Array<[{ label?: string }]> } }).mock.calls;
     const reviewersBefore = made.filter(([opts]) => opts.label?.endsWith("test reviewer")).length;
     let reviews = 0;
@@ -679,11 +679,11 @@ describe("the conformance step", { timeout: 180_000 }, () => {
   it("has the debugger look at once at a run the time limit stopped - and stops the pulse when it finds the suite only slow", async () => {
     // The suite gets on - it installs, it builds - and is still going when the limit stops it.
     writeTestScripts(root, { conformance: "#!/bin/bash\necho 'installing packages ... done'\necho 'building ... done'\nsleep 30\n" });
-    const { setScriptTimeoutForTests } = await import("../../src/regenerate/test-scripts.ts");
+    const { setScriptTimeoutForTests } = await import("../../src/agent/test-scripts.ts");
     setScriptTimeoutForTests(2000);
     onTestFinished(() => setScriptTimeoutForTests(undefined));
     debuggerSays = () => ({ root_cause: "It installed and built, and was still going: the suite needs more than 2s.", fix: "Give it more time.", too_slow: true });
-    const { EnvironmentError, describeEnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
     const error = await stopped();
 
     expect(error).toBeInstanceOf(EnvironmentError);
@@ -708,7 +708,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     writeTestScripts(root, {
       conformance: "#!/bin/bash\nWORK=\"$(mktemp -d)\" && cp -R \"$1\"/. \"$WORK\" && cd \"$WORK\" || exit 2\ngrep -rq WAIT_FOREVER --include=*.py \"$2\" && { echo 'test_prints_hello ...'; sleep 30; }\npython3 -m unittest discover -s \"$2\" -t \"$2\"\n",
     });
-    const { setScriptTimeoutForTests } = await import("../../src/regenerate/test-scripts.ts");
+    const { setScriptTimeoutForTests } = await import("../../src/agent/test-scripts.ts");
     setScriptTimeoutForTests(2000);
     onTestFinished(() => setScriptTimeoutForTests(undefined));
     hangsFirst = true;

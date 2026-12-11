@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCommand, machineChange, runsBuiltCode, type CommandFence } from "../../src/regenerate/command-check.ts";
+import { checkCommand, machineChange, runsBuiltCode, type CommandFence } from "../../src/sandbox/command-check.ts";
 
 /**
  * The check every agent command passes before it runs, on every platform: a command is refused - not run - when its

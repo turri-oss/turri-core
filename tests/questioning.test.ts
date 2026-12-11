@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQuestioning, levelOf, questioningQuestion, QUESTIONING_LEVELS } from "../src/questioning.ts";
+import { createQuestioning, levelOf, questioningQuestion, QUESTIONING_LEVELS } from "../src/skills/questioning.ts";
 
 const level = (name: string) => QUESTIONING_LEVELS.find((each) => each.name === name)!;
 

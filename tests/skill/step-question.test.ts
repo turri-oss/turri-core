@@ -3,19 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemorySaver } from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Skill } from "../../src/skill.ts";
+import type { Skill } from "../../src/skills/skill.ts";
 
 /** The replies the skill's agent gives, turn by turn; once they run out, it says it is done. */
 let replies: string[] = [];
 const asked: string[] = [];
-vi.mock("../../src/pi.ts", () => ({
+vi.mock("../../src/agent/pi.ts", () => ({
   ask: async (_session: unknown, text: string) => {
     asked.push(text);
     return replies.shift() ?? "Done.";
   },
 }));
 
-const { compileSkill, endsOnQuestion, QUESTION_NUDGES } = await import("../../src/graph.ts");
+const { compileSkill, endsOnQuestion, QUESTION_NUDGES } = await import("../../src/skills/graph.ts");
 
 const skillOf = () =>
   ({

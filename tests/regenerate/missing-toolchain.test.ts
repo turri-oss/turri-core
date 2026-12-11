@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingToolchain, scriptFailure } from "../../src/regenerate/test-scripts.ts";
+import { missingToolchain, scriptFailure } from "../../src/agent/test-scripts.ts";
 import { describeStop } from "../../src/regenerate/stop-report.ts";
 
 describe("a testing script that cannot find its toolchain", () => {

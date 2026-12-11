@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const asked = vi.hoisted(() => ({ models: [] as string[] }));
-vi.mock("../src/model-check.ts", async (original) => ({
-  ...(await original<typeof import("../src/model-check.ts")>()),
+vi.mock("../src/models/model-check.ts", async (original) => ({
+  ...(await original<typeof import("../src/models/model-check.ts")>()),
   piModelAccess: async () => ({}),
   checkModels: async (used: Array<{ spec: string; usedBy: string[] }>) => {
     asked.models.push(...used.map((model) => model.spec));
@@ -13,7 +13,7 @@ vi.mock("../src/model-check.ts", async (original) => ({
   },
 }));
 
-const { doctorTool } = await import("../src/doctor-tool.ts");
+const { doctorTool } = await import("../src/chat/doctor-tool.ts");
 
 /** The conversation's doctor: turri doctor's checks, as text the model reads. */
 

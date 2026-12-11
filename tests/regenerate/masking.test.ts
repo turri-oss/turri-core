@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { agentEnvironment } from "../../src/regenerate/agent-env.ts";
-import { forgetSecretsForTests, maskSecrets, maskingStream, maskToolResults, registerSecrets } from "../../src/regenerate/masking.ts";
-import { runCommand } from "../../src/regenerate/shell.ts";
-import { keepFullOutput } from "../../src/regenerate/testing.ts";
+import { agentEnvironment } from "../../src/sandbox/agent-env.ts";
+import { forgetSecretsForTests, maskSecrets, maskingStream, maskToolResults, registerSecrets } from "../../src/ledger/masking.ts";
+import { runCommand } from "../../src/sandbox/shell.ts";
+import { keepFullOutput } from "../../src/agent/testing.ts";
 
 /**
  * Every value `agent-env:` passes is replaced by its name - `[D365_CLIENT_SECRET]` - in everything an agent is shown
@@ -84,14 +84,14 @@ describe("where it is masked", () => {
     // Kept, as in debug mode: outside it an agent outside a pulse writes no log.
     process.env.TURRI_DEBUG = "1";
     onTestFinished(() => void delete process.env.TURRI_DEBUG);
-    const { startJobLog } = await import("../../src/regenerate/job-log.ts");
+    const { startJobLog } = await import("../../src/pulses/job-log.ts");
     const log = startJobLog({ id: "j1", kind: "code", summary: `uses ${SECRET}` }, [join(project, "plain_modules", "app")])!;
     log.note(`a line with tenant-4711`);
     const text = readFileSync(log.file, "utf8");
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain("tenant-4711");
     expect(text).toContain("[D365_TENANT_ID]");
-    const { startDebugLog } = await import("../../src/regenerate/debug-log.ts");
+    const { startDebugLog } = await import("../../src/ledger/debug-log.ts");
     const debug = startDebugLog({ subscribe: () => () => {}, systemPrompt: `the token is ${SECRET}` }, { cwd: join(project, "plain_modules", "app", "code"), label: "app coding agent" })!;
     debug.prompt(`call it with tenant-4711`);
     debug.note(`ended: ${SECRET}`);

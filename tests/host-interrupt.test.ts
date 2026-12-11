@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SessionEvent } from "../src/session-events.ts";
+import type { SessionEvent } from "../src/chat/events.ts";
 
 /** A tool turri registered in a chat, run as pi runs it: id, arguments, the turn's signal, updates, the context. */
 type Tool = { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
@@ -56,8 +56,8 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
   };
 });
 
-const { createTurri } = await import("../src/session.ts");
-const { DECLINED } = await import("../src/ask.ts");
+const { createTurri } = await import("../src/session/session.ts");
+const { DECLINED } = await import("../src/agent/ask.ts");
 
 /** The sessions a test opened: let go after it, as one session a process is all there can be. */
 const opened: Array<{ dispose(): Promise<void> }> = [];
@@ -69,8 +69,8 @@ afterEach(async () => {
 it("reports the startup sweep and agent costs before a chat opens and stops reporting on disposal", async () => {
   const cwd = process.cwd();
   const dir = mkdtempSync(join(tmpdir(), "turri-host-events-"));
-  const sweep = vi.spyOn(await import("../src/regenerate/shell.ts"), "sweepOrphanedGroups").mockReturnValue(3);
-  const { reportModelEvent } = await import("../src/regenerate/activity.ts");
+  const sweep = vi.spyOn(await import("../src/sandbox/shell.ts"), "sweepOrphanedGroups").mockReturnValue(3);
+  const { reportModelEvent } = await import("../src/ledger/activity.ts");
   const events: SessionEvent[] = [];
   process.chdir(dir);
   try {
@@ -100,7 +100,7 @@ it("reports the startup sweep and agent costs before a chat opens and stops repo
     rmSync(dir, { recursive: true, force: true });
   }
 });
-type AskUserIO = import("../src/ask.ts").AskUserIO;
+type AskUserIO = import("../src/agent/ask.ts").AskUserIO;
 
 /** A host's dialogs that never answer, keeping each question they were given and the signal it came with. */
 function silentDialogs() {
@@ -127,7 +127,7 @@ function askUser(chat: number, question: string, turn = new AbortController()): 
 /** A front end asking through those dialogs. */
 const asking = (dialogs: AskUserIO) => ({
   frontend: {
-    ask: (question: import("../src/session.ts").Question, { signal }: { signal: AbortSignal }) =>
+    ask: (question: import("../src/session/session.ts").Question, { signal }: { signal: AbortSignal }) =>
       question.kind === "select" ? dialogs.select(question.title, question.options, question.context, question.at, { signal }) : dialogs.input(question.title, question.context, { signal }),
   },
 });

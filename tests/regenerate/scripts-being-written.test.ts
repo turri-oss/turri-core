@@ -2,13 +2,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { regenerateTool } from "../../src/loop-tools.ts";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { createWorkLoop, type JobRunner } from "../../src/regenerate/loop.ts";
-import { writeCodeRecord } from "../../src/regenerate/records.ts";
-import { scriptBeingWritten, writingScript } from "../../src/regenerate/scripts-being-written.ts";
-import { scriptKindOfSkill } from "../../src/regenerate/test-scripts.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { regenerateTool } from "../../src/chat/loop-tools.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { createWorkLoop, type JobRunner } from "../../src/pulses/loop.ts";
+import { writeCodeRecord } from "../../src/project/records.ts";
+import { scriptBeingWritten, writingScript } from "../../src/pulses/scripts-being-written.ts";
+import { scriptKindOfSkill } from "../../src/agent/test-scripts.ts";
 import { testPlainFile, writePlain } from "../test-plain.ts";
 
 // A project whose module is written, and whose unit testing script is not yet: the chat started the skill that writes

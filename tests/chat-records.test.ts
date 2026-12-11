@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { adoptRun, chatsFile, forgetChat, lastRun, recordRun, RUNS_KEPT, type RunRecord } from "../src/chat-records.ts";
+import { adoptRun, chatsFile, forgetChat, lastRun, recordRun, RUNS_KEPT, type RunRecord } from "../src/chat/chat-records.ts";
 
 /** A pid no process has: a run whose turri has ended. */
 const ENDED = 2 ** 22 + 12345;

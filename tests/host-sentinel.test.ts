@@ -101,7 +101,7 @@ const launches: Array<{ codebase: string; commit: string }> = [];
 const launch = { fails: undefined as string | undefined };
 
 // The launch agent: the code is in dist already - it says how it went.
-vi.mock("../src/launch-agent.ts", () => ({
+vi.mock("../src/launch/launch-agent.ts", () => ({
   runLaunchAgent: async (input: { launch: { codebase: string; short: string } }) => {
     launches.push({ codebase: input.launch.codebase, commit: input.launch.short });
     return launch.fails !== undefined ? { launched: false, summary: launch.fails } : { launched: true, summary: `${input.launch.codebase} runs from dist.` };
@@ -109,10 +109,10 @@ vi.mock("../src/launch-agent.ts", () => ({
 }));
 
 // Inject finished test pulses through the real registry without exposing its mutating API to hosts.
-const registries = vi.spyOn(await import("../src/regenerate/jobs.ts"), "createJobRegistry");
-const { createTurri: openSession } = await import("../src/session.ts");
-type Notice = import("../src/notice.ts").Notice;
-type Conclusion = import("../src/notice.ts").Conclusion;
+const registries = vi.spyOn(await import("../src/pulses/jobs.ts"), "createJobRegistry");
+const { createTurri: openSession } = await import("../src/session/session.ts");
+type Notice = import("../src/sentinel/notice.ts").Notice;
+type Conclusion = import("../src/sentinel/notice.ts").Conclusion;
 
 /** What these tests give a host: the sentinel's own tools and words, and what it hears. */
 interface HostOptions {
@@ -153,7 +153,7 @@ async function createTurri(options: HostOptions = {}) {
   });
   opened.push(turri);
   return {
-    jobs: registries.mock.results.at(-1)!.value as import("../src/regenerate/jobs.ts").JobRegistry,
+    jobs: registries.mock.results.at(-1)!.value as import("../src/pulses/jobs.ts").JobRegistry,
     openChat: async () => {
       const chat = await turri.chats.open();
       return { ...chat.info(), session: chat.session };
@@ -170,7 +170,7 @@ async function createTurri(options: HostOptions = {}) {
     dispose: () => turri.dispose(),
   };
 }
-const { SENTINEL } = await import("../src/sentinel.ts");
+const { SENTINEL } = await import("../src/sentinel/sentinel.ts");
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
 
@@ -403,7 +403,7 @@ describe("the sentinel in a host", () => {
   });
 
   it("keeps spending from a closed chat and a replaced sentinel conversation, with a pulse counted only once", async () => {
-    const { reportModelEvent, reportUsage } = await import("../src/regenerate/activity.ts");
+    const { reportModelEvent, reportUsage } = await import("../src/ledger/activity.ts");
     const turri = await createTurri(); // no event listener or ledger required to read a snapshot
     try {
       const mine = await turri.openChat();
@@ -438,7 +438,7 @@ describe("asking to start the sentinel in a host", () => {
 
   /** A host's chat, focused, and the first pulse that finishes in it under `sentinel: ask`: the question the host hears. */
   async function asked() {
-    const heard: Array<import("../src/notice.ts").Notice> = [];
+    const heard: Array<import("../src/sentinel/notice.ts").Notice> = [];
     const turri = await createTurri({ onNotice: (notice) => heard.push(notice) });
     const mine = await turri.openChat();
     turri.focus(mine.id);
@@ -504,10 +504,10 @@ describe("a check a host asks of the sentinel", () => {
 
   /** app built from its ***plain as it is, its code landed: committed in its history. */
   async function built(specs: string[], code = "print(1)\n") {
-    const { resolveRequiresChain } = await import("../src/regenerate/requires.ts");
-    const { chainSpec } = await import("../src/regenerate/loop.ts");
-    const { writeCodeRecord } = await import("../src/regenerate/records.ts");
-    const { landWork } = await import("../src/regenerate/lineage.ts");
+    const { resolveRequiresChain } = await import("../src/project/requires.ts");
+    const { chainSpec } = await import("../src/pulses/loop.ts");
+    const { writeCodeRecord } = await import("../src/project/records.ts");
+    const { landWork } = await import("../src/project/lineage.ts");
     writeFileSync("app.plain", APP(specs));
     const chain = resolveRequiresChain(join(process.cwd(), "app.plain"), [], undefined, { allowNoFunctionalities: true });
     const buildDir = chain.at(-1)!.buildDir;
@@ -582,10 +582,10 @@ describe("a check a host asks of the sentinel", () => {
   });
 
   it("tests a functional spec of a module the chain builds on in what is launched of the module asked for - and refuses a name outside that chain, saying which", async () => {
-    const { resolveRequiresChain } = await import("../src/regenerate/requires.ts");
-    const { chainSpec } = await import("../src/regenerate/loop.ts");
-    const { writeCodeRecord } = await import("../src/regenerate/records.ts");
-    const { landWork } = await import("../src/regenerate/lineage.ts");
+    const { resolveRequiresChain } = await import("../src/project/requires.ts");
+    const { chainSpec } = await import("../src/pulses/loop.ts");
+    const { writeCodeRecord } = await import("../src/project/records.ts");
+    const { landWork } = await import("../src/project/lineage.ts");
     writeFileSync("depths.plain", APP(["gene-fragments"]));
     writeFileSync("predators.plain", `---\nrequires:\n  - depths\n---\n\n${APP(["the-sting"])}`);
     writeFileSync("arena.plain", APP(["waves"]));

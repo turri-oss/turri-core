@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { codeCasesBlock, codeReviewCasesBlock, conformanceCasesBlock, conformanceReviewCasesBlock } from "../../src/regenerate/cases.ts";
+import { codeCasesBlock, codeReviewCasesBlock, conformanceCasesBlock, conformanceReviewCasesBlock } from "../../src/plan/cases.ts";
 import { buildConformancePrompt, buildSpecDiffPrompt } from "../../src/regenerate/prompt.ts";
-import { unitReviewTask } from "../../src/regenerate/unit-review.ts";
-import { testReviewTask } from "../../src/regenerate/conformance-review.ts";
-import type { JobCases } from "../../src/regenerate/drift.ts";
+import { unitReviewTask } from "../../src/review/unit-review.ts";
+import { testReviewTask } from "../../src/review/conformance-review.ts";
+import type { JobCases } from "../../src/plan/drift.ts";
 
 const none: JobCases = { fresh: false, add: [], patch: [], again: [], delete: [], mechanical: false };
 const text = (lines: string[]) => lines.join("\n");

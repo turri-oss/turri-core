@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_ROLES, brokenConfig, chatHarnessModel, commandTimeoutMs, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../src/config.ts";
+import { AGENT_ROLES, brokenConfig, chatHarnessModel, commandTimeoutMs, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../src/project/config.ts";
 
 let root: string;
 beforeEach(() => {
@@ -36,7 +36,7 @@ describe("the project's config.yaml", () => {
   });
 
   it("gives each model a reference and a thinking level, and fills in what one leaves out from the one it inherits", async () => {
-    const { projectModels, modelSpec, splitModelSpec } = await import("../src/config.ts");
+    const { projectModels, modelSpec, splitModelSpec } = await import("../src/project/config.ts");
     writeFileSync(
       join(root, "config.yaml"),
       [
@@ -109,7 +109,7 @@ describe("how hard each role thinks when nothing names a level", () => {
   });
 
   it("is what an agent starts with: below a level the config or its model names, above the conversation's", async () => {
-    const { agentThinking } = await import("../src/pi.ts");
+    const { agentThinking } = await import("../src/agent/pi.ts");
     const conversation = () => "high" as const;
     expect(agentThinking(undefined, "coding", conversation)).toBe("low");
     expect(agentThinking(undefined, "reviewer", conversation)).toBe("medium");
@@ -259,7 +259,7 @@ describe("a module's own config file", () => {
   });
 
   it("is laid over config.turri.yaml for its module - a model it names taking what it leaves out from the project's - and a module with none is built with the project's file alone", async () => {
-    const { configForSpec, moduleConfigsOf } = await import("../src/config.ts");
+    const { configForSpec, moduleConfigsOf } = await import("../src/project/config.ts");
     expect(moduleConfigsOf(root)).toEqual(["backend", "frontend"]);
     const project = { harnessModel: { model: "anthropic/claude-opus-5-5" }, codingModel: { model: "google/gemini-3.1-flash", thinking: "low" }, review: true };
     expect(configForSpec(join(root, "app.plain"))).toEqual(project);
@@ -278,7 +278,7 @@ describe("a module's own config file", () => {
   });
 
   it("builds every module built on its module that has no file of its own, all the way up the requires chain", async () => {
-    const { configForSpec, configModuleFor } = await import("../src/config.ts");
+    const { configForSpec, configModuleFor } = await import("../src/project/config.ts");
     writeFileSync(join(root, "backend_auth.plain"), "---\nrequires: [backend]\n---\n\n***functional specs***\n\n- Log in.\n");
     writeFileSync(join(root, "backend_billing.plain"), "---\nrequires: [backend_auth]\n---\n\n***functional specs***\n\n- Bill.\n");
     expect(configModuleFor(join(root, "backend_auth.plain"))).toBe("backend");
@@ -290,8 +290,8 @@ describe("a module's own config file", () => {
   });
 
   it("cannot be told when two of the modules a module requires have one - an error, as the parse says it", async () => {
-    const { configForSpec, configModuleFor } = await import("../src/config.ts");
-    const { checkModule } = await import("../src/module-check.ts");
+    const { configForSpec, configModuleFor } = await import("../src/project/config.ts");
+    const { checkModule } = await import("../src/project/module-check.ts");
     // A chain is one line: app on frontend, frontend on backend - each of them with a file of its own.
     writeFileSync(join(root, "frontend.plain"), "---\nrequires: [backend]\n---\n\n***implementation reqs***\n\n- :Implementation: is React.\n\n***functional specs***\n\n# show\nShow.\n");
     writeFileSync(join(root, "app.plain"), "---\nrequires: [frontend]\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# both\nBoth.\n");
@@ -307,7 +307,7 @@ describe("a module's own config file", () => {
   });
 
   it("is pinned to a pulse: what it runs reads the config it started with, whatever module is asked about", async () => {
-    const { configForSpec, configModuleOf, pinnedConfigModule, withConfigModule } = await import("../src/config.ts");
+    const { configForSpec, configModuleOf, pinnedConfigModule, withConfigModule } = await import("../src/project/config.ts");
     expect(pinnedConfigModule()).toBeUndefined();
     expect(configModuleOf(root)).toBeUndefined();
     await withConfigModule("frontend", async () => {
@@ -322,8 +322,8 @@ describe("a module's own config file", () => {
 
   it("names the testing scripts its module is built with - and a module with none of its own says where to name them", async () => {
     const { mkdirSync } = await import("node:fs");
-    const { projectDirOf } = await import("../src/regenerate/paths.ts");
-    const { findTestScripts } = await import("../src/regenerate/test-scripts.ts");
+    const { projectDirOf } = await import("../src/project/paths.ts");
+    const { findTestScripts } = await import("../src/agent/test-scripts.ts");
     rmSync(join(root, "config.turri.yaml"));
     rmSync(join(root, "config.turri.backend.yaml"));
     writeFileSync(join(root, "config.turri.backend.yaml"), "unittests-script: test_scripts/run_unittests_python.sh\n");
@@ -342,7 +342,7 @@ describe("a module's own config file", () => {
 
 describe("config.yaml, before turri had a file of its own", () => {
   it("is read, with config.<module>.yaml as modules' own files, while the folder has no config.turri*.yaml - and never once it has", async () => {
-    const { projectConfigFile, readProjectConfig, moduleConfigsOf } = await import("../src/config.ts");
+    const { projectConfigFile, readProjectConfig, moduleConfigsOf } = await import("../src/project/config.ts");
     writeFileSync(join(root, "config.yaml"), "review: false\nunittests-script: run_unittests_python.sh\n");
     writeFileSync(join(root, "config.backend.yaml"), "review: true\n");
     expect(projectConfigFile(root)).toBe("config.yaml");
@@ -357,8 +357,8 @@ describe("config.yaml, before turri had a file of its own", () => {
 
   it("is copied to config.turri.yaml - each config.<module>.yaml to config.turri.<module>.yaml - before turri first writes a setting, and left as it was", async () => {
     const { readFileSync } = await import("node:fs");
-    const { readProjectConfig, moduleConfigsOf } = await import("../src/config.ts");
-    const { writeSetting } = await import("../src/config-edit.ts");
+    const { readProjectConfig, moduleConfigsOf } = await import("../src/project/config.ts");
+    const { writeSetting } = await import("../src/project/config-edit.ts");
     writeFileSync(join(root, "config.yaml"), "# another tool's\nunittests-script: run_unittests_python.sh\n");
     writeFileSync(join(root, "config.backend.yaml"), "review: true\n");
     writeSetting(root, "review", false);
@@ -444,7 +444,7 @@ describe("keys turri does not read", () => {
   });
 
   it("rename it in a module's file copied from its old name as turri first writes a setting", async () => {
-    const { writeSetting } = await import("../src/config-edit.ts");
+    const { writeSetting } = await import("../src/project/config-edit.ts");
     writeFileSync(join(root, "config.yaml"), "coding-model: p/small\n");
     writeFileSync(join(root, "config.web.yaml"), "release-after-pulse: true\n");
     writeSetting(root, "review", false);

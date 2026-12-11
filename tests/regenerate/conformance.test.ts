@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
-import { slashed } from "../../src/regenerate/paths.ts";
+import { slashed } from "../../src/project/paths.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { renderConformanceTests } from "../../src/regenerate/conformance.ts";
-import { runConformanceScript } from "../../src/regenerate/test-scripts.ts";
+import { renderConformanceTests } from "../../src/conformance/conformance.ts";
+import { runConformanceScript } from "../../src/agent/test-scripts.ts";
 import { testPlainFile, writePlain } from "../test-plain.ts";
 
 /** tests/data/simple.plain, copied into the project with its test plain file. */
@@ -208,7 +208,7 @@ describe("renderConformanceTests", () => {
 
 describe("the functionalities a spec change touches", () => {
   it("are those with scenarios whose functional spec or scenarios have a line the diff adds or removes", async () => {
-    const { touchedFunctionalities } = await import("../../src/regenerate/conformance.ts");
+    const { touchedFunctionalities } = await import("../../src/conformance/conformance.ts");
     const { plainFileParser } = await import("../../src/plain/parser.ts");
     const dir = mkdtempSync(join(tmpdir(), "turri-touched-"));
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
@@ -242,7 +242,7 @@ describe("the functionalities a spec change touches", () => {
 
 describe("why conformance tests did not land", () => {
   it("says the tests were never labelled, not that they failed, when labelling is what stopped them", async () => {
-    const { notLandedWhy } = await import("../../src/regenerate/conformance.ts");
+    const { notLandedWhy } = await import("../../src/conformance/conformance.ts");
     expect(notLandedWhy("for the spec change")).toBe("the conformance tests for the spec change do not pass");
     const why = notLandedWhy("for the spec change", ["conformance tests of todo:add-task"]);
     expect(why).toContain("were not written and labelled after 3 requests");

@@ -15,8 +15,10 @@ import { findIn, isFile, openFrom } from "./files.ts";
 
 export const STDLIB_PREFIX = "stdlib/";
 
-/** The folder `stdlib/` is in: turri's own. */
+/** The folder `stdlib/` is in: turri's own package root. */
 export const STDLIB_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+export const PACKAGE_ROOT = STDLIB_ROOT;
+export const STDLIB_DIR = join(STDLIB_ROOT, "stdlib");
 
 export function isStdlibModule(moduleName: string): boolean {
   return moduleName.replace(/^\.\//, "").startsWith(STDLIB_PREFIX);

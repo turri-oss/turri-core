@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createExecutor } from "../src/pi.ts";
+import { createExecutor } from "../src/agent/pi.ts";
 
 /**
  * A sub-agent is built from exactly what it needs. With turri installed globally, pi

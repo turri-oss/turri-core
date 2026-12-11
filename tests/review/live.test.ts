@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLiveReviewer, type JudgePass } from "../../src/review/live.ts";
+import { createLiveReviewer, type JudgePass } from "../../src/skills/live-review.ts";
 
 const SPEC = { rubric: "live.md", judges: 1, judgeTools: ["read"] };
 

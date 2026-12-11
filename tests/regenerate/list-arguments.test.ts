@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Type } from "typebox";
-import { prepareListArguments } from "../../src/regenerate/list-arguments.ts";
+import { prepareListArguments } from "../../src/agent/list-arguments.ts";
 
 /** submit_exploration's shape: text, and two lists of objects. */
 const exploration = Type.Object({

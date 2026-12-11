@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { asksOneByOne, COMMAND_OUTCOME, COMMAND_STARTED_REACTION, CONFORM_REFUSED_REACTION, CONFORM_STEPS_REACTION, echoCommand, funcIdsNamedFirst, moduleNamedFirst, shownAfterCommand, toldAfterCommand } from "../src/extension.ts";
+import { asksOneByOne, COMMAND_OUTCOME, COMMAND_STARTED_REACTION, CONFORM_REFUSED_REACTION, CONFORM_STEPS_REACTION, echoCommand, funcIdsNamedFirst, moduleNamedFirst, shownAfterCommand, toldAfterCommand } from "../src/chat/extension.ts";
 
 function fakes(options: { appendFails?: boolean } = {}) {
   const notified: Array<{ text: string; level: string }> = [];

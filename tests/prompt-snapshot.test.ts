@@ -9,24 +9,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * is the record of what an agent was told, kept while the session's interface is reshaped around it.
  */
 
-vi.mock("../src/regenerate/diagnose.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/regenerate/diagnose.ts")>()),
+vi.mock("../src/review/diagnose.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/review/diagnose.ts")>()),
   diagnoseFailure: async () => undefined,
 }));
 
 // What the model is told of this machine is the machine's own: the snapshot is of one with Seatbelt up and every
 // language of the standard library installed, whichever machine - CI's Linux among them - runs it.
-vi.mock("../src/regenerate/os-sandbox.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/regenerate/os-sandbox.ts")>()),
+vi.mock("../src/sandbox/os-sandbox.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/sandbox/os-sandbox.ts")>()),
   sandboxAvailable: () => ({ kind: "seatbelt" }),
 }));
-vi.mock("../src/stack.ts", async (importOriginal) => {
-  const stack = await importOriginal<typeof import("../src/stack.ts")>();
+vi.mock("../src/system/stack.ts", async (importOriginal) => {
+  const stack = await importOriginal<typeof import("../src/system/stack.ts")>();
   return { ...stack, toolchainsBlock: () => stack.toolchainsBlock(() => true) };
 });
 
-const { createTurriCore, chatRulesBlock } = await import("../src/extension.ts");
-const { PACKAGE_ROOT } = await import("../src/regenerate/paths.ts");
+const { createTurriCore, chatRulesBlock } = await import("../src/chat/extension.ts");
+const { PACKAGE_ROOT } = await import("../src/project/paths.ts");
 
 let project: string;
 let before: string;

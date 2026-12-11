@@ -4,10 +4,10 @@
 
 /** The core of regeneration: how work is planned, what is built and left, and how a spec is cut into steps. */
 export const PARTS = {
-  "chunk-plan": ["src/regenerate/chunk-plan.ts"],
-  "spec-steps": ["src/regenerate/spec-steps.ts"],
-  records: ["src/regenerate/records.ts"],
-  drift: ["src/regenerate/drift.ts", "src/regenerate/cases.ts", "src/regenerate/lanes.ts", "src/regenerate/steering.ts"],
+  "chunk-plan": ["src/plan/chunk-plan.ts"],
+  "spec-steps": ["src/plan/spec-steps.ts"],
+  records: ["src/project/records.ts"],
+  drift: ["src/plan/drift.ts", "src/plan/cases.ts", "src/pulses/lanes.ts", "src/regenerate/steering.ts"],
 };
 
 const part = process.env.TURRI_MUTATION_PART;

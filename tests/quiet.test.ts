@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { captureConsole, describeCaptured } from "../src/quiet.ts";
+import { captureConsole, describeCaptured } from "../src/agent/quiet.ts";
 
 describe("captureConsole", () => {
   it("collects console output instead of printing it", async () => {
@@ -74,7 +74,7 @@ describe("captureConsole", () => {
 
 describe("warnings nobody can act on", () => {
   it("are left out of what a capture keeps, and nothing else is", async () => {
-    const { captureConsole } = await import("../src/quiet.ts");
+    const { captureConsole } = await import("../src/agent/quiet.ts");
     const { output } = await captureConsole(async () => {
       console.warn("Both GOOGLE_API_KEY and GEMINI_API_KEY are set. Using GOOGLE_API_KEY.");
       console.warn("something that matters");

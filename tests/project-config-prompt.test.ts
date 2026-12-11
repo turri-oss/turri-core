@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { projectConfigBlock, machineBlock } from "../src/extension.ts";
-import { onThisMachine } from "../src/regenerate/test-scripts.ts";
+import { projectConfigBlock, machineBlock } from "../src/chat/extension.ts";
+import { onThisMachine } from "../src/agent/test-scripts.ts";
 
 const onPath = (command: string) => onThisMachine(command) !== undefined;
 
@@ -70,7 +70,7 @@ describe("what the chat's agent is told about this machine", () => {
   });
 
   it("says a toolchain this machine has older than the version the reqs pin", async () => {
-    const { stackOnMachine } = await import("../src/stack.ts");
+    const { stackOnMachine } = await import("../src/system/stack.ts");
     writeFileSync(join(root, "tidy.plain"), "***implementation reqs***\n\n- :Implementation: is written in Go 1.25.\n\n***functional specs***\n\n# plan\nPlan.\n");
     const modules = stackOnMachine(root, (command) => command === "go", () => true, (toolchain) => (toolchain === "Go" ? "1.24.3" : undefined));
     expect(machineBlock(root, modules)).toContain("- tidy: its implementation reqs need Go 1.25 (written in go) - this machine has Go 1.24.3, OLDER than 1.25.");

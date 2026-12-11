@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { supersededByTurri } from "../src/chat-skills.ts";
+import { supersededByTurri } from "../src/chat/chat-skills.ts";
 
 const turriRuns = new Set(["probe", "break-down-func-spec", "release-notes"]);
 

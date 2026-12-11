@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRegistry, ModelRuntime, SessionManager, SettingsManager, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTurri, type Turri, type TurriEvent } from "../src/session.ts";
+import { createTurri, type Turri, type TurriEvent } from "../src/session/session.ts";
 
 /**
  * A person's chat that cannot be on harness-model sends nothing to a model however its turn starts - typed, or a message

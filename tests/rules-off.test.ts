@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readProjectConfig } from "../src/config.ts";
-import { loadRules } from "../src/rules.ts";
+import { readProjectConfig } from "../src/project/config.ts";
+import { loadRules } from "../src/project/rules.ts";
 
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));

@@ -8,16 +8,16 @@ import {
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
   type Specifications,
-} from "../plain/spec.ts";
+} from "../plain/index.ts";
 import { codeCopyOf, isCodeResource, type LoadedResource } from "./resources.ts";
-import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, testedSpecsOf, type Scenario, type TestedSpec } from "./test-kinds.ts";
-import { codeCasesBlock, conformanceCasesBlock } from "./cases.ts";
-import { marksRegenerateAgain } from "./records.ts";
-import type { JobCases } from "./drift.ts";
-import type { RequiredSpec } from "./state.ts";
-import { isMove, resourcesChanged, scenarioLines, type SpecChange } from "./spec-steps.ts";
-import { renderPrompt } from "../prompts.ts";
-import { byFileText, specKey, type CodeMap } from "./code-map.ts";
+import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, testedSpecsOf, type Scenario, type TestedSpec } from "../plan/index.ts";
+import { codeCasesBlock, conformanceCasesBlock } from "../plan/index.ts";
+import { marksRegenerateAgain } from "../project/index.ts";
+import type { JobCases } from "../plan/index.ts";
+import type { RequiredSpec } from "../project/index.ts";
+import { isMove, resourcesChanged, scenarioLines, sectionTag, type SpecChange } from "../plan/index.ts";
+import { renderPrompt } from "../project/index.ts";
+import { byFileText, specKey, type CodeMap } from "../project/index.ts";
 
 /**
  * Everything already in the code: the required modules' functional specs, bottom of the
@@ -81,10 +81,7 @@ export function specPrimer(options: { testReqs: boolean; context?: boolean }): s
   return `${renderPrompt("regenerate/spec-primer", { testReqs: options.testReqs, context: options.context === true })}\n`;
 }
 
-/** A section's tag - its name in every prompt: `<implementation reqs>`, `<acceptance tests>`. */
-export function sectionTag(key: string): string {
-  return key === ACCEPTANCE_TESTS ? "acceptance tests" : key === CONFORMANCE_TESTS ? "conformance tests" : key;
-}
+export { sectionTag };
 
 export function section(key: string, items: string[]): string | null {
   if (items.length === 0) return null;

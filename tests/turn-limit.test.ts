@@ -4,7 +4,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 process.env.TURRI_TURN_GRACE = "1";
 process.env.TURRI_PROVIDER_RETRY_DELAY = "0.01";
 process.env.TURRI_PROVIDER_STALL = "0.05";
-const { ask, timeTurns } = await import("../src/pi.ts");
+const { ask, timeTurns } = await import("../src/agent/pi.ts");
 
 /** A session whose turn goes on until it is aborted, and says what it was asked. */
 function slowSession() {
@@ -238,13 +238,13 @@ describe("a provider that fails for a moment", () => {
 describe("the reasoning effort turri sends itself", () => {
   const luna = { api: "bedrock-converse-stream", id: "global.openai.gpt-6-luna", reasoning: true };
   it("goes to OpenAI's models on Bedrock as the session's thinking level - pi sends them none", async () => {
-    const { withReasoningEffort } = await import("../src/pi.ts");
+    const { withReasoningEffort } = await import("../src/agent/pi.ts");
     expect(withReasoningEffort({ modelId: "x", additionalModelRequestFields: { a: 1 } }, luna, "high")).toEqual({ modelId: "x", additionalModelRequestFields: { a: 1, reasoning: { effort: "high" } } });
     expect(withReasoningEffort({}, luna, "max")).toEqual({ additionalModelRequestFields: { reasoning: { effort: "xhigh" } } });
     expect(withReasoningEffort({}, luna, "off")).toEqual({ additionalModelRequestFields: { reasoning: { effort: "none" } } });
   });
   it("leaves every other model's request as pi built it", async () => {
-    const { withReasoningEffort } = await import("../src/pi.ts");
+    const { withReasoningEffort } = await import("../src/agent/pi.ts");
     const payload = { additionalModelRequestFields: { thinking: { type: "adaptive" } } };
     expect(withReasoningEffort(payload, { api: "bedrock-converse-stream", id: "eu.anthropic.claude-sonnet-5", reasoning: true }, "high")).toBe(payload);
     expect(withReasoningEffort(payload, { api: "google-generative-ai", id: "gemini-3.8-flash", reasoning: true }, "high")).toBe(payload);
@@ -284,8 +284,8 @@ describe("a turn turri stops itself", () => {
   }
 
   it("after failed calls in a row ends as any turn ends - not as a provider error - so the caller's fallback runs", async () => {
-    const { onModelEvent } = await import("../src/regenerate/activity.ts");
-    const { FAILURES_BEFORE_STOP } = await import("../src/pi.ts");
+    const { onModelEvent } = await import("../src/ledger/activity.ts");
+    const { FAILURES_BEFORE_STOP } = await import("../src/agent/pi.ts");
     const events: unknown[] = [];
     const stop = onModelEvent((event) => events.push(event));
     const { session, aborted } = failingSession(FAILURES_BEFORE_STOP + 5);
@@ -297,7 +297,7 @@ describe("a turn turri stops itself", () => {
   });
 
   it("is told apart from an abort turri did not make: that one is still the provider failing", async () => {
-    const { ProviderError } = await import("../src/pi.ts");
+    const { ProviderError } = await import("../src/agent/pi.ts");
     const listeners: Array<(event: unknown) => void> = [];
     const session = {
       model: { id: "m" },
@@ -314,7 +314,7 @@ describe("a turn turri stops itself", () => {
   });
 
   it("for the same call made again and again ends as any turn ends too", async () => {
-    const { guardRepeats, REPEATS_BEFORE_STOP } = await import("../src/pi.ts");
+    const { guardRepeats, REPEATS_BEFORE_STOP } = await import("../src/agent/pi.ts");
     const { session, emit } = failingSession(0);
     let aborted = false;
     const tool = { name: "read", label: "read", description: "", parameters: {}, execute: async () => ({ content: [{ type: "text", text: "same" }] }) };
@@ -330,7 +330,7 @@ describe("a turn turri stops itself", () => {
 
 describe("the wait before a provider is tried again", () => {
   it("doubles each time up to the longest, a tenth either way", async () => {
-    const { providerRetryDelay, PROVIDER_RETRY_DELAY_MS, PROVIDER_RETRY_MAX_DELAY_MS, PROVIDER_RETRIES } = await import("../src/pi.ts");
+    const { providerRetryDelay, PROVIDER_RETRY_DELAY_MS, PROVIDER_RETRY_MAX_DELAY_MS, PROVIDER_RETRIES } = await import("../src/agent/pi.ts");
     const middle = () => 0.5;
     expect([0, 1, 2, 3, 4, 5].map((attempt) => providerRetryDelay(attempt, middle) / PROVIDER_RETRY_DELAY_MS)).toEqual([1, 2, 4, 8, 16, 20]);
     expect(providerRetryDelay(10, middle)).toBe(PROVIDER_RETRY_MAX_DELAY_MS);
@@ -339,7 +339,7 @@ describe("the wait before a provider is tried again", () => {
   });
 
   it("is said as it happens, for the chat and a headless run to show", async () => {
-    const { onModelEvent } = await import("../src/regenerate/activity.ts");
+    const { onModelEvent } = await import("../src/ledger/activity.ts");
     const events: Array<{ kind: string; attempt?: number; of?: number; error?: string }> = [];
     const stop = onModelEvent((event) => events.push(event));
     const listeners: Array<(event: unknown) => void> = [];
@@ -386,7 +386,7 @@ describe("the model provider failing or stalling", () => {
   }
 
   async function eventsOf(session: AgentSession) {
-    const { onModelEvent } = await import("../src/regenerate/activity.ts");
+    const { onModelEvent } = await import("../src/ledger/activity.ts");
     const events: Array<{ kind: string; attempt?: number; of?: number; error?: string; waitMs?: number }> = [];
     const stop = onModelEvent((event) => events.push(event));
     try {
@@ -428,7 +428,7 @@ describe("the model provider failing or stalling", () => {
   });
 
   it("is what the person is told - a turn turri stopped itself is the work's normal course, and is not", async () => {
-    const { describeTurnIncident } = await import("../src/regenerate/activity.ts");
+    const { describeTurnIncident } = await import("../src/ledger/activity.ts");
     expect(describeTurnIncident({ kind: "stopped", role: "coding", model: "p/m:low", reason: "its 2 minutes were up" })).toBeUndefined();
     expect(describeTurnIncident({ kind: "provider_stall", role: "coding", model: "p/m:low", waitMs: 120_000 })).toBe(
       "The model provider has sent nothing back to coding (p/m:low) for 2m - still waiting.",

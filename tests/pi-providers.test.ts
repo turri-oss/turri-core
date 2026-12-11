@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createExecutor, inheritProviders } from "../src/pi.ts";
+import { createExecutor, inheritProviders } from "../src/agent/pi.ts";
 
 let root: string;
 let previousAgentDir: string | undefined;

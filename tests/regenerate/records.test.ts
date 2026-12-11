@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { plainFileParser } from "../../src/plain/parser.ts";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { resolveTemplateDirs } from "../../src/regenerate/paths.ts";
-import { chainTree, codeTree, conformanceTarget, digestOf, hasScenarios, inheritedRecord, inheritedTestsRecord, isOldRecord, notBuilt, readRecord, RECORD_FILE, testedFuncIds, writeCodeRecord } from "../../src/regenerate/records.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { resolveTemplateDirs } from "../../src/project/paths.ts";
+import { chainTree, codeTree, conformanceTarget, digestOf, hasScenarios, inheritedRecord, inheritedTestsRecord, isOldRecord, notBuilt, readRecord, RECORD_FILE, testedFuncIds, writeCodeRecord } from "../../src/project/records.ts";
 import { writePlain } from "../test-plain.ts";
-import { listFiles } from "../../src/regenerate/testing.ts";
+import { listFiles } from "../../src/agent/testing.ts";
 
 let dir: string;
 let build: string;
@@ -191,7 +191,7 @@ describe("conformance is optional", () => {
   const WITH_TEST_REQS = `***implementation reqs***\n\n- A requirement.\n\n***test reqs***\n\n- Conformance tests run with pytest.\n\n***functional specs***\n\n# one\nOne.\n`;
 
   it("refuses to write conformance tests without test reqs", async () => {
-    const { renderConformanceTests } = await import("../../src/regenerate/conformance.ts");
+    const { renderConformanceTests } = await import("../../src/conformance/conformance.ts");
     writePlain(dir, "app.plain", NO_TEST_REQS);
     writeFileSync(join(build_dir(), "placeholder.txt"), "code");
 

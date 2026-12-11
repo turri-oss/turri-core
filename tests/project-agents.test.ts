@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const executorCalls: Array<{ cwd: string; system?: string; task?: string; customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> }> = [];
 
-vi.mock("../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/pi.ts")>();
+vi.mock("../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: (typeof executorCalls)[number]) => {
@@ -28,10 +28,10 @@ vi.mock("../src/pi.ts", async (importOriginal) => {
   };
 });
 
-const { agentsFileIn, projectAgentsBlock, projectAgentsFiles, subagentAgentsFiles } = await import("../src/project-agents.ts");
+const { agentsFileIn, projectAgentsBlock, projectAgentsFiles, subagentAgentsFiles } = await import("../src/project/project-agents.ts");
 const { captureBrief, prepareCapture } = await import("../src/capture/capture.ts");
 const { subagentTool } = await import("../src/capture/subagent.ts");
-const { runSkill } = await import("../src/genome.ts");
+const { runSkill } = await import("../src/skills/genome.ts");
 
 let root: string;
 beforeEach(() => {

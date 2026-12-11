@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { slashed } from "../../src/regenerate/paths.ts";
+import { slashed } from "../../src/project/paths.ts";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { readProjectConfig } from "../../src/config.ts";
-import { withActivity, type ActivitySink } from "../../src/regenerate/activity.ts";
-import { runConformanceScript, runUnitScript, setScriptTimeoutForTests } from "../../src/regenerate/test-scripts.ts";
+import { readProjectConfig } from "../../src/project/config.ts";
+import { withActivity, type ActivitySink } from "../../src/ledger/activity.ts";
+import { runConformanceScript, runUnitScript, setScriptTimeoutForTests } from "../../src/agent/test-scripts.ts";
 
 /**
  * An integration embedded in a host codebase, laid out like my-awesome-crm: the host at the top,

@@ -9,8 +9,8 @@ export function loginDeviceId(cwd: string, agentDir = getAgentDir()): string {
   return SettingsManager.create(cwd, agentDir).getOrCreateDeviceId();
 }
 
-export { modelSpec, projectModels, splitModelSpec, THINKING_LEVELS, type ModelChoice, type ThinkingLevel } from "../config.ts";
-export { bedrockRegionFor, type BedrockRegion, type BedrockRegionSource } from "../bedrock-region.ts";
+export { modelSpec, projectModels, splitModelSpec, THINKING_LEVELS, type ModelChoice, type ThinkingLevel } from "../project/index.ts";
+export { bedrockRegionFor, type BedrockRegion, type BedrockRegionSource } from "../models/index.ts";
 export {
   BEDROCK_DEFAULT,
   BEDROCK_GEOGRAPHIES,
@@ -37,9 +37,9 @@ export {
   type PresetMaker,
   type Vendor,
   type VendorPreset,
-} from "../init-config.ts";
-export type { AgentRole, ProjectConfig, PulseMode, RoleChoice, SentinelSetting } from "../config.ts";
-export { AGENT_ROLES } from "../config.ts";
-export { piModelCatalogue, signIn as signInHint, type CatalogueModel, type ModelCatalogue } from "../model-check.ts";
-export { installedModelRuntime, EXTENSION_PROVIDERS } from "../installed-providers.ts";
-export { showingTurriPage, SIGN_IN_NAME, signInOptions, signInState, turriSignInPage, type SignInSource, type SignInState, type SignInWay } from "../sign-in.ts";
+} from "../models/index.ts";
+export type { AgentRole, ProjectConfig, PulseMode, RoleChoice, SentinelSetting } from "../project/index.ts";
+export { AGENT_ROLES } from "../project/index.ts";
+export { piModelCatalogue, signIn as signInHint, type CatalogueModel, type ModelCatalogue } from "../models/index.ts";
+export { installedModelRuntime, EXTENSION_PROVIDERS } from "../models/index.ts";
+export { showingTurriPage, SIGN_IN_NAME, signInOptions, signInState, turriSignInPage, type SignInSource, type SignInState, type SignInWay } from "../models/index.ts";

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { changedFiles, plainWriteRefusal, plainWriteTools, projectFiles } from "../src/plain-files.ts";
+import { changedFiles, plainWriteRefusal, plainWriteTools, projectFiles } from "../src/agent/plain-files.ts";
 
 let root: string;
 beforeEach(() => {

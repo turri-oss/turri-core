@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkAgainstScript, describeEnvironmentError, EnvironmentError, environmentErrorTool } from "../../src/regenerate/environment-error.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
+import { checkAgainstScript, describeEnvironmentError, EnvironmentError, environmentErrorTool } from "../../src/agent/environment-error.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 /**
  * When the machine lacks what the work needs, the pulse stops and is rolled back, the module's later pulses wait, and
@@ -164,7 +164,7 @@ describe("a report of what turri's own sandbox hid", () => {
   };
 
   it("is the sandbox's, not the machine's, when a file it names is on this machine - and names the toolchain folder that holds it", async () => {
-    const { sandboxGapOf } = await import("../../src/regenerate/environment-error.ts");
+    const { sandboxGapOf } = await import("../../src/agent/environment-error.ts");
     const on = (path: string) => path === npm;
     const gap = sandboxGapOf([report.missing, report.neededBy, report.shownBy].join("\n"), { exists: on, platform: "darwin", project: "/Users/tstoyche/projects/lunch" });
     expect(gap).toEqual({ paths: [npm], folder: "/Users/tstoyche/.local/share/mise/installs/node/24.16.0", access: "read" });
@@ -178,7 +178,7 @@ describe("a report of what turri's own sandbox hid", () => {
   });
 
   it("tells the person - and the conversation - that nothing is missing, and the line of config that fixes it", async () => {
-    const { describeEnvironmentError, EnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { describeEnvironmentError, EnvironmentError } = await import("../../src/agent/environment-error.ts");
     const error = new EnvironmentError({ moduleName: "lunch", ...report, source: "agent", sandbox: { paths: [npm], folder: "/Users/tstoyche/.local/share/mise/installs/node/24.16.0", access: "read" } });
     const said = describeEnvironmentError(error, "turri regenerate razgrad-lunch/lunch.plain");
     expect(said).toContain(`**lunch stopped: turri's sandbox kept its agents from reading \`${npm}\` - it is on this machine; nothing is missing.**`);
@@ -199,7 +199,7 @@ describe("a report of a write turri's own sandbox refused", () => {
   };
 
   it("is a write the sandbox refused, the lock first - even when the lock file was never made", async () => {
-    const { sandboxGapOf } = await import("../../src/regenerate/environment-error.ts");
+    const { sandboxGapOf } = await import("../../src/agent/environment-error.ts");
     // Read as on a Mac - its home a Mac's, whatever OS runs the test.
     const macLock = "/Users/me/.konan/dependencies/.extracted.lock";
     const said = [report.missing, report.neededBy, report.shownBy.replace(lock, macLock)].join("\n");
@@ -208,14 +208,14 @@ describe("a report of a write turri's own sandbox refused", () => {
   });
 
   it("takes a file read that names a lock file for a read", async () => {
-    const { sandboxGapOf } = await import("../../src/regenerate/environment-error.ts");
+    const { sandboxGapOf } = await import("../../src/agent/environment-error.ts");
     const npm = "/Users/t/.local/share/mise/installs/node/24.16.0/lib/node_modules/npm/bin/npm-cli.js";
     const gap = sandboxGapOf(`npm install, for package-lock.json, fails EPERM opening ${npm}`, { exists: (path) => path === npm, platform: "darwin" });
     expect(gap?.access).toBe("read");
   });
 
   it("tells the person no setting lets the agents write there - not toolchains: - and what does fix it", async () => {
-    const { describeEnvironmentError, EnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { describeEnvironmentError, EnvironmentError } = await import("../../src/agent/environment-error.ts");
     const error = new EnvironmentError({ moduleName: "app", ...report, source: "agent", sandbox: { paths: [lock], folder: dirname(lock), access: "write", lock: true } });
     const said = describeEnvironmentError(error);
     expect(said).toContain(`**app stopped: turri's sandbox kept its agents from writing the lock file \`${lock}\`, which the build takes as it runs - it is on this machine; nothing is missing, and nothing needs installing.**`);
@@ -227,7 +227,7 @@ describe("a report of a write turri's own sandbox refused", () => {
   });
 
   it("says a write into a toolchain's own install is the toolchain's, not a setting", async () => {
-    const { describeEnvironmentError, EnvironmentError } = await import("../../src/regenerate/environment-error.ts");
+    const { describeEnvironmentError, EnvironmentError } = await import("../../src/agent/environment-error.ts");
     const flutter = "/opt/flutter/bin/cache/lockfile";
     const error = new EnvironmentError({ moduleName: "app", missing: "a lock", neededBy: "flutter test", source: "agent", sandbox: { paths: [flutter], folder: "/opt/flutter/bin/cache", access: "write", lock: true } });
     const said = describeEnvironmentError(error);

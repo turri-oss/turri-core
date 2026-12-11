@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const asked = vi.hoisted(() => ({ models: [] as string[], regions: [] as Array<string | undefined> }));
-vi.mock("../src/model-check.ts", async (original) => ({
-  ...(await original<typeof import("../src/model-check.ts")>()),
+vi.mock("../src/models/model-check.ts", async (original) => ({
+  ...(await original<typeof import("../src/models/model-check.ts")>()),
   piModelAccess: async () => ({}),
   checkModels: async (used: Array<{ spec: string; usedBy: string[] }>) => {
     asked.models.push(...used.map((model) => model.spec));

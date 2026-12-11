@@ -5,16 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "../test-plain.ts";
-import { lastCommit, recordHistory } from "../../src/regenerate/lineage.ts";
-import { exportModule, holdsCommit, listLaunched, runningLaunched, startLaunched, stopLaunched, stopLeftBehind, type Freed, type LaunchRecord } from "../../src/regenerate/launch.ts";
-import { activateTool, projectNotes, stopLaunchedTool } from "../../src/launch-agent.ts";
-import { createLaunchTrack, launchText, type Launch, type LaunchOutcome } from "../../src/launch-track.ts";
-import { haltLaunched } from "../../src/loop-tools.ts";
-import { launchedNote, replacedNote } from "../../src/launch-session.ts";
-import type { ExportedCode } from "../../src/regenerate/launch.ts";
-import { NOTES_FILE } from "../../src/regenerate/notes.ts";
-import { RECORD_FILE } from "../../src/regenerate/records.ts";
-import { BASE_RECORD_FILE } from "../../src/regenerate/paths.ts";
+import { lastCommit, recordHistory } from "../../src/project/lineage.ts";
+import { exportModule, holdsCommit, listLaunched, runningLaunched, startLaunched, stopLaunched, stopLeftBehind, type Freed, type LaunchRecord } from "../../src/launch/launch.ts";
+import { activateTool, projectNotes, stopLaunchedTool } from "../../src/launch/launch-agent.ts";
+import { createLaunchTrack, launchText, type Launch, type LaunchOutcome } from "../../src/launch/launch-track.ts";
+import { haltLaunched } from "../../src/chat/loop-tools.ts";
+import { launchedNote, replacedNote } from "../../src/sentinel/launch-session.ts";
+import type { ExportedCode } from "../../src/launch/launch.ts";
+import { NOTES_FILE } from "../../src/agent/notes.ts";
+import { RECORD_FILE } from "../../src/project/records.ts";
+import { BASE_RECORD_FILE } from "../../src/project/paths.ts";
 
 /** A process turri did not start, in a process group of its own: sleep, through bash - Git Bash's on Windows. */
 const sleeper = () => spawn("bash", ["-c", "exec sleep 30"], { detached: true, stdio: "ignore" });

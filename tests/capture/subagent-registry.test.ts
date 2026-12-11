@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reportActivity, reportAgent, reportNow, reportUsage } from "../../src/regenerate/activity.ts";
+import { reportActivity, reportAgent, reportNow, reportUsage } from "../../src/ledger/activity.ts";
 
 let failRun = false;
 
-vi.mock("../../src/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/pi.ts")>();
+vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>; model?: string }) => ({

@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { registerSettings, type SettingsOptions } from "../src/settings.ts";
+import { registerSettings, type SettingsOptions } from "../src/chat/settings.ts";
 
 let dir: string;
 beforeEach(() => {

@@ -31,14 +31,14 @@ export {
   type FailurePlace,
   type TurriOptions,
   type WorkStatus,
-} from "../session.ts";
-export { isTurriError, TurriError, type MissingTestingSteps, type TurriErrorCode } from "../errors.ts";
-export type { TestingStep } from "../regenerate/testing-steps.ts";
-export type { ClientInfo } from "../client.ts";
-export type { ProjectFiles, ProjectTestPlainFile } from "../project-files.ts";
-export type { ModelOutOfReach } from "../chat-model.ts";
-export { MAX_CHATS, type ChatInfo, type ChatStatus } from "../chats.ts";
-export type { RunRecord } from "../chat-records.ts";
+} from "../session/index.ts";
+export { isTurriError, TurriError, type MissingTestingSteps, type TurriErrorCode } from "../project/index.ts";
+export type { TestingStep } from "../project/index.ts";
+export type { ClientInfo } from "../project/index.ts";
+export type { ProjectFiles, ProjectTestPlainFile } from "../project/index.ts";
+export type { ModelOutOfReach } from "../chat/index.ts";
+export { MAX_CHATS, type ChatInfo, type ChatStatus } from "../chat/index.ts";
+export type { RunRecord } from "../chat/index.ts";
 export {
   BANNER_ENTRY,
   CAPTURE_MESSAGE,
@@ -76,41 +76,41 @@ export {
   type CommandOutcome,
   type Exchange,
   type JobAnnouncement,
-} from "../chat-entries.ts";
-export type { SkillProgress } from "../session-events.ts";
-export type { CaptureProgress, CapturePhase } from "../capture/progress.ts";
-export type { SubagentRun, SubagentStatus } from "../capture/subagent.ts";
-export type { SessionSpending } from "../session-spending.ts";
-export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeAction, type NoticeAnswer, type NoticeSeverity, type NoticeState, type SentinelCheck } from "../notice.ts";
-export type { CheckRequest } from "../sentinel-check.ts";
-export { launchText, type Launch, type LaunchStatus, type LaunchStopped } from "../launch-track.ts";
-export { formatDuration, pulseName, type Job, type JobDetails, type PulseCases, type PulseSpec } from "../regenerate/jobs.ts";
-export type { ScriptRepair } from "../regenerate/script-repair.ts";
-export { didNotPass, pulseCost } from "../regenerate/job-panel.ts";
-export { describeAgents, describeUsage, type ModelEvent, type TranscriptEntry } from "../regenerate/activity.ts";
-export type { SpecGap } from "../regenerate/notes.ts";
-export type { DriftReport, ModuleStatus, PlannedPulse } from "../regenerate/loop.ts";
-export type { ModuleStanding } from "../regenerate/standing.ts";
-export type { ModuleState } from "../run-report.ts";
-export type { RunView } from "../regenerate/ledger-view.ts";
-export { countOf, focusOf, hasScenarioViews, lineDiff, rungOf, type Mark, type MarkedItem, type MarkedPage, type Rung } from "../regenerate/spec-map.ts";
-export type { ExportResult, StartOverQuestion, WorkRequest, WorkResult, WorkRunOptions } from "../work.ts";
+} from "../chat/index.ts";
+export type { SkillProgress } from "../chat/index.ts";
+export type { CaptureProgress, CapturePhase } from "../capture/index.ts";
+export type { SubagentRun, SubagentStatus } from "../capture/index.ts";
+export type { SessionSpending } from "../chat/index.ts";
+export { SENTINEL, SENTINEL_START, type Conclusion, type Notice, type NoticeAction, type NoticeAnswer, type NoticeSeverity, type NoticeState, type SentinelCheck } from "../sentinel/index.ts";
+export type { CheckRequest } from "../sentinel/index.ts";
+export { launchText, type Launch, type LaunchStatus, type LaunchStopped } from "../launch/index.ts";
+export { formatDuration, pulseName, type Job, type JobDetails, type PulseCases, type PulseSpec } from "../pulses/index.ts";
+export type { ScriptRepair } from "../review/index.ts";
+export { didNotPass, pulseCost } from "../pulses/index.ts";
+export { describeAgents, describeUsage, type ModelEvent, type TranscriptEntry } from "../ledger/index.ts";
+export type { SpecGap } from "../agent/index.ts";
+export type { DriftReport, ModuleStatus, PlannedPulse } from "../pulses/index.ts";
+export type { ModuleStanding } from "../pulses/index.ts";
+export type { ModuleState } from "../pulses/index.ts";
+export type { RunView } from "../pulses/index.ts";
+export { countOf, focusOf, hasScenarioViews, lineDiff, rungOf, type Mark, type MarkedItem, type MarkedPage, type Rung } from "../pulses/index.ts";
+export type { ExportResult, StartOverQuestion, WorkRequest, WorkResult, WorkRunOptions } from "../pulses/index.ts";
 
 // The types the session's data reaches, each nameable by a front end.
-export type { ChatRole, NoticeInput } from "../notice.ts";
-export type { ChatRecord } from "../chat-records.ts";
-export type { ConfigLine, ConfigLineKind, PulseMode } from "../config.ts";
-export type { ModelRole, SettingKey, SettingValues } from "../config-edit.ts";
-export type { JobRef, TranscriptRecord } from "../chat-entries.ts";
-export type { JobStatus } from "../regenerate/jobs.ts";
-export type { AgentTally, BuildingSpec, SpecConflict, UsageReport } from "../regenerate/activity.ts";
-export type { JobCases, ScenarioCases, ScenarioRef, TouchedSpec } from "../regenerate/drift.ts";
-export type { LaunchCause } from "../launch-track.ts";
-export type { ExportedCode, LaunchedProcess } from "../regenerate/launch.ts";
-export type { ItemState, MapItem, MapPage, MapScenarios } from "../regenerate/spec-map.ts";
-export type { MapCodebase, MapPulse, ModuleCompletion, Track } from "../regenerate/loop.ts";
-export type { AgentRef, LedgerEntry, LedgerEvent } from "../regenerate/ledger.ts";
-export type { LedgerEntryOf, PulseView } from "../regenerate/ledger-view.ts";
-export type { DiffWhere } from "../regenerate/diff-where.ts";
-export type { ScriptKind } from "../regenerate/test-scripts.ts";
-export type { SandboxSummary, Wall } from "../regenerate/os-sandbox.ts";
+export type { ChatRole, NoticeInput } from "../sentinel/index.ts";
+export type { ChatRecord } from "../chat/index.ts";
+export type { ConfigLine, ConfigLineKind, PulseMode } from "../project/index.ts";
+export type { ModelRole, SettingKey, SettingValues } from "../project/index.ts";
+export type { JobRef, TranscriptRecord } from "../chat/index.ts";
+export type { JobStatus } from "../pulses/index.ts";
+export type { AgentTally, BuildingSpec, SpecConflict, UsageReport } from "../ledger/index.ts";
+export type { JobCases, ScenarioCases, ScenarioRef, TouchedSpec } from "../plan/index.ts";
+export type { LaunchCause } from "../launch/index.ts";
+export type { ExportedCode, LaunchedProcess } from "../launch/index.ts";
+export type { ItemState, MapItem, MapPage, MapScenarios } from "../pulses/index.ts";
+export type { MapCodebase, MapPulse, ModuleCompletion, Track } from "../pulses/index.ts";
+export type { AgentRef, LedgerEntry, LedgerEvent } from "../ledger/index.ts";
+export type { LedgerEntryOf, PulseView } from "../pulses/index.ts";
+export type { DiffWhere } from "../plain/index.ts";
+export type { ScriptKind } from "../agent/index.ts";
+export type { SandboxSummary, Wall } from "../sandbox/index.ts";

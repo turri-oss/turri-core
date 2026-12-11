@@ -5,15 +5,15 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "./test-plain.ts";
-import { setConfigOverrides, projectModels, readProjectConfig, booleanOption, roleModel, splitModelSpec } from "../src/config.ts";
-import { reportModelEvent, reportUsage } from "../src/regenerate/activity.ts";
-import { createJobRegistry } from "../src/regenerate/jobs.ts";
-import { conformanceDirFor } from "../src/regenerate/conformance.ts";
-import { chainSpec, functionalityCompletion } from "../src/regenerate/loop.ts";
-import { modulesRoot } from "../src/regenerate/paths.ts";
-import { writeCodeRecord, writeTestsRecord } from "../src/regenerate/records.ts";
-import { resolveRequiresChain } from "../src/regenerate/requires.ts";
-import { startRunReport, writeAtomically, type UsageTotals } from "../src/run-report.ts";
+import { setConfigOverrides, projectModels, readProjectConfig, booleanOption, roleModel, splitModelSpec } from "../src/project/config.ts";
+import { reportModelEvent, reportUsage } from "../src/ledger/activity.ts";
+import { createJobRegistry } from "../src/pulses/jobs.ts";
+import { conformanceDirFor } from "../src/conformance/conformance.ts";
+import { chainSpec, functionalityCompletion } from "../src/pulses/loop.ts";
+import { modulesRoot } from "../src/project/paths.ts";
+import { writeCodeRecord, writeTestsRecord } from "../src/project/records.ts";
+import { resolveRequiresChain } from "../src/project/requires.ts";
+import { startRunReport, writeAtomically, type UsageTotals } from "../src/pulses/run-report.ts";
 
 let dir: string;
 
@@ -163,7 +163,7 @@ describe("how the run report says the run ended", () => {
     writeFileSync(
       child,
       [
-        `import { startRunReport } from ${JSON.stringify(pathToFileURL(resolve("src/run-report.ts")).href)};`,
+        `import { startRunReport } from ${JSON.stringify(pathToFileURL(resolve("src/pulses/run-report.ts")).href)};`,
         `startRunReport({ file: ${JSON.stringify(file)}, command: ["regenerate"], specFile: "app.plain", projectDir: ${JSON.stringify(dir)}, models: { harness: {}, coding: {}, judge: {} } });`,
         `process.on("SIGTERM", () => process.exit(143));`,
         `console.log("ready");`,

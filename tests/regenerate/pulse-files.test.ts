@@ -2,12 +2,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { debugMode } from "../../src/config.ts";
-import { tidyCaches } from "../../src/regenerate/agent-env.ts";
-import { debugDir, startDebugLog } from "../../src/regenerate/debug-log.ts";
-import { diagnosisPrompt } from "../../src/regenerate/diagnose.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { keepOutput } from "../../src/regenerate/testing.ts";
+import { debugMode } from "../../src/project/config.ts";
+import { tidyCaches } from "../../src/sandbox/agent-env.ts";
+import { debugDir, startDebugLog } from "../../src/ledger/debug-log.ts";
+import { diagnosisPrompt } from "../../src/review/diagnose.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { keepOutput } from "../../src/agent/testing.ts";
 
 let project: string;
 const modules = () => join(project, "plain_modules");

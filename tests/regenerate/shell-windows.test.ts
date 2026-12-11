@@ -47,14 +47,14 @@ vi.mock("node:child_process", async (importOriginal) => ({
   },
 }));
 
-let shell: typeof import("../../src/regenerate/shell.ts");
+let shell: typeof import("../../src/sandbox/shell.ts");
 let dir: string;
 const platform = process.platform;
 
 beforeAll(async () => {
   Object.defineProperty(process, "platform", { value: "win32" });
   vi.resetModules();
-  shell = await import("../../src/regenerate/shell.ts");
+  shell = await import("../../src/sandbox/shell.ts");
   dir = mkdtempSync(join(tmpdir(), "turri-shell-windows-"));
 });
 afterAll(() => {

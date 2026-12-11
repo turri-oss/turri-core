@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EnvironmentError } from "../../src/regenerate/environment-error.ts";
-import { abandonWork, committedText, diffSinceSnapshot, head, historyLog, historyShow, landWork, markWork, recordHistory, resetToLastCommit, startWork, workDiff, workSnapshot } from "../../src/regenerate/lineage.ts";
-import { copyRequiredCode } from "../../src/regenerate/requires.ts";
+import { EnvironmentError } from "../../src/agent/environment-error.ts";
+import { abandonWork, committedText, diffSinceSnapshot, head, historyLog, historyShow, landWork, markWork, recordHistory, resetToLastCommit, startWork, workDiff, workSnapshot } from "../../src/project/lineage.ts";
+import { copyRequiredCode } from "../../src/project/requires.ts";
 import * as project from "../../src/api/project.ts";
 
 let root: string;

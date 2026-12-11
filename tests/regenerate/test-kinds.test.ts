@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildConformancePrompt } from "../../src/regenerate/prompt.ts";
-import { conformanceLabel, labelsPrompt, labelsPromptFor, misplacedConformanceTests, misplacedTestsPrompt, missingTestLabels, scenarioLabel } from "../../src/regenerate/test-kinds.ts";
+import { conformanceLabel, labelsPrompt, labelsPromptFor, misplacedConformanceTests, misplacedTestsPrompt, missingTestLabels, scenarioLabel } from "../../src/plan/test-kinds.ts";
 
 let tests: string;
 beforeEach(() => {

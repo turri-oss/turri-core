@@ -7,7 +7,7 @@ import {
   findTestRemovals,
   inventoryTests,
   removalChallengePrompt,
-} from "../../src/regenerate/testing.ts";
+} from "../../src/agent/testing.ts";
 
 let dir: string;
 
@@ -92,7 +92,7 @@ describe("the challenge the harness sends", () => {
 
 describe("long output, as an agent is shown it", () => {
   it("is shown whole up to 60,000 characters - every failing test's whole trace - and past that, its last 60,000", async () => {
-    const { truncateOutput } = await import("../../src/regenerate/testing.ts");
+    const { truncateOutput } = await import("../../src/agent/testing.ts");
     const traces = Array.from({ length: 30 }, (_, n) => `FAILED test_${n}\nTraceback (most recent call last):\n${"  frame\n".repeat(150)}AssertionError: ${n}`).join("\n");
     expect(traces.length).toBeGreaterThan(20_000);
     expect(truncateOutput(traces, "/p/log")).toBe(traces);
@@ -107,7 +107,7 @@ describe("long output, as an agent is shown it", () => {
   });
 
   it("is kept whole in the project's scratch area when it had to be cut", async () => {
-    const { keepFullOutput } = await import("../../src/regenerate/testing.ts");
+    const { keepFullOutput } = await import("../../src/agent/testing.ts");
     const root = mkdtempSync(join(tmpdir(), "turri-logs-"));
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -124,7 +124,7 @@ describe("read_output: the whole of an output that was cut", () => {
   const execute = (tool: any, params: Record<string, unknown>) => tool.execute("id", params, undefined, undefined, undefined).then((r: any) => r.content[0].text as string);
 
   it("reads a kept output by its id, a range of lines or the lines matching a pattern, each with its number", async () => {
-    const { keepFullOutput, readOutputTool } = await import("../../src/regenerate/testing.ts");
+    const { keepFullOutput, readOutputTool } = await import("../../src/agent/testing.ts");
     const root = mkdtempSync(join(tmpdir(), "turri-logs-"));
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -137,7 +137,7 @@ describe("read_output: the whole of an output that was cut", () => {
   });
 
   it("reads nothing but the kept outputs: an id that is a path, or names none kept, is refused", async () => {
-    const { readOutputTool } = await import("../../src/regenerate/testing.ts");
+    const { readOutputTool } = await import("../../src/agent/testing.ts");
     const root = mkdtempSync(join(tmpdir(), "turri-logs-"));
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -148,7 +148,7 @@ describe("read_output: the whole of an output that was cut", () => {
   });
 
   it("takes in a shell's cut output too, so the agent is pointed at the tool and not at a file outside its walls", async () => {
-    const { keptShellOutput } = await import("../../src/regenerate/testing.ts");
+    const { keptShellOutput } = await import("../../src/agent/testing.ts");
     const root = mkdtempSync(join(tmpdir(), "turri-logs-"));
     const code = join(root, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
@@ -182,12 +182,12 @@ describe("a test run's output, as an agent is shown it", () => {
   ].join("\n");
 
   it("is whole when it is short", async () => {
-    const { shownTestOutput } = await import("../../src/regenerate/testing.ts");
+    const { shownTestOutput } = await import("../../src/agent/testing.ts");
     expect(shownTestOutput("Ran 3 tests\nOK\n", "/p/run.log")).toBe("Ran 3 tests\nOK\n");
   });
 
   it("is the failures with their traces, the counts and the end - not the logging - with the whole a read_output away", async () => {
-    const { shownTestOutput } = await import("../../src/regenerate/testing.ts");
+    const { shownTestOutput } = await import("../../src/agent/testing.ts");
     const shown = shownTestOutput(maven, "/p/plain_modules/.turri/logs/2026-run_unittests.sh.log");
     expect(shown.length).toBeLessThan(16_000);
     expect(shown).toMatch(/^\[turri: the run printed 3012 lines; shown are its failures, its counts and its end - the whole is kept as `2026-run_unittests\.sh\.log`: call read_output with that id for the rest - it is not a file in your folder\]\n/);

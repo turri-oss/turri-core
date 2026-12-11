@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { groupProblems, planChunks, placeProblems, shortTitle, titlePrompt, titleProblems, MAX_LINES_PER_JOB, type ChunkAgents, type GroupAnswer, type PlaceAnswer, type TitleAnswer, type TitleGroup } from "../../src/regenerate/chunk-plan.ts";
-import { checkDraft, netChanges, stepsOf, type PlanInput } from "../../src/regenerate/chunk-plan.ts";
+import { groupProblems, planChunks, placeProblems, shortTitle, titlePrompt, titleProblems, MAX_LINES_PER_JOB, type ChunkAgents, type GroupAnswer, type PlaceAnswer, type TitleAnswer, type TitleGroup } from "../../src/plan/chunk-plan.ts";
+import { checkDraft, netChanges, stepsOf, type PlanInput } from "../../src/plan/chunk-plan.ts";
 
 const item = (markdown: string) => ({ markdown });
 /** A func-id for a functional spec's text: its first words, as a person would name it. */
@@ -108,7 +108,7 @@ describe("cutting the queue's work into jobs", () => {
   });
 
   it("titles the pulse of changes to what is built by what it changes - its func-ids, or the kinds of item", async () => {
-    const { builtTitle } = await import("../../src/regenerate/chunk-plan.ts");
+    const { builtTitle } = await import("../../src/plan/chunk-plan.ts");
     const change = (section: string, after: object) => ({ kind: "change", section, after: JSON.stringify(after), before: JSON.stringify(after), position: 0 }) as never;
     expect(builtTitle([change("functional specs", { id: "top-words", markdown: "x" })])).toBe("Changes to top-words");
     expect(builtTitle([change("functional specs", { id: "a" }), change("functional specs", { id: "b" }), change("functional specs", { id: "c" }), change("definitions", { markdown: "- :X: is y." })])).toBe(
@@ -228,7 +228,7 @@ describe("cutting the queue's work into jobs", () => {
   });
 
   it("asks the grouping agent for fewer, fuller pulses - one feature together, a spec alone only when independent", async () => {
-    const { groupPrompt } = await import("../../src/regenerate/chunk-plan.ts");
+    const { groupPrompt } = await import("../../src/plan/chunk-plan.ts");
     const prompt = groupPrompt([{ number: 1, text: "- spec 1" }], 5);
     expect(prompt).toContain("fewer, fuller jobs: each job costs a\ncoding session, a test run and a review. So group by default");
     expect(prompt).toContain("up to 5");
@@ -237,7 +237,7 @@ describe("cutting the queue's work into jobs", () => {
   });
 
   it("asks the grouping agent to place each change to what is built - with the new work it is about by default, first when it reshapes what that is built on", async () => {
-    const { groupPrompt } = await import("../../src/regenerate/chunk-plan.ts");
+    const { groupPrompt } = await import("../../src/plan/chunk-plan.ts");
     const built = [{ number: 1, kind: "taken out" as const, what: "functional spec", module: "todo", id: "remove-task", text: "A :Task: can be removed." }];
     const prompt = groupPrompt([{ number: 1, text: "- spec 1" }], 3, built);
     expect(prompt).toContain("With a group, by default, when it is about the same thing as the group's new functional specs");
@@ -517,7 +517,7 @@ describe("titling the pulses no agent titled", () => {
     expect(checkDraft(from, plan)).toEqual([]);
     expect(plan.map((job) => job.title)).toEqual(SPECS.map((_, index) => `Tests ${index + 1}`));
     expect(asked).toEqual([{ groups: SPECS.map((spec, index) => ({ number: index + 1, specs: [spec] })), track: "conformance" }]);
-    const { titlePrompt } = await import("../../src/regenerate/chunk-plan.ts");
+    const { titlePrompt } = await import("../../src/plan/chunk-plan.ts");
     expect(titlePrompt(asked[0]!.groups, "conformance")).toContain("writes and runs the conformance tests");
     expect(titlePrompt(asked[0]!.groups, "conformance")).toContain("At most 10 words and 70 characters");
   });

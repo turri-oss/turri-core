@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile, writePlain } from "../test-plain.ts";
 import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../../src/plain/spec.ts";
-import { createJobRegistry } from "../../src/regenerate/jobs.ts";
-import { createWorkLoop, type JobRunner, type MapCodebase, type MapPlan, type MapPulse } from "../../src/regenerate/loop.ts";
-import { recordHistory } from "../../src/regenerate/lineage.ts";
-import { writeCodeRecord } from "../../src/regenerate/records.ts";
-import { createSpecMapSource, defaultMapFiles, focusOf, importLabel, layOut, lineDiff, markSpecMap, pageItems, readSpecMap, rungOf, type MapItem, type MapPage, type MarkedPage } from "../../src/regenerate/spec-map.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
+import { createWorkLoop, type JobRunner, type MapCodebase, type MapPlan, type MapPulse } from "../../src/pulses/loop.ts";
+import { recordHistory } from "../../src/project/lineage.ts";
+import { writeCodeRecord } from "../../src/project/records.ts";
+import { createSpecMapSource, defaultMapFiles, focusOf, importLabel, layOut, lineDiff, markSpecMap, pageItems, readSpecMap, rungOf, type MapItem, type MapPage, type MarkedPage } from "../../src/pulses/spec-map.ts";
 
 let dir: string;
 let cwd: string;
