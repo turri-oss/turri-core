@@ -2,7 +2,7 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
-## Unreleased
+## 0.7.1 - 2026-12-11
 
 ### Added
 
@@ -10,14 +10,29 @@
 - **login says how each provider is signed in to, and switches it**: `OpenAI: signed in with OPENAI_API_KEY, set in your shell`, an API key pi keeps, or your account - kept, or another way taken: the account (a ChatGPT subscription, say), another key, or back to the shell's key, the sign-in pi keeps forgotten. `signInState(source, provider, usingOAuth)` in `@turri-dev/core/models` says it for any front end.
 - **OpenAI's ChatGPT sign-in names turri, not pi** - "Use ChatGPT to sign in to turri": `signInOptions(provider, getDeviceId)` in `@turri-dev/core/models` gives pi's login turri's name where a provider shows one, `SIGN_IN_NAME`. Codex's sign-in keeps pi's, which OpenAI checks rather than shows.
 - **The page the browser lands on once signed in shows turri's mark, not pi's logo** - pi draws it and takes no other: `showingTurriPage(signIn)` in `@turri-dev/core/models` runs a sign-in with turri's jellyfish in its place (`turriSignInPage`), the rest of pi's page as it is.
-- **`~/.turri/AGENTS.md` is your own guidance for every turri chat**: given to each chat and the sentinel every turn, first among its context files, as pi gives its own `~/.pi/agent/AGENTS.md` - never to the agents of a pulse ([your global config](docs/config.md#your-global-config)).
+- **`~/.turri/AGENTS.md` is your own guidance for every turri chat**, and the project's and codebase's `AGENTS.md` files are forwarded to sub-agents, `cultivate` skills and regenerating agents ([your global config](docs/config.md#your-global-config)).
 - **`Frontend.signIn(provider)`**: the front end's own sign-in to a provider, which `/login` opens - pi's dialog in the terminal. Without it, `/login` says what to set ([the front end](docs/core.md#the-front-end)).
 - **login's questions are the core's** (`askLogin`, `loginContext`, `providersOf`, `modelsNamedIn` and their types in `@turri-dev/core/project`), so every front end asks them the same; `signInHelp(models)` says how to sign in to a pair, and `signInHint(provider)`, in `@turri-dev/core/models`, to one provider.
+- **Every codebase keeps a code map (`.turri-codemap.json`)**, recording for each functional spec the files its pulses changed and what each added, and coding agents label implemented functional specs as `module:func-id` in comments.
+- **Regenerating from scratch in a `build-into:` folder rebuilds in place without deleting your files**: the first pulse takes the functional specs' code out using the code map, and subsequent pulses rebuild them with the old code and `.git` history sealed off ([building into a folder](docs/regenerating.md#building-into-a-folder)).
+- **`pulse-mode: module`** plans one pulse per module instead of grouping individual functional specs, and **`capture-conformance: false`** skips conformance tests in a captured project; both are persisted when passed to `openProject` ([config](docs/config.md)).
+- **Session sub-agent tracking (`Turri.subagents` and `subagent` events)** records every writer and sub-agent run across the session with its live trace, model, duration and cost.
+- **Silent 5-minute pulse checkpoints and immediate failure notifications**: a read-only background check inspects long-running pulses every five minutes and alerts the chat once idle only when something is wrong (a broken testing script, a spec contradiction or an agent stuck in circles), and any failed pulse notifies the chat as soon as it ends.
 
 ### Changed
 
 - **The global config's models are offered, no longer taken without asking.** A project starting from them names none of its own and follows the global config, as before, but only once the person picks them, first in the list - an existing config's models now give way to them too, its other settings kept.
 - **`initConfig` says what it wrote in parts** (`InitConfigResult.parts`: what was written, how to sign in, what next) and names the file (`path`), for a front end that signs in between them. Its sign-in line names `turri login` and `/login` rather than pi's `/login` alone.
+- **A `build-into:` project runs its testing scripts in place on the application folder by default** (`testing-scripts-run-on: in-place`), reusing installed dependencies and build caches instead of staging a scratch copy on every run; `implement-unit-testing-script` and `implement-conformance-testing-script` bundle existing-codebase TypeScript and Python reference scripts ([building into a folder](docs/regenerating.md#building-into-a-folder)).
+- **`/regenerate` with nothing named on an up-to-date module regenerates all of its functional specs again**, keeping and redoing its code.
+- **Coding and conformance turns extend past `turn-limit` while actively streaming**, stopping on 30 seconds of silence or a 10-minute outer cap.
+- **`src/` is organised into 19 layered internal libraries** with explicit `index.ts` interfaces and downward-only layer boundaries enforced by `tests/boundary.test.ts`, with all five public package entries unchanged.
+
+### Fixed
+
+- **`/capture` of a path inside an owning codebase writes into that codebase's existing `plain/` project** instead of creating a nested `plain/` folder.
+- **In `requires` chains, each module's implementation reqs, definitions and pulse labels stay scoped to its own pulse**, and a base folder's files are never mistaken for misplaced conformance tests.
+- **Updated lockfile dependencies** (`npm audit fix`) with no breaking changes.
 
 ## 0.7.0 - 2026-12-07
 
