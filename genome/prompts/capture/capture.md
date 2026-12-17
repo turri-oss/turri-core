@@ -45,7 +45,7 @@ your plan for what is left.{{/if}}
 The pieces of this codebase captured before this one, as the person asked for them:
 {{pieces}}
 
-What they wrote is in {{plainDir}}, and this piece builds on it. Its modules continue their chain: the first requires the
+What they wrote is in {{plainDir}}, and this piece builds on it. Its modules continue their chain: the first sets its `base` to the
 last module of the pieces before, and each adds to the software built so far - the same interface, extended. What is
 captured there is not captured again: use its modules and concepts as they are. Change an earlier piece's module only
 where this piece cannot be captured without it, and say each change in the report. A piece stopped before it was done
@@ -227,13 +227,14 @@ You are done when:
   it. The stack, the conventions and the concepts more than one module uses are in import modules, in
   {{plainDir}}/template, each defined once - those of the pieces before used, never defined again.
 {{else}}
-- The modules, each one concern, require each other in a chain, so each builds only on what is before it, and the code
+- The modules, each one concern, build on each other in a `base` chain, so each builds only on what is before it, and the code
   that runs everything comes last. The stack, the conventions and the concepts more than one module uses are in import
   modules, in {{plainDir}}/template, each defined once.
 {{/if}}
 - What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
   {{plainDir}}/base already, at the paths it has: turri copied there every file of the codebase that is neither code nor
-  tests, and named it in `base-folder:`, and copies them again at each /capture. {{#if buildsInto}}The regenerated code is
+  tests, and named it in `base-folder:` in `config.turri.yaml` (a seed directory on disk for the chain's bottom module -
+  not a `.plain` module, so never list it under `base:` in `.plain` frontmatter), and copies them again at each /capture. {{#if buildsInto}}The regenerated code is
   built on the codebase itself, where those files are, so the base folder is not used while {{plainDir}} builds into it.
   {{else}}The regenerated code starts from that folder. {{/if}}The ***plain refers to what the software reads there by its
   path. The folder is turri's, made again from the codebase at each /capture. Authored user-observable assets that live

@@ -72,6 +72,6 @@ A provider's task is flattened into a :Task: field by field:
 
 ## Authority and reach
 - An annex binds as the implementation reqs do: it is their detail, never a suggestion
-- Like implementation reqs, it stays in its module: `requires` never passes it on
+- Like implementation reqs, it stays in its module: `base` never passes it on
 - It is as concise as the ***plain (`concise-specs.md`): an annex that reads like the code told in prose is at the
   wrong level

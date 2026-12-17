@@ -21,7 +21,7 @@ The functional spec to break down, plus the full `.plain` file it belongs to.
 
 ## Workflow
 
-1. **Read the full `.plain` file** — definitions, implementation reqs, and all functional specs (including `requires` modules) to understand context.
+1. **Read the full `.plain` file** — definitions, implementation reqs, and all functional specs (including `base` modules) to understand context.
 2. **Identify the functional spec to break down** — the one flagged as too complex or pointed to by the user.
 3. **Analyze why it is too complex** — use the signs in `func-specs.md` (*Complexity limit*):
    - Multiple distinct behaviors bundled together?
@@ -38,7 +38,7 @@ The functional spec to break down, plus the full `.plain` file it belongs to.
 5. **Draft the replacements** — write the smaller functional specs in chronological order, each with its own func-id per `semantic-ids.md`; the replacement that keeps the original's main behaviour may keep the original's func-id. The first replacement typically sets up the foundation, and subsequent ones layer behavior on top.
 6. **Verify functional completeness** — this is critical. The replacements taken together must cover **100% of the behaviour** the original describes. Walk through every behavior, condition, and detail in the original and confirm it appears in exactly one of the replacements. Nothing may be lost, weakened, or left implicit. If any behaviour from the original is missing, add it to the appropriate replacement or create an additional one.
 7. **Verify each replacement** — judge each against the complexity limit, and split again any that is still too large.
-8. **Check for conflicts** — run `analyze-func-specs` **once** with the full set of replacements plus every existing functional spec in the file and its `requires` chain. The batched analyzer reports every conflicting pair (replacement × existing and replacement × replacement) in one call — do not loop over pairs. Resolve each reported pair with `resolve-spec-conflict`, then re-run `analyze-func-specs` over the touched set until the verdict is `COMPATIBLE`.
+8. **Check for conflicts** — run `analyze-func-specs` **once** with the full set of replacements plus every existing functional spec in the file and its `base` chain. The batched analyzer reports every conflicting pair (replacement × existing and replacement × replacement) in one call — do not loop over pairs. Resolve each reported pair with `resolve-spec-conflict`, then re-run `analyze-func-specs` over the touched set until the verdict is `COMPATIBLE`.
 9. **Replace in the file** — remove the original functional spec (heading and body) and insert the replacements in its position, each as a `# <func-id>` heading with its body, preserving chronological order.
 10. **Bring the test plain files in step**, in the same ***plain diff - every replacement gets its test plain file, each scenario of the original's moves to the replacement it tests, and the original's file is deleted when its func-id is gone (*Keeping test plain files in step* in `test-plain-files.md`). No scenario is written for a replacement that the original's did not have.
 11. **Read the file again** to confirm correct placement and syntax.
@@ -204,7 +204,7 @@ A :Report: is exported to PDF, laying out multi-page tables with repeating heade
 A :Report: is exported to PDF using :PdfRenderer:, embedding charts rendered from :Report: data.
 ```
 
-The extracted component's functional spec and the rewritten original must together still cover 100% of the original behaviour (step 6): the original must **reference** the component, never re-describe it. Keep the component's technology and architecture choices in `***implementation reqs***`, not in the functional spec. If the component is a self-contained subsystem or will be reused across modules, promote it to its own module - one that `requires` it, following `requires-modules.md`, or with `refactor-module` - instead of a sibling functional spec.
+The extracted component's functional spec and the rewritten original must together still cover 100% of the original behaviour (step 6): the original must **reference** the component, never re-describe it. Keep the component's technology and architecture choices in `***implementation reqs***`, not in the functional spec. If the component is a self-contained subsystem or will be reused across modules, promote it to its own module - one that builds on it via `base`, following `base-modules.md`, or with `refactor-module` - instead of a sibling functional spec.
 
 ## Preserving Chronological Order
 

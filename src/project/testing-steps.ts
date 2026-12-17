@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { conformanceTestsOn } from "./conformance-switch.ts";
 import { configModuleFor, configModulePinned, testDirOf, withConfigModule } from "./config.ts";
-import { IMPORT_DIRECTIVE, readPlainSourceMetadata } from "../plain/index.ts";
-import { FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
+import { IMPORTS_DIRECTIVE, loadFrontmatter, namesIn } from "../plain/index.ts";
+import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { isStdlibModule, STDLIB_ROOT } from "../plain/index.ts";
 import { projectDirOf, resolveTemplateDirs } from "./paths.ts";
 import { hasScenarios } from "./records.ts";
@@ -40,7 +40,7 @@ function stdlibStackOf(plainFile: string): { kind: string; stack: string } | und
     seen.add(path);
     let imports: string[];
     try {
-      imports = (readPlainSourceMetadata(readFileSync(path, "utf8")).metadata[IMPORT_DIRECTIVE] as string[] | undefined) ?? [];
+      imports = namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]);
     } catch {
       return undefined;
     }
@@ -87,7 +87,7 @@ export function conformanceScriptOf(plainFile: string, buildDir?: string): { scr
 /** The functional specs of a codebase's tree - its own, or ones it inherits - that have scenarios, as `module:func-id`, a module below's first. */
 function withScenarios(tree: MarshalledPlainSource, moduleName: string): string[] {
   const items = (section: string) => ((tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []);
-  return [...items(REQUIRED_FUNCTIONAL_SPECS), ...items(FUNCTIONAL_REQUIREMENTS)].filter(hasScenarios).map((item) => `${item.module ?? moduleName}:${item.id}`);
+  return [...items(BASE_FUNCTIONAL_SPECS), ...items(FUNCTIONAL_REQUIREMENTS)].filter(hasScenarios).map((item) => `${item.module ?? moduleName}:${item.id}`);
 }
 
 /** Specs named in a line: the first three, and how many more. */

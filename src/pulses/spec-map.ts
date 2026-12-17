@@ -7,7 +7,7 @@ import {
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
   NON_FUNCTIONAL_REQUIREMENTS,
-  REQUIRED_FUNCTIONAL_SPECS,
+  BASE_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
@@ -21,7 +21,7 @@ import { historyOf, recordDirOf } from "../project/index.ts";
 import { codeTree, hasScenarios, marksTestsAgain, readRecord, RECORD_FILE } from "../project/index.ts";
 import { pureRenames } from "../plan/index.ts";
 import { specFilesOf } from "../regenerate/index.ts";
-import { builtTips, resolveRequiresChain, type ChainEntry } from "../project/index.ts";
+import { builtTips, resolveBaseChain, type ChainEntry } from "../project/index.ts";
 import { changesBetween, layoutOf, serializeTree, type SpecChange } from "../plan/index.ts";
 import { SCRIPTS_DIR } from "../project/index.ts";
 import { testingGap } from "../project/index.ts";
@@ -87,8 +87,8 @@ export interface MapPage {
   buildDir: string;
   /** The files it imports, as shown, in the order it reads them. */
   imports: string[];
-  /** The module it requires - whose code it is built on - when it requires one. */
-  requires?: string;
+  /** The base module - whose code it is built on - when it has one. */
+  base?: string;
   /** Whether any of its functional specs has scenarios, and so conformance tests to write: its test reqs are used. */
   conformance?: boolean;
   /** Its functional specs have scenarios, and a step of adding tests is skipped - the test reqs, or the conformance testing script: what is missing, in a few words. */
@@ -140,7 +140,7 @@ function moduleTree(tree: MarshalledPlainSource | null, module: string, own: boo
   return {
     [DEFINITIONS]: itemsOf(tree, DEFINITIONS).filter(mine),
     [NON_FUNCTIONAL_REQUIREMENTS]: itemsOf(tree, NON_FUNCTIONAL_REQUIREMENTS).filter(mine),
-    [FUNCTIONAL_REQUIREMENTS]: own ? itemsOf(tree, FUNCTIONAL_REQUIREMENTS) : itemsOf(tree, REQUIRED_FUNCTIONAL_SPECS).filter((item) => item.module === module),
+    [FUNCTIONAL_REQUIREMENTS]: own ? itemsOf(tree, FUNCTIONAL_REQUIREMENTS) : itemsOf(tree, BASE_FUNCTIONAL_SPECS).filter((item) => item.module === module),
   };
 }
 
@@ -338,7 +338,7 @@ function depsOf(entry: ChainEntry, codebase: ChainEntry, testsDir: string): stri
 
 /** The chain a file's map reads: where its code lives - its furthest-built tip - or its own requires chain. */
 function chainOf(plainFile: string): ChainEntry[] {
-  return builtTips(plainFile)[0] ?? resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true });
+  return builtTips(plainFile)[0] ?? resolveBaseChain(plainFile, [], undefined, { allowNoFunctionalities: true });
 }
 
 /**
@@ -388,7 +388,7 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
           buildDir: codebase.buildDir,
           imports: [],
           items: [],
-          ...(entry.requires !== null ? { requires: entry.requires } : {}),
+          ...(entry.base !== null ? { base: entry.base } : {}),
         };
         const spec = specOf(home);
         if (spec instanceof Error) {
@@ -409,7 +409,7 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
         const items = pageItems({ module: entry.moduleName, own: home === at, spec, record, tested }).map((item) =>
           item.funcId !== undefined && renamedFrom.has(item.funcId) && item.state !== "removed" ? { ...item, renamedFrom: renamedFrom.get(item.funcId)! } : item,
         );
-        const own = home === at ? ((spec[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? []) : ((spec[REQUIRED_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? []).filter((item) => item.module === entry.moduleName);
+        const own = home === at ? ((spec[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? []) : ((spec[BASE_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? []).filter((item) => item.module === entry.moduleName);
         // Its scenarios untested for a step of adding tests skipped in the codebase that writes their tests: said on its row.
         // Read again once a script is added to the project, or taken out.
         if (own.some(hasScenarios)) for (const path of [projectDir, join(projectDir, SCRIPTS_DIR)]) deps.add(path);
@@ -642,7 +642,7 @@ function findDefaultMapFiles(cwd: string): string[] {
   for (const file of files) {
     try {
       for (const path of specFilesOf(file).slice(1)) below.add(path);
-      for (const entry of resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true }).slice(0, -1)) below.add(resolve(entry.plainFile));
+      for (const entry of resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true }).slice(0, -1)) below.add(resolve(entry.plainFile));
     } catch {
       /* a file that does not parse is still shown */
     }

@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/java
   - stdlib/cli/common
 description: A command-line tool in Java 21 with picocli 4 and Maven.

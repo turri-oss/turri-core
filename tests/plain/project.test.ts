@@ -123,7 +123,7 @@ describe("binding test plain files", () => {
     write(join(root, "todo.plain"), MODULE);
     write(join(root, "tests/a.plain"), scenarioFile("tasks", "add-task", "# works\nIt works.\n"));
     expect(messageOf(() => parse(root))).toBe(
-      "Plain syntax error: Test plain file 'tests/a.plain' binds to module 'tasks', which is not the entry module or one of its required modules (todo).",
+      "Plain syntax error: Test plain file 'tests/a.plain' binds to module 'tasks', which is not the entry module or one of its base modules (todo).",
     );
   });
 
@@ -179,7 +179,7 @@ describe("binding test plain files", () => {
     );
     write(
       join(root, "todo.plain"),
-      "---\nrequires:\n  - core\nimport:\n  - shared\n---\n\n***implementation reqs***\n\n- A req.\n\n" +
+      "---\nbase:\n  - core\nimports:\n  - shared\n---\n\n***implementation reqs***\n\n- A req.\n\n" +
         "***functional specs***\n\n# add-task\nA :Task: can be added at a :Clock: time.\n",
     );
     write(join(root, "tests/todo/add-task.plain"), scenarioFile("todo", "add-task", "# works\nA :Task: at :Clock:.\n"));
@@ -191,10 +191,10 @@ describe("binding test plain files", () => {
     expect(scenarioIds(functionalities(result)["add-task"]!)).toEqual(["works"]);
   });
 
-  it("does not let a required module's scenarios name the top module's concepts", () => {
+  it("does not let a base module's scenarios name the top module's concepts", () => {
     const root = tmp();
     write(join(root, "core.plain"), "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nIt stores.\n");
-    write(join(root, "todo.plain"), "---\nrequires:\n  - core\n---\n\n" + MODULE);
+    write(join(root, "todo.plain"), "---\nbase:\n  - core\n---\n\n" + MODULE);
     write(join(root, "tests/core/store-task.plain"), scenarioFile("core", "store-task", "# stores\nA :Task: is kept.\n"));
     expect(messageOf(() => parse(root))).toContain("Concept :Task: used in scenario `stores` is not defined in module 'core'");
   });
@@ -224,10 +224,10 @@ describe("binding test plain files", () => {
     expect(messageOf(() => parse(root, true))).toContain("The `***conformance tests***` section has no scenarios");
   });
 
-  it("checks the required modules first", () => {
+  it("checks the base modules first", () => {
     const root = tmp();
     write(join(root, "core.plain"), "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nIt stores.\n");
-    write(join(root, "todo.plain"), "---\nrequires:\n  - core\n---\n\n" + MODULE);
+    write(join(root, "todo.plain"), "---\nbase:\n  - core\n---\n\n" + MODULE);
     expect(messageOf(() => parse(root, true))).toContain("Functionality core:store-task has no test plain file");
   });
 });

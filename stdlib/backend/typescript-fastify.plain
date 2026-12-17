@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/backend/common
 description: A backend in TypeScript on Node.js 24 with Fastify 5, TypeBox and its built-in pino logs.

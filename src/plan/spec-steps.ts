@@ -9,7 +9,7 @@ import {
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
   NON_FUNCTIONAL_REQUIREMENTS,
-  REQUIRED_FUNCTIONAL_SPECS,
+  BASE_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
   getInheritedFunctionalSpecs,
   type MarshalledPlainSource,
@@ -73,7 +73,7 @@ export function summarizeDiff(diff: string, style: DiffStyle = PLAIN_DIFF): stri
  */
 
 /** The sections of a tree, in the order they are written. Written even when empty, so they never change. */
-export const TREE_SECTIONS = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS];
+export const TREE_SECTIONS = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS];
 
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
@@ -147,7 +147,7 @@ export function sameSpec(before: MarshalledPlainSource, after: MarshalledPlainSo
       .map((key) => [key, sortKeys(tree[key])]);
     return JSON.stringify({
       sections: [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS].map((heading) => list(tree, heading).sort()),
-      specs: [...list(tree, REQUIRED_FUNCTIONAL_SPECS), ...list(tree, FUNCTIONAL_REQUIREMENTS)].sort(),
+      specs: [...list(tree, BASE_FUNCTIONAL_SPECS), ...list(tree, FUNCTIONAL_REQUIREMENTS)].sort(),
       others,
     });
   };
@@ -386,7 +386,7 @@ export function changesBetween(before: string, after: string): SpecChange[] {
 }
 
 /** The sections whose items are functional specs, each known by its func-id. */
-const FUNCTIONAL_SECTIONS = [FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS];
+const FUNCTIONAL_SECTIONS = [FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS];
 
 /** A functional spec's identity - its func-id, and its module for one a module below has - or undefined for any other line. */
 function identityOfLine(line: string | undefined): string | undefined {
@@ -740,7 +740,7 @@ export function plainText(serialized: string, layout?: SpecLayout): string {
     if (header !== undefined) sections.push({ key: header.key, items: [] });
     else sections.at(-1)?.items.push(fileItemText(line));
   }
-  const own = sections.filter((section) => section.key !== REQUIRED_FUNCTIONAL_SPECS && section.items.length > 0);
+  const own = sections.filter((section) => section.key !== BASE_FUNCTIONAL_SPECS && section.items.length > 0);
   if (layout === undefined) return own.map((section) => [`***${section.key}***`, "", ...section.items].join("\n")).join("\n\n");
 
   const place = (key: string) => {
@@ -782,7 +782,7 @@ export function diffRequiredSpecs(before: string, after: string, file = "spec.pl
         section = header.key;
         continue;
       }
-      if (section !== REQUIRED_FUNCTIONAL_SPECS) continue;
+      if (section !== BASE_FUNCTIONAL_SPECS) continue;
       const module = (JSON.parse(line) as { module?: string }).module ?? "";
       found.set(module, [...(found.get(module) ?? []), fileItemText(line)]);
     }

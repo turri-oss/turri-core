@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/go
   - stdlib/cli/common
 description: A command-line tool in Go 1.25 with Cobra.

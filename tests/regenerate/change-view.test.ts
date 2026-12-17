@@ -125,9 +125,9 @@ describe("a job's change as its agent is given it", () => {
   });
 
   it("shows a required module's functional spec under the functional specs heading its file has, never the parser's key for it", () => {
-    const diff = changeDiff([add("required functional specs", 1, "- The :Engine: starts.")], "app.plain");
+    const diff = changeDiff([add("base functional specs", 1, "- The :Engine: starts.")], "app.plain");
     expect(diff).toContain(" ***functional specs***\n+- The :Engine: starts.");
-    expect(diff).not.toContain("required functional specs");
+    expect(diff).not.toContain("base functional specs");
   });
 
   it("leaves the test reqs out of a code job's change, and keeps them in a conformance job's", () => {

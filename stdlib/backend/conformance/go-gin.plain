@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/backend/conformance/common
 description: Conformance tests for stdlib/backend/go-gin as a Go module with go test.
 ---

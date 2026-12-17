@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/backend/conformance/common
 description: Conformance tests for stdlib/backend/rust-axum as a Cargo package with reqwest.
 ---

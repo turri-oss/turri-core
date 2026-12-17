@@ -262,14 +262,14 @@ description: 'Plain file with frontmatter'
     ).toThrow("defines functionalities but specifies no implementation reqs");
   });
 
-  it("adds a hint about requires when implementation reqs are missing", () => {
+  it("adds a hint about base modules when implementation reqs are missing", () => {
     const plainSource: ParsedPlainSource = { [NON_FUNCTIONAL_REQUIREMENTS]: null };
     expect(() => validateFunctionalitiesHaveImplementationReqs(plainSource, "my_app", true)).toThrow(
-      "not inherited through 'requires'",
+      "not inherited from base modules — add them to this module, or list a module that provides them under 'imports'",
     );
   });
 
-  it("omits the requires hint when the module has no requires", () => {
+  it("omits the base hint when the module has no base", () => {
     const plainSource: ParsedPlainSource = { [NON_FUNCTIONAL_REQUIREMENTS]: null };
     let message = "";
     try {
@@ -277,7 +277,7 @@ description: 'Plain file with frontmatter'
     } catch (error) {
       message = (error as Error).message;
     }
-    expect(message).not.toContain("requires");
+    expect(message).not.toContain("base modules");
   });
 
   it("rejects a module with no functional specs section", () => {
@@ -642,7 +642,7 @@ Implement something nice and useful
 
     it.each([
       ["exported_concepts_defaults_exported.plain", "cannot export default concept"],
-      ["exported_concepts_inherited_reexported.plain", "cannot be re-exported"],
+      ["exported_concepts_inherited_reexported.plain", "from a base module cannot be re-exported"],
       ["exported_concepts_malformed.plain", "exports an invalid concept"],
       ["exported_concepts_missing_definition_example.plain", "'exported_concepts_missing_definition' exports"],
       ["exported_concepts_missing_definition.plain", "exports undefined concept"],

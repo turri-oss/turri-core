@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
 import { listFiles } from "../project/index.ts";
 import { readBaseRecord } from "../project/index.ts";
 import { renderPrompt } from "../project/index.ts";
@@ -123,7 +123,7 @@ export function testedSpecsOf(tree: MarshalledPlainSource | null | undefined): T
       conformance: (item[CONFORMANCE_TESTS] ?? []).map(({ id, text }) => ({ id, text })),
       acceptance: (item[ACCEPTANCE_TESTS] ?? []).map(({ id, text }) => ({ id, text })),
     }));
-  return [...of(REQUIRED_FUNCTIONAL_SPECS, true), ...of(FUNCTIONAL_REQUIREMENTS, false)];
+  return [...of(BASE_FUNCTIONAL_SPECS, true), ...of(FUNCTIONAL_REQUIREMENTS, false)];
 }
 
 const ID = "[a-z0-9]+(?:-[a-z0-9]+)*";

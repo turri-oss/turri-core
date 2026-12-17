@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/go
   - stdlib/backend/common
 description: A backend in Go 1.25 with Gin, validator tags and slog.

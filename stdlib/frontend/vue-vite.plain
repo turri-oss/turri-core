@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/frontend/common
 description: A frontend in Vue 3 and TypeScript with Vite, Vue Router and Pinia.

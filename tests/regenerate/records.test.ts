@@ -35,7 +35,7 @@ describe("a codebase built on another's code", () => {
     expect(inheritedRecord(base, "base")).toEqual({
       definitions: [{ markdown: "- :User: is a person.", module: "base" }],
       "implementation reqs": [{ markdown: "- :Implementation: is Python.", module: "base" }],
-      "required functional specs": [{ id: "register", markdown: "A :User: registers.", linked_resources: [], module: "base" }],
+      "base functional specs": [{ id: "register", markdown: "A :User: registers.", linked_resources: [], module: "base" }],
     });
   });
 
@@ -67,7 +67,7 @@ describe("a record written by an earlier turri", () => {
 
   it("is old when its functional specs were numbered, before they had func-ids", () => {
     expect(isOldRecord({ "functional specs": [{ markdown: "- One." }] })).toBe(true);
-    expect(isOldRecord({ "required functional specs": [{ markdown: "- One.", module: "base", frid: "1" }] })).toBe(true);
+    expect(isOldRecord({ "base functional specs": [{ markdown: "- One.", module: "base", frid: "1" }] })).toBe(true);
     expect(isOldRecord({ "functional specs": specs([["one", "One."]]) })).toBe(false);
     expect(isOldRecord({ "implementation reqs": items(["- A requirement."]) })).toBe(false);
   });
@@ -132,14 +132,14 @@ describe("what the conformance tests are written for", () => {
 
   it("takes in the functional specs of the modules below with scenarios, each by its module and func-id - the tip's suite holds the chain's", () => {
     const below = (entries: Array<[string, string]>, scenarios = true) => (scenarios ? tested(entries) : specs(entries)).map((item) => ({ ...item, module: "base" }));
-    const built = { "required functional specs": below([["register", "A user registers."], ["log-in", "A user logs in."]], false), "functional specs": specs([["add-task", "Add a task."]]) };
-    const spec = { "required functional specs": [...below([["register", "A user registers."]]), ...below([["log-in", "A user logs in."]], false)], "functional specs": tested([["add-task", "Add a task."]]) };
+    const built = { "base functional specs": below([["register", "A user registers."], ["log-in", "A user logs in."]], false), "functional specs": specs([["add-task", "Add a task."]]) };
+    const spec = { "base functional specs": [...below([["register", "A user registers."]]), ...below([["log-in", "A user logs in."]], false)], "functional specs": tested([["add-task", "Add a task."]]) };
     const target = conformanceTarget(built, null, spec);
-    expect(target["required functional specs"]).toEqual(below([["register", "A user registers."]]));
+    expect(target["base functional specs"]).toEqual(below([["register", "A user registers."]]));
     expect((target["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
     // The code of one below behind its spec: its tests stay as they are.
-    const now = { ...spec, "required functional specs": below([["register", "A user registers twice."]]) };
-    expect(conformanceTarget(built, target, now)["required functional specs"]).toEqual(below([["register", "A user registers."]]));
+    const now = { ...spec, "base functional specs": below([["register", "A user registers twice."]]) };
+    expect(conformanceTarget(built, target, now)["base functional specs"]).toEqual(below([["register", "A user registers."]]));
     expect(notBuilt(built, now, [{ module: "base", funcId: "register" }, { funcId: "add-task" }], "app")).toEqual([{ module: "base", funcId: "register" }]);
   });
 
@@ -148,7 +148,7 @@ describe("what the conformance tests are written for", () => {
     expect(inheritedTestsRecord(below, "base")).toEqual({
       "test reqs": items(["- :ConformanceTests: use pytest."]),
       definitions: [{ markdown: "- :User: is a person.", module: "base" }],
-      "required functional specs": tested([["register", "A :User: registers."]]).map((item) => ({ ...item, module: "base" })),
+      "base functional specs": tested([["register", "A :User: registers."]]).map((item) => ({ ...item, module: "base" })),
     });
   });
 

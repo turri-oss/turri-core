@@ -14,14 +14,14 @@ describe("***plain, highlighted by turri's own grammar", () => {
   });
 
   it("carries the front matter from the line that opens it to the one that closes it - its keys and the modules it names", () => {
-    expect(read(["---", "import:", "  - crm_common", "requires:", "  - base", "---", "import: is text again"])).toEqual([
+    expect(read(["---", "imports:", "  - crm_common", "base:", "  - core", "---", "imports: is text again"])).toEqual([
       ["---|-"],
-      ["import:|keyword"],
+      ["imports:|keyword"],
       ["  - |-", "crm_common|module"],
-      ["requires:|keyword"],
-      ["  - |-", "base|module"],
+      ["base:|keyword"],
+      ["  - |-", "core|module"],
       ["---|-"],
-      ["import: is text again|-"],
+      ["imports: is text again|-"],
     ]);
   });
 
@@ -48,7 +48,7 @@ describe("***plain, highlighted by turri's own grammar", () => {
     // A comment after it is not part of it.
     expect(read(["---", "module: todo # the task list", "---"])[1]).toEqual(["module:|keyword", " |-", "todo|module", " # the task list|-"]);
     // A module listed whole, as module: takes it - and a concept listed is still a concept.
-    expect(read(["---", "import:", "  - stdlib/backend/python-flask", "exported_concepts:", "  - :Order:", "---"]).slice(2, 5)).toEqual([
+    expect(read(["---", "imports:", "  - stdlib/backend/python-flask", "exported_concepts:", "  - :Order:", "---"]).slice(2, 5)).toEqual([
       ["  - |-", "stdlib/backend/python-flask|module"],
       ["exported_concepts:|keyword"],
       ["  - |-", ":Order:|concept"],

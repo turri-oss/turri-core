@@ -2,16 +2,16 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { IMPORT_DIRECTIVE, plainFileParser, readPlainSourceMetadata, withParseCache } from "../plain/index.ts";
+import { IMPORTS_DIRECTIVE, loadFrontmatter, namesIn, plainFileParser, withParseCache } from "../plain/index.ts";
 import { isStdlibModule, STDLIB_ROOT } from "../plain/index.ts";
 import {
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
   FUNCTIONAL_REQUIREMENTS,
   getFrids,
   getInheritedFunctionalSpecs,
   getSpecificationsForFrid,
-  REQUIRED_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
   type Specifications,
@@ -55,7 +55,7 @@ import { ATTEMPTS, describeStop } from "./stop-report.ts";
 import { summarizeDiff } from "../plan/index.ts";
 import { conversationWriting } from "../sandbox/index.ts";
 import { isWithin, resolveTemplateDirs, slashed } from "../project/index.ts";
-import { type ChainEntry, copyRequiredCode, findCodebaseTip, newlyRequired } from "../project/index.ts";
+import { type ChainEntry, copyBaseCode, findCodebaseTip, newlyBased } from "../project/index.ts";
 import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "../project/index.ts";
 import { resourceFile } from "../plain/index.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
@@ -151,7 +151,7 @@ export function specFilesOf(plainFile: string, templateDirs: string[] = []): str
   const visit = (path: string) => {
     if (files.includes(path) || !existsSync(path)) return;
     files.push(path);
-    const imports = (readPlainSourceMetadata(readFileSync(path, "utf8")).metadata[IMPORT_DIRECTIVE] as string[] | undefined) ?? [];
+    const imports = namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]);
     for (const name of imports) {
       // A standard library template is turri's own, wherever the spec is (see plain/stdlib.ts).
       const from = isStdlibModule(name) ? [STDLIB_ROOT] : [dirname(path), ...dirs];
@@ -293,7 +293,7 @@ function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSourc
   const items = (tree: MarshalledPlainSource) => {
     const byKey = new Map<string, string>();
     for (const item of (tree[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? []) byKey.set(specKey(moduleName, item.id ?? ""), JSON.stringify(item));
-    for (const item of (tree[REQUIRED_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? []) byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
+    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? []) byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
     return byKey;
   };
   const was = items(before);
@@ -309,12 +309,12 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   const { moduleName, tree, chain } = spec;
   const tip = chain.at(-1)!;
   const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
-  // A module required now that the code was not built on is not something a change to the code can
+  // A base module added now that the code was not built on is not something a change to the code can
   // bring in: the code has to start again, on that module's.
-  const fresh = newlyRequired(chain);
+  const fresh = newlyBased(chain);
   if (fresh !== undefined) {
     throw new Error(
-      `${tip.moduleName} now requires ${fresh.modules.join(", ")}, which its code was not built on, so a spec diff cannot bring the change in. ` +
+      `${tip.moduleName} now builds on ${fresh.modules.join(", ")}, which its code was not built on, so a spec diff cannot bring the change in. ` +
         `Its code has to be started over on it - ${fresh.rebuild.map((entry) => entry.moduleName).join(", ")} taken out, kept in the history, and built ` +
         `again from the bottom of the chain: regenerate it from scratch in the chat, once the user agrees, or turri regenerate ${relative(cwd, tip.plainFile)} --start-over.`,
     );
@@ -362,13 +362,13 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   // From scratch there is no build directory yet, and everything the agent runs runs in it.
   if (!dryRun) mkdirSync(buildDir, { recursive: true });
   const empty = listFiles(buildDir).length === 0;
-  const source = empty && tip.requires !== null ? chain.find((entry) => entry.moduleName === tip.requires) : undefined;
+  const source = empty && tip.base !== null ? chain.find((entry) => entry.moduleName === tip.base) : undefined;
   if (source !== undefined && !dryRun) {
     stage(`no code here yet - starting from ${source.moduleName}'s code`);
-    copyRequiredCode(source.buildDir, buildDir, moduleName, source.moduleName);
+    copyBaseCode(source.buildDir, buildDir, moduleName, source.moduleName);
   }
-  // A codebase that requires nothing starts from its base folder, when the config names one: code to build on, files to use.
-  if (empty && tip.requires === null && !dryRun) {
+  // A codebase with no base module starts from its base folder, when the config names one: code to build on, files to use.
+  if (empty && tip.base === null && !dryRun) {
     const seeded = seedFromBaseFolder(buildDir, tip.plainFile, moduleName);
     if (seeded !== undefined) stage(`no code here yet - starting from the base folder ${seeded.folder}, ${seeded.files.length} file${seeded.files.length === 1 ? "" : "s"}`);
   }

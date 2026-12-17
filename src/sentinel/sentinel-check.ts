@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { PLAIN_SOURCE_FILE_EXTENSION, withParseCache } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS } from "../plain/index.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS } from "../plain/index.ts";
 import { chainSpec, codebaseCompletion } from "../pulses/index.ts";
-import { builtTips, isImportModule, projectPlainFiles, resolveRequiresChain, type ChainEntry } from "../project/index.ts";
+import { builtTips, isImportModule, projectPlainFiles, resolveBaseChain, type ChainEntry } from "../project/index.ts";
 import type { SentinelCheck } from "./notice.ts";
 
 /**
@@ -32,7 +32,7 @@ export function prepareCheck(project: string, request: CheckRequest): SentinelCh
     if (isImportModule(file)) return { refused: `${name} is an import module: it has no codebase of its own to launch. Check a module that imports it.` };
     let chain: ChainEntry[];
     try {
-      chain = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
+      chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
     } catch (error) {
       return { refused: `${name} does not parse: ${error instanceof Error ? error.message : String(error)}` };
     }
@@ -54,7 +54,7 @@ export function prepareCheck(project: string, request: CheckRequest): SentinelCh
       const below = chain.slice(0, -1).map((entry) => entry.moduleName);
       return {
         refused:
-          `Not in ${whose(name)} codebase: ${outside.map((spec) => spec.label).join(", ")} - ${[...new Set(outside.map((spec) => spec.module))].join(", ")} ${new Set(outside.map((spec) => spec.module)).size === 1 ? "is" : "are"} not ${name} or a module its requires chain builds on` +
+          `Not in ${whose(name)} codebase: ${outside.map((spec) => spec.label).join(", ")} - ${[...new Set(outside.map((spec) => spec.module))].join(", ")} ${new Set(outside.map((spec) => spec.module)).size === 1 ? "is" : "are"} not ${name} or a module its base chain builds on` +
           `${below.length > 0 ? ` (${below.join(", ")})` : ` - it builds on none`}.`,
       };
     }
@@ -91,10 +91,10 @@ export interface CheckedSpec {
 
 /** The check's functional specs as the module's ***plain has them now, with their scenarios - in the brief. */
 export function checkedSpecs(check: SentinelCheck): CheckedSpec[] {
-  const tree = chainSpec(resolveRequiresChain(check.plainFile, [], undefined, { allowNoFunctionalities: true })).tree;
+  const tree = chainSpec(resolveBaseChain(check.plainFile, [], undefined, { allowNoFunctionalities: true })).tree;
   type Item = { id?: string; markdown?: string; module?: string; [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>; [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }> };
   const own = (tree[FUNCTIONAL_REQUIREMENTS] as Item[] | undefined) ?? [];
-  const inherited = (tree[REQUIRED_FUNCTIONAL_SPECS] as Item[] | undefined) ?? [];
+  const inherited = (tree[BASE_FUNCTIONAL_SPECS] as Item[] | undefined) ?? [];
   const scenarios = (list: Item[typeof CONFORMANCE_TESTS]) => (list ?? []).map((scenario) => ({ id: String(scenario.id ?? ""), text: String(scenario.text ?? "").trim() }));
   return check.funcIds.flatMap((funcId) => {
     const colon = funcId.indexOf(":");

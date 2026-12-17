@@ -28,8 +28,8 @@ export function unbuildableConfig(plainFile: string): string | undefined {
   });
   const name = basename(plainFile, ".plain");
   return (
-    `${basename(plainFile)} would be built with ${CONFIG_FILE} alone - it has no ${moduleConfigFile(name)}, and none of the ` +
-    `modules it requires has one - and that names no unit testing script, so every pulse would stop. The modules' own ` +
+    `${basename(plainFile)} would be built with ${CONFIG_FILE} alone - it has no ${moduleConfigFile(name)}, and none of its ` +
+    `base modules has one - and that names no unit testing script, so every pulse would stop. The modules' own ` +
     `files: ${scripts.join(", ")}. Name its testing scripts in its own file - the settings tool, with module ${basename(plainFile)} - ` +
     `or ask the user which, when the ***plain does not make it plain.`
   );

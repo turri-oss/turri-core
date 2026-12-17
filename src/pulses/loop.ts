@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { keptForParse, withParseCache } from "../plain/index.ts";
-import { FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
+import { FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { reportActivity, reportStage, withPlace } from "../ledger/index.ts";
 import { llmChunkAgents, MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB, planChunks, stepsOf, type ChunkAgents, type PlanInput } from "../plan/index.ts";
 import { readCodeMap, readTakeOut } from "../project/index.ts";
@@ -31,7 +31,7 @@ import type { ChainEnd } from "../regenerate/index.ts";
 import { conformanceDirOf } from "../conformance/index.ts";
 import { projectRootOf, projectDirOf, slashed, BASE_RECORD_FILE } from "../project/index.ts";
 import { configForSpec, configModuleFor, moduleConfigsOf, withConfigModule } from "../project/index.ts";
-import { builtTips, copyRequiredCode, copyRequiredTests, followLastModule, isOneCodebase, newlyRequired, resolveRequiresChain, startFromScratch, takeOutTests, type ChainEntry } from "../project/index.ts";
+import { builtTips, copyBaseCode, copyBaseTests, followLastModule, isOneCodebase, newlyBased, resolveBaseChain, startFromScratch, takeOutTests, type ChainEntry } from "../project/index.ts";
 import { buildIntoOf, placeOfCode, recordDirOf, sealOldCode } from "../project/index.ts";
 import { specFilesOf, type SpecSnapshot } from "../regenerate/index.ts";
 import { agentChanges, changeDiffInFiles } from "../plan/index.ts";
@@ -194,8 +194,8 @@ interface ModuleState {
    * look ahead, until regenerate, conform or /regenerate asks for it.
    */
   lookedAhead?: true;
-  /** Its base folder as the status says it, and what it was read at - the two records' times: read again only when either moves. */
-  base?: { at: string; base: ModuleStatus["base"] };
+  /** Its base folder (`base-folder:` in config.turri.yaml) as the status says it, and what it was read at - the two records' times: read again only when either moves. */
+  baseFolder?: { at: string; baseFolder: ModuleStatus["baseFolder"] };
   /** How many pulses have started here this session: the next is numbered one more. */
   pulses?: number;
   /** The spec as the last look read it. */
@@ -249,7 +249,7 @@ export function createWorkLoop(options: {
     const tip = tipEntry(state);
     const record = readRecord(tip.buildDir);
     if (record !== null) return codeTree(record);
-    const below = state.chain.find((entry) => entry.moduleName === tip.requires);
+    const below = state.chain.find((entry) => entry.moduleName === tip.base);
     const source = below === undefined ? null : readRecord(below.buildDir);
     return source === null ? {} : codeTree(inheritedRecord(source, below!.moduleName));
   };
@@ -279,7 +279,7 @@ export function createWorkLoop(options: {
     const target = narrowed ? onlyNamed(state, whole, tests, spec.tree) : whole;
     // No functional spec to test, and none tested: nothing to write - the reqs alone are no conformance job.
     const specsIn = (tree: MarshalledPlainSource | null) =>
-      ((tree?.[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? []).length + ((tree?.[REQUIRED_FUNCTIONAL_SPECS] as unknown[] | undefined) ?? []).length;
+      ((tree?.[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? []).length + ((tree?.[BASE_FUNCTIONAL_SPECS] as unknown[] | undefined) ?? []).length;
     return specsIn(target) === 0 && specsIn(tests) === 0 ? (tests ?? {}) : target;
   };
 
@@ -331,14 +331,14 @@ export function createWorkLoop(options: {
    * The base folder a codebase started from, as its status says it. Counting the files still there looks at each, and the
    * status is read often: so it is read again only when the base record or the code record moved - a pulse landed.
    */
-  const baseOfState = (state: ModuleState): ModuleStatus["base"] => {
+  const baseFolderOfState = (state: ModuleState): ModuleStatus["baseFolder"] => {
     const dir = tipEntry(state).buildDir;
     const at = [BASE_RECORD_FILE, RECORD_FILE].map((name) => modifiedAt(join(recordDirOf(dir), name))).join(":");
-    if (state.base?.at !== at) {
+    if (state.baseFolder?.at !== at) {
       const started = baseOfCodebase(dir);
-      state.base = { at, base: started !== undefined ? { folder: started.folder, files: started.files.length } : undefined };
+      state.baseFolder = { at, baseFolder: started !== undefined ? { folder: started.folder, files: started.files.length } : undefined };
     }
-    return state.base.base;
+    return state.baseFolder.baseFolder;
   };
 
   /**
@@ -349,14 +349,14 @@ export function createWorkLoop(options: {
   const onlyNamed = (state: ModuleState, target: MarshalledPlainSource, tests: MarshalledPlainSource | null, tree: MarshalledPlainSource): MarshalledPlainSource => {
     const only = state.conformanceOnly;
     if (only === undefined) return target;
-    for (const section of [FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS]) {
+    for (const section of [FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS]) {
       for (const item of (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []) {
         const key = identityOf(item);
         if (!only.specs.has(key) && only.read.get(key) !== JSON.stringify(item)) only.specs.add(key);
       }
     }
     const narrowed: MarshalledPlainSource = { ...target };
-    for (const section of [FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS]) {
+    for (const section of [FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS]) {
       const tested = new Map((((tests?.[section] as Array<{ id?: string; module?: string }> | undefined) ?? [])).map((item) => [identityOf(item), item]));
       const wanted = ((target[section] as Array<{ id?: string; module?: string }> | undefined) ?? []).flatMap((item) => {
         if (only.specs.has(identityOf(item))) return [item];
@@ -380,7 +380,7 @@ export function createWorkLoop(options: {
   const namedOnly = (state: ModuleState, funcIds: string[], module: string): NonNullable<ModuleState["conformanceOnly"]> => {
     const tree = chainSpec(state.chain).tree;
     const read = new Map<string, string>();
-    for (const section of [FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS]) {
+    for (const section of [FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS]) {
       for (const item of (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []) read.set(identityOf(item), JSON.stringify(item));
     }
     const own = tipEntry(state).moduleName === module;
@@ -400,7 +400,7 @@ export function createWorkLoop(options: {
       const testsDir = conformanceDirOf(entry);
       const tests = readRecord(testsDir);
       if (tests === null) return [];
-      const section = entry.moduleName === self.moduleName ? FUNCTIONAL_REQUIREMENTS : REQUIRED_FUNCTIONAL_SPECS;
+      const section = entry.moduleName === self.moduleName ? FUNCTIONAL_REQUIREMENTS : BASE_FUNCTIONAL_SPECS;
       const items = (tests[section] as Array<{ module?: string; id?: string }> | undefined) ?? [];
       const funcIdOf = (item: { module?: string; id?: string }) => (section === FUNCTIONAL_REQUIREMENTS || item.module === self.moduleName ? (item.id ?? "") : "");
       const taken = items.flatMap((item) => (funcIds.includes(funcIdOf(item)) ? [funcIdOf(item)] : []));
@@ -445,8 +445,8 @@ export function createWorkLoop(options: {
     }
     for (const { chain, tip, testsDir } of tips) {
       takeOutTests(testsDir);
-      const below = fromBelow ? belowOf(chain).find((entry) => entry.moduleName === tip.requires) : undefined;
-      if (below !== undefined) copyRequiredTests(below.buildDir, tip.buildDir, below.moduleName);
+      const below = fromBelow ? belowOf(chain).find((entry) => entry.moduleName === tip.base) : undefined;
+      if (below !== undefined) copyBaseTests(below.buildDir, tip.buildDir, below.moduleName);
       const why = below !== undefined ? `asked to be written again from scratch, starting from ${below.moduleName}'s` : "asked to be written again from scratch, with its whole chain's";
       recordHistory(tip.buildDir, `conformance tests from scratch: ${why}`);
       reportActivity(`  ${tip.moduleName}: its conformance tests are taken out${below !== undefined ? `, and ${below.moduleName}'s copied in` : ""} - ${why}`);
@@ -567,7 +567,7 @@ export function createWorkLoop(options: {
     reportStage(`${tip.moduleName}: planning the ${track === "code" ? "work" : "conformance tests"} into pulses`);
     const notes: string[] = [];
     const draft = await withPlace({ project, module: tip.moduleName }, () => planChunks(input, agents, notes));
-    const fresh = tip.requires === null && (track === "code" ? !started(tip) : readRecord(testsDirOf(state)) === null);
+    const fresh = tip.base === null && (track === "code" ? !started(tip) : readRecord(testsDirOf(state)) === null);
     const jobs = stepsOf(input, draft).map((job, index) => {
       // Its cases from its own change: the spec before it to the spec after it - the plan's changes are numbered from where the plan starts.
       const cases = casesOf(parseTree(job.step.before), changesBetween(job.step.before, job.step.after), { fresh: fresh && index === 0, module: tip.moduleName });
@@ -653,16 +653,16 @@ export function createWorkLoop(options: {
         }
         // Nothing here yet: the codebase starts as a copy of the one it is built on, recorded as what it inherits - but a
         // chain built in one folder is one codebase, nothing below it to copy.
-        if (tip.requires !== null && !isOneCodebase(state.chain) && !started(tip)) {
-          const below = state.chain.find((entry) => entry.moduleName === tip.requires);
+        if (tip.base !== null && !isOneCodebase(state.chain) && !started(tip)) {
+          const below = state.chain.find((entry) => entry.moduleName === tip.base);
           const source = below === undefined ? null : readRecord(below.buildDir);
           if (below !== undefined && source !== null) {
             // Its conformance tests come with the code, and what they are written for, as what it inherits.
-            copyRequiredCode(below.buildDir, tip.buildDir, tip.moduleName, below.moduleName);
+            copyBaseCode(below.buildDir, tip.buildDir, tip.moduleName, below.moduleName);
           }
         }
         // Nothing here yet, and nothing below: the codebase starts from its base folder, when the config names one.
-        if (tip.requires === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
+        if (tip.base === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
         // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from. A code job works
         // to its step of it, and keeps the spec to the end of the chain the look read (`ahead`): the future, and the scenarios.
         // A rebuild from scratch under way in a `build-into:` folder: the old code is out of every pulse's reach, the
@@ -1065,16 +1065,16 @@ export function createWorkLoop(options: {
     // Built when functional specs were numbered, before func-ids: nothing is built on it - its chain starts over.
     const old = oldCodebases(state.chain);
     if (old.length > 0) {
-      state.startOver = { requires: [], codebases: old.map((entry) => entry.moduleName), old: true };
+      state.startOver = { base: [], codebases: old.map((entry) => entry.moduleName), old: true };
       state.why = OLD_RECORDS_WHY(old.map((entry) => entry.moduleName));
       return;
     }
-    const fresh = newlyRequired(state.chain);
+    const fresh = newlyBased(state.chain);
     if (fresh !== undefined && fresh.rebuild.some((entry) => entry.buildDir === tip.buildDir)) {
       const codebases = fresh.rebuild.map((entry) => entry.moduleName);
-      state.startOver = { requires: fresh.modules, codebases };
+      state.startOver = { base: fresh.modules, codebases };
       state.why =
-        `it now requires ${fresh.modules.join(", ")}, which its code was not built on: it is built only once ` +
+        `it now builds on ${fresh.modules.join(", ")}, which its code was not built on: it is built only once ` +
         `${codebases.join(", ")} ${codebases.length === 1 ? "is" : "are"} started over - code and conformance tests taken out, kept in the history, and built again on ${fresh.modules.join(", ")}`;
       return;
     }
@@ -1239,7 +1239,7 @@ export function createWorkLoop(options: {
       testingGap({ moduleName: tipEntry(state).moduleName, plainFile: tipEntry(state).plainFile, tree: seen!, buildDir: tipEntry(state).buildDir }) === undefined;
     // Those of the modules below too: the tip's suite holds the chain's.
     const tested = testedOf(state);
-    const sections = [REQUIRED_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
+    const sections = [BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
     // Compared keys sorted: the record is read back from disk, its keys not in the order the parser gives them.
     const written = new Set(sections.flatMap((section) => ((tested[section] as unknown[] | undefined) ?? []).map(itemKey)));
     const behind = sections.flatMap((section) => ((seen?.[section] as Array<{ id: string; module?: string }> | undefined) ?? []).filter((item) => hasScenarios(item) && !written.has(itemKey(item))));
@@ -1256,11 +1256,11 @@ export function createWorkLoop(options: {
     const tip = tipEntry(state);
     // While a pulse runs, the renames made once it ends: shown as renames, never as a functional spec taken out and one added.
     const renames = state.running !== undefined && state.running.planned.track === "code" && seen !== undefined ? pureRenames(readRecord(tip.buildDir), readRecord(testsDirOf(state)), seen, tip.moduleName).renames : [];
-    const base = baseOfState(state);
+    const baseFolder = baseFolderOfState(state);
     const status: ModuleStatus = {
       module: tip.moduleName,
       plainFile: tip.plainFile,
-      ...(base !== undefined ? { base } : {}),
+      ...(baseFolder !== undefined ? { baseFolder } : {}),
       ...(renames.length > 0 ? { renames: renames.map(renameText) } : {}),
       ...(state.configModule?.name !== undefined ? { configModule: state.configModule.name } : {}),
       ...(state.running !== undefined
@@ -1411,7 +1411,7 @@ export function createWorkLoop(options: {
     async regenerateAgain(plainFile, given, request = {}) {
       const states = await preparingFor(plainFile, async () => {
         const asked = resolve(options.cwd, plainFile);
-        const own = resolveRequiresChain(asked, [], undefined, { allowNoFunctionalities: true });
+        const own = resolveBaseChain(asked, [], undefined, { allowNoFunctionalities: true });
         const module = tipOf(own).moduleName;
         const funcIds = funcIdsNamed(module, [...new Set(Array.isArray(given) ? given : [given])], tipOf(own).funcIds);
         const chains = chainsFor(asked);
@@ -1424,7 +1424,7 @@ export function createWorkLoop(options: {
           const tip = tipOf(chain);
           const record = readRecord(tip.buildDir);
           if (record === null) continue;
-          const section = tip.moduleName === module ? FUNCTIONAL_REQUIREMENTS : REQUIRED_FUNCTIONAL_SPECS;
+          const section = tip.moduleName === module ? FUNCTIONAL_REQUIREMENTS : BASE_FUNCTIONAL_SPECS;
           const items = (record[section] as Array<{ module?: string; id?: string }> | undefined) ?? [];
           const named = (item: { module?: string; id?: string }) => (section === FUNCTIONAL_REQUIREMENTS || item.module === module ? (item.id ?? "") : "");
           const taken = items.flatMap((item) => (funcIds.includes(named(item)) ? [named(item)] : []));
@@ -1475,9 +1475,9 @@ export function createWorkLoop(options: {
               const renamed = record === null ? undefined : pureRenames(record, readRecord(testsDirOf(state)), spec.tree, tip.moduleName);
               if (renamed !== undefined && renamed.renames.length > 0) report.renames = renamed.renames.map(renameText);
               const from = renamed?.code !== undefined && renamed.code !== null ? codeTree(renamed.code) : builtOf(state);
-              const fresh = tip.requires === null && !started(tip);
-              // A codebase that requires nothing starts from its base folder: one changed since, or missing, is said.
-              const base = tip.requires === null ? baseFolderDrift(tip.buildDir, tip.plainFile) : undefined;
+              const fresh = tip.base === null && !started(tip);
+              // A codebase with no base module starts from its base folder: one changed since, or missing, is said.
+              const base = tip.base === null ? baseFolderDrift(tip.buildDir, tip.plainFile) : undefined;
               if (base !== undefined) report.baseFolder = base;
               const code = codeWork(from, spec.tree);
               report.code = code.length === 0 ? null : casesOf(from, code, { fresh, module: tip.moduleName });
@@ -1513,10 +1513,10 @@ export function createWorkLoop(options: {
               // Worked out from the records as the loop's look works it out, so a drift no session has looked at says it
               // too: a codebase built without a module it now requires, or when functional specs were numbered.
               const old = oldCodebases(codebase);
-              if (old.length > 0) report.startOver = { requires: [], codebases: old.map((entry) => entry.moduleName), old: true };
+              if (old.length > 0) report.startOver = { base: [], codebases: old.map((entry) => entry.moduleName), old: true };
               else if (state.running === undefined) {
-                const fresh = newlyRequired(codebase);
-                if (fresh !== undefined && fresh.rebuild.some((entry) => entry.buildDir === tip.buildDir)) report.startOver = { requires: fresh.modules, codebases: fresh.rebuild.map((entry) => entry.moduleName) };
+                const fresh = newlyBased(codebase);
+                if (fresh !== undefined && fresh.rebuild.some((entry) => entry.buildDir === tip.buildDir)) report.startOver = { base: fresh.modules, codebases: fresh.rebuild.map((entry) => entry.moduleName) };
               }
               return report;
             }));
@@ -1528,7 +1528,7 @@ export function createWorkLoop(options: {
       const file = resolve(options.cwd, plainFile);
       asked.set(file, { ...ahead.get(file), ...asked.get(file), ...(request.model !== undefined ? { model: request.model } : {}) });
       ahead.delete(file);
-      const own = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
+      const own = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
       const self = tipOf(own);
       // What the person asks for comes first. Its tests are written in its own codebase, before anything is built on it:
       // a codebase built on it - by a module above - is disposable, and is deleted, a pulse running there stopped first;
@@ -1621,21 +1621,21 @@ export function createWorkLoop(options: {
     },
     async startOver(plainFile, request = {}) {
       const file = resolve(options.cwd, plainFile);
-      const own = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
-      const rebuild = new Map<string, { entry: ChainEntry; requires: string[] }>();
+      const own = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
+      const rebuild = new Map<string, { entry: ChainEntry; base: string[] }>();
       for (const chain of [...chainsFor(file), own]) {
-        const fresh = newlyRequired(chain);
-        for (const entry of fresh?.rebuild ?? []) rebuild.set(entry.buildDir, { entry, requires: fresh!.modules });
+        const fresh = newlyBased(chain);
+        for (const entry of fresh?.rebuild ?? []) rebuild.set(entry.buildDir, { entry, base: fresh!.modules });
       }
       if (rebuild.size === 0) {
         // Built when functional specs were numbered: the whole chain is regenerated from scratch.
         if ([...chainsFor(file), own].some((chain) => oldCodebases(chain).length > 0)) return loop.fromScratch(plainFile, { ...request, chain: true });
-        throw new Error(`Nothing of ${tipOf(own).moduleName} has to be started over: its code is built on every module it requires.`);
+        throw new Error(`Nothing of ${tipOf(own).moduleName} has to be started over: its code is built on every base module in its chain.`);
       }
       for (const { entry } of rebuild.values()) {
         if (modules.get(entry.buildDir)?.running !== undefined) throw new Error(`${entry.moduleName} has a pulse running: ask again once it is done.`);
       }
-      for (const { entry, requires } of rebuild.values()) startAgain(entry, `it now requires ${requires.join(", ")}, which its code was not built on`);
+      for (const { entry, base } of rebuild.values()) startAgain(entry, `it now builds on ${base.join(", ")}, which its code was not built on`);
       return loop.bringUp(plainFile, request);
     },
     async fromScratch(plainFile, { chain, ...request } = {}) {

@@ -108,6 +108,8 @@ export function checkModules(target: string, templateDirs?: string[]): CheckResu
 
 // @public (undocumented)
 interface CheckResult {
+    // (undocumented)
+    baseModules?: string[];
     error?: string;
     // (undocumented)
     errorType?: string;
@@ -119,8 +121,6 @@ interface CheckResult {
     // (undocumented)
     ok: boolean;
     problems?: string[];
-    // (undocumented)
-    requiredModules?: string[];
     warnings?: string[];
 }
 
@@ -923,7 +923,7 @@ export interface ModuleStanding {
 
 // @public
 interface ModuleStatus {
-    base?: {
+    baseFolder?: {
         folder: string;
         files: number;
     };
@@ -949,7 +949,7 @@ interface ModuleStatus {
         steered?: string[];
     };
     startOver?: {
-        requires: string[];
+        base: string[];
         codebases: string[];
         old?: true;
     };

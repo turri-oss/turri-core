@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { chainSpec, createWorkLoop, functionalityCompletion } from "../../src/pulses/loop.ts";
 import { writeCodeRecord } from "../../src/project/records.ts";
-import { requiresOrder, resolveRequiresChain } from "../../src/project/requires.ts";
+import { baseOrder, resolveBaseChain } from "../../src/project/requires.ts";
 import { projectStanding } from "../../src/pulses/standing.ts";
 
 let dir: string;
@@ -18,14 +18,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 /** A module of its own functional specs, requiring another or not. */
 function spec(name: string, specs: string[], requires?: string): string {
   const file = join(dir, `${name}.plain`);
-  const front = requires !== undefined ? `---\nrequires:\n  - ${requires}\n---\n\n` : "";
+  const front = requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : "";
   writeFileSync(file, `${front}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${specs.map((text) => `# ${text.toLowerCase().replace(/[^a-z ]/g, "").split(" ").slice(0, 2).join("-")}\n${text}`).join("\n\n")}\n`);
   return file;
 }
 
 /** A codebase built from its chain's spec as it is, but for its own last functional spec. */
 function build(file: string): void {
-  const chain = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
+  const chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
   const tree = chainSpec(chain).tree;
   writeCodeRecord(chain.at(-1)!.buildDir, { ...tree, "functional specs": (tree["functional specs"] as unknown[]).slice(0, -1) });
   mkdirSync(join(chain.at(-1)!.buildDir, "src"), { recursive: true });
@@ -71,7 +71,7 @@ describe("how a project's modules stand", () => {
 
   it("looks only at the files given, and says what could not be read of one without failing the others", () => {
     spec("app", ["App one."]);
-    writeFileSync(join(dir, "broken.plain"), "---\nrequires:\n  - nowhere\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n");
+    writeFileSync(join(dir, "broken.plain"), "---\nbase:\n  - nowhere\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n");
     const standing = projectStanding(dir, { files: ["broken.plain", "app.plain"] });
     expect(standing.map((entry) => entry.module)).toEqual(["broken", "app"]);
     expect(standing[0]!.driftError ?? standing[0]!.completionError).toMatch(/nowhere/);
@@ -82,7 +82,7 @@ describe("how a project's modules stand", () => {
 describe("the order a project's modules are built in", () => {
   /** A module's file, requiring those named. */
   const module = (name: string, requires: string[] = [], body = "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n") =>
-    writeFileSync(join(dir, `${name}.plain`), `${requires.length > 0 ? `---\nrequires:\n${requires.map((each) => `  - ${each}`).join("\n")}\n---\n\n` : ""}${body}`);
+    writeFileSync(join(dir, `${name}.plain`), `${requires.length > 0 ? `---\nbase:\n${requires.map((each) => `  - ${each}`).join("\n")}\n---\n\n` : ""}${body}`);
   const names = (files: string[]) => files.map((file) => basename(file, ".plain"));
 
   it("puts each module after every module it requires - taken by name, each brought in after what it requires", () => {
@@ -92,7 +92,7 @@ describe("the order a project's modules are built in", () => {
     module("scenery", ["arena"]);
     module("bestiary");
     // arena first by name, so its chain before it - then bestiary, then scenery, after arena.
-    expect(names(requiresOrder(dir))).toEqual(["ocean", "depths", "arena", "bestiary", "scenery"]);
+    expect(names(baseOrder(dir))).toEqual(["ocean", "depths", "arena", "bestiary", "scenery"]);
   });
 
   it("orders only the files given - absolute or from the project - and places a module that does not parse after what it says it requires", () => {
@@ -101,8 +101,8 @@ describe("the order a project's modules are built in", () => {
     module("arena", ["depths"]);
     module("cycle-a", ["cycle-b"]);
     module("cycle-b", ["cycle-a"]);
-    expect(names(requiresOrder(dir, { files: ["arena.plain", join(dir, "depths.plain"), "ocean.plain"] }))).toEqual(["ocean", "depths", "arena"]);
+    expect(names(baseOrder(dir, { files: ["arena.plain", join(dir, "depths.plain"), "ocean.plain"] }))).toEqual(["ocean", "depths", "arena"]);
     // A cycle never resolves: each is placed once, neither lost.
-    expect(names(requiresOrder(dir, { files: ["cycle-a.plain", "cycle-b.plain"] })).sort()).toEqual(["cycle-a", "cycle-b"]);
+    expect(names(baseOrder(dir, { files: ["cycle-a.plain", "cycle-b.plain"] })).sort()).toEqual(["cycle-a", "cycle-b"]);
   });
 });

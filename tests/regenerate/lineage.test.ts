@@ -5,7 +5,7 @@ import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EnvironmentError } from "../../src/agent/environment-error.ts";
 import { abandonWork, committedText, diffSinceSnapshot, head, historyLog, historyShow, landWork, markWork, recordHistory, resetToLastCommit, startWork, workDiff, workSnapshot } from "../../src/project/lineage.ts";
-import { copyRequiredCode } from "../../src/project/requires.ts";
+import { copyBaseCode } from "../../src/project/requires.ts";
 import * as project from "../../src/api/project.ts";
 
 let root: string;
@@ -132,7 +132,7 @@ describe("history as the chain is built", () => {
     const base = recordHistory(code, "render app fs 1");
     const next = join(root, "plain_modules", "next", "code");
 
-    copyRequiredCode(code, next, "next", "app");
+    copyBaseCode(code, next, "next", "app");
 
     expect(historyLog(next)).toContain(`start from app at ${base}`);
   });

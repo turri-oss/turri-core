@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/python
   - stdlib/library/common
 description: A library in Python 3.12, packaged with uv.

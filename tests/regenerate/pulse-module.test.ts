@@ -80,11 +80,11 @@ describe("a pulse's module name in a requires chain", () => {
     );
     writeFileSync(
       join(plainDir, "sp-ui.plain"),
-      "---\nrequires:\n  - sp-engine\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# slope-canvas\nRender the slope onto a 2D canvas.\n",
+      "---\nbase:\n  - sp-engine\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# slope-canvas\nRender the slope onto a 2D canvas.\n",
     );
     writeFileSync(
       join(plainDir, "multiplayer.plain"),
-      "---\nrequires:\n  - sp-ui\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# room-sync\nBroadcast skier state to room peers.\n",
+      "---\nbase:\n  - sp-ui\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# room-sync\nBroadcast skier state to room peers.\n",
     );
 
     let releaseFirst: (() => void) | undefined;
@@ -182,7 +182,7 @@ describe("a pulse's module name in a requires chain", () => {
         join(plainDir, "sp-ui.plain"),
         [
           "---",
-          "requires:",
+          "base:",
           "  - sp-engine",
           "---",
           "",
@@ -208,7 +208,7 @@ describe("a pulse's module name in a requires chain", () => {
         join(plainDir, "multiplayer.plain"),
         [
           "---",
-          "requires:",
+          "base:",
           "  - sp-ui",
           "---",
           "",

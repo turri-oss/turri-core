@@ -1,5 +1,5 @@
 ---
-requires:
+base:
   - shared_export_top
 ---
 

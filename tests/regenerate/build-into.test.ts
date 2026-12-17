@@ -18,7 +18,7 @@ import { listFiles } from "../../src/agent/testing.ts";
 import { checkModule } from "../../src/project/module-check.ts";
 import { createSpecMapSource } from "../../src/pulses/spec-map.ts";
 import { workspaceBlock } from "../../src/regenerate/workspace.ts";
-import { resolveRequiresChain, startFromScratch } from "../../src/project/requires.ts";
+import { resolveBaseChain, startFromScratch } from "../../src/project/requires.ts";
 import { FUNCTIONAL_REQUIREMENTS } from "../../src/plain/spec.ts";
 import { writePlain } from "../test-plain.ts";
 
@@ -51,7 +51,7 @@ afterEach(() => {
 
 const slug = (text: string) => text.split("\n")[0]!.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const module = (specs: string[], requires?: string) =>
-  `${requires !== undefined ? `---\nrequires:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((spec) => `# ${slug(spec)}\n${spec}`).join("\n\n")}\n`;
+  `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((spec) => `# ${slug(spec)}\n${spec}`).join("\n\n")}\n`;
 
 /** A runner that lands what it is given, as a render does: a file of code, the record, committed. */
 function runner() {
@@ -79,7 +79,7 @@ describe("a project built into one folder", () => {
     const states = () => source.read()[0]!.items.filter((item) => item.section === FUNCTIONAL_REQUIREMENTS).map((item) => item.state);
     expect(states()).toEqual(["built"]);
 
-    startFromScratch(resolveRequiresChain(join(project, "a.plain"), [])[0]!, "asked for");
+    startFromScratch(resolveBaseChain(join(project, "a.plain"), [])[0]!, "asked for");
     expect(states()).toEqual(["new"]);
 
     await loop.bringUp("a.plain");
@@ -153,7 +153,7 @@ describe("a project built into one folder", () => {
     await loop.drain();
     expect(ran.slice(1).map((job) => [job.module, job.add, job.patch])).toEqual([["b", ["b:list-the-tasks"], []]]);
     // The records relabelled, with no pulse: c's functional spec is a required one now, in the records' own history.
-    expect(readRecord(app)!["required functional specs"]).toEqual([expect.objectContaining({ id: "store-a-task", module: "c" })]);
+    expect(readRecord(app)!["base functional specs"]).toEqual([expect.objectContaining({ id: "store-a-task", module: "c" })]);
     expect(historyLog(join(app, ".turri", "build-into", "code"))).toContain("b is the last module of the chain now, not c");
 
     // Asked again with nothing changed: nothing to build.

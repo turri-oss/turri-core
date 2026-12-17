@@ -154,7 +154,7 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
       { markdown: "- :Page: is a web page listing every :Task:." },
     ],
     [NON_FUNCTIONAL_REQUIREMENTS]: [{ markdown: "- :Implementation: is in Python.", module: "todo" }, { markdown: "- :Page: is served by Flask." }],
-    "required functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })),
+    "base functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })),
     [FUNCTIONAL_REQUIREMENTS]: [item("show-page", "Show the :Page:.", [["shows", "Opening / shows the tasks."]]), item("clear", "Clear the list.")],
   } as never;
   const built = codeTree({ [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."], [FUNCTIONAL_REQUIREMENTS]: [todoSpecs[0]] } as never);
@@ -197,7 +197,7 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
     const changed = futureOf([{ module: "todo", tree: { [FUNCTIONAL_REQUIREMENTS]: [item("add-task", "Add a :Task:, with a due date.")] } as never }], step, "todo");
     expect(changed.functionalities).toEqual([{ module: "todo", funcId: "add-task", spec: "Add a :Task:, with a due date." }]);
     // Each item once, whatever branch it is reached by.
-    const twice = futureOf([ends[0]!, { module: "admin", tree: { "required functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })) } as never }], step, "todo");
+    const twice = futureOf([ends[0]!, { module: "admin", tree: { "base functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })) } as never }], step, "todo");
     expect(twice.functionalities.filter((spec) => spec.funcId === "tag-task")).toHaveLength(1);
   });
 

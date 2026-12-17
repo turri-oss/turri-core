@@ -19,7 +19,7 @@ import {
   type TestPlainFile,
 } from "./test-plain-file.ts";
 
-/** Port of project.py: a module with its requires chain and the test plain files bound to its functionalities. */
+/** Port of project.py: a module with its base chain and the test plain files bound to its functionalities. */
 
 export interface BoundTestPlainFile {
   /** The file on disk. */
@@ -125,7 +125,7 @@ export function bindTestPlainFiles(
     if (tree === undefined) {
       throw new PlainSyntaxError(
         `Plain syntax error: Test plain file '${name}' binds to module '${parsed.module}', which is not the ` +
-          `entry module or one of its required modules (${[...trees.keys()].join(", ")}).`,
+          `entry module or one of its base modules (${[...trees.keys()].join(", ")}).`,
       );
     }
     const functionality = getFunctionalSpecs(tree).find((item) => item.id === parsed.funcId);

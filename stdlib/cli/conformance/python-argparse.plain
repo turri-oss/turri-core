@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/cli/conformance/common
 description: Conformance tests for stdlib/cli/python-argparse in pytest with subprocess.
 ---

@@ -703,7 +703,7 @@ describe("the work loop rendering spec diffs", () => {
     const { createWorkLoop, chainSpec } = await import("../../src/pulses/loop.ts");
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
     const { codeTree, readRecord } = await import("../../src/project/records.ts");
-    const { resolveRequiresChain } = await import("../../src/project/requires.ts");
+    const { resolveBaseChain } = await import("../../src/project/requires.ts");
     writePlain(dir, "app.plain", plain(["Say one number."]));
     const registry = createJobRegistry();
     const loop = createWorkLoop({ registry, cwd: dir, planner: false });
@@ -717,7 +717,7 @@ describe("the work loop rendering spec diffs", () => {
     await loop.drain();
 
     const built = readRecord(join(dir, "plain_modules", "app", "code"));
-    expect(built).toEqual(codeTree(chainSpec(resolveRequiresChain(join(dir, "app.plain"))).tree));
+    expect(built).toEqual(codeTree(chainSpec(resolveBaseChain(join(dir, "app.plain"))).tree));
     const changes = prompts.flatMap((prompt) => [...prompt.matchAll(/<spec change>\n([\s\S]*?)<\/spec change>/g)].map((match) => match[1]!));
     expect(changes).toHaveLength(3);
     expect(changes[0]).toContain("Say one number, loudly.");
@@ -823,7 +823,7 @@ describe("a spec diff that only restructures the specs", () => {
 
     // The definition moves into an import module: the spec the code is built from reads the same.
     writePlain(dir, "common.plain", "***definitions***\n\n- :User: is a person.\n");
-    const moved = `---\nimport:\n  - common\n---\n\n${plain(["A :User: can register."])}`;
+    const moved = `---\nimports:\n  - common\n---\n\n${plain(["A :User: can register."])}`;
     writePlain(dir, "app.plain", moved);
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(withUser(["A :User: can register."]), moved), cwd: dir, applied: "already applied" });
 
@@ -837,9 +837,9 @@ describe("a spec diff that only restructures the specs", () => {
     await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     // One moves into a new module that app now requires.
     writePlain(dir, "accounts.plain", plain(["One."]));
-    writePlain(dir, "app.plain", `---\nrequires:\n  - accounts\n---\n\n${plain(["Two."])}`);
+    writePlain(dir, "app.plain", `---\nbase:\n  - accounts\n---\n\n${plain(["Two."])}`);
     await expect(renderSpecDiff({ plainFile: "app.plain", diff: "+Two.", cwd: dir, applied: "already applied" })).rejects.toThrow(
-      /app now requires accounts, which its code was not built on[\s\S]*regenerate it from scratch in the chat[\s\S]*--start-over/,
+      /app now builds on accounts, which its code was not built on[\s\S]*regenerate it from scratch in the chat[\s\S]*--start-over/,
     );
   });
 });

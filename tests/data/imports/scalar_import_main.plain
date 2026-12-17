@@ -1,0 +1,12 @@
+---
+imports: scalar_import_lib
+---
+
+***implementation reqs***
+
+- The main executable file should be called "hello_world.py".
+
+***functional specs***
+
+# main
+Display "hello, world"

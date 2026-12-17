@@ -19,8 +19,8 @@ export interface SharedSections {
   [TEST_REQUIREMENTS]: string[];
 }
 
-/** A functional spec of a module this one requires: documented, not built here. */
-export interface RequiredSpec {
+/** A functional spec of a base module: documented, not built here. */
+export interface BaseSpec {
   module: string;
   funcId: string;
   spec: string;

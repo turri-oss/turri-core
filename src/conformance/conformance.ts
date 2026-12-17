@@ -48,10 +48,10 @@ import { workspaceBlock } from "../regenerate/index.ts";
 import { createTestReviewer, reviewFeedbackPrompt, testReviewRequest, type ReviewProblem, type SpecContext, type TestReviewer } from "../review/index.ts";
 import { conflictKey, createSpecConflictTool, SPEC_CONFLICT_RAISES, sortedRefs, specConflictRecheckPrompt, type ConflictScope, type RaisedConflict } from "./spec-conflict.ts";
 import { debugFailure, diagnosisText } from "../review/index.ts";
-import { resolveRequiresChain } from "../project/index.ts";
+import { resolveBaseChain } from "../project/index.ts";
 import { ATTEMPTS } from "../regenerate/index.ts";
 import { ARBITER_AFTER, arbitrateReview, dismissedNote, REVIEW_LIMIT } from "../review/index.ts";
-import { sectionsOf, type RequiredSpec } from "../project/index.ts";
+import { sectionsOf, type BaseSpec } from "../project/index.ts";
 import { configForSpec, inheritModel, modelOnly, modelSpec, testDirOf } from "../project/index.ts";
 import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs, slashed } from "../project/index.ts";
 import { placeOfCode } from "../project/index.ts";
@@ -931,7 +931,7 @@ export function notLandedWhy(what: string, unlabelled?: string[]): string {
 /** Each module of the chain, by name, and its .plain file - for a conflict that crosses modules. */
 function plainFilesOf(plainFile: string, templateDirs: string[]): Map<string, string> {
   try {
-    return new Map(resolveRequiresChain(plainFile, templateDirs).map((entry) => [entry.moduleName, entry.plainFile]));
+    return new Map(resolveBaseChain(plainFile, templateDirs).map((entry) => [entry.moduleName, entry.plainFile]));
   } catch {
     return new Map();
   }
@@ -1007,7 +1007,7 @@ function specText(
   specifications: Specifications,
   moduleName: string,
   funcIds: string[],
-  required: RequiredSpec[],
+  required: BaseSpec[],
   carriedOut: TestedSpec[],
   diff?: string,
   modules?: SectionModules,

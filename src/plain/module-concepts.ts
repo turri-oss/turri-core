@@ -4,18 +4,18 @@ import { resolveTemplateDirs } from "./files.ts";
 import { DEFAULT_CONCEPT_DEFINITIONS, definitionText, extractConceptsFromDefinition } from "./concepts.ts";
 import { renderToMarkdown, type AnyNode } from "./markdown.ts";
 import {
+  BASE_DIRECTIVE,
   exportedDefinitionsOf,
-  IMPORT_DIRECTIVE,
+  IMPORTS_DIRECTIVE,
   sharedPlainFileParse,
   parsePlainSource,
   PLAIN_SOURCE_FILE_EXTENSION,
-  readPlainSourceMetadata,
-  REQUIRES_DIRECTIVE,
   restoreStrippedLines,
   sectionOf,
   type PlainFileParseResult,
 } from "./parser.ts";
 import { DEFINITIONS } from "./spec.ts";
+import { loadFrontmatter } from "./test-plain-file.ts";
 
 /** A concept a module can name, what it is, and the module that defines it - null for ***plain's own. */
 export interface ModuleConcept {
@@ -29,13 +29,13 @@ export interface ModuleConcept {
 export interface ReadModule {
   /** Its parse, its imports merged in - or, when that fails, its own text read without them; undefined when neither reads. */
   parsed?: PlainFileParseResult;
-  /** Its own definitions, those its imports bring and those its required modules export, each with the module it is written in. */
+  /** Its own definitions, those its imports bring and those its base modules export, each with the module it is written in. */
   definitions: Array<{ node: AnyNode; module: string }>;
 }
 
 /**
- * A module read for what it can name, as the parser builds its definitions: its own, its imports' (`import`), and its
- * required modules' `exported_concepts` with the definitions they use. Never throws: a module that does not parse
+ * A module read for what it can name, as the parser builds its definitions: its own, its imports' (`imports`), and its
+ * base modules' `exported_concepts` with the definitions they use. Never throws: a module that does not parse
  * gives its own definitions read without its imports, and what of those it names is there.
  */
 export function readModule(moduleName: string, plainFile: string, templateDirs: string[]): ReadModule {
@@ -47,34 +47,34 @@ export function readModule(moduleName: string, plainFile: string, templateDirs: 
   };
   const definitionsOf = (result: PlainFileParseResult) => sectionOf(result.plainSource, DEFINITIONS)?.children ?? [];
 
-  let requires: string[];
+  let base: string[];
   let parsed = parse(moduleName);
   if (parsed !== undefined) {
     add(parsed, definitionsOf(parsed), moduleName);
-    requires = parsed.requiredModules;
+    base = parsed.baseModules;
   } else {
     // What its front matter names, each read on its own, and its own text without them.
     const text = attempt(() => readFileSync(plainFile, "utf8"));
-    const front = text === undefined ? undefined : attempt(() => readPlainSourceMetadata(text));
-    for (const name of namesIn(front?.metadata[IMPORT_DIRECTIVE])) {
+    const front = text === undefined ? undefined : attempt(() => loadFrontmatter(text.split("\r\n").join("\n")));
+    for (const name of namesIn(front?.metadata[IMPORTS_DIRECTIVE])) {
       const imported = parse(name);
       if (imported !== undefined) add(imported, definitionsOf(imported), name);
     }
     parsed = front && attempt(() => parsePlainSource(restoreStrippedLines(text!, front.content), {}, templateDirs, [], [moduleName]));
     if (parsed !== undefined) add(parsed, definitionsOf(parsed), moduleName);
-    requires = namesIn(front?.metadata[REQUIRES_DIRECTIVE]);
+    base = namesIn(front?.metadata[BASE_DIRECTIVE]);
   }
 
-  for (const name of requires) {
-    const required = parse(name);
-    const exported = required && attempt(() => exportedDefinitionsOf(required));
-    if (required !== undefined && exported !== undefined) add(required, exported, name);
+  for (const name of base) {
+    const baseParsed = parse(name);
+    const exported = baseParsed && attempt(() => exportedDefinitionsOf(baseParsed));
+    if (baseParsed !== undefined && exported !== undefined) add(baseParsed, exported, name);
   }
   return { ...(parsed !== undefined ? { parsed } : {}), definitions };
 }
 
 /**
- * Every concept a module can name: its own definitions, those its imports bring, those its required modules export,
+ * Every concept a module can name: its own definitions, those its imports bring, those its base modules export,
  * and ***plain's own - read as the parser reads them. A module that does not parse gives what can be read of it.
  */
 export function conceptsOf(plainFile: string, templateDirs: string[] = resolveTemplateDirs(plainFile)): ModuleConcept[] {
@@ -101,5 +101,6 @@ export function attempt<T>(run: () => T): T | undefined {
 }
 
 export function namesIn(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
+  if (typeof value === "string") return value.trim() === "" ? [] : [value.trim()];
+  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.trim() !== "") : [];
 }

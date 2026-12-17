@@ -182,7 +182,7 @@ export function findTestScripts(root: string, plainFile?: string, _buildDir?: st
       notes[kind] = [
         ...(notes[kind] !== undefined ? [notes[kind]] : []),
         `No module config file applies here, so ${CONFIG_FILE} alone is read - the modules' own are ${others.map(moduleConfigFile).join(", ")}${named.length > 0 ? `, and ${named.join("; ")}` : ""}. ` +
-          "A module takes its own config.turri.<module>.yaml, else the one of a module it requires: name its scripts in its own file - in the chat, the settings tool with module.",
+          "A module takes its own config.turri.<module>.yaml, else the one of a base module: name its scripts in its own file - in the chat, the settings tool with module.",
       ].join(" ");
     }
   }
@@ -228,7 +228,7 @@ export class MissingTestScriptError extends Error {
         "What to change in the project:",
         `- Add one with the \`${skill}\` skill: it writes \`${SCRIPTS_DIR}/${file}_<language>.sh\`.`,
         `- It is looked for in \`${CONFIG_FILE}\` at the project root (\`${SCRIPT_KEYS[kind]}: <path>\`) - or the module's own`,
-        `  \`config.turri.<module>.yaml\` beside it, or the one of a module it requires - then in the root,`,
+        `  \`config.turri.<module>.yaml\` beside it, or the one of a base module - then in the root,`,
         `  then in \`${SCRIPTS_DIR}/\` - one ${file}*.sh in either folder is used.`,
         "",
         "Then build again.",

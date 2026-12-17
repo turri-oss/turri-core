@@ -1,7 +1,7 @@
 ---
-requires:
-  - independent_requires_1
-  - independent_requires_2
+base:
+  - diamond_base_1
+  - diamond_base_2
 ---
 
 ***definitions***

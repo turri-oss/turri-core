@@ -141,7 +141,7 @@ export function launchTarget(plainFile: string, options: { inModule?: string; co
     const commit = committedCode(codebaseDirOf(entry.buildDir));
     if (commit !== undefined) return { entry, commit, below: belowOf(entry), ...(entry.moduleName !== tip.moduleName ? { instead: tip.moduleName } : {}) };
   }
-  throw new Error(`Nothing is built yet for ${tip.moduleName}${candidates.length > 1 ? " or the modules it requires" : ""}: there is no code to launch. Regenerate it first.`);
+  throw new Error(`Nothing is built yet for ${tip.moduleName}${candidates.length > 1 ? " or its base modules" : ""}: there is no code to launch. Regenerate it first.`);
 }
 
 /**

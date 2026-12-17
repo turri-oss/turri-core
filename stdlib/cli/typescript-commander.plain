@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/cli/common
 description: A command-line tool in TypeScript on Node.js 24 with Commander.

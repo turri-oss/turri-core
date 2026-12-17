@@ -504,12 +504,12 @@ describe("a check a host asks of the sentinel", () => {
 
   /** app built from its ***plain as it is, its code landed: committed in its history. */
   async function built(specs: string[], code = "print(1)\n") {
-    const { resolveRequiresChain } = await import("../src/project/requires.ts");
+    const { resolveBaseChain } = await import("../src/project/requires.ts");
     const { chainSpec } = await import("../src/pulses/loop.ts");
     const { writeCodeRecord } = await import("../src/project/records.ts");
     const { landWork } = await import("../src/project/lineage.ts");
     writeFileSync("app.plain", APP(specs));
-    const chain = resolveRequiresChain(join(process.cwd(), "app.plain"), [], undefined, { allowNoFunctionalities: true });
+    const chain = resolveBaseChain(join(process.cwd(), "app.plain"), [], undefined, { allowNoFunctionalities: true });
     const buildDir = chain.at(-1)!.buildDir;
     writeCodeRecord(buildDir, chainSpec(chain).tree);
     writeFileSync(join(buildDir, "app.py"), code);
@@ -582,15 +582,15 @@ describe("a check a host asks of the sentinel", () => {
   });
 
   it("tests a functional spec of a module the chain builds on in what is launched of the module asked for - and refuses a name outside that chain, saying which", async () => {
-    const { resolveRequiresChain } = await import("../src/project/requires.ts");
+    const { resolveBaseChain } = await import("../src/project/requires.ts");
     const { chainSpec } = await import("../src/pulses/loop.ts");
     const { writeCodeRecord } = await import("../src/project/records.ts");
     const { landWork } = await import("../src/project/lineage.ts");
     writeFileSync("depths.plain", APP(["gene-fragments"]));
-    writeFileSync("predators.plain", `---\nrequires:\n  - depths\n---\n\n${APP(["the-sting"])}`);
+    writeFileSync("predators.plain", `---\nbase:\n  - depths\n---\n\n${APP(["the-sting"])}`);
     writeFileSync("arena.plain", APP(["waves"]));
     // predators built on depths, in its own codebase: its code holds both.
-    const chain = resolveRequiresChain(join(process.cwd(), "predators.plain"), [], undefined, { allowNoFunctionalities: true });
+    const chain = resolveBaseChain(join(process.cwd(), "predators.plain"), [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(chain.at(-1)!.buildDir, chainSpec(chain).tree);
     writeFileSync(join(chain.at(-1)!.buildDir, "game.py"), "print(1)\n");
     landWork(chain.at(-1)!.buildDir, "a pulse landed");
@@ -598,7 +598,7 @@ describe("a check a host asks of the sentinel", () => {
     await launched("predators.plain");
 
     expect(turri.check({ module: "predators", funcIds: ["arena:waves", "depths:gene-fragments", "web:login"] })).toEqual({
-      refused: "Not in predators' codebase: arena:waves, web:login - arena, web are not predators or a module its requires chain builds on (depths).",
+      refused: "Not in predators' codebase: arena:waves, web:login - arena, web are not predators or a module its base chain builds on (depths).",
     });
     expect(turri.check({ module: "predators", funcIds: ["depths:no-such"] })).toEqual({ refused: "No such functional spec: depths has no no-such." });
     const asked = turri.check({ module: "predators", funcIds: ["depths:gene-fragments", "predators:the-sting"] });

@@ -234,14 +234,14 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
     throw error;
   }
 
-  // A codebase built without a module it now requires is started over only when the person says so.
+  // A codebase built without a base module it now builds on is started over only when the person says so.
   const toStartOver = planned.filter((status) => status.startOver !== undefined);
   if (toStartOver.length > 0) {
     const why = toStartOver
       .map(({ startOver }) =>
         startOver!.old === true
           ? `${startOver!.codebases.join(", ")} was built when functional specs were numbered, before they had func-ids: nothing more can be built on it.`
-          : `${startOver!.codebases.join(", ")} was built without ${startOver!.requires.join(", ")}, which it now requires: no change to its code can bring it in.`,
+          : `${startOver!.codebases.join(", ")} was built without ${startOver!.base.join(", ")}, which it now builds on: no change to its code can bring it in.`,
       )
       .join("\n");
     const question: StartOverQuestion = {
@@ -313,7 +313,7 @@ export function moduleStates(reports: DriftReport[]): ModuleState[] {
       state === "start_over_needed"
         ? report.startOver!.old === true
           ? "built when functional specs were numbered, before they had func-ids: start it over to regenerate its chain from scratch"
-          : `built without ${report.startOver!.requires.join(", ")}, which it now requires: start it over`
+          : `built without ${report.startOver!.base.join(", ")}, which it now builds on: start it over`
         : state === "incomplete"
           ? report.code !== null && report.code !== undefined
             ? "its code is not regenerated from the spec as it is"

@@ -60,8 +60,8 @@ import { isWithin, projectDirOf, resolveTemplateDirs } from "./paths.ts";
  * A module can have settings of its own in `config.turri.<module>.yaml` beside `config.turri.yaml`:
  * `config.turri.backend.yaml` for `backend.plain` - its testing scripts, its toolchains, its models - laid over
  * `config.turri.yaml` key by key, a model it names taking what it leaves out from the project's. A module with no file
- * of its own takes the one of a module it requires - `config.turri.backend.yaml` builds `backend_auth.plain`, which
- * requires `backend.plain` - and two among the modules it requires is an error (`configModuleFor`). Nobody chooses it:
+ * of its own takes the one of a base module - `config.turri.backend.yaml` builds `backend_auth.plain`, whose
+ * base is `backend.plain` - and two among its base modules is an error (`configModuleFor`). Nobody chooses it:
  * it is worked out from the module, and a pulse keeps the one it started with. `module:`, `harness-model:` and the
  * other settings of the whole project are read from `config.turri.yaml` alone.
  */
@@ -291,8 +291,8 @@ export function configModulePinned(): boolean {
 /**
  * The module whose config file builds a module - its `config.turri.<module>.yaml` laid over `config.turri.yaml` - or
  * none, `config.turri.yaml` alone. The one pinned, inside a pulse; else the module's own file; else the one file among
- * the modules it requires, all the way down - a module is built on their code, in one codebase, with their testing
- * scripts. Two among them is an error: which one builds it cannot be told. Only `requires` counts, not imports.
+ * its base modules, all the way down - a module is built on their code, in one codebase, with their testing
+ * scripts. Two among them is an error: which one builds it cannot be told. Only `base` counts, not `imports`.
  */
 export function configModuleFor(plainFile: string): string | undefined {
   const root = projectDirOf(resolve(plainFile));
@@ -301,31 +301,31 @@ export function configModuleFor(plainFile: string): string | undefined {
   const files = moduleConfigsOf(root);
   if (files.length === 0) return undefined;
   if (files.includes(own)) return own;
-  const below = requiredModulesOf(resolve(plainFile)).filter((name) => files.includes(name));
+  const below = baseModulesOf(resolve(plainFile)).filter((name) => files.includes(name));
   if (below.length > 1) throw new Error(moduleConfigClash(own, below, root));
   return below[0];
 }
 
-/** Why a module's config cannot be told: two or more of the modules it requires have a config file of their own. */
+/** Why a module's config cannot be told: two or more of its base modules have a config file of their own. */
 export function moduleConfigClash(module: string, below: string[], root: string): string {
   const named = below.map((name) => moduleConfigFileIn(root, name)).join(", ");
   return (
-    `${module}.plain requires modules that each have a config file of their own - ${named} - and a module built on others ` +
+    `${module}.plain builds on base modules that each have a config file of their own - ${named} - and a module built on others ` +
     `takes theirs, so which builds ${module}.plain cannot be told. Give ${module}.plain its own ${moduleConfigFileIn(root, module)}, ` +
     `or keep only one of them.`
   );
 }
 
 /**
- * Every module a module requires, all the way down, by name - read from each file's frontmatter alone, found as the
+ * Every base module of a module, all the way down, by name - read from each file's frontmatter alone, found as the
  * parser finds them (the module's folder, its template/ folder, PLAIN_TEMPLATE_DIRS). One that is not there, or does
  * not read, ends its branch: the parse says what is wrong with it.
  */
-export function requiredModulesOf(plainFile: string): string[] {
+export function baseModulesOf(plainFile: string): string[] {
   const dirs = resolveTemplateDirs(plainFile);
   const found: string[] = [];
   const visit = (file: string) => {
-    for (const name of requiresIn(file)) {
+    for (const name of baseIn(file)) {
       const bare = basename(name.replace(/^\.\//, ""), ".plain");
       if (found.includes(bare)) continue;
       found.push(bare);
@@ -337,13 +337,13 @@ export function requiredModulesOf(plainFile: string): string[] {
   return found;
 }
 
-/** The modules a .plain file's frontmatter says it requires. */
-function requiresIn(file: string): string[] {
+/** The base modules a .plain file's frontmatter names. */
+function baseIn(file: string): string[] {
   try {
     const match = /^-{3,}[ \t]*\n(?:([\s\S]*?)\n)?-{3,}[ \t]*(?:\n|$)/.exec(readFileSync(file, "utf8"));
-    const front = match?.[1] !== undefined ? (loadYaml(match[1]) as { requires?: unknown } | null) : undefined;
-    const requires = front?.requires;
-    const names = typeof requires === "string" ? [requires] : Array.isArray(requires) ? requires : [];
+    const front = match?.[1] !== undefined ? (loadYaml(match[1]) as { base?: unknown } | null) : undefined;
+    const base = front?.base;
+    const names = typeof base === "string" ? [base] : Array.isArray(base) ? base : [];
     return names.filter((name): name is string => typeof name === "string" && name.trim() !== "").map((name) => name.trim());
   } catch {
     return [];
@@ -624,15 +624,15 @@ export interface ProjectConfig {
    */
   captureConformance?: boolean;
   /**
-   * A folder, from the project's folder, that a codebase requiring no other module starts from - a copy of it, once,
+   * A folder, from the project's folder, that a codebase with no base module starts from - a copy of it, once,
    * before its first pulse: code to build on, files to use (src/regenerate/base-folder.ts). Unset: it starts empty.
    */
   baseFolder?: string;
   /**
-   * A folder, from the project's folder, that every requires chain of the project is built in - one codebase, whichever
+   * A folder, from the project's folder, that every base chain of the project is built in - one codebase, whichever
    * module is asked for, its code built on what is there already: an application to work on, the project's folder inside
    * it (`build-into: ..`). The records, notes and history are turri's, kept in `.turri/build-into/` (src/regenerate/place.ts).
-   * The project's alone. Unset: each module is built in `plain_modules/<module>/code`, on a copy of the one it requires.
+   * The project's alone. Unset: each module is built in `plain_modules/<module>/code`, on a copy of its base module's code.
    */
   buildInto?: string;
   /**
@@ -935,10 +935,10 @@ export function testDirOf(plainFile: string): string {
   return resolve(projectDirOf(resolve(plainFile)), configForSpec(plainFile).testDir ?? DEFAULT_TEST_DIR);
 }
 
-/** The config a spec is built with: its project's, with its module's own file over it - or a required module's (`configModuleFor`). */
+/** The config a spec is built with: its project's, with its module's own file over it - or a base module's (`configModuleFor`). */
 export function configForSpec(plainFile: string): ProjectConfig {
   const root = projectDirOf(resolve(plainFile));
-  // Two module files among the modules it requires: the project's alone, read as anything reads it - the parse, and
+  // Two module files among its base modules: the project's alone, read as anything reads it - the parse, and
   // every call that would build the module, refuse it with why (`configModuleFor`).
   let module: string | undefined;
   try {

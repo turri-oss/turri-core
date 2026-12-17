@@ -48,7 +48,7 @@ const { createJobRegistry } = await import("../src/pulses/jobs.ts");
 const { createWorkLoop, chainSpec } = await import("../src/pulses/loop.ts");
 const { recordHistory } = await import("../src/project/lineage.ts");
 const { writeCodeRecord } = await import("../src/project/records.ts");
-const { resolveRequiresChain } = await import("../src/project/requires.ts");
+const { resolveBaseChain } = await import("../src/project/requires.ts");
 const { writeTestScripts } = await import("./test-scripts.ts");
 
 let dir: string;
@@ -67,7 +67,7 @@ afterEach(() => {
 
 function spec(name: string, text: string, requires?: string): string {
   const file = join(dir, `${name}.plain`);
-  writeFileSync(file, `${requires !== undefined ? `---\nrequires:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# ${name}-one\n${text}\n`);
+  writeFileSync(file, `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# ${name}-one\n${text}\n`);
   return file;
 }
 
@@ -169,7 +169,7 @@ describe("a run of work", () => {
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "main.py"), "print(1)\n");
-    writeCodeRecord(code, chainSpec(resolveRequiresChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
+    writeCodeRecord(code, chainSpec(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(code, "app pulse 1 landed");
     spec("app", "App one.", "base");
 
@@ -193,7 +193,7 @@ describe("a run of work", () => {
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "main.py"), "print(1)\n");
-    writeCodeRecord(code, chainSpec(resolveRequiresChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
+    writeCodeRecord(code, chainSpec(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(code, "app pulse 1 landed");
     spec("app", "App one.", "base");
     const said: StartOverQuestion[] = [];

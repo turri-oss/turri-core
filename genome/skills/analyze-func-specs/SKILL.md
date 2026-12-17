@@ -15,7 +15,7 @@ allowed-tools: [read, ls, grep, find]
 A **set of two or more functional specs** to check against each other. Callers typically supply one of:
 
 - A whole `***functional specs***` section to self-check.
-- A new functional spec (or batch of them) **plus** the existing functional specs from the same file and any `requires` modules.
+- A new functional spec (or batch of them) **plus** the existing functional specs from the same file and any `base` modules.
 - An explicit list of functional spec snippets the user wants compared.
 
 Each functional spec must be identifiable. Use its func-id (`<module>:<func-id>` when the batch spans modules). A draft that has no func-id yet gets a **stable identifier** in order of appearance: `S1`, `S2`, `S3`, …. Use those identifiers in the output. If the caller provided its own labels or quoted snippets, use those instead and keep them verbatim.

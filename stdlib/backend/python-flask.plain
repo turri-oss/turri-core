@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/python
   - stdlib/backend/common
 description: A backend in Python 3.12 with Flask 3, Pydantic v2, Gunicorn and structlog.

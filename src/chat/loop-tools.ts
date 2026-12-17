@@ -213,8 +213,8 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
     name: "regenerate",
     label: "Regenerate",
     description:
-      "Regenerate a .plain module's code from its spec as the files have it now - and every module it requires, bottom of the " +
-      "requires chain first. Call it after any change to the spec, by any means: the file tools, a skill, the user in an " +
+      "Regenerate a .plain module's code from its spec as the files have it now - and every base module in its chain, bottom of the " +
+      "base chain first. Call it after any change to the spec, by any means: the file tools, a skill, the user in an " +
       "editor. It takes no diff: what is left to regenerate - from what each module's code was regenerated from to its spec now - is " +
       "worked out and planned into pulses, and a pulse running that regenerates something the spec no longer wants is stopped and " +
       "rolled back. Nothing to do where the code is regenerated from the spec as it is. With funcIds named - each as module:func-id - those are " +
@@ -229,7 +229,7 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       "Never stop pulses and start them again yourself to follow a spec change: regenerate does it.",
       "Set from_scratch only when the user asks for the module to be regenerated from scratch - started over, its code deleted - in this conversation, or agrees to it when a module's status says it has to start over: never to fix a pulse that did not land.",
       "In a folder turri builds into (build-into:), from_scratch deletes nothing of the person's: the first pulse takes the functional specs' code out, pointed at the code map - the files each pulse changed, and what it added there - and lands with what it builds, the pulses after it building the rest again; code no functional spec describes is kept. Tell the user that before they agree.",
-      'from_scratch "module" takes out the code where the module is built; the modules below keep theirs, and the module starts from a copy of the code below it. "chain" takes out every codebase of its requires chain, the base\'s too, and builds all of it again from the bottom: use it after modules were split, merged or moved (refactor-module), or when the user asks for the whole chain.',
+      'from_scratch "module" takes out the code where the module is built; the modules below keep theirs, and the module starts from a copy of the code below it. "chain" takes out every codebase of its base chain, the bottom one\'s too, and builds all of it again from the bottom: use it after modules were split, merged or moved (refactor-module), or when the user asks for the whole chain.',
     ],
     executionMode: "sequential",
     parameters: Type.Object({
@@ -244,7 +244,7 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
         Type.Union([Type.Literal("module"), Type.Literal("chain")], {
           description:
             "Only when the user asks for it: the module's code and conformance tests deleted - committed first, so its lineage keeps them - and the whole module regenerated from its spec; in a folder built into, its functional specs' code taken out and built again. " +
-            '"chain": every module of its requires chain too, built again from the bottom',
+            '"chain": every module of its base chain too, built again from the bottom',
         }),
       ),
       model: MODEL_PARAM,

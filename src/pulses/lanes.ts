@@ -1,6 +1,6 @@
 import { basename, dirname, resolve } from "node:path";
 import { buildDirUnder, modulesRoot, projectDirOf } from "../project/index.ts";
-import { resolveRequiresChain } from "../project/index.ts";
+import { resolveBaseChain } from "../project/index.ts";
 
 /**
  * What a job on this spec may write, as lanes for the job registry.
@@ -22,7 +22,7 @@ export function moduleLanes(plainFile: string, buildRoot?: string): string[] {
   // The folder the module builds in, by its name - the file's - as every chain names it too.
   const own = dirname(buildDirUnder(resolve(buildRoot ?? modulesRoot(projectDirOf(plainFile))), basename(plainFile, ".plain")));
   try {
-    const chain = resolveRequiresChain(plainFile, [], buildRoot, { allowNoFunctionalities: true });
+    const chain = resolveBaseChain(plainFile, [], buildRoot, { allowNoFunctionalities: true });
     return [...new Set([own, ...chain.map((entry) => dirname(entry.buildDir)), ...extra])];
   } catch {
     // A spec that does not parse fails inside the job with a proper error. Until then it

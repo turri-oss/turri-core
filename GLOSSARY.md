@@ -27,15 +27,20 @@ _Avoid_: acceptance test (for what the \*\*\*plain says), test case
 A scenario's name under its functional spec, unique among that functional spec's scenarios.
 _Avoid_: acceptance test number
 
-**Requires chain**:
-A module and every module it requires, transitively: each one built on the behaviour of the ones below it.
+**Base module**:
+A `.plain` module named under `base:` in another module's frontmatter, whose generated code and functional specs that module builds on.
+_Avoid_: confusing with **base folder** (`base-folder:` in `config.turri.yaml`)
+
+**Base chain**:
+A module and every base module it builds on (`base`), transitively: each one built on the behaviour of the ones below it.
+_Avoid_: requires chain
 
 **Tip**:
-The top module of a requires chain, whose codebase the whole chain is built in.
+The top module of a base chain, whose codebase the whole chain is built in.
 _Avoid_: top module, last module
 
 **Import module**:
-A module of definitions and reqs with no functional specs, whose text is laid into the modules that import it.
+A module of definitions and reqs with no functional specs, whose text is laid into the modules that import it (`imports`).
 _Avoid_: library module
 
 **Stdlib template**:
@@ -52,8 +57,12 @@ A change to \*\*\*plain, as a diff of its files - what turri regenerates from.
 _Avoid_: spec diff
 
 **Codebase**:
-The code built from one module or requires chain, with its unit tests, conformance tests and their history.
+The code built from one module or base chain, with its unit tests, conformance tests and their history.
 _Avoid_: build dir
+
+**Base folder**:
+A directory on disk named by `base-folder:` (or `base_folder:`) in `config.turri.yaml` — non-\*\*\*plain seed files, static assets or an existing codebase — copied in once before the first pulse of a chain's bottom module (one with no **base module**).
+_Avoid_: confusing with **base module** (`base:` in `.plain` frontmatter)
 
 **Pulse**:
 One unit of regenerating work: a code pulse changes the code and its unit tests, a conformance pulse the conformance tests. It lands whole or not at all.

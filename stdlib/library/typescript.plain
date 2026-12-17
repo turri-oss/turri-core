@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/library/common
 description: A library in TypeScript for Node.js 24, packaged with npm.

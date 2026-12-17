@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/backend/conformance/common
 description: Conformance tests for stdlib/backend/typescript-nestjs in Jest with fetch.
 ---

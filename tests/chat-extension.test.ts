@@ -350,7 +350,7 @@ describe("/capture", () => {
       const authoring = briefs()[1]!.message;
       expect(authoring.details).toMatchObject({ piece: 2, what: "the authoring functionality" });
       expect(authoring.content).toContain("The pieces of this codebase captured before this one, as the person asked for them:\n1. the billing functionality - done\n\nWhat they wrote");
-      expect(authoring.content).toContain("Its modules continue their chain: the first requires the\nlast module of the pieces before");
+      expect(authoring.content).toContain("Its modules continue their chain: the first sets its `base` to the\nlast module of the pieces before");
       expect(authoring.content).not.toContain("The person gave a guide");
       expect(authoring.content).not.toContain("This piece was started before");
 

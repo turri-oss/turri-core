@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/rust
   - stdlib/backend/common
 description: A backend in Rust with axum 0.8 on tokio, serde, validator and tracing JSON logs.

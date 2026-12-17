@@ -16,11 +16,11 @@ export const ACCEPTANCE_TESTS = "acceptance_tests";
 export const CONFORMANCE_TEST_HEADING = "conformance tests";
 export const ACCEPTANCE_TEST_HEADING = "acceptance tests";
 /**
- * Where a module's tree carries the functional specs it inherits through `requires`: every
- * functional spec of every module it requires, transitively, bottom of the chain first, each
+ * Where a module's tree carries the functional specs it inherits through `base`: every
+ * functional spec of every base module, transitively, bottom of the chain first, each
  * with its module. turri's, not the reference parser's.
  */
-export const REQUIRED_FUNCTIONAL_SPECS = "required functional specs";
+export const BASE_FUNCTIONAL_SPECS = "base functional specs";
 /**
  * Where a module's tree carries the test plain files bound to its chain, as the reference's parse output has them
  * (`test_plain_files`): each file's path, from the module's folder, to the functional spec it binds to. turri's.
@@ -74,7 +74,7 @@ export interface FunctionalSpecItem {
   code_variables?: CodeVariable[];
 }
 
-/** A functional spec inherited through `requires`, with the module it belongs to. */
+/** A functional spec inherited through `base`, with the module it belongs to. */
 export interface InheritedSpecificationItem extends FunctionalSpecItem {
   module: string;
 }
@@ -92,14 +92,14 @@ export interface ScenarioText {
 }
 
 /**
- * The functional specs a module inherits through `requires`, rendered: each with its
+ * The functional specs a module inherits through `base`, rendered: each with its
  * module, its func-id, and its scenarios.
  */
 export function getInheritedFunctionalSpecs(
   tree: MarshalledPlainSource,
   replaceCodeVariables = true,
 ): Array<{ module: string; funcId: string; spec: string; conformanceTests: ScenarioText[]; acceptanceTests: ScenarioText[] }> {
-  const items = (tree[REQUIRED_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined) ?? [];
+  const items = (tree[BASE_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined) ?? [];
   return items.map((item) => {
     const codeVariables: Record<string, string> = {};
     const scenarios = (list: ScenarioItem[] | undefined) =>

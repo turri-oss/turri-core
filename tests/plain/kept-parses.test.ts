@@ -27,7 +27,7 @@ const APP = (front: string) => `---\n${front}\n---\n\n***implementation reqs***\
 describe("a parse kept between calls", () => {
   it("sees an imported module changed since", () => {
     write("lib.plain", "***definitions***\n\n- :Thing: is a box.\n");
-    write("app.plain", APP("import:\n  - lib"));
+    write("app.plain", APP("imports:\n  - lib"));
     expect(definitions(parse("app"))).toContain("a box");
     write("lib.plain", "***definitions***\n\n- :Thing: is a crate.\n");
     expect(definitions(parse("app"))).toContain("a crate");
@@ -35,7 +35,7 @@ describe("a parse kept between calls", () => {
 
   it("sees a definition a required module exports changed since - in a chain parsed inside one look, and again after it", () => {
     write("base.plain", "---\nexported_concepts:\n  - :Thing:\n---\n\n***definitions***\n\n- :Thing: is a box.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# store\nStore the :Thing:.\n");
-    write("app.plain", APP("requires:\n  - base"));
+    write("app.plain", APP("base:\n  - base"));
     expect(withParseCache(() => definitions(parse("app")))).toContain("a box");
     write("base.plain", "---\nexported_concepts:\n  - :Thing:\n---\n\n***definitions***\n\n- :Thing: is a crate.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# store\nStore the :Thing:.\n");
     expect(withParseCache(() => definitions(parse("app")))).toContain("a crate");
@@ -45,7 +45,7 @@ describe("a parse kept between calls", () => {
   it("sees a module written since in a folder looked in before the one it was read from", () => {
     const template = join(dir, "template");
     write("template/lib.plain", "***definitions***\n\n- :Thing: is a box.\n");
-    write("app.plain", APP("import:\n  - lib"));
+    write("app.plain", APP("imports:\n  - lib"));
     expect(definitions(parse("app", [dir, template]))).toContain("a box");
     write("lib.plain", "***definitions***\n\n- :Thing: is a crate.\n");
     expect(definitions(parse("app", [dir, template]))).toContain("a crate");
@@ -61,7 +61,7 @@ describe("a parse kept between calls", () => {
 
   it("hands each caller its own copy: what one caller changes, the next parse does not have", () => {
     write("lib.plain", "***definitions***\n\n- :Thing: is a box.\n");
-    write("app.plain", APP("import:\n  - lib"));
+    write("app.plain", APP("imports:\n  - lib"));
     const first = parse("app");
     (first["definitions"] as unknown[]).length = 0;
     expect(definitions(parse("app"))).toContain("a box");
@@ -71,13 +71,13 @@ describe("a parse kept between calls", () => {
     const own = () => (sectionOf(parsePlainFile("app", {}, [dir], [], []).plainSource, "definitions")?.children ?? []).map((node) => renderToMarkdown(node)).join("\n");
     write("lib.plain", "***definitions***\n\n- :Other: is a box.\n");
     write("thing.md", "a box");
-    write("app.plain", "---\nimport:\n  - lib\n---\n\n***definitions***\n\n- :Thing: is {% include 'thing.md' %}.\n");
+    write("app.plain", "---\nimports:\n  - lib\n---\n\n***definitions***\n\n- :Thing: is {% include 'thing.md' %}.\n");
     expect(own()).toContain(":Thing: is a box");
     write("thing.md", "a bag");
     expect(own()).toContain(":Thing: is a bag");
     write("lib.plain", "***definitions***\n\n- :Other: is a bag.\n");
     expect(own()).toContain(":Other: is a bag");
-    write("app.plain", "---\nimport:\n  - lib\n---\n\n***definitions***\n\n- :Thing: is {% include 'thing.md' %}!\n");
+    write("app.plain", "---\nimports:\n  - lib\n---\n\n***definitions***\n\n- :Thing: is {% include 'thing.md' %}!\n");
     expect(own()).toContain(":Thing: is a bag!");
   });
 });

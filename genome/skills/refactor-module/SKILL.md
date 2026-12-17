@@ -2,7 +2,7 @@
 name: refactor-module
 description: >-
   Split a large ***plain module into smaller modules grouped by logical domain.
-  The resulting modules are connected via a requires chain so that their behaviour
+  The resulting modules are connected via a base chain so that their behaviour
   is 100% preserved. Use when a module has become too large and its functional
   functional specs span multiple distinct concerns that would be clearer as separate modules.
 allowed-tools: [read, write, edit, bash, ls, grep, find]
@@ -21,7 +21,7 @@ allowed-tools: [read, write, edit, bash, ls, grep, find]
 
 The refactoring is purely structural. The **combined behavior** of the resulting modules must be **identical** to the original module. No functional spec is added, removed, or weakened. The split is semantic — grouping related functional specs together — not behavioral.
 
-The ***plain is structural; the code is not. Once modules are split and functional specs move between them, the code already built no longer matches the module layout: functional specs move into modules the code was never built on, and no change to that code brings them in. **After a refactor, the whole requires chain is regenerated from scratch** — the existing code and conformance tests are taken out (their lineage keeps them) and every module is built again from the base of the chain upward. Say so up front: it is part of what the user agrees to (Phase 2e), and it is the last step of the skill (Phase 5).
+The ***plain is structural; the code is not. Once modules are split and functional specs move between them, the code already built no longer matches the module layout: functional specs move into modules the code was never built on, and no change to that code brings them in. **After a refactor, the whole base chain is regenerated from scratch** — the existing code and conformance tests are taken out (their lineage keeps them) and every module is built again from the base of the chain upward. Say so up front: it is part of what the user agrees to (Phase 2e), and it is the last step of the skill (Phase 5).
 
 ## Input
 
@@ -29,7 +29,7 @@ The `.plain` file to refactor, plus guidance from the user on the desired groupi
 
 ## Phase 1 — Analyze the Current Module
 
-1. **Read the entire `.plain` file** — frontmatter, definitions, implementation reqs, test reqs, and all functional specs. Also read any `import` and `requires` chains to understand the full context.
+1. **Read the entire `.plain` file** — frontmatter, definitions, implementation reqs, test reqs, and all functional specs. Also read any `imports` and `base` chains to understand the full context.
 2. **Inventory the functional specs.** List each functional spec by its func-id and note which `:Concepts:` it references. Build a dependency map: which functional specs depend on earlier functional specs (by referencing behavior or state they introduced)?
 3. **Inventory the definitions.** For each concept, note which functional specs reference it. Identify concepts that are used across multiple logical groups vs. concepts used only within one group.
 4. **Identify logical groups.** Look for natural seams — clusters of functional specs that share concepts, represent a cohesive domain, or describe a single feature area. Common groupings:
@@ -46,17 +46,17 @@ Present the proposed split to the user and get explicit confirmation before maki
 
 ### 2a. Define the module chain
 
-The modules form a `requires` chain that preserves the original chronological ordering of functional specs. The first module in the chain contains the earliest functional specs; each subsequent module `requires` the previous one and adds the next logical group.
+The modules form a `base` chain that preserves the original chronological ordering of functional specs. The first module in the chain contains the earliest functional specs; each subsequent module lists the previous one under `base` and adds the next logical group.
 
 ```
 original-module
   ↓ splits into
-module-group-a  (no requires — this is the new base)
-module-group-b  (requires: module-group-a)
-module-group-c  (requires: module-group-b)
+module-group-a  (no base — this is the new base)
+module-group-b  (base: [module-group-a])
+module-group-c  (base: [module-group-b])
 ```
 
-If the original module already had `requires` or `import` dependencies, the first new module inherits them.
+If the original module already had `base` or `imports` dependencies, the first new module inherits them.
 
 ### 2b. Assign functional specs to modules
 
@@ -88,7 +88,7 @@ If many concepts are shared across all modules, consider creating a new import m
 Summarize for the user:
 - Number of resulting modules and their names
 - Which functional specs go in each module (listed by func-id)
-- The `requires` chain order
+- The `base` chain order
 - Any new import module being created
 - Which concepts are exported from each module
 - Confirmation that all original functional specs are accounted for (none lost)
@@ -107,7 +107,7 @@ If shared definitions or reqs are being moved to a new import template, create i
 ### 3b. Create the base module
 
 Create the first module in the chain:
-1. Set the YAML frontmatter — inherit the original module's `import` references. Add `exported_concepts` for any concepts that downstream modules need.
+1. Set the YAML frontmatter — inherit the original module's `imports` references (and `base` if it had any). Add `exported_concepts` for any concepts that downstream modules need.
 2. Add the `***definitions***` section with concepts used by this module's functional specs and concepts that need to be exported.
 3. Add `***implementation reqs***` and `***test reqs***` specific to this module (if not fully covered by the import template).
 4. Add the `***functional specs***` assigned to this module, preserving their original order and exact wording.
@@ -116,9 +116,9 @@ Create the first module in the chain:
 ### 3c. Create subsequent modules
 
 For each subsequent module in the chain:
-1. Set `requires` to point to the previous module in the chain. Set `import` if it uses shared templates.
+1. Set `base` to point to the previous module in the chain. Set `imports` if it uses shared templates.
 2. Add `exported_concepts` for any concepts that later modules in the chain need.
-3. Add `***definitions***` for concepts local to this module. Do **not** redefine concepts already available via `requires` (exported) or `import`.
+3. Add `***definitions***` for concepts local to this module. Do **not** redefine concepts already available via `base` (exported) or `imports`.
 4. Add `***implementation reqs***` and `***test reqs***` specific to this module.
 5. Add the `***functional specs***` assigned to this module, preserving their original order and exact wording.
 6. Move the test plain files of the moved functional specs the same way.
@@ -127,7 +127,7 @@ For each subsequent module in the chain:
 
 After all new modules are created:
 - If the original module is being fully replaced (all functional specs moved out), delete it or rename it to avoid confusion.
-- If the original module was required by other modules, update those modules to `require` the last module in the new chain instead — its accumulated code and previous functional specs cover the whole chain. Exported concepts are **not** transitive, though: if a downstream module references a concept now exported by an earlier module in the new chain, it must list that earlier module in its `requires` as well.
+- If the original module was a base module of other modules, update those modules to list the last module in the new chain under `base` instead — its accumulated code and previous functional specs cover the whole chain. Exported concepts are **not** transitive, though: if a downstream module references a concept now exported by an earlier module in the new chain, it must list that earlier module in its `base` as well.
 
 ## Phase 4 — Verify
 
@@ -142,12 +142,12 @@ Checklist:
 
 ### 4b. Chronological ordering check
 
-Verify that the chronological order of all functional specs — when read across the requires chain from base to leaf — matches the original ordering exactly. A functional spec must not appear before a functional spec it depends on.
+Verify that the chronological order of all functional specs — when read across the base chain from base to leaf — matches the original ordering exactly. A functional spec must not appear before a functional spec it depends on.
 
 ### 4c. Concept availability check
 
 For each module, verify:
-- [ ] Every `:Concept:` referenced in its functional specs is either defined locally, available via `import`, or available via `exported_concepts` from a module listed in `requires`
+- [ ] Every `:Concept:` referenced in its functional specs is either defined locally, available via `imports`, or available via `exported_concepts` from a module listed in `base`
 - [ ] `exported_concepts` includes every concept that downstream modules need
 - [ ] No concept name collisions between modules
 
@@ -156,7 +156,7 @@ For each module, verify:
 For each new module:
 - [ ] Has at least one functional spec and one implementation req
 - [ ] YAML frontmatter is correctly formatted
-- [ ] `requires` and `import` paths are correct
+- [ ] `base` and `imports` paths are correct
 - [ ] Module file is at the repository root (not in `template/`)
 - [ ] Functional specs are language-agnostic
 - [ ] All external interfaces remain explicit
@@ -169,13 +169,13 @@ Parse each new module with `turri parse <module>.plain` (or the `parse` tool) be
 
 ## Phase 5 — Regenerate the Chain from Scratch
 
-The split moves functional specs between modules, so the code built from the original module cannot be patched into the new layout: the chain is regenerated from scratch. Do not try to keep or reuse the existing code, and do not regenerate only what looks changed — modules have moved, and a codebase built without a module it now requires has to be started over anyway.
+The split moves functional specs between modules, so the code built from the original module cannot be patched into the new layout: the chain is regenerated from scratch. Do not try to keep or reuse the existing code, and do not regenerate only what looks changed — modules have moved, and a codebase built without a base module it now builds on has to be started over anyway.
 
 1. **Remind the user** what regenerating from scratch does — the code and conformance tests built so far are taken out, committed so the lineage keeps them, and the whole chain is built again from the base up — and that they already agreed to it in Phase 2e. Proceed only on that agreement.
-2. **Regenerate the tip of the chain from scratch, with its whole chain** — the last module, the one everything else is required by. From scratch for the tip alone is not enough: the modules below keep their code, and the tip starts from a copy of it, laid out for the old modules. With the whole chain, every module's code is taken out, the base's included, and the chain is built again from the bottom:
+2. **Regenerate the tip of the chain from scratch, with its whole chain** — the last module, the one everything else builds on. From scratch for the tip alone is not enough: the modules below keep their code, and the tip starts from a copy of it, laid out for the old modules. With the whole chain, every module's code is taken out, the base's included, and the chain is built again from the bottom:
    - in the chat: the `regenerate` tool on the tip's `.plain` file with `from_scratch: "chain"`, or `/regenerate <tip> from scratch, the whole chain`;
    - on the command line: `turri regenerate <tip>.plain --from-scratch-chain`.
-3. **Modules that require the chain** (updated in 3d) are regenerated after it, from scratch too (`from_scratch: "module"`): the modules they require are not the ones their code was built on. When the tip's whole chain is regenerated, a module built on top of it is a chain of its own — regenerating it from scratch with its whole chain instead covers the tip's chain too, in one go.
+3. **Modules that build on the chain** (updated in 3d) are regenerated after it, from scratch too (`from_scratch: "module"`): their base modules are not the ones their code was built on. When the tip's whole chain is regenerated, a module built on top of it is a chain of its own — regenerating it from scratch with its whole chain instead covers the tip's chain too, in one go.
 4. **The original module's codebase** (`plain_modules/<original-module>/`), when the original module was deleted or renamed, is no longer built from anything. Tell the user it is there; it is theirs to delete. Do not delete it unasked.
 
 ## Common Pitfalls
@@ -187,7 +187,7 @@ Creating many tiny modules with 1–2 functional specs each adds overhead withou
 Functional specs that set up foundational behavior (entry point, database init, core CRUD) must stay in the base module even if they touch concepts from multiple domains. Only split when functional specs are cleanly separable.
 
 ### Forgetting exported_concepts
-If a concept defined in module A is referenced by a functional spec in module B (which requires A), the concept must be in A's `exported_concepts`. Missing exports cause regeneration failures.
+If a concept defined in module A is referenced by a functional spec in module B (whose `base` is A), the concept must be in A's `exported_concepts`. Missing exports cause regeneration failures.
 
 ### Modifying the ***plain during the split
 This is a refactoring, not a rewrite. Functional specs must be copied verbatim. If one needs rewording to work in its new module context, that is a sign the split boundary is wrong — adjust the grouping instead.
@@ -204,15 +204,15 @@ After a split the existing code was built for a module layout that no longer exi
 - [ ] All original functional specs are present in exactly one new module — none lost
 - [ ] Every functional spec's text is identical to the original — no rewording
 - [ ] Test plain files moved with their functional specs and bound to the new module
-- [ ] Chronological order preserved across the requires chain
-- [ ] Every referenced `:Concept:` is available in each module (local, import, or exported)
+- [ ] Chronological order preserved across the base chain
+- [ ] Every referenced `:Concept:` is available in each module (local, imports, or exported)
 - [ ] `exported_concepts` are correctly set on each module
 - [ ] No concept name collisions
 - [ ] Each module has at least one functional spec and one implementation req
-- [ ] `requires` chain is correctly ordered (base → leaf)
+- [ ] `base` chain is correctly ordered (base → leaf)
 - [ ] Original module removed or updated
-- [ ] Downstream modules (if any) updated to require the chain tip, plus any earlier chain modules whose exported concepts they reference
+- [ ] Downstream modules (if any) updated to list the chain tip under `base`, plus any earlier chain modules whose exported concepts they reference
 - [ ] User approved the final result
 - [ ] Every new module parses
-- [ ] The tip of the chain regenerated from scratch with its whole chain, then any module that requires it
+- [ ] The tip of the chain regenerated from scratch with its whole chain, then any module that builds on it
 - [ ] User told about the original module's leftover codebase, if there is one

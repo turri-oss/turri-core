@@ -27,7 +27,7 @@ turri parse app.plain
 turri regenerate app.plain --model anthropic/claude-sonnet-5
 ```
 
-That builds every functionality in order - code and unit tests, then conformance tests when the module has `***test reqs***`, then every conformance test so far - and advances only when they pass. A module that `requires` others builds them first, bottom up. When it is done it prints `To try it: turri launch <spec>` - see [launch](launch.md).
+That builds every functionality in order - code and unit tests, then conformance tests when the module has `***test reqs***`, then every conformance test so far - and advances only when they pass. A module with `base` modules builds them first, bottom up. When it is done it prints `To try it: turri launch <spec>` - see [launch](launch.md).
 
 Keep it running when the terminal closes and the laptop would sleep, and keep the log:
 
@@ -63,9 +63,9 @@ Useful options - `turri regenerate --help` lists all of them:
 | `--review <true\|false>` | `review`: whether the code and its tests are reviewed once they pass |
 | `--mutation-testing <true\|false>` | `mutation-testing`: whether the coding agent and the reviewer have `can_it_fail` |
 | `--from-scratch` | delete the module's code and conformance tests (its lineage keeps them) and regenerate all of it |
-| `--from-scratch-chain` | the same for every module of its requires chain, the base's included, built again from the bottom |
-| `turri conform --from-scratch` | take out the tests folder at the tip of the module's chain (its lineage keeps it) and write the tests again from a copy of the tests of the module the tip requires, the code untouched; `--from-scratch-chain`, from nothing |
-| `--start-over` | start over, unasked, a codebase built without a module it now requires - without a terminal, a run that needs it and lacks it stops |
+| `--from-scratch-chain` | the same for every module of its base chain, built again from the bottom |
+| `turri conform --from-scratch` | take out the tests folder at the tip of the module's chain (its lineage keeps it) and write the tests again from a copy of the tests of the tip's base module, the code untouched; `--from-scratch-chain`, from nothing |
+| `--start-over` | start over, unasked, a codebase built without a base module it now builds on - without a terminal, a run that needs it and lacks it stops |
 | `--build-dir <dir>` | as the run ends, export the code there - see below |
 | `--report <file.json>` | write [the run report](#the-run-report) there |
 
@@ -106,7 +106,7 @@ What it changed is printed under the pulse, recorded in the ledger (`script.repa
 
 ### Where the code is
 
-A module that `requires` others is built in its own codebase on top of theirs: the code of `plain_modules/<module>/code` holds every module below it. `--build-dir <dir>` exports it as the run ends, however it ends - done, failed, stopped by a signal: the last commit of the furthest-built codebase of the chain, with the harness's own files (`.turri.json`, the notes, `.turri-base.json`) left out, so what is in it is only what landed, its unit tests passing. The folder's contents are replaced each time; a folder that holds the project, or one inside `plain_modules`, is refused. Point an external test suite at it.
+A module with `base` modules is built in its own codebase on top of theirs: the code of `plain_modules/<module>/code` holds every module below it. `--build-dir <dir>` exports it as the run ends, however it ends - done, failed, stopped by a signal: the last commit of the furthest-built codebase of the chain, with the harness's own files (`.turri.json`, the notes, `.turri-base.json`) left out, so what is in it is only what landed, its unit tests passing. The folder's contents are replaced each time; a folder that holds the project, or one inside `plain_modules`, is refused. Point an external test suite at it.
 
 ### The run report
 

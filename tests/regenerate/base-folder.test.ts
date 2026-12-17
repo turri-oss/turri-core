@@ -49,7 +49,7 @@ function file(path: string, text: string): void {
 
 const slug = (line: string) => line.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const app = (specs: string[], requires?: string) =>
-  `${requires !== undefined ? `---\nrequires:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
+  `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
 
 /** A runner that lands what it is given, noting the files each pulse found its codebase holding as it started. */
 function runner(touch?: (buildDir: string) => void) {
@@ -165,17 +165,17 @@ describe("a base folder", () => {
     const { run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run });
     // Nothing built yet: no code, so none.
-    expect(loop.status().find((status) => status.module === "app")?.base).toBeUndefined();
+    expect(loop.status().find((status) => status.module === "app")?.baseFolder).toBeUndefined();
     await loop.bringUp("app.plain");
     await loop.drain();
-    expect(loop.status().find((status) => status.module === "app")!.base).toEqual({ folder: "existing", files: 2 });
+    expect(loop.status().find((status) => status.module === "app")!.baseFolder).toEqual({ folder: "existing", files: 2 });
     // A file from it taken out by a pulse that lands: counted again.
     const { run: removing } = runner((buildDir) => rmSync(join(buildDir, "assets", "logo.svg")));
     const again = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run: removing });
     file("app.plain", app(["Say hello.", "Say goodbye."]));
     await again.bringUp("app.plain");
     await again.drain();
-    expect(again.status().find((status) => status.module === "app")!.base).toEqual({ folder: "existing", files: 1 });
+    expect(again.status().find((status) => status.module === "app")!.baseFolder).toEqual({ folder: "existing", files: 1 });
   });
 
   it("is in the status of a module built on the codebase that started from it - and of none that did not", async () => {
@@ -185,14 +185,14 @@ describe("a base folder", () => {
     const loop = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run });
     await loop.bringUp("app.plain");
     await loop.drain();
-    expect(loop.status().find((status) => status.module === "app")!.base).toEqual({ folder: "existing", files: 2 });
+    expect(loop.status().find((status) => status.module === "app")!.baseFolder).toEqual({ folder: "existing", files: 2 });
 
     writeFileSync(join(dir, "config.turri.yaml"), "module: other.plain\n");
     file("other.plain", app(["Say other."]));
     await loop.bringUp("other.plain");
     await loop.drain();
     expect(loop.status().find((status) => status.module === "other")).toBeDefined();
-    expect(loop.status().find((status) => status.module === "other")!.base).toBeUndefined();
+    expect(loop.status().find((status) => status.module === "other")!.baseFolder).toBeUndefined();
   });
 
   it("is said by doctor with its files when it is there", async () => {

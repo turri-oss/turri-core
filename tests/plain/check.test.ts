@@ -84,7 +84,7 @@ describe("checkPlainFile", () => {
     ]);
 
     write("base.plain", "***implementation reqs***\n\n- A requirement.\n\n***functional specs***\n\n# start\nIt starts.\n");
-    write("app.plain", "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- A requirement.\n\n***functional specs***\n\n# run\nIt runs.\n");
+    write("app.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- A requirement.\n\n***functional specs***\n\n# run\nIt runs.\n");
     expect(checkPlainFile(join(dir, "app.plain")).ok).toBe(true);
   });
 
@@ -220,13 +220,13 @@ describe("checking a directory", () => {
 
 describe("the steps of adding tests", () => {
   it("are the project's to say: the language's check of the same module says nothing of them", () => {
-    write("shop.plain", "---\nimport:\n  - stdlib/backend/python-flask\n---\n\n***functional specs***\n\n# list-orders\nOrders are listed.\n");
+    write("shop.plain", "---\nimports:\n  - stdlib/backend/python-flask\n---\n\n***functional specs***\n\n# list-orders\nOrders are listed.\n");
     write("tests/shop/list-orders.plain", testPlainFile("shop", "list-orders", "# lists\nThe orders are listed.\n"));
     expect(checkModule(join(dir, "shop.plain")).warnings).toHaveLength(1);
     expect(checkPlainFile(join(dir, "shop.plain"))).toEqual({ ...checkModule(join(dir, "shop.plain")), warnings: undefined });
   });
 
-  const SHOP = "---\nimport:\n  - stdlib/backend/python-flask\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n";
+  const SHOP = "---\nimports:\n  - stdlib/backend/python-flask\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n";
   /** The shop module, its functional spec with the scenario given - none: no test plain file. */
   const shop = (text = SHOP, scenario = "# lists\nThe orders are listed.\n") => {
     write("shop.plain", text);
@@ -258,15 +258,15 @@ describe("the steps of adding tests", () => {
     expect(checkModule(join(dir, "shop.plain")).warnings).toBeUndefined();
   });
 
-  it("judges a module another requires by the tip its conformance tests are written in, where its test reqs must be", () => {
-    const flask = "---\nimport:\n  - stdlib/backend/python-flask\n";
+  it("judges a base module another builds on by the tip its conformance tests are written in, where its test reqs must be", () => {
+    const flask = "---\nimports:\n  - stdlib/backend/python-flask\n";
     write("base.plain", `${flask}exported_concepts:\n  - :Order:\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n`);
     write("tests/base/list-orders.plain", testPlainFile("base", "list-orders", "# lists\nThe orders are listed.\n"));
-    const top = (imports: string) => write("top.plain", `${flask}${imports}requires:\n  - base\n---\n\n***functional specs***\n\n# cancel-order\nAn :Order: can be cancelled.\n`);
+    const top = (imports: string) => write("top.plain", `${flask}${imports}base:\n  - base\n---\n\n***functional specs***\n\n# cancel-order\nAn :Order: can be cancelled.\n`);
     top("");
 
     const below =
-      "base's conformance tests are written in top, which requires it: top has scenarios to test - base:list-orders - but no ***test reqs***, " +
+      "base's conformance tests are written in top, which builds on it: top has scenarios to test - base:list-orders - but no ***test reqs***, " +
       "so its conformance tests cannot be written - the test reqs are the first step of adding tests. Next step: import the stack's conformance " +
       "template, stdlib/backend/conformance/python-flask; then write the conformance testing script with the implement-conformance-testing-script skill.";
     expect(checkModule(join(dir, "base.plain")).warnings).toEqual([below]);

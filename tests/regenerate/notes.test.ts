@@ -19,7 +19,7 @@ import {
   withNotes,
 } from "../../src/agent/notes.ts";
 import { confinedTools } from "../../src/agent/confine.ts";
-import { copyRequiredCode } from "../../src/project/requires.ts";
+import { copyBaseCode } from "../../src/project/requires.ts";
 import { listFiles } from "../../src/agent/testing.ts";
 
 let root: string;
@@ -239,7 +239,7 @@ describe("the notes, beside the code", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
     writeFileSync(join(code, NOTES_FILE), formatNotes(start));
     const next = join(root, "plain_modules", "next", "code");
-    copyRequiredCode(code, next, "next");
+    copyBaseCode(code, next, "next");
     expect(readNotes(next)).toEqual(start);
   });
 });

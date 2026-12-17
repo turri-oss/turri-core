@@ -1092,6 +1092,7 @@ export interface MapItem {
 
 // @public (undocumented)
 export interface MapPage {
+    base?: string;
     buildDir: string;
     conformance?: boolean;
     error?: string;
@@ -1102,7 +1103,6 @@ export interface MapPage {
     module: string;
     // (undocumented)
     plainFile: string;
-    requires?: string;
     testingMissing?: string;
 }
 
@@ -1249,7 +1249,7 @@ export interface ModuleState {
 
 // @public
 export interface ModuleStatus {
-    base?: {
+    baseFolder?: {
         folder: string;
         files: number;
     };
@@ -1275,7 +1275,7 @@ export interface ModuleStatus {
         steered?: string[];
     };
     startOver?: {
-        requires: string[];
+        base: string[];
         codebases: string[];
         old?: true;
     };

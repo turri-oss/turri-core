@@ -5,7 +5,7 @@ import { pureRenames, relabelled, renameText } from "../../src/plan/renames.ts";
 
 const scenario = (id: string, text: string) => ({ id, text, linked_resources: [] });
 const spec = (id: string, markdown: string, acceptance: Array<ReturnType<typeof scenario>> = [], extra: object = {}) => ({ id, markdown, linked_resources: [], conformance_tests: [], acceptance_tests: acceptance, ...extra });
-const tree = (own: unknown[], required: unknown[] = []) => ({ "functional specs": own, ...(required.length > 0 ? { "required functional specs": required } : {}) }) as MarshalledPlainSource;
+const tree = (own: unknown[], required: unknown[] = []) => ({ "functional specs": own, ...(required.length > 0 ? { "base functional specs": required } : {}) }) as MarshalledPlainSource;
 
 describe("a pure rename", () => {
   const built = tree([spec("add-task", "Add a task.", [scenario("adds", "A task is added.")]), spec("list-tasks", "List the tasks.")]);

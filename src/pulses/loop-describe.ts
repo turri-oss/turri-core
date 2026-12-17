@@ -3,7 +3,7 @@ import { moduleConfigFile } from "../project/index.ts";
 import type { JobCases, ScenarioCases, TouchedSpec } from "../plan/index.ts";
 import { OLD_RECORDS_WHY } from "./loop-chain.ts";
 import type { DriftReport, ModuleStatus, WorkLoop } from "./loop-types.ts";
-import { resolveRequiresChain } from "../project/index.ts";
+import { resolveBaseChain } from "../project/index.ts";
 
 /** Why nothing runs in a codebase whose code - and conformance tests, where they are wanted - is built from its spec as it is. */
 export const UP_TO_DATE = "built from the ***plain as it is";
@@ -100,7 +100,7 @@ export function describeDrift(reports: DriftReport[]): string {
           lines.push(
             report.startOver.old === true
               ? `  it has to be regenerated from scratch, with its whole chain, before anything more is regenerated there: ${OLD_RECORDS_WHY(report.startOver.codebases)}`
-              : `  it has to be regenerated from scratch on ${report.startOver.requires.join(", ")} before anything more is regenerated there`,
+              : `  it has to be regenerated from scratch on ${report.startOver.base.join(", ")} before anything more is regenerated there`,
           );
         }
         return lines.join("\n");
@@ -128,7 +128,7 @@ export function isUpToDate(status: ModuleStatus): boolean {
 export async function bringUpOrRegenerateAgain(loop: WorkLoop, cwd: string, plainFile: string, options: { model?: string } = {}): Promise<ModuleStatus[]> {
   const statuses = await loop.bringUp(plainFile, options);
   if (statuses.length === 0 || !statuses.every(isUpToDate)) return statuses;
-  const tip = resolveRequiresChain(resolve(cwd, plainFile), [], undefined, { allowNoFunctionalities: true }).at(-1)!;
+  const tip = resolveBaseChain(resolve(cwd, plainFile), [], undefined, { allowNoFunctionalities: true }).at(-1)!;
   if (tip.funcIds.length === 0) return statuses;
   return loop.regenerateAgain(plainFile, tip.funcIds.map((funcId) => `${tip.moduleName}:${funcId}`), options);
 }
@@ -137,7 +137,7 @@ export function describeModules(statuses: ModuleStatus[], options: { for?: "chat
   if (statuses.length === 0) return "Nothing is being built.";
   const startOver = (status: ModuleStatus): string[] => {
     if (status.startOver === undefined) return [];
-    const { requires, codebases } = status.startOver;
+    const { base, codebases } = status.startOver;
     if (status.startOver.old === true) {
       return options.for === "command line"
         ? [`  turri regenerate ${basename(status.plainFile)} --start-over regenerates it from scratch, with its whole chain`]
@@ -152,7 +152,7 @@ export function describeModules(statuses: ModuleStatus[], options: { for?: "chat
       ? [`  turri regenerate ${basename(status.plainFile)} --start-over starts ${codebases.join(", ")} over`]
       : [
           `  Ask the user whether to start ${codebases.join(", ")} over, and say why: ${codebases.join(", ")} was built without ` +
-            `${requires.join(", ")}, so no change to its code can bring ${requires.join(", ")} in - its code and conformance ` +
+            `${base.join(", ")}, so no change to its code can bring ${base.join(", ")} in - its code and conformance ` +
             "tests are taken out, kept in its history, and built again from the bottom of the chain. Only if they agree, " +
             `call regenerate with ${basename(status.plainFile)} and from_scratch: "module".`,
         ];

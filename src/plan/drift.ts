@@ -1,5 +1,5 @@
 import { DEFAULT_CONCEPTS, extractConceptsFromDefinition, extractConceptsFromSpecText } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
 import { codeTree, conformanceTarget, marksConformAgain, marksRegenerateAgain } from "../project/index.ts";
 import { applyChanges, changesBetween, isMove, parseTree, resourcesChanged, serializeTree, type SpecChange } from "./spec-steps.ts";
 
@@ -155,7 +155,7 @@ interface FunctionalItem {
 }
 
 const functionalSpecs = (tree: MarshalledPlainSource): FunctionalItem[] => (tree[FUNCTIONAL_REQUIREMENTS] as FunctionalItem[] | undefined) ?? [];
-const inheritedSpecs = (tree: MarshalledPlainSource): FunctionalItem[] => (tree[REQUIRED_FUNCTIONAL_SPECS] as FunctionalItem[] | undefined) ?? [];
+const inheritedSpecs = (tree: MarshalledPlainSource): FunctionalItem[] => (tree[BASE_FUNCTIONAL_SPECS] as FunctionalItem[] | undefined) ?? [];
 
 const firstLine = (markdown: string) => markdown.trim().split("\n")[0]!.trim();
 
@@ -228,8 +228,8 @@ export function casesOf(before: MarshalledPlainSource, changes: SpecChange[], op
   };
   for (const change of changes) {
     // A module below's functional specs are cased as the codebase's own are: the codebase at the tip holds their code.
-    if (change.section !== FUNCTIONAL_REQUIREMENTS && change.section !== REQUIRED_FUNCTIONAL_SPECS) continue;
-    const required = change.section === REQUIRED_FUNCTIONAL_SPECS;
+    if (change.section !== FUNCTIONAL_REQUIREMENTS && change.section !== BASE_FUNCTIONAL_SPECS) continue;
+    const required = change.section === BASE_FUNCTIONAL_SPECS;
     const was = itemOfLine(change.before);
     const is = itemOfLine(change.after);
     // Its conformance tests marked to be written again: written anew, whatever else changed - its code untouched.

@@ -115,7 +115,7 @@ export function createSpecConflictTool(options: { moduleName: string; scope: Con
     executionMode: "sequential",
     parameters: Type.Object({
       functional_specs: Type.Array(Type.String(), {
-        description: "The two functional specs, each as module:func-id - in this module, or in one it requires",
+        description: "The two functional specs, each as module:func-id - in this module, or in a base module",
       }),
       reason: Type.String({ description: "Why they cannot both hold: what each says, and the input on which they answer differently" }),
     }),

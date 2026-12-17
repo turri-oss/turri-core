@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/backend/common
 description: A backend in TypeScript on Node.js 24 with NestJS 11, class-validator and nestjs-pino.

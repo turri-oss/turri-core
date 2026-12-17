@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
 import { reportActivity } from "../ledger/index.ts";
 import { record, type LedgerPlace } from "../ledger/index.ts";
 import { abandonWork, landWork, sameHistories, startWork } from "../project/index.ts";
@@ -35,7 +35,7 @@ export interface Renamed {
   tests: MarshalledPlainSource | null;
 }
 
-const SECTIONS = [REQUIRED_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
+const SECTIONS = [BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
 const KINDS = [
   ["conformance", CONFORMANCE_TESTS],
   ["acceptance", ACCEPTANCE_TESTS],

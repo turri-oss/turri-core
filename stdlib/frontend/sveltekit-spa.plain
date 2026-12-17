@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/frontend/common
 description: A frontend in Svelte 5 and TypeScript with SvelteKit as a single-page app on adapter-static.

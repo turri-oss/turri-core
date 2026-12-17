@@ -176,9 +176,9 @@ describe("cutting the queue's work into jobs", () => {
 
   it("groups the functional specs of a module below regenerated again here too - next to each other only within their module", async () => {
     const below = (id: string, markdown: string) => ({ id, markdown, module: "base" });
-    const built = { "required functional specs": [below("base-one", "Base one."), below("base-two", "Base two.")], "functional specs": [fspec("App one.", "app-one")] } as never;
+    const built = { "base functional specs": [below("base-one", "Base one."), below("base-two", "Base two.")], "functional specs": [fspec("App one.", "app-one")] } as never;
     const marked = {
-      "required functional specs": [{ ...below("base-one", "Base one."), regenerate_again: true }, { ...below("base-two", "Base two."), regenerate_again: true }],
+      "base functional specs": [{ ...below("base-one", "Base one."), regenerate_again: true }, { ...below("base-two", "Base two."), regenerate_again: true }],
       "functional specs": [{ ...fspec("App one.", "app-one"), regenerate_again: true }],
     } as never;
     const from = { ...input(marked, built), moduleName: "app" };

@@ -60,23 +60,23 @@ export interface ModuleStatus {
   /** What asking for conformance tests changed there, when it changed nothing: they are written for what is built already. */
   conformanceNote?: string;
   /**
-   * It now requires modules its code was not built on - `requires` - and is built only once its code is started
+   * It now builds on base modules its code was not built on - `base` - and is built only once its code is started
    * over on them: these codebases' code and tests taken out, kept in their history, and built again from the
    * bottom of the chain. Or - `old` - these codebases were built when functional specs were numbered, before they had
    * func-ids: nothing is built on them, and the whole chain is regenerated from scratch. Never done unasked:
    * `startOver` does it.
    */
-  startOver?: { requires: string[]; codebases: string[]; old?: true };
-  /** The module whose config.turri.<module>.yaml it is built with, over config.turri.yaml - its own, or one it requires - when one is. */
+  startOver?: { base: string[]; codebases: string[]; old?: true };
+  /** The module whose config.turri.<module>.yaml it is built with, over config.turri.yaml - its own, or a base module's - when one is. */
   configModule?: string;
   /** Pure renames turri makes once the running pulse ends - a func-id or a scenario-id, nothing else with it: nothing regenerated. */
   renames?: string[];
   /**
-   * The base folder its codebase started from (base-folder.ts): the folder as `base-folder:` named it, and how many of
-   * the files that came from it the codebase has still - carried up with the code to a module built on it. None when it
-   * started from none, or has no code yet.
+   * The base folder its codebase started from (base-folder.ts): the folder on disk as `base-folder:` in config.turri.yaml
+   * named it (distinct from a `.plain` base module), and how many of the files that came from it the codebase has still -
+   * carried up with the code to a module built on it. None when it started from none, or has no code yet.
    */
-  base?: { folder: string; files: number };
+  baseFolder?: { folder: string; files: number };
 }
 
 /** What is left to regenerate in a codebase - see `WorkLoop.drift`. */

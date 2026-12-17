@@ -45,7 +45,7 @@ function withScenario(module: string, funcId: string) {
 let dir: string;
 /** A module, its functional specs each a func-id and its text. */
 const module_ = (specs: Array<[string, string]>, requires?: string, testReqs = true) =>
-  `${requires ? `---\nrequires:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n` +
+  `${requires ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n` +
   `${testReqs ? "***test reqs***\n\n- Shell scripts.\n\n" : ""}***functional specs***\n\n${specs.map(([id, text]) => `# ${id}\n${text}`).join("\n\n")}\n`;
 const file = (name: string) => join(dir, `${name}.plain`);
 const buildOf = (name: string) => join(dir, "plain_modules", name, "code");
@@ -106,7 +106,7 @@ describe("conformance for a spec diff", () => {
     expect(result.stoppedAt).toBeNull();
     expect(result.tested).toEqual(["top-one"]);
     // Nothing was rendered: the record still says what the code was built from.
-    const inherited = readRecord(buildOf("top"))!["required functional specs"] as Array<{ markdown: string; module: string; id: string }>;
+    const inherited = readRecord(buildOf("top"))!["base functional specs"] as Array<{ markdown: string; module: string; id: string }>;
     expect(inherited.find((spec) => spec.module === "base" && spec.id === "base-two")!.markdown).toBe("Base two.");
     // The tests it wrote are committed.
     expect(existsSync(join(testsOf("top"), "check_1.sh"))).toBe(true);

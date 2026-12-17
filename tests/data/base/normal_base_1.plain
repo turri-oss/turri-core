@@ -1,6 +1,6 @@
 ---
-requires:
-  - normal_requires_common
+base:
+  - normal_base_common
 ---
 
 ***definitions***

@@ -162,12 +162,12 @@ describe("the regeneration from the files", () => {
 
   it("has a page for each module of the requires chain, a module below read from the codebase built on it", () => {
     writePlain(dir, "base.plain", "***definitions***\n\n- :Store: is a key-value store.\n\n***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# put-a-value\nPut a value in the :Store:.\n");
-    writePlain(dir, "top.plain", "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# get-a-value\nGet a value back.\n");
+    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# get-a-value\nGet a value back.\n");
     const code = join(dir, "plain_modules", "top", "code");
     writeCodeRecord(code, {
       [DEFINITIONS]: [{ markdown: "- :Store: is a key-value store.", module: "base" }],
       [NON_FUNCTIONAL_REQUIREMENTS]: [{ markdown: "- Use Python.", module: "base" }],
-      "required functional specs": [{ id: "put-a-value", linked_resources: [], markdown: "Put a value in the :Store:.", module: "base" }],
+      "base functional specs": [{ id: "put-a-value", linked_resources: [], markdown: "Put a value in the :Store:.", module: "base" }],
     } as MarshalledPlainSource);
     writeFileSync(join(code, "main.py"), "");
     const pages = markSpecMap(readSpecMap([join(dir, "top.plain")]), noPlan);
@@ -179,7 +179,7 @@ describe("the regeneration from the files", () => {
 
   it("maps the project's module from config.yaml when nothing has been asked for, else the files no other one imports or requires", () => {
     writePlain(dir, "base.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# do-a-thing\nDo a thing.\n");
-    writePlain(dir, "top.plain", "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# do-another\nDo another.\n");
+    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# do-another\nDo another.\n");
     expect(defaultMapFiles(dir)).toEqual([join(dir, "top.plain")]);
     writeFileSync(join(dir, "config.yaml"), "module: base.plain\n");
     expect(defaultMapFiles(dir)).toEqual([join(dir, "base.plain")]);

@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/java
   - stdlib/library/common
 description: A library in Java 21, built with Maven into one jar.

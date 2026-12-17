@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectFiles } from "../src/project/project-files.ts";
-import { requiresOrder } from "../src/project/requires-chain.ts";
+import { baseOrder } from "../src/project/requires-chain.ts";
 import { projectStanding } from "../src/pulses/standing.ts";
 
 /**
@@ -26,17 +26,17 @@ function write(path: string, text: string): string {
   return file;
 }
 
-function module(path: string, front: { requires?: string[]; import?: string[] } = {}): string {
+function module(path: string, front: { base?: string[]; imports?: string[] } = {}): string {
   const lines = Object.entries(front).flatMap(([key, names]) => [`${key}:`, ...names.map((name) => `  - ${name}`)]);
   const head = lines.length > 0 ? `---\n${lines.join("\n")}\n---\n\n` : "";
   return write(path, `${head}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nDo one thing.\n`);
 }
 
 describe("the files that make a project", () => {
-  it("are its folder's modules, the one its config names in a folder of its own and what that requires - as standing and the build order read them", () => {
+  it("are its folder's modules, the one its config names in a folder of its own and its base modules - as standing and the build order read them", () => {
     write("template/base.plain", "***definitions***\n\n- :Thing: is a thing.\n");
-    const app = module("app.plain", { import: ["base"] });
-    const web = module("specs/web.plain", { requires: ["api"] });
+    const app = module("app.plain", { imports: ["base"] });
+    const web = module("specs/web.plain", { base: ["api"] });
     const api = module("specs/api.plain");
     module("notes/old.plain");
     write("tests/app/one.plain", "---\nmodule: app\nfunc_id: one\n---\n\n***conformance tests***\n\n# works\nIt works.\n");
@@ -56,7 +56,7 @@ describe("the files that make a project", () => {
       config: [join(dir, "config.turri.app.yaml"), join(dir, "config.turri.yaml")],
     });
     // A .plain file in a folder nothing names is not the project's; turri's own reads leave the same out.
-    expect(requiresOrder(dir).sort()).toEqual(files.modules);
+    expect(baseOrder(dir).sort()).toEqual(files.modules);
     expect(projectStanding(dir).map((standing) => standing.plainFile)).toEqual(files.modules);
   });
 

@@ -86,7 +86,7 @@ describe("what the sentinel is told runs for a pulse", () => {
     recordHistory(top, `start from app at ${below.commit.slice(0, 7)}`);
     writeFileSync(join(top, "game.py"), "# p2\n");
     recordHistory(top, "p2");
-    writePlain(dir, "game.plain", "---\nrequires:\n    - app\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# play\ngame plays.\n");
+    writePlain(dir, "game.plain", "---\nbase:\n    - app\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# play\ngame plays.\n");
     const job = { id: "p2", sequence: 2, status: "succeeded", module: "game", details: { landed: true }, cases: { add: [{ module: "game", funcId: "play" }], patch: [], again: [], delete: [] } } as unknown as Job;
     jobs.push(job);
     launches.landed({ job, plainFile: join(dir, "game.plain"), moduleName: "game", commit: lastCommit(top)!, title: "p2" });

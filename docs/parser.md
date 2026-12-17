@@ -4,21 +4,22 @@
 
 ## Which commit
 
-The port follows plain-parser [#15](https://github.com/plainlang/plain-parser/pull/15) ("explicit test scenarios") at **`e0c5f31`** (2026-10-27), its head when the port was last checked; #15 is not merged yet. #15 branches from `063c8e0` (2026-10-13), and the port was brought there first, from `bdfd1af` (2026-09-20), as a step of its own:
+The port follows plain-parser at **`ded43f6`** (2026-12-14, \*\*\*plain 0.5):
 
-- **`bdfd1af`..`063c8e0`:** lookup errors that say only what was not found (`692eaac`), exported concepts checked as each module is parsed (`0abc70d`), the concept graph sorted the way graphlib sorts it and a cycle report capped at `MAX_REPORTED_CYCLES` (`8741e03`, `6934220`), links resolved against the plain file's own folder (`0a1f044`), corrected error spacing and wording (`a275916`), Liquid syntax errors as \*\*\*plain syntax errors (`5d91970`), and the `requires` chain's exports and order (`269be5a`, `f59f51a`, `6917023`, `2cf5298`). The `check` and `parse` command line of `5b3b20c`..`063c8e0` has no counterpart: turri's is `turri parse`.
-- **#15, `37e0b35`..`f1ac046`:** a functional spec is a `# <func-id>` heading with a free-text body; func-ids and scenario-ids are semantic ids (`SEMANTIC_ID_PATTERN`); `- ` bullets and `***acceptance tests***` in a module are the previous syntax, and are errors; conformance and acceptance scenarios live in test plain files, bound to a functional spec by their `module:` and `func_id:`; and with `require_test_plain_files` every functional spec of the chain needs a test plain file, which may hold no scenario (`f1ac046`).
-- **#15, `e0c5f31`:** the parser has no default test directory - test plain files are read only from the directories it is given. Its command line's side of it, a usage error for a `conformance-tests-script` with no `test-dir`, has no counterpart in turri, whose `test-dir` is `tests` unless the config says otherwise (see [the config](config.md)); the parser here, like #15's, reads test plain files only when `ParseOptions.testDir` is given. Its fixture `cli/project/config.yaml` gains `test-dir: tests`.
+- **`bdfd1af`..`063c8e0`:** lookup errors that say only what was not found (`692eaac`), exported concepts checked as each module is parsed (`0abc70d`), the concept graph sorted the way graphlib sorts it and a cycle report capped at `MAX_REPORTED_CYCLES` (`8741e03`, `6934220`), links resolved against the plain file's own folder (`0a1f044`), corrected error spacing and wording (`a275916`), Liquid syntax errors as \*\*\*plain syntax errors (`5d91970`), and the base chain's exports and order (`269be5a`, `f59f51a`, `6917023`, `2cf5298`). The `check` and `parse` command line of `5b3b20c`..`063c8e0` has no counterpart: turri's is `turri parse`.
+- **#15 (`00e517d`):** a functional spec is a `# <func-id>` heading with a free-text body; func-ids and scenario-ids are semantic ids (`SEMANTIC_ID_PATTERN`); `- ` bullets and `***acceptance tests***` in a module are the previous syntax, and are errors; conformance and acceptance scenarios live in test plain files, bound to a functional spec by their `module:` and `func_id:`; with `require_test_plain_files` every functional spec of the chain needs a test plain file, which may hold no scenario (`f1ac046`); and test plain files are read only from the directories the parser is given (`e0c5f31`; turri's `test-dir` is `tests` unless the config says otherwise - see [the config](config.md)).
+- **#22 (`47766a0`):** list-valued frontmatter keys (`imports`, `base`, `exported_concepts`, `required_concepts`) accept scalar values as lists of one and reject blank or mistyped entries with `PlainSyntaxError`.
+- **#29 (`ded43f6`, \*\*\*plain 0.5):** `requires:` is renamed to `base:` and `import:` is renamed to `imports:`. Outdated keys are rejected naming the module and the exact rename (or merge instructions when both old and new keys are present); `PlainFileParseResult.baseModules` and `processBaseModules` follow the new name.
 
 ### Comparison with the Python parser
 
-<!-- COMPARISON RESULTS: to be filled in by a run of both parsers outside this repo, at e0c5f31 (and at 063c8e0 for the catch-up), over tests/data - #15's fixtures with testplainfile/ and cli/project/, and partial_rendering/ - the six body cases in tests/plain/renderer.test.ts, and the stdlib templates. -->
+<!-- COMPARISON RESULTS: to be filled in by a run of both parsers outside this repo, at ded43f6, over tests/data, the six body cases in tests/plain/renderer.test.ts, and the stdlib templates. -->
 
-_Not yet run at these commits._ The comparison is run outside this repository - both parsers over the same corpus, their module name, marshalled tree (format version 2, with `test_plain_files`), required modules, func-ids and each functional spec's \*\*\*plain compared - and its results are recorded here. Its corpus is `tests/data` (#15's fixtures, with `testplainfile/` and `cli/project/`, and turri's own `partial_rendering/`), the six body cases of `tests/plain/renderer.test.ts` - whose expected values were read from mistletoe's renderer, not taken from a run - and the `stdlib/` templates.
+_Not yet run at these commits._ The comparison is run outside this repository - both parsers over the same corpus, their module name, marshalled tree (format version 2, with `test_plain_files`), base modules, func-ids and each functional spec's \*\*\*plain compared - and its results are recorded here. Its corpus is `tests/data`, the six body cases of `tests/plain/renderer.test.ts` - whose expected values were read from mistletoe's renderer, not taken from a run - and the `stdlib/` templates.
 
 | module | ports |
 |---|---|
-| `src/plain/parser.ts` | `plain_file.py` - sections and functional specs (`readSections`), imports/requires, the `requires` chain (`parseModuleChain`), marshalling |
+| `src/plain/parser.ts` | `plain_file.py` - sections and functional specs (`readSections`), `imports`/`base`, the `base` chain (`parseModuleChain`), marshalling |
 | `src/plain/spec.ts` | `plain_spec.py` - func-ids, the per-functional-spec context with its scenarios, linked resources, ranges |
 | `src/plain/test-plain-file.ts` | `test_plain_file.py` - a test plain file: its binding, its two sections and their scenarios |
 | `src/plain/project.ts` | `project.py` - finding test plain files, binding them to the chain, and the completeness check |
@@ -67,10 +68,10 @@ turri parse .                   # every .plain module in a directory
 turri parse <file.plain> --json
 ```
 
-It uses this repo's own parser, so it needs no external tool, no API key and no credits: it parses each module with its test plain files, resolves its imports and required modules, and reports every syntax, concept and structure error with the line it is on. It also refuses a link text that names two files anywhere in a module, its scenarios included - each file parses alone, but a pulse reads a module's links together and stops on the clash - listing every such text at once. A module that passes lists each functional spec with its test plain file and its scenarios - and, where they have scenarios but the module has no test reqs, or no conformance testing script, a `WARN` line naming the next step ([the steps of adding tests](regenerating.md#the-steps-of-adding-tests)): a warning, never a failure:
+It uses this repo's own parser, so it needs no external tool, no API key and no credits: it parses each module with its test plain files, resolves its `imports` and `base` modules, and reports every syntax, concept and structure error with the line it is on. It also refuses a link text that names two files anywhere in a module, its scenarios included - each file parses alone, but a pulse reads a module's links together and stops on the clash - listing every such text at once. A module that passes lists each functional spec with its test plain file and its scenarios - and, where they have scenarios but the module has no test reqs, or no conformance testing script, a `WARN` line naming the next step ([the steps of adding tests](regenerating.md#the-steps-of-adding-tests)): a warning, never a failure:
 
 ```
-PASS  todo.plain  3 functional specs, requires base
+PASS  todo.plain  3 functional specs, base core
         add-task     tests/todo/add-task.plain     2 conformance, 1 acceptance
         list-tasks   tests/todo/list-tasks.plain   1 conformance
         delete-task  tests/todo/delete-task.plain  no scenarios - not tested
@@ -94,8 +95,8 @@ The exit code is 0 only when every file passed. In a conversation the same check
 
 ## Two rules of inheritance
 
-- A module that **`requires`** another inherits its functional specs, transitively: it is built on top of that module's code.
-- A module that **`import`s** another inherits its definitions, implementation reqs and test reqs.
+- A module that lists another under **`base`** inherits its functional specs, transitively: it is built on top of that module's code.
+- A module that lists another under **`imports`** inherits its definitions, implementation reqs and test reqs.
 
 ## The functional-spec iterator
 
@@ -115,11 +116,11 @@ for (const { funcId, specifications, codeVariables } of iterateFunctionalSpecs(t
 
 ## Parsing once
 
-A module's parse reads its imports and the whole of its `requires` chain, so a long chain asks for the same files over and over: bringing an 18-module chain up to its \*\*\*plain parsed for minutes. Three caches keep it to once. Each file parsed on its own - a module, or a module it requires, read for what it requires and exports - is kept with every file it read: each file's text, and each file it looked for and did not find. It is handed out again while each is as it was: a file changed, an include changed, a module written in a folder looked in first, and it is parsed again. Inside `withParseCache`, one question about \*\*\*plain, each module is parsed once. Between calls, a parse is kept with a fingerprint of every file directly in its template folders and the current one - name, size, modification time, and a `.plain` file's text - and of every `.plain` file under the test folder, by name and text, and handed out again, as a copy, while the fingerprint is the same; \*\*\*plain that does not parse is kept as that too. A scenario written, changed or removed is seen at once. What a parse returns is unchanged: the cache only decides whether to parse again.
+A module's parse reads its `imports` and the whole of its `base` chain, so a long chain asks for the same files over and over: bringing an 18-module chain up to its \*\*\*plain parsed for minutes. Three caches keep it to once. Each file parsed on its own - a module, or one of its base modules, read for its base modules and exports - is kept with every file it read: each file's text, and each file it looked for and did not find. It is handed out again while each is as it was: a file changed, an include changed, a module written in a folder looked in first, and it is parsed again. Inside `withParseCache`, one question about \*\*\*plain, each module is parsed once. Between calls, a parse is kept with a fingerprint of every file directly in its template folders and the current one - name, size, modification time, and a `.plain` file's text - and of every `.plain` file under the test folder, by name and text, and handed out again, as a copy, while the fingerprint is the same; \*\*\*plain that does not parse is kept as that too. A scenario written, changed or removed is seen at once. What a parse returns is unchanged: the cache only decides whether to parse again.
 
 ## Fidelity
 
-The port is checked against the Python implementation directly, not only against the ported assertions. Both parsers are run over a corpus and their module name, marshalled tree, required modules, func-ids and each functional spec's \*\*\*plain compared. The last comparison recorded, at `bdfd1af` (see [Which commit](#which-commit) for the ones since):
+The port is checked against the Python implementation directly, not only against the ported assertions. Both parsers are run over a corpus and their module name, marshalled tree, base modules, func-ids and each functional spec's \*\*\*plain compared. The last comparison recorded, at `bdfd1af` (see [Which commit](#which-commit) for the ones since):
 
 | corpus | files | identical | differences |
 |---|---|---|---|
@@ -140,5 +141,5 @@ Deliberate differences from the Python source:
 
 - graphlib's `TopologicalSorter.static_order` is reimplemented rather than replaced with a generic sort: it hands out each generation of ready nodes in insertion order, so the ordering of independent concepts follows graph insertion order, and the Python tests assert that exact sequence.
 - A Liquid syntax error is reported as `Invalid Liquid at <module>:<line>:<column>: <message>`, as the Python parser reports it, but the message is liquidjs's and so is the place: liquidjs points at the token it stopped on, liquid2 sometimes at the next one (`unterminated_output.plain` is `4:19` here, `5:0` there).
-- The `requires` walk is turri's: each required module is validated by parsing it in turn, through the parse cache, rather than by `validate_required_modules`. It reports the same first error in the same order - the top module's shape, then its required modules' parse errors, its own concept errors, then its required modules top down - and `parseModuleChain` gives the chain in the same order. `test_each_required_module_is_validated_once_top_down`, which counts calls to the Python function, has no counterpart.
+- The `base` walk is turri's: each base module is validated by parsing it in turn, through the parse cache, rather than by `validate_base_modules`. It reports the same first error in the same order - the top module's shape, then its base modules' parse errors, its own concept errors, then its base modules top down - and `parseModuleChain` gives the chain in the same order. `test_each_base_module_is_validated_once_top_down`, which counts calls to the Python function, has no counterpart.
 - mistletoe's table splits a row on every unescaped `|` and drops empty cells; GFM keeps an empty cell, and lets a table go on over a row with no `|`. Tables that differ there are not in the corpus.

@@ -9,7 +9,7 @@ import { moduleLanes } from "../../src/pulses/lanes.ts";
 import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, skipsReview, UP_TO_DATE, type JobRunner } from "../../src/pulses/loop.ts";
 import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/project/records.ts";
 import { historyLog, lastCommit, recordHistory } from "../../src/project/lineage.ts";
-import { copyRequiredCode } from "../../src/project/requires.ts";
+import { copyBaseCode } from "../../src/project/requires.ts";
 import { snapshotSpec } from "../../src/regenerate/regenerate.ts";
 import { testPlainFile, writePlain } from "../test-plain.ts";
 
@@ -448,7 +448,7 @@ describe("the work loop", () => {
 
   it("builds a module built on another only once that one is built, from what it inherits", async () => {
     writePlain(dir, "base.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nUsers register.\n");
-    writePlain(dir, "top.plain", "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n");
+    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n");
     const { ran, holdNext, gate, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     holdNext();
@@ -474,7 +474,7 @@ describe("the work loop", () => {
 
   it("shows a module asked for that waits for one below it as waiting from the start - never as being planned meanwhile", async () => {
     writePlain(dir, "base.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nUsers register.\n");
-    writePlain(dir, "top.plain", "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n");
+    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n");
     const registry = createJobRegistry();
     const frames: string[][] = [];
     let loop: ReturnType<typeof createWorkLoop> | undefined;
@@ -511,7 +511,7 @@ describe("the work loop", () => {
   describe("in a requires chain", () => {
     const base = (definition = "a person with an account") =>
       `***definitions***\n\n- :User: is ${definition}.\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nA :User: registers.\n`;
-    const on = (module: string, spec: string) => `---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
+    const on = (module: string, spec: string) => `---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
 
     async function builtChain() {
       writePlain(dir, "base.plain", base());
@@ -529,7 +529,7 @@ describe("the work loop", () => {
       expect(record.definitions).toEqual([{ markdown: "- :User: is a person with an account.", module: "base" }]);
       // Both say it: the code below implements it already, so it is base's.
       expect(record["implementation reqs"]).toEqual([{ markdown: "- :Implementation: is Python.", module: "base" }]);
-      expect(JSON.stringify(record["required functional specs"])).toContain("A :User: registers.");
+      expect(JSON.stringify(record["base functional specs"])).toContain("A :User: registers.");
     });
 
     it("makes a change to the module below in the codebase at the tip, and leaves the one below as it was", async () => {
@@ -702,7 +702,7 @@ describe("the work loop", () => {
     });
 
     describe("asked for again", () => {
-      const top = "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+      const top = "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
       /** Each conformance pulse, by its module and what it adds and writes anew - each functional spec with its module. */
       function recordingTests() {
         const tests = conformanceRunner();
@@ -763,7 +763,7 @@ describe("the work loop", () => {
         // base's tests copied in are up to date: only top's own are written.
         expect(pulses).toEqual([{ module: "top", add: ["top:home-page"], anew: [] }]);
         expect(existsSync(join(testsDir("top"), "test_stale.py"))).toBe(false);
-        expect(JSON.stringify(readRecord(testsDir("top"))?.["required functional specs"] ?? [])).toContain("It works.");
+        expect(JSON.stringify(readRecord(testsDir("top"))?.["base functional specs"] ?? [])).toContain("It works.");
         expect(code.ran).toHaveLength(built);
       });
 
@@ -1134,7 +1134,7 @@ describe("the work loop", () => {
     });
 
     const base = (spec: string) => `***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
-    const top = (spec: string) => `---\nrequires:\n  - base\n---\n\n${base(spec)}`;
+    const top = (spec: string) => `---\nbase:\n  - base\n---\n\n${base(spec)}`;
 
     it("are written and pass for a module before one built on it starts - which starts from its code and its conformance tests", async () => {
       writePlain(dir, "base.plain", base("Users register."));
@@ -1511,7 +1511,7 @@ describe("the work loop", () => {
     });
 
     describe("of the functional specs of a module below, in the tip", () => {
-      const tip = "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+      const tip = "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
 
       it("are written and kept up to date in the tip's suite: a scenario of one changed, or one regenerated again, is a conformance pulse there", async () => {
         writePlain(dir, "base.plain", app(["Say hello."]));
@@ -1535,7 +1535,7 @@ describe("the work loop", () => {
         await loop.drain();
         // base's tests written in base, then carried up with its code - and what they are written for with them.
         expect(pulses.map((pulse) => pulse.module)).toEqual(["base"]);
-        const inherited = () => JSON.stringify(readRecord(testsDir("top"))?.["required functional specs"] ?? []);
+        const inherited = () => JSON.stringify(readRecord(testsDir("top"))?.["base functional specs"] ?? []);
         expect(inherited()).toContain("It works.");
 
         scenariosIn("say-hello", "base", "# works\nIt works, and says so.");
@@ -1555,7 +1555,7 @@ describe("the work loop", () => {
     });
 
     describe("of a module another is built on", () => {
-      const top = "---\nrequires:\n  - app\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+      const top = "---\nbase:\n  - app\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
 
       /** app built with no scenarios, and so no conformance tests - written later, once scenarios are. */
       async function builtBelow() {
@@ -1575,7 +1575,7 @@ describe("the work loop", () => {
         const { code, tests, loop } = await builtBelow();
         const before = code.ran.length;
         // A pulse of top's was started - its codebase seeded with app's code - and stopped: nothing of its own built.
-        copyRequiredCode(codeDir("app"), codeDir("top"), "top", "app");
+        copyBaseCode(codeDir("app"), codeDir("top"), "top", "app");
         scenariosIn("say-goodbye");
         scenariosIn("say-thanks");
         const work = loop();
@@ -1705,11 +1705,11 @@ describe("a codebase built without a module it now requires", () => {
     await loop.drain();
     // Its spec is split: saying hello moves into a module app now requires.
     writePlain(dir, "greeting.plain", app(["Say hello."]));
-    writePlain(dir, "app.plain", `---\nrequires:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
+    writePlain(dir, "app.plain", `---\nbase:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
 
     const [status] = await loop.bringUp("app.plain");
     await loop.drain();
-    expect(status).toMatchObject({ module: "app", startOver: { requires: ["greeting"], codebases: ["app"] } });
+    expect(status).toMatchObject({ module: "app", startOver: { base: ["greeting"], codebases: ["app"] } });
     expect(ran).toHaveLength(1);
     expect(existsSync(join(codeDir(), "app.py"))).toBe(true);
     // The chat is told to ask, and why; the command line, how.
@@ -1719,7 +1719,7 @@ describe("a codebase built without a module it now requires", () => {
     await loop.startOver("app.plain");
     await loop.drain();
     expect(ran.slice(1).map((job) => job.module)).toEqual(["greeting", "app"]);
-    expect(historyLog(codeDir())).toContain("start from scratch: it now requires greeting");
+    expect(historyLog(codeDir())).toContain("start from scratch: it now builds on greeting");
     expect(loop.status().find((entry) => entry.module === "app")).toMatchObject({ planned: [], why: "built from the ***plain as it is" });
   });
 
@@ -1730,11 +1730,11 @@ describe("a codebase built without a module it now requires", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     writePlain(dir, "greeting.plain", app(["Say hello."]));
-    writePlain(dir, "app.plain", `---\nrequires:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
+    writePlain(dir, "app.plain", `---\nbase:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
 
     // A fresh loop, as readDrift makes one: it has never looked at app.
     const reports = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false }).drift("app.plain");
-    expect(reports.find((report) => report.module === "app")?.startOver).toEqual({ requires: ["greeting"], codebases: ["app"] });
+    expect(reports.find((report) => report.module === "app")?.startOver).toEqual({ base: ["greeting"], codebases: ["app"] });
     expect(describeDrift(reports)).toContain("it has to be regenerated from scratch on greeting");
     expect(describeDrift(reports)).not.toContain("Fully regenerated");
   });
@@ -1885,7 +1885,7 @@ describe("a module regenerated from scratch", () => {
 
   it("leaves the modules below it as they are - the module starts again from a copy of the code below it", async () => {
     writePlain(dir, "greeting.plain", app(["Say hello."]));
-    writePlain(dir, "app.plain", `---\nrequires:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
+    writePlain(dir, "app.plain", `---\nbase:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     await loop.bringUp("app.plain");
@@ -1900,7 +1900,7 @@ describe("a module regenerated from scratch", () => {
   it("with its whole chain, takes every codebase of the chain back to nothing and builds all of it again from the bottom", async () => {
     const { historyLog } = await import("../../src/project/lineage.ts");
     writePlain(dir, "greeting.plain", app(["Say hello."]));
-    writePlain(dir, "app.plain", `---\nrequires:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
+    writePlain(dir, "app.plain", `---\nbase:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     await loop.bringUp("app.plain");
@@ -2032,9 +2032,9 @@ describe("a look ahead", () => {
     const { writeTestScripts } = await import("../test-scripts.ts");
     writeTestScripts(dir);
     writePlain(dir, "app.plain", app(["Say hello."]));
-    writePlain(dir, "greet.plain", `---\nrequires:\n  - app\n---\n\n***definitions***\n\n- :Greeting: is a line said to a person.\n\n${app(["Say a :Greeting:."])}`);
-    writePlain(dir, "farewell.plain", `---\nrequires:\n  - app\n---\n\n${app(["Say farewell."])}`);
-    writePlain(dir, "loud.plain", `---\nrequires:\n  - greet\n---\n\n${app(["Shout it."])}`);
+    writePlain(dir, "greet.plain", `---\nbase:\n  - app\n---\n\n***definitions***\n\n- :Greeting: is a line said to a person.\n\n${app(["Say a :Greeting:."])}`);
+    writePlain(dir, "farewell.plain", `---\nbase:\n  - app\n---\n\n${app(["Say farewell."])}`);
+    writePlain(dir, "loud.plain", `---\nbase:\n  - greet\n---\n\n${app(["Shout it."])}`);
     scenariosIn("say-a-greeting", "greet", "# greets\nIt greets.");
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run });
     const [looked] = await loop.lookAhead("app.plain");
@@ -2053,7 +2053,7 @@ describe("a look ahead", () => {
   it("holds a codebase while a module to be built on it does not parse, and goes on once it does - a module not built on it holds nothing", async () => {
     const { writeTestScripts } = await import("../test-scripts.ts");
     writeTestScripts(dir);
-    const on = (module: string, specs: Spec[]) => `---\nrequires:\n  - ${module}\n---\n\n${app(specs)}`;
+    const on = (module: string, specs: Spec[]) => `---\nbase:\n  - ${module}\n---\n\n${app(specs)}`;
     writePlain(dir, "base.plain", app(["Say hello."]));
     writePlain(dir, "admin.plain", on("base", ["Add a user."]));
     // ui is half-written: two functional specs with one func-id. other is broken too, but built on nothing here.
@@ -2097,7 +2097,7 @@ describe("a look ahead", () => {
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     await loop.bringUp("app.plain");
     await loop.drain();
-    writePlain(dir, "greet.plain", `---\nrequires:\n  - app\n---\n\n${app(["Say goodbye."])}`);
+    writePlain(dir, "greet.plain", `---\nbase:\n  - app\n---\n\n${app(["Say goodbye."])}`);
     await loop.lookAhead("greet.plain");
     const next = await loop.plannedPulse("planned-greet-1");
     expect(next!.task).toContain("Say goodbye.");
@@ -2248,7 +2248,7 @@ describe("drift", () => {
 });
 
 const base = "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nUsers register.\n";
-const top = "---\nrequires:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+const top = "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
 
 describe("modules no longer brought up", () => {
   it("forgets a module whose .plain file is gone while it waits, rather than showing it waiting for good", async () => {

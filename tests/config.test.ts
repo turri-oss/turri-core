@@ -277,10 +277,10 @@ describe("a module's own config file", () => {
     });
   });
 
-  it("builds every module built on its module that has no file of its own, all the way up the requires chain", async () => {
+  it("builds every module built on its module that has no file of its own, all the way up the base chain", async () => {
     const { configForSpec, configModuleFor } = await import("../src/project/config.ts");
-    writeFileSync(join(root, "backend_auth.plain"), "---\nrequires: [backend]\n---\n\n***functional specs***\n\n- Log in.\n");
-    writeFileSync(join(root, "backend_billing.plain"), "---\nrequires: [backend_auth]\n---\n\n***functional specs***\n\n- Bill.\n");
+    writeFileSync(join(root, "backend_auth.plain"), "---\nbase: [backend]\n---\n\n***functional specs***\n\n- Log in.\n");
+    writeFileSync(join(root, "backend_billing.plain"), "---\nbase: [backend_auth]\n---\n\n***functional specs***\n\n- Bill.\n");
     expect(configModuleFor(join(root, "backend_auth.plain"))).toBe("backend");
     expect(configModuleFor(join(root, "backend_billing.plain"))).toBe("backend");
     expect(configForSpec(join(root, "backend_billing.plain")).unittestsScript).toBe("test_scripts/run_unittests_python.sh");
@@ -289,12 +289,12 @@ describe("a module's own config file", () => {
     expect(configModuleFor(join(root, "backend_billing.plain"))).toBe("backend_billing");
   });
 
-  it("cannot be told when two of the modules a module requires have one - an error, as the parse says it", async () => {
+  it("cannot be told when two of a module's base modules have one - an error, as the parse says it", async () => {
     const { configForSpec, configModuleFor } = await import("../src/project/config.ts");
     const { checkModule } = await import("../src/project/module-check.ts");
     // A chain is one line: app on frontend, frontend on backend - each of them with a file of its own.
-    writeFileSync(join(root, "frontend.plain"), "---\nrequires: [backend]\n---\n\n***implementation reqs***\n\n- :Implementation: is React.\n\n***functional specs***\n\n# show\nShow.\n");
-    writeFileSync(join(root, "app.plain"), "---\nrequires: [frontend]\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# both\nBoth.\n");
+    writeFileSync(join(root, "frontend.plain"), "---\nbase: [backend]\n---\n\n***implementation reqs***\n\n- :Implementation: is React.\n\n***functional specs***\n\n# show\nShow.\n");
+    writeFileSync(join(root, "app.plain"), "---\nbase: [frontend]\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# both\nBoth.\n");
     expect(() => configModuleFor(join(root, "app.plain"))).toThrow(/config\.turri\.frontend\.yaml, config\.turri\.backend\.yaml[\s\S]*Give app\.plain its own config\.turri\.app\.yaml/);
     // Read as anything reads the config, it is the project's alone; parsed, it is an error.
     expect(configForSpec(join(root, "app.plain")).unittestsScript).toBeUndefined();

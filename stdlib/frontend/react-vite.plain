@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/typescript
   - stdlib/frontend/common
 description: A frontend in React 19 and TypeScript with Vite, React Router, TanStack Query and react-hook-form.

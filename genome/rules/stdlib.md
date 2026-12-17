@@ -8,7 +8,7 @@ turri ships a standard library of import modules that settle everything about a 
 
 ```plain
 ---
-import:
+imports:
   - stdlib/backend/python-flask
 ---
 ```

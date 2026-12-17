@@ -7,7 +7,7 @@ import {
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
   NON_FUNCTIONAL_REQUIREMENTS,
-  REQUIRED_FUNCTIONAL_SPECS,
+  BASE_FUNCTIONAL_SPECS,
   TEST_PLAIN_FILES,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
@@ -104,7 +104,7 @@ export function codeTree(tree: MarshalledPlainSource): MarshalledPlainSource {
   return withoutEmpty({
     ...rest,
     [FUNCTIONAL_REQUIREMENTS]: itemsOf(tree, FUNCTIONAL_REQUIREMENTS).map(withoutScenarios),
-    [REQUIRED_FUNCTIONAL_SPECS]: itemsOf(tree, REQUIRED_FUNCTIONAL_SPECS).map(withoutScenarios),
+    [BASE_FUNCTIONAL_SPECS]: itemsOf(tree, BASE_FUNCTIONAL_SPECS).map(withoutScenarios),
   });
 }
 
@@ -232,13 +232,13 @@ export function chainTree(trees: Array<{ module: string; tree: MarshalledPlainSo
  */
 export function inheritedRecord(source: MarshalledPlainSource, sourceModule: string): MarshalledPlainSource {
   const inherited = [
-    ...itemsOf(source, REQUIRED_FUNCTIONAL_SPECS),
+    ...itemsOf(source, BASE_FUNCTIONAL_SPECS),
     ...itemsOf(source, FUNCTIONAL_REQUIREMENTS).map((item) => ({ ...withoutScenarios(item), module: sourceModule })),
   ];
   return withoutEmpty({
     [DEFINITIONS]: taggedWith(itemsOf(source, DEFINITIONS), sourceModule),
     [NON_FUNCTIONAL_REQUIREMENTS]: taggedWith(itemsOf(source, NON_FUNCTIONAL_REQUIREMENTS), sourceModule),
-    [REQUIRED_FUNCTIONAL_SPECS]: inherited,
+    [BASE_FUNCTIONAL_SPECS]: inherited,
   });
 }
 
@@ -255,12 +255,12 @@ export function rerootedRecord(source: MarshalledPlainSource, oldTop: string, ne
     const { module: _module, ...rest } = item;
     return rest as Item;
   };
-  const required = itemsOf(lowered, REQUIRED_FUNCTIONAL_SPECS);
+  const required = itemsOf(lowered, BASE_FUNCTIONAL_SPECS);
   return withoutEmpty({
     ...lowered,
     [DEFINITIONS]: itemsOf(lowered, DEFINITIONS).map((item) => (mine(item) ? untagged(item) : item)),
     [NON_FUNCTIONAL_REQUIREMENTS]: itemsOf(lowered, NON_FUNCTIONAL_REQUIREMENTS).map((item) => (mine(item) ? untagged(item) : item)),
-    [REQUIRED_FUNCTIONAL_SPECS]: required.filter((item) => !mine(item)),
+    [BASE_FUNCTIONAL_SPECS]: required.filter((item) => !mine(item)),
     [FUNCTIONAL_REQUIREMENTS]: required.filter(mine).map(untagged),
   });
 }
@@ -308,7 +308,7 @@ export function conformanceTarget(code: MarshalledPlainSource | null, tests: Mar
     [NON_FUNCTIONAL_REQUIREMENTS]: itemsOf(code, NON_FUNCTIONAL_REQUIREMENTS),
     [TEST_REQUIREMENTS]: itemsOf(spec, TEST_REQUIREMENTS),
     [FUNCTIONAL_REQUIREMENTS]: section(FUNCTIONAL_REQUIREMENTS),
-    [REQUIRED_FUNCTIONAL_SPECS]: section(REQUIRED_FUNCTIONAL_SPECS),
+    [BASE_FUNCTIONAL_SPECS]: section(BASE_FUNCTIONAL_SPECS),
   });
 }
 
@@ -325,7 +325,7 @@ export interface SpecRef {
  */
 export function notBuilt(code: MarshalledPlainSource | null, tree: MarshalledPlainSource, specs: SpecRef[], module?: string): SpecRef[] {
   const keyed = (items: Item[], own: boolean) => items.map((item): [string, Item] => [`${own ? (module ?? "") : (item.module ?? "")}:${item.id ?? ""}`, item]);
-  const all = (from: MarshalledPlainSource | null) => new Map([...keyed(itemsOf(from, FUNCTIONAL_REQUIREMENTS), true), ...keyed(itemsOf(from, REQUIRED_FUNCTIONAL_SPECS), false)]);
+  const all = (from: MarshalledPlainSource | null) => new Map([...keyed(itemsOf(from, FUNCTIONAL_REQUIREMENTS), true), ...keyed(itemsOf(from, BASE_FUNCTIONAL_SPECS), false)]);
   const built = all(code);
   const wanted = all(tree);
   return specs.filter((spec) => {
@@ -346,7 +346,7 @@ export function inheritedTestsRecord(source: MarshalledPlainSource, sourceModule
     [DEFINITIONS]: taggedWith(itemsOf(source, DEFINITIONS), sourceModule),
     [NON_FUNCTIONAL_REQUIREMENTS]: taggedWith(itemsOf(source, NON_FUNCTIONAL_REQUIREMENTS), sourceModule),
     [TEST_REQUIREMENTS]: itemsOf(source, TEST_REQUIREMENTS),
-    [REQUIRED_FUNCTIONAL_SPECS]: [...itemsOf(source, REQUIRED_FUNCTIONAL_SPECS), ...itemsOf(source, FUNCTIONAL_REQUIREMENTS).map((item) => ({ ...item, module: sourceModule }))],
+    [BASE_FUNCTIONAL_SPECS]: [...itemsOf(source, BASE_FUNCTIONAL_SPECS), ...itemsOf(source, FUNCTIONAL_REQUIREMENTS).map((item) => ({ ...item, module: sourceModule }))],
   });
 }
 
@@ -358,7 +358,7 @@ export function inheritedTestsRecord(source: MarshalledPlainSource, sourceModule
 export function isOldRecord(record: MarshalledPlainSource | null): boolean {
   if (record === null) return false;
   if ((record as { [OLD]?: boolean })[OLD] === true) return true;
-  const items = [...itemsOf(record, FUNCTIONAL_REQUIREMENTS), ...itemsOf(record, REQUIRED_FUNCTIONAL_SPECS)];
+  const items = [...itemsOf(record, FUNCTIONAL_REQUIREMENTS), ...itemsOf(record, BASE_FUNCTIONAL_SPECS)];
   return items.some((item) => typeof item.id !== "string" || "frid" in item);
 }
 
@@ -410,7 +410,7 @@ export function withoutRebuilt(record: MarshalledPlainSource, rebuilding: TakeOu
   return withoutEmpty({
     ...record,
     [FUNCTIONAL_REQUIREMENTS]: items(FUNCTIONAL_REQUIREMENTS).filter((item) => !rebuilding.specs.includes(`${rebuilding.top}:${item.id ?? ""}`)),
-    [REQUIRED_FUNCTIONAL_SPECS]: items(REQUIRED_FUNCTIONAL_SPECS).filter((item) => !rebuilding.specs.includes(`${item.module ?? rebuilding.top}:${item.id ?? ""}`)),
+    [BASE_FUNCTIONAL_SPECS]: items(BASE_FUNCTIONAL_SPECS).filter((item) => !rebuilding.specs.includes(`${item.module ?? rebuilding.top}:${item.id ?? ""}`)),
   });
 }
 
@@ -428,7 +428,7 @@ export function writeCodeRecord(codeDir: string, tree: MarshalledPlainSource): v
   const items = (section: string) => (record[section] as Item[] | undefined) ?? [];
   const built = new Set([
     ...items(FUNCTIONAL_REQUIREMENTS).map((item) => `${rebuilding.top}:${item.id ?? ""}`),
-    ...items(REQUIRED_FUNCTIONAL_SPECS).map((item) => `${item.module ?? rebuilding.top}:${item.id ?? ""}`),
+    ...items(BASE_FUNCTIONAL_SPECS).map((item) => `${item.module ?? rebuilding.top}:${item.id ?? ""}`),
   ]);
   writeTakeOut(codeDir, { ...rebuilding, specs: rebuilding.specs.filter((spec) => !built.has(spec)) });
 }

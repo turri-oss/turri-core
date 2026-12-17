@@ -9,7 +9,7 @@ The rule underneath all of it: **\*\*\*plain is the source of truth**. The gener
 ```
 my-project/
   app.plain            # a root module: what the software does
-  users.plain          # another module, perhaps one that `requires` app
+  users.plain          # another module, perhaps one with `base: [app]`
   template/            # import modules: shared definitions and reqs
   tests/               # test plain files: tests/<module>/<func-id>.plain, one a functional spec
   resources/           # files specs link to: schemas, API specs, sample data
@@ -37,9 +37,9 @@ The frontmatter connects modules:
 | field | |
 | --- | --- |
 | `description` | one line on what the module is |
-| `import` | take the definitions, implementation reqs and test reqs of an import module - shared content, no functional specs of its own |
-| `requires` | build on top of another module: its functional specs and its generated code come first |
-| `exported_concepts` | which concepts a module that `requires` this one may use |
+| `imports` | take the definitions, implementation reqs and test reqs of an import module - shared content, no functional specs of its own |
+| `base` | build on top of another module: its functional specs and its generated code come first |
+| `exported_concepts` | which concepts a module that lists this one under `base` may use |
 | `required_concepts` | concepts an import module expects the importing module to define |
 
 Beyond that: \*\*\*plain links to files under `resources/` with markdown link syntax, and the file's contents go to the coding agents with the \*\*\*plain description; lines starting with `>` are comments for people; and files are processed with Liquid first, so a template can be included with parameters.
@@ -81,7 +81,7 @@ turri ships a standard library of import modules in `stdlib/` that settle everyt
 
 ```plain
 ---
-import:
+imports:
   - stdlib/backend/python-flask
 ---
 
@@ -142,7 +142,7 @@ A requirement beyond the stack - storage, an outside service - is added on top o
 | `linked-resources.md` | a linked resource is one text file on disk, or a PNG or JPEG image for a model that reads images; protocol artifacts are linked, never transcribed |
 | `interface-files.md` | the exact interface in `resources/interface/`: a file a surface, in the surface's own standard, defined by a concept, every entry naming its functional specs by func-id |
 | `annexes.md` | a module's annex in `resources/annex/`: only the exact detail of an implementation req too long for the \*\*\*plain, in sections keyed by concept or func-id - never a dump |
-| `import-modules.md`, `requires-modules.md` | the two ways modules build on each other |
+| `import-modules.md`, `base-modules.md` | the two ways modules build on each other |
 | `exported-concepts.md`, `required-concepts.md` | which concepts cross module boundaries |
 | `integrations.md` (+ standalone, embedded, embedded testing) | \*\*\*plain for REST API integrations, deployed standalone or embedded in an existing codebase |
 | `turri-regeneration.md` | turri's model of itself: a \*\*\*plain change regenerated as a \*\*\*plain diff, wherever it sits, in the chain's tip; what each kind of change sets off; what a coding agent sees; how bad code is fixed; where the cost is - so \*\*\*plain is placed by what it means, never to spare regeneration |

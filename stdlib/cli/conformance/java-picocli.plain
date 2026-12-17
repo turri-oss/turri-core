@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/cli/conformance/common
 description: Conformance tests for stdlib/cli/java-picocli as a Maven project running the jar.
 ---

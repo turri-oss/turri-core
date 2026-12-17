@@ -7,14 +7,15 @@ import { resourceFile } from "../plain/index.ts";
 import { lineNumber, renderToMarkdown, renderTokens, type AnyNode } from "../plain/index.ts";
 import { attempt, namesIn, readModule } from "../plain/index.ts";
 import {
-  IMPORT_DIRECTIVE,
+  BASE_DIRECTIVE,
+  IMPORTS_DIRECTIVE,
   linksIn,
+  loadFrontmatter,
   modulePlainFile,
   sharedPlainFileParse,
   PLAIN_SOURCE_FILE_EXTENSION,
   plainFileParser,
   readPlainSourceMetadata,
-  REQUIRES_DIRECTIVE,
   functionalitiesOf,
   sectionOf,
   withParseCache,
@@ -67,16 +68,16 @@ export interface PlainLink {
   file: string | null;
 }
 
-/** A .plain file: what it imports and requires, what imports and requires it, its items, and why it does not parse. */
+/** A .plain file: what it imports and its base modules, what imports it and what builds on it, its items, and why it does not parse. */
 export interface PlainModuleNode {
   file: string;
   module: string;
   /** Resolved as the parser reads an import: a standard library module from turri's `stdlib/`. */
   imports: PlainLink[];
-  /** Resolved as the requires chain finds a required module. */
-  requires: PlainLink[];
+  /** Resolved as the base chain finds a base module. */
+  base: PlainLink[];
   importedBy: PlainLink[];
-  requiredBy: PlainLink[];
+  baseOf: PlainLink[];
   /** Its own items, in the order they are written: their ids. */
   items: string[];
   /** The parser's message, when the file does not parse. Its links are then what its front matter says, its items what of its own text reads. */
@@ -137,7 +138,7 @@ export function plainGraph(projectDir: string): PlainGraph {
   const queue: PlainModuleNode[] = [];
   const visit = (file: string, module: string) => {
     if (modules.has(file)) return;
-    const node: PlainModuleNode = { file, module, imports: [], requires: [], importedBy: [], requiredBy: [], items: [] };
+    const node: PlainModuleNode = { file, module, imports: [], base: [], importedBy: [], baseOf: [], items: [] };
     modules.set(file, node);
     queue.push(node);
   };
@@ -148,18 +149,22 @@ export function plainGraph(projectDir: string): PlainGraph {
 
   for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
     let metadata: Record<string, unknown> = {};
-    try {
-      metadata = readPlainSourceMetadata(readFileSync(node.file, "utf8")).metadata;
-    } catch (error) {
-      node.error = messageOf(error);
+    const text = attempt(() => readFileSync(node.file, "utf8"));
+    if (text !== undefined) {
+      try {
+        metadata = readPlainSourceMetadata(text, node.module).metadata;
+      } catch (error) {
+        node.error = messageOf(error);
+        metadata = attempt(() => loadFrontmatter(text.split("\r\n").join("\n")).metadata) ?? {};
+      }
     }
-    node.imports = namesIn(metadata[IMPORT_DIRECTIVE]).map((name) => ({ name, file: modulePlainFile(name, dirs) }));
-    node.requires = namesIn(metadata[REQUIRES_DIRECTIVE]).map((name) => ({ name, file: attempt(() => locateModule(name, dirs)) ?? null }));
-    for (const link of [...node.imports, ...node.requires]) if (link.file !== null) visit(link.file, link.name);
+    node.imports = namesIn(metadata[IMPORTS_DIRECTIVE]).map((name) => ({ name, file: modulePlainFile(name, dirs) }));
+    node.base = namesIn(metadata[BASE_DIRECTIVE]).map((name) => ({ name, file: attempt(() => locateModule(name, dirs)) ?? null }));
+    for (const link of [...node.imports, ...node.base]) if (link.file !== null) visit(link.file, link.name);
   }
   for (const node of modules.values()) {
     for (const link of node.imports) if (link.file !== null) modules.get(link.file)!.importedBy.push({ name: node.module, file: node.file });
-    for (const link of node.requires) if (link.file !== null) modules.get(link.file)!.requiredBy.push({ name: node.module, file: node.file });
+    for (const link of node.base) if (link.file !== null) modules.get(link.file)!.baseOf.push({ name: node.module, file: node.file });
   }
 
   return withParseCache(() => {

@@ -12,8 +12,8 @@ beforeEach(() => {
   mkdirSync(join(project, "template"));
   write("base.plain", "---\nexported_concepts:\n  - :Order:\n---\n\n***definitions***\n\n- :User: is a person who signs up.\n\n- :Order: is what a :User: pays for.\n\n- :Secret: is kept to itself.\n\n***implementation reqs***\n\n- :Implementation: is in Python.\n\n***functional specs***\n\n# sign-up\n:User: can sign up.\n");
   write("template/shared.plain", "***definitions***\n\n- :Money: is an amount in euros.\n");
-  write("app.plain", "---\nimport:\n  - shared\n  - stdlib/backend/python-flask\nrequires:\n  - base\n---\n\n***definitions***\n\n- :Cart: is the :Order: a :User: is making, priced in :Money:.\n\n***functional specs***\n\n# fill-cart\n:User: can fill :Cart:.\n");
-  write("broken.plain", "---\nimport:\n  - missing\n  - shared\nrequires:\n  - base\n  - nowhere\n---\n\n***definitions***\n\n- :Thing: is something.\n\n***functional specs***\n\n# thing-exists\n:Thing: exists.\n");
+  write("app.plain", "---\nimports:\n  - shared\n  - stdlib/backend/python-flask\nbase:\n  - base\n---\n\n***definitions***\n\n- :Cart: is the :Order: a :User: is making, priced in :Money:.\n\n***functional specs***\n\n# fill-cart\n:User: can fill :Cart:.\n");
+  write("broken.plain", "---\nimports:\n  - missing\n  - shared\nbase:\n  - base\n  - nowhere\n---\n\n***definitions***\n\n- :Thing: is something.\n\n***functional specs***\n\n# thing-exists\n:Thing: exists.\n");
   for (const dir of ["docs", "data"]) mkdirSync(join(project, dir));
   for (const file of ["docs/style.md", "schema.json", "docs/api.md", "notes.txt", "data/sample.csv"]) write(file, "x\n");
   write(
@@ -31,7 +31,7 @@ beforeEach(() => {
       "",
     ].join("\n"),
   );
-  write("garbled.plain", "---\nimport: [shared\n---\n\n***functional specs***\n\n# it-works\nIt works.\n");
+  write("garbled.plain", "---\nimports: [shared\n---\n\n***functional specs***\n\n# it-works\nIt works.\n");
 });
 afterEach(() => rmSync(project, { recursive: true, force: true }));
 
@@ -74,14 +74,14 @@ describe("a project's .plain files and their links", () => {
       { name: "shared", file: join(project, "template", "shared.plain") },
       { name: "stdlib/backend/python-flask", file: join(STDLIB_ROOT, "stdlib/backend/python-flask.plain") },
     ]);
-    expect(app.requires).toEqual([{ name: "base", file: join(project, "base.plain") }]);
+    expect(app.base).toEqual([{ name: "base", file: join(project, "base.plain") }]);
     // The templates it imports are in the graph too, with their own imports.
     expect(entry(graph, "stdlib/backend/python-flask").imports.map((link) => link.name)).toEqual(["stdlib/lang/python", "stdlib/backend/common"]);
   });
 
-  it("gives each file what requires it and what imports it", () => {
+  it("gives each file what builds on it and what imports it", () => {
     const graph = plainGraph(project);
-    expect(entry(graph, "base").requiredBy.map((link) => link.name).sort()).toEqual(["app", "broken"]);
+    expect(entry(graph, "base").baseOf.map((link) => link.name).sort()).toEqual(["app", "broken"]);
     expect(entry(graph, "shared").importedBy.map((link) => link.name).sort()).toEqual(["app", "broken"]);
     expect(entry(graph, "stdlib/backend/python-flask").importedBy).toEqual([{ name: "app", file: join(project, "app.plain") }]);
   });
@@ -91,7 +91,7 @@ describe("a project's .plain files and their links", () => {
     const broken = entry(graph, "broken");
     expect(broken.error).toMatch(/missing/);
     expect(broken.imports).toEqual([{ name: "missing", file: null }, { name: "shared", file: join(project, "template", "shared.plain") }]);
-    expect(broken.requires).toEqual([{ name: "base", file: join(project, "base.plain") }, { name: "nowhere", file: null }]);
+    expect(broken.base).toEqual([{ name: "base", file: join(project, "base.plain") }, { name: "nowhere", file: null }]);
     const garbled = entry(graph, "garbled");
     expect(garbled.error).toMatch(/frontmatter/);
     expect(garbled.imports).toEqual([]);

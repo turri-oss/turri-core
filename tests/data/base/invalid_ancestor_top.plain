@@ -1,6 +1,6 @@
 ---
-requires:
-  - chain_middle
+base:
+  - invalid_ancestor_base
 ---
 
 ***implementation reqs***

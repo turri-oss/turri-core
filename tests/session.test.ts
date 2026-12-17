@@ -84,7 +84,7 @@ const { readProjectConfig } = await import("../src/project/config.ts");
 const { chainSpec } = await import("../src/pulses/loop.ts");
 const { recordHistory } = await import("../src/project/lineage.ts");
 const { writeCodeRecord } = await import("../src/project/records.ts");
-const { resolveRequiresChain } = await import("../src/project/requires.ts");
+const { resolveBaseChain } = await import("../src/project/requires.ts");
 
 let dir: string;
 let cwd: string;
@@ -162,9 +162,9 @@ describe("a front end with no chats", () => {
     const built = join(dir, "plain_modules", "app", "code");
     mkdirSync(built, { recursive: true });
     writeFileSync(join(built, "main.py"), "print(1)\n");
-    writeCodeRecord(built, chainSpec(resolveRequiresChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
+    writeCodeRecord(built, chainSpec(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(built, "app pulse 1 landed");
-    writeFileSync(app, appSpec("---\nrequires:\n  - base\n---\n\n"));
+    writeFileSync(app, appSpec("---\nbase:\n  - base\n---\n\n"));
 
     const asked: Array<{ title: string; chat?: string }> = [];
     const events: TurriEvent[] = [];

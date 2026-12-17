@@ -41,7 +41,7 @@ When writing or editing an `***implementation reqs***` section in a `.plain` fil
 - Do not link the unit testing script here (or anywhere in the ***plain; a link to it is ignored). turri finds it in the project root - `unittests-script:` in `config.turri.yaml`, else the one `run_unittests*.sh` in the root, else the one in `test_scripts/` - and shows it to the coding agent itself. Describe the framework and run command here in words
 
 ## Encapsulation warning
-- `requires` modules only pass on functional specs and `exported_concepts` — never implementation reqs
+- `base` modules only pass on functional specs and `exported_concepts` — never implementation reqs
 - If downstream modules need certain behavior to be visible, express it in functional specs, not here
 
 ## Conciseness

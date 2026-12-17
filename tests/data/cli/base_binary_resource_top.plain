@@ -1,6 +1,6 @@
 ---
-requires:
-  - invalid_ancestor_base
+base:
+  - base_binary_resource_base
 ---
 
 ***implementation reqs***

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { IMPORT_DIRECTIVE, readPlainSourceMetadata } from "./parser.ts";
+import { IMPORTS_DIRECTIVE, readPlainSourceMetadata } from "./parser.ts";
 import { STDLIB_DIR } from "./stdlib.ts";
 
 /**
@@ -62,7 +62,7 @@ export function stdlibTemplates(dir: string = STDLIB_DIR): StdlibTemplate[] {
 
 function importsOf(text: string): string[] {
   try {
-    const imports = readPlainSourceMetadata(text).metadata[IMPORT_DIRECTIVE];
+    const imports = readPlainSourceMetadata(text).metadata[IMPORTS_DIRECTIVE];
     return Array.isArray(imports) ? imports.filter((name): name is string => typeof name === "string") : [];
   } catch {
     return [];
@@ -136,7 +136,7 @@ export function describeStdlib(templates: StdlibTemplate[] = stdlibTemplates(), 
     }),
     "",
     "Import one in a spec's frontmatter, and its conformance tests beside it when you want them:",
-    "  import:",
+    "  imports:",
     "    - stdlib/backend/python-flask",
     "    - stdlib/backend/conformance/python-flask",
     "",

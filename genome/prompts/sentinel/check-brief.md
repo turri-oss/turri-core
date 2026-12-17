@@ -6,7 +6,7 @@ Check {{id}}: the person asked you to check {{#if one}}a functional spec{{else}}
 The person is in the chat "{{focused}}": a notice goes there.
 {{/if}}
 
-What is launched of {{module}} holds its code and that of every module its requires chain builds on{{#if hasCommit}}, at its commit {{commit}}{{/if}} - a commit that landed whole, never what a pulse is writing now.{{#if failed}}{{else}} What runs now:{{/if}}
+What is launched of {{module}} holds its code and that of every module its base chain builds on{{#if hasCommit}}, at its commit {{commit}}{{/if}} - a commit that landed whole, never what a pulse is writing now.{{#if failed}}{{else}} What runs now:{{/if}}
 {{#if failed}}
 Its last launch, {{failedId}}, did not come up: {{#if saidWhy}}{{why}}{{else}}the launch agent did not say why{{/if}}
 That is what you find out about: the launch did not come up. Test nothing in its place.

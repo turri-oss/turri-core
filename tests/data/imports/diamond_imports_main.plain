@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - diamond_import_1
   - diamond_import_2
 ---

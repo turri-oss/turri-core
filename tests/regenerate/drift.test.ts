@@ -384,7 +384,7 @@ describe("a job's cases", () => {
 
   it("regenerates again a functional spec of a module below marked to, by that module and its func-id", () => {
     const required = (marked: boolean) =>
-      ({ "required functional specs": [{ module: "base", id: "sign-in", markdown: "A :Customer: signs in.", ...(marked ? { [REGENERATE_AGAIN]: true } : {}) }] }) as MarshalledPlainSource;
+      ({ "base functional specs": [{ module: "base", id: "sign-in", markdown: "A :Customer: signs in.", ...(marked ? { [REGENERATE_AGAIN]: true } : {}) }] }) as MarshalledPlainSource;
     const cases = casesOf(required(true), codeWork(required(true), required(false)), { module: "shop" });
     expect(cases.again).toEqual([{ funcId: "sign-in", text: "A :Customer: signs in.", module: "base" }]);
   });
@@ -392,7 +392,7 @@ describe("a job's cases", () => {
   describe("of the functional specs of a module below, built in the tip", () => {
     const below = (specs: Array<{ id: string; markdown: string }>) => specs.map((entry) => ({ module: "base", ...entry, linked_resources: [] }));
     const tip = (specs: Array<{ id: string; markdown: string }>, definitions = [item("- :Customer: is a person with an account.")]) =>
-      ({ definitions, "functional specs": [spec("place-order", "A :Customer: places an order.")], "required functional specs": below(specs) }) as MarshalledPlainSource;
+      ({ definitions, "functional specs": [spec("place-order", "A :Customer: places an order.")], "base functional specs": below(specs) }) as MarshalledPlainSource;
     const signUp = { id: "sign-up", markdown: "A :Customer: signs up." };
     const signIn = { id: "sign-in", markdown: "A :Customer: signs in." };
 
@@ -447,7 +447,7 @@ describe("a job's cases", () => {
       ({
         definitions: [item(`- :Customer: is ${customer}.`)],
         "functional specs": [spec("sign-up", "A :Customer: signs up."), spec("sign-in", "A :Customer: signs in.")],
-        "required functional specs": [{ module: "base", id: "sign-in", markdown: "Accounts are kept.", ...(marked ? { [REGENERATE_AGAIN]: true } : {}) }],
+        "base functional specs": [{ module: "base", id: "sign-in", markdown: "Accounts are kept.", ...(marked ? { [REGENERATE_AGAIN]: true } : {}) }],
       }) as MarshalledPlainSource;
     const cases = casesOf(tree(true, "a person"), codeWork(tree(true, "a person"), tree(false, "a person with an account")), { module: "shop" });
     expect(cases.again).toEqual([{ funcId: "sign-in", text: "Accounts are kept.", module: "base" }]);

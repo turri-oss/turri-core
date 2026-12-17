@@ -20,7 +20,7 @@ by its tag's name wherever this prompt mentions it:
   it. Each functional spec is a <functionality module="..." id="...">, its id the func-id it has in its module; those
   in <already implemented> are in the code.
 - Modules: a ***plain specification is split into modules, each a .plain file of its own. Modules are how the
-  specification is written, in ***plain's own syntax - not how the code is laid out. A module can require others:
+  specification is written, in ***plain's own syntax - not how the code is laid out. A module can build on base modules:
   it is built on their code, in one codebase with them, so the codebase holds their definitions, implementation
   reqs and functionalities as well as its own. A module can also import others: those hold only definitions and
   reqs - shared ones, never functional specs or code of their own - and what a module imports is its own. Every
@@ -29,7 +29,7 @@ by its tag's name wherever this prompt mentions it:
   module, so a functional spec is always given with its module and its func-id there, `<module>:<func-id>`:
   `base:export` and `app:export` are two different functionalities.
 - You work only in the codebase of the current module: it is all you can reach, and it already holds the code of
-  every module it requires. Organise and write the code as the <implementation reqs> say - its layout, its
+  every base module in its chain. Organise and write the code as the <implementation reqs> say - its layout, its
   structure, its conventions - never by the ***plain modules: they say where the specification puts an item,
   not where its code goes.
 {{#if testReqs}}

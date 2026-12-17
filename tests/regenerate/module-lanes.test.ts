@@ -33,7 +33,7 @@ describe("a job's lanes", () => {
 
   it("take in every module the spec requires", () => {
     writeFileSync(join(root, "base.plain"), withSpecs);
-    writeFileSync(join(root, "app.plain"), `---\nrequires: [base]\n---\n\n***implementation reqs***\n\n- :Implementation: is TypeScript.\n\n***functional specs***\n\n# greet\nGreet.\n`);
+    writeFileSync(join(root, "app.plain"), `---\nbase: [base]\n---\n\n***implementation reqs***\n\n- :Implementation: is TypeScript.\n\n***functional specs***\n\n# greet\nGreet.\n`);
     mkdirSync(join(root, "plain_modules"), { recursive: true });
     // The parser finds a required module from the process's folder, as it does in a project.
     const cwd = process.cwd();

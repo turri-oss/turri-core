@@ -46,14 +46,14 @@ function built(moduleName: string, files: Record<string, string>): string {
 
 function spec(name: string, requires?: string): string {
   const file = join(dir, `${name}.plain`);
-  writePlain(dir, `${name}.plain`, `${requires !== undefined ? `---\nrequires:\n    - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# greet\n${name} greets.\n`);
+  writePlain(dir, `${name}.plain`, `${requires !== undefined ? `---\nbase:\n    - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# greet\n${name} greets.\n`);
   return file;
 }
 
 /** Where a project's launches write their output and records: its scratch. */
 const launchLogDirOf = () => join(dir, ".turri", "launch");
 
-/** A module built on `below`, started from its last commit - as copyRequiredCode leaves it - then regenerated. */
+/** A module built on `below`, started from its last commit - as copyBaseCode leaves it - then regenerated. */
 function builtOn(moduleName: string, below: string, files: Record<string, string>): string {
   const from = join(dir, "plain_modules", below, "code");
   const code = join(dir, "plain_modules", moduleName, "code");

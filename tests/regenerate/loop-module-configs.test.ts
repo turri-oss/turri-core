@@ -37,7 +37,7 @@ afterEach(() => {
 
 /** A functional spec's func-id, from its text: "Serve the orders." is serve-the-orders. */
 const slug = (line: string) => line.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const app = (specs: string[], reqs: string, requires?: string) => `${requires !== undefined ? `---\nrequires: [${requires}]\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: ${reqs}\n\n***test reqs***\n\n- :ConformanceTests: are written.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
+const app = (specs: string[], reqs: string, requires?: string) => `${requires !== undefined ? `---\nbase: [${requires}]\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: ${reqs}\n\n***test reqs***\n\n- :ConformanceTests: are written.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
 
 /** A runner that lands what it is given, noting the module config each pulse runs with and the unit testing script it finds. Held while `hold` is set. */
 function runner() {
@@ -201,22 +201,22 @@ describe("the chat's tools in a project of module config files", () => {
     const tool = regenerateTool({ cwd: dir, loop: () => loop, wait: () => false });
     writePlain(dir, "api.plain", app(["Serve the orders."], "is Python."));
     await expect(tool.execute("call", { plain_file: "api.plain" }, undefined, undefined, ctx)).rejects.toThrow(
-      "Nothing was started: api.plain would be built with config.turri.yaml alone - it has no config.turri.api.yaml, and none of the modules it " +
-        "requires has one - and that names no unit testing script, so every pulse would stop. The modules' own files: " +
+      "Nothing was started: api.plain would be built with config.turri.yaml alone - it has no config.turri.api.yaml, and none of its " +
+        "base modules has one - and that names no unit testing script, so every pulse would stop. The modules' own files: " +
         "config.turri.backend.yaml (test_scripts/run_unittests_python.sh), config.turri.frontend.yaml (test_scripts/run_unittests_typescript.sh).",
     );
     expect(loop.status()).toEqual([]);
     expect(ran).toEqual([]);
   });
 
-  it("refuse a module two of the modules it requires have files of their own, naming them", async () => {
+  it("refuse a module two of whose base modules have files of their own, naming them", async () => {
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     const tool = regenerateTool({ cwd: dir, loop: () => loop, wait: () => false });
     writePlain(dir, "frontend.plain", app(["Show the orders."], "is TypeScript.", "backend"));
     writePlain(dir, "web.plain", app(["Show the invoices."], "is TypeScript.", "frontend"));
     await expect(tool.execute("call", { plain_file: "web.plain" }, undefined, undefined, ctx)).rejects.toThrow(
-      "Nothing was started: web.plain requires modules that each have a config file of their own - config.turri.frontend.yaml, config.turri.backend.yaml",
+      "Nothing was started: web.plain builds on base modules that each have a config file of their own - config.turri.frontend.yaml, config.turri.backend.yaml",
     );
     expect(ran).toEqual([]);
   });

@@ -2,8 +2,8 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { testDirOf } from "./config.ts";
 import { projectDirOf, resolveTemplateDirs } from "./paths.ts";
-import { projectTestFiles, testPlainFileRefusal } from "./test-plain-files.ts";
-import { plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, PREVIOUS_SYNTAX_HINT, withParseCache } from "../plain/index.ts";
+import { testPlainFileRefusal, projectTestFiles } from "./test-plain-files.ts";
+import { plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, OUTDATED_FUNCTIONALITY_SYNTAX_HINT, withParseCache } from "../plain/index.ts";
 import {
   ACCEPTANCE_TESTS,
   ALLOWED_SPECIFICATION_HEADINGS,
@@ -43,7 +43,7 @@ export interface CheckResult {
   moduleName?: string;
   /** The module's own functional specs, each with its test plain files and how many scenarios they have. */
   functionalSpecs?: CheckedFunctionalSpec[];
-  requiredModules?: string[];
+  baseModules?: string[];
   /** The parser's own message, verbatim - it names the line and the construct. */
   error?: string;
   errorType?: string;
@@ -57,7 +57,7 @@ export interface CheckResult {
 
 /** Whether a parser error is one the previous ***plain syntax makes. */
 export function isPreviousSyntaxError(message: string): boolean {
-  return message.includes(PREVIOUS_SYNTAX_HINT) || message.includes("is not allowed in a spec plain file; test scenarios live in test plain files");
+  return message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes("is not allowed in a spec plain file; test scenarios live in test plain files");
 }
 
 /** turri's next step for a module in the previous ***plain syntax. */
@@ -76,7 +76,7 @@ function shown(path: string, projectDir: string): string {
 /** A module parsed and checked by the language: its result, and - when it parsed - its tree and template folders. */
 export interface ParsedCheck {
   result: CheckResult;
-  parsed?: { path: string; moduleName: string; tree: MarshalledPlainSource; requiredModules: string[]; dirs: string[] };
+  parsed?: { path: string; moduleName: string; tree: MarshalledPlainSource; baseModules: string[]; dirs: string[] };
 }
 
 /** The language's check of a module, with what it parsed - for the project's check to go on from. */
@@ -97,7 +97,7 @@ export function checkParsed(file: string, templateDirs: string[] = []): ParsedCh
     const dirs = resolveTemplateDirs(path, templateDirs);
     // A module with no functional specs yet is valid - it is how every module starts, and how
     // an import module always is. It is reported, not failed.
-    const [moduleName, tree, requiredModules] = plainFileParser(basename(path), dirs, {
+    const [moduleName, tree, baseModules] = plainFileParser(basename(path), dirs, {
       allowNoFunctionalities: true,
       testDir: testDirOf(path),
       requireTestPlainFiles: false,
@@ -128,9 +128,9 @@ export function checkParsed(file: string, templateDirs: string[] = []): ParsedCh
           conformance: item[CONFORMANCE_TESTS].length,
           acceptance: item[ACCEPTANCE_TESTS].length,
         })),
-        requiredModules,
+        baseModules,
       },
-      parsed: { path, moduleName, tree, requiredModules, dirs },
+      parsed: { path, moduleName, tree, baseModules, dirs },
     };
   } catch (error) {
     return { result: failedCheck(file, error) };
@@ -261,12 +261,12 @@ export function formatCheckResults(results: CheckResult[]): string {
     const name = result.file.endsWith("/") ? result.file : basename(result.file);
     if (result.ok) {
       const specs = result.functionalSpecs ?? [];
-      const requires =
-        result.requiredModules && result.requiredModules.length > 0 ? `, requires ${result.requiredModules.join(", ")}` : "";
+      const base =
+        result.baseModules && result.baseModules.length > 0 ? `, base ${result.baseModules.join(", ")}` : "";
       lines.push(
         specs.length === 0
-          ? `PASS  ${name}  no functional specs yet${requires}`
-          : `PASS  ${name}  ${specs.length} functional spec${specs.length === 1 ? "" : "s"}${requires}`,
+          ? `PASS  ${name}  no functional specs yet${base}`
+          : `PASS  ${name}  ${specs.length} functional spec${specs.length === 1 ? "" : "s"}${base}`,
       );
       // No test plain file is a functional spec not tested - the one way to say so: an empty one is a syntax error.
       lines.push(...columns(specs.map((spec) => [spec.funcId, spec.testPlainFiles.length > 0 ? spec.testPlainFiles.join(", ") : "no test plain file", scenarioCounts(spec)])));

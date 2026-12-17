@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { copyRequiredCode, newlyRequired, resolveRequiresChain } from "../../src/project/requires.ts";
+import { copyBaseCode, newlyBased, resolveBaseChain } from "../../src/project/requires.ts";
 import { recordHistory } from "../../src/project/lineage.ts";
 import { readRecord, writeCodeRecord } from "../../src/project/records.ts";
 import { getFrids, getInheritedFunctionalSpecs, getSpecificationItems } from "../../src/plain/spec.ts";
@@ -12,8 +12,8 @@ import { resolveTemplateDirs } from "../../src/project/paths.ts";
 let dir: string;
 let build: string;
 
-const spec = (requires?: string) =>
-  `${requires ? `---\nrequires:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- A requirement.\n\n***functional specs***\n\n# do-the-thing\nDo the thing.\n`;
+const spec = (base?: string) =>
+  `${base ? `---\nbase:\n  - ${base}\n---\n\n` : ""}***implementation reqs***\n\n- A requirement.\n\n***functional specs***\n\n# do-the-thing\nDo the thing.\n`;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "turri-requires-"));
@@ -28,19 +28,19 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe("resolveRequiresChain", () => {
+describe("resolveBaseChain", () => {
   it("returns the chain bottom first", () => {
-    const chain = resolveRequiresChain(join(dir, "top.plain"), [], build);
+    const chain = resolveBaseChain(join(dir, "top.plain"), [], build);
     expect(chain.map((e) => e.moduleName)).toEqual(["base", "middle", "top"]);
   });
 
   it("says whose code each module is built on top of", () => {
-    const chain = resolveRequiresChain(join(dir, "top.plain"), [], build);
-    expect(chain.map((e) => e.requires)).toEqual([null, "base", "middle"]);
+    const chain = resolveBaseChain(join(dir, "top.plain"), [], build);
+    expect(chain.map((e) => e.base)).toEqual([null, "base", "middle"]);
   });
 
   it("gives each module its own build directory", () => {
-    const chain = resolveRequiresChain(join(dir, "top.plain"), [], build);
+    const chain = resolveBaseChain(join(dir, "top.plain"), [], build);
     expect(chain.map((e) => e.buildDir)).toEqual([
       join(build, "base", "code"),
       join(build, "middle", "code"),
@@ -49,19 +49,19 @@ describe("resolveRequiresChain", () => {
   });
 
   it("is just the module itself when nothing is required", () => {
-    expect(resolveRequiresChain(join(dir, "base.plain"), [], build).map((e) => e.moduleName)).toEqual(["base"]);
+    expect(resolveBaseChain(join(dir, "base.plain"), [], build).map((e) => e.moduleName)).toEqual(["base"]);
   });
 
   it("reports a required module that does not exist", () => {
     writeFileSync(join(dir, "orphan.plain"), spec("missing"));
     // The parser resolves requires itself, so it rejects this before the chain walk does.
-    expect(() => resolveRequiresChain(join(dir, "orphan.plain"), [], build)).toThrow(
+    expect(() => resolveBaseChain(join(dir, "orphan.plain"), [], build)).toThrow(
       "Module does not exist (missing).",
     );
   });
 });
 
-describe("copyRequiredCode", () => {
+describe("copyBaseCode", () => {
   it("copies the required module's codebase into the new build", () => {
     const from = join(build, "base");
     const to = join(build, "middle");
@@ -69,7 +69,7 @@ describe("copyRequiredCode", () => {
     writeFileSync(join(from, "app.py"), "print('base')");
     writeFileSync(join(from, "pkg", "helper.py"), "x = 1");
 
-    const copied = copyRequiredCode(from, to, "middle", "base");
+    const copied = copyBaseCode(from, to, "middle", "base");
 
     expect(copied.sort()).toEqual(["app.py", "pkg/helper.py"]);
     expect(readFileSync(join(to, "app.py"), "utf8")).toBe("print('base')");
@@ -85,7 +85,7 @@ describe("copyRequiredCode", () => {
     writeFileSync(join(build, "base", "tests", "test_app.py"), "# conformance\n");
     writeFileSync(join(build, "base", "tests", ".turri-notes.md"), "# Working notes\n\n## Where things are\n\n- the black-box tests are in test_app.py\n");
 
-    copyRequiredCode(from, to, "middle", "base");
+    copyBaseCode(from, to, "middle", "base");
 
     expect(readFileSync(join(to, ".turri-notes.md"), "utf8")).toContain("the code is in app.py");
     expect(readFileSync(join(to, ".turri-notes.md"), "utf8")).not.toContain("black-box");
@@ -99,18 +99,18 @@ describe("copyRequiredCode", () => {
     writeFileSync(join(from, "app.py"), "print('base')");
     writeCodeRecord(from, plainFileParser("base.plain", resolveTemplateDirs(join(dir, "base.plain")))[1]);
 
-    copyRequiredCode(from, to, "middle", "base");
+    copyBaseCode(from, to, "middle", "base");
 
     expect(readRecord(to)!["functional specs"]).toBeUndefined();
   });
 
   it("copies nothing when the required build does not exist", () => {
-    expect(copyRequiredCode(join(build, "nope"), join(build, "middle"), "middle", "base")).toEqual([]);
+    expect(copyBaseCode(join(build, "nope"), join(build, "middle"), "middle", "base")).toEqual([]);
   });
 });
 
 describe("the parser's two inheritance rules", () => {
-  it("requires: a module inherits every required module's functional specs, transitively, bottom first", () => {
+  it("base: a module inherits every base module's functional specs, transitively, bottom first", () => {
     writeFileSync(join(dir, "base.plain"), spec().replace("# do-the-thing\nDo the thing.", "# base-one\nBase one.\n\n# base-two\nBase two."));
     writeFileSync(join(dir, "middle.plain"), spec("base").replace("# do-the-thing\nDo the thing.", "# middle-one\nMiddle one."));
     const [, tree] = plainFileParser("top.plain", resolveTemplateDirs(join(dir, "top.plain")));
@@ -124,18 +124,18 @@ describe("the parser's two inheritance rules", () => {
     expect([...getFrids(tree)]).toEqual(["do-the-thing"]);
   });
 
-  it("counts an ancestor once when requires lists it as well", () => {
-    writeFileSync(join(dir, "top.plain"), spec().replace("***implementation reqs***", "---\nrequires:\n  - base\n  - middle\n---\n\n***implementation reqs***"));
+  it("counts an ancestor once when base lists it as well", () => {
+    writeFileSync(join(dir, "top.plain"), spec().replace("***implementation reqs***", "---\nbase:\n  - base\n  - middle\n---\n\n***implementation reqs***"));
     const [, tree] = plainFileParser("top.plain", resolveTemplateDirs(join(dir, "top.plain")));
     expect(getInheritedFunctionalSpecs(tree).map((s) => s.module)).toEqual(["base", "middle"]);
   });
 
-  it("import: a module inherits the imported module's definitions, implementation reqs and test reqs", () => {
+  it("imports: a module inherits the imported module's definitions, implementation reqs and test reqs", () => {
     writeFileSync(
       join(dir, "shared.plain"),
       "***definitions***\n\n- :Thing: is a thing.\n\n***implementation reqs***\n\n- Shared req.\n\n***test reqs***\n\n- Shared test req.\n",
     );
-    writeFileSync(join(dir, "user.plain"), "---\nimport:\n  - shared\n---\n\n***implementation reqs***\n\n- Own req.\n\n***functional specs***\n\n# use-thing\nUse :Thing:.\n");
+    writeFileSync(join(dir, "user.plain"), "---\nimports:\n  - shared\n---\n\n***implementation reqs***\n\n- Own req.\n\n***functional specs***\n\n# use-thing\nUse :Thing:.\n");
     const [, tree] = plainFileParser("user.plain", resolveTemplateDirs(join(dir, "user.plain")));
     const md = (heading: string) => (getSpecificationItems(tree, heading) ?? []).map((item) => item.markdown);
 
@@ -156,17 +156,17 @@ describe("the tree, when code is copied up the chain", () => {
     writeFileSync(join(from, "app.py"), "print('base')\n");
     writeCodeRecord(from, baseTree);
 
-    copyRequiredCode(from, middle, "middle", "base");
+    copyBaseCode(from, middle, "middle", "base");
     const carried = readRecord(middle)!;
     expect(carried["functional specs"]).toBeUndefined();
-    expect(carried["required functional specs"]).toEqual([{ id: "do-the-thing", markdown: "Do the thing.", linked_resources: [], module: "base" }]);
+    expect(carried["base functional specs"]).toEqual([{ id: "do-the-thing", markdown: "Do the thing.", linked_resources: [], module: "base" }]);
 
     // And on up: what middle inherits and what it built, in the order the code was built.
     const middleTree = plainFileParser("middle.plain", resolveTemplateDirs(join(dir, "middle.plain")))[1];
     writeCodeRecord(middle, { ...readRecord(middle)!, "functional specs": middleTree["functional specs"] });
     recordHistory(middle, "built middle:do-the-thing");
-    copyRequiredCode(middle, top, "top", "middle");
-    expect((readRecord(top)!["required functional specs"] as Array<{ module: string; id: string }>).map((s) => `${s.module}:${s.id}`)).toEqual([
+    copyBaseCode(middle, top, "top", "middle");
+    expect((readRecord(top)!["base functional specs"] as Array<{ module: string; id: string }>).map((s) => `${s.module}:${s.id}`)).toEqual([
       "base:do-the-thing",
       "middle:do-the-thing",
     ]);
@@ -184,7 +184,7 @@ describe("the conformance tests, when code is copied up the chain", () => {
     mkdirSync(join(build, "base", "tests", "auth"), { recursive: true });
     writeFileSync(join(build, "base", "tests", "auth", "test_login.py"), "def test_login(): pass\n");
 
-    copyRequiredCode(from, to, "middle", "base");
+    copyBaseCode(from, to, "middle", "base");
 
     expect(readFileSync(join(build, "middle", "tests", "auth", "test_login.py"), "utf8")).toBe("def test_login(): pass\n");
     // The code folder holds only code.
@@ -205,22 +205,22 @@ describe("a module required that the code was not built on", () => {
 
   it("is nothing while every built module was built on the whole chain below it", () => {
     built("base", { "functional specs": [thing] });
-    built("middle", { "required functional specs": [{ ...thing, module: "base" }], "functional specs": [thing] });
-    expect(newlyRequired(resolveRequiresChain(join(dir, "middle.plain"), [], build))).toBeUndefined();
+    built("middle", { "base functional specs": [{ ...thing, module: "base" }], "functional specs": [thing] });
+    expect(newlyBased(resolveBaseChain(join(dir, "middle.plain"), [], build))).toBeUndefined();
   });
 
   it("is a module below that nothing is built of - the specs split into a new module - with the built ones above to start again", () => {
     // middle was built on its own; now it requires base, which is new.
     built("middle", { "functional specs": [thing] });
-    const chain = resolveRequiresChain(join(dir, "top.plain"), [], build);
-    const fresh = newlyRequired(chain)!;
+    const chain = resolveBaseChain(join(dir, "top.plain"), [], build);
+    const fresh = newlyBased(chain)!;
     expect(fresh.modules).toEqual(["base"]);
     expect(fresh.rebuild.map((entry) => entry.moduleName)).toEqual(["middle"]);
   });
 
   it("is a built module the record does not list as inherited", () => {
     built("base", { "functional specs": [thing] });
-    built("middle", { "required functional specs": [{ id: "other", markdown: "Other.", module: "elsewhere" }], "functional specs": [thing] });
-    expect(newlyRequired(resolveRequiresChain(join(dir, "middle.plain"), [], build))?.modules).toEqual(["base"]);
+    built("middle", { "base functional specs": [{ id: "other", markdown: "Other.", module: "elsewhere" }], "functional specs": [thing] });
+    expect(newlyBased(resolveBaseChain(join(dir, "middle.plain"), [], build))?.modules).toEqual(["base"]);
   });
 });

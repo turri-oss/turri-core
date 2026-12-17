@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/library/conformance/common
 description: Conformance tests for stdlib/library/java-maven as a Maven project depending on its jar.
 ---

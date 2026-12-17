@@ -55,12 +55,12 @@
                             "match": "^\\s*(exported_concepts):"
                         },
                         {
-                            "name": "keyword.control.import.plain",
-                            "match": "^\\s*(import):"
+                            "name": "keyword.control.imports.plain",
+                            "match": "^\\s*(imports):"
                         },
                         {
-                            "name": "keyword.control.requires.plain",
-                            "match": "^\\s*(requires):"
+                            "name": "keyword.control.base.plain",
+                            "match": "^\\s*(base):"
                         },
                         {
                             "match": "^\\s*(module:)\\s*([^\\s#][^\\s#]*)?",

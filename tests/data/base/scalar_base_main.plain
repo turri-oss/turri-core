@@ -1,0 +1,12 @@
+---
+base: chain_base
+---
+
+***implementation reqs***
+
+- Scalar base implementation requirement.
+
+***functional specs***
+
+# main
+A scalar base functionality.

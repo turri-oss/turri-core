@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/python
   - stdlib/cli/common
 description: A command-line tool in Python 3.12 with the standard library's argparse and no dependencies.

@@ -1,11 +1,12 @@
 ---
-requires:
-  - requires_binary_resource_base
+base:
+  - shared_export_base
+  - shared_export_middle
 ---
 
 ***implementation reqs***
 
-- Top implementation requirement.
+- Keys are read through :KeyStore:.
 
 ***functional specs***
 

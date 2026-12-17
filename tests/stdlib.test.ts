@@ -28,7 +28,7 @@ const stacks = templates.filter(isStack);
 const text = (name: string) => templates.find((template) => template.name === name)!.text;
 const kindOf = (name: string) => name.split("/")[1]!;
 const importing = (...names: string[]) =>
-  `---\nimport:\n${names.map((name) => `  - ${name}\n`).join("")}---\n\n***definitions***\n\n- :Greeting: is the text \`hello\`.\n\n***functional specs***\n\n# answer\nThe app answers with :Greeting:.\n`;
+  `---\nimports:\n${names.map((name) => `  - ${name}\n`).join("")}---\n\n***definitions***\n\n- :Greeting: is the text \`hello\`.\n\n***functional specs***\n\n# answer\nThe app answers with :Greeting:.\n`;
 const parse = (file: string) => plainFileParser(file, resolveTemplateDirs(join(root, file)))[1];
 
 describe("the standard library", () => {

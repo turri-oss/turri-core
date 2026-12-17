@@ -1,21 +1,21 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { IMPORT_DIRECTIVE, keptForParse, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, readPlainSourceMetadata, REQUIRES_DIRECTIVE, withParseCache, type ParseOptions } from "../plain/index.ts";
-import { FUNCTIONAL_REQUIREMENTS, getFrids, getInheritedFunctionalSpecs, REQUIRED_FUNCTIONAL_SPECS } from "../plain/index.ts";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { keptForParse, PLAIN_SOURCE_FILE_EXTENSION, withParseCache } from "../plain/index.ts";
+import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, getInheritedFunctionalSpecs } from "../plain/index.ts";
 import { readTakeOut, specKey, writeTakeOut } from "./code-map.ts";
-import { buildDirUnder, modulesRoot, projectDirOf } from "./paths.ts";
+import { projectDirOf } from "./paths.ts";
 import { placeOfCode, recordDirOf, recordedTop, recordTop, testsDirOf } from "./place.ts";
 import { listFiles, notesPath } from "./code-files.ts";
 import { resolveTemplateDirs } from "./paths.ts";
 import { inheritedRecord, inheritedTestsRecord, readRecord, RECORD_FILE, rerootedRecord, writeCodeRecord, writeTestsRecord } from "./records.ts";
 import { head, historyLog, recordHistory } from "./lineage.ts";
-import { requiredModulesOf } from "./config.ts";
+import { baseModulesOf } from "./config.ts";
 import { carryBaseRecord } from "./base-folder.ts";
 
 /**
- * `requires` chains.
+ * Base chains.
  *
- * A module that `requires` another is built on top of that module's code: the required
+ * A module that builds on a `base` module is built on top of that module's code: the base
  * module must be finished first, and its codebase is copied into the build before this
  * module starts. So rendering a module means rendering its chain, bottom first, carrying
  * the code forward at each step.
@@ -24,13 +24,13 @@ import { carryBaseRecord } from "./base-folder.ts";
  * from - see `records.ts`.
  */
 
-import { projectPlainFiles, resolveRequiresChain, type ChainEntry } from "./requires-chain.ts";
-export { importingModules, isImportModule, locateModule, projectPlainFiles, requiresOrder, resolveRequiresChain, type ChainEntry } from "./requires-chain.ts";
+import { projectPlainFiles, resolveBaseChain, type ChainEntry } from "./requires-chain.ts";
+export { baseOrder, importingModules, isImportModule, locateModule, projectPlainFiles, resolveBaseChain, type ChainEntry } from "./requires-chain.ts";
 
 
 /**
  * The codebase a change to `plainFile`'s module lands in: the furthest-built module whose
- * requires chain includes it, with that chain.
+ * base chain includes it, with that chain.
  *
  * Code accumulates up a chain, so once modules have been built on top of this one, its own
  * build is only an early snapshot - the living codebase is the one at the tip. A change to
@@ -49,39 +49,39 @@ export function findCodebaseTip(
 }
 
 /**
- * The chains of the built modules whose requires chain includes `plainFile`'s module, and that no other
+ * The chains of the built modules whose base chain includes `plainFile`'s module, and that no other
  * built module is built on - where its code lives now, one chain per branch. Empty when nothing built is
  * built on it. Found by reading every .plain file beside it.
  */
 export function builtTips(plainFile: string, options: { templateDirs?: string[]; buildRoot?: string } = {}): ChainEntry[][] {
   return withParseCache(() => {
     const templateDirs = options.templateDirs ?? [];
-    const self = resolveRequiresChain(plainFile, templateDirs, options.buildRoot, { allowNoFunctionalities: true }).at(-1)!;
+    const self = resolveBaseChain(plainFile, templateDirs, options.buildRoot, { allowNoFunctionalities: true }).at(-1)!;
     return tipsOf(builtChainsOver(self.moduleName, plainFile, templateDirs, options.buildRoot));
   });
 }
 
 /**
- * The chains `plainFile`'s module is on the way to: of the project's modules whose requires chain includes it, built or
+ * The chains `plainFile`'s module is on the way to: of the project's modules whose base chain includes it, built or
  * not, those no other is built on - the last module of each branch - each with its chain, bottom first. Its own chain
  * when nothing is built on it. What a codebase's coding agent is shown as the future is read from these, not from the
  * plan: a module is planned only once it is built.
  *
- * Throws when a module to be built on it - by what its frontmatter requires - does not parse, or requires a module that
+ * Throws when a module to be built on it - by what its frontmatter names under `base:` - does not parse, or names a base module that
  * is not there: the future cannot be told without it, and the codebase waits until it parses (loop.ts `look`). A module
  * not built on it is no part of its future, whatever state it is in.
  */
 export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
   return withParseCache(() => {
-    const own = resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true });
+    const own = resolveBaseChain(plainFile, [], undefined, { allowNoFunctionalities: true });
     const name = own.at(-1)!.moduleName;
     const over: ChainEntry[][] = [];
     for (const file of projectPlainFiles(projectDirOf(plainFile))) {
       let chain: ChainEntry[];
       try {
-        chain = resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true });
+        chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
       } catch (error) {
-        if (!requiredModulesOf(file).includes(name)) continue;
+        if (!baseModulesOf(file).includes(name)) continue;
         throw new Error(`${basename(file, PLAIN_SOURCE_FILE_EXTENSION)} is to be built on ${name}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`);
       }
       if (chain.some((entry) => entry.moduleName === name)) over.push(chain);
@@ -110,19 +110,19 @@ export function oneCodebaseChain(plainFile: string): ChainEntry[] {
     const chains: ChainEntry[][] = [];
     for (const file of projectPlainFiles(project)) {
       try {
-        chains.push(resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true }));
+        chains.push(resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true }));
       } catch {
         // One that does not parse is said where it is asked for; the others' chains are what there is.
       }
     }
-    const own = resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true });
+    const own = resolveBaseChain(plainFile, [], undefined, { allowNoFunctionalities: true });
     if (!chains.some((chain) => chain.at(-1)!.plainFile === own.at(-1)!.plainFile)) chains.push(own);
     const tops = tipsOf(chains);
     if (tops.length > 1) {
       const names = tops.map((chain) => chain.at(-1)!.moduleName);
       throw new Error(
-        `build-into builds this project in one folder, as one requires chain - and ${names.join(" and ")} are each the last of one: ` +
-          "no module is built on them. Have one require the other, or a module require them all - or take build-into out to build each in plain_modules.",
+        `build-into builds this project in one folder, as one base chain - and ${names.join(" and ")} are each the last of one: ` +
+          "no module is built on them. Set one as the other's base, or have a module build on them - or take build-into out to build each in plain_modules.",
       );
     }
     return tops[0] ?? own;
@@ -156,7 +156,7 @@ export function followLastModule(chain: ChainEntry[]): { from: string; to: strin
   return { from: top, to: tip.moduleName };
 }
 
-/** Every chain of a built module whose requires chain includes `moduleName`. */
+/** Every chain of a built module whose base chain includes `moduleName`. */
 function builtChainsOver(moduleName: string, plainFile: string, templateDirs: string[], buildRoot?: string): ChainEntry[][] {
   const dirs = resolveTemplateDirs(plainFile, templateDirs);
   // The built modules' chains once for a parse scope: every module asks which of them it is in.
@@ -181,7 +181,7 @@ function builtChains(dirs: string[], templateDirs: string[], buildRoot?: string)
       seen.add(file);
       let chain: ChainEntry[];
       try {
-        chain = resolveRequiresChain(file, templateDirs, buildRoot);
+        chain = resolveBaseChain(file, templateDirs, buildRoot);
       } catch {
         // Import modules, and anything that does not parse, are not codebases.
         continue;
@@ -204,7 +204,7 @@ function findTip(
   options: { templateDirs?: string[]; buildRoot?: string; inModule?: string; allowNoFunctionalities?: boolean },
 ): { tip: ChainEntry; chain: ChainEntry[] } {
   const templateDirs = options.templateDirs ?? [];
-  const own = resolveRequiresChain(plainFile, templateDirs, options.buildRoot, {
+  const own = resolveBaseChain(plainFile, templateDirs, options.buildRoot, {
     allowNoFunctionalities: options.allowNoFunctionalities,
   });
   const self = own.at(-1)!;
@@ -214,7 +214,7 @@ function findTip(
     const chosen = candidates.find((chain) => chain.at(-1)!.moduleName === options.inModule);
     if (chosen === undefined) {
       throw new Error(
-        `'${options.inModule}' is not a built module that requires '${self.moduleName}'. ` +
+        `'${options.inModule}' is not a built module with '${self.moduleName}' in its base chain. ` +
           `Built ones that do: ${candidates.map((c) => c.at(-1)!.moduleName).join(", ") || "none"}.`,
       );
     }
@@ -234,13 +234,13 @@ function findTip(
 }
 
 /**
- * Copy a required module's codebase into the build that is about to be created.
+ * Copy a base module's codebase into the build that is about to be created.
  *
  * What the code is built from comes too, converted: what the source module built becomes what
  * the new one inherits, while the new module's own functional specs start empty. Copied as-is, it would claim the source's work as the new
  * module's own. And the conformance tests come, into the new module's tests directory.
  */
-export function copyRequiredCode(
+export function copyBaseCode(
   from: string,
   to: string,
   toModule: string,
@@ -272,18 +272,18 @@ export function copyRequiredCode(
 
   // So do the conformance tests: they check the code that was just copied, and the new
   // module's regression suite has to keep them passing.
-  copyRequiredTests(from, to, fromModule);
+  copyBaseTests(from, to, fromModule);
   recordStart();
   return copied;
 }
 
 /**
- * Copy a required module's conformance tests beside a codebase's code - into its `tests` directory, beside the code -
+ * Copy a base module's conformance tests beside a codebase's code - into its `tests` directory, beside the code -
  * as a codebase built on that module starts from them: their files and notes, and what they are written for as what
  * the module inherits - its conformance suite is the chain's, kept up to date there from then on. `from` and `to` are
- * the two codebases' code folders. Nothing, when the required module has no tests.
+ * the two codebases' code folders. Nothing, when the base module has no tests.
  */
-export function copyRequiredTests(from: string, to: string, fromModule: string): void {
+export function copyBaseTests(from: string, to: string, fromModule: string): void {
   const testsFrom = testsDirOf(from);
   const testsTo = testsDirOf(to);
   if (!existsSync(testsFrom)) return;
@@ -299,14 +299,14 @@ export function copyRequiredTests(from: string, to: string, fromModule: string):
 }
 
 /**
- * A module the chain requires now that a module built in it was not built on: one required for
+ * A base module the chain includes now that a module built in it was not built on: one added to the base chain for
  * the first time - a new module the specs were split into, say - and the built modules above it,
  * whose code was started without it and so has to start again from scratch.
  *
  * A module was built on what its record lists as inherited; one with nothing recorded, on what it
  * was started from, as its history says. A module below it with nothing built was never under it.
  */
-export function newlyRequired(chain: ChainEntry[]): { modules: string[]; rebuild: ChainEntry[] } | undefined {
+export function newlyBased(chain: ChainEntry[]): { modules: string[]; rebuild: ChainEntry[] } | undefined {
   // Built in one folder, a module new to the chain is functional specs new to its one codebase: nothing to start over.
   if (isOneCodebase(chain)) return undefined;
   for (const [index, entry] of chain.entries()) {
@@ -320,7 +320,7 @@ export function newlyRequired(chain: ChainEntry[]): { modules: string[]; rebuild
       if (listFiles(below.buildDir).length === 0) return true;
       if (known.size > 0) return !known.has(below.moduleName);
       // Nothing inherited on record: new only when the history shows the code was never started from it.
-      return below.moduleName === entry.requires && !history.startsWith("No history") && !history.includes(`start from ${below.moduleName}`);
+      return below.moduleName === entry.base && !history.startsWith("No history") && !history.includes(`start from ${below.moduleName}`);
     });
     if (missing.length > 0) {
       return { modules: missing.map((below) => below.moduleName), rebuild: chain.slice(index).filter((above) => listFiles(above.buildDir).length > 0) };
@@ -335,14 +335,14 @@ export function recordedSpecs(buildDir: string, module: string): string[] {
   if (record === null) return [];
   const items = (section: string) => (record[section] as Array<{ id?: string; module?: string }> | undefined) ?? [];
   return [
-    ...items(REQUIRED_FUNCTIONAL_SPECS).map((item) => specKey(item.module ?? module, item.id ?? "")),
+    ...items(BASE_FUNCTIONAL_SPECS).map((item) => specKey(item.module ?? module, item.id ?? "")),
     ...items(FUNCTIONAL_REQUIREMENTS).map((item) => specKey(module, item.id ?? "")),
   ];
 }
 
 /**
  * Take a module back to nothing - its code, its conformance tests and what they were built from -
- * so it is built again from the start, on the module it now requires. Committed, so the code that
+ * so it is built again from the start, on its base module. Committed, so the code that
  * was there is in its history.
  *
  * A `build-into:` folder is the person's application, never deleted, and nothing of it changes here: its functional

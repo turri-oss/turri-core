@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { testDirOf } from "../project/index.ts";
 import { keptForParse, plainFileParser, withParseCache } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_PLAIN_FILES, type MarshalledPlainSource, type TestPlainFileBinding } from "../plain/index.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_PLAIN_FILES, type MarshalledPlainSource, type TestPlainFileBinding } from "../plain/index.ts";
 import { STDLIB_ROOT } from "../plain/index.ts";
 import { testPlainFilesOf } from "../project/index.ts";
 import { hasFiles } from "../project/index.ts";
@@ -15,7 +15,7 @@ import { buildIntoOf, buildIntoProblem } from "../project/index.ts";
 import type { ChainEnd } from "../regenerate/index.ts";
 import { chainTree, codeTree, hasScenarios, isOldRecord, marksTestsAgain, readRecord, testedFuncIds, withResourceDigests } from "../project/index.ts";
 import { renderSpecDiff, specFilesOf, type SpecSnapshot } from "../regenerate/index.ts";
-import { builtTips, chainsToTheEnd, importingModules, isImportModule, isOneCodebase, oneCodebaseChain, resolveRequiresChain, type ChainEntry } from "../project/index.ts";
+import { builtTips, chainsToTheEnd, importingModules, isImportModule, isOneCodebase, oneCodebaseChain, resolveBaseChain, type ChainEntry } from "../project/index.ts";
 import { stepsToScenarios, testingGap } from "../project/index.ts";
 
 export const tipOf = (chain: ChainEntry[]): ChainEntry => chain.at(-1)!;
@@ -73,7 +73,7 @@ export function chainsFor(plainFile: string): ChainEntry[][] {
       return [oneCodebaseChain(plainFile)];
     }
     const tips = builtTips(plainFile);
-    return tips.length > 0 ? tips : [resolveRequiresChain(plainFile, [], undefined, { allowNoFunctionalities: true })];
+    return tips.length > 0 ? tips : [resolveBaseChain(plainFile, [], undefined, { allowNoFunctionalities: true })];
   });
 }
 
@@ -81,7 +81,7 @@ export function codebasesOf(plainFile: string): string[] {
   if (!isImportModule(plainFile)) return [plainFile];
   return importingModules(plainFile).filter((file) => {
     try {
-      return builtTips(file).length > 0 || started(resolveRequiresChain(file, [], undefined, { allowNoFunctionalities: true }).at(-1)!);
+      return builtTips(file).length > 0 || started(resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true }).at(-1)!);
     } catch {
       return false;
     }
@@ -113,7 +113,7 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
       whole = undefined;
     }
     const ownItems = (tree: MarshalledPlainSource | undefined, module: string, own: boolean) =>
-      ((tree?.[own ? FUNCTIONAL_REQUIREMENTS : REQUIRED_FUNCTIONAL_SPECS] as Array<{ markdown: string; module?: string; id: string }> | undefined) ?? []).filter((item) => own || item.module === module);
+      ((tree?.[own ? FUNCTIONAL_REQUIREMENTS : BASE_FUNCTIONAL_SPECS] as Array<{ markdown: string; module?: string; id: string }> | undefined) ?? []).filter((item) => own || item.module === module);
     const counts: ModuleCompletion[] = chain.map((entry, index) => ({
       module: entry.moduleName,
       specified: entry.funcIds.length,
@@ -132,7 +132,7 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
     const cases = casesOf(codeTree(record ?? {}), changes, { module: tip.moduleName });
     const touched = new Set([...cases.add, ...cases.patch, ...cases.again].map((spec) => `${spec.module ?? tip.moduleName}:${spec.funcId}`));
     for (const change of changes) {
-      if (change.section !== REQUIRED_FUNCTIONAL_SPECS || change.after === undefined) continue;
+      if (change.section !== BASE_FUNCTIONAL_SPECS || change.after === undefined) continue;
       try {
         const item = JSON.parse(change.after) as { module?: string; id?: string };
         if (item.module !== undefined && item.id !== undefined) touched.add(`${item.module}:${item.id}`);
@@ -263,7 +263,7 @@ export function conformanceAskedIn(own: ChainEntry[], funcIds: string[] | undefi
 
 export function conformanceRefusal(plainFile: string, funcIds?: string[]): { text: string; stepsMissing: boolean } | undefined {
   try {
-    conformanceAskedIn(resolveRequiresChain(resolve(plainFile), [], undefined, { allowNoFunctionalities: true }), funcIds);
+    conformanceAskedIn(resolveBaseChain(resolve(plainFile), [], undefined, { allowNoFunctionalities: true }), funcIds);
     return undefined;
   } catch (error) {
     return { text: error instanceof Error ? error.message : String(error), stepsMissing: error instanceof TestingStepsMissing };

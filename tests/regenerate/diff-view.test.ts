@@ -3,7 +3,7 @@ import { locateDiffLines } from "../../src/plain/diff-where.ts";
 
 describe("line numbers in a spec diff", () => {
   // The diff is of the spec as read - what app.plain imports laid into it - so its own numbers are not the file's.
-  const app = ["---", "import:", "  - common", "---", "", "***functional specs***", "", "- A :User: signs in.", ""].join("\n");
+  const app = ["---", "imports:", "  - common", "---", "", "***functional specs***", "", "- A :User: signs in.", ""].join("\n");
   const common = ["***definitions***", "", "- :User: is a person.", ""].join("\n");
   const spec = [
     "--- a/app.plain",
@@ -78,7 +78,7 @@ describe("placing a spec diff's lines in their files", () => {
 
 describe("placing a test plain file's lines", () => {
   it("places the lines under a test plain file's header in that file alone, never in the module's frontmatter or another test plain file", () => {
-    const module = { name: "shorty.plain", text: "---\nimport:\n  - stdlib/backend/python-fastapi\n---\n\n***functional specs***\n\n# create-link\nCreates a link.\n" };
+    const module = { name: "shorty.plain", text: "---\nimports:\n  - stdlib/backend/python-fastapi\n---\n\n***functional specs***\n\n# create-link\nCreates a link.\n" };
     const testFile = (funcId: string, scenario: string) => ({
       name: `tests/shorty/${funcId}.plain`,
       text: `---\nmodule: shorty\nfunc_id: ${funcId}\n---\n\n***conformance tests***\n\n# ${scenario}\nIt works.\n\n***acceptance tests***\n`,

@@ -11,6 +11,11 @@ export const ACCEPTANCE_TEST_HEADING = "acceptance tests";
 export const ACCEPTANCE_TESTS = "acceptance_tests";
 
 // @public
+export function baseOrder(projectDir: string, options?: {
+    files?: string[];
+}): string[];
+
+// @public
 export interface CheckedFunctionalSpec {
     // (undocumented)
     acceptance: number;
@@ -29,6 +34,8 @@ export function checkPlainTargets(target: string, templateDirs?: string[]): Chec
 
 // @public (undocumented)
 export interface CheckResult {
+    // (undocumented)
+    baseModules?: string[];
     error?: string;
     // (undocumented)
     errorType?: string;
@@ -40,8 +47,6 @@ export interface CheckResult {
     // (undocumented)
     ok: boolean;
     problems?: string[];
-    // (undocumented)
-    requiredModules?: string[];
     warnings?: string[];
 }
 
@@ -214,6 +219,9 @@ export interface PlainLink {
 
 // @public
 export interface PlainModuleNode {
+    base: PlainLink[];
+    // (undocumented)
+    baseOf: PlainLink[];
     error?: string;
     // (undocumented)
     file: string;
@@ -223,9 +231,6 @@ export interface PlainModuleNode {
     items: string[];
     // (undocumented)
     module: string;
-    // (undocumented)
-    requiredBy: PlainLink[];
-    requires: PlainLink[];
 }
 
 // @public
@@ -260,11 +265,6 @@ export interface PlainTestPlainFileNode {
     // (undocumented)
     module: string | null;
 }
-
-// @public
-export function requiresOrder(projectDir: string, options?: {
-    files?: string[];
-}): string[];
 
 // @public
 export function resolveTemplateDirs(plainFile: string, extra?: string[]): string[];

@@ -79,13 +79,13 @@ A :User: can add a :Task:. Only valid :Task: items are added.
 - Prefer one minimal entry point or public operation with a deterministic result that can be invoked and verified
 - Defer persistence, integrations, multiple interfaces, branching workflows, and cross-cutting behavior until later functional specs can build on the generated baseline
 - A functional spec may start on its happy path and be hardened later - validation, edge cases and errors added to it by changing it - once the software has been tried; it must still say exactly what it does for the input it covers
-- This extra bootstrap cost applies when no previous implementation baseline exists; a module that continues from a `requires` module may already inherit the necessary scaffold
+- This extra bootstrap cost applies when no previous implementation baseline exists; a module that continues from a `base` module may already inherit the necessary scaffold
 
 ## Chronological ordering
 - Functional specs are regenerated incrementally, top to bottom
 - The coding agent has **no knowledge of later functional specs** — only those before it are in context
 - A new functional spec can reference behavior from earlier ones but cannot assume anything about those that come after it
-- Functional specs from `requires` modules are treated as previous requirements — transitively, across the whole ancestor chain
+- Functional specs from `base` modules are treated as previous requirements — transitively, across the whole ancestor chain
 - This order is about what a functional spec may assume, not what a change costs: turri regenerates a change as a ***plain diff wherever it sits (`turri-regeneration.md`)
 
 ## No conflicts
@@ -97,7 +97,7 @@ A :User: can add a :Task:. Only valid :Task: items are added.
 Every new functional spec - one or a batch - is checked before it is written into the file:
 1. Draft it, then trim it per `concise-specs.md` to the shortest wording that keeps every fact
 2. Judge its size against the complexity limit; when it is too big, split it with `break-down-func-spec` and check each part from step 1
-3. Check it for conflicts with **one** `analyze-func-specs` call over the new functional spec and every existing one in the file and its `requires` chain - never pair by pair. Resolve each conflicting pair it reports with `resolve-spec-conflict`, then run it again over what changed until it is compatible
+3. Check it for conflicts with **one** `analyze-func-specs` call over the new functional spec and every existing one in the file and its `base` chain - never pair by pair. Resolve each conflicting pair it reports with `resolve-spec-conflict`, then run it again over what changed until it is compatible
 4. Pick its func-id per `semantic-ids.md`, unique in the module - and in the batch
 5. Only then write it in, where it belongs (see Placement), as its `# <func-id>` heading and body - with no test plain file, unless the person asks for its tests (see `test-plain-files.md`)
 

@@ -89,7 +89,7 @@ module: app.plain                    # what to build when no .plain file is name
 conformance-tests: false             # whether functional specs are conformance tested - false: none (default: false)
 capture-conformance: true            # whether /capture writes test reqs, scenarios and conformance testing script (default: true)
 test-dir: tests                      # the test plain files, a folder per module (default: tests)
-base-folder: existing-app            # what a codebase that requires no module starts from (default: nothing)
+base-folder: existing-app            # what a codebase with no base module starts from (default: nothing)
 build-into: ..                       # the one folder every chain is built in (default: plain_modules/<module>/code)
 capture-from: ..                     # the codebase this ***plain is captured from (default: none)
 harness-model:                       # the model you chat with
@@ -126,8 +126,8 @@ models:                              # each agent role's model, thinking and tur
 | `conformance-tests` | whether functional specs are conformance tested - black-box tests of the built software against the scenarios of their test plain files, run with the whole suite as more lands. `false`: none - no scenarios written or tested, no conformance testing script, and the chat's `conform` refused. Off by default for fast iteration - they make each change take about twice as long - and turned on by the person, with `/conform` - see [conformance tests](#conformance-tests). A module's `config.turri.<module>.yaml` can set its own | `false` |
 | `capture-conformance` | whether `/capture` writes `***test reqs***`, testing scenarios (`tests/<module>/<func-id>.plain`) and a conformance testing script, turning `conformance-tests: true` on in the captured project. `false` (or `turri --skip-capture-conformance`): skips all three and leaves `conformance-tests: false` | `true` |
 | `test-dir` | the folder of the test plain files, by path from the project root: a module's are every `.plain` file in `<test-dir>/<module>/`, each a functional spec's conformance and acceptance scenarios - see [test plain files](parser.md#test-plain-files). A module's `config.turri.<module>.yaml` can set its own | `tests` |
-| `base-folder` | a folder, by path from the project root, that a codebase requiring no other module starts from instead of nothing - an existing codebase to build on, files to use (images, animations, fonts), or both. It is copied in once, before the codebase's first pulse, and never written to: from a git repo what git sees, else every file but `.git` and installed dependencies. The \*\*\*plain may refer to it, and link into it; a codebase built on another starts from that one's code, base folder and all. A module's `config.turri.<module>.yaml` can name its own - see [the base folder](regenerating.md#the-base-folder). Ignored when `build-into` names the folder `capture-from` does; refused beside any other `build-into` | none: the codebase starts empty |
-| `build-into` | a folder, by path from the project's folder, that every requires chain of the project is built in - an application, with the project in it (`..`), or one to start. The project's modules make one chain; the folder is built on in place, never started over; turri's records, notes and history of it are kept in `.turri/build-into/` - the folder's own `.turri/`, at its root, when the project is inside it; it is launched where it is, never exported to `dist/`; the conformance tests get a folder in it an agent chooses. A project's key: never global, nor a module's. See [building into a folder](regenerating.md#building-into-a-folder) | none: each codebase is `plain_modules/<module>/code` |
+| `base-folder` | a folder, by path from the project root, that a codebase with no base module starts from instead of nothing - an existing codebase to build on, files to use (images, animations, fonts), or both. It is copied in once, before the codebase's first pulse, and never written to: from a git repo what git sees, else every file but `.git` and installed dependencies. The \*\*\*plain may refer to it, and link into it; a codebase built on another starts from that one's code, base folder and all. A module's `config.turri.<module>.yaml` can name its own - see [the base folder](regenerating.md#the-base-folder). Ignored when `build-into` names the folder `capture-from` does; refused beside any other `build-into` | none: the codebase starts empty |
+| `build-into` | a folder, by path from the project's folder, that every base chain of the project is built in - an application, with the project in it (`..`), or one to start. The project's modules make one chain; the folder is built on in place, never started over; turri's records, notes and history of it are kept in `.turri/build-into/` - the folder's own `.turri/`, at its root, when the project is inside it; it is launched where it is, never exported to `dist/`; the conformance tests get a folder in it an agent chooses. A project's key: never global, nor a module's. See [building into a folder](regenerating.md#building-into-a-folder) | none: each codebase is `plain_modules/<module>/code` |
 | `capture-from` | the codebase this project's \*\*\*plain is captured from, by path from the project's folder - `..` for a project in `plain/` inside it. `/capture` with no path captures it, into the project ([capture](capture.md)), and copies what of it is neither code nor tests into `base/`, named in `base-folder:`; with `build-into` naming the same folder, `base-folder` is ignored - the code is regenerated where those files are. turri writes it as it sets a codebase's project up, and as a capture starts. A project's key: never global, nor a module's | none |
 | `unittests-script` | the unit testing script, by path from the project root - it runs the code's static checks too, exiting 80 when only they fail (see [the static checks](regenerating.md#the-static-checks)) | looked for - see below |
 | `conformance-tests-script` | the conformance testing script, by path from the project root | looked for - see below |
@@ -176,7 +176,7 @@ The thinking level reaches the model as each provider takes it. OpenAI's models 
 
 ## How many jobs at once
 
-Jobs on the same module, or on modules of one `requires` chain, always run one after another. Modules that share nothing - a backend, a frontend, a worker, ten of them - build side by side, each pulse's builds and tests running on this machine beside your own work. So the chat runs at most `parallel-jobs` jobs at once; a job whose turn has come waits for a free slot past that, and its line says so. Unset, it is half this machine's cores, at least one and at most four. The config is the only place it is set. It is the project's alone, never read from a module's file.
+Jobs on the same module, or on modules of one `base` chain, always run one after another. Modules that share nothing - a backend, a frontend, a worker, ten of them - build side by side, each pulse's builds and tests running on this machine beside your own work. So the chat runs at most `parallel-jobs` jobs at once; a job whose turn has come waits for a free slot past that, and its line says so. Unset, it is half this machine's cores, at least one and at most four. The config is the only place it is set. It is the project's alone, never read from a module's file.
 
 The testing scripts all run on this machine, each on a copy of its module's code, so they never share files - but they do share its network: two modules whose conformance scripts start a server on the same port collide when they run at once. Give each its own.
 
@@ -218,11 +218,11 @@ On, what is tested is the functional specs with scenarios - the conformance and 
 
 A build needs a unit testing script - and, with conformance on, a conformance testing script - to decide when it is done. They are looked for at the project root, in this order:
 
-1. named in the config - the module's own file first (or the one of a module it requires), then `config.turri.yaml` - by path from the root;
+1. named in the config - the module's own file first (or the one of a base module), then `config.turri.yaml` - by path from the root;
 2. the one `run_unittests*.sh` / `run_conformance_tests*.sh` in the project root;
 3. the one of each in `test_scripts/`.
 
-Where modules have files of their own, a module with none - nor any module it requires - never takes a script one of those files names from 2 or 3: it is another module's, of another stack. It waits for one of its own instead, saying which file names which.
+Where modules have files of their own, a module with none - nor any of its base modules - never takes a script one of those files names from 2 or 3: it is another module's, of another stack. It waits for one of its own instead, saying which file names which.
 
 The optional prepare script - `prepare-environment-script:`, else the one `prepare_environment*.sh` - is looked for the same way, and run on the build before the conformance testing script.
 
@@ -263,16 +263,16 @@ Their values never appear in what an agent is shown or what turri writes: each i
 
 ## A module's own config
 
-One project can hold parts that share nothing but a common module - a Python backend and a React frontend side by side, each importing `base` from `template/`, neither requiring the other - each needing its own testing scripts. A module can have a file of its own beside `config.turri.yaml`, `config.turri.<module>.yaml`, holding what differs for it - typically its testing scripts, its `toolchains:`, its models:
+One project can hold parts that share nothing but a common module - a Python backend and a React frontend side by side, each importing `shared` from `template/`, neither building on the other - each needing its own testing scripts. A module can have a file of its own beside `config.turri.yaml`, `config.turri.<module>.yaml`, holding what differs for it - typically its testing scripts, its `toolchains:`, its models:
 
 ```
 config.turri.yaml            # the project's: harness-model, coding-model, review
 config.turri.backend.yaml    # backend.plain's: its testing scripts
 config.turri.frontend.yaml   # frontend.plain's: its testing scripts, and a coding model of its own
-backend.plain                # import: [base, python_fastapi_template]
-backend_auth.plain           # requires: [backend] - built with config.turri.backend.yaml too
-frontend.plain               # import: [base, react_vite_template]
-template/                    # base.plain, python_fastapi_template.plain, react_vite_template.plain
+backend.plain                # imports: [shared, python_fastapi_template]
+backend_auth.plain           # base: [backend] - built with config.turri.backend.yaml too
+frontend.plain               # imports: [shared, react_vite_template]
+template/                    # shared.plain, python_fastapi_template.plain, react_vite_template.plain
 test_scripts/                # both modules' scripts
 ```
 
@@ -288,14 +288,14 @@ Nobody chooses which file builds a module: turri works it out from the module, t
 
 1. **`config.turri.yaml`**, by default.
 2. **The module's own file**, `config.turri.<module>.yaml`, laid over it.
-3. **The file of a module it requires**, when it has none of its own - all the way down its `requires` chain. A module is built on the code of those it requires, in one codebase, with their testing scripts: `backend_auth.plain` is built with `config.turri.backend.yaml`, and so is every module built on it that has no file of its own. Only `requires` counts, not `import`.
-4. **An error**, when two modules it requires have a file of their own and it has none: which one builds it cannot be told. `turri parse` says so, and `regenerate` and `conform` refuse it - give the module its own file, or keep one of theirs.
+3. **The file of a base module**, when it has none of its own - all the way down its `base` chain. A module is built on the code of its base modules, in one codebase, with their testing scripts: `backend_auth.plain` is built with `config.turri.backend.yaml`, and so is every module built on it that has no file of its own. Only `base` counts, not `imports`.
+4. **An error**, when two base modules have a file of their own and it has none: which one builds it cannot be told. `turri parse` says so, and `regenerate` and `conform` refuse it - give the module its own file, or keep one of theirs.
 
 How a module's config is made:
 
 - **Laid over `config.turri.yaml`, key by key.** What the module's file gives wins; what it leaves out is the project's. A model it names takes what it leaves out from the project's same model - above, `frontend.plain` regenerates on the project's coding model, thinking `high`.
 - **Pinned to each pulse.** A pulse runs with the config it was planned with - its test runs, the scripts found, its agents - and a pulse waiting for a free slot keeps the one it was queued with. A module is looked at again each time it is asked for or its \*\*\*plain changes: a file added since is used from its next pulse. What `regenerate` says back names the file each module is built with, and so does a pulse's report.
-- **Refused when that cannot build.** In a project where modules have files of their own, a module with none - and none among the modules it requires - is refused before anything is planned when `config.turri.yaml` alone names no unit testing script: every pulse would stop for want of one. The refusal names the modules' files and the script each names. Give the module a file of its own - the chat's `settings` tool writes one, with `module` - or name the script in `config.turri.yaml`.
+- **Refused when that cannot build.** In a project where modules have files of their own, a module with none - and none among its base modules - is refused before anything is planned when `config.turri.yaml` alone names no unit testing script: every pulse would stop for want of one. The refusal names the modules' files and the script each names. Give the module a file of its own - the chat's `settings` tool writes one, with `module` - or name the script in `config.turri.yaml`.
 - **The project's alone.** `module:`, `harness-model:`, `parallel-jobs:`, `rules-off:`, `compact-at:`, `ledger-keep:`, `debug:` and `cache-keep:` are read only from `config.turri.yaml` - there is one conversation, one module built when none is named, one machine. `agent-env:` and `toolchains:` in a module's file add to the project's.
 
 The chat is told each module's file and the modules it builds. The skills that write testing scripts put each module's scripts in its own file once a project has two, named after the module at the bottom of its chain.

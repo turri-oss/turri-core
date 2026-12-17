@@ -1,7 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { DEFAULT_CONCEPTS, extractConceptsFromDefinition, extractConceptsFromSpecText } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
 import { reportActivity, reportStage } from "../ledger/index.ts";
 import { firstLine, record } from "../ledger/index.ts";
@@ -406,7 +406,7 @@ export function placeProblems(input: PlaceInput, answer: PlaceAnswer): string[] 
 
 /** Whether a change is to a functional spec marked to regenerate again: built, and regenerated again - cut into jobs as new work is. */
 function regeneratesAgain(change: SpecChange): boolean {
-  if ((change.section !== FUNCTIONAL_REQUIREMENTS && change.section !== REQUIRED_FUNCTIONAL_SPECS) || change.kind !== "change" || change.before === undefined) return false;
+  if ((change.section !== FUNCTIONAL_REQUIREMENTS && change.section !== BASE_FUNCTIONAL_SPECS) || change.kind !== "change" || change.before === undefined) return false;
   try {
     return marksRegenerateAgain(JSON.parse(change.before));
   } catch {
@@ -433,8 +433,8 @@ function newSpecsOf(net: SpecChange[], current: MarshalledPlainSource): SpecChan
  * what is built on.
  */
 function newRequiredSpecsOf(net: SpecChange[], current: MarshalledPlainSource): SpecChange[] {
-  const items = (current[REQUIRED_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? [];
-  const added = new Map(net.filter((change) => change.section === REQUIRED_FUNCTIONAL_SPECS && change.kind === "add").map((change) => [change.position, change]));
+  const items = (current[BASE_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? [];
+  const added = new Map(net.filter((change) => change.section === BASE_FUNCTIONAL_SPECS && change.kind === "add").map((change) => [change.position, change]));
   const tail: SpecChange[] = [];
   // Each module's run of functional specs, positions from 1: the new ones at its end, back to the first that is built.
   let end = items.length;
@@ -549,7 +549,7 @@ function firstLineOf(change: SpecChange): string {
   return textOf(change).split("\n")[0]!.replace(/^-\s*/, "");
 }
 
-const isFunctionalSpec = (change: SpecChange) => change.section === FUNCTIONAL_REQUIREMENTS || change.section === REQUIRED_FUNCTIONAL_SPECS;
+const isFunctionalSpec = (change: SpecChange) => change.section === FUNCTIONAL_REQUIREMENTS || change.section === BASE_FUNCTIONAL_SPECS;
 
 /**
  * The title of a pulse that makes the whole of an edit, when no agent gave one: the first line of the first functional
@@ -615,7 +615,7 @@ export async function planChunks(input: PlanInput, agents?: ChunkAgents, notes?:
  */
 function anchored(draft: DraftJob[], net: SpecChange[]): DraftJob[] {
   const sectionOf = new Map(net.map((change) => [change.id, change.section]));
-  const testsASpec = (job: DraftJob) => job.changes.some((id) => sectionOf.get(id) === FUNCTIONAL_REQUIREMENTS || sectionOf.get(id) === REQUIRED_FUNCTIONAL_SPECS);
+  const testsASpec = (job: DraftJob) => job.changes.some((id) => sectionOf.get(id) === FUNCTIONAL_REQUIREMENTS || sectionOf.get(id) === BASE_FUNCTIONAL_SPECS);
   if (!draft.some(testsASpec)) return draft;
   const jobs: DraftJob[] = [];
   let carried: string[] = [];
@@ -663,7 +663,7 @@ function conformanceGroups(
 /** What an item of a section is, in the words the grouping agent is told it in. */
 const WHAT: Record<string, string> = {
   [FUNCTIONAL_REQUIREMENTS]: "functional spec",
-  [REQUIRED_FUNCTIONAL_SPECS]: "functional spec",
+  [BASE_FUNCTIONAL_SPECS]: "functional spec",
   [DEFINITIONS]: "definition",
   [NON_FUNCTIONAL_REQUIREMENTS]: "implementation req",
   [TEST_REQUIREMENTS]: "test req",
@@ -714,8 +714,8 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const testedIn = (section: string) => net.filter((change) => change.section === section).sort((a, b) => a.position - b.position);
   const below =
     input.track === "conformance"
-      ? testedIn(REQUIRED_FUNCTIONAL_SPECS)
-      : [...net.filter((change) => regeneratesAgain(change) && change.section === REQUIRED_FUNCTIONAL_SPECS), ...newRequiredSpecsOf(net, input.current)].sort((a, b) => a.position - b.position);
+      ? testedIn(BASE_FUNCTIONAL_SPECS)
+      : [...net.filter((change) => regeneratesAgain(change) && change.section === BASE_FUNCTIONAL_SPECS), ...newRequiredSpecsOf(net, input.current)].sort((a, b) => a.position - b.position);
   const own =
     input.track === "conformance"
       ? testedIn(FUNCTIONAL_REQUIREMENTS)
@@ -758,7 +758,7 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   // 1. Which functional specs go together.
   reportStage(`planning the queue: which of the ${specs.length} functional spec${specs.length === 1 ? "" : "s"} to build go together`);
   const numbered: NewSpec[] = specs.map((change, index) => {
-    const required = change.section === REQUIRED_FUNCTIONAL_SPECS ? (JSON.parse(change.after ?? change.before!) as { module?: string }) : undefined;
+    const required = change.section === BASE_FUNCTIONAL_SPECS ? (JSON.parse(change.after ?? change.before!) as { module?: string }) : undefined;
     return {
       number: index + 1,
       text: textOf(change),

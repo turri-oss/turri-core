@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/python
   - stdlib/backend/common
 description: A backend in Python 3.12 with FastAPI, Pydantic v2, Uvicorn and structlog.

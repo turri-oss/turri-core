@@ -1,12 +1,11 @@
 ---
-requires:
-  - shared_export_base
-  - shared_export_middle
+base:
+  - chain_middle
 ---
 
 ***implementation reqs***
 
-- Keys are read through :KeyStore:.
+- Top implementation requirement.
 
 ***functional specs***
 

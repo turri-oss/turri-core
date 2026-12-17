@@ -1,4 +1,4 @@
-import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, TEST_REQUIREMENTS } from "../plain/index.ts";
+import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS } from "../plain/index.ts";
 import type { DiffWhere } from "../plain/index.ts";
 import { diffFileTexts, resourceDiff, testPlainFileText, type SpecChange, type TestPlainPath } from "./spec-steps.ts";
 
@@ -13,10 +13,10 @@ import { diffFileTexts, resourceDiff, testPlainFileText, type SpecChange, type T
  */
 
 /** The sections in the order the agent is given them, then any other. */
-const ORDER = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, REQUIRED_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
+const ORDER = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS];
 
 /** A section's header as a .plain file writes it: a required module's functional specs are under its own `***functional specs***`. */
-const heading = (section: string) => `***${section === REQUIRED_FUNCTIONAL_SPECS ? FUNCTIONAL_REQUIREMENTS : section}***`;
+const heading = (section: string) => `***${section === BASE_FUNCTIONAL_SPECS ? FUNCTIONAL_REQUIREMENTS : section}***`;
 
 /** An item's lines as a .plain file writes them: a functional spec's `# <func-id>` heading over its text, anything else its text. */
 function itemLines(serialized: string | undefined): string[] {
@@ -140,7 +140,7 @@ function testPlainDiffs(changes: SpecChange[], testPlain: TestPlainView): string
   };
   return changes
     // A module below's functional specs too: the tip's conformance suite holds the chain's.
-    .filter((change) => change.section === FUNCTIONAL_REQUIREMENTS || change.section === REQUIRED_FUNCTIONAL_SPECS)
+    .filter((change) => change.section === FUNCTIONAL_REQUIREMENTS || change.section === BASE_FUNCTIONAL_SPECS)
     .flatMap((change) => {
       const [was, now] = [scenarioCarrier(change.kind === "add" ? undefined : change.before), scenarioCarrier(change.kind === "remove" ? undefined : change.after)];
       const funcId = now?.id ?? was?.id;

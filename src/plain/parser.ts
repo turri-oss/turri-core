@@ -47,7 +47,7 @@ import {
   getFunctionalSpecs,
   getSpecificationItems,
   isSemanticId,
-  REQUIRED_FUNCTIONAL_SPECS,
+  BASE_FUNCTIONAL_SPECS,
   type CodeVariable,
   type FunctionalSpecItem,
   type InheritedSpecificationItem,
@@ -57,12 +57,18 @@ import {
 } from "./spec.ts";
 import { bindTestPlainFiles, checkTestPlainFiles } from "./project.ts";
 
-export const IMPORT_DIRECTIVE = "import";
-export const REQUIRES_DIRECTIVE = "requires";
-export const PREVIOUS_SYNTAX_HINT =
-  "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.";
+export const BASE_DIRECTIVE = "base";
+export const IMPORTS_DIRECTIVE = "imports";
 export const REQUIRED_CONCEPTS_DIRECTIVE = "required_concepts";
 export const EXPORTED_CONCEPTS_DIRECTIVE = "exported_concepts";
+
+export const OUTDATED_DIRECTIVES: Readonly<Record<string, string>> = {
+  requires: BASE_DIRECTIVE,
+  import: IMPORTS_DIRECTIVE,
+};
+
+export const OUTDATED_FUNCTIONALITY_SYNTAX_HINT =
+  "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.";
 
 export const PLAIN_SOURCE_FILE_EXTENSION = ".plain";
 
@@ -107,7 +113,7 @@ export interface FrontmatterPost {
 export interface PlainFileParseResult {
   plainSource: ParsedPlainSource;
   plainSourceObj: FrontmatterPost;
-  requiredModules: string[];
+  baseModules: string[];
   requiredConcepts: string[];
   /** The items its imports brought into its sections, each with the module it is written in. turri's: the Python parser does not keep it. */
   importedFrom: Map<AnyNode, string>;
@@ -170,7 +176,7 @@ function parseNoting(run: () => ParsedModule): { parsed?: ParsedModule; error?: 
   } catch (error) {
     return { error, linked: [...mine] };
   } finally {
-    // A parse inside another's - an import, a required module - is part of what the outer one looked for too.
+    // A parse inside another's - an import, a base module - is part of what the outer one looked for too.
     if (outer !== undefined) for (const path of mine) outer.add(path);
     consulted = outer;
   }
@@ -224,7 +230,7 @@ export function findLinkedResources(nodes: AnyNode[], dirs: string[] = [], where
       throw new PlainSyntaxError(
         `Referenced resource '${target}'${where} is a .plain file. ` +
           "Referencing .plain files through Linked Resources is not supported. " +
-          "Please use the import section to include definitions or implementation/test requirements from another module.",
+          "Please list the module under `imports:` to include definitions or implementation/test requirements from another module.",
       );
     }
 
@@ -292,7 +298,7 @@ export function countFunctionalities(plainSource: ParsedPlainSource): number {
 export function validateFunctionalitiesHaveImplementationReqs(
   plainSource: ParsedPlainSource,
   moduleName: string,
-  hasRequires = false,
+  hasBase = false,
 ): void {
   const implementationReqs = sectionOf(plainSource, NON_FUNCTIONAL_REQUIREMENTS);
   const hasImplementationReqs = Boolean(implementationReqs && implementationReqs.children.length > 0);
@@ -302,10 +308,10 @@ export function validateFunctionalitiesHaveImplementationReqs(
   let message =
     `Plain syntax error: Module '${moduleName}' defines functionalities but specifies no ` +
     `${NON_FUNCTIONAL_REQUIREMENTS}. At least one implementation req is required.`;
-  if (hasRequires) {
+  if (hasBase) {
     message +=
-      " Implementation reqs are not inherited through 'requires' — " +
-      "add them to this module, or 'import' a module that provides them.";
+      " Implementation reqs are not inherited from base modules — " +
+      "add them to this module, or list a module that provides them under 'imports'.";
   }
   throw new PlainSyntaxError(message);
 }
@@ -365,7 +371,69 @@ export function restoreStrippedLines(plainSourceText: string, content: string): 
   return "\n".repeat(strippedLineCount) + content;
 }
 
-export function readPlainSourceMetadata(plainSourceText: string): FrontmatterPost {
+function isBlank(value: unknown): boolean {
+  return value === null || value === undefined || (typeof value === "string" && value.trim() === "");
+}
+
+function isPlainMapping(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Format an invalid YAML value for parser diagnostics, matching Python's `repr` for frontmatter primitives. */
+function formatEntryForError(entry: unknown): string {
+  if (typeof entry === "string") return `'${entry}'`;
+  if (typeof entry === "boolean") return entry ? "True" : "False";
+  if (entry === null || entry === undefined) return "None";
+  if (Array.isArray(entry)) return `[${entry.map(formatEntryForError).join(", ")}]`;
+  if (isPlainMapping(entry)) {
+    const pairs = Object.entries(entry).map(([k, v]) => `${formatEntryForError(k)}: ${formatEntryForError(v)}`);
+    return `{${pairs.join(", ")}}`;
+  }
+  return String(entry);
+}
+
+/** Wrap single values in lists for module and concept keys. Reject blanks and entries of the wrong type. */
+function normalizeListKeys(metadata: Record<string, unknown>, subject: string): void {
+  for (const directive of [IMPORTS_DIRECTIVE, BASE_DIRECTIVE, EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]) {
+    if (!(directive in metadata)) continue;
+    const isModuleKey = directive === IMPORTS_DIRECTIVE || directive === BASE_DIRECTIVE;
+    if (isBlank(metadata[directive])) {
+      const what = isModuleKey ? "module" : "concept";
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${subject} has an empty \`${directive}:\`. List at least one ${what}, or remove the key.`,
+      );
+    }
+    if (isPlainMapping(metadata[directive])) {
+      // A mapping is only valid as an entry of the list: YAML reads an unquoted `- :A:` as one.
+      const example = isModuleKey ? "[module_name]" : '[":ConceptName:"]';
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${subject} has a mapping under \`${directive}:\`. ` +
+          `Expected a list, e.g. \`${directive}: ${example}\`.`,
+      );
+    }
+    if (!Array.isArray(metadata[directive])) {
+      metadata[directive] = [metadata[directive]];
+    }
+    for (const entry of metadata[directive] as unknown[]) {
+      if (isBlank(entry)) {
+        throw new PlainSyntaxError(
+          `Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`,
+        );
+      }
+      // YAML reads an unquoted `- :A:` as a one-key mapping; an empty mapping names no concept.
+      const isValid = typeof entry === "string" || (!isModuleKey && isPlainMapping(entry) && Object.keys(entry).length > 0);
+      if (!isValid) {
+        const expected = isModuleKey ? "a module name" : "a concept, e.g. :ConceptName:";
+        throw new PlainSyntaxError(
+          `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(entry)}\`). ` +
+            `Expected ${expected}.`,
+        );
+      }
+    }
+  }
+}
+
+export function readPlainSourceMetadata(plainSourceText: string, moduleName?: string | null): FrontmatterPost {
   // Read as Python's text mode reads a file: a file saved on Windows (CRLF) has the same front matter.
   plainSourceText = normalizeLineEndings(plainSourceText);
   let metadata: Record<string, unknown> = {};
@@ -392,25 +460,35 @@ export function readPlainSourceMetadata(plainSourceText: string): FrontmatterPos
   }
   content = content.trim();
 
+  const subject = moduleName ? `Module '${moduleName}'` : "Module";
+  for (const [outdatedDirective, directive] of Object.entries(OUTDATED_DIRECTIVES)) {
+    if (outdatedDirective in metadata && directive in metadata) {
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${subject} declares both \`${outdatedDirective}:\` and \`${directive}:\`. ` +
+          `Merge the entries into \`${directive}:\` and remove the outdated \`${outdatedDirective}:\` key.`,
+      );
+    }
+  }
+  for (const [outdatedDirective, directive] of Object.entries(OUTDATED_DIRECTIVES)) {
+    if (outdatedDirective in metadata) {
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${subject} uses \`${outdatedDirective}:\`, an outdated format. ` +
+          `Rename it to \`${directive}:\`.`,
+      );
+    }
+  }
+  normalizeListKeys(metadata, subject);
+
   for (const directive of [EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]) {
     if (!(directive in metadata)) continue;
-    const value = metadata[directive];
-    if (!Array.isArray(value)) {
-      throw new Error(`Syntax error: Invalid ${directive} metadata. Expected a list.`);
-    }
-
     const prepared: string[] = [];
-    for (const item of value) {
-      if (item !== null && typeof item === "object" && !Array.isArray(item)) {
-        for (const [k, v] of Object.entries(item as Record<string, unknown>)) {
+    for (const item of metadata[directive] as unknown[]) {
+      if (isPlainMapping(item)) {
+        for (const [k, v] of Object.entries(item)) {
           prepared.push(`- ${k}: ${v}`);
         }
-      } else if (typeof item === "string") {
-        prepared.push(`- ${item}`);
       } else {
-        throw new PlainSyntaxError(
-          `Plain syntax error: Invalid ${directive} metadata. Expected a dictionary or a string.`,
-        );
+        prepared.push(`- ${String(item)}`);
       }
     }
     metadata[directive] = prepared;
@@ -522,7 +600,7 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
         if (currentFunctionality === null) {
           throw new PlainSyntaxError(
             `Plain syntax error: ${where}: Content before the first \`# <func-id>\` heading in the ` +
-              `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`). ${PREVIOUS_SYNTAX_HINT}`,
+              `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`). ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
           );
         }
         currentFunctionality.body.push(token);
@@ -569,7 +647,7 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
       if (currentFunctionality === null) {
         throw new PlainSyntaxError(
           `Plain syntax error: ${where}: Content before the first \`# <func-id>\` heading in the ` +
-            `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`). ${PREVIOUS_SYNTAX_HINT}`,
+            `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`). ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
         );
       }
       currentFunctionality.body.push(token);
@@ -604,7 +682,7 @@ function processImports(
       throw new ImportedModuleWithFunctionalitiesError(
         `Module '${moduleName}' is imported but contains functional specs. ` +
           "Imported modules may only provide definitions, implementation reqs, and test reqs — " +
-          "use 'requires' instead of 'import' if this module's functionalities should be built on.",
+          "use 'base' instead of 'imports' if this module's functionalities should be built on.",
       );
     }
 
@@ -628,10 +706,7 @@ function processImports(
     }
 
     if (REQUIRED_CONCEPTS_DIRECTIVE in result.plainSourceObj.metadata) {
-      for (const item of result.plainSourceObj.metadata[REQUIRED_CONCEPTS_DIRECTIVE] as unknown[]) {
-        if (typeof item !== "string") {
-          throw new Error(`Syntax error: Invalid ${REQUIRED_CONCEPTS_DIRECTIVE} metadata. Expected a string.`);
-        }
+      for (const item of result.plainSourceObj.metadata[REQUIRED_CONCEPTS_DIRECTIVE] as string[]) {
         const [newConcepts] = extractConceptsFromDefinition(item);
         requiredConcepts.push(...newConcepts);
       }
@@ -654,15 +729,15 @@ export function parsePlainSource(
 ): PlainFileParseResult {
   plainSourceText = normalizeLineEndings(plainSourceText);
 
-  const plainSourceObj = readPlainSourceMetadata(plainSourceText);
+  const plainSourceObj = readPlainSourceMetadata(plainSourceText, moduleName);
   const plainSource = newPlainSource();
 
   let requiredConcepts: string[] = [];
   const importedFrom = new Map<AnyNode, string>();
-  if (IMPORT_DIRECTIVE in plainSourceObj.metadata) {
+  if (IMPORTS_DIRECTIVE in plainSourceObj.metadata) {
     requiredConcepts = processImports(
       plainSource,
-      plainSourceObj.metadata[IMPORT_DIRECTIVE] as string[],
+      plainSourceObj.metadata[IMPORTS_DIRECTIVE] as string[],
       codeVariables,
       templateDirs,
       importedModules,
@@ -719,10 +794,10 @@ export function parsePlainSource(
 
         if (!definedConcepts.has(exportedConcept)) {
           let message = `Plain syntax error: ${subject} exports undefined concept ${exportedConcept}.`;
-          if (REQUIRES_DIRECTIVE in plainSourceObj.metadata) {
+          if (BASE_DIRECTIVE in plainSourceObj.metadata) {
             message +=
               " An exported concept must be defined in this module's definitions or in an " +
-              "imported module; a concept inherited through requires cannot be re-exported.";
+              "imported module; a concept inherited from a base module cannot be re-exported.";
           }
           throw new PlainSyntaxError(message);
         }
@@ -730,9 +805,9 @@ export function parsePlainSource(
     }
   }
 
-  const requiredModules = (plainSourceObj.metadata[REQUIRES_DIRECTIVE] as string[] | undefined) ?? [];
+  const baseModules = (plainSourceObj.metadata[BASE_DIRECTIVE] as string[] | undefined) ?? [];
 
-  return { plainSource, plainSourceObj, requiredModules, requiredConcepts, importedFrom };
+  return { plainSource, plainSourceObj, baseModules, requiredConcepts, importedFrom };
 }
 
 /**
@@ -833,58 +908,58 @@ function parsePlainFileNow(
 }
 
 /**
- * Parse every required module, deepest first, without validating it - each with code variables of its own - and
- * return the definitions the directly required modules export. A module listed again right after it was walked is
+ * Parse every base module, deepest first, without validating it - each with code variables of its own - and
+ * return the definitions the direct base modules export. A module listed again right after it was walked is
  * not parsed again, and what it exports is still visible to this module. `exports` records what each module walked
  * exports, so a repeat can find it.
  */
-export function processRequiredModules(
-  requiredModules: string[],
+export function processBaseModules(
+  baseModules: string[],
   templateDirs: string[],
-  allRequiredModules: string[],
+  processedBaseModules: string[],
   modulesTrace: string[],
   exports: Map<string, AnyNode[]> = new Map(),
 ): AnyNode[] {
   const exportedDefinitions: AnyNode[] = [];
 
-  for (const moduleName of requiredModules) {
+  for (const moduleName of baseModules) {
     if (modulesTrace.includes(moduleName)) {
-      throw new PlainSyntaxError(`Plain syntax error: Circular required module detected: ${moduleName}.`);
+      throw new PlainSyntaxError(`Plain syntax error: Circular base module detected: ${moduleName}.`);
     }
 
-    if (allRequiredModules.length > 0 && moduleName === allRequiredModules[allRequiredModules.length - 1]) {
+    if (processedBaseModules.length > 0 && moduleName === processedBaseModules[processedBaseModules.length - 1]) {
       // Already walked as an earlier entry; its exports are still visible to this module.
       exportedDefinitions.push(...(exports.get(moduleName) ?? []));
       continue;
     }
 
-    // Only what it requires and what it exports are read: the kept parse, not a copy - but for what it exports, which the
-    // module requiring it takes into its own definitions.
+    // Only its base modules and what it exports are read: the kept parse, not a copy - but for what it exports, which the
+    // module building on it takes into its own definitions.
     const { result } = keptParse(moduleName, templateDirs);
 
-    if (result.requiredModules.length === 0) {
-      if (allRequiredModules.length > 0) {
-        // Required modules must form one chain; independent modules cannot yet be merged.
+    if (result.baseModules.length === 0) {
+      if (processedBaseModules.length > 0) {
+        // Base modules must form one chain; independent modules cannot yet be merged.
         throw new PlainSyntaxError(
-          `Plain syntax error: There must be a fixed order how required modules are dependent (${moduleName}).`,
+          `Plain syntax error: There must be a fixed order how base modules are dependent (${moduleName}).`,
         );
       }
     } else {
-      processRequiredModules(result.requiredModules, templateDirs, allRequiredModules, [...modulesTrace, moduleName], exports);
+      processBaseModules(result.baseModules, templateDirs, processedBaseModules, [...modulesTrace, moduleName], exports);
     }
 
     const own = structuredClone(exportedDefinitionsOf(result));
     exports.set(moduleName, own);
     exportedDefinitions.push(...own);
 
-    allRequiredModules.push(moduleName);
+    processedBaseModules.push(moduleName);
   }
 
   return exportedDefinitions;
 }
 
 /**
- * The definitions a required module exports: those of its `exported_concepts`, with the definitions they use. What
+ * The definitions a base module exports: those of its `exported_concepts`, with the definitions they use. What
  * it may export is checked as it is parsed (`parsePlainSource`).
  */
 export function exportedDefinitionsOf(result: PlainFileParseResult): AnyNode[] {
@@ -919,7 +994,7 @@ export function processExportedDefinitions(
 /**
  * Parse a .plain file into the marshalled tree.
  *
- * Returns the module name, the tree, and the modules it requires.
+ * Returns the module name, the tree, and its base modules.
  */
 export interface ParseOptions {
   /**
@@ -990,9 +1065,9 @@ export function plainFileParser(
 }
 
 /**
- * Port of plain_file.parse_module_chain: a module and every module in its `requires` chain, each as its name and its
- * tree - every required module first, deepest ancestors first, then the module itself. A module reached through more
- * than one `requires` path appears once, at its first (deepest) position.
+ * Port of plain_file.parse_module_chain: a module and every module in its base chain, each as its name and its
+ * tree - every base module first, deepest ancestors first, then the module itself. A module reached through more
+ * than one `base` path appears once, at its first (deepest) position.
  */
 export function parseModuleChain(
   plainSourceFileName: string,
@@ -1000,23 +1075,23 @@ export function parseModuleChain(
   options: ParseOptions = {},
 ): Array<[string, MarshalledPlainSource]> {
   return withParseCache(() => {
-    const [moduleName, tree, requiredModules] = plainFileParser(plainSourceFileName, templateDirs, options);
+    const [moduleName, tree, baseModules] = plainFileParser(plainSourceFileName, templateDirs, options);
     const chain: Array<[string, MarshalledPlainSource]> = [];
     const walked = new Set<string>();
     const walk = (names: string[]) => {
       for (const name of names) {
         if (walked.has(name)) continue;
-        const [requiredName, requiredTree, itsRequires] = plainFileParser(
+        const [baseName, baseTree, itsBase] = plainFileParser(
           `${name}${PLAIN_SOURCE_FILE_EXTENSION}`,
           templateDirs,
         );
-        walk(itsRequires);
-        if (walked.has(requiredName)) continue;
-        walked.add(requiredName);
-        chain.push([requiredName, requiredTree]);
+        walk(itsBase);
+        if (walked.has(baseName)) continue;
+        walked.add(baseName);
+        chain.push([baseName, baseTree]);
       }
     };
-    walk(requiredModules);
+    walk(baseModules);
     chain.push([moduleName, tree]);
     return chain;
   });
@@ -1025,7 +1100,7 @@ export function parseModuleChain(
 /**
  * One parse per file for the length of `run`, however many times it is asked for.
  *
- * Walking a requires chain parses each module in it, and each parse gathers what it inherits
+ * Walking a base chain parses each module in it, and each parse gathers what it inherits
  * by parsing the modules below - so looking across a project of long chains asks for the
  * same files thousands of times. Inside `run` they are parsed once. Between calls only
  * parses that still hold are kept - a top-level parse by its fingerprint, a file parsed on
@@ -1141,8 +1216,8 @@ function parseWithTestPlainFiles(
   cache: Map<string, ParsedModule>,
   options: ParseOptions,
 ): ParsedModule {
-  const [moduleName, tree, requiredModules] = parseModule(plainSourceFileName, templateDirs, cache, options);
-  if (options.testDir === undefined) return [moduleName, tree, requiredModules];
+  const [moduleName, tree, baseModules] = parseModule(plainSourceFileName, templateDirs, cache, options);
+  if (options.testDir === undefined) return [moduleName, tree, baseModules];
 
   // The chain, deepest first, each tree a copy the scenarios are bound into.
   const chain: Array<[string, MarshalledPlainSource]> = [];
@@ -1161,7 +1236,7 @@ function parseWithTestPlainFiles(
       chain.push([parsed[0], forBinding(parsed[1])]);
     }
   };
-  walk(requiredModules);
+  walk(baseModules);
   const own = structuredClone(tree);
   chain.push([moduleName, own]);
 
@@ -1172,9 +1247,9 @@ function parseWithTestPlainFiles(
   // What the module inherits carries the scenarios bound in the module it is written in.
   const boundItems = new Map<string, FunctionalSpecItem>();
   for (const [name, chainTree] of chain) for (const item of getFunctionalSpecs(chainTree)) boundItems.set(`${name}\0${item.id}`, item);
-  const inherited = own[REQUIRED_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined;
+  const inherited = own[BASE_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined;
   if (inherited !== undefined) {
-    own[REQUIRED_FUNCTIONAL_SPECS] = inherited.map((item) => {
+    own[BASE_FUNCTIONAL_SPECS] = inherited.map((item) => {
       const boundItem = boundItems.get(`${item.module}\0${item.id}`);
       return boundItem === undefined ? item : { ...item, [CONFORMANCE_TESTS]: boundItem[CONFORMANCE_TESTS], [ACCEPTANCE_TESTS]: boundItem[ACCEPTANCE_TESTS] };
     });
@@ -1182,20 +1257,20 @@ function parseWithTestPlainFiles(
   own[TEST_PLAIN_FILES] = Object.fromEntries(
     bound.map((file): [string, TestPlainFileBinding] => [file.name, { module: file.parsed.module, func_id: file.parsed.funcId }]),
   );
-  return [moduleName, own, requiredModules];
+  return [moduleName, own, baseModules];
 }
 
 /**
- * The functional specs a module inherits through `requires`, bottom of the chain first.
+ * The functional specs a module inherits through `base`, bottom of the chain first.
  *
- * This is what `requires` means: the required module's code is this module's starting
+ * This is what `base` means: the base module's code is this module's starting
  * point, so its functional specs - and, transitively, its ancestors' - are previous
- * functional specs here. Each required module's own tree already carries what it inherits,
+ * functional specs here. Each base module's own tree already carries what it inherits,
  * so taking that and then its own specs walks the whole chain; a module reached twice, as
- * when `requires` lists ancestors for their exported concepts, is counted once.
+ * when `base` lists ancestors for their exported concepts, is counted once.
  */
 function inheritFunctionalSpecs(
-  requires: string[],
+  baseModules: string[],
   templateDirs: string[],
   cache: Map<string, ParsedModule>,
 ): InheritedSpecificationItem[] {
@@ -1208,14 +1283,14 @@ function inheritFunctionalSpecs(
     inherited.push(item);
   };
 
-  for (const name of requires) {
+  for (const name of baseModules) {
     let parsed = cache.get(name);
     if (parsed === undefined) {
       parsed = parseModule(`${name}${PLAIN_SOURCE_FILE_EXTENSION}`, templateDirs, cache);
       cache.set(name, parsed);
     }
     const [moduleName, tree] = parsed;
-    for (const item of (tree[REQUIRED_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined) ?? []) add(item);
+    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined) ?? []) add(item);
     for (const item of getFunctionalSpecs(tree)) add({ ...item, module: moduleName });
   }
   return inherited;
@@ -1271,7 +1346,7 @@ function parseModule(
   }
 
   if (!options.allowNoFunctionalities && !hasFunctionalSpecsSection(result.plainSource)) {
-    // Valid as an import, but not renderable.
+    // Valid as an imported module, but not renderable.
     throw new MissingFunctionalitiesError(
       `Module '${moduleName}' does not have any functionality specified. ` +
         "At least one functionality is required for rendering.",
@@ -1281,17 +1356,17 @@ function parseModule(
   if (!options.allowNoFunctionalities && countFunctionalities(result.plainSource) === 0) {
     throw new PlainSyntaxError(
       `Plain syntax error: Module '${moduleName}' has a '${FUNCTIONAL_REQUIREMENTS}' section ` +
-        `without a \`# <func-id>\` heading. ${PREVIOUS_SYNTAX_HINT}`,
+        `without a \`# <func-id>\` heading. ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
     );
   }
 
   validateFunctionalitiesHaveImplementationReqs(
     result.plainSource,
     moduleName,
-    result.requiredModules.length > 0,
+    result.baseModules.length > 0,
   );
 
-  const exportedDefinitions = processRequiredModules(result.requiredModules, templateDirs, [], []);
+  const exportedDefinitions = processBaseModules(result.baseModules, templateDirs, [], []);
   processExportedDefinitions(result.plainSource, exportedDefinitions);
   checkForLinkedResources(result.plainSource, templateDirs);
 
@@ -1307,12 +1382,12 @@ function parseModule(
   const definitions = getSpecificationItems(marshalled, DEFINITIONS);
   if (definitions !== undefined) sortDefinitions(definitions);
 
-  // What `import` brings - definitions, implementation reqs, test reqs - is already merged
-  // into the module's own sections. What `requires` brings is the functional specs.
-  const inherited = inheritFunctionalSpecs(result.requiredModules, templateDirs, cache);
-  if (inherited.length > 0) marshalled[REQUIRED_FUNCTIONAL_SPECS] = inherited;
+  // What `imports` brings - definitions, implementation reqs, test reqs - is already merged
+  // into the module's own sections. What `base` brings is the functional specs.
+  const inherited = inheritFunctionalSpecs(result.baseModules, templateDirs, cache);
+  if (inherited.length > 0) marshalled[BASE_FUNCTIONAL_SPECS] = inherited;
 
-  const parsed: ParsedModule = [moduleName, marshalled, result.requiredModules];
+  const parsed: ParsedModule = [moduleName, marshalled, result.baseModules];
   // Kept for the modules above it, and for itself asked again, when it passes every check `options` can relax.
   if (hasFunctionalSpecsSection(result.plainSource) && countFunctionalities(result.plainSource) > 0) cache.set(moduleName, parsed);
   return parsed;

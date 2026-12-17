@@ -4,7 +4,7 @@ import {
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
   NON_FUNCTIONAL_REQUIREMENTS,
-  REQUIRED_FUNCTIONAL_SPECS,
+  BASE_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
   type Specifications,
@@ -14,7 +14,7 @@ import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, testedSpecs
 import { codeCasesBlock, conformanceCasesBlock } from "../plan/index.ts";
 import { marksRegenerateAgain } from "../project/index.ts";
 import type { JobCases } from "../plan/index.ts";
-import type { RequiredSpec } from "../project/index.ts";
+import type { BaseSpec } from "../project/index.ts";
 import { isMove, resourcesChanged, scenarioLines, sectionTag, type SpecChange } from "../plan/index.ts";
 import { renderPrompt } from "../project/index.ts";
 import { byFileText, specKey, type CodeMap } from "../project/index.ts";
@@ -27,7 +27,7 @@ import { byFileText, specKey, type CodeMap } from "../project/index.ts";
  * that does not know what exists re-implements it; a test writer that does not know it
  * cannot set up what a functionality depends on; a fixer that does not know it breaks it.
  */
-function alreadyImplemented(moduleName: string, own: string[], funcIds: string[], required: RequiredSpec[]): string | null {
+function alreadyImplemented(moduleName: string, own: string[], funcIds: string[], required: BaseSpec[]): string | null {
   if (own.length === 0 && required.length === 0) return null;
   const entries = [...required, ...own.map((spec, index) => ({ module: moduleName, funcId: funcIds[index] ?? "", spec }))];
   return `<already implemented>\n${functionalitiesByModule(entries, moduleName, "implemented")}\n</already implemented>`;
@@ -186,7 +186,7 @@ export interface SpecDiffPromptInput {
   /** The func-ids of its functional specs, in order. */
   funcIds: string[];
   /** Functional specs of the modules this one requires, as they stand after the change. */
-  required: RequiredSpec[];
+  required: BaseSpec[];
   linkedResources: LoadedResource[];
   codebase?: string | null;
   /** Nothing is built yet: the change is the whole spec. */
@@ -233,7 +233,7 @@ const moduleOf = (item: TreeItem, own: string): string => (typeof item === "stri
 
 /** The functional specs of a tree, each by `<module>:<func-id>` - its own are `own`'s - with its text, the modules below first. */
 function functionalSpecsIn(tree: MarshalledPlainSource, own: string): Array<{ module: string; funcId: string; spec: string }> {
-  return [...itemsIn(tree, REQUIRED_FUNCTIONAL_SPECS), ...itemsIn(tree, FUNCTIONAL_REQUIREMENTS)].map((item) => ({
+  return [...itemsIn(tree, BASE_FUNCTIONAL_SPECS), ...itemsIn(tree, FUNCTIONAL_REQUIREMENTS)].map((item) => ({
     module: moduleOf(item, own),
     funcId: typeof item === "string" ? "" : (item.id ?? ""),
     spec: textOf(item),
@@ -307,7 +307,7 @@ export interface ScenarioContext {
 function touchedBy(changes: SpecChange[], moduleName: string): Set<string> {
   return new Set(
     changes
-      .filter((change) => (change.section === FUNCTIONAL_REQUIREMENTS || change.section === REQUIRED_FUNCTIONAL_SPECS) && !isMove(change))
+      .filter((change) => (change.section === FUNCTIONAL_REQUIREMENTS || change.section === BASE_FUNCTIONAL_SPECS) && !isMove(change))
       .flatMap((change) => [change.before, change.after])
       .map((line) => parsed(line) as { id?: string; module?: string } | undefined)
       .filter((item): item is { id?: string; module?: string } => item !== undefined && item !== null && typeof item === "object")
@@ -363,7 +363,7 @@ export function reviewedSpec(input: {
   /** The func-ids of its functional specs, in order. */
   funcIds: string[];
   /** Functional specs of the modules this one requires: already in the code. */
-  required?: RequiredSpec[];
+  required?: BaseSpec[];
   /** The change, section by section. */
   change?: string;
   /** The module each definition and req belongs to: see `sectionModules`. */
@@ -429,7 +429,7 @@ const CHANGE_SECTIONS: Array<{ key: string; title: string }> = [
   { key: DEFINITIONS, title: "definitions" },
   { key: NON_FUNCTIONAL_REQUIREMENTS, title: "implementation reqs" },
   { key: FUNCTIONAL_REQUIREMENTS, title: "functional specs" },
-  { key: "required functional specs", title: "functional specs of the modules this one requires" },
+  { key: BASE_FUNCTIONAL_SPECS, title: "functional specs of the base modules" },
 ];
 
 /** A changed item's text: its markdown - a functional spec's body, named above it - and its scenarios under it, where the tree has them. */
@@ -477,13 +477,13 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
       const item = parsed(line) as { module?: string; id?: string } | undefined;
       const below = item?.module !== undefined && item.module !== moduleName ? ` of module \`${item.module}\`` : "";
       if (key === FUNCTIONAL_REQUIREMENTS) return moduleName !== undefined ? functionalityOf(item?.id ?? "", moduleName) : `functional spec \`${item?.id ?? ""}\``;
-      if (key === REQUIRED_FUNCTIONAL_SPECS) return item?.module !== undefined && item.id !== undefined ? functionalityOf(item.id, item.module) : `functional spec \`${item?.id ?? ""}\`${below}`;
+      if (key === BASE_FUNCTIONAL_SPECS) return item?.module !== undefined && item.id !== undefined ? functionalityOf(item.id, item.module) : `functional spec \`${item?.id ?? ""}\`${below}`;
       if (key === DEFINITIONS) return `${conceptOf(itemText(line)) ?? `item ${change.position}`}${below}`;
       return `item ${change.position}${below}`;
     };
     /** Whether an added or removed item is named above its text: a functional spec always, anything else of a module below. */
     const named = (line: string | undefined) =>
-      key === FUNCTIONAL_REQUIREMENTS || key === REQUIRED_FUNCTIONAL_SPECS || (() => {
+      key === FUNCTIONAL_REQUIREMENTS || key === BASE_FUNCTIONAL_SPECS || (() => {
         const item = parsed(line) as { module?: string } | undefined;
         return item?.module !== undefined && item.module !== moduleName;
       })();
@@ -638,7 +638,7 @@ export interface ConformancePromptInput {
   /** Tests already in the conformance directory, from an earlier version of the spec. */
   existingTests?: string[];
   /** Functional specs of the modules this one requires, transitively. */
-  required?: RequiredSpec[];
+  required?: BaseSpec[];
   /**
    * A change to the specs, as a diff, instead of one functionality: the tests are brought in
    * line with the specs as they stand after it.

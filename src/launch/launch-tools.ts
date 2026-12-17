@@ -29,7 +29,7 @@ export function launchTool(options: {
     label: "Launch",
     description:
       "Launch what is regenerated for the person to try, in the background: the last commit of the module on top of the " +
-      "spec's requires chain, which holds the code of the ones below, exported to dist/<module>, and an agent that starts it " +
+      "spec's base chain, which holds the code of the ones below, exported to dist/<module>, and an agent that starts it " +
       "on this machine - or, with guidance, follows it from the host codebase: an integration a host application loads, " +
       "say, put in place with the host's scripts. Before you call it, ask yourself whether there is guidance for launching " +
       "this project - in what the person said, AGENTS.md, a skill - and pass it in full. It returns at once; you are told " +

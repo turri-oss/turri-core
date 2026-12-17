@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/frontend/conformance/common
 description: Conformance tests for stdlib/frontend/react-vite in Playwright, as for every stdlib frontend.
 ---

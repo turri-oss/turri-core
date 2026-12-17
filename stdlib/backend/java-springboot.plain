@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/lang/java
   - stdlib/backend/common
 description: A backend in Java 21 with Spring Boot 3, Maven, Bean Validation and Logback JSON logs.
