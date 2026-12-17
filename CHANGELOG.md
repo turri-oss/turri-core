@@ -2,6 +2,21 @@
 
 `@turri-dev/core` follows [semantic versioning](https://semver.org/); while it is 0.x, a breaking change bumps the minor version. A pi upgrade is a breaking change: pi's types are in the core's.
 
+## 0.7.2 - 2026-12-17
+
+### Added
+
+- **`/settings --global` edits your global `~/.turri/config.turri.yaml`** interactively or directly (`turri.settings.get` / `turri.settings.set` with `{ global: true }`, plus `readGlobalConfigText` and `overriddenBy(..., { global: true })` in `@turri-dev/core/project`), noting when the current project's config overrides the changed key ([your global config](docs/config.md#your-global-config)).
+
+### Changed
+
+- **\*\*\*plain 0.5 (`base:` and `imports:`)**: frontmatter `requires:` is renamed to `base:` and `import:` is renamed to `imports:`, matching `plain-parser` 0.5 (`ded43f6`). Modules using `requires:` or `import:` fail with a syntax error naming the module and the exact rename (or merge instructions when both old and new keys are present), and list-valued frontmatter keys (`imports`, `base`, `exported_concepts`, `required_concepts`) accept scalar values as lists of one and reject blank or mistyped entries ([the parser](docs/parser.md)).
+- **Standard library, genome and public APIs follow \*\*\*plain 0.5**: all `stdlib/` templates use `imports:`; `genome/rules/requires-modules.md` becomes `base-modules.md` with explicit guardrails keeping `.plain` `base:` modules distinct from `base-folder:` in `config.turri.yaml`; `requiresOrder` becomes `baseOrder` in `@turri-dev/core/plain`, `CheckResult.requiredModules` becomes `baseModules`, `PlainModuleNode.requires` / `requiredBy` become `base` / `baseOf`, `MapPage.requires` becomes `base`, `ModuleStatus.startOver.requires` becomes `base`, and `ModuleStatus.base` becomes `baseFolder`.
+
+### Fixed
+
+- **Verification, mutation and submission tools run sequentially** (`executionMode: "sequential"` on `parse`, `submit_capture`, `write`, `edit`, `regenerate`, `conform` and the other barrier tools), preventing synchronous disk checks from racing against async file writes emitted in the same assistant turn while keeping fan-out (`subagent`) and read-only probe tools parallel.
+
 ## 0.7.1 - 2026-12-11
 
 ### Added
