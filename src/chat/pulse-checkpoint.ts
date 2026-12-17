@@ -116,6 +116,7 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
     description:
       "Report how the running pulse is going. Use `status: \"progressing\"` when it is making normal headway (nothing is shown to the person), " +
       "or `status: \"problem\"` when something in `***plain` or the testing scripts looks stuck or broken and should be brought up to the person in the chat.",
+    executionMode: "sequential",
     parameters: Type.Object({
       status: Type.Union([Type.Literal("progressing"), Type.Literal("problem")], {
         description: "progressing: making normal headway, stay silent; problem: stuck or broken, bring up in the chat.",

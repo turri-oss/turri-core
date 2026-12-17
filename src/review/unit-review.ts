@@ -168,6 +168,7 @@ export async function createUnitReviewer(options: {
     name: "submit_review",
     label: "Submit the review",
     description: "Say whether the code and its unit tests pass the review, and if not, every problem with them. Call this once, when you are done.",
+    executionMode: "sequential",
     parameters: Type.Object({
       pass: Type.Boolean({ description: "True only when the code does what the specification says and no test is missing or weak" }),
       problems: Type.Array(

@@ -258,6 +258,7 @@ export function createNotesTool(
       "assumptions made where the specification is silent, and pitfalls. Never " +
       "requirements: the specification is never an assumption.",
     promptSnippet: "leave the next agent what you learned and assumed about this codebase",
+    executionMode: "sequential",
     parameters: Type.Object({
       changes: Type.Array(
         Type.Object({
@@ -399,6 +400,7 @@ export function createSpecGapTool(buildDir: string, source?: string) {
       "of how. Decide it meanwhile and carry on: the person is asked once the work ends, and what they decide is " +
       "written into the specification. The assumption you made is added to the notes' assumptions for you.",
     promptSnippet: "tell the person about a behaviour the specification leaves open, and what you decided meanwhile",
+    executionMode: "sequential",
     parameters: Type.Object({
       question: Type.String({ description: 'The question it leaves the person, one line: "What happens to a contact archived in HubSpot after it was synced?"' }),
       assumption: Type.String({

@@ -25,6 +25,7 @@ export function doctorTool(options: { cwd: string }): AnyTool {
     promptGuidelines: [
       "Use doctor, not `turri doctor` in the shell, to check whether this machine and project are ready - when the person asks, when a pulse fails for a missing toolchain or command, or before the first build on a machine. Ask the models (models: true) only when the person asks, or a model fails to answer: it costs a request a model.",
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       models: Type.Optional(Type.Boolean({ description: "Ask each model the project's config names for a word - one paid request a model. Default false" })),
     }),

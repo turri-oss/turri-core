@@ -112,6 +112,7 @@ export function createSpecConflictTool(options: { moduleName: string; scope: Con
       "your turn; the harness sends you back once to check the tests and the code of both again, and stops the run on a " +
       `second report of the same two - the person then decides which is meant.${tested !== undefined ? ` One of the two must be ${refLabel(tested)}, the functional spec under test.` : ""}`,
     promptSnippet: "report_spec_conflict: two functional specs that cannot both hold, whatever the code does",
+    executionMode: "sequential",
     parameters: Type.Object({
       functional_specs: Type.Array(Type.String(), {
         description: "The two functional specs, each as module:func-id - in this module, or in one it requires",

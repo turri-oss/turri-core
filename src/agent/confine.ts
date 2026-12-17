@@ -276,6 +276,7 @@ export function createDeleteTool(workdir: string, write: string[]): AnyTool {
     label: "Delete a file",
     description: "Delete a file in your folder, by its path. A folder is not deleted: delete its files.",
     promptSnippet: "delete a file",
+    executionMode: "sequential",
     parameters: Type.Object({ path: Type.String({ description: "The file's path, from your folder or absolute" }) }),
     async execute(_id, params) {
       check(params.path, root, roots, "write");

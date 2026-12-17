@@ -231,6 +231,7 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       "In a folder turri builds into (build-into:), from_scratch deletes nothing of the person's: the first pulse takes the functional specs' code out, pointed at the code map - the files each pulse changed, and what it added there - and lands with what it builds, the pulses after it building the rest again; code no functional spec describes is kept. Tell the user that before they agree.",
       'from_scratch "module" takes out the code where the module is built; the modules below keep theirs, and the module starts from a copy of the code below it. "chain" takes out every codebase of its requires chain, the base\'s too, and builds all of it again from the bottom: use it after modules were split, merged or moved (refactor-module), or when the user asks for the whole chain.',
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       plain_file: Type.Optional(Type.String({ description: "Path to the .plain file. Omitted: the module the project's config.turri.yaml names" })),
       working_dir: WORKING_DIR_PARAM,
@@ -297,6 +298,7 @@ export function driftTool(options: LoopToolsOptions & { loop: (ctx: ExtensionCon
     promptGuidelines: [
       "Use drift when the user asks what is left to build, whether a module is up to date with its spec, or what changed since it was last regenerated. To see how it is planned into pulses, and the next pulse's prompt, use pulses with plain_file.",
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       plain_file: Type.Optional(Type.String({ description: "Path to the .plain file. Omitted: the module the project's config.turri.yaml names" })),
       working_dir: WORKING_DIR_PARAM,
@@ -333,6 +335,7 @@ export function haltTool(options: { jobs: JobRegistry; workLoop?: () => WorkLoop
       "Halting a planned row halts its whole module - one planned pulse cannot be taken out alone, as the plan is made again from the spec. To drop work, change the spec.",
       "A planned row for a module that is no longer in the project is halted the same way, and dropped.",
     ],
+    executionMode: "sequential",
     parameters: HALT_PARAMS,
     async execute(_id, params) {
       if (params.job_id === undefined && params.launched === undefined) throw new Error("Say what to halt: a job_id, or a launch (launched).");

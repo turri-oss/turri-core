@@ -497,6 +497,7 @@ export function createScriptTool(options: {
         "exactly as the harness runs it to decide whether this is done. It takes no command. Run one test or file any " +
         "other way with bash while you work; this is the run that counts, and the final check before you finish.",
     promptSnippet: `${name}: the final check - the project's ${unit ? "unit" : "conformance"} testing script, as the harness runs it`,
+    executionMode: "sequential",
     parameters: Type.Object({}),
     async execute() {
       const run = await options.run();

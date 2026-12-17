@@ -38,6 +38,7 @@ export function launchTool(options: {
       "stopped; guidance never tells it to leave one of those running. When what is launched is that code already, it does nothing " +
       "and says so. Under launch-after-pulse turri launches what each pulse lands itself: never call it for that.",
     promptSnippet: "launch the regenerated code for the person to try, in the background - as the project's guidance says, or from dist/<module>",
+    executionMode: "sequential",
     parameters: Type.Object({
       plain_file: Type.Optional(Type.String({ description: "A .plain file of the module. Default: the project's module from config.turri.yaml." })),
       in_module: Type.Optional(Type.String({ description: "The codebase to take, when modules built on this one branch" })),

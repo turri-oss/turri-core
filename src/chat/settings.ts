@@ -396,6 +396,7 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         "If settings returns several candidate models, ask the user which one, then call it again with the exact provider/model-id.",
         "A setting settings refuses is the user's to change: tell them why it matters and that /settings changes it - never edit the config files to get round it.",
       ],
+      executionMode: "sequential",
       parameters: Type.Object({
         key: Type.Optional(
           Type.String({ description: "The setting as the config file writes it - coding-model, models.coding, review, unittests-script. Omitted: every setting" }),

@@ -83,6 +83,7 @@ export async function createTestReviewer(options: {
     name: "submit_review",
     label: "Submit the review",
     description: "Say whether the tests pass the review, and if not, every problem with them. Call this once, when you are done.",
+    executionMode: "sequential",
     parameters: Type.Object({
       pass: Type.Boolean({ description: "True only when nothing is missing and nothing is bad" }),
       problems: Type.Array(

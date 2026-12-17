@@ -27,6 +27,7 @@ export function createMyDiffTool(...folders: Array<{ dir: string; what: "code" |
       "whole - exactly what the reviewer is shown of your work. Read it before you hand the work in: every part of the " +
       "change should be in it, and nothing else.",
     promptSnippet: `my_diff: your work so far, as the reviewer sees it - the ${named} from where the work started`,
+    executionMode: "sequential",
     parameters: Type.Object({}),
     async execute() {
       const diffs = folders.map((folder) => ({ folder: name(folder.what), diff: workDiff(folder.dir) }));

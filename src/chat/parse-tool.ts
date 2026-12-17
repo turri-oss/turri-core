@@ -20,6 +20,7 @@ export function checkPlainTool(cwd: string) {
     promptGuidelines: [
       "Run parse after editing a .plain file, and before telling the user it is ready. Never shell out to another renderer to check one.",
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       target: Type.String({ description: "A .plain file, or a directory holding .plain files" }),
       template_dir: Type.Optional(

@@ -65,6 +65,7 @@ export function createWorkLedger(): WorkLedger {
       "raised, by its number - fixed, or declined and why, and the files - and the changes: each file you changed in the " +
       "pulse, the func-ids it is for, and what you added there. The reviewer checks it against the diff.",
     promptSnippet: "hand the work over - what you did, the files you changed and what each added, and your answer to each problem raised",
+    executionMode: "sequential",
     parameters: Type.Object({
       summary: Type.String({ description: "What you did in this turn and why, in a few sentences - the pulse's report: what the code does now, a check you ran said as a check" }),
       answers: Type.Optional(

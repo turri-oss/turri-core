@@ -117,6 +117,7 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
         "a plan, the code beside the functional specs that capture it, what is left out; by default every one of them but the map " +
         "and the person's requests.",
       promptSnippet: "capture_coverage: the code of the codebase being captured that the capture's working files do not name yet",
+      executionMode: "sequential",
       parameters: Type.Object({
         files: Type.Optional(
           Type.Array(Type.String(), {
@@ -192,6 +193,7 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
         "conformance testing scripts there. What is not done comes back, each with what puts it right: do it, and call this " +
         "again. Once it is done, the result says what to tell the person.",
       promptSnippet: "submit_capture: end the capture - turri waits for its testing scripts and checks the captured project",
+      executionMode: "sequential",
       parameters: Type.Object({
         summary: Type.String({
           description:

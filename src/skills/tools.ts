@@ -22,6 +22,7 @@ export function createWriteArtifactTool(runDir: string) {
       "Write this step's deliverable. Path must be the artifact path given in the step instructions. " +
       "Overwrites any previous attempt.",
     promptSnippet: "write the current step's deliverable to its artifact path",
+    executionMode: "sequential",
     parameters: Type.Object({
       path: Type.String({ description: "Artifact path, exactly as given in the step instructions" }),
       content: Type.String({ description: "Full contents of the artifact" }),
@@ -67,6 +68,7 @@ export function createVerdictTool(onVerdict: (v: Verdict) => void) {
     name: "submit_verdict",
     label: "Submit verdict",
     description: "Submit your review verdict. Call this exactly once. Do not reply with prose.",
+    executionMode: "sequential",
     parameters: VerdictSchema,
     async execute(_id, params) {
       onVerdict(params as Verdict);
@@ -122,6 +124,7 @@ export function createAskUserTool(
       "The dialog shows the question, its options and `context` alone - nothing you wrote before it. When the user must read something to answer - the brief to confirm, the plan to approve - pass it as `context`; never put an account of your work there (what a probe returned, what a regeneration did).",
       "Keep `context` short enough to take in at a glance - a heading or two and short bullets, a line each, about fifteen lines at most: what the person decides on, not every detail. The details are in the spec; say where, and they can ask.",
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       question: Type.String({ description: "One question. Never bundle two." }),
       options: Type.Optional(
@@ -206,6 +209,7 @@ export function createEndQuestionsTool(questioning: Pick<Questioning, "end">) {
       "End this phase's questions: you have asked what the person must decide, and you decide what is left " +
       "yourself, saying what you chose. Afterwards ask_user asks only the phase's closing confirmation.",
     promptSnippet: "end this phase's questions and decide what is left yourself",
+    executionMode: "sequential",
     parameters: Type.Object({}),
     async execute() {
       return { content: [{ type: "text" as const, text: questioning.end() }], details: {} };
@@ -247,6 +251,7 @@ export function createReviewTools(liveReview?: LiveReviewer) {
       "Answer a question the reviewer asked, after putting it to the user. The answer is carried " +
       "into the reviewer's next pass. Use this only for questions the reviewer raised by id.",
     promptSnippet: "hand the user's answer back to the reviewer",
+    executionMode: "sequential",
     parameters: Type.Object({
       question_id: Type.String({ description: 'The id the reviewer gave, e.g. "q1"' }),
       answer: Type.String({ description: "What the user decided, in their terms" }),

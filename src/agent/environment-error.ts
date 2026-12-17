@@ -189,6 +189,7 @@ export function environmentErrorTool(record: (report: EnvironmentReport) => void
       "shows the machine has it: then you are told so, and go on. Use it only for what is missing from the machine, never " +
       "for a problem in the code or the tests.",
     promptSnippet: `${ENVIRONMENT_ERROR_TOOL}: the machine lacks something the work needs - ends your turn`,
+    executionMode: "sequential",
     parameters: Type.Object({
       missing: Type.String({ description: "What is missing - e.g. `JDK 21`, `the CUDA toolkit (nvcc)`, `the D365_CLIENT_SECRET credential`" }),
       needed_by: Type.String({ description: "What needs it - the build, a test, a library - e.g. `mvn test`, `torch's GPU build`" }),

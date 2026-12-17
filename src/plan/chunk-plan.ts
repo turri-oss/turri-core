@@ -1098,6 +1098,7 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
             name: "submit_groups",
             label: "Submit the groups",
             description: `The new functional specs in groups, in order: each group's spec numbers and a title of at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.`,
+            executionMode: "sequential",
             parameters: Type.Object({
               groups: Type.Array(Type.Object({ specs: Type.Array(Type.Number()), title: Type.String({ description: `What the group builds: at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.` }) })),
               built: Type.Optional(
@@ -1124,6 +1125,7 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
             name: "submit_placement",
             label: "Submit the placement",
             description: 'Where each new req goes: a group\'s number, "all", or "built".',
+            executionMode: "sequential",
             parameters: Type.Object({
               implementation_reqs: Type.Array(Type.Object({ req: Type.Number(), to: TargetSchema })),
               test_reqs: Type.Array(Type.Object({ req: Type.Number(), to: TargetSchema })),
@@ -1147,6 +1149,7 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
             name: "submit_titles",
             label: "Submit the titles",
             description: `A title for every group, by its number: at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters each.`,
+            executionMode: "sequential",
             parameters: Type.Object({
               titles: Type.Array(
                 Type.Object({

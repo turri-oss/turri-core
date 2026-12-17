@@ -385,6 +385,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
           name: SUBMIT_SUBAGENT_RESULT,
           label: "Submit result",
           description: "Hand over your result - the whole of what your task asked you to return, and the files you wrote. Call it once, when you are done.",
+          executionMode: "sequential",
           parameters: Type.Object({ result: Type.String({ description: "Your result, in Markdown." }) }),
           async execute(_toolId, submitted) {
             result = submitted.result;

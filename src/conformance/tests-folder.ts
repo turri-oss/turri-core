@@ -65,6 +65,7 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
     name: "submit_tests_folder",
     label: "Submit the conformance tests' folder",
     description: "Say where the codebase's conformance tests go: a folder by path from the codebase, and why. Call this once; a folder that cannot hold them is refused with why, and you choose again.",
+    executionMode: "sequential",
     parameters: Type.Object({
       folder: Type.String({ description: "The folder, by path from the codebase - `tests/conformance`" }),
       why: Type.String({ description: "In one line, why there" }),

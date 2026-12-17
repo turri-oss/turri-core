@@ -131,6 +131,7 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
       "When a pulse failed or did not land, call pulses with its id before you explain it or change the spec: go by what happened, not by the report alone.",
       "Call pulses with plain_file when the user wants to see or check what will run before it does, then with a planned row's id for its prompt. To change the plan, change the ***plain, then look again.",
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       job_id: Type.Optional(
         Type.String({

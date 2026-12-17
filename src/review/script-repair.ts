@@ -112,6 +112,7 @@ export async function repairTestingScript(options: {
     description:
       "Hand over the repair once you are done: whether the testing scripts were at fault and are fixed now, what was wrong, and what you " +
       "changed and how you checked it. fixed false puts back whatever you changed, and the pulse goes on as it would have. Call this once.",
+    executionMode: "sequential",
     parameters: Type.Object({
       fixed: Type.Boolean({ description: "true: a script was at fault, and your change fixes it; false: it was not the scripts', or you could not fix it" }),
       what_was_wrong: Type.String({ description: "What was wrong with the script - quote the line and what shows it - or why it was not the scripts'" }),

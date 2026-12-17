@@ -98,6 +98,7 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
     name: "submit_diagnosis",
     label: "Submit the diagnosis",
     description: "Hand over the root cause of the failure and the change that fixes it. The coding agent gets only this.",
+    executionMode: "sequential",
     parameters: Type.Object({
       root_cause: Type.String({ description: "The one thing that makes the failure happen, and the evidence for it: the lines of the run, the code, the docs" }),
       fix: Type.String({ description: "The change that fixes it: which files, and exactly what to change in them" }),

@@ -162,6 +162,7 @@ export function createCopyResourceTool(options: { resources: LoadedResource[]; d
       "unless you give another inside your folder, byte for byte: for a file the code or the tests read as they run. To " +
       "read a resource whole, read it where <linked resources> says it is whole. A resource that is code - a source file, a build manifest - is never copied: it lives elsewhere.",
     promptSnippet: "copy_resource: a linked resource copied whole into your folder, at its code-copy path",
+    executionMode: "sequential",
     parameters: Type.Object({
       path: Type.String({ description: "The resource's path, as <linked resources> gives it" }),
       to: Type.Optional(Type.String({ description: "Where in your folder, relative to it - its code-copy path when left out" })),

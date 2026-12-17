@@ -86,6 +86,7 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
       "most; each runs until you stop it with stop_service, and is stopped in any case when you finish. A port something " +
       "else holds is not yours: choose another.",
     promptSnippet: "start_service: run a server in the background, to try it from outside with curl",
+    executionMode: "sequential",
     parameters: Type.Object({
       name: Type.String({ description: "A short name for it, to read its log and stop it by" }),
       command: Type.String({ description: "The command that starts it, run from the code folder - e.g. `uvicorn src.main:app --port 8000`" }),
@@ -157,6 +158,7 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
     label: "Stop a service",
     description: "Stop a service started with start_service, and everything it started.",
     promptSnippet: "stop_service: stop a service you started",
+    executionMode: "sequential",
     parameters: Type.Object({ name: Type.String({ description: "The service's name" }) }),
     async execute(_id, params) {
       const { name } = params as { name: string };

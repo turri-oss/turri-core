@@ -930,6 +930,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       "If cultivate fails, say so and stop. Never carry out the skill's work yourself in the conversation - the gates and the judges are the point of running it, and an unreviewed hand-run silently drops them.",
       "Always pass `context` to cultivate, summarising what the user has already told you.",
     ],
+    executionMode: "sequential",
     parameters: Type.Object({
       skill: Type.String({
         description: `Skill name. One of: ${skills.map((s) => s.name).join(", ")}`,

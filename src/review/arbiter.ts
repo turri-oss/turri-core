@@ -98,6 +98,7 @@ export async function arbitrateReview<P extends ReviewedProblem>(options: Arbite
     name: "submit_ruling",
     label: "Submit the ruling",
     description: "Rule on every problem the reviewer raised, by its number: upheld, or dismissed, each with why. Call this once.",
+    executionMode: "sequential",
     parameters: Type.Object({
       rulings: Type.Array(
         Type.Object({

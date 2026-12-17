@@ -321,6 +321,7 @@ export function notifyTool(notify: (input: NoticeInput) => Notice | undefined): 
       "they can do about it. Each action is a task the agent of their chat carries out once they accept it. Only when they " +
       "need to act - never for a pulse that went well - or, severity info and no actions, to say what you fixed yourself in " +
       "the testing scripts or their config, and why.",
+    executionMode: "sequential",
     parameters: Type.Object({
       severity: Type.Union([Type.Literal("error"), Type.Literal("warning"), Type.Literal("info")], { description: "error: it is broken; warning: it works but not as its ***plain says, or something is missing; info: worth their knowing" }),
       summary: Type.String({ description: "What is wrong, in one line" }),
@@ -373,6 +374,7 @@ export function concludeTool(conclude: (conclusion: Conclusion) => string | unde
       "Say you are done with a pulse - or a check the person asked for - whether what you checked holds, and in a line or two what " +
       "you checked and found. The chat the person is in is told, whether all is well or not. Once a pulse or check, last - after " +
       "notify_person, when something is wrong. Name the pulse, or the check.",
+    executionMode: "sequential",
     parameters: Type.Object({
       pulse: Type.Optional(Type.String({ description: "The pulse's id" })),
       check: Type.Optional(Type.String({ description: "The check's id, for a check the person asked for - in place of pulse" })),
@@ -422,6 +424,7 @@ export function resumeTool(resume: (plainFile: string) => Promise<string>): Tool
       "Bring a module up again after you fixed what stopped its pulse - a testing script, a toolchains: entry: what is left to " +
       "regenerate there runs again, its testing scripts with it, as when the person asks for it. Only after a fix of yours, " +
       "never to try again what nothing was changed for. What it starts comes back to you as a pulse that finished.",
+    executionMode: "sequential",
     parameters: Type.Object({ plain_file: Type.String({ description: "The module's .plain file, from the project's folder: app.plain" }) }),
     async execute(_id, params) {
       return { content: [{ type: "text" as const, text: await resume(params.plain_file) }], details: {} };
@@ -461,6 +464,7 @@ export function keepGuidanceTool(cwd: string): ToolDefinition {
     name: "keep_guidance",
     label: "Keep guidance",
     description: "Keep what the person told you about how to check their software, in their words: it is in your prompt from now on, after you are closed and opened again too.",
+    executionMode: "sequential",
     parameters: Type.Object({ text: Type.String({ description: "What to keep in mind, as they said it" }) }),
     async execute(_id, params) {
       keepGuidance(cwd, params.text);

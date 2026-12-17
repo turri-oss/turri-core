@@ -54,6 +54,7 @@ export async function diagnoseFailure(options: {
     name: "submit_diagnosis",
     label: "Submit the diagnosis",
     description: "Hand over what happened, why, whose it is to fix and exactly what to do. Call this once.",
+    executionMode: "sequential",
     parameters: Type.Object({
       what_happened: Type.String({ description: "What the job did and where it failed, both times - in a few sentences" }),
       cause: Type.String({ description: "The root cause, as the logs, the code, the tests or turri's source show it - quote what shows it" }),

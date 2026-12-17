@@ -150,6 +150,7 @@ export function activateTool(launch: ForLaunch, code: Pick<ExportedCode, "dir">,
       "module's, an earlier session's - is taken: turri stops that server and says so. A port anything else holds is said - " +
       "what holds it, whose it is, how to free it - and nothing is started.",
     promptSnippet: "start a server of the launched code, and wait for it to answer",
+    executionMode: "sequential",
     parameters: Type.Object({
       name: Type.String({ description: "A short name for it: backend, frontend, app" }),
       command: Type.String({ description: "The command that starts it, as run from its folder" }),
@@ -195,6 +196,7 @@ export function stopLaunchedTool(launch: ForLaunch, freed?: (freed: Freed[]) => 
       "started it, and says so in the launch's summary itself; a process turri did not start, or another turri's still " +
       "running, is never stopped: you are told whose it is and how the person frees it. A port activate takes itself.",
     promptSnippet: "stop an earlier launch's server that holds what this launch needs",
+    executionMode: "sequential",
     parameters: Type.Object({
       pid: Type.Integer({ description: "A process of the server that holds it" }),
       holds: Type.String({ description: "What it holds that this launch needs, in a few words: the socket /tmp/app.sock, the lock on data/app.db" }),
@@ -270,6 +272,7 @@ function submitLaunchTool(launch: Pick<Launch, "codebase" | "serversSince" | "pl
       "open it, or what to run - or why it did not come up, and what they can do. Something that serves counts as running " +
       "only when you started it with activate and it still runs: something else answering at its port - an earlier build, " +
       "another program - is not it, and is refused.",
+    executionMode: "sequential",
     parameters: Type.Object({
       launched: Type.Boolean({ description: "true: it runs, or is in place to try; false: it did not come up" }),
       serves: Type.Boolean({ description: "true: something keeps running for the person to open or call - a backend, a frontend; false: a CLI or a library, tried from its folder" }),
