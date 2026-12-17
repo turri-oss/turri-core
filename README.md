@@ -1,3 +1,12 @@
+<p align="center"><img src="docs/images/turri-banner.gif" alt="turri, beside its mark - the first coding agent with the power of regenerative software: npm install -g @turri-dev/cli - and a pixel jellyfish regenerating, from a polyp on the sea floor"></p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@turri-dev/core"><img src="https://img.shields.io/npm/v/@turri-dev/core?label=npm" alt="npm version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/@turri-dev/core" alt="MIT licence"></a>
+  <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/node/v/@turri-dev/core" alt="Node version"></a>
+  <a href="https://discord.com/invite/REJzFmVQfC"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the turri Discord"></a>
+</p>
+
 # @turri-dev/core
 
 **turri** is the first coding agent with the power of [regenerative software](https://chadfowler.com/regenerative-software/): you maintain the system's definition in [\*\*\*plain](https://plainlang.org/), and **turri** regenerates the code from it and proves the code conforms to it.
