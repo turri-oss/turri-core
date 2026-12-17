@@ -2,7 +2,7 @@ import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-
 import { Type } from "typebox";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { applyBedrockRegion } from "../models/index.ts";
-import { CONFIG_FILE, configOverrides, dropConfigOverride, LEGACY_CONFIG_FILE, modelSpec, moduleConfigFile, moduleConfigsOf, splitModelSpec, THINKING_LEVELS, usesLegacyConfig } from "../project/index.ts";
+import { CONFIG_FILE, configOverrides, dropConfigOverride, globalConfigDir, LEGACY_CONFIG_FILE, modelSpec, moduleConfigFile, moduleConfigsOf, shownGlobalConfigFile, splitModelSpec, THINKING_LEVELS, usesLegacyConfig } from "../project/index.ts";
 import {
   currentValue,
   dotenvFiles,
@@ -11,11 +11,13 @@ import {
   parseValue,
   pathOptions,
   readConfigText,
+  readGlobalConfigText,
   readModuleConfigText,
   settingOf,
   settings,
   settingTakes,
   shownValue,
+  writeGlobalSetting,
   writeSetting,
   type Setting,
 } from "../project/index.ts";
@@ -56,11 +58,16 @@ export interface WriteHooks {
   parallelJobs(count: number | undefined): string | undefined;
 }
 
+const globalRefusal = (setting: Setting): string | undefined =>
+  setting.key === "module"
+    ? `module is a project's alone: a global one in ${shownGlobalConfigFile()} is never read. Set it for a project with /settings module.`
+    : undefined;
+
 /**
- * Write a setting - or unset it, `value` undefined - into config.turri.yaml, or `module`'s own file, and change live what
- * turri fixed at its start: the AWS region a Bedrock model needs, a model the session was opened with giving way to the
- * file's, the chat's model, how many pulses run at once. Says what it did and when it takes effect. `chatSpec`: the
- * chat's model as the file has it now.
+ * Write a setting - or unset it, `value` undefined - into config.turri.yaml, `module`'s own file, or (`options.global`)
+ * the person's ~/.turri/config.turri.yaml, and change live what turri fixed at its start: the AWS region a Bedrock model
+ * needs, a model the session was opened with giving way to the file's, the chat's model, how many pulses run at once.
+ * Says what it did and when it takes effect. `chatSpec`: the chat's model as the file has it now.
  */
 export async function changeSetting(
   cwd: string,
@@ -68,39 +75,52 @@ export async function changeSetting(
   value: unknown,
   module: string | undefined,
   hooks: WriteHooks & { chatSpec?: () => string | undefined },
+  options: { global?: boolean } = {},
 ): Promise<{ file: string; said: string }> {
+  const global = options.global === true;
+  if (global && module !== undefined) throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
+  const refused = global ? globalRefusal(setting) : undefined;
+  if (refused !== undefined) throw new TurriError("refused", refused);
   // The first setting written where the project is still read from config.yaml: copied to config.turri.yaml first.
-  const adopting = usesLegacyConfig(cwd);
-  const text = writeSetting(cwd, setting.key, value, module);
-  const file = module !== undefined ? moduleConfigFile(module) : CONFIG_FILE;
+  const adopting = !global && usesLegacyConfig(cwd);
+  const sameAsGlobal = resolve(cwd) === resolve(globalConfigDir());
+  const projectText = global && !sameAsGlobal ? readConfigText(cwd) : "";
+  const projectWins: Record<string, string> = { "harness-model": "models.chat", "coding-model": "models.coding" };
+  const projectOverrides =
+    global &&
+    !sameAsGlobal &&
+    (currentValue(projectText, setting.key) !== undefined ||
+      (projectWins[setting.key] !== undefined && currentValue(projectText, projectWins[setting.key]!) !== undefined));
+  const text = global ? writeGlobalSetting(setting.key, value) : writeSetting(cwd, setting.key, value, module);
+  const file = global ? shownGlobalConfigFile() : module !== undefined ? moduleConfigFile(module) : CONFIG_FILE;
   const notes: string[] = [];
   // A model changed: the AWS region its Bedrock models need is worked out again - set, moved or taken back by turri.
   if (setting.key.endsWith("-model") || setting.key.startsWith("models.")) applyBedrockRegion(cwd);
   // What turri fixed at its start, changed now: a model the session was opened with gives way to the file's.
-  if (setting.key === "harness-model" || setting.key === "models.chat") {
+  if ((setting.key === "harness-model" || setting.key === "models.chat") && !projectOverrides) {
     const gave = givenWay(cwd, "harnessModel", "the harness model");
     if (gave !== undefined) notes.push(gave);
     const said = await hooks.chatModel?.(hooks.chatSpec?.());
     if (said !== undefined) notes.push(said);
     await hooks.harnessChanged?.();
   }
-  if (setting.key === "coding-model" || setting.key === "models.coding" || setting.key === "models.default") {
+  if ((setting.key === "coding-model" || setting.key === "models.coding" || setting.key === "models.default") && !projectOverrides) {
     const gave = givenWay(cwd, "codingModel", "the coding model");
     if (gave !== undefined) notes.push(gave);
   }
-  if (setting.key === "capture-conformance") {
+  if (setting.key === "capture-conformance" && !projectOverrides) {
     dropConfigOverride(cwd, "captureConformance");
   }
-  if (setting.key === "pulse-mode") {
+  if (setting.key === "pulse-mode" && !projectOverrides) {
     dropConfigOverride(cwd, "pulseMode");
   }
-  if (setting.key === "parallel-jobs") {
+  if (setting.key === "parallel-jobs" && !projectOverrides) {
     const said = hooks.parallelJobs(typeof value === "number" ? value : undefined);
     if (said !== undefined) notes.push(said);
   }
   if (adopting) notes.push(`${LEGACY_CONFIG_FILE} was copied to ${CONFIG_FILE} first - turri reads its own file from now on, and leaves ${LEGACY_CONFIG_FILE} as it is.`);
   if (module !== undefined) notes.push(`It holds for ${module}.plain and every module built on it that has no file of its own, over ${CONFIG_FILE}.`);
-  notes.push(...overriddenBy(cwd, text, setting, module));
+  notes.push(...overriddenBy(cwd, text, setting, module, { global }));
   const what = value === undefined ? `${setting.key} unset - ${module !== undefined ? `${CONFIG_FILE}'s holds` : setting.unset}` : `${setting.key}: ${shownValue(value)}`;
   return { file, said: [`${what} - written to ${file}, ${EFFECT_TEXT[setting.effect]}.`, ...notes].join("\n") };
 }
@@ -203,6 +223,23 @@ export function settingCandidates(setting: Setting, typed: string, where: { cwd:
   return candidates.filter((candidate) => candidate.startsWith(typed));
 }
 
+/** `/settings` arguments: whether `--global` was given (first or last), the setting's key, and the value typed after it. */
+function parseSettingsArgs(args: string): { global: boolean; key: string; value: string } {
+  let rest = args.trim();
+  let global = false;
+  if (/^--global(?:\s+|$)/i.test(rest)) {
+    global = true;
+    rest = rest.replace(/^--global(?:\s+|$)/i, "").trim();
+  } else if (/(?:^|\s+)--global$/i.test(rest)) {
+    global = true;
+    rest = rest.replace(/(?:^|\s+)--global$/i, "").trim();
+  }
+  const space = rest.indexOf(" ");
+  const key = space === -1 ? rest : rest.slice(0, space);
+  const value = space === -1 ? "" : rest.slice(space + 1).trim();
+  return { global, key, value };
+}
+
 /** The ***plain rules there are, by name - what rules-off takes, and its values. */
 export function ruleNames(): string[] {
   return loadRules(join(PACKAGE_ROOT, "genome", "rules")).map((rule) => rule.name);
@@ -223,25 +260,39 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
   });
 
   /** Write a setting - or unset it - and say what it did and when it takes effect. */
-  const change = async (setting: Setting, value: unknown, ctx: ExtensionContext, module?: string): Promise<string> =>
-    (await changeSetting(cwd, setting, value, module, { chatModel: (spec) => options.live.chatModel(spec, ctx), chatSpec: options.chatSpec, parallelJobs: options.live.parallelJobs, ...(options.live.harnessChanged !== undefined ? { harnessChanged: options.live.harnessChanged } : {}) })).said;
+  const change = async (setting: Setting, value: unknown, ctx: ExtensionContext, module?: string, global = false): Promise<string> =>
+    (
+      await changeSetting(
+        cwd,
+        setting,
+        value,
+        module,
+        {
+          chatModel: (spec) => options.live.chatModel(spec, ctx),
+          chatSpec: options.chatSpec,
+          parallelJobs: options.live.parallelJobs,
+          ...(options.live.harnessChanged !== undefined ? { harnessChanged: options.live.harnessChanged } : {}),
+        },
+        { global },
+      )
+    ).said;
 
   /** Set a setting to what was typed - or unset it - and say what it did and when it takes effect. */
-  const apply = async (setting: Setting, typed: string, ctx: ExtensionContext): Promise<void> => {
+  const apply = async (setting: Setting, typed: string, ctx: ExtensionContext, global = false): Promise<void> => {
     const models = reachable(ctx);
     const parsed = parseValue(setting, typed, models.length > 0 ? (model) => models.includes(model) : undefined);
     if ("error" in parsed) {
       ctx.ui.notify(parsed.error, "error");
       return;
     }
-    ctx.ui.notify(await change(setting, "unset" in parsed ? undefined : parsed.value, ctx), "info");
+    ctx.ui.notify(await change(setting, "unset" in parsed ? undefined : parsed.value, ctx, undefined, global), "info");
   };
 
   /** Ask for a setting's value, as its kind takes it: what is typed comes back, or nothing when the dialog is left. */
-  const askValue = async (setting: Setting, ctx: ExtensionContext): Promise<string | undefined> => {
-    const text = readConfigText(cwd);
+  const askValue = async (setting: Setting, ctx: ExtensionContext, global = false): Promise<string | undefined> => {
+    const text = global ? readGlobalConfigText() : readConfigText(cwd);
     const now = currentValue(text, setting.key);
-    const title = `${setting.key} - ${setting.about}\nNow: ${now === undefined ? `unset - ${setting.unset}` : shownValue(now)}`;
+    const title = `${setting.key}${global ? ` (${shownGlobalConfigFile()})` : ""} - ${setting.about}\nNow: ${now === undefined ? `unset - ${setting.unset}` : shownValue(now)}`;
     const pick = async (choices: string[], typed = true): Promise<string | undefined> => {
       const offered = [...choices, ...(typed ? [TYPE_ANOTHER] : []), unsetOption(setting)];
       const chosen = await ctx.ui.select(title, offered);
@@ -290,12 +341,15 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
   };
 
   /** Pick a setting from the list - the models of each role behind one entry, and pi's own settings last. */
-  const askSetting = async (ctx: ExtensionContext): Promise<Setting | undefined> => {
-    const text = readConfigText(cwd);
-    const all = settings(options.rules());
+  const askSetting = async (ctx: ExtensionContext, global = false): Promise<Setting | undefined> => {
+    const text = global ? readGlobalConfigText() : readConfigText(cwd);
+    const all = settings(options.rules()).filter((setting) => !global || setting.key !== "module");
     const top = all.filter((setting) => !setting.key.startsWith("models."));
     const lines = [...top.map((setting) => listLine(setting, text)), ROLES_ENTRY, PI_ENTRY];
-    const chosen = await ctx.ui.select(`/settings - the project's ${CONFIG_FILE}. Pick a setting to change:`, lines);
+    const heading = global
+      ? `/settings --global - your global ${shownGlobalConfigFile()}. Pick a setting to change:`
+      : `/settings - the project's ${CONFIG_FILE}. Pick a setting to change:`;
+    const chosen = await ctx.ui.select(heading, lines);
     if (chosen === undefined) return undefined;
     if (chosen === PI_ENTRY) {
       if (!(options.openPiMenu?.() ?? false)) ctx.ui.notify("pi's own settings open only where the app you use has them.", "info");
@@ -339,13 +393,32 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
   });
 
   pi.registerCommand("settings", {
-    description: `Change a setting of the project's ${CONFIG_FILE} - or pi's own, last in the list`,
+    description: `Change a setting of the project's ${CONFIG_FILE} (--global for your global ${shownGlobalConfigFile()}) - or pi's own, last in the list`,
     getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
       const all = settings(options.rules());
+      const globalPrefix = /^--global\s+/i.exec(prefix);
+      if (globalPrefix !== null) {
+        const rest = prefix.slice(globalPrefix[0].length);
+        const globalAll = all.filter((setting) => setting.key !== "module");
+        const space = rest.indexOf(" ");
+        if (space === -1) {
+          const items = globalAll.filter((setting) => setting.key.startsWith(rest.trim().toLowerCase()));
+          return items.length === 0 ? null : items.map((setting) => ({ value: `--global ${setting.key} `, label: setting.key, description: setting.about }));
+        }
+        const setting = settingOf(rest.slice(0, space), options.rules());
+        if (setting === undefined || setting.key === "module") return null;
+        const typed = rest.slice(space + 1).trimStart();
+        const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(0, COMPLETIONS_SHOWN);
+        return items.length === 0 ? null : items.map((candidate) => ({ value: `--global ${setting.key} ${candidate}`, label: candidate }));
+      }
       const space = prefix.indexOf(" ");
       if (space === -1) {
-        const items = all.filter((setting) => setting.key.startsWith(prefix.trim().toLowerCase()));
-        return items.length === 0 ? null : items.map((setting) => ({ value: `${setting.key} `, label: setting.key, description: setting.about }));
+        const word = prefix.trim().toLowerCase();
+        const items = [
+          ...all.filter((setting) => setting.key.startsWith(word)).map((setting) => ({ value: `${setting.key} `, label: setting.key, description: setting.about })),
+          ...("--global".startsWith(word) ? [{ value: "--global ", label: "--global", description: `your global ${shownGlobalConfigFile()}, read under every project's` }] : []),
+        ];
+        return items.length === 0 ? null : items;
       }
       const setting = settingOf(prefix.slice(0, space), options.rules());
       if (setting === undefined) return null;
@@ -355,26 +428,32 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
     },
     handler: async (args, ctx) => {
       seen = ctx;
-      const typed = args.trim();
-      const space = typed.indexOf(" ");
-      const key = space === -1 ? typed : typed.slice(0, space);
-      const value = space === -1 ? "" : typed.slice(space + 1).trim();
+      const { global, key, value } = parseSettingsArgs(args);
       if (!ctx.hasUI && (key === "" || value === "")) return;
       let setting: Setting | undefined;
       if (key === "") {
-        setting = await askSetting(ctx);
+        setting = await askSetting(ctx, global);
         if (setting === undefined) return;
       } else {
         setting = settingOf(key, options.rules());
         if (setting === undefined) {
-          const near = settings(options.rules()).filter((entry) => entry.key.includes(key.toLowerCase())).map((entry) => entry.key);
-          ctx.ui.notify(`No setting ${key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : " /settings alone lists them."}`, "error");
+          const near = settings(options.rules())
+            .filter((entry) => (!global || entry.key !== "module") && entry.key.includes(key.toLowerCase()))
+            .map((entry) => entry.key);
+          ctx.ui.notify(`No setting ${key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : ` /settings${global ? " --global" : ""} alone lists them.`}`, "error");
           return;
         }
       }
-      const given = value !== "" ? value : await askValue(setting, ctx);
+      if (global) {
+        const refused = globalRefusal(setting);
+        if (refused !== undefined) {
+          ctx.ui.notify(refused, "error");
+          return;
+        }
+      }
+      const given = value !== "" ? value : await askValue(setting, ctx, global);
       if (given === undefined) return;
-      await apply(setting, given, ctx);
+      await apply(setting, given, ctx, global);
     },
   });
 

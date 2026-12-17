@@ -472,4 +472,22 @@ describe("a session's settings", () => {
       await turri.dispose();
     }
   });
+
+  it("reads and writes the person's global config with global: true, leaving the project's file untouched", async () => {
+    const { globalConfigFile, shownGlobalConfigFile } = await import("../src/project/config.ts");
+    const turri = await createTurri();
+    try {
+      const { file, said } = await turri.settings.set("command-timeout", 300, { global: true });
+      expect(file).toBe(shownGlobalConfigFile());
+      expect(said).toContain(shownGlobalConfigFile());
+      expect(turri.settings.get("command-timeout", { global: true })).toBe(300);
+      expect(turri.settings.get("command-timeout")).toBeUndefined();
+      expect(readFileSync(join(dir, "config.turri.yaml"), "utf8")).toBe("review: true\nsentinel: false\n");
+      await expect(turri.settings.set("module", "app.plain", { global: true })).rejects.toSatisfy(code("refused"));
+      await expect(turri.settings.set("review", false, { global: true, module: "app" })).rejects.toSatisfy(code("refused"));
+    } finally {
+      rmSync(globalConfigFile(), { force: true });
+      await turri.dispose();
+    }
+  });
 });

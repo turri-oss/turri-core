@@ -972,7 +972,9 @@ export interface OpenProjectOptions {
 }
 
 // @public
-export function overriddenBy(dir: string, text: string, setting: Setting, module?: string): string[];
+export function overriddenBy(dir: string, text: string, setting: Setting, module?: string, options?: {
+    global?: boolean;
+}): string[];
 
 // @public
 export interface Paint {
@@ -1171,6 +1173,9 @@ export function readConfigText(dir: string): string;
 export function readDrift(plainFile: string, cwd?: string): DriftReport[];
 
 // @public
+export function readGlobalConfigText(): string;
+
+// @public
 export function readLedger(project: string, query?: LedgerQuery): LedgerEntry[];
 
 // @public
@@ -1179,6 +1184,7 @@ export function readProjectConfig(root: string, module?: string): ProjectConfig;
 // @public
 export function readSetting<K extends SettingKey>(projectDir: string, key: K, options?: {
     module?: string;
+    global?: boolean;
 }): SettingValues[K] | undefined;
 
 // @public

@@ -1,9 +1,9 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { dump as dumpYaml, load as loadYaml } from "js-yaml";
 import { PACKAGE_ROOT } from "../plain/index.ts";
 import { loadRules } from "./rules.ts";
-import { adoptLegacyConfig, AGENT_ROLES, CONFIG_FILE, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readsConfigKey, RENAMED_KEYS, splitModelSpec, THINKING_LEVELS, type AgentRole } from "./config.ts";
+import { adoptLegacyConfig, AGENT_ROLES, CONFIG_FILE, globalConfigDir, globalConfigFile, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readsConfigKey, RENAMED_KEYS, shownGlobalConfigFile, splitModelSpec, THINKING_LEVELS, type AgentRole } from "./config.ts";
 import { TurriError } from "./errors.ts";
 
 /**
@@ -448,18 +448,23 @@ export function settingTakes(setting: Setting): string {
 }
 
 /**
- * A setting's value in config.turri.yaml - or `module`'s own config.turri.<module>.yaml - as its kind takes it; undefined
- * when it is unset there. A model is read as provider/model-id[:thinking], its turn limit apart. A value its kind
- * cannot take throws `config-invalid`, naming the file and what it takes; a key there is no setting of, `not-found`.
+ * A setting's value in config.turri.yaml - `module`'s own config.turri.<module>.yaml, or `global` for the person's
+ * ~/.turri/config.turri.yaml - as its kind takes it; undefined when it is unset there. A model is read as
+ * provider/model-id[:thinking], its turn limit apart. A value its kind cannot take throws `config-invalid`, naming the
+ * file and what it takes; a key there is no setting of, `not-found`.
  */
-export function readSetting<K extends SettingKey>(projectDir: string, key: K, options: { module?: string } = {}): SettingValues[K] | undefined {
+export function readSetting<K extends SettingKey>(projectDir: string, key: K, options: { module?: string; global?: boolean } = {}): SettingValues[K] | undefined {
   const setting = settingOf(key);
   if (setting === undefined) throw new TurriError("not-found", `There is no setting ${String(key)}.`);
-  const { module } = options;
-  const raw = currentValue(module !== undefined ? readModuleConfigText(projectDir, module) : readConfigText(projectDir), setting.key);
+  const { module, global } = options;
+  if (global === true && module !== undefined) throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
+  if (global === true && setting.key === "module") throw new TurriError("refused", `module is a project's alone: a global one in ${shownGlobalConfigFile()} is never read.`);
+  const text = global === true ? readGlobalConfigText() : module !== undefined ? readModuleConfigText(projectDir, module) : readConfigText(projectDir);
+  const raw = currentValue(text, setting.key);
   if (raw === undefined || raw === null) return undefined;
   const read = valueOfKind(setting, raw);
-  if (read === WRONG) throw new TurriError("config-invalid", `${module !== undefined ? moduleConfigFile(module) : CONFIG_FILE}'s ${setting.key} is ${inline(raw)}: it takes ${settingTakes(setting)}.`);
+  const where = global === true ? shownGlobalConfigFile() : module !== undefined ? moduleConfigFile(module) : CONFIG_FILE;
+  if (read === WRONG) throw new TurriError("config-invalid", `${where}'s ${setting.key} is ${inline(raw)}: it takes ${settingTakes(setting)}.`);
   return read as SettingValues[K] | undefined;
 }
 
@@ -492,16 +497,39 @@ export function readConfigText(dir: string): string {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
+/** The person's global ~/.turri/config.turri.yaml - its text, empty when there is none. */
+export function readGlobalConfigText(): string {
+  return safeRead(globalConfigFile());
+}
+
 /**
  * What a change does beside setting the value: the files and settings that win over it, said to the person. `module`:
  * written into that module's own file - the project's file is the one it wins over, and nothing over it is said.
+ * `options.global`: written into ~/.turri/config.turri.yaml - what this project's own files set over it is said too.
  */
-export function overriddenBy(dir: string, text: string, setting: Setting, module?: string): string[] {
+export function overriddenBy(dir: string, text: string, setting: Setting, module?: string, options: { global?: boolean } = {}): string[] {
   const notes: string[] = [];
   const wins: Record<string, string> = { "harness-model": "models.chat", "coding-model": "models.coding" };
   const over = wins[setting.key];
-  if (over !== undefined && currentValue(text, over) !== undefined) notes.push(`${over} is set too, and wins over ${setting.key} - change it with /settings ${over}.`);
-  if (setting.projectOnly === true || module !== undefined) return notes;
+  const global = options.global === true;
+  if (over !== undefined && currentValue(text, over) !== undefined) {
+    notes.push(
+      global
+        ? `${over} is set in ${shownGlobalConfigFile()} too, and wins over ${setting.key} - change it with /settings --global ${over}.`
+        : `${over} is set too, and wins over ${setting.key} - change it with /settings ${over}.`,
+    );
+  }
+  const sameAsGlobal = resolve(dir) === resolve(globalConfigDir());
+  if (global && !sameAsGlobal && setting.key !== "agent-env.files" && setting.key !== "agent-env.vars" && setting.key !== "toolchains") {
+    const projectText = readConfigText(dir);
+    const projectFile = projectConfigFile(dir);
+    if (currentValue(projectText, setting.key) !== undefined) {
+      notes.push(`${projectFile} sets ${setting.key} in this project, and wins over ${shownGlobalConfigFile()} here - unset it with /settings ${setting.key} unset to follow your global one.`);
+    } else if (over !== undefined && currentValue(projectText, over) !== undefined) {
+      notes.push(`${projectFile} sets ${over} in this project, and wins over ${setting.key} here - unset it with /settings ${over} unset to follow your global one.`);
+    }
+  }
+  if (setting.projectOnly === true || module !== undefined || (global && sameAsGlobal)) return notes;
   const top = setting.key.split(".")[0]!;
   for (const each of moduleConfigsOf(dir)) {
     const file = moduleConfigFileIn(dir, each);
@@ -528,6 +556,14 @@ export function writeSetting(dir: string, key: string, value: unknown, module?: 
   adoptLegacyConfig(dir);
   const text = withSetting(module !== undefined ? safeRead(join(dir, moduleConfigFile(module))) : readConfigText(dir), key, value);
   writeFileSync(join(dir, module !== undefined ? moduleConfigFile(module) : CONFIG_FILE), text);
+  return text;
+}
+
+/** Write a setting into the person's global ~/.turri/config.turri.yaml - its folder made when missing - and give back the file as written. */
+export function writeGlobalSetting(key: string, value: unknown): string {
+  mkdirSync(globalConfigDir(), { recursive: true });
+  const text = withSetting(readGlobalConfigText(), key, value);
+  writeFileSync(globalConfigFile(), text);
   return text;
 }
 

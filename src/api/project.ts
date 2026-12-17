@@ -27,7 +27,7 @@ export function credentialsFile(agentDir = getAgentDir()): string {
 
 export { projectFiles, type ProjectFiles, type ProjectTestPlainFile } from "../project/index.ts";
 export { AGENT_ROLES, CONFIG_FILE, commandTimeoutMs, configFilesOf, configForSpec, configLines, configuredModel, debugMode, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, globalConfigDir, globalConfigFile, hasProjectConfig, shownGlobalConfigFile, moduleConfigsOf, readProjectConfig, skillModel, testDirOf, type AgentRole, type ConfigLine, type ConfigLineKind, type ProjectConfig, type PulseMode, type RoleChoice, type SentinelSetting, type ThinkingLevel } from "../project/index.ts";
-export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../project/index.ts";
+export { configSettings, EFFECT_TEXT, overriddenBy, readConfigText, readGlobalConfigText, readSetting, settingTakes, type Effect, type ModelRole, type Setting, type SettingKey, type SettingKind, type SettingValues } from "../project/index.ts";
 export { globalModels, initConfig, PLAIN_PAINT, signInHelp, type InitConfigOptions, type InitConfigResult, type ModelPair, type Paint } from "../models/index.ts";
 export { askLogin, loginContext, modelsNamedIn, providersOf, type LoginAnswer, type LoginChoice, type LoginContext, type LoginGiven, type LoginQuestions } from "../models/index.ts";
 export { MODULES_DIR, projectDirOf, turriDirOf } from "../project/index.ts";

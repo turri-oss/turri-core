@@ -1966,9 +1966,11 @@ export interface Turri {
     readonly settings: {
         get<K extends SettingKey>(key: K, options?: {
             module?: string;
+            global?: boolean;
         }): SettingValues[K] | undefined;
         set<K extends SettingKey>(key: K, value: SettingValues[K] | undefined, options?: {
             module?: string;
+            global?: boolean;
         }): Promise<{
             file: string;
             said: string;

@@ -453,15 +453,16 @@ export interface Turri {
 
   readonly settings: {
     /**
-     * A setting's value as config.turri.yaml - or `module`'s own file - has it; undefined when unset there. One the file
-     * has that its kind cannot take throws `config-invalid`.
+     * A setting's value as config.turri.yaml - `module`'s own file, or `global` for the person's ~/.turri/config.turri.yaml -
+     * has it; undefined when unset there. One the file has that its kind cannot take throws `config-invalid`.
      */
-    get<K extends SettingKey>(key: K, options?: { module?: string }): SettingValues[K] | undefined;
+    get<K extends SettingKey>(key: K, options?: { module?: string; global?: boolean }): SettingValues[K] | undefined;
     /**
-     * Set a setting - undefined unsets it - as /settings does: checked (`refused`, with why), written, and what turri
-     * fixed at its start changed now. `said` is what changed and when it takes effect, in a line or more.
+     * Set a setting - undefined unsets it - as /settings does (`global` as `/settings --global`, into ~/.turri/config.turri.yaml):
+     * checked (`refused`, with why), written, and what turri fixed at its start changed now. `said` is what changed and
+     * when it takes effect, in a line or more.
      */
-    set<K extends SettingKey>(key: K, value: SettingValues[K] | undefined, options?: { module?: string }): Promise<{ file: string; said: string }>;
+    set<K extends SettingKey>(key: K, value: SettingValues[K] | undefined, options?: { module?: string; global?: boolean }): Promise<{ file: string; said: string }>;
     /** The values /settings offers for a setting after `typed`. */
     choices(key: SettingKey, typed?: string): string[];
     /**
@@ -896,17 +897,25 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       async set(key, value, asked = {}) {
         const setting = settingOf(key, ruleNames());
         if (setting === undefined) throw new TurriError("not-found", `There is no setting ${String(key)}.`);
+        if (asked.global === true && asked.module !== undefined) throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
         if (asked.module !== undefined && setting.projectOnly === true) throw new TurriError("refused", `${setting.key} is the whole project's: it is set in config.turri.yaml alone, never in a module's file.`);
         const known = reachableModels();
         const written = givenValue(cwd, setting, value, known.length > 0 ? (model) => known.includes(model) : undefined);
-        return changeSetting(cwd, setting, written, asked.module, {
-          harnessChanged: () => core.onHarnessModel(),
-          parallelJobs: (count) => {
-            const limit = count ?? parallelJobs(cwd);
-            core.jobs.setMaxRunning(limit);
-            return `Up to ${limit} pulse${limit === 1 ? "" : "s"} run at once now.`;
+        return changeSetting(
+          cwd,
+          setting,
+          written,
+          asked.module,
+          {
+            harnessChanged: () => core.onHarnessModel(),
+            parallelJobs: (count) => {
+              const limit = count ?? parallelJobs(cwd);
+              core.jobs.setMaxRunning(limit);
+              return `Up to ${limit} pulse${limit === 1 ? "" : "s"} run at once now.`;
+            },
           },
-        });
+          { ...(asked.global === true ? { global: true } : {}) },
+        );
       },
       choices(key, typed = "") {
         const setting = settingOf(key, ruleNames());

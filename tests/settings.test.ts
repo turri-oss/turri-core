@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerSettings, type LiveHooks } from "../src/chat/settings.ts";
-import { configOverrides, modelSpec, projectModels, readProjectConfig, setConfigOverrides } from "../src/project/config.ts";
+import { configOverrides, globalConfigFile, modelSpec, projectModels, readProjectConfig, setConfigOverrides, shownGlobalConfigFile } from "../src/project/config.ts";
 import { createJobRegistry } from "../src/pulses/jobs.ts";
 
 let dir: string;
@@ -12,6 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   setConfigOverrides(dir, undefined);
+  rmSync(globalConfigFile(), { force: true });
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -153,6 +154,64 @@ describe("/settings", () => {
     expect(said[0]).toBe("No setting reviews. /settings alone lists them.");
     await run("model false");
     expect(said[1]).toContain("Did you mean harness-model, coding-model, judge-model");
+  });
+
+  it("writes --global into ~/.turri/config.turri.yaml without touching the project's config files", async () => {
+    writeFileSync(join(dir, "config.yaml"), "mutation-testing: false\n");
+    const { run, said } = setUp();
+    await run("--global review false");
+    expect(existsSync(join(dir, "config.turri.yaml"))).toBe(false);
+    expect(readFileSync(globalConfigFile(), "utf8")).toBe("review: false\n");
+    expect(readProjectConfig(dir).review).toBe(false);
+    expect(said[0]).toBe(
+      `review: false - written to ${shownGlobalConfigFile()}, in effect from the next pulse - one running now keeps what it started with.`,
+    );
+
+    await run("command-timeout 300 --global");
+    expect(readProjectConfig(dir).commandTimeout).toBe(300);
+
+    await run("--global review unset");
+    expect(readProjectConfig(dir).review).toBeUndefined();
+    expect(said[2]).toContain(`written to ${shownGlobalConfigFile()}`);
+  });
+
+  it("lists and edits ~/.turri/config.turri.yaml interactively under --global, leaving out module and switching live when the project follows it", async () => {
+    writeFileSync(join(dir, "config.turri.yaml"), "review: true\n");
+    writeFileSync(globalConfigFile(), "review: false\n");
+    const { run, asked, live, said } = setUp(["harness-model: (unset - pi's own choice)", "openai/gpt-6-astra", "medium"]);
+    await run("--global");
+    expect(asked[0]!.title).toContain(`/settings --global - your global ${shownGlobalConfigFile()}`);
+    expect(asked[0]!.options).toContain("review: false");
+    expect(asked[0]!.options!.some((line) => line.startsWith("module:"))).toBe(false);
+    expect(asked[1]!.title).toContain(`harness-model (${shownGlobalConfigFile()})`);
+    expect(projectModels(readProjectConfig(dir)).harness).toEqual({ model: "openai/gpt-6-astra", thinking: "medium" });
+    expect(live).toEqual([["chat", "openai/gpt-6-astra:medium"]]);
+    expect(said[0]).toContain(`written to ${shownGlobalConfigFile()}, in effect now`);
+  });
+
+  it("notes when the current project overrides a setting changed with --global, and does not disturb the project's live model", async () => {
+    writeFileSync(join(dir, "config.turri.yaml"), "harness-model: openai/gpt-6-luna:low\n");
+    const { run, live, said } = setUp();
+    await run("--global harness-model openai/gpt-6-astra:high");
+    expect(readFileSync(globalConfigFile(), "utf8")).toBe("harness-model: openai/gpt-6-astra:high\n");
+    expect(live).toEqual([]);
+    expect(said[0]).toContain(`config.turri.yaml sets harness-model in this project, and wins over ${shownGlobalConfigFile()} here - unset it with /settings harness-model unset`);
+  });
+
+  it("refuses module under --global and completes --global and its keys and values", async () => {
+    const { run, complete, said } = setUp();
+    await run("--global module app.plain");
+    expect(said[0]).toContain("module is a project's alone");
+    expect(existsSync(globalConfigFile())).toBe(false);
+
+    expect((complete("--g") as Array<{ value: string }>).map((item) => item.value)).toEqual(["--global "]);
+    expect((complete("--global rev") as Array<{ value: string }>).map((item) => item.value)).toEqual(["--global review "]);
+    expect((complete("--global review ") as Array<{ value: string }>).map((item) => item.value)).toEqual([
+      "--global review true",
+      "--global review false",
+      "--global review unset",
+    ]);
+    expect(complete("--global module ")).toBeNull();
   });
 });
 
