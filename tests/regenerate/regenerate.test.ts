@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { writeTestScripts } from "../test-scripts.ts";
-import { writePlain } from "../test-plain.ts";
-import { NOTES_FILE, readNotes } from "../../src/agent/notes.ts";
+import { writePlain, writeTestScripts } from "../support/index.ts";
+import { NOTES_FILE } from "../../src/project/paths.ts";
+import { readNotes } from "../../src/workbench/notes.ts";
 import { BEGIN } from "../../src/agent/pi.ts";
 
 /** The agent is stubbed: it writes a unit test and runs the whole suite, and it passes. */
@@ -58,13 +58,13 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 
 const { applySpecDiff, describeSpecDiff, renderSpecDiff, snapshotSpec } = await import("../../src/regenerate/regenerate.ts");
 const { buildSpecDiffPrompt } = await import("../../src/regenerate/prompt.ts");
-const { codeTree, readRecord } = await import("../../src/project/records.ts");
+const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
 const { createSteering } = await import("../../src/regenerate/steering.ts");
-const { listFiles } = await import("../../src/agent/testing.ts");
+const { listFiles } = await import("../../src/codebase/code-files.ts");
 /** The spec as the parser has it now. */
 const parsed = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")))[1];
 const { plainFileParser } = await import("../../src/plain/parser.ts");
-const { resolveTemplateDirs } = await import("../../src/project/paths.ts");
+const { resolveTemplateDirs } = await import("../../src/plain/files.ts");
 
 let dir: string;
 let cwd: string;
@@ -206,7 +206,7 @@ describe("rendering a spec diff", () => {
       writePlain(dir, "app.plain", plain(["One."]));
       await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
       writeTestScripts(dir, { unit: SLOW_SCRIPT });
-      const { setScriptTimeoutForTests } = await import("../../src/agent/test-scripts.ts");
+      const { setScriptTimeoutForTests } = await import("../../src/workbench/test-scripts.ts");
       setScriptTimeoutForTests(2000);
       onTestFinished(() => setScriptTimeoutForTests(undefined));
       const debuggerSaw: string[] = [];
@@ -240,7 +240,7 @@ describe("rendering a spec diff", () => {
 
     it("stops the pulse, rolled back, when the debugger finds nothing hangs and the suite only needs more time", async () => {
       const debuggerSaw = await setUp({ root_cause: "two tests passed and it was still going: the suite needs longer than 2s", fix: "none", too_slow: true });
-      const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
+      const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
       const stopped = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir }).then(
         () => undefined,
         (error: unknown) => error,
@@ -290,7 +290,7 @@ describe("rendering a spec diff", () => {
 
     it("stops the pulse at the debugger's first look, rolled back, when it finds the testing script itself is wrong - saying what to change in it", async () => {
       const seen = await setUp({ root_cause: "the script sets TESTS=1 after the run, throwing the tests' exit code away", fix: "remove the line TESTS=1", at_fault: "script" });
-      const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
+      const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
       const testFile = join(dir, "plain_modules", "app", "code", "test_app.py");
       const before = existsSync(testFile) ? readFileSync(testFile, "utf8") : undefined;
       expect(before).not.toBe(passing);
@@ -311,7 +311,7 @@ describe("rendering a spec diff", () => {
 
     it("stops the pulse when the debugger finds this machine lacks what the script runs", async () => {
       const seen = await setUp({ root_cause: "`python: command not found` - this machine has no python", fix: "install Python 3.12", at_fault: "machine" });
-      const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
+      const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
       const stopped = await stop();
       expect(stopped).toBeInstanceOf(EnvironmentError);
       expect(seen.debugger).toHaveLength(1);
@@ -482,7 +482,7 @@ describe("rendering a spec diff", () => {
       (error: unknown) => error,
     );
 
-    const { EnvironmentError, describeEnvironmentError } = await import("../../src/agent/environment-error.ts");
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
     expect(stopped).toBeInstanceOf(EnvironmentError);
     const said = describeEnvironmentError(stopped as InstanceType<typeof EnvironmentError>);
     expect(said).toContain("**app stopped: the environment lacks `flutter`.**");
@@ -624,27 +624,28 @@ describe("rendering a spec diff", () => {
   });
 });
 
+const addUserDefinition = [
+  "diff --git a/app.plain b/app.plain",
+  "--- a/app.plain",
+  "+++ b/app.plain",
+  "@@ -1,3 +1,7 @@",
+  "+***definitions***",
+  "+",
+  "+- :User: is a person.",
+  "+",
+  " ***implementation reqs***",
+  " ",
+  " - Python.",
+  "",
+].join("\n");
+
 describe("rendering a spec diff before any functional spec exists", () => {
   it("renders a change that only adds definitions, and records the sections", async () => {
     const before = "***implementation reqs***\n\n- Python.\n";
     const after = "***definitions***\n\n- :User: is a person.\n\n***implementation reqs***\n\n- Python.\n";
     writePlain(dir, "app.plain", before);
-    const diff = [
-      "diff --git a/app.plain b/app.plain",
-      "--- a/app.plain",
-      "+++ b/app.plain",
-      "@@ -1,3 +1,7 @@",
-      "+***definitions***",
-      "+",
-      "+- :User: is a person.",
-      "+",
-      " ***implementation reqs***",
-      " ",
-      " - Python.",
-      "",
-    ].join("\n");
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    const result = await renderSpecDiff({ plainFile: "app.plain", diff: addUserDefinition, cwd: dir });
 
     expect(specText(join(dir, "app.plain"))).toBe(after);
     expect(prompts.at(-1)).toContain('<definitions change="1 added">\nAdded:\n  - :User: is a person.\n</definitions>');
@@ -661,20 +662,7 @@ describe("conformance for a spec change", () => {
     const before = "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- :ConformanceTests: use unittest.\n";
     const after = "***definitions***\n\n- :User: is a person.\n\n" + before;
     writePlain(dir, "app.plain", before);
-    const diff = [
-      "diff --git a/app.plain b/app.plain",
-      "--- a/app.plain",
-      "+++ b/app.plain",
-      "@@ -1,3 +1,7 @@",
-      "+***definitions***",
-      "+",
-      "+- :User: is a person.",
-      "+",
-      " ***implementation reqs***",
-      " ",
-      " - Python.",
-      "",
-    ].join("\n");
+    const diff = addUserDefinition;
 
     // The code first, then its conformance job - given the change section by section, as the work loop gives it.
     const treeOf = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")), { allowNoFunctionalities: true })[1];
@@ -702,8 +690,8 @@ describe("the work loop rendering spec diffs", () => {
   it("builds the spec as the files have it, a job at a time - what is built changed first, then a functional spec a job - each told only its own part", async () => {
     const { createWorkLoop, chainSpec } = await import("../../src/pulses/loop.ts");
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
-    const { codeTree, readRecord } = await import("../../src/project/records.ts");
-    const { resolveBaseChain } = await import("../../src/project/requires.ts");
+    const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
+    const { resolveBaseChain } = await import("../../src/project/requires-chain.ts");
     writePlain(dir, "app.plain", plain(["Say one number."]));
     const registry = createJobRegistry();
     const loop = createWorkLoop({ registry, cwd: dir, planner: false });
@@ -788,7 +776,7 @@ describe("the work loop rendering spec diffs", () => {
     await renderSpecDiff({ plainFile: "app.plain", diff: first, cwd: dir });
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: second, cwd: dir });
 
-    const { historyLog } = await import("../../src/project/lineage.ts");
+    const { historyLog } = await import("../../src/codebase/lineage.ts");
     expect(historyLog(result.buildDir).split("\n").filter((line) => line.includes("spec diff:"))).toHaveLength(2);
     expect(readRecord(result.buildDir)).toEqual(codeTree(parsed()));
   });
@@ -796,13 +784,13 @@ describe("the work loop rendering spec diffs", () => {
 
 describe("the history of a rendered spec change", () => {
   it("commits the change with the diff it rendered", async () => {
-    const { head, historyLog, historyShow } = await import("../../src/project/lineage.ts");
+    const { head, historyLog, historyShow } = await import("../../src/codebase/lineage.ts");
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
     const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
     writeFileSync(join(result.buildDir, "app.py"), "x\n"); // what an agent would have written
-    const { recordHistory } = await import("../../src/project/lineage.ts");
+    const { recordHistory } = await import("../../src/codebase/lineage.ts");
     recordHistory(result.buildDir, "render app:two");
 
     const log = historyLog(result.buildDir);

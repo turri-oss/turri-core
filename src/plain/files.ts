@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isFileAt } from "../system/index.ts";
 import { ParseError, TokenizationError } from "liquidjs";
 import { PlainSyntaxError } from "./errors.ts";
 import { createEnvironment } from "./liquid.ts";
@@ -25,12 +26,7 @@ export function findIn(dirs: string[], fileName: string): string | null {
 
 /** Whether there is a file at `path` - looked for as `findIn` looks, and noted as it is. */
 export function isFile(path: string): boolean {
-  let found: boolean;
-  try {
-    found = statSync(path).isFile();
-  } catch {
-    found = false;
-  }
+  const found = isFileAt(path);
   const at = resolve(path);
   if (noted !== undefined && !noted.has(at)) noted.set(at, found ? FOUND : MISSING);
   return found;
@@ -96,12 +92,7 @@ function textNow(path: string): string | null {
 function thereNow(path: string): boolean {
   const known = scoped?.get(`there\0${path}`);
   if (known !== undefined) return known === "";
-  let there: boolean;
-  try {
-    there = statSync(path).isFile();
-  } catch {
-    there = false;
-  }
+  const there = isFileAt(path);
   scoped?.set(`there\0${path}`, there ? "" : null);
   return there;
 }
@@ -137,16 +128,8 @@ const BASE64_BLOB_PATTERN = new RegExp(
 
 /** The file a linked resource is read from: the first template folder that has it, else the current folder - or null. */
 export function resourceFile(target: string, templateDirs: string[]): string | null {
-  const found = [...templateDirs.map((dir) => join(dir, target)), target].find((path) => isFileAt(path));
+  const found = [...templateDirs.map((dir) => join(dir, target)), target].find(isFileAt);
   return found === undefined ? null : resolve(found);
-}
-
-function isFileAt(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
 }
 
 /** First contiguous base64 blob at or above the threshold, or null. */

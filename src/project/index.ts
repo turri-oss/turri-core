@@ -1,28 +1,245 @@
-export * from "./base-folder.ts";
-export * from "./client.ts";
-export * from "./code-files.ts";
-export * from "./code-map.ts";
-export * from "./codebase.ts";
-export * from "./config-edit.ts";
-export * from "./config.ts";
-export * from "./conformance-switch.ts";
-export * from "./environment-error-type.ts";
-export * from "./errors.ts";
-export * from "./lineage.ts";
-export * from "./module-check.ts";
-export * from "./paths.ts";
-export * from "./place.ts";
-export * from "./plain-check.ts";
-export * from "./plain-graph.ts";
-export * from "./project-agents.ts";
-export * from "./project-files.ts";
-export * from "./prompts.ts";
-export * from "./records.ts";
-export * from "./requires-chain.ts";
-export * from "./requires.ts";
-export * from "./rules.ts";
-export * from "./spawn-async.ts";
-export * from "./state.ts";
-export * from "./test-plain-files.ts";
-export * from "./test-script-files.ts";
-export * from "./testing-steps.ts";
+export { baseFiles, baseFilesAsync, baseFolderOf, MissingBaseFolderError } from "./base-folder-config.ts";
+export {
+  adoptRun,
+  forgetChat,
+  forgetSessionFile,
+  lastRun,
+  recordRun,
+  type ChatRecord,
+  type RunRecord,
+} from "./chat-records.ts";
+export {
+  configSettings,
+  currentValue,
+  dotenvFiles,
+  EFFECT_TEXT,
+  overriddenBy,
+  parseValue,
+  pathOptions,
+  readConfigText,
+  readGlobalConfigText,
+  readModuleConfigText,
+  readSetting,
+  settingOf,
+  settings,
+  settingTakes,
+  shownValue,
+  withKeysTurriReads,
+  withSetting,
+  writeGlobalSetting,
+  writeSetting,
+  type Effect,
+  type ModelRole,
+  type Setting,
+  type SettingKey,
+  type SettingKind,
+  type SettingValues,
+} from "./config-edit.ts";
+export {
+  defaultParallelJobs,
+  DEFAULT_MODEL_SET,
+  formatQuickStartConfig,
+  globalModels,
+  HARNESS_THINKING,
+  writeQuickStartConfig,
+  type ModelPair,
+  type ModelSet,
+} from "./config-template.ts";
+export {
+  AGENT_ROLES,
+  baseModulesOf,
+  brokenConfig,
+  chatHarnessModel,
+  commandTimeoutMs,
+  CONFIG_FILE,
+  CONFIG_KEYS,
+  configEditGuard,
+  configFileProblem,
+  configFilesOf,
+  configForSpec,
+  configLines,
+  configModuleFor,
+  configModuleOf,
+  configOverrides,
+  configProblems,
+  configuredModel,
+  configWriteRefusal,
+  debugMode,
+  DEFAULT_CACHE_KEEP_MB,
+  DEFAULT_COMMAND_TIMEOUT_S,
+  DEFAULT_TEST_DIR,
+  dropConfigOverride,
+  globalAgentsFile,
+  globalConfigDir,
+  globalConfigFile,
+  hasProjectConfig,
+  inheritModel,
+  LEGACY_CONFIG_FILE,
+  modelOnly,
+  modelSpec,
+  moduleConfigFile,
+  moduleConfigFileIn,
+  moduleConfigsOf,
+  pinnedConfigModule,
+  projectConfigFile,
+  projectModels,
+  readConfigFile,
+  readProjectConfig,
+  ROLE_THINKING,
+  roleModel,
+  roleTurnLimitMs,
+  setConfigOverrides,
+  shownGlobalConfigFile,
+  skillModel,
+  splitModelSpec,
+  testDirOf,
+  THINKING_LEVELS,
+  usesLegacyConfig,
+  withConfigModule,
+  type AgentRole,
+  type ChatModelNamed,
+  type ConfigLine,
+  type ConfigLineKind,
+  type ConfigOverrides,
+  type ModelChoice,
+  type ProjectConfig,
+  type PulseMode,
+  type RoleChoice,
+  type SentinelSetting,
+  type ThinkingLevel,
+} from "./config.ts";
+export {
+  CONFORMANCE_OFF_REFUSAL,
+  conformanceBlock,
+  conformanceTestsOn,
+  conformanceTestsOnIn,
+  turnOnConformanceTests,
+} from "./conformance-switch.ts";
+export { isTurriError, TurriError, type MissingTestingSteps, type TurriErrorCode } from "./errors.ts";
+export { checkModule, checkModules } from "./module-check.ts";
+export {
+  openProject,
+  PROJECT_FOLDER,
+  projectPlaceFor,
+  type OpenedProject,
+  type OpenProjectOptions,
+  type ProjectFound,
+  type ProjectPlace,
+} from "./open-project.ts";
+export {
+  BASE_RECORD_FILE,
+  buildDirUnder,
+  CODE_MAP_FILE,
+  defaultBuildDir,
+  DIST_DIR,
+  distDirFor,
+  ensureInModulesScratch,
+  ensureInScratch,
+  HISTORY_DIR,
+  isProjectDir,
+  isWithin,
+  MODULES_DIR,
+  modulesRoot,
+  modulesScratchDir,
+  NOTES_FILE,
+  projectDirOf,
+  projectRootOf,
+  RECORD_FILE,
+  scratchDir,
+  sessionsDir,
+  skillRunDir,
+  slashed,
+  TAKE_OUT_FILE,
+  testsDirUnder,
+  turriDirOf,
+} from "./paths.ts";
+export {
+  buildIntoOf,
+  buildIntoProblem,
+  buildsIntoCapturedCodebase,
+  chooseTests,
+  codebaseDirOf,
+  codebaseHistoryOf,
+  codebaseLabelOf,
+  hasHistory,
+  historiesOf,
+  HISTORY_GIT_CONFIG,
+  historyOf,
+  inHistory,
+  markUnderWay,
+  notCodeIn,
+  pathspecOf,
+  placeContaining,
+  placeOfCode,
+  placeOfHistory,
+  recordDirOf,
+  recordedTop,
+  recordTop,
+  sealOldCode,
+  testsDirOf,
+  treeAt,
+  walledOff,
+  workUnderWay,
+  type BuildInto,
+  type History,
+} from "./place.ts";
+export {
+  checkPlainFile,
+  checkPlainTargets,
+  formatCheckResults,
+  type CheckedFunctionalSpec,
+  type CheckResult,
+} from "./plain-check.ts";
+export {
+  plainGraph,
+  type PlainConceptNode,
+  type PlainGraph,
+  type PlainItemNode,
+  type PlainLink,
+  type PlainModuleNode,
+  type PlainScenario,
+  type PlainSection,
+  type PlainTestPlainFileNode,
+} from "./plain-graph.ts";
+export {
+  agentsFileIn,
+  projectAgentsBlock,
+  projectAgentsFiles,
+  subagentAgentsFiles,
+  type AgentsFile,
+} from "./project-agents.ts";
+export {
+  filesStamp,
+  projectFiles,
+  projectFilesStamp,
+  type ProjectFiles,
+  type ProjectTestPlainFile,
+} from "./project-files.ts";
+export { projectImplementationReqs, stackOnMachine, stackOnMachineAsync } from "./project-toolchains.ts";
+export {
+  baseOrder,
+  importingModules,
+  isImportModule,
+  projectPlainFiles,
+  projectSources,
+  resolveBaseChain,
+  type ChainEntry,
+} from "./requires-chain.ts";
+export { moduleOfTestPlainFile, refuseTestPlainFile, testPlainFileRefusal, testPlainFilesOf } from "./test-plain-files.ts";
+export {
+  findTestScripts,
+  isTestingScriptName,
+  PREPARE_NAME,
+  projectRootFor,
+  requireTestScripts,
+  scriptKind,
+  scriptKindOfSkill,
+  SCRIPTS_DIR,
+  STATIC_CHECKS_FAILED,
+  staticChecksOnly,
+  testingScriptSkill,
+  withoutConformance,
+  type ScriptKind,
+  type TestScripts,
+} from "./test-script-files.ts";
+export { stepsToScenarios, testingGap, type TestingStep } from "./testing-steps.ts";

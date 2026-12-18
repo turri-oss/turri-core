@@ -82,10 +82,8 @@ export function createVerdictTool(onVerdict: (v: Verdict) => void) {
 }
 
 
-import { isChat, runAsk, type AskUser, type AskUserRequest } from "../agent/index.ts";
+import { isChat, type AskUser } from "../agent/index.ts";
 import { describeFindings, describeQuestions, type LiveReviewer } from "./live-review.ts";
-
-export type { AskUser, AskUserRequest };
 
 /**
  * Lets a skill step put a question to the person running it.
@@ -187,8 +185,6 @@ export function createAskUserTool(
     },
   });
 }
-
-export { runAsk };
 
 /** What the asker is told to do when the person chose to talk about its question rather than answer it. */
 function talkBack(talks: "reply" | "context"): string {

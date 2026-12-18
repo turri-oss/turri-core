@@ -4,11 +4,9 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { agentShell, type AgentShell } from "../sandbox/index.ts";
-import { maskSecrets } from "../ledger/index.ts";
+import { agentShell, isRunning, startInBackground, stopGroup, type AgentShell } from "../sandbox/index.ts";
+import { maskSecrets, pulseWrote } from "../context/index.ts";
 import { modulesScratchDir } from "../project/index.ts";
-import { isRunning, startInBackground, stopGroup } from "../sandbox/index.ts";
-import { pulseWrote } from "../ledger/index.ts";
 
 /**
  * What an agent starts and keeps running while it works - a server, a worker - to try the software as someone would,

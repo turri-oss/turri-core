@@ -1,12 +1,9 @@
-import type { SpecGap } from "../agent/index.ts";
 import type { JobCases } from "../plan/index.ts";
 import type { SpecStep } from "../plan/index.ts";
 import type { TestingStep } from "../project/index.ts";
-import type { SpecSnapshot } from "../regenerate/index.ts";
-import type { JobSteering } from "../regenerate/index.ts";
-import type { Job, JobDetails, PulseCases } from "./jobs.ts";
-
-export type { PulseCases };
+import type { JobSteering, SpecSnapshot } from "../regenerate/index.ts";
+import type { SpecGap } from "../workbench/index.ts";
+import type { Job, JobDetails } from "./jobs.ts";
 
 /** A planned job: its title, why, its cases, and its step - its diff and the spec it leaves. */
 export interface PlannedJob {

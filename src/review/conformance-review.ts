@@ -1,15 +1,10 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, createExecutor } from "../agent/index.ts";
+import { ask, createExecutor, confinedTools } from "../agent/index.ts";
+import { conformanceReviewCasesBlock, scenariosOf, scenarioText, type JobCases, type TestedSpec } from "../plan/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { confinedTools } from "../agent/index.ts";
-import { scenariosOf, scenarioText, type TestedSpec } from "../plan/index.ts";
-import { conformanceReviewCasesBlock } from "../plan/index.ts";
-import type { JobCases } from "../plan/index.ts";
-import { REVIEW_LESSON } from "../agent/index.ts";
-import { REVIEWER_COMPACTION } from "../agent/index.ts";
-import { SUBMIT_AFTER_REVIEW } from "../agent/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import { REVIEW_LESSON, REVIEWER_COMPACTION, SUBMIT_AFTER_REVIEW } from "../workbench/index.ts";
 
 /**
  * The review of the conformance tests, with `review: true` in the config: once the whole suite and the unit tests pass,
@@ -31,6 +26,15 @@ export const REVIEWER_CALLS = 40;
 /** A review's word for a problem, as one of the two: "missing" (and anything starting so), else "bad". */
 export function reviewKind(word: string): "missing" | "bad" {
   return /^\s*missing/i.test(word) ? "missing" : "bad";
+}
+
+/** Only a consistent verdict ends the review. Otherwise tell the reviewer how to correct it. */
+export function reviewReply({ pass, problems }: { pass: boolean; problems: readonly unknown[] }) {
+  if (pass === (problems.length === 0)) {
+    return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
+  }
+  const text = pass ? "A pass lists no problems - either drop them or fail it." : "A fail has to say what is wrong: list every problem.";
+  return { content: [{ type: "text" as const, text }], details: {} };
 }
 
 /** What the review found wrong with the tests: which file and test, whether something is missing or bad, and exactly what. */
@@ -109,15 +113,9 @@ export async function createTestReviewer(options: {
       // "missing_test", "weak", "not black box": the verdict is what counts, not the exact word - one bad word never throws a review away.
       const given = { ...(params as { pass: boolean; problems: Array<ReviewProblem & { kind: string }> }) };
       given.problems = given.problems.map((problem) => ({ ...problem, kind: reviewKind(problem.kind) }));
-      // A pass with problems, or a fail with none, is not a verdict.
-      if (given.pass === given.problems.length > 0) {
-        return {
-          content: [{ type: "text" as const, text: given.pass ? "A pass lists no problems - either drop them or fail it." : "A fail has to say what is wrong: list every problem." }],
-          details: {},
-        };
-      }
-      verdict = given;
-      return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
+      const reply = reviewReply(given);
+      if (reply.terminate) verdict = given;
+      return reply;
     },
   }) as ToolDefinition;
   const fence = confinedTools({ workdir: options.conformanceDir, read: [options.conformanceDir, options.buildDir], write: [], noBash: true });

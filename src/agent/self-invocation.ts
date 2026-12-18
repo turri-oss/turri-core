@@ -10,7 +10,7 @@
  */
 
 import { createBashToolDefinition, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { machineChange, machineChangeReason } from "../sandbox/index.ts";
 
 /** The tool that does what a turri subcommand does, from inside the conversation. */

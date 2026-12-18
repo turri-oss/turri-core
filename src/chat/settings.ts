@@ -24,7 +24,7 @@ import {
 import { TurriError } from "../project/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
 import { describeResolution, resolveModel } from "../models/index.ts";
-import { loadRules } from "../project/index.ts";
+import { loadRules } from "../prompts/index.ts";
 
 /**
  * `/settings`: every setting of the project's config.turri.yaml from the chat - `/settings` alone lists them,

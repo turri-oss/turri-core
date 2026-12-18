@@ -1,6 +1,6 @@
 import type { JobCases, ScenarioCases, ScenarioRef, TouchedSpec } from "./drift.ts";
 import { scenarioLabel } from "./test-kinds.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * What a job's agents are told to do, by its cases - see docs/regenerating.md. A job's functional specs each fall in

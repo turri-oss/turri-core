@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
-import { listFiles } from "../project/index.ts";
-import { readBaseRecord } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { listFiles, readBaseRecord } from "../codebase/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * How the conformance tests are labelled, and how the labels are checked.

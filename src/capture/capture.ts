@@ -1,16 +1,35 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
-import { CONFIG_FILE, CONFIG_KEYS, configFileProblem, configModuleFor, configProblems, projectConfigFile, readProjectConfig, splitModelSpec, type PulseMode } from "../project/index.ts";
-import { currentValue, shownValue, withKeysTurriReads, withSetting, writeSetting } from "../project/index.ts";
-import { conformanceTestsOn } from "../project/index.ts";
+import {
+  agentsFileIn,
+  checkModules,
+  CONFIG_FILE,
+  CONFIG_KEYS,
+  configFileProblem,
+  configModuleFor,
+  configProblems,
+  conformanceTestsOn,
+  currentValue,
+  findTestScripts,
+  isProjectDir,
+  isWithin,
+  projectConfigFile,
+  projectSources,
+  readProjectConfig,
+  shownValue,
+  slashed,
+  splitModelSpec,
+  testingScriptSkill,
+  turriDirOf,
+  withKeysTurriReads,
+  withSetting,
+  writeSetting,
+  type AgentsFile,
+  type PulseMode,
+} from "../project/index.ts";
 import { quickStartForCapture } from "../models/index.ts";
-import { checkModules } from "../project/index.ts";
-import { agentsFileIn, type AgentsFile } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { isProjectDir, isWithin, slashed, turriDirOf } from "../project/index.ts";
-import { projectSources } from "../project/index.ts";
-import { findTestScripts, testingScriptSkill } from "../agent/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
 import { capturedCodebase, capturePieces, choosePiece, keepPiece, pieceFolder, pieceName, pieceRequestFile, type CapturePiece } from "./pieces.ts";
 import { forgetProgress, startedProgress } from "./progress.ts";

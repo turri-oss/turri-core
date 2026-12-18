@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { readProjectConfig } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { isProjectDir, slashed } from "../project/index.ts";
+import { isProjectDir, readProjectConfig, slashed } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { captureWorkDir } from "./capture.ts";
 import { progressFinished } from "./progress.ts";
 

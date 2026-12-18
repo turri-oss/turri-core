@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, posix, resolve, sep } from "node:path";
-import { spawnAsync } from "../project/index.ts";
+import { existsSync, statSync } from "node:fs";
+import { posix, sep } from "node:path";
+import { canonicalPath, LINUX_MACHINE, MACOS_MACHINE, spawnAsync } from "../system/index.ts";
 import { isWithin } from "../project/index.ts";
 
 /**
@@ -47,41 +47,8 @@ export const FILE_SIZE_CAP_BLOCKS = 8 * 1024 * 1024;
 /** A folder as the kernel sees it - symlinks resolved as far as it exists - since that is what both sandboxes check. */
 function real(path: string): string {
   // Neither sandbox runs on Windows: the paths are kept as they are, so what is generated is the same everywhere.
-  if (process.platform === "win32") return path;
-  let head = resolve(path);
-  const tail: string[] = [];
-  for (;;) {
-    if (existsSync(head)) return join(realpathSync(head), ...tail.reverse());
-    const parent = dirname(head);
-    if (parent === head) return resolve(path);
-    tail.push(basename(head));
-    head = parent;
-  }
+  return process.platform === "win32" ? path : canonicalPath(path);
 }
-
-/** What of macOS a command needs to read beyond the toolchains, besides `/usr`, `/bin`, `/System`: the loader's caches, the time zone, the developer tools. */
-export const MACOS_MACHINE = [
-  "/usr",
-  "/bin",
-  "/sbin",
-  "/System",
-  "/Library/Apple",
-  "/Library/Developer",
-  "/Library/Java",
-  "/Library/Frameworks",
-  "/Library/Preferences",
-  "/private/etc",
-  "/private/var/db/timezone",
-  "/private/var/db/dyld",
-  "/private/var/select",
-  "/opt/homebrew",
-  "/opt/local",
-  "/Applications/Xcode.app",
-  "/dev",
-];
-
-/** What of Linux a command needs to read beyond the toolchains. */
-export const LINUX_MACHINE = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt", "/nix", "/snap", "/run/systemd/resolve"];
 
 /**
  * What of the machine a command reads, from the environment it runs in: the system's folders, every folder on its PATH,

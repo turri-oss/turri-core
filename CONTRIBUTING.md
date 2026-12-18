@@ -31,10 +31,10 @@ Before you open the pull request:
 ```bash
 npm run typecheck  # src/ only, not tests/
 npm test           # the whole suite, about a minute - calls no model
-npx vitest run tests/regenerate/records.test.ts   # one file, while you work
+npx vitest run tests/codebase/records.test.ts   # one file, while you work
 ```
 
-Add a test in `tests/` for what you change. No test calls a model: an agent is scripted by mocking `src/pi.ts` with a stub that calls the session's tools itself - `tests/regenerate/conformance-loop.test.ts` is the example to follow. The tests that run real commands behind the OS sandbox are skipped on a machine without one. The same typecheck and suite run on every pull request, with a check of its commits; for a contribution from outside, the maintainer starts them, and they must pass before it is merged.
+Add a test in the matching `tests/<library>/` folder. See [test layout](docs/development.md#test-layout). No test calls a model: an agent is scripted by mocking `src/agent/pi.ts` with a stub that calls the session's tools itself - `tests/conformance/conformance-loop.test.ts` is the example to follow. The tests that run real commands behind the OS sandbox are skipped on a machine without one. The same typecheck and suite run on every pull request, with a check of its commits; for a contribution from outside, the maintainer starts them, and they must pass before it is merged.
 
 The tests spend nothing, but turri itself does - turri's CLI, run on this clone: the conversation, `turri regenerate` and `turri doctor` in a project call the models `config.turri.yaml` names, with your keys. Check what you can with what calls none - `turri parse <file.plain>`, `turri doctor --no-models`.
 

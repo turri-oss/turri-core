@@ -1,15 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { reportActivity } from "../ledger/index.ts";
-import { confinedTools } from "../agent/index.ts";
+import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
+import { listFiles } from "../codebase/index.ts";
+import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
-import { isWithin, slashed } from "../project/index.ts";
-import { chooseTests, walledOff, type BuildInto } from "../project/index.ts";
-import { listFiles } from "../agent/index.ts";
+import { chooseTests, isWithin, slashed, walledOff, type BuildInto } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * Where a `build-into:` folder's conformance tests go (docs/regenerating.md): the folder is the person's application,

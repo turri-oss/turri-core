@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { IMPORTS_DIRECTIVE, loadFrontmatter, namesIn, plainFileParser, withParseCache } from "../plain/index.ts";
-import { isStdlibModule, STDLIB_ROOT } from "../plain/index.ts";
+import { IMPORTS_DIRECTIVE, loadFrontmatter, namesIn, plainFileParser, resolveTemplateDirs, withParseCache } from "../plain/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
+import { isStdlibModule } from "../plain/index.ts";
 import {
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
@@ -16,70 +17,107 @@ import {
   type MarshalledPlainSource,
   type Specifications,
 } from "../plain/index.ts";
-import { ask, BEGIN, createExecutor, refuseIfModelIsBlind } from "../agent/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { reportActivity, reportLogNote, reportStage, unitOf } from "../ledger/index.ts";
-import { debugFailure, diagnosisText } from "../review/index.ts";
-import { codebaseMap, diffFiles, digestFiles, wroteNothing } from "../project/index.ts";
-import { confinedTools } from "../agent/index.ts";
-import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
-import type { JobCases } from "../plan/index.ts";
-import { abandonWork, ignoredOutputs, landWork, startWork } from "../project/index.ts";
-import { byFileText, mapPulse, readCodeMap, readTakeOut, specKey, withoutGone, withoutSpecs, writeCodeMap, writeTakeOut, type CodeMap } from "../project/index.ts";
-import { takeOutTests } from "../project/index.ts";
-import { takeOut } from "./take-out.ts";
-import { healing, record, signatureHash } from "../ledger/index.ts";
-import { createWorkLedger, SUBMIT_WORK_MISSING, SUBMIT_WORK_NOTE } from "../agent/index.ts";
-import { CODER_COMPACTION } from "../agent/index.ts";
-import { gapMark, gapsSince, NOTES_TURN, notesForSession, passedOutcome, recordNote, withNotes, type SpecGap } from "../agent/index.ts";
+import { ask, BEGIN, confinedTools, createExecutor, createServiceTools, createWebTools, refuseIfModelIsBlind, WEB_TOOLS } from "../agent/index.ts";
 import {
-  createLoopWatch,
-  createScriptTool,
-  failureSignature,
+  abandonWork,
+  baseOfCodebase,
+  byFileText,
+  codebaseMap,
+  codeTree,
+  copyBaseCode,
+  diffFiles,
+  digestFiles,
+  findCodebaseTip,
+  ignoredOutputs,
+  inCodebaseOf,
+  inheritedRecord,
+  landWork,
+  listFiles,
+  mapPulse,
+  newlyBased,
+  readCodeMap,
+  readRecord,
+  readTakeOut,
+  sectionsOf,
+  seedFromBaseFolder,
+  specKey,
+  startWork,
+  takeOutTests,
+  withoutGone,
+  withoutSpecs,
+  withResourceDigests,
+  writeCodeMap,
+  writeCodeRecord,
+  writeTakeOut,
+  wroteNothing,
+  type CodeMap,
+} from "../codebase/index.ts";
+import { reportActivity, reportLogNote, reportStage, unitOf } from "../context/index.ts";
+import { debugFailure, diagnosisText } from "../healing/index.ts";
+import { healing, record, signatureHash } from "../ledger/index.ts";
+import { changesBetween, misplacedConformanceTests, misplacedTestsPrompt, sameSpec, serializeTree, summarizeDiff, type JobCases } from "../plan/index.ts";
+import {
+  configForSpec,
   findTestScripts,
+  inheritModel,
+  isWithin,
+  modelOnly,
+  modelSpec,
+  placeOfCode,
+  projectAgentsBlock,
+  projectAgentsFiles,
   projectRootFor,
   requireTestScripts,
-  runUnitScript,
-  STUCK_ROUNDS,
+  sealOldCode,
+  slashed,
+  testDirOf,
   withoutConformance,
-  withTestingScripts,
-} from "../agent/index.ts";
-import { createWebTools, WEB_TOOLS } from "../agent/index.ts";
-import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "../agent/index.ts";
-import { createServiceTools } from "../agent/index.ts";
-import { createUnitGate } from "./unit-gate.ts";
-import { scriptFaultError, timeLimitError, toolchainError, type EnvironmentError } from "../agent/index.ts";
-import { workspaceBlock } from "./workspace.ts";
-import { ATTEMPTS, describeStop } from "./stop-report.ts";
-import { summarizeDiff } from "../plan/index.ts";
-import { conversationWriting } from "../sandbox/index.ts";
-import { isWithin, resolveTemplateDirs, slashed } from "../project/index.ts";
-import { type ChainEntry, copyBaseCode, findCodebaseTip, newlyBased } from "../project/index.ts";
-import { baseOfCodebase, inCodebaseOf, seedFromBaseFolder } from "../project/index.ts";
-import { resourceFile } from "../plain/index.ts";
-import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
-import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
-import { misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
-import { placeOfCode, sealOldCode } from "../project/index.ts";
-import { sectionsOf } from "../project/index.ts";
-import { codeTree, inheritedRecord, readRecord, withResourceDigests, writeCodeRecord } from "../project/index.ts";
-import { changesBetween, sameSpec, serializeTree } from "../plan/index.ts";
+  type ChainEntry,
+} from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { untilUnitTestsReviewed } from "../review/index.ts";
-import { configForSpec, inheritModel, modelOnly, modelSpec, splitModelSpec, testDirOf } from "../project/index.ts";
+import { conversationWriting, scriptFaultError, timeLimitError, toolchainError, type EnvironmentError } from "../sandbox/index.ts";
 import {
-  findTestRemovals,
-  inventoryTests,
-  listFiles,
-  removalChallengePrompt,
-  type TestRemoval,
-  type TestRun,
   AGAIN_ASKS,
   againPrompt,
-  draftPrompt,
+  CODER_COMPACTION,
+  createCanItFailTool,
+  createLoopWatch,
+  createMyDiffTool,
+  createScriptTool,
+  createWorkLedger,
   DRAFT_ASKS,
+  draftPrompt,
+  failureSignature,
+  findTestRemovals,
+  gapMark,
+  gapsSince,
+  inventoryTests,
+  NOTES_TURN,
+  notesForSession,
+  passedOutcome,
+  recordNote,
+  removalChallengePrompt,
+  runUnitScript,
+  selfCheckNote,
+  STUCK_ROUNDS,
+  SUBMIT_WORK_MISSING,
+  SUBMIT_WORK_NOTE,
+  withNotes,
+  withTestingScripts,
   type MissingToolchain,
-} from "../agent/index.ts";
+  type SpecGap,
+  type TestRemoval,
+  type TestRun,
+} from "../workbench/index.ts";
+import { resourceFile } from "../plain/index.ts";
+import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
+import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
+import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
+import { ATTEMPTS, describeStop } from "./stop-report.ts";
+import { takeOut } from "./take-out.ts";
+import { createUnitGate } from "./unit-gate.ts";
+import { workspaceBlock } from "./workspace.ts";
 
 /**
  * Render a change to the specs, given as a git diff of the .plain files.
@@ -154,7 +192,7 @@ export function specFilesOf(plainFile: string, templateDirs: string[] = []): str
     const imports = namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]);
     for (const name of imports) {
       // A standard library template is turri's own, wherever the spec is (see plain/stdlib.ts).
-      const from = isStdlibModule(name) ? [STDLIB_ROOT] : [dirname(path), ...dirs];
+      const from = isStdlibModule(name) ? [PACKAGE_ROOT] : [dirname(path), ...dirs];
       const found = from.map((dir) => join(dir, `${name.replace(/^\.\//, "")}.plain`)).find((candidate) => existsSync(candidate));
       if (found !== undefined) visit(resolve(found));
     }
@@ -365,7 +403,7 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   const source = empty && tip.base !== null ? chain.find((entry) => entry.moduleName === tip.base) : undefined;
   if (source !== undefined && !dryRun) {
     stage(`no code here yet - starting from ${source.moduleName}'s code`);
-    copyBaseCode(source.buildDir, buildDir, moduleName, source.moduleName);
+    copyBaseCode(source.buildDir, buildDir, source.moduleName);
   }
   // A codebase with no base module starts from its base folder, when the config names one: code to build on, files to use.
   if (empty && tip.base === null && !dryRun) {

@@ -1,30 +1,38 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { withParseCache } from "../plain/index.ts";
+import { builtTips, codeTree, marksTestsAgain, readRecord } from "../codebase/index.ts";
+import { conformanceDirOf } from "../conformance/index.ts";
 import {
   ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
   CONFORMANCE_TESTS,
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
+  hasScenarios,
   NON_FUNCTIONAL_REQUIREMENTS,
-  BASE_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
+  withParseCache,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
-import { configForSpec, readProjectConfig, testDirOf } from "../project/index.ts";
-import { testPlainFilesOf } from "../project/index.ts";
-import { STDLIB_ROOT } from "../plain/index.ts";
-import { conformanceDirOf } from "../conformance/index.ts";
-import { chainSpec, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
-import { isWithin, projectDirOf, slashed } from "../project/index.ts";
-import { historyOf, recordDirOf } from "../project/index.ts";
-import { codeTree, hasScenarios, marksTestsAgain, readRecord, RECORD_FILE } from "../project/index.ts";
-import { pureRenames } from "../plan/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
+import { changesBetween, layoutOf, pureRenames, serializeTree, type SpecChange } from "../plan/index.ts";
+import {
+  historyOf,
+  isWithin,
+  projectDirOf,
+  readProjectConfig,
+  RECORD_FILE,
+  recordDirOf,
+  resolveBaseChain,
+  SCRIPTS_DIR,
+  slashed,
+  testDirOf,
+  testingGap,
+  testPlainFilesOf,
+  type ChainEntry,
+} from "../project/index.ts";
 import { specFilesOf } from "../regenerate/index.ts";
-import { builtTips, resolveBaseChain, type ChainEntry } from "../project/index.ts";
-import { changesBetween, layoutOf, serializeTree, type SpecChange } from "../plan/index.ts";
-import { SCRIPTS_DIR } from "../project/index.ts";
-import { testingGap } from "../project/index.ts";
+import { chainSpec, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
 
 /**
  * The regeneration: the spec itself, with the build drawn onto it - see docs/using.md.
@@ -130,9 +138,6 @@ export interface MarkedPage extends MapPage {
 type Item = { markdown: string; id?: string; module?: string; [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>; [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }> };
 
 const itemsOf = (tree: MarshalledPlainSource | null | undefined, heading: string): Item[] => ((tree?.[heading] as Item[] | undefined) ?? []).slice();
-
-/** The sections an item of the code is in, as a page has them: a module below's functional specs among them. */
-const CODE_SECTIONS = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS];
 
 /** A module's part of a codebase's tree: its own items untagged when it is the codebase, else those tagged with it. */
 function moduleTree(tree: MarshalledPlainSource | null, module: string, own: boolean): MarshalledPlainSource {
@@ -271,7 +276,7 @@ function keyed(items: MapItem[]): MapItem[] {
 }
 
 /** A spec file as the map names it: a template of turri's standard library by its import path, others from the project. */
-export function importLabel(path: string, projectDir: string, stdlibRoot = STDLIB_ROOT): string {
+export function importLabel(path: string, projectDir: string, stdlibRoot = PACKAGE_ROOT): string {
   const name = isWithin(path, join(stdlibRoot, "stdlib")) ? relative(stdlibRoot, path) : relative(projectDir, path) || basename(path);
   return slashed(name).replace(/\.plain$/, "");
 }

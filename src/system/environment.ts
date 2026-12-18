@@ -3,16 +3,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { coreIdentity } from "../project/index.ts";
-import { PACKAGE_ROOT } from "../plain/index.ts";
 
 /**
- * What turri needs from the machine it runs on, found out without changing anything.
+ * What turri needs from the machine it runs on, and the core package's own identity, found out without changing anything.
  *
- * Kept free of heavy imports so the CLI can ask these questions before it has loaded pi - and so `turri doctor` can report a missing piece instead of crashing on it.
+ * Kept free of heavy imports so a front end can ask these questions before loading pi - and so `doctor` can report a
+ * missing piece instead of crashing on it.
  */
 
-export { coreIdentity, PACKAGE_ROOT };
+/** turri's own package root on disk (holding `genome/`, `stdlib/`, `package.json`). */
+export const PACKAGE_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+
 export const AGENT_DIR = join(homedir(), ".pi", "agent");
 
 /** The oldest Node that runs .ts files by itself, which is how turri runs. */
@@ -43,4 +44,29 @@ export function piVersion(): string | undefined {
     /* not installed: left out */
   }
   return undefined;
+}
+
+/** The core's own version, and the commit when it runs from a clone. */
+export function coreIdentity(): { version: string | null; git_commit: string | null; git_dirty: boolean | null } {
+  const root = PACKAGE_ROOT;
+  let version: string | null = null;
+  try {
+    version = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string }).version ?? null;
+  } catch {
+    /* no package.json: left out */
+  }
+  if (!existsSync(join(root, ".git"))) return { version, git_commit: null, git_dirty: null };
+  const commit = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" });
+  const status = spawnSync("git", ["-C", root, "status", "--porcelain", "--untracked-files=no"], { encoding: "utf8" });
+  return {
+    version,
+    git_commit: commit.status === 0 ? commit.stdout.trim() : null,
+    git_dirty: status.status === 0 ? status.stdout.trim() !== "" : null,
+  };
+}
+
+/** The core's own version - and its commit, when it runs from a clone - with the pi it runs on. */
+export function coreVersion(): { version: string | null; commit: string | null; changed: boolean | null; pi: string | null } {
+  const identity = coreIdentity();
+  return { version: identity.version, commit: identity.git_commit, changed: identity.git_dirty, pi: piVersion() ?? null };
 }

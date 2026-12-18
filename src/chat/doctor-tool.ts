@@ -2,7 +2,8 @@ import { join } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { projectDirOf } from "../project/index.ts";
-import { describeChecks, doctor, verdictOf } from "../system/index.ts";
+import { doctor } from "../doctor/index.ts";
+import { describeChecks, verdictOf } from "../system/index.ts";
 
 type AnyTool = ToolDefinition<any, any, any>;
 

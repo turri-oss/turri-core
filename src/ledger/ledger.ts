@@ -2,14 +2,17 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { currentChat } from "./chat-scope.ts";
-import { readProjectConfig } from "../project/index.ts";
-import { clientIdentity } from "../project/index.ts";
-import { currentPlace, onModelEvent, reportActivity, type ModelEvent, type UsageReport } from "./activity.ts";
+import {
+  clientIdentity,
+  currentChat,
+  currentPlace,
+  maskSecrets,
+  onModelEvent,
+  type ModelEvent,
+  type UsageReport,
+} from "../context/index.ts";
+import { readProjectConfig, ensureInScratch, isProjectDir, turriDirOf } from "../project/index.ts";
 import type { DiffWhere } from "../plain/index.ts";
-import { onHistoryEvent } from "../project/index.ts";
-import { maskSecrets } from "./masking.ts";
-import { ensureInScratch, isProjectDir, turriDirOf } from "../project/index.ts";
 
 /** A functional spec a pulse covers: the module whose spec it is - the pulse's own, or one below it - and its func-id there. */
 export interface PulseSpec {
@@ -55,11 +58,6 @@ export interface PulseCases {
  */
 
 export const LEDGER_DIR = "ledger";
-
-onHistoryEvent((event) => {
-  if (event.record !== undefined) record(event.record, event.place);
-  if (event.activity !== undefined) reportActivity(event.activity);
-});
 
 /** Megabytes of ledger a project keeps when `ledger-keep:` does not say. */
 export const DEFAULT_LEDGER_KEEP_MB = 100;

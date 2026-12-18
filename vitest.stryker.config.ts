@@ -9,13 +9,13 @@ export default mergeConfig(
   defineConfig({
     test: {
       exclude: [
-        "tests/regenerate/shell.test.ts",
-        "tests/regenerate/os-sandbox.test.ts",
-        "tests/regenerate/agent-shell.test.ts",
-        "tests/regenerate/services.test.ts",
-        "tests/regenerate/self-check.test.ts",
+        "tests/sandbox/shell.test.ts",
+        "tests/sandbox/os-sandbox.test.ts",
+        "tests/sandbox/agent-shell.test.ts",
+        "tests/agent/services.test.ts",
+        "tests/workbench/self-check.test.ts",
         "tests/regenerate/gates.test.ts",
-        "tests/regenerate/host-scripts.test.ts",
+        "tests/workbench/host-scripts.test.ts",
         "**/node_modules/**",
       ],
     },

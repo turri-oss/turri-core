@@ -8,6 +8,6 @@ export default defineConfig({
     root: ".",
     // A test that runs the testing scripts or real commands behind the sandbox can take a while.
     testTimeout: 60_000,
-    setupFiles: ["tests/setup.ts"],
+    setupFiles: ["tests/support/setup.ts"],
   },
 });

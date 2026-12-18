@@ -1,7 +1,54 @@
-export * from "./cases.ts";
-export * from "./change-view.ts";
-export * from "./chunk-plan.ts";
-export * from "./drift.ts";
-export * from "./renames.ts";
-export * from "./spec-steps.ts";
-export * from "./test-kinds.ts";
+export { codeCasesBlock, codeReviewCasesBlock, conformanceCasesBlock, conformanceReviewCasesBlock } from "./cases.ts";
+export { agentChanges, changeDiffInFiles } from "./change-view.ts";
+export {
+  llmChunkAgents,
+  MAX_LINES_PER_JOB,
+  MAX_SPECS_PER_JOB,
+  planChunks,
+  stepsOf,
+  type ChunkAgents,
+  type PlanInput,
+} from "./chunk-plan.ts";
+export {
+  casesOf,
+  codeWork,
+  stillWanted,
+  whyNotWanted,
+  type JobCases,
+  type ScenarioCases,
+  type ScenarioRef,
+  type TouchedSpec,
+} from "./drift.ts";
+export { makeRenames, pureRenames, renameText } from "./renames.ts";
+export {
+  applyChanges,
+  changesBetween,
+  isMove,
+  itemKey,
+  layoutOf,
+  parseTree,
+  resourcesChanged,
+  sameSpec,
+  scenarioLines,
+  sectionTag,
+  serializeTree,
+  summarizeDiff,
+  type SpecChange,
+  type SpecStep,
+} from "./spec-steps.ts";
+export {
+  conformanceLabel,
+  labelsPrompt,
+  labelsPromptFor,
+  misplacedConformanceTests,
+  misplacedTestsPrompt,
+  missingTestLabels,
+  orphanedLabels,
+  orphansPrompt,
+  scenarioLabel,
+  scenariosOf,
+  scenarioText,
+  testedSpecsOf,
+  type Scenario,
+  type TestedSpec,
+} from "./test-kinds.ts";

@@ -1,5 +1,6 @@
-import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
+import { isFileAt } from "../system/index.ts";
 import { CONFIG_FILE, CONFIG_KEYS, configModuleFor, configModuleOf, configModulePinned, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readProjectConfig } from "./config.ts";
 
 /**
@@ -55,14 +56,6 @@ export function isTestingScriptName(path: string): boolean {
   return scriptKind(path) !== undefined || PREPARE_NAME.test(basename(path));
 }
 
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /** The key in the project's config.turri.yaml that names each script. */
 const SCRIPT_KEYS: Record<ScriptKind, string> = {
   unit: CONFIG_KEYS.unittestsScript,
@@ -87,7 +80,7 @@ export function projectRootFor(plainFile: string, buildDir: string): string {
 function onlyScriptIn(dir: string, kind: ScriptKind | "prepare", claimed: Set<string> = new Set()): { path?: string; several?: string[] } {
   if (!existsSync(dir)) return {};
   const candidates = readdirSync(dir)
-    .filter((name) => (kind === "prepare" ? PREPARE_NAME.test(name) : scriptKind(name) === kind) && isFile(join(dir, name)) && !claimed.has(resolve(dir, name)))
+    .filter((name) => (kind === "prepare" ? PREPARE_NAME.test(name) : scriptKind(name) === kind) && isFileAt(join(dir, name)) && !claimed.has(resolve(dir, name)))
     .sort();
   if (candidates.length === 1) return { path: join(dir, candidates[0]!) };
   return candidates.length > 1 ? { several: candidates } : {};
@@ -133,7 +126,7 @@ export function findTestScripts(root: string, plainFile?: string, _buildDir?: st
       // Agents write in plain_modules: a script there could be changed by the work it judges.
       if (path.split(sep).includes("plain_modules")) {
         notes[kind] = `${file} names ${named.trim()} as the ${SCRIPT_KEYS[kind]}, inside plain_modules - where agents write, so it is not used.`;
-      } else if (isFile(path)) {
+      } else if (isFileAt(path)) {
         found[kind] = path;
         continue;
       } else {
@@ -156,7 +149,7 @@ export function findTestScripts(root: string, plainFile?: string, _buildDir?: st
   const preparePath = prepareNamed !== undefined ? resolve(root, prepareNamed.trim()) : undefined;
   if (preparePath !== undefined && preparePath.split(sep).includes("plain_modules")) {
     notes.prepare = `${file} names ${prepareNamed!.trim()} as the ${CONFIG_KEYS.prepareEnvironmentScript}, inside plain_modules - where agents write, so it is not used.`;
-  } else if (preparePath !== undefined && isFile(preparePath)) {
+  } else if (preparePath !== undefined && isFileAt(preparePath)) {
     found.prepare = preparePath;
   } else {
     if (preparePath !== undefined) notes.prepare = `${file} names ${prepareNamed!.trim()} as the ${CONFIG_KEYS.prepareEnvironmentScript}, and there is no such file.`;
@@ -249,53 +242,5 @@ export function requireTestScripts(
   if (scripts.unit === undefined) throw new MissingTestScriptError(moduleName, "unit", scripts.notes?.unit);
   if (needs.conformance && scripts.conformance === undefined) {
     throw new MissingTestScriptError(moduleName, "conformance", scripts.notes?.conformance);
-  }
-}
-
-/** A command `timeout` could not start, or a shell could not find - on a line of its own. */
-const COULD_NOT_RUN = /^(?:[^:]*: )?failed to run command [‘'`"]?([\w.+-]+)[’'`"]?: No such file or directory$/;
-const NOT_FOUND = /^(?:[^:]*: )?(?:line \d+: )?([\w.+-]+): command not found$/;
-
-export function missingToolchain(run: { exitCode: number; output: string }): { command?: string } | undefined {
-  if (run.exitCode === 0) return undefined;
-  const lines = run.output.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-  const named = (line: string): string | undefined => COULD_NOT_RUN.exec(line)?.[1] ?? NOT_FOUND.exec(line)?.[1];
-  if (run.exitCode === 69 || run.exitCode === 127) {
-    for (let at = lines.length - 1; at >= 0; at -= 1) {
-      const command = named(lines[at]!);
-      if (command !== undefined) return { command };
-    }
-    return {};
-  }
-  const last = lines.at(-1);
-  const command = last !== undefined ? named(last) : undefined;
-  return command !== undefined ? { command } : undefined;
-}
-
-export function onThisMachine(command: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
-  const windows = platform === "win32";
-  const read = (name: string) => (windows ? env[Object.keys(env).find((key) => key.toUpperCase() === name) ?? name] : env[name]);
-  const extensions = windows ? (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((ext) => ext.toLowerCase()) : [];
-  const names = [...extensions.map((ext) => `${command}${ext}`), command];
-  for (const dir of (read("PATH") ?? "").split(windows ? ";" : ":")) {
-    if (dir === "") continue;
-    for (const name of names) {
-      const path = join(dir, name);
-      try {
-        accessSync(path, constants.X_OK);
-      } catch {
-        continue;
-      }
-      if (!isFolder(path)) return path;
-    }
-  }
-  return undefined;
-}
-
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
   }
 }

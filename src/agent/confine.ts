@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
+import { canonicalPath } from "../system/index.ts";
 import { credentialRefusal, isCredentialFile } from "../sandbox/index.ts";
 import {
   createBashToolDefinition,
@@ -14,16 +15,11 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { renderPrompt } from "../project/index.ts";
-import { NOTES_FILE } from "../project/index.ts";
-import { ENVIRONMENT_ERROR_TOOL } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import { CODE_MAP_FILE, commandTimeoutMs, NOTES_FILE, projectDirOf, RECORD_FILE, TAKE_OUT_FILE, walledOff } from "../project/index.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./outputs.ts";
-import { CODE_MAP_FILE, projectDirOf, RECORD_FILE, TAKE_OUT_FILE } from "../project/index.ts";
-import { walledOff } from "../project/index.ts";
-import { commandTimeoutMs } from "../project/index.ts";
-import { reportLogNote } from "../ledger/index.ts";
-import { agentShell, type AgentShell } from "../sandbox/index.ts";
-import { anotherPulseIn, COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS } from "../sandbox/index.ts";
+import { reportLogNote } from "../context/index.ts";
+import { agentShell, anotherPulseIn, COMMAND_TIMEOUT_MS, ENVIRONMENT_ERROR_TOOL, MAX_COMMAND_TIMEOUT_MS, type AgentShell } from "../sandbox/index.ts";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 
 /**
@@ -82,22 +78,9 @@ export class ConfinementError extends Error {
   }
 }
 
-/** Resolve symlinks as far as the path exists, so a link cannot walk out of a root. */
-function canonical(path: string): string {
-  let head = resolve(path);
-  const tail: string[] = [];
-  for (;;) {
-    if (existsSync(head)) return join(realpathSync(head), ...tail.reverse());
-    const parent = dirname(head);
-    if (parent === head) return resolve(path);
-    tail.push(basename(head));
-    head = parent;
-  }
-}
-
 function within(path: string, root: string): boolean {
-  const target = canonical(path);
-  const base = canonical(root);
+  const target = canonicalPath(path);
+  const base = canonicalPath(root);
   return target === base || target.startsWith(base + sep);
 }
 

@@ -3,12 +3,12 @@ import { Type } from "typebox";
 import { DEFAULT_CONCEPTS, extractConceptsFromDefinition, extractConceptsFromSpecText } from "../plain/index.ts";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { reportActivity, reportStage } from "../ledger/index.ts";
+import { marksRegenerateAgain } from "../codebase/index.ts";
+import { reportActivity, reportStage } from "../context/index.ts";
 import { firstLine, record } from "../ledger/index.ts";
-import { marksRegenerateAgain } from "../project/index.ts";
 import { validateConcepts } from "../plain/index.ts";
 import { applyChanges, changesBetween, inconsistencies, layoutOf, makeStep, parseTree, serializeTree, type SpecChange, type SpecStep, type TestPlainPath } from "./spec-steps.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * The queue's work, cut into jobs of a size worth rendering.
@@ -970,7 +970,7 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   // What is about everything, the first group cannot carry within the limit: a job of its own ahead of it, when it holds on its own.
   const first = newChunks()[0];
   if (first !== undefined && sizeOf(first) > maxLines) {
-    const everything = implementationReqs.filter((change, index) => (placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all") === "all");
+    const everything = implementationReqs.filter((_, index) => (placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all") === "all");
     const standalone = everything.filter((change) => namedIn(textOf(change)).every((concept) => definitions.every((definition) => !definedBy(textOf(definition)).includes(concept))));
     if (standalone.length > 0) {
       first.reqs = first.reqs.filter((change) => !standalone.includes(change));
@@ -979,9 +979,10 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   }
 
   const draft = draftOf(chunks, net);
-  if (checkDraft(input, draft).length === 0) return draft;
+  const problems = checkDraft(input, draft);
+  if (problems.length === 0) return draft;
   // It does not hold together: a functional spec a job, every req with the first.
-  say(`the plan did not hold together (${checkDraft(input, draft)[0]?.slice(0, 120)}) - a functional spec a pulse`);
+  say(`the plan did not hold together (${problems[0]?.slice(0, 120)}) - a functional spec a pulse`);
   placement = undefined;
   builtTo.clear();
   groups.splice(0, groups.length, ...(await titled(numbered.map((spec, index) => ({ specs: [spec.number], title: titleOf(specs[index]!) })))));

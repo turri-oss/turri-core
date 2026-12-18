@@ -1,17 +1,29 @@
 import { resolve, sep } from "node:path";
-import { brokenConfig, inheritModel, modelOnly, modelSpec, projectModels, readProjectConfig, ROLE_THINKING, splitModelSpec, type ProjectConfig } from "../project/index.ts";
-import { checkModule } from "../project/index.ts";
-import { formatCheckResults } from "../project/index.ts";
-import { CONFORMANCE_OFF_REFUSAL, conformanceTestsOn } from "../project/index.ts";
-import { refuseTestPlainFile } from "../project/index.ts";
+import { exportModule, listFiles } from "../codebase/index.ts";
+import {
+  brokenConfig,
+  checkModule,
+  CONFORMANCE_OFF_REFUSAL,
+  conformanceTestsOn,
+  formatCheckResults,
+  inheritModel,
+  isTurriError,
+  modelOnly,
+  modelSpec,
+  MODULES_DIR,
+  projectDirOf,
+  projectModels,
+  readProjectConfig,
+  refuseTestPlainFile,
+  ROLE_THINKING,
+  splitModelSpec,
+  TurriError,
+  type ProjectConfig,
+} from "../project/index.ts";
 import { stopJob, whenBuildable } from "./buildable.ts";
-import { FunctionalSpecNotFound, functionalityCompletion, TestingStepsMissing, type DriftReport, type ModuleStatus, type WorkLoop } from "./loop.ts";
 import type { Job, JobRegistry } from "./jobs.ts";
-import { MODULES_DIR, projectDirOf } from "../project/index.ts";
-import { exportModule } from "../launch/index.ts";
-import { listFiles } from "../agent/index.ts";
+import { FunctionalSpecNotFound, functionalityCompletion, TestingStepsMissing, type DriftReport, type ModuleStatus, type WorkLoop } from "./loop.ts";
 import { startRunReport, type ModuleState } from "./run-report.ts";
-import { isTurriError, TurriError } from "../project/index.ts";
 
 /**
  * Work asked of the session's work loop - regenerating a module, or writing its conformance tests - as the chat's

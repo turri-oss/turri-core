@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_FILE, globalConfigFile, projectModels, readConfigFile, shownGlobalConfigFile } from "../project/index.ts";
+import { CONFIG_FILE, globalConfigFile, projectModels, readConfigFile, shownGlobalConfigFile, type ModelPair } from "../project/index.ts";
 import {
   BEDROCK_IN_REGION,
   bedrockDefaultModels,
@@ -12,7 +12,6 @@ import {
   VENDORS,
   type BedrockChoice,
   type BedrockMaker,
-  type ModelPair,
   type Vendor,
 } from "./init-config.ts";
 import type { ModelCatalogue } from "./model-check.ts";

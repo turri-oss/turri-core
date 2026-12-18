@@ -491,7 +491,7 @@ self.assertEqual(completed.returncode, 0, msg=completed.stderr)
 self.assertEqual(completed.stdout.strip(), "hello, world")
 ```
 
-Code that prints `goodbye` instead fails the test; the agent fixes the code, and the harness's own runs - the suite, then the unit tests - pass (`tests/regenerate/conformance-loop.test.ts`).
+Code that prints `goodbye` instead fails the test; the agent fixes the code, and the harness's own runs - the suite, then the unit tests - pass (`tests/conformance/conformance-loop.test.ts`).
 
 ## Agent sessions
 

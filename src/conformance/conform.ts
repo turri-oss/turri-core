@@ -1,16 +1,12 @@
 import { relative, resolve } from "node:path";
-import { slashed } from "../project/index.ts";
-import type { JobCases } from "../plan/index.ts";
+import { abandonWork, sectionsOf, startWork } from "../codebase/index.ts";
+import { reportLogNote, reportStage, unitOf } from "../context/index.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
-import { reportLogNote, reportStage, unitOf } from "../ledger/index.ts";
+import { missingTestLabels, type JobCases } from "../plan/index.ts";
+import { findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
+import { applySpecDiff, describeStop, snapshotSpec, specGapsText, type SpecSnapshot } from "../regenerate/index.ts";
+import { gapMark, gapsSince, type SpecGap } from "../workbench/index.ts";
 import { conformanceDirOf, notLandedWhy, renderConformanceTests, type RenderConformanceTestsResult } from "./conformance.ts";
-import { abandonWork, startWork } from "../project/index.ts";
-import { applySpecDiff, snapshotSpec, specGapsText, type SpecSnapshot } from "../regenerate/index.ts";
-import { gapMark, gapsSince, type SpecGap } from "../agent/index.ts";
-import { sectionsOf } from "../project/index.ts";
-import { describeStop } from "../regenerate/index.ts";
-import { missingTestLabels } from "../plan/index.ts";
-import { findTestScripts, projectRootFor, requireTestScripts } from "../agent/index.ts";
 
 /**
  * The conformance tests brought in line with a spec change: a conformance job of the work loop

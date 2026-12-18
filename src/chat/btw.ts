@@ -15,13 +15,12 @@ import { join } from "node:path";
 import type { AskUser, AskUserRequest } from "../agent/index.ts";
 import { confinedTools } from "../agent/index.ts";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /** How many tool calls the side agent may make before it is told to answer. */
 export const SIDE_CALLS = 20;
 
 /** How much of a transcript the side agent is shown, from its end. */
-const CONVERSATION_CHARS = 24_000;
 const SKILL_SESSION_CHARS = 16_000;
 
 /** "/btw what is a func-id?" -> "what is a func-id?"; "/btw" alone -> ""; anything else is not a side question. */

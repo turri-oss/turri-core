@@ -1,8 +1,82 @@
-export * from "./bedrock-region.ts";
-export * from "./init-config.ts";
-export * from "./installed-providers.ts";
-export * from "./login.ts";
-export * from "./model-check.ts";
-export * from "./model-names.ts";
-export * from "./open-project.ts";
-export * from "./sign-in.ts";
+export {
+  applyBedrockRegion,
+  bedrockRegionFor,
+  describeBedrockRegion,
+  regionInGeography,
+  type BedrockRegion,
+  type BedrockRegionSource,
+} from "./bedrock-region.ts";
+export {
+  BEDROCK_DEFAULT,
+  BEDROCK_GEOGRAPHIES,
+  BEDROCK_IN_REGION,
+  BEDROCK_REGIONS,
+  bedrockAwsRegion,
+  bedrockDefaultModels,
+  bedrockMakerOf,
+  bedrockMakers,
+  bedrockModels,
+  bedrockModelsIn,
+  bedrockNeedsAwsRegion,
+  bedrockPlaceOf,
+  bedrockRegionOf,
+  hasPreset,
+  initConfig,
+  makerLabel,
+  PLAIN_PAINT,
+  priced,
+  quickStartForCapture,
+  signInHelp,
+  vendorOf,
+  VENDORS,
+  type BedrockChoice,
+  type BedrockMaker,
+  type BedrockOffer,
+  type InitConfigOptions,
+  type InitConfigResult,
+  type Paint,
+  type PresetMaker,
+  type Vendor,
+  type VendorPreset,
+} from "./init-config.ts";
+export {
+  credentialsFile,
+  EXTENSION_PROVIDERS,
+  installedModelRuntime,
+  installedProviders,
+  LOADING_PROVIDERS,
+  loginDeviceId,
+  runtimeWithProviders,
+} from "./installed-providers.ts";
+export {
+  askLogin,
+  loginContext,
+  modelsNamedIn,
+  providersOf,
+  type LoginAnswer,
+  type LoginChoice,
+  type LoginContext,
+  type LoginGiven,
+  type LoginQuestions,
+} from "./login.ts";
+export {
+  checkModels,
+  modelsInUse,
+  piModelAccess,
+  piModelCatalogue,
+  signIn,
+  type CatalogueModel,
+  type ModelAccess,
+  type ModelCatalogue,
+} from "./model-check.ts";
+export { describeResolution, resolveModel } from "./model-names.ts";
+export {
+  showingTurriPage,
+  SIGN_IN_NAME,
+  signInOptions,
+  signInState,
+  turriSignInPage,
+  type SignInSource,
+  type SignInState,
+  type SignInWay,
+} from "./sign-in.ts";

@@ -2,11 +2,9 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { renderPrompt } from "../project/index.ts";
-import { resourceFile } from "../plain/index.ts";
-import { collectLinkedResources, type MarshalledPlainSource } from "../plain/index.ts";
-import { scriptKind } from "../agent/index.ts";
-import { ensureInScratch, isWithin, modulesScratchDir, slashed } from "../project/index.ts";
+import { collectLinkedResources, resourceFile, type MarshalledPlainSource } from "../plain/index.ts";
+import { ensureInScratch, isWithin, modulesScratchDir, scriptKind, slashed } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 export interface LoadedResource {
   text: string;

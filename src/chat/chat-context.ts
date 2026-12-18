@@ -3,11 +3,14 @@ import { join, posix, relative, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { appendChatEntry, BANNER_ENTRY } from "./chat-entries.ts";
 import type { TurriCore, TurriHost } from "./chats.ts";
-import { clientIdentity } from "../project/index.ts";
+import { clientIdentity } from "../context/index.ts";
+import { describeStdlib } from "../plain/index.ts";
 import {
   AGENT_ROLES,
   CONFIG_FILE,
   configLines,
+  defaultParallelJobs,
+  findTestScripts,
   globalAgentsFile,
   hasProjectConfig,
   LEGACY_CONFIG_FILE,
@@ -19,22 +22,35 @@ import {
   readConfigFile,
   readProjectConfig,
   roleModel,
+  slashed,
+  stackOnMachine,
+  turnOnConformanceTests,
   withConfigModule,
 } from "../project/index.ts";
-import { turnOnConformanceTests } from "../project/index.ts";
-import { conversationIdentity } from "./identity.ts";
-import { PACKAGE_ROOT } from "../plain/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { defaultParallelJobs } from "../pulses/index.ts";
+import { loadRules, renderPrompt, renderRulesBlock, toolchainsBlock } from "../prompts/index.ts";
 import { sandboxAvailable, sandboxSummary } from "../sandbox/index.ts";
-import { slashed } from "../project/index.ts";
-import { findTestScripts } from "../project/index.ts";
-import { loadRules, renderRulesBlock } from "../project/index.ts";
 import type { SkillCatalogue } from "../skills/index.ts";
-import { readScript, scriptAgainstMachine, stackOnMachine, toolchainsBlock } from "../system/index.ts";
-import { describeStdlib } from "../plain/index.ts";
+import { PACKAGE_ROOT, readScript, scriptAgainstMachine } from "../system/index.ts";
 
 export const ONE_FRAME_MS = 20;
+
+/**
+ * Who the conversation's agent is: turri, and what it does - first, so it speaks as turri, in the first person. Where
+ * the person watches the work is the front end's surface, in its own words; without one, no view is named.
+ */
+export function conversationIdentity(surface?: string): string {
+  const text = surface?.trim() ?? "";
+  return renderPrompt("chat/identity", { hosted: text !== "", surface: text });
+}
+
+/** turri as the terminal runs it. */
+export const TURRI_IDENTITY = conversationIdentity();
+
+/** Starting a project from the conversation without a skill. */
+export const NEW_PROJECT = renderPrompt("chat/new-project");
+
+/** Hint to use `/capture` for bringing an existing codebase under ***plain. */
+export const CAPTURE_HINT = renderPrompt("chat/new-project-capture");
 
 export function conversationSystemPrompt(base: string, host: TurriHost, blocks: string[], chat: string): string {
   const prompt = [base, conversationIdentity(host.surface), ...blocks].filter((part) => part !== "").join("\n\n");

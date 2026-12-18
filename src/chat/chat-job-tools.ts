@@ -2,33 +2,45 @@ import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { captureConsole, describeCaptured, withCacheLifetimes } from "../agent/index.ts";
 import { listSubagents } from "../capture/index.ts";
+import { historyLog } from "../codebase/index.ts";
+import { currentChat, describeUsage, type SpecConflict } from "../context/index.ts";
+import { describeLaunchLine, runningLaunched } from "../launch/index.ts";
+import { describeResolution, resolveModel } from "../models/index.ts";
+import { defaultBuildDir, HISTORY_DIR, modelSpec, projectModels, readProjectConfig, splitModelSpec } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import {
+  describeJob,
+  describeModules,
+  describePastPulse,
+  describeRuns,
+  didNotLand,
+  earlierPulses,
+  formatDuration,
+  ledgerProjects,
+  lookAhead,
+  pulseName,
+  shouldWait,
+  STOPPED_ON_REQUEST,
+  whyFailed,
+  type Job,
+  type JobOutcome,
+  type JobRegistry,
+  type ModuleStatus,
+  type PlannedPulse,
+  type WorkLoop,
+  stopJob,
+} from "../pulses/index.ts";
+import { describeSpecConflict } from "../regenerate/index.ts";
 import { shownAfterCommand } from "./chat-commands-work.ts";
 import { parallelJobs } from "./chat-context.ts";
 import { appendChatEntry, HISTORY_ENTRY, JOB_ENTRY, type JobAnnouncement } from "./chat-entries.ts";
-import { currentChat } from "../ledger/index.ts";
 import { sessionLaunches, shownJobs, workLoopFor, workLoops } from "./chat-state.ts";
 import type { TurriCore } from "./chats.ts";
-import { modelSpec, projectModels, readProjectConfig, splitModelSpec } from "../project/index.ts";
 import { doctorTool } from "./doctor-tool.ts";
-import { describeLaunchLine } from "../launch/index.ts";
 import { registerLogin } from "./login-command.ts";
-import { fromWorkingDir, haltLaunched, stopJob, WORKING_DIR_PARAM } from "./loop-tools.ts";
-import { withCacheLifetimes } from "../agent/index.ts";
-import { lookAhead } from "../pulses/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { captureConsole, describeCaptured } from "../agent/index.ts";
-import { describeUsage, type SpecConflict } from "../ledger/index.ts";
-import { whyFailed } from "../pulses/index.ts";
-import { didNotLand } from "../pulses/index.ts";
-import { describeJob, formatDuration, pulseName, shouldWait, STOPPED_ON_REQUEST, type Job, type JobOutcome, type JobRegistry } from "../pulses/index.ts";
-import { runningLaunched } from "../launch/index.ts";
-import { describePastPulse, describeRuns, earlierPulses, ledgerProjects } from "../pulses/index.ts";
-import { HISTORY_DIR, historyLog } from "../project/index.ts";
-import { describeModules, type ModuleStatus, type PlannedPulse, type WorkLoop } from "../pulses/index.ts";
-import { describeResolution, resolveModel } from "../models/index.ts";
-import { defaultBuildDir } from "../project/index.ts";
-import { describeSpecConflict } from "../regenerate/index.ts";
+import { fromWorkingDir, haltLaunched, WORKING_DIR_PARAM } from "./loop-tools.ts";
 import { givenWay, registerSettings, ruleNames, type LiveHooks } from "./settings.ts";
 
 const EARLIER_RUNS = 3;

@@ -1,4 +1,4 @@
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * How many questions an interview may put to the person in each phase it caps, and how broad each is - the

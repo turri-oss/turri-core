@@ -12,6 +12,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { ExportedCode } from "../codebase/index.ts";
 import {
   describeExport,
   describeFreed,
@@ -25,13 +26,12 @@ import {
   startLaunched,
   turriFrees,
   whoHolds,
-  type ExportedCode,
   type Freed,
 } from "./launch.ts";
 import { machineChange, machineChangeReason } from "../sandbox/index.ts";
 import { projectDirOf, turriDirOf } from "../project/index.ts";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import type { Launch, LaunchOutcome } from "./launch-track.ts";
 
 /**

@@ -1,18 +1,37 @@
-export * from "./ask.ts";
-export * from "./compaction.ts";
-export * from "./confine.ts";
-export * from "./environment-error.ts";
-export * from "./list-arguments.ts";
-export * from "./notes.ts";
-export * from "./outputs.ts";
-export * from "./pi.ts";
-export * from "./plain-files.ts";
-export * from "./quiet.ts";
-export * from "./self-check.ts";
-export * from "./self-invocation.ts";
-export * from "./services.ts";
-export * from "./submit-work.ts";
-export * from "./test-scripts.ts";
-export * from "./testing.ts";
-export * from "./tooling-tools.ts";
-export * from "./web.ts";
+export {
+  DECLINED,
+  isChat,
+  runAsk,
+  type AskUser,
+  type AskUserIO,
+  type AskUserRequest,
+  type DialogAsked,
+} from "./ask.ts";
+export { confinedTools, createDeleteTool } from "./confine.ts";
+export { keepTestOutput, shownTestOutput, truncateOutput } from "./outputs.ts";
+export {
+  ask,
+  BEGIN,
+  createExecutor,
+  createJudge,
+  DEFAULT_TURN_LIMIT_MS,
+  inheritProviders,
+  inheritThinkingLevel,
+  refuseIfModelIsBlind,
+  stopTurn,
+  timeTurns,
+  withCacheLifetimes,
+  type TurnOptions,
+} from "./pi.ts";
+export { changedFiles, plainEditableFiles, plainWriteTools } from "./plain-files.ts";
+export { beginCapture, captureConsole, describeCaptured } from "./quiet.ts";
+export {
+  askedForCommandLine,
+  refusal,
+  selfInvocation,
+  skillShell,
+  TOOLS_NOT_CLI,
+} from "./self-invocation.ts";
+export { createServiceTools } from "./services.ts";
+export { toolingFileTools } from "./tooling-tools.ts";
+export { createWebTools, WEB_TOOLS } from "./web.ts";

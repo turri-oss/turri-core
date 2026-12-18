@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { DECLINED, runAsk, type AskUser, type AskUserIO, type AskUserRequest, type DialogAsked } from "../agent/index.ts";
 import { askWithAsides } from "./btw.ts";
 import { appendChatEntry, INTERVIEW_ENTRY, type Exchange } from "./chat-entries.ts";
-import { currentChat } from "../ledger/index.ts";
+import { currentChat } from "../context/index.ts";
 import { createAskUserTool } from "../skills/index.ts";
 
 export type { Exchange };

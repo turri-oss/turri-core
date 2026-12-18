@@ -1,9 +1,8 @@
-import { ask, BEGIN, createExecutor, stopTurn } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { ask, BEGIN, confinedTools, createDeleteTool, createExecutor, stopTurn } from "../agent/index.ts";
+import { byFileText, type CodeMap } from "../codebase/index.ts";
+import { reportStage, unitOf } from "../context/index.ts";
 import { modelOnly, modelSpec } from "../project/index.ts";
-import { reportStage, unitOf } from "../ledger/index.ts";
-import { byFileText, type CodeMap } from "../project/index.ts";
-import { confinedTools, createDeleteTool } from "../agent/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * The take-out: the first half of building a `build-into:` folder's functional specs again from scratch

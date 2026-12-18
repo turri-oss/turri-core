@@ -2,42 +2,82 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager, type AgentSession, type ExtensionAPI, type ExtensionFactory, type ExtensionUIContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { runAsk, type AskUserIO, type DialogAsked } from "../agent/index.ts";
-import { inChat } from "../ledger/index.ts";
-import { isChatEntry, type ChatEntry } from "../chat/index.ts";
-import type { ModelOutOfReach } from "../chat/index.ts";
-import { lastRun, type RunRecord } from "../chat/index.ts";
-import { interruptChat, type ChatInfo, type ChatState, type TurriCore, type TurriHost } from "../chat/index.ts";
-import type { ClientInfo } from "../project/index.ts";
-import { configFilesOf, modelSpec, projectModels, readProjectConfig, setConfigOverrides, splitModelSpec, type ConfigOverrides, type PulseMode } from "../project/index.ts";
-import { readSetting, settingOf, type SettingKey, type SettingValues } from "../project/index.ts";
-import { createTurriCore, parallelJobs, plannedLoop, sessionLaunchesOf, sessionLoop, turnOnConformance } from "../chat/index.ts";
-import { PACKAGE_ROOT } from "../system/index.ts";
-import { isTurriError, TurriError } from "../project/index.ts";
-import { runSkill } from "../skills/index.ts";
-import { LOADING_PROVIDERS } from "../models/index.ts";
-import { haltLaunched, stopJob } from "../chat/index.ts";
-import { lookAhead, nextPulses } from "../pulses/index.ts";
-import { describeTurnIncident, type ModelEvent } from "../ledger/index.ts";
-import type { Job } from "../pulses/index.ts";
-import { followLaunchedLogs, runningLaunched, stopLaunched, type LaunchedProcess } from "../launch/index.ts";
+import type { CaptureProgress, SubagentRun } from "../capture/index.ts";
+import {
+  changeSetting,
+  createTurriCore,
+  givenValue,
+  haltLaunched,
+  interruptChat,
+  isChatEntry,
+  parallelJobs,
+  plannedLoop,
+  reachable,
+  ruleNames,
+  sessionLaunchesOf,
+  sessionLoop,
+  settingCandidates,
+  turnOnConformance,
+  type ChatEntry,
+  type ChatInfo,
+  type ChatState,
+  type ModelOutOfReach,
+  type SessionEvent,
+  type SessionSpending,
+  type SkillProgress,
+  type TurriCore,
+  type TurriHost,
+} from "../chat/index.ts";
+import { inChat, type ClientInfo, type ModelEvent } from "../context/index.ts";
+import { followLaunchedLogs, runningLaunched, stopLaunched, type Launch, type LaunchedProcess } from "../launch/index.ts";
 import { onLedgerEvent, type LedgerEntry } from "../ledger/index.ts";
-import { filesStamp, projectFiles, projectFilesStamp, type ProjectFiles } from "../project/index.ts";
-import { earlierPulses, ledgerProjects, type RunView } from "../pulses/index.ts";
-import type { ModuleStatus, PlannedPulse } from "../pulses/index.ts";
-import { skillRunDir } from "../project/index.ts";
-import { createSpecMapSource, defaultMapFiles, type MarkedPage } from "../pulses/index.ts";
-import { projectStanding, type ModuleStanding } from "../pulses/index.ts";
-import { prepareCheck, type CheckRequest } from "../sentinel/index.ts";
-import type { Launch } from "../launch/index.ts";
-import type { Conclusion, Notice, NoticeAnswer } from "../sentinel/index.ts";
-import type { SessionEvent, SkillProgress } from "../chat/index.ts";
-import type { CaptureProgress } from "../capture/index.ts";
-import type { SubagentRun } from "../capture/index.ts";
-import type { SessionSpending } from "../chat/index.ts";
-import { changeSetting, givenValue, reachable, ruleNames, settingCandidates } from "../chat/index.ts";
-import { discoverSkills } from "../skills/index.ts";
-import { loadSkill, type Skill } from "../skills/index.ts";
-import { runWork, type WorkRequest, type WorkResult, type WorkRunOptions } from "../pulses/index.ts";
+import { LOADING_PROVIDERS } from "../models/index.ts";
+import {
+  configFilesOf,
+  filesStamp,
+  isTurriError,
+  lastRun,
+  modelSpec,
+  projectFiles,
+  projectFilesStamp,
+  projectModels,
+  readProjectConfig,
+  readSetting,
+  setConfigOverrides,
+  settingOf,
+  skillRunDir,
+  splitModelSpec,
+  TurriError,
+  type ConfigOverrides,
+  type ProjectFiles,
+  type PulseMode,
+  type RunRecord,
+  type SettingKey,
+  type SettingValues,
+} from "../project/index.ts";
+import {
+  createSpecMapSource,
+  defaultMapFiles,
+  earlierPulses,
+  ledgerProjects,
+  lookAhead,
+  nextPulses,
+  projectStanding,
+  runWork,
+  stopJob,
+  type Job,
+  type MarkedPage,
+  type ModuleStanding,
+  type ModuleStatus,
+  type PlannedPulse,
+  type RunView,
+  type WorkRequest,
+  type WorkResult,
+  type WorkRunOptions,
+} from "../pulses/index.ts";
+import { prepareCheck, type CheckRequest, type Conclusion, type Notice, type NoticeAnswer } from "../sentinel/index.ts";
+import { discoverSkills, loadSkill, runSkill, type Skill } from "../skills/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
 
 /**
  * turri's session: one project's chats, work, launches and sentinel, for any front end - a terminal, a desktop app, an

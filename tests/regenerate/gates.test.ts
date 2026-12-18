@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { describeStop } from "../../src/regenerate/stop-report.ts";
-import { type TestRun, verifyUnitSuite } from "../../src/agent/testing.ts";
-import { setScriptTimeoutForTests } from "../../src/agent/test-scripts.ts";
-import { UNIT_SCRIPT, writeTestScripts } from "../test-scripts.ts";
+import { type TestRun, verifyUnitSuite } from "../../src/workbench/testing.ts";
+import { setScriptTimeoutForTests } from "../../src/workbench/test-scripts.ts";
+import { UNIT_SCRIPT, writeTestScripts } from "../support/index.ts";
 
 let root: string;
 let code: string;
@@ -96,7 +96,7 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
       const verdict = await verifyUnitSuite(code, [], script());
       expect(verdict.ok).toBe(true);
     }
-    const { runUnitScript } = await import("../../src/agent/test-scripts.ts");
+    const { runUnitScript } = await import("../../src/workbench/test-scripts.ts");
     for (let i = 0; i < 3; i += 1) {
       const run = await runUnitScript(code, script());
       expect(run.output).toContain("test_app.py");

@@ -2,9 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { basename, join } from "node:path";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { maskSecrets } from "../ledger/index.ts";
+import { maskSecrets, pulseWrote } from "../context/index.ts";
 import { modulesScratchDir } from "../project/index.ts";
-import { pulseWrote } from "../ledger/index.ts";
 
 /**
  * Output truncation and full-output keeping (`read_output`) for confined shells and test runs.

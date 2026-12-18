@@ -1,11 +1,11 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { BASE_DIRECTIVE, IMPORTS_DIRECTIVE, keptForParse, namesIn, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, withParseCache, type ParseOptions } from "../plain/index.ts";
+import { resolveTemplateDirs, BASE_DIRECTIVE, IMPORTS_DIRECTIVE, keptForParse, namesIn, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, withParseCache, type ParseOptions } from "../plain/index.ts";
 import { getFrids } from "../plain/index.ts";
 import { readProjectConfig } from "./config.ts";
 import { isStdlibModule } from "../plain/index.ts";
 import { FUNC_ID_KEY, loadFrontmatter } from "../plain/index.ts";
-import { buildDirUnder, isWithin, modulesRoot, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { buildDirUnder, isWithin, modulesRoot, projectDirOf } from "./paths.ts";
 import { buildIntoOf } from "./place.ts";
 
 /**

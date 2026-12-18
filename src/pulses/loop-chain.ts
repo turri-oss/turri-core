@@ -1,22 +1,56 @@
 import { readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, posix, relative, resolve } from "node:path";
-import { testDirOf } from "../project/index.ts";
-import { keptForParse, plainFileParser, withParseCache } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_PLAIN_FILES, type MarshalledPlainSource, type TestPlainFileBinding } from "../plain/index.ts";
-import { STDLIB_ROOT } from "../plain/index.ts";
-import { testPlainFilesOf } from "../project/index.ts";
-import { hasFiles } from "../project/index.ts";
+import { basename, dirname, posix, relative, resolve } from "node:path";
+import {
+  builtTips,
+  chainsToTheEnd,
+  chainTree,
+  codeTree,
+  hasFiles,
+  isOldRecord,
+  isOneCodebase,
+  marksTestsAgain,
+  oneCodebaseChain,
+  readRecord,
+  withResourceDigests,
+} from "../codebase/index.ts";
 import { conformanceDirOf } from "../conformance/index.ts";
-import { locateDiffLines, type DiffWhere } from "../plain/index.ts";
+import {
+  ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
+  CONFORMANCE_TESTS,
+  FUNCTIONAL_REQUIREMENTS,
+  hasScenarios,
+  keptForParse,
+  locateDiffLines,
+  plainFileParser,
+  resolveTemplateDirs,
+  STDLIB_DIR,
+  TEST_PLAIN_FILES,
+  testedFuncIds,
+  withParseCache,
+  type DiffWhere,
+  type MarshalledPlainSource,
+  type TestPlainFileBinding,
+} from "../plain/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
 import { casesOf, codeWork } from "../plan/index.ts";
+import {
+  buildIntoOf,
+  buildIntoProblem,
+  importingModules,
+  isImportModule,
+  isWithin,
+  projectDirOf,
+  resolveBaseChain,
+  slashed,
+  stepsToScenarios,
+  testDirOf,
+  testingGap,
+  testPlainFilesOf,
+  type ChainEntry,
+} from "../project/index.ts";
+import { renderSpecDiff, specFilesOf, type ChainEnd, type SpecSnapshot } from "../regenerate/index.ts";
 import { FunctionalSpecNotFound, TestingStepsMissing, type ModuleCompletion, type PlannedJob } from "./loop-types.ts";
-import { isWithin, projectDirOf, resolveTemplateDirs, slashed } from "../project/index.ts";
-import { buildIntoOf, buildIntoProblem } from "../project/index.ts";
-import type { ChainEnd } from "../regenerate/index.ts";
-import { chainTree, codeTree, hasScenarios, isOldRecord, marksTestsAgain, readRecord, testedFuncIds, withResourceDigests } from "../project/index.ts";
-import { renderSpecDiff, specFilesOf, type SpecSnapshot } from "../regenerate/index.ts";
-import { builtTips, chainsToTheEnd, importingModules, isImportModule, isOneCodebase, oneCodebaseChain, resolveBaseChain, type ChainEntry } from "../project/index.ts";
-import { stepsToScenarios, testingGap } from "../project/index.ts";
 
 export const tipOf = (chain: ChainEntry[]): ChainEntry => chain.at(-1)!;
 
@@ -191,7 +225,11 @@ export function testPlainPathOf(tree: MarshalledPlainSource, moduleName: string,
 export function whereInFiles(diff: string, chain: ChainEntry[]): DiffWhere {
   try {
     const files = [...chain].reverse().flatMap((entry) => [...specFilesOf(entry.plainFile), ...testPlainFilesOf(entry.plainFile)]);
-    const nameOf = (path: string) => slashed(isWithin(path, join(STDLIB_ROOT, "stdlib")) ? relative(STDLIB_ROOT, path) : relative(projectDirOf(chain.at(-1)!.plainFile), path) || basename(path));
+    const nameOf = (path: string) => {
+      if (isWithin(path, STDLIB_DIR)) return slashed(relative(PACKAGE_ROOT, path));
+      const project = projectDirOf(chain.at(-1)!.plainFile);
+      return slashed(relative(project, path) || basename(path));
+    };
     const unique = [...new Set(files)].map((path) => ({ name: nameOf(path), text: readFileSync(path, "utf8") }));
     return locateDiffLines(diff, unique);
   } catch {

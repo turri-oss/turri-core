@@ -3,7 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_KEEP_MB, readProjectConfig, configModuleOf } from "../project/index.ts";
-import { registerSecrets } from "../ledger/index.ts";
+import { registerSecrets } from "../context/index.ts";
 import { projectRootOf, modulesScratchDir } from "../project/index.ts";
 
 /**

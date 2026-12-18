@@ -1,0 +1,57 @@
+export {
+  addAgentReport,
+  clearOfStop,
+  currentJob,
+  currentPlace,
+  currentStopSignal,
+  describeAgents,
+  describeToolCall,
+  describeToolResult,
+  describeTurnIncident,
+  describeUsage,
+  JobStoppedError,
+  onModelEvent,
+  reportActivity,
+  reportAgent,
+  reportLogNote,
+  reportModelEvent,
+  reportNote,
+  reportNow,
+  reportSpec,
+  reportSpecConflict,
+  reportStage,
+  reportTranscript,
+  reportUsage,
+  unitOf,
+  withActivity,
+  withPlace,
+  withStopSignal,
+  type ActivitySink,
+  type AgentReport,
+  type AgentTally,
+  type BuildingSpec,
+  type ModelEvent,
+  type SpecConflict,
+  type TranscriptEntry,
+  type UsageReport,
+} from "./activity.ts";
+export {
+  currentChat,
+  inChat,
+  type ChatScope,
+} from "./chat-scope.ts";
+export {
+  clientIdentity,
+  setClient,
+  type ClientInfo,
+} from "./client.ts";
+export {
+  maskSecrets,
+  maskingStream,
+  maskToolResults,
+  registerSecrets,
+} from "./masking.ts";
+export {
+  pulseEnded,
+  pulseWrote,
+} from "./pulse-files.ts";

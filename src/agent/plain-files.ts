@@ -25,7 +25,7 @@ function outsidePlain(path: string): boolean {
  * what a running app writes. `also`: paths that were among them before, digested while they are there, so one a skill
  * stopped linking or naming is still seen if it changed it.
  */
-export function projectFiles(root: string, also: Iterable<string> = []): Map<string, string> {
+export function plainEditableFiles(root: string, also: Iterable<string> = []): Map<string, string> {
   const all: string[] = [];
   const walk = (dir: string, depth: number) => {
     if (depth > 8) return;
@@ -91,7 +91,7 @@ export function changedFiles(before: Map<string, string>, after: Map<string, str
 
 /**
  * Why a skill's agent may not write a path, or nothing when it may. It writes the project's ***plain: a file of it
- * (`projectFiles`), or a new one - a resource it is about to link, a testing script - anywhere in the project but where
+ * (`plainEditableFiles`), or a new one - a resource it is about to link, a testing script - anywhere in the project but where
  * what is built, launched or installed lives. Never an existing file that is not the ***plain's: the code, a launch,
  * what an app it started writes.
  */
@@ -106,7 +106,7 @@ export function plainWriteRefusal(root: string, path: string): string | undefine
       "built, launched and installed, and turri's own. A skill writes .plain files, the resources they link and the testing scripts."
     );
   }
-  if (existsSync(absolute) && !projectFiles(root).has(inProject)) {
+  if (existsSync(absolute) && !plainEditableFiles(root).has(inProject)) {
     return (
       `${inProject} is not the project's ***plain: no .plain file links it, and it is not a testing script or a ` +
       "config.turri*.yaml. A skill changes only those - link a resource from the ***plain before changing it."

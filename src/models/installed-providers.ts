@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { createAgentSessionServices, getAgentDir, ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { createAgentSessionServices, getAgentDir, ModelRegistry, ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 
 /**
  * The model providers the person's pi extensions register - a Claude subscription through Claude Code
@@ -96,4 +96,14 @@ export async function runtimeWithProviders(source: ModelRegistry | undefined): P
   }
   await runtime.refresh({ allowNetwork: false });
   return runtime;
+}
+
+/** Where pi keeps the credentials of the providers signed in to. */
+export function credentialsFile(agentDir = getAgentDir()): string {
+  return join(agentDir, "auth.json");
+}
+
+/** pi's id for this machine, as a provider's sign-in asks for it. */
+export function loginDeviceId(cwd: string, agentDir = getAgentDir()): string {
+  return SettingsManager.create(cwd, agentDir).getOrCreateDeviceId();
 }

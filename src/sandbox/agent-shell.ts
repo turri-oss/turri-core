@@ -1,10 +1,11 @@
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { readProjectConfig, configModuleOf } from "../project/index.ts";
-import { reportNote } from "../ledger/index.ts";
+import { reportNote } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { agentEnvironment, DARWIN_TEMP_SUFFIX, packageCacheDir, TOOLCHAIN_VARIABLES } from "./agent-env.ts";
 import { afterCommand, auditMessage, beforeCommand } from "./audit.ts";
-import { checkCommand, machineReadable, type CheckResult, type CommandFence } from "./command-check.ts";
+import { checkCommand, type CheckResult, type CommandFence } from "./command-check.ts";
+import { machineReadable } from "../system/index.ts";
 import { darwinUserDirs, machineFor, sandboxAvailable, sandboxWrap, type SandboxFence, type Wall } from "./os-sandbox.ts";
 import { MODULES_DIR, projectRootOf } from "../project/index.ts";
 import { placeContaining, walledOff } from "../project/index.ts";

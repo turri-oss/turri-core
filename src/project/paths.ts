@@ -1,10 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import { resolveTemplateDirs } from "../plain/index.ts";
-import { STDLIB_DIR } from "../plain/index.ts";
-
-export { resolveTemplateDirs, STDLIB_DIR };
 
 /** A module's code record and its tests' - `code/.turri.json`, `tests/.turri.json` (records.ts). */
 export const RECORD_FILE = ".turri.json";
@@ -48,6 +44,11 @@ export function isWithin(path: string, root: string): boolean {
  */
 export function slashed(path: string): string {
   return sep === "/" ? path : path.split(sep).join("/");
+}
+
+/** A file name as shown to the person, relative to the project. */
+export function projectFileName(path: string, projectDir: string): string {
+  return slashed(relative(projectDir, resolve(path)));
 }
 
 export const MODULES_DIR = "plain_modules";

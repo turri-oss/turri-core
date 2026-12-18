@@ -6,7 +6,7 @@
 export const PARTS = {
   "chunk-plan": ["src/plan/chunk-plan.ts"],
   "spec-steps": ["src/plan/spec-steps.ts"],
-  records: ["src/project/records.ts"],
+  records: ["src/codebase/records.ts"],
   drift: ["src/plan/drift.ts", "src/plan/cases.ts", "src/pulses/lanes.ts", "src/regenerate/steering.ts"],
 };
 

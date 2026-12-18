@@ -1,6 +1,6 @@
 import { DEFAULT_CONCEPTS, extractConceptsFromDefinition, extractConceptsFromSpecText } from "../plain/index.ts";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
-import { codeTree, conformanceTarget, marksConformAgain, marksRegenerateAgain } from "../project/index.ts";
+import { codeTree, conformanceTarget, marksConformAgain, marksRegenerateAgain } from "../codebase/index.ts";
 import { applyChanges, changesBetween, isMove, parseTree, resourcesChanged, serializeTree, type SpecChange } from "./spec-steps.ts";
 
 /**

@@ -1,16 +1,13 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { currentChat } from "../context/index.ts";
+import { launchedNote, launchTool, replacedNote, stopLaunched, type Launch } from "../launch/index.ts";
+import { readProjectConfig } from "../project/index.ts";
+import { pulseName, shouldWait, type JobRegistry } from "../pulses/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
 import { answerSideQuestion, BTW_HOW, runningSkill, skillSessionText, transcriptOf } from "./btw.ts";
 import { appendChatEntry, LAUNCH_MESSAGE, sendChatMessage, SIDE_ENTRY } from "./chat-entries.ts";
-import { currentChat } from "../ledger/index.ts";
 import { chatModelOf, sessionLaunches, workLoops } from "./chat-state.ts";
-import { readProjectConfig } from "../project/index.ts";
-import { launchedNote, replacedNote } from "../sentinel/index.ts";
-import { launchTool } from "../launch/index.ts";
-import type { Launch } from "../launch/index.ts";
 import { haltTool } from "./loop-tools.ts";
-import { PACKAGE_ROOT } from "../plain/index.ts";
-import { pulseName, shouldWait, type JobRegistry } from "../pulses/index.ts";
-import { stopLaunched } from "../launch/index.ts";
 import { surfaceOf } from "./surface.ts";
 
 export function registerSideQuestions(pi: ExtensionAPI, cwd: string, jobs: JobRegistry) {

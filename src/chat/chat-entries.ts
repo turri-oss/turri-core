@@ -6,7 +6,7 @@ import type { CustomMessageEntry, ExtensionAPI, SessionEntry } from "@earendil-w
 import type { Notice, Conclusion } from "../sentinel/index.ts";
 import type { Job } from "../pulses/index.ts";
 import type { LaunchStatus } from "../launch/index.ts";
-import type { ScriptKind } from "../agent/index.ts";
+import type { ScriptKind } from "../project/index.ts";
 
 /**
  * What turri keeps in a chat besides its messages: the custom entries it appends, and the custom messages it sends that

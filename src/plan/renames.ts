@@ -1,11 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
-import { reportActivity } from "../ledger/index.ts";
+import { abandonWork, landWork, listFiles, marksRegenerateAgain, marksTestsAgain, sameHistories, startWork, writeCodeRecord, writeTestsRecord } from "../codebase/index.ts";
+import { reportActivity } from "../context/index.ts";
 import { record, type LedgerPlace } from "../ledger/index.ts";
-import { abandonWork, landWork, sameHistories, startWork } from "../project/index.ts";
-import { marksRegenerateAgain, marksTestsAgain, writeCodeRecord, writeTestsRecord } from "../project/index.ts";
-import { listFiles } from "../project/index.ts";
 
 /**
  * Pure renames - see docs/regenerating.md. A func-id or a scenario-id given another name, and nothing else changed with

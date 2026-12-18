@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isFolder } from "../system/index.ts";
 import { collectConcepts } from "./concepts.ts";
 import { MissingTestPlainFileError, PlainSyntaxError, UnsupportedBase64Content } from "./errors.ts";
 import { findLargeBase64Blob, relativeResourcePath } from "./files.ts";
@@ -37,14 +38,6 @@ export interface ProjectParseResult {
 
 const PLAIN_SOURCE_FILE_EXTENSION = ".plain";
 
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
 /**
  * `[path, name]` of every .plain file under the test folders: folder by folder, and within one by path - each
  * folder's files before its subfolders', as `os.walk` gives them. A test folder that does not exist is skipped.
@@ -61,7 +54,7 @@ export function discoverTestPlainFiles(testDirs: string[], entryDir: string): Ar
     }
     for (const entry of entries.filter((e) => e.isDirectory()).sort(byName)) walk(join(root, entry.name));
   };
-  for (const testDir of testDirs) if (isDirectory(testDir)) walk(testDir);
+  for (const testDir of testDirs) if (isFolder(testDir)) walk(testDir);
   return found;
 }
 

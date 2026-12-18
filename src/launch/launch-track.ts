@@ -1,25 +1,19 @@
 import { dirname, join } from "node:path";
+import { codeTreeOf, exportModule, holdsAcross, holdsCommit, launchTarget, type ExportedCode } from "../codebase/index.ts";
 import {
-  codeTreeOf,
   describeFreed,
   describeLeftBehind,
-  exportModule,
-  holdsAcross,
-  holdsCommit,
   hostDirOf,
-  launchTarget,
   listLaunched,
   runningLaunched,
   stopLaunched,
   stopLaunchedProcesses,
   stopLeftBehind,
-  type ExportedCode,
   type Freed,
   type LaunchedProcess,
   type LaunchRecord,
 } from "./launch.ts";
-import { projectDirOf } from "../project/index.ts";
-import { codebaseDirOf } from "../project/index.ts";
+import { codebaseDirOf, projectDirOf } from "../project/index.ts";
 import { record } from "../ledger/index.ts";
 
 /**

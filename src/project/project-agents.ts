@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readProjectConfig } from "./config.ts";
-import { renderPrompt } from "./prompts.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { isProjectDir, projectRootOf } from "./paths.ts";
 
 /**

@@ -4,17 +4,12 @@ import { Type } from "typebox";
 import { PULSE_CHECKPOINT_MESSAGE, sendChatMessage } from "./chat-entries.ts";
 import { chatBusy } from "./chat-idle.ts";
 import type { ChatLink } from "./chats.ts";
-import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { describeAgents, withActivity } from "../ledger/index.ts";
-import { confinedTools } from "../agent/index.ts";
-import { failureEvidence } from "../pulses/index.ts";
-import { formatDuration, pulseName, type Job } from "../pulses/index.ts";
+import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
+import { describeAgents, withActivity } from "../context/index.ts";
 import { readLedger } from "../ledger/index.ts";
-import { describePulseView, pulseView } from "../pulses/index.ts";
-import { buildIntoOf } from "../project/index.ts";
-import { findTestScripts } from "../agent/index.ts";
+import { buildIntoOf, findTestScripts, projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import { describePulseView, failureEvidence, formatDuration, pulseName, pulseView, type Job } from "../pulses/index.ts";
 
 /**
  * Silent 5-minute background checkpoint for running pulses.

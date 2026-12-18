@@ -1,6 +1,6 @@
 /** `@turri-dev/core/plain`: the ***plain language - parsing and checking it, its graph and concepts, highlighting it, and the standard library's stacks. */
 export { baseOrder } from "../project/index.ts";
-export { resolveTemplateDirs } from "../project/index.ts";
+export { resolveTemplateDirs } from "../plain/index.ts";
 export { checkPlainFile, checkPlainTargets, formatCheckResults, type CheckedFunctionalSpec, type CheckResult } from "../project/index.ts";
 export { plainFileParser, type ParseOptions } from "../plain/index.ts";
 export { ACCEPTANCE_TEST_HEADING, ACCEPTANCE_TESTS, CONFORMANCE_TEST_HEADING, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, iterateFunctionalSpecs, type MarshalledPlainSource, type ScenarioText, type Specifications } from "../plain/index.ts";

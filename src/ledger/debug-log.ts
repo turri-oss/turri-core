@@ -1,11 +1,8 @@
 import { appendFileSync, existsSync } from "node:fs";
-import { maskSecrets } from "./masking.ts";
 import { dirname, join, resolve, sep } from "node:path";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import { currentJob, reportActivity, reportTranscript } from "./activity.ts";
-import { debugMode } from "../project/index.ts";
-import { pulseWrote } from "./pulse-files.ts";
-import { ensureInScratch, MODULES_DIR, projectRootOf, scratchDir } from "../project/index.ts";
+import { currentJob, maskSecrets, pulseWrote, reportActivity, reportTranscript } from "../context/index.ts";
+import { debugMode, ensureInScratch, MODULES_DIR, projectRootOf, scratchDir } from "../project/index.ts";
 
 /**
  * Every render agent's whole conversation, streamed to a file of its own as it happens: an agent of a pulse's for as
@@ -119,7 +116,7 @@ export function startDebugLog(
         const update = event.assistantMessageEvent;
         if (update.type === "text_start" || update.type === "thinking_start") {
           streamed = 0;
-          write(`\n${stamp()} ${update.type === "text_start" ? "reply" : "thinking"}\n`);
+          write(`\n${logStamp()} ${update.type === "text_start" ? "reply" : "thinking"}\n`);
         } else if (update.type === "text_delta" || update.type === "thinking_delta") {
           streamed += update.delta.length;
           write(update.delta);
@@ -132,14 +129,14 @@ export function startDebugLog(
       case "tool_execution_start":
         calls += 1;
         toolStarted.set(event.toolCallId, { n: calls, at: Date.now() });
-        write(`\n${stamp()} → #${calls} ${event.toolName}\n${formatArgs(event.args)}`);
+        write(`\n${logStamp()} → #${calls} ${event.toolName}\n${formatArgs(event.args)}`);
         break;
       case "tool_execution_end": {
         const started = toolStarted.get(event.toolCallId);
         toolStarted.delete(event.toolCallId);
         const which = started !== undefined ? `#${started.n} ` : "";
         const took = started !== undefined ? ` · ${duration(Date.now() - started.at)}` : "";
-        write(`\n${stamp()} ← ${which}${event.toolName} ${event.isError ? "failed" : "done"}${took}\n${indent(resultText(event.result))}`);
+        write(`\n${logStamp()} ← ${which}${event.toolName} ${event.isError ? "failed" : "done"}${took}\n${indent(resultText(event.result))}`);
         break;
       }
       case "message_end": {
@@ -157,28 +154,28 @@ export function startDebugLog(
           parts.push(`tokens: ${input} in, ${output} out, ${cacheRead} cache read, ${cacheWrite} cache write`);
           if (typeof cost?.total === "number") parts.push(`$${cost.total.toFixed(4)}`);
         }
-        write(`\n${stamp()} end of response · ${parts.join(" · ")}\n`);
-        if (message.errorMessage !== undefined) write(`${stamp()} error: ${message.errorMessage}\n`);
+        write(`\n${logStamp()} end of response · ${parts.join(" · ")}\n`);
+        if (message.errorMessage !== undefined) write(`${logStamp()} error: ${message.errorMessage}\n`);
         // A response cut off runs none of its tool calls, so they never reach the lines above.
         if (message.stopReason === "error" || message.stopReason === "aborted" || message.stopReason === "length") {
           for (const block of message.content ?? []) {
-            if (block.type === "toolCall") write(`${stamp()} (cut off, not run) → ${block.name ?? "a tool"}\n${formatArgs(block.arguments ?? {})}`);
+            if (block.type === "toolCall") write(`${logStamp()} (cut off, not run) → ${block.name ?? "a tool"}\n${formatArgs(block.arguments ?? {})}`);
           }
         }
         break;
       }
       case "auto_retry_start":
-        write(`\n${stamp()} provider retry ${event.attempt} of ${event.maxAttempts} in ${duration(event.delayMs)}: ${event.errorMessage}\n`);
+        write(`\n${logStamp()} provider retry ${event.attempt} of ${event.maxAttempts} in ${duration(event.delayMs)}: ${event.errorMessage}\n`);
         break;
       case "auto_retry_end":
-        write(`${stamp()} provider retry ${event.success ? "succeeded" : `gave up${event.finalError ? `: ${event.finalError}` : ""}`}\n`);
+        write(`${logStamp()} provider retry ${event.success ? "succeeded" : `gave up${event.finalError ? `: ${event.finalError}` : ""}`}\n`);
         break;
       case "compaction_start":
-        write(`\n${stamp()} compacting the context (${event.reason})\n`);
+        write(`\n${logStamp()} compacting the context (${event.reason})\n`);
         break;
       case "compaction_end":
         write(
-          `${stamp()} compaction ${event.aborted ? "aborted" : event.errorMessage ? `failed: ${event.errorMessage}` : "done"}\n`,
+          `${logStamp()} compaction ${event.aborted ? "aborted" : event.errorMessage ? `failed: ${event.errorMessage}` : "done"}\n`,
         );
         break;
     }
@@ -189,7 +186,7 @@ export function startDebugLog(
     try {
       record(event);
     } catch (error) {
-      write(`\n${stamp()} (an event could not be logged: ${error instanceof Error ? error.message : String(error)})\n`);
+      write(`\n${logStamp()} (an event could not be logged: ${error instanceof Error ? error.message : String(error)})\n`);
     }
   });
 
@@ -197,10 +194,10 @@ export function startDebugLog(
     file,
     prompt(text) {
       prompts += 1;
-      write(`\n\n${"=".repeat(24)} prompt ${prompts} · ${stamp()} ${"=".repeat(24)}\n${text}\n`);
+      write(`\n\n${"=".repeat(24)} prompt ${prompts} · ${logStamp()} ${"=".repeat(24)}\n${text}\n`);
     },
     note(line) {
-      write(`\n${stamp()} ${line}\n`);
+      write(`\n${logStamp()} ${line}\n`);
     },
   };
   logs.set(session, log);
@@ -227,7 +224,7 @@ function header(session: DebuggedSession, options: { cwd: string; label: string;
 }
 
 /** Local time of day to the millisecond: when each thing happened, and how long between them. */
-function stamp(): string {
+export function logStamp(): string {
   const now = new Date();
   const pad = (n: number, width = 2) => String(n).padStart(width, "0");
   return `[${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}]`;

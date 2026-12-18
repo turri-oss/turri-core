@@ -1,11 +1,8 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { debugMode } from "../project/index.ts";
-import { clientIdentity } from "../project/index.ts";
-import { onModelEvent, type ModelEvent, type UsageReport } from "../ledger/index.ts";
+import { clientIdentity, onModelEvent, type ModelEvent, type UsageReport } from "../context/index.ts";
+import { debugMode, turriDirOf } from "../project/index.ts";
 import { firstRegeneration, type Job } from "./jobs.ts";
-import { turriDirOf } from "../project/index.ts";
-import type { SpecGap } from "../agent/index.ts";
 
 /**
  * A headless run's report: one JSON file, `turri regenerate --report <file>`, saying what the run did - how it ended,

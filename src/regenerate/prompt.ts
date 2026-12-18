@@ -9,15 +9,10 @@ import {
   type MarshalledPlainSource,
   type Specifications,
 } from "../plain/index.ts";
+import { byFileText, marksRegenerateAgain, specKey, type BaseSpec, type CodeMap } from "../codebase/index.ts";
+import { codeCasesBlock, conformanceCasesBlock, conformanceLabel, isMove, resourcesChanged, scenarioLabel, scenarioLines, scenariosOf, scenarioText, sectionTag, testedSpecsOf, type JobCases, type Scenario, type SpecChange, type TestedSpec } from "../plan/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { codeCopyOf, isCodeResource, type LoadedResource } from "./resources.ts";
-import { conformanceLabel, scenarioLabel, scenariosOf, scenarioText, testedSpecsOf, type Scenario, type TestedSpec } from "../plan/index.ts";
-import { codeCasesBlock, conformanceCasesBlock } from "../plan/index.ts";
-import { marksRegenerateAgain } from "../project/index.ts";
-import type { JobCases } from "../plan/index.ts";
-import type { BaseSpec } from "../project/index.ts";
-import { isMove, resourcesChanged, scenarioLines, sectionTag, type SpecChange } from "../plan/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { byFileText, specKey, type CodeMap } from "../project/index.ts";
 
 /**
  * Everything already in the code: the required modules' functional specs, bottom of the
@@ -80,8 +75,6 @@ export function functionalityOf(funcId: string, moduleName: string): string {
 export function specPrimer(options: { testReqs: boolean; context?: boolean }): string {
   return `${renderPrompt("regenerate/spec-primer", { testReqs: options.testReqs, context: options.context === true })}\n`;
 }
-
-export { sectionTag };
 
 export function section(key: string, items: string[]): string | null {
   if (items.length === 0) return null;

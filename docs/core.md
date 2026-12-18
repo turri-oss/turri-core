@@ -151,7 +151,7 @@ A call that cannot be made as asked throws a `TurriError` with a `code`: `config
 
 ## The boundary
 
-What only a screen needs is the front end's. `tests/boundary.test.ts` reads every file under `src/` by its syntax - a comment or a string that names one is not a crossing - and fails on any of these, naming the file and line:
+What only a screen needs is the front end's. `tests/architecture/terminal.test.ts` reads every file under `src/` by its syntax - a comment or a string that names one is not a crossing - and fails on any of these, naming the file and line:
 
 - **pi-tui**, anywhere in the core - type imports, re-exports, a dynamic `import()` or `require` included. A front end measures text and draws; the core reports progress as data.
 - **pi's terminal**, from `@earendil-works/pi-coding-agent`: its interactive mode and runtime, CLI, components, editor, borders, key hints and themes - imported or re-exported by name, as a type, a namespace member, destructured or dynamically. Re-exporting all of pi crosses it too: a front end imports its pi peer itself.

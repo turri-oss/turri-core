@@ -95,15 +95,6 @@ export interface AuditSnapshot {
   at: number;
 }
 
-function stat(path: string): Seen | undefined {
-  try {
-    const found = statSync(path);
-    return found.isFile() ? { size: found.size, mtimeMs: found.mtimeMs } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Every file under `root` that `wanted` takes, skipping the folders that are never looked in. */
 function walk(root: string, wanted: (path: string) => boolean, skip: (dir: string) => boolean = () => false): Map<string, Seen> {
   const files = new Map<string, Seen>();

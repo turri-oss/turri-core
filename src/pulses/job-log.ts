@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync } from "node:fs";
-import { maskSecrets } from "../ledger/index.ts";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import type { TranscriptEntry } from "../ledger/index.ts";
+import { maskSecrets, type TranscriptEntry } from "../context/index.ts";
+import { logStamp } from "../ledger/index.ts";
 import { ensureInScratch, MODULES_DIR, projectRootOf, scratchDir } from "../project/index.ts";
 
 /**
@@ -81,7 +81,7 @@ export function startJobLog(job: { id: string; kind: string; summary: string; mo
         return;
       }
       last = entry.kind;
-      const at = stamp();
+      const at = logStamp();
       switch (entry.kind) {
         case "stage":
           write(`\n\n${at} ── ${text}\n`);
@@ -113,18 +113,12 @@ export function startJobLog(job: { id: string; kind: string; summary: string; mo
     },
     note(line) {
       last = undefined;
-      write(`\n\n${stamp()} · ${line.trim()}\n`);
+      write(`\n\n${logStamp()} · ${line.trim()}\n`);
     },
     end(status, report, agents = []) {
       last = undefined;
-      write(`\n\n${stamp()} ── ${status}\n${(report ?? "").trimEnd()}\n`);
+      write(`\n\n${logStamp()} ── ${status}\n${(report ?? "").trimEnd()}\n`);
       if (agents.length > 0) write(`\n── its agents\n${agents.map((line) => `  ${line}`).join("\n")}\n`);
     },
   };
-}
-
-function stamp(): string {
-  const now = new Date();
-  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
-  return `[${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}]`;
 }

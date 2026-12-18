@@ -65,3 +65,8 @@ export function projectStanding(projectDir: string, options: StandingOptions = {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+/** How far each module is built and conformed, and what drifted, read from disk - a session's `work.standing` knows its live work too. */
+export function projectStandingAt(projectDir: string, files?: string[]): ModuleStanding[] {
+  return projectStanding(projectDir, files !== undefined ? { files } : {});
+}

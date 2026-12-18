@@ -1,11 +1,9 @@
 import { describeSpecDiffConformance, renderSpecDiffConformance } from "../conformance/index.ts";
+import { landWork, writeTestsRecord } from "../codebase/index.ts";
 import type { JobCases, TouchedSpec } from "../plan/index.ts";
-import type { PulseCases } from "./jobs.ts";
-import { landWork } from "../project/index.ts";
+import { describeSpecChange, describeSpecDiff, renderSpecDiff } from "../regenerate/index.ts";
+import type { PulseCases } from "../ledger/index.ts";
 import type { JobRunner } from "./loop-types.ts";
-import { describeSpecChange } from "../regenerate/index.ts";
-import { writeTestsRecord } from "../project/index.ts";
-import { describeSpecDiff, renderSpecDiff } from "../regenerate/index.ts";
 
 export const defaultConformanceRunner: JobRunner = async (job, onDelta) => {
   const result = await renderSpecDiffConformance({

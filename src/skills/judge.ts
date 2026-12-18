@@ -1,7 +1,7 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { ask, BEGIN, createJudge } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { JobStoppedError } from "../ledger/index.ts";
+import { JobStoppedError } from "../context/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { createVerdictTool, type Verdict } from "./tools.ts";
 import type { ReviewSpec } from "./skill.ts";
 

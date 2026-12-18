@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { PACKAGE_ROOT } from "../system/index.ts";
 import { ModuleDoesNotExistError, PlainSyntaxError } from "./errors.ts";
 import { findIn, isFile, openFrom } from "./files.ts";
 
@@ -15,10 +15,7 @@ import { findIn, isFile, openFrom } from "./files.ts";
 
 export const STDLIB_PREFIX = "stdlib/";
 
-/** The folder `stdlib/` is in: turri's own package root. */
-export const STDLIB_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-export const PACKAGE_ROOT = STDLIB_ROOT;
-export const STDLIB_DIR = join(STDLIB_ROOT, "stdlib");
+export const STDLIB_DIR = join(PACKAGE_ROOT, "stdlib");
 
 export function isStdlibModule(moduleName: string): boolean {
   return moduleName.replace(/^\.\//, "").startsWith(STDLIB_PREFIX);
@@ -34,14 +31,14 @@ function sameFile(a: string, b: string): boolean {
 
 /** A standard library module's file, or null when the standard library has no such module. */
 export function stdlibModuleFile(moduleName: string): string | null {
-  return findIn([STDLIB_ROOT], `${moduleName.replace(/^\.\//, "")}.plain`);
+  return findIn([PACKAGE_ROOT], `${moduleName.replace(/^\.\//, "")}.plain`);
 }
 
 /** A standard library module's text - refused when a folder the spec is resolved from has a module of that name too. */
 export function readStdlibModule(moduleName: string, templateDirs: string[]): string {
   const name = moduleName.replace(/^\.\//, "");
   const file = `${name}.plain`;
-  const own = join(STDLIB_ROOT, file);
+  const own = join(PACKAGE_ROOT, file);
   for (const dir of templateDirs) {
     const local = join(dir, file);
     if (isFile(local) && !sameFile(local, own)) {
@@ -51,7 +48,7 @@ export function readStdlibModule(moduleName: string, templateDirs: string[]): st
       );
     }
   }
-  const text = openFrom([STDLIB_ROOT], file);
+  const text = openFrom([PACKAGE_ROOT], file);
   if (text === null) throw new ModuleDoesNotExistError(`Module does not exist (${name}): the standard library has no ${name}.`);
   return text;
 }

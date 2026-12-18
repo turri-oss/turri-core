@@ -1,8 +1,8 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
 import { confinedTools } from "../agent/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { REVIEWER_CALLS } from "./conformance-review.ts";
 
 /**

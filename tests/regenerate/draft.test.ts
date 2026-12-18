@@ -2,8 +2,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writePlain } from "../test-plain.ts";
-import { writeTestScripts } from "../test-scripts.ts";
+import { writePlain, writeTestScripts } from "../support/index.ts";
 
 /**
  * The coding agent is stubbed: its first turn ends having written nothing - a turn spent planning - and it writes
@@ -36,7 +35,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 });
 
 const { renderSpecDiff } = await import("../../src/regenerate/regenerate.ts");
-const { AGAIN_ASKS, DRAFT_ASKS } = await import("../../src/agent/testing.ts");
+const { AGAIN_ASKS, DRAFT_ASKS } = await import("../../src/workbench/testing.ts");
 
 let dir: string;
 let cwd: string;

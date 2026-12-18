@@ -1,15 +1,14 @@
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join, relative, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { applyBedrockRegion } from "../models/index.ts";
-import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText, type SkillRunEnd } from "./background-skills.ts";
+import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText } from "./background-skills.ts";
 import { skillRunStarted } from "./btw.ts";
 import { createSubagentRegistry, subagentTool } from "../capture/index.ts";
 import { asking, askUserVia, chatAskUserTool, conversationContext, hostDialogs, NO_USER_ANSWER, recordExchange, type Exchange } from "./chat-ask.ts";
 import { registerCapture } from "./chat-commands-capture.ts";
-import { askOnTheSide, registerLaunch, registerSideQuestions, tellLaunch, tellReplaced } from "./chat-commands-side.ts";
+import { askOnTheSide, registerLaunch, registerSideQuestions, tellLaunch } from "./chat-commands-side.ts";
 import {
   asksOneByOne,
   COMMAND_OUTCOME,
@@ -50,7 +49,6 @@ import {
   SENTINEL_PULSE_MESSAGE,
   SENTINEL_RESUME_MESSAGE,
   SKILL_MESSAGE_ENTRY,
-  SKILL_RUN_ENTRY,
   SPEC_CONFLICT_MESSAGE,
 } from "./chat-entries.ts";
 import { announceJob, JOB_FINISHED_REACTION, pulseEndNote, registerJobTools, specConflictTask } from "./chat-job-tools.ts";
@@ -61,7 +59,6 @@ import {
   backgroundSkillFor,
   backgroundSkillQueue,
   backgroundSkillRuns,
-  capturingInto,
   chatModelOf,
   conversationModel,
   hosts,
@@ -77,57 +74,40 @@ import {
   workLoopFor,
   workLoops,
 } from "./chat-state.ts";
+import { CAPTURE_HINT, NEW_PROJECT } from "./chat-context.ts";
 import { createChats, scopedToChat, type ChatLink, type TurriCore, type TurriHost } from "./chats.ts";
-import { setClient, type ClientInfo } from "../project/index.ts";
+import { describeTurnIncident, JobStoppedError, onModelEvent, setClient, type ClientInfo } from "../context/index.ts";
+import { describeDiagnosis, diagnoseFailure, repairTestingScript, type ScriptFault } from "../healing/index.ts";
+import { createSessionLaunches, launchedDir, launchText, runningLaunched, type Launch } from "../launch/index.ts";
+import { ledgerWanted, startLedger } from "../ledger/index.ts";
 import {
   chatHarnessModel,
   CONFIG_FILE,
   configEditGuard,
   configModuleFor,
   configWriteRefusal,
+  CONFORMANCE_OFF_REFUSAL,
+  conformanceBlock,
+  conformanceTestsOnIn,
+  isTestingScriptName,
   modelOnly,
   modelSpec,
   moduleConfigFile,
+  moduleOfTestPlainFile,
+  projectDirOf,
   projectModels,
   readProjectConfig,
-  roleModel,
+  scriptKindOfSkill,
+  skillRunDir,
+  slashed,
   withConfigModule,
+  writeSetting,
 } from "../project/index.ts";
-import { writeSetting } from "../project/index.ts";
-import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOnIn } from "../project/index.ts";
-import { describeGates, interruptedRun, runSkill, type SkillMessages } from "../skills/index.ts";
-import type { Reporter } from "../skills/index.ts";
-import { LOADING_PROVIDERS } from "../models/index.ts";
-import { createSessionLaunches, launchedDir } from "../sentinel/index.ts";
-import { launchText, type Launch } from "../launch/index.ts";
-import { driftTool, haltTool, regenerateTool, toldByWaitingCall } from "./loop-tools.ts";
-import { CAPTURE_HINT, NEW_PROJECT } from "./new-project.ts";
-import { checkPlainTool } from "./parse-tool.ts";
-import { inheritProviders, inheritThinkingLevel, withCacheLifetimes } from "../agent/index.ts";
-import { changedFiles, projectFiles } from "../agent/index.ts";
-import { PACKAGE_ROOT } from "../plain/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { checkpointDelivery, createPulseCheckpoints, type PulseCheckpoints } from "./pulse-checkpoint.ts";
-import { beginCapture, captureConsole, describeCaptured } from "../agent/index.ts";
-import { describeTurnIncident, JobStoppedError, onModelEvent } from "../ledger/index.ts";
-import { machineChange, machineChangeReason, runsBuiltCode, writesPlain } from "../sandbox/index.ts";
-import { conversationCommand, conversationSettled, conversationWriting } from "../sandbox/index.ts";
-import { describeDiagnosis, diagnoseFailure } from "../review/index.ts";
-import { failureEvidence } from "../pulses/index.ts";
-import { didNotPass } from "../pulses/index.ts";
-import { createJobRegistry, shouldWait, type Job, type JobRegistry } from "../pulses/index.ts";
-import { runningLaunched } from "../launch/index.ts";
-import { ledgerWanted, startLedger } from "../ledger/index.ts";
-import { describeModules } from "../pulses/index.ts";
-import { isWithin, modulesRoot, projectDirOf, skillRunDir, slashed } from "../project/index.ts";
-import { repairTestingScript, type ScriptFault } from "../review/index.ts";
-import { testingScriptChanged, writingScript } from "../pulses/index.ts";
-import { sweepOrphanedGroups } from "../sandbox/index.ts";
-import { isTestingScriptName, scriptKindOfSkill } from "../project/index.ts";
-import { createWebTools } from "../agent/index.ts";
-import { loadRules } from "../project/index.ts";
-import { askedForCommandLine, refusal, selfInvocation, TOOLS_NOT_CLI } from "../agent/index.ts";
+import { loadRules } from "../prompts/index.ts";
+import { createJobRegistry, describeModules, didNotPass, failureEvidence, shouldWait, testingScriptChanged, writingScript, type Job, type JobRegistry } from "../pulses/index.ts";
+import { conversationCommand, conversationSettled, conversationWriting, machineChange, machineChangeReason, runsBuiltCode, sweepOrphanedGroups, writesPlain } from "../sandbox/index.ts";
 import {
+  checkedSpecs,
   ignoredGuidance,
   keepGuidance,
   landedNote,
@@ -142,15 +122,45 @@ import {
   specConflictNotice,
   type SentinelCheck,
 } from "../sentinel/index.ts";
+import {
+  catalogueLine,
+  chosenCommand,
+  createCommandGate,
+  describeGates,
+  discoverSkills,
+  interruptedRun,
+  leftOutNote,
+  runSkill,
+  skillStatus,
+  startedByCommandOnly,
+  startPicked,
+  type Reporter,
+  type SkillMessages,
+} from "../skills/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
+import {
+  askedForCommandLine,
+  beginCapture,
+  captureConsole,
+  changedFiles,
+  createWebTools,
+  describeCaptured,
+  inheritProviders,
+  inheritThinkingLevel,
+  plainEditableFiles,
+  refusal,
+  selfInvocation,
+  TOOLS_NOT_CLI,
+  withCacheLifetimes,
+  type AskUserIO,
+} from "../agent/index.ts";
+import { driftTool, haltTool, regenerateTool, toldByWaitingCall } from "./loop-tools.ts";
+import { checkPlainTool } from "./parse-tool.ts";
+import { checkpointDelivery, createPulseCheckpoints, type PulseCheckpoints } from "./pulse-checkpoint.ts";
 import { noticeDialogs, registerSentinel } from "./sentinel-chat.ts";
-import { checkedSpecs } from "../sentinel/index.ts";
 import { emitSessionEvent, type SkillProgress } from "./events.ts";
 import { createSessionSpending } from "./spending.ts";
-import { loadSkill, skillStatus, type Skill } from "../skills/index.ts";
-import { catalogueLine, chosenCommand, createCommandGate, discoverSkills, leftOutNote, startedByCommandOnly, startPicked } from "../skills/index.ts";
-import { setSurface, surfaceOf } from "./surface.ts";
-import { moduleOfTestPlainFile } from "../project/index.ts";
-import type { AskUserIO } from "../agent/index.ts";
+import { setSurface } from "./surface.ts";
 
 export {
   asksOneByOne,
@@ -325,7 +335,7 @@ export function createTurriCore(
     host,
     jobs,
     subagents,
-    extension: (pi, link) => turriExtension(pi, core!, link, busy),
+    extension: (pi, link) => turriExtension(pi, core!, link),
     // A finished pulse goes to the sentinel when the project wants one - read as each pulse finishes - the person asked
     // first under `sentinel: ask`, and what they choose for the project written.
     sentinel: () => sentinelSetting(cwd),
@@ -400,7 +410,7 @@ function standInOf(session: TurriCore): NothingSent {
   return standIn;
 }
 
-function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, busy: () => boolean) {
+function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
   const pi = scopedToChat(api, link.scope);
   const { cwd, host, jobs } = session;
   // The session's sentinel: its own prompt and tools - the project to read, notices, its guidance - and nothing that
@@ -861,7 +871,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     ]
       .filter((part) => part !== undefined && part.trim() !== "")
       .join("\n\n");
-    const filesBefore = projectFiles(where);
+    const filesBefore = plainEditableFiles(where);
     const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
     const quiet: Reporter = { step: () => {}, artifact: () => {}, gate: () => {}, judge: () => {}, outcome: () => {} };
     const about = runDetails(kind, shown);
@@ -888,7 +898,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
     )
       .then(({ result }) => {
         // Its own: the chat went on meanwhile, and what it wrote is not the run's.
-        const changed = ownChanges(changedFiles(filesBefore, projectFiles(where, filesBefore.keys())), kind);
+        const changed = ownChanges(changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())), kind);
         if (!result.ok) end({ ok: false, why: "stopped at a review gate, with no approved artifact", output: result.output });
         else if (writes && changed.length === 0) end({ ok: false, why: "ended having changed no file in the project", output: result.output });
         else end({ ok: true, changed });
@@ -1098,7 +1108,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
       // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
       // files while it runs, and they are not its doing.
-      const filesBefore = projectFiles(where);
+      const filesBefore = plainEditableFiles(where);
       // A side question asked while it runs is told what it has done so far.
       const ran_ = skillRunStarted({ skill: skill.name, dir: skill.dir, step: () => live.step, trace: () => [...trace], runDir });
       // A testing script being written - here to its end, in print mode - holds the modules it is for, as in the background:
@@ -1183,7 +1193,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink, b
       const noise = describeCaptured(captured);
       if (noise !== null) push(noise);
 
-      const changes = changedFiles(filesBefore, projectFiles(where, filesBefore.keys())).map((path) => (where === cwd ? path : slashed(relative(cwd, join(where, path)))));
+      const changes = changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())).map((path) => (where === cwd ? path : slashed(relative(cwd, join(where, path)))));
       // A skill that only reads and reports - an analysis - changes nothing, and its result is its verdict.
       const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
       const changed =

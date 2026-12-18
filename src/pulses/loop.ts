@@ -1,50 +1,90 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { keptForParse, withParseCache } from "../plain/index.ts";
-import { FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
-import { reportActivity, reportStage, withPlace } from "../ledger/index.ts";
-import { llmChunkAgents, MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB, planChunks, stepsOf, type ChunkAgents, type PlanInput } from "../plan/index.ts";
-import { readCodeMap, readTakeOut } from "../project/index.ts";
-import { commitNotes, ignoredOutputs, landWork, lastCommit, recordHistory, resetToLastCommit } from "../project/index.ts";
-import { firstLine, record } from "../ledger/index.ts";
-import { NOTES_FILE, recordPulse } from "../agent/index.ts";
-import { formatDuration, pulseModule, type Job, type JobDetails, type JobRegistry } from "./jobs.ts";
-import { moduleLanes } from "./lanes.ts";
 import {
   adoptDigests,
+  baseFolderDrift,
+  baseOfCodebase,
+  builtTips,
   codeTree,
-  conformanceTarget,
+  commitNotes,
   CONFORM_AGAIN,
-  marksTestsAgain,
-  REGENERATE_AGAIN,
+  conformanceTarget,
+  copyBaseCode,
+  copyBaseTests,
+  followLastModule,
+  identityOf,
+  ignoredOutputs,
   inheritedRecord,
+  isOneCodebase,
+  lastCommit,
+  newlyBased,
   notBuilt,
+  readCodeMap,
   readRecord,
-  RECORD_FILE,
+  readTakeOut,
+  recordHistory,
+  REGENERATE_AGAIN,
+  resetToLastCommit,
+  seedFromBaseFolder,
+  startFromScratch,
+  takeOutTests,
   writeCodeRecord,
   writeTestsRecord,
-  hasScenarios,
-  identityOf,
-  testedFuncIds,
-} from "../project/index.ts";
-import type { ChainEnd } from "../regenerate/index.ts";
+} from "../codebase/index.ts";
 import { conformanceDirOf } from "../conformance/index.ts";
-import { projectRootOf, projectDirOf, slashed, BASE_RECORD_FILE } from "../project/index.ts";
-import { configForSpec, configModuleFor, moduleConfigsOf, withConfigModule } from "../project/index.ts";
-import { builtTips, copyBaseCode, copyBaseTests, followLastModule, isOneCodebase, newlyBased, resolveBaseChain, startFromScratch, takeOutTests, type ChainEntry } from "../project/index.ts";
-import { buildIntoOf, placeOfCode, recordDirOf, sealOldCode } from "../project/index.ts";
-import { specFilesOf, type SpecSnapshot } from "../regenerate/index.ts";
-import { agentChanges, changeDiffInFiles } from "../plan/index.ts";
-import { createSteering, MAX_STEERS, markTold, steer, waitingSteer, type JobSteering } from "../regenerate/index.ts";
-import { changesBetween, itemKey, parseTree, serializeTree, type SpecChange } from "../plan/index.ts";
-import { listFiles } from "../project/index.ts";
-import { makeRenames, pureRenames, renameText } from "../plan/index.ts";
-import { casesOf, codeWork, stillWanted, whyNotWanted, type JobCases } from "../plan/index.ts";
-import { testingGap } from "../project/index.ts";
-import { baseFolderDrift, baseOfCodebase, seedFromBaseFolder } from "../project/index.ts";
+import { reportActivity, reportStage, withPlace } from "../context/index.ts";
+import { firstLine, record } from "../ledger/index.ts";
+import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, hasScenarios, keptForParse, TEST_REQUIREMENTS, testedFuncIds, withParseCache, type MarshalledPlainSource } from "../plain/index.ts";
+import {
+  agentChanges,
+  casesOf,
+  changeDiffInFiles,
+  changesBetween,
+  codeWork,
+  itemKey,
+  llmChunkAgents,
+  makeRenames,
+  MAX_LINES_PER_JOB,
+  MAX_SPECS_PER_JOB,
+  parseTree,
+  planChunks,
+  pureRenames,
+  renameText,
+  serializeTree,
+  stepsOf,
+  stillWanted,
+  whyNotWanted,
+  type ChunkAgents,
+  type PlanInput,
+  type SpecChange,
+} from "../plan/index.ts";
+import {
+  BASE_RECORD_FILE,
+  configForSpec,
+  configModuleFor,
+  conformanceTestsOn,
+  findTestScripts,
+  moduleConfigsOf,
+  NOTES_FILE,
+  placeOfCode,
+  projectDirOf,
+  projectRootFor,
+  projectRootOf,
+  RECORD_FILE,
+  recordDirOf,
+  resolveBaseChain,
+  sealOldCode,
+  slashed,
+  testingGap,
+  withConfigModule,
+  type ChainEntry,
+  type ScriptKind,
+} from "../project/index.ts";
+import { createSteering, markTold, MAX_STEERS, steer, waitingSteer, type ChainEnd, type JobSteering, type SpecSnapshot } from "../regenerate/index.ts";
+import { recordPulse } from "../workbench/index.ts";
+import { formatDuration, pulseModule, type Job, type JobDetails, type JobRegistry } from "./jobs.ts";
+import { moduleLanes } from "./lanes.ts";
 import { onScriptRunEnded, scriptBeingWritten } from "./scripts-being-written.ts";
-import { conformanceTestsOn } from "../project/index.ts";
-import { findTestScripts, projectRootFor, type ScriptKind } from "../project/index.ts";
 import {
   FunctionalSpecNotFound,
   TestingStepsMissing,
@@ -75,7 +115,6 @@ import {
   namesOf,
   OLD_RECORDS_WHY,
   oldCodebases,
-  ownBuilt,
   promptOf,
   refsOf,
   specToTheEnd,
@@ -658,7 +697,7 @@ export function createWorkLoop(options: {
           const source = below === undefined ? null : readRecord(below.buildDir);
           if (below !== undefined && source !== null) {
             // Its conformance tests come with the code, and what they are written for, as what it inherits.
-            copyBaseCode(below.buildDir, tip.buildDir, tip.moduleName, below.moduleName);
+            copyBaseCode(below.buildDir, tip.buildDir, below.moduleName);
           }
         }
         // Nothing here yet, and nothing below: the codebase starts from its base folder, when the config names one.
@@ -703,17 +742,19 @@ export function createWorkLoop(options: {
     );
   };
 
-  /** A pulse as a halt keeps it: its number, and the trees it went between. */
-  // A codebase taken back to nothing, and what the loop held of it - plans, halts - with it: built again from the start.
-  const startAgain = (entry: ChainEntry, why: string) => {
-    startFromScratch(entry, why);
-    const state = modules.get(entry.buildDir);
+  const clearPlansAndHalts = (buildDir: string) => {
+    const state = modules.get(buildDir);
     if (state === undefined) return;
     state.plan = undefined;
     state.conformancePlan = undefined;
     state.halted = undefined;
     state.conformanceHalted = undefined;
     state.startOver = undefined;
+  };
+  // A codebase taken back to nothing, and what the loop held of it - plans, halts - with it: built again from the start.
+  const startAgain = (entry: ChainEntry, why: string) => {
+    startFromScratch(entry, why);
+    clearPlansAndHalts(entry.buildDir);
   };
   // A codebase built on a module whose conformance tests the person asked for: disposable - deleted whole, its history with
   // it - and what the loop held of it, so it is regenerated from the start, on the module once its tests pass.
@@ -722,14 +763,9 @@ export function createWorkLoop(options: {
     if (placeOfCode(entry.buildDir) !== undefined) return;
     rmSync(dirname(entry.buildDir), { recursive: true, force: true });
     reportActivity(`  ${entry.moduleName}: its codebase is deleted - ${why}`);
-    const state = modules.get(entry.buildDir);
-    if (state === undefined) return;
-    state.plan = undefined;
-    state.conformancePlan = undefined;
-    state.halted = undefined;
-    state.conformanceHalted = undefined;
-    state.startOver = undefined;
+    clearPlansAndHalts(entry.buildDir);
   };
+  /** A pulse as a halt keeps it: its number, and the trees it went between. */
   const pulseOf = (running: NonNullable<ModuleState["running"]>) => ({ number: running.number, before: serializeTree(running.from), after: serializeTree(running.after) });
   // What went wrong in a pulse that did not land, in a few words: the tests it stopped at, else its error's first line.
   const causeOf = (job: Job | undefined): { cause?: string } => {
@@ -1541,7 +1577,7 @@ export function createWorkLoop(options: {
         );
       }
       // Refused before anything is touched: a functional spec not there, nothing to test, or a step of adding tests skipped.
-      const { named, spec: ownSpec, withScenarios } = conformanceAskedIn(own, request.funcIds);
+      const { named, withScenarios } = conformanceAskedIn(own, request.funcIds);
       const scratch = request.fromScratch;
       if (scratch !== undefined && named !== undefined && named.length > 0) {
         throw new Error("Name functional specs or ask for the conformance tests from scratch, not both: from scratch writes every one of them again. Nothing was started.");

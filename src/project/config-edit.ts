@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { dump as dumpYaml, load as loadYaml } from "js-yaml";
-import { PACKAGE_ROOT } from "../plain/index.ts";
-import { loadRules } from "./rules.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
+import { loadRules } from "../prompts/index.ts";
 import { adoptLegacyConfig, AGENT_ROLES, CONFIG_FILE, globalConfigDir, globalConfigFile, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readsConfigKey, RENAMED_KEYS, shownGlobalConfigFile, splitModelSpec, THINKING_LEVELS, type AgentRole } from "./config.ts";
 import { TurriError } from "./errors.ts";
 

@@ -1,17 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { availableParallelism } from "node:os";
-import { withPulse } from "../sandbox/index.ts";
-import { MissingBaseFolderError } from "../project/index.ts";
-import { describeEnvironmentError, EnvironmentError, missingCredentials } from "../agent/index.ts";
-import { addAgentReport, describeAgents, JobStoppedError, withActivity, type AgentReport, type AgentTally, type BuildingSpec, type SpecConflict, type TranscriptEntry, type UsageReport } from "../ledger/index.ts";
-import { projectOfLanes, startJobLog, type JobLog } from "./job-log.ts";
-import { firstLine, healing, record, type LedgerPlace, type PulseCases, type PulseSpec } from "../ledger/index.ts";
-import { debugMode, moduleConfigFile, pinnedConfigModule, withConfigModule } from "../project/index.ts";
-import { currentChat } from "../ledger/index.ts";
-import { pulseEnded, pulseWrote } from "../ledger/index.ts";
-import type { SpecGap } from "../agent/index.ts";
+import {
+  addAgentReport,
+  currentChat,
+  describeAgents,
+  JobStoppedError,
+  pulseEnded,
+  pulseWrote,
+  withActivity,
+  type AgentReport,
+  type AgentTally,
+  type BuildingSpec,
+  type SpecConflict,
+  type TranscriptEntry,
+  type UsageReport,
+} from "../context/index.ts";
+import type { ScriptFault, ScriptRepair } from "../healing/index.ts";
+import { firstLine, healing, record, type LedgerPlace, type PulseCases } from "../ledger/index.ts";
+import { debugMode, MissingBaseFolderError, moduleConfigFile, pinnedConfigModule, withConfigModule } from "../project/index.ts";
+import { describeEnvironmentError, EnvironmentError, missingCredentials, withPulse } from "../sandbox/index.ts";
+import type { SpecGap } from "../workbench/index.ts";
 import { keepFailureReport } from "./failure-reports.ts";
-import type { ScriptFault, ScriptRepair } from "../review/index.ts";
+import { projectOfLanes, startJobLog, type JobLog } from "./job-log.ts";
 
 /**
  * Background jobs for conversation mode.
@@ -23,8 +32,6 @@ import type { ScriptFault, ScriptRepair } from "../review/index.ts";
  */
 
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "stopped";
-
-export type { PulseCases, PulseSpec };
 
 export interface Job {
   id: string;
@@ -854,12 +861,4 @@ export function describeJob(job: Job): string {
  */
 export function shouldWait(mode: string, wait: boolean | undefined): boolean {
   return wait ?? mode !== "tui";
-}
-
-/**
- * How many jobs run at once when nothing says: half this machine's cores, at least one and at most four - a pulse's
- * builds and tests run here, beside the person's own work.
- */
-export function defaultParallelJobs(cores: number = availableParallelism()): number {
-  return Math.min(4, Math.max(1, Math.floor(cores / 2)));
 }

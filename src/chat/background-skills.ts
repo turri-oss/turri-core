@@ -2,9 +2,9 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { basename } from "node:path";
 import { chatBusy } from "./chat-idle.ts";
 import type { ChatLink } from "./chats.ts";
-import type { ScriptKind } from "../agent/index.ts";
+import type { ScriptKind } from "../project/index.ts";
 import { appendChatEntry, sendChatMessage, SKILL_RUN_ENTRY } from "./chat-entries.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * A skill that runs in the background (`metadata.background: true`, docs/skills-and-gates.md): in the chat, cultivate

@@ -2,8 +2,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildConformancePrompt, buildSpecDiffPrompt, futureOf, reviewedSpec, scenarioContext, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
 import { codeWork } from "../../src/plan/drift.ts";
-import { codeTree } from "../../src/project/records.ts";
-import { resolveTemplateDirs } from "../../src/project/paths.ts";
+import { codeTree } from "../../src/codebase/records.ts";
+import { resolveTemplateDirs } from "../../src/plain/files.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
@@ -382,7 +382,7 @@ describe("functional specs, by the module they belong to", () => {
 
 describe("the build's identity, and the code's build files", () => {
   it("sends every failure back with how to fix it: understand, find the root cause, reproduce, fix, check the whole suite, note it", async () => {
-    const { scriptFailure } = await import("../../src/agent/test-scripts.ts");
+    const { scriptFailure } = await import("../../src/workbench/test-scripts.ts");
     const run = { command: "run_unittests.sh", exitCode: 1, output: "FAILED test_app.py::test_x - AssertionError", timeoutMs: 1 };
     const prompts = [scriptFailure(run, "unit testing"), scriptFailure(run, "conformance testing")];
     for (const prompt of prompts) {

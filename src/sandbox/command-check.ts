@@ -46,36 +46,6 @@ export type CheckRule = "path" | "record" | "credential" | "install" | "system" 
 
 export type CheckResult = { ok: true } | { ok: false; rule: CheckRule; reason: string };
 
-/** What of the machine an agent's command may read, beside its roots and its toolchains: the system's own folders. */
-export function machineReadable(platform: NodeJS.Platform = process.platform): string[] {
-  if (platform === "win32") {
-    const root = process.env.SystemRoot ?? "C:\\Windows";
-    return [root, process.env.ProgramFiles ?? "C:\\Program Files", process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)"];
-  }
-  return [
-    "/usr",
-    "/bin",
-    "/sbin",
-    "/lib",
-    "/lib32",
-    "/lib64",
-    "/libexec",
-    "/etc",
-    "/private/etc",
-    "/opt/homebrew",
-    "/opt/local",
-    "/System",
-    "/Library/Java",
-    "/Library/Developer",
-    "/Applications/Xcode.app",
-    "/nix",
-    "/snap",
-    "/proc/self",
-    "/proc/cpuinfo",
-    "/proc/meminfo",
-  ];
-}
-
 /** Devices any command may use. */
 const DEVICES = ["/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/fd"];
 

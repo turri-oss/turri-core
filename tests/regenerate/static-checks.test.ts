@@ -2,8 +2,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writePlain } from "../test-plain.ts";
-import { CONFORMANCE_SCRIPT, writeTestScripts } from "../test-scripts.ts";
+import { CONFORMANCE_SCRIPT, writePlain, writeTestScripts } from "../support/index.ts";
 
 /**
  * The static checks a unit testing script runs with its tests, with real scripts on this machine. The script is a
@@ -44,7 +43,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 
 const { BEGIN } = await import("../../src/agent/pi.ts");
 const { renderSpecDiff, describeSpecDiff } = await import("../../src/regenerate/regenerate.ts");
-const { STATIC_CHECKS_FAILED } = await import("../../src/agent/test-scripts.ts");
+const { STATIC_CHECKS_FAILED } = await import("../../src/project/test-script-files.ts");
 const MAX_FOLLOW_UPS = (await import("../../src/regenerate/stop-report.ts")).ATTEMPTS["unit tests"];
 
 /** Runs the tests, then the checks - every `BAD` a finding - and exits 80 when only the checks failed. */

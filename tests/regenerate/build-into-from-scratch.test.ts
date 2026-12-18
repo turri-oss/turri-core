@@ -2,8 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writePlain } from "../test-plain.ts";
-import { writeTestScripts } from "../test-scripts.ts";
+import { writePlain, writeTestScripts } from "../support/index.ts";
 
 /**
  * Regenerating from scratch in a `build-into:` folder: the code map says where each functional spec's code is, one
@@ -68,10 +67,11 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 
 const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
 const { createWorkLoop, describeDrift, takeOutNote } = await import("../../src/pulses/loop.ts");
-const { readRecord, RECORD_FILE } = await import("../../src/project/records.ts");
-const { historyLog } = await import("../../src/project/lineage.ts");
+const { readRecord } = await import("../../src/codebase/records.ts");
+const { RECORD_FILE } = await import("../../src/project/paths.ts");
+const { historyLog } = await import("../../src/codebase/lineage.ts");
 const { buildIntoOf, historyOf } = await import("../../src/project/place.ts");
-const { mapPulse, readCodeMap, readTakeOut, withoutGone, writeCodeMap } = await import("../../src/project/code-map.ts");
+const { mapPulse, readCodeMap, readTakeOut, withoutGone, writeCodeMap } = await import("../../src/codebase/code-map.ts");
 const { TAKE_OUT_MS, takeOut } = await import("../../src/regenerate/take-out.ts");
 
 let root: string;
@@ -291,7 +291,7 @@ describe("the sandbox while a folder is built again from scratch", () => {
   const agentShell = async () => (await import("../../src/sandbox/agent-shell.ts")).agentShell;
 
   it("lists the folder's ignored build outputs, never its installed dependencies, .env files or turri's own folders", async () => {
-    const { ignoredOutputs, startWork } = await import("../../src/project/lineage.ts");
+    const { ignoredOutputs, startWork } = await import("../../src/codebase/lineage.ts");
     writeFileSync(join(app, ".gitignore"), "dist/\nnode_modules/\n.env\n.wrangler/\n");
     mkdirSync(join(app, "node_modules", "dep"), { recursive: true });
     writeFileSync(join(app, "node_modules", "dep", "index.js"), "dep\n");

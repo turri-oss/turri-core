@@ -1,25 +1,25 @@
 import { existsSync } from "node:fs";
-import { refuseTestPlainFile } from "../project/index.ts";
-import { basename, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { readProjectConfig, CONFIG_FILE } from "../project/index.ts";
-import { stopJob, unbuildableConfig, whenBuildable } from "../pulses/index.ts";
-
-export { stopJob, unbuildableConfig, whenBuildable };
-import { checkModule } from "../project/index.ts";
-import { formatCheckResults } from "../project/index.ts";
-import { describeDrift, describeModules, takeOutNote, type ModuleStatus, type WorkLoop } from "../pulses/index.ts";
-import { describeJob, pulseName, type Job, type JobRegistry } from "../pulses/index.ts";
-import { currentChat } from "../ledger/index.ts";
-import { whyFailed } from "../pulses/index.ts";
-import { didNotLand } from "../pulses/index.ts";
-import { runningLaunched, stopLaunched } from "../launch/index.ts";
-import type { LaunchTrack } from "../launch/index.ts";
-import { projectDirOf, slashed } from "../project/index.ts";
-import { findTestScripts } from "../agent/index.ts";
-import { scriptBeingWritten } from "../pulses/index.ts";
-import { planWork } from "../pulses/index.ts";
+import { currentChat } from "../context/index.ts";
+import { runningLaunched, stopLaunched, type LaunchTrack } from "../launch/index.ts";
+import { checkModule, CONFIG_FILE, formatCheckResults, readProjectConfig, refuseTestPlainFile } from "../project/index.ts";
+import {
+  describeDrift,
+  describeJob,
+  describeModules,
+  didNotLand,
+  planWork,
+  stopJob,
+  takeOutNote,
+  whenBuildable,
+  whyFailed,
+  type Job,
+  type JobRegistry,
+  type ModuleStatus,
+  type WorkLoop,
+} from "../pulses/index.ts";
 
 /**
  * The tools that act on the work loop - `regenerate`, `drift` and `halt` - defined once, for the conversation and for the

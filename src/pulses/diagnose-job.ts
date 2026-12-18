@@ -1,4 +1,4 @@
-import type { TranscriptEntry } from "../ledger/index.ts";
+import type { TranscriptEntry } from "../context/index.ts";
 import { describeJob, type Job } from "./jobs.ts";
 
 /**

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reportActivity, reportAgent, reportNow, reportUsage } from "../../src/ledger/activity.ts";
+import { reportActivity, reportAgent, reportNow, reportUsage } from "../../src/context/activity.ts";
 
 let failRun = false;
 

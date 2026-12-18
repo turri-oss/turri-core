@@ -1,4 +1,4 @@
-import type { ModelEvent } from "../ledger/index.ts";
+import type { ModelEvent } from "../context/index.ts";
 import type { ChatEntry } from "./chat-entries.ts";
 import type { ModelOutOfReach } from "./chat-model.ts";
 import type { CaptureProgress } from "../capture/index.ts";

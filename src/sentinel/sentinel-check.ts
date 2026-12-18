@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
-import { PLAIN_SOURCE_FILE_EXTENSION, withParseCache } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS } from "../plain/index.ts";
+import { builtTips } from "../codebase/index.ts";
+import { ACCEPTANCE_TESTS, BASE_FUNCTIONAL_SPECS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, PLAIN_SOURCE_FILE_EXTENSION, withParseCache } from "../plain/index.ts";
+import { isImportModule, projectPlainFiles, resolveBaseChain, type ChainEntry } from "../project/index.ts";
 import { chainSpec, codebaseCompletion } from "../pulses/index.ts";
-import { builtTips, isImportModule, projectPlainFiles, resolveBaseChain, type ChainEntry } from "../project/index.ts";
 import type { SentinelCheck } from "./notice.ts";
 
 /**

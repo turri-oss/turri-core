@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, configForSpec, readConfigFile, readProjectConfig, moduleConfigFileIn, configModuleFor, moduleConfigsOf } from "./config.ts";
 import { withSetting, writeSetting } from "./config-edit.ts";
-import { renderPrompt } from "./prompts.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * Whether a project's functional specs are conformance tested: `conformance-tests:` in its config, a module's own file's

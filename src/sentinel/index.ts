@@ -1,4 +1,38 @@
-export * from "./launch-session.ts";
-export * from "./notice.ts";
-export * from "./sentinel-check.ts";
-export * from "./sentinel.ts";
+export {
+  ignoredGuidance,
+  newNotice,
+  noticeTask,
+  SENTINEL,
+  SENTINEL_START,
+  sentinelStartChoice,
+  wentWrong,
+  type ChatRole,
+  type Conclusion,
+  type Notice,
+  type NoticeAction,
+  type NoticeAnswer,
+  type NoticeInput,
+  type NoticeSeverity,
+  type NoticeState,
+  type SentinelCheck,
+} from "./notice.ts";
+export { checkedSpecs, prepareCheck, type CheckRequest } from "./sentinel-check.ts";
+export {
+  concludedNote,
+  concludeTool,
+  keepGuidance,
+  keepGuidanceTool,
+  landedNote,
+  notifyTool,
+  pulseEndsBlock,
+  resumeTool,
+  SENTINEL_TOOLS,
+  sentinelBrief,
+  sentinelCheckBrief,
+  sentinelFileTools,
+  sentinelPrompt,
+  sentinelSetting,
+  sentinelStartNotice,
+  specConflictNotice,
+  whoHoldsTool,
+} from "./sentinel.ts";

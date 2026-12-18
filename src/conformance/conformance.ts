@@ -1,77 +1,149 @@
 import { mkdirSync } from "node:fs";
 import { basename, extname, relative, resolve } from "node:path";
-import { ask, BEGIN, createExecutor, refuseIfModelIsBlind, type TurnOptions } from "../agent/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { PLAIN_SOURCE_FILE_EXTENSION, plainFileParser } from "../plain/index.ts";
+import {
+  ask,
+  BEGIN,
+  confinedTools,
+  createExecutor,
+  createServiceTools,
+  createWebTools,
+  refuseIfModelIsBlind,
+  truncateOutput,
+  WEB_TOOLS,
+  type TurnOptions,
+} from "../agent/index.ts";
+import {
+  abandonWork,
+  baseOfCodebase,
+  diffFiles,
+  diffSinceSnapshot,
+  digestFiles,
+  landWork,
+  listFiles,
+  readCodeMap,
+  sameHistories,
+  sectionsOf,
+  startWork,
+  workDiff,
+  workSnapshot,
+  type BaseSpec,
+  type WorkStart,
+} from "../codebase/index.ts";
+import { reportActivity, reportLogNote, reportSpec, reportSpecConflict, reportStage, unitOf, type BuildingSpec } from "../context/index.ts";
+import { debugFailure, diagnosisText } from "../healing/index.ts";
+import { healing, record, signatureHash } from "../ledger/index.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
-  NON_FUNCTIONAL_REQUIREMENTS,
   getFrids,
   getInheritedFunctionalSpecs,
   getSpecificationsForFrid,
+  NON_FUNCTIONAL_REQUIREMENTS,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  plainFileParser,
+  resolveTemplateDirs,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
   type Specifications,
 } from "../plain/index.ts";
-import { reportActivity, reportLogNote, reportSpec, reportSpecConflict, reportStage, type BuildingSpec, unitOf } from "../ledger/index.ts";
-import { confinedTools } from "../agent/index.ts";
-import { abandonWork, diffSinceSnapshot, landWork, sameHistories, startWork, workDiff, workSnapshot, type WorkStart } from "../project/index.ts";
-import { healing, record, signatureHash } from "../ledger/index.ts";
-import { createWorkLedger, describeAccounts, SUBMIT_WORK_NOTE, unanswered, unansweredPrompt } from "../agent/index.ts";
-import type { JobCases } from "../plan/index.ts";
-import { CONFORMANCE_COMPACTION } from "../agent/index.ts";
-import { NOTES_TURN, notesForSession, notesToRead, passedOutcome, readNotes, recordNote, reflectOnReview, withNotes } from "../agent/index.ts";
-import { labelsPrompt, labelsPromptFor, misplacedConformanceTests, misplacedTestsPrompt, missingTestLabels, orphanedLabels, orphansPrompt, testedSpecsOf, type TestedSpec } from "../plan/index.ts";
 import {
-  createLoopWatch,
-  createScriptTool,
-  failureSignature,
+  labelsPrompt,
+  labelsPromptFor,
+  misplacedConformanceTests,
+  misplacedTestsPrompt,
+  missingTestLabels,
+  orphanedLabels,
+  orphansPrompt,
+  testedSpecsOf,
+  type JobCases,
+  type TestedSpec,
+} from "../plan/index.ts";
+import {
+  configForSpec,
+  defaultBuildDir,
   findTestScripts,
+  inheritModel,
+  modelOnly,
+  modelSpec,
+  modulesRoot,
+  placeOfCode,
+  projectAgentsBlock,
+  projectAgentsFiles,
+  projectDirOf,
   projectRootFor,
   requireTestScripts,
-  runConformanceScript,
-  runUnitScript,
-  type ScriptRun,
-  scriptFailure,
-  STUCK_ROUNDS,
+  resolveBaseChain,
+  slashed,
   staticChecksOnly,
-  withTestingScripts,
-} from "../agent/index.ts";
-import { createWebTools, WEB_TOOLS } from "../agent/index.ts";
-import { createMyDiffTool } from "../agent/index.ts";
-import { createServiceTools } from "../agent/index.ts";
-import { missingToolchainError, runEnvironmentError, scriptFaultError, timeLimitError, toolchainError } from "../agent/index.ts";
-import { workspaceBlock } from "../regenerate/index.ts";
-import { createTestReviewer, reviewFeedbackPrompt, testReviewRequest, type ReviewProblem, type SpecContext, type TestReviewer } from "../review/index.ts";
-import { conflictKey, createSpecConflictTool, SPEC_CONFLICT_RAISES, sortedRefs, specConflictRecheckPrompt, type ConflictScope, type RaisedConflict } from "./spec-conflict.ts";
-import { debugFailure, diagnosisText } from "../review/index.ts";
-import { resolveBaseChain } from "../project/index.ts";
-import { ATTEMPTS } from "../regenerate/index.ts";
-import { ARBITER_AFTER, arbitrateReview, dismissedNote, REVIEW_LIMIT } from "../review/index.ts";
-import { sectionsOf, type BaseSpec } from "../project/index.ts";
-import { configForSpec, inheritModel, modelOnly, modelSpec, testDirOf } from "../project/index.ts";
-import { defaultBuildDir, modulesRoot, testsDirUnder, projectDirOf, resolveTemplateDirs, slashed } from "../project/index.ts";
-import { placeOfCode } from "../project/index.ts";
-import { chooseTestsFolder } from "./tests-folder.ts";
-import { renderPrompt } from "../project/index.ts";
-import { buildConformancePrompt, functionalitiesByModule, moduleSection, scenariosBlock, section, sectionModules, specChangeBlock, type SectionModules } from "../regenerate/index.ts";
-import { diffFiles, digestFiles } from "../project/index.ts";
-import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "../regenerate/index.ts";
-import { baseOfCodebase } from "../project/index.ts";
-import { readCodeMap } from "../project/index.ts";
+  testDirOf,
+  testsDirUnder,
+} from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import {
+  ATTEMPTS,
+  buildConformancePrompt,
+  createCopyResourceTool,
+  functionalitiesByModule,
+  loadLinkedResources,
+  moduleSection,
+  resourceImages,
+  scenariosBlock,
+  section,
+  sectionModules,
+  specChangeBlock,
+  specFolderOf,
+  workspaceBlock,
+  type SectionModules,
+} from "../regenerate/index.ts";
+import {
+  ARBITER_AFTER,
+  arbitrateReview,
+  createTestReviewer,
+  dismissedNote,
+  REVIEW_LIMIT,
+  reviewFeedbackPrompt,
+  testReviewRequest,
+  type ReviewProblem,
+  type SpecContext,
+  type TestReviewer,
+} from "../review/index.ts";
+import { missingToolchainError, runEnvironmentError, scriptFaultError, timeLimitError, toolchainError } from "../sandbox/index.ts";
+import {
+  CONFORMANCE_COMPACTION,
+  createLoopWatch,
+  createMyDiffTool,
+  createScriptTool,
+  createWorkLedger,
+  describeAccounts,
+  failureSignature,
   findTestRemovals,
   inventoryTests,
-  listFiles,
+  NOTES_TURN,
+  notesForSession,
+  notesToRead,
+  passedOutcome,
+  readNotes,
+  recordNote,
+  reflectOnReview,
   removalChallengePrompt,
-  truncateOutput,
+  runConformanceScript,
+  runUnitScript,
+  scriptFailure,
+  STUCK_ROUNDS,
+  SUBMIT_WORK_NOTE,
+  unanswered,
+  unansweredPrompt,
+  verifyUnitSuite,
+  withNotes,
+  withTestingScripts,
+  type ScriptRun,
   type TestRemoval,
   type TestRun,
-  verifyUnitSuite,
-} from "../agent/index.ts";
+} from "../workbench/index.ts";
+import { conflictKey, createSpecConflictTool, sortedRefs, SPEC_CONFLICT_RAISES, specConflictRecheckPrompt, type ConflictScope, type RaisedConflict } from "./spec-conflict.ts";
+import { chooseTestsFolder } from "./tests-folder.ts";
 
 const DEFAULT_MAX_ROUNDS = ATTEMPTS.conformance;
 
@@ -982,8 +1054,6 @@ export const REVIEW_ROUNDS = ARBITER_AFTER;
 
 /** How many times the tests are sent back to be written and labelled before the run stops. */
 export const LABEL_ASKS = 3;
-
-export { failureSignature, STUCK_ROUNDS };
 
 /** How many fixes in a row that change no file - in the code or the tests - is nothing changing. */
 export const IDLE_FIXES = 2;

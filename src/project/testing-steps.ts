@@ -2,11 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { conformanceTestsOn } from "./conformance-switch.ts";
 import { configModuleFor, configModulePinned, testDirOf, withConfigModule } from "./config.ts";
-import { IMPORTS_DIRECTIVE, loadFrontmatter, namesIn } from "../plain/index.ts";
-import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
-import { isStdlibModule, STDLIB_ROOT } from "../plain/index.ts";
-import { projectDirOf, resolveTemplateDirs } from "./paths.ts";
-import { hasScenarios } from "./records.ts";
+import { resolveTemplateDirs, IMPORTS_DIRECTIVE, loadFrontmatter, namesIn } from "../plain/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
+import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, hasScenarios, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
+import { isStdlibModule } from "../plain/index.ts";
+import { projectDirOf } from "./paths.ts";
 import { findTestScripts, projectRootFor } from "./test-script-files.ts";
 
 /**
@@ -67,7 +67,7 @@ function stdlibStackOf(plainFile: string): { kind: string; stack: string } | und
 export function conformanceTemplateOf(plainFile: string): string | undefined {
   const template = stdlibStackOf(plainFile);
   const conformance = template !== undefined ? `stdlib/${template.kind}/conformance/${template.stack}` : undefined;
-  return conformance !== undefined && existsSync(join(STDLIB_ROOT, `${conformance}.plain`)) ? conformance : undefined;
+  return conformance !== undefined && existsSync(join(PACKAGE_ROOT, `${conformance}.plain`)) ? conformance : undefined;
 }
 
 /**

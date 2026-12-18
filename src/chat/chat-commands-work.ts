@@ -19,14 +19,13 @@ import {
   regenerateTool,
   startWait,
   WAIT_PARAM,
-  whenBuildable,
   WORKING_DIR_PARAM,
 } from "./loop-tools.ts";
 import { checkModule } from "../project/index.ts";
 import { checkPlainTool } from "./parse-tool.ts";
 import { formatCheckResults } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { shouldWait, type JobRegistry } from "../pulses/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import { shouldWait, whenBuildable, type JobRegistry } from "../pulses/index.ts";
 import {
   bringUpOrRegenerateAgain,
   conformanceRefusal,

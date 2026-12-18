@@ -1,6 +1,6 @@
 import { basename } from "node:path";
-import type { SpecConflict } from "../ledger/index.ts";
-import type { MissingToolchain, TestRun } from "../agent/index.ts";
+import type { SpecConflict } from "../context/index.ts";
+import type { MissingToolchain, TestRun } from "../workbench/index.ts";
 
 export interface ConformanceStopFacts {
   runs: TestRun[];

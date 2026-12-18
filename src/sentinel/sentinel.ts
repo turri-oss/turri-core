@@ -2,25 +2,27 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { readProjectConfig, type SentinelSetting } from "../project/index.ts";
-import { projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
 import { toolingFileTools } from "../agent/index.ts";
-import { describeSpecConflict } from "../regenerate/index.ts";
-import { didNotPass } from "../pulses/index.ts";
-import { formatDuration, pulseName, type Job } from "../pulses/index.ts";
+import {
+  describeHolder,
+  howToFree,
+  launchedDir,
+  launchLogDir,
+  launchText,
+  listenersOf,
+  whatRuns,
+  whoHolds,
+  type LaunchedProcess,
+  type PulseLaunch,
+} from "../launch/index.ts";
 import { readLedger } from "../ledger/index.ts";
-import { describePulseView, pulseView } from "../pulses/index.ts";
-import { MODULES_DIR, ensureInScratch, turriDirOf } from "../project/index.ts";
-import { buildIntoOf } from "../project/index.ts";
-import { describeHolder, howToFree, launchLogDir, listenersOf, whoHolds, type LaunchedProcess } from "../launch/index.ts";
-import { projectDirOf } from "../project/index.ts";
-import { launchedDir, whatRuns, type PulseLaunch } from "./launch-session.ts";
-import { launchText } from "../launch/index.ts";
+import { buildIntoOf, ensureInScratch, MODULES_DIR, projectDirOf, readProjectConfig, turriDirOf, type SentinelSetting } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import { describePulseView, didNotPass, formatDuration, pulseName, pulseView, type Job } from "../pulses/index.ts";
+import { describeSpecConflict } from "../regenerate/index.ts";
+import { projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
 import { SENTINEL, SENTINEL_START, wentWrong, type Conclusion, type Notice, type NoticeInput, type SentinelCheck } from "./notice.ts";
 import type { CheckedSpec } from "./sentinel-check.ts";
-import { renderPrompt } from "../project/index.ts";
-
-export * from "./notice.ts";
 
 /**
  * The sentinel: a chat of the session's own that every finished pulse goes to (docs/sentinel.md). It checks how each

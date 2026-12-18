@@ -307,6 +307,11 @@ export function getSpecificationItemMarkdown(
   return markdown;
 }
 
+/** A section's items as text, expanding each item's own code variables independently. */
+export function sectionMarkdown(tree: MarshalledPlainSource, heading: string): string[] {
+  return (getSpecificationItems(tree, heading) ?? []).map((item) => getSpecificationItemMarkdown(item, {}, true));
+}
+
 export interface Specifications {
   [DEFINITIONS]: string[];
   [NON_FUNCTIONAL_REQUIREMENTS]: string[];
@@ -399,4 +404,19 @@ export function getFridsRange(tree: MarshalledPlainSource, start: string, end?: 
   }
 
   return frids.slice(startIdx, endIdx);
+}
+
+/**
+ * Whether a functional spec item has scenarios - conformance or acceptance - and so is tested: one with no test plain
+ * file is not.
+ */
+export function hasScenarios(item: unknown): boolean {
+  const scenarios = (key: string) => ((item as Record<string, unknown> | null)?.[key] as unknown[] | undefined) ?? [];
+  return scenarios(CONFORMANCE_TESTS).length + scenarios(ACCEPTANCE_TESTS).length > 0;
+}
+
+/** The func-ids of a tree's own functional specs that have scenarios: those its conformance tests are written for. */
+export function testedFuncIds(tree: MarshalledPlainSource | null | undefined): string[] {
+  if (tree === null || tree === undefined) return [];
+  return getFunctionalSpecs(tree).filter(hasScenarios).map((item) => item.id ?? "");
 }

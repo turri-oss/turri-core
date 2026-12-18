@@ -1,20 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionFactory, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { currentChat, inChat, type ChatScope } from "../ledger/index.ts";
-import { adoptRun, forgetChat, forgetSessionFile, recordRun, type ChatRecord, type RunRecord } from "./chat-records.ts";
-import { debugMode, type SentinelSetting } from "../project/index.ts";
+import { SessionManager, type AgentSession, type ExtensionAPI, type ExtensionContext, type ExtensionFactory, type ExtensionUIContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { AskUserIO } from "../agent/index.ts";
-import { firstLine, record } from "../ledger/index.ts";
-import { pulseModule, type Job, type JobRegistry } from "../pulses/index.ts";
-import type { Launch } from "../launch/index.ts";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { newNotice, noticeTask, SENTINEL, sentinelStartChoice, wentWrong, type ChatRole, type Conclusion, type Notice, type NoticeAnswer, type NoticeInput, type SentinelCheck } from "../sentinel/index.ts";
-import { emitSessionEvent, type SessionEvent } from "./events.ts";
-import { createSessionSpending, type SessionSpending } from "./spending.ts";
-import type { ModelOutOfReach } from "./chat-model.ts";
-import type { PulseCheckpointFinding } from "./pulse-checkpoint.ts";
 import type { SubagentRegistry, SubagentRun } from "../capture/index.ts";
+import { currentChat, inChat, type ChatScope } from "../context/index.ts";
+import type { Launch } from "../launch/index.ts";
+import { firstLine, record } from "../ledger/index.ts";
+import { adoptRun, debugMode, forgetChat, forgetSessionFile, recordRun, type ChatRecord, type RunRecord, type SentinelSetting } from "../project/index.ts";
+import { pulseModule, type Job, type JobRegistry } from "../pulses/index.ts";
+import { newNotice, noticeTask, SENTINEL, sentinelStartChoice, wentWrong, type ChatRole, type Conclusion, type Notice, type NoticeAnswer, type NoticeInput, type SentinelCheck } from "../sentinel/index.ts";
+import type { ModelOutOfReach } from "./chat-model.ts";
+import { emitSessionEvent, type SessionEvent } from "./events.ts";
+import type { PulseCheckpointFinding } from "./pulse-checkpoint.ts";
+import { createSessionSpending, type SessionSpending } from "./spending.ts";
+
+/** The conversations pi has saved for the project, including ones not open in a chat. */
+export async function savedChatFiles(cwd: string, sessionDir?: string): Promise<string[]> {
+  return (await SessionManager.list(cwd, sessionDir)).map((session) => session.path);
+}
 
 /**
  * The chats of a turri session.
@@ -316,9 +319,7 @@ export interface CoreOptions {
   launches?: SentinelLaunches;
 }
 
-import type { SentinelLaunches } from "../sentinel/index.ts";
-export type { SentinelLaunches };
-
+import type { SentinelLaunches } from "../launch/index.ts";
 /** A chat's session, as stopping what it does reaches it. */
 export type Stoppable = Pick<AgentSession, "isStreaming" | "isCompacting" | "isRetrying" | "isBashRunning" | "abort" | "abortBash">;
 

@@ -4,7 +4,7 @@ import { DEFAULT_TEST_DIR, moduleConfigsOf, readProjectConfig, testDirOf } from 
 import { PLAIN_SOURCE_FILE_EXTENSION } from "../plain/index.ts";
 import { FUNC_ID_KEY, loadFrontmatter, MODULE_KEY } from "../plain/index.ts";
 import { discoverTestPlainFiles } from "../plain/index.ts";
-import { isProjectDir, isWithin, projectDirOf, slashed } from "./paths.ts";
+import { isProjectDir, isWithin, projectDirOf, projectFileName, slashed } from "./paths.ts";
 import { projectSources } from "./requires-chain.ts";
 
 /**
@@ -123,11 +123,6 @@ function projectOfTestPath(absolute: string, directory: boolean): string {
   return found;
 }
 
-/** A path as a person reads it in the project: from its folder. */
-function shown(path: string, projectDir: string): string {
-  return relative(projectDir, resolve(path)).split(sep).join("/");
-}
-
 /**
  * Why a tool refuses a path in place of a module: it is a test plain file - naming its module and the functional
  * spec it binds to - or a test folder. Undefined for a path that is not one.
@@ -135,7 +130,7 @@ function shown(path: string, projectDir: string): string {
 export function testPlainFileRefusal(path: string): string | undefined {
   const place = testPlaceOf(path);
   if (place === undefined) return undefined;
-  const given = shown(path, place.projectDir) + (place.directory ? "/" : "");
+  const given = projectFileName(path, place.projectDir) + (place.directory ? "/" : "");
   const module = place.module ?? place.folderModule;
   if (place.directory) {
     return module === undefined

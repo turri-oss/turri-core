@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { resolveTemplateDirs } from "./paths.ts";
 import { locateModule } from "./requires-chain.ts";
-import { DEFAULT_CONCEPT_DEFINITIONS, DEFAULT_CONCEPTS, definitionText, extractConceptsFromDefinition, findConcepts } from "../plain/index.ts";
+import { resolveTemplateDirs, DEFAULT_CONCEPT_DEFINITIONS, DEFAULT_CONCEPTS, definitionText, extractConceptsFromDefinition, findConcepts } from "../plain/index.ts";
 import { resourceFile } from "../plain/index.ts";
 import { lineNumber, renderToMarkdown, renderTokens, type AnyNode } from "../plain/index.ts";
 import { attempt, namesIn, readModule } from "../plain/index.ts";

@@ -1,9 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import { isWithin, projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { resolveTemplateDirs } from "../plain/index.ts";
+import { isWithin, projectDirOf } from "./paths.ts";
 
 /**
  * The project's `config.turri.yaml`, at its root - the folder that holds `plain_modules` - or, before it had one, its `config.yaml`.
@@ -516,9 +517,12 @@ export function roleTurnLimitMs(config: Pick<ProjectConfig, "models" | "turnLimi
   return seconds !== undefined ? seconds * 1000 : undefined;
 }
 
-/** A whole number of at least 1, as the config gives it - or nothing. */
-function positiveInteger(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined;
+function integerAtLeast(value: unknown, minimum: number): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= minimum ? value : undefined;
+}
+
+function booleanSetting(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
 }
 
 /** A model as the config gives it: a string, or `model:` and `thinking:`. */
@@ -994,14 +998,14 @@ function readConfigFileNow(path: string): ProjectConfig {
     harnessModel: modelChoice(raw[CONFIG_KEYS.harnessModel]),
     codingModel: modelChoice(raw[CONFIG_KEYS.codingModel]) ?? modelChoice(raw.model),
     judgeModel: modelChoice(raw[CONFIG_KEYS.judgeModel]),
-    review: typeof raw[CONFIG_KEYS.review] === "boolean" ? (raw[CONFIG_KEYS.review] as boolean) : undefined,
-    mutationTesting: typeof raw[CONFIG_KEYS.mutationTesting] === "boolean" ? (raw[CONFIG_KEYS.mutationTesting] as boolean) : undefined,
-    allowToStopJobs: typeof raw[CONFIG_KEYS.allowToStopJobs] === "boolean" ? (raw[CONFIG_KEYS.allowToStopJobs] as boolean) : undefined,
-    launchAfterPulse: typeof raw[CONFIG_KEYS.launchAfterPulse] === "boolean" ? (raw[CONFIG_KEYS.launchAfterPulse] as boolean) : undefined,
+    review: booleanSetting(raw[CONFIG_KEYS.review]),
+    mutationTesting: booleanSetting(raw[CONFIG_KEYS.mutationTesting]),
+    allowToStopJobs: booleanSetting(raw[CONFIG_KEYS.allowToStopJobs]),
+    launchAfterPulse: booleanSetting(raw[CONFIG_KEYS.launchAfterPulse]),
     sentinel: typeof raw[CONFIG_KEYS.sentinel] === "boolean" || raw[CONFIG_KEYS.sentinel] === "ask" ? (raw[CONFIG_KEYS.sentinel] as SentinelSetting) : undefined,
     testDir: text(raw[CONFIG_KEYS.testDir]),
-    conformanceTests: typeof raw[CONFIG_KEYS.conformanceTests] === "boolean" ? (raw[CONFIG_KEYS.conformanceTests] as boolean) : undefined,
-    captureConformance: typeof raw[CONFIG_KEYS.captureConformance] === "boolean" ? (raw[CONFIG_KEYS.captureConformance] as boolean) : undefined,
+    conformanceTests: booleanSetting(raw[CONFIG_KEYS.conformanceTests]),
+    captureConformance: booleanSetting(raw[CONFIG_KEYS.captureConformance]),
     baseFolder: text(raw[CONFIG_KEYS.baseFolder]),
     buildInto: text(raw[CONFIG_KEYS.buildInto]),
     captureFrom: text(raw[CONFIG_KEYS.captureFrom]),
@@ -1014,26 +1018,14 @@ function readConfigFileNow(path: string): ProjectConfig {
       ? (raw[CONFIG_KEYS.toolchains] as unknown[]).filter((path): path is string => typeof path === "string" && path.trim() !== "").map((path) => path.trim())
       : undefined,
     rulesOff: Array.isArray(raw[CONFIG_KEYS.rulesOff]) ? (raw[CONFIG_KEYS.rulesOff] as unknown[]).filter((name): name is string => typeof name === "string") : undefined,
-    compactAt:
-      typeof raw[CONFIG_KEYS.compactAt] === "number" && Number.isInteger(raw[CONFIG_KEYS.compactAt]) && (raw[CONFIG_KEYS.compactAt] as number) >= 1000
-        ? (raw[CONFIG_KEYS.compactAt] as number)
-        : undefined,
-    parallelJobs:
-      typeof raw[CONFIG_KEYS.parallelJobs] === "number" && Number.isInteger(raw[CONFIG_KEYS.parallelJobs]) && (raw[CONFIG_KEYS.parallelJobs] as number) >= 1
-        ? (raw[CONFIG_KEYS.parallelJobs] as number)
-        : undefined,
+    compactAt: integerAtLeast(raw[CONFIG_KEYS.compactAt], 1000),
+    parallelJobs: integerAtLeast(raw[CONFIG_KEYS.parallelJobs], 1),
     pulseMode: raw[CONFIG_KEYS.pulseMode] === "auto" || raw[CONFIG_KEYS.pulseMode] === "module" ? (raw[CONFIG_KEYS.pulseMode] as PulseMode) : undefined,
-    maxSpecsPerPulse: positiveInteger(raw[CONFIG_KEYS.maxSpecsPerPulse]),
-    maxLinesPerPulse: positiveInteger(raw[CONFIG_KEYS.maxLinesPerPulse]),
-    ledgerKeep:
-      typeof raw[CONFIG_KEYS.ledgerKeep] === "number" && Number.isInteger(raw[CONFIG_KEYS.ledgerKeep]) && (raw[CONFIG_KEYS.ledgerKeep] as number) >= 0
-        ? (raw[CONFIG_KEYS.ledgerKeep] as number)
-        : undefined,
-    debug: typeof raw[CONFIG_KEYS.debug] === "boolean" ? (raw[CONFIG_KEYS.debug] as boolean) : undefined,
-    cacheKeep:
-      typeof raw[CONFIG_KEYS.cacheKeep] === "number" && Number.isInteger(raw[CONFIG_KEYS.cacheKeep]) && (raw[CONFIG_KEYS.cacheKeep] as number) >= 0
-        ? (raw[CONFIG_KEYS.cacheKeep] as number)
-        : undefined,
+    maxSpecsPerPulse: integerAtLeast(raw[CONFIG_KEYS.maxSpecsPerPulse], 1),
+    maxLinesPerPulse: integerAtLeast(raw[CONFIG_KEYS.maxLinesPerPulse], 1),
+    ledgerKeep: integerAtLeast(raw[CONFIG_KEYS.ledgerKeep], 0),
+    debug: booleanSetting(raw[CONFIG_KEYS.debug]),
+    cacheKeep: integerAtLeast(raw[CONFIG_KEYS.cacheKeep], 0),
     models: modelsSetting(raw[CONFIG_KEYS.models]),
     commandTimeout: typeof raw[CONFIG_KEYS.commandTimeout] === "number" && Number.isFinite(raw[CONFIG_KEYS.commandTimeout]) && (raw[CONFIG_KEYS.commandTimeout] as number) > 0 ? (raw[CONFIG_KEYS.commandTimeout] as number) : undefined,
     turnLimit: turnLimitSetting(raw[CONFIG_KEYS.turnLimit]),
@@ -1048,15 +1040,9 @@ export function readsConfigKey(key: string): boolean {
   return (Object.values(CONFIG_KEYS) as string[]).includes(key) || OLDER_KEYS.includes(key);
 }
 
-/**
- * The keys of the project's own config files - config.turri.yaml and each module's - that turri reads nothing of: a setting
- * turri no longer has (`test-advisor`), or one misspelt. Said as turri starts, so a setting the person thinks is on is
- * not silently ignored. config.yaml is left out: it may be another tool's, with keys of its own.
- */
-export function unknownConfigKeys(root: string): Array<{ file: string; keys: string[] }> {
-  // An old name of a renamed key is said on a line of its own (configLines), not as a key turri does not read.
-  const known = (key: string) => readsConfigKey(key) || key in RENAMED_KEYS;
-  const found: Array<{ file: string; keys: string[] }> = [];
+/** Read each project-owned YAML mapping once for both kinds of key warnings. Broken files are reported separately. */
+function projectConfigMappings(root: string) {
+  const files: Array<{ file: string; parsed: object }> = [];
   for (const file of namesIn(root).filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name)).sort()) {
     let parsed: unknown;
     try {
@@ -1065,6 +1051,25 @@ export function unknownConfigKeys(root: string): Array<{ file: string; keys: str
       continue;
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    files.push({ file, parsed });
+  }
+  return files;
+}
+
+/**
+ * The keys of the project's own config files - config.turri.yaml and each module's - that turri reads nothing of: a setting
+ * turri no longer has (`test-advisor`), or one misspelt. Said as turri starts, so a setting the person thinks is on is
+ * not silently ignored. config.yaml is left out: it may be another tool's, with keys of its own.
+ */
+export function unknownConfigKeys(root: string): Array<{ file: string; keys: string[] }> {
+  return unknownKeysIn(projectConfigMappings(root));
+}
+
+function unknownKeysIn(files: ReturnType<typeof projectConfigMappings>) {
+  // An old name of a renamed key is said on a line of its own (configLines), not as a key turri does not read.
+  const known = (key: string) => readsConfigKey(key) || key in RENAMED_KEYS;
+  const found: Array<{ file: string; keys: string[] }> = [];
+  for (const { file, parsed } of files) {
     const keys = Object.keys(parsed).filter((key) => !known(key));
     if (keys.length > 0) found.push({ file, keys });
   }
@@ -1108,19 +1113,13 @@ export function configLines(root: string): ConfigLine[] {
   });
   const renamed = renameOldKeys(root).map(({ file, from, to }): ConfigLine => ({ kind: "renamed", file, text: `${file}: ${from} is called ${to} now - turri renamed it there, its value kept.` }));
   const left: ConfigLine[] = [];
-  for (const file of namesIn(root).filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name)).sort()) {
-    let parsed: unknown;
-    try {
-      parsed = loadYaml(readFileSync(join(root, file), "utf8"));
-    } catch {
-      continue;
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+  const files = projectConfigMappings(root);
+  for (const { file, parsed } of files) {
     for (const [from, to] of Object.entries(RENAMED_KEYS)) {
       if (from in parsed && to in parsed) left.push({ kind: "old-beside-new", file, text: `${file} has ${from}, the old name of ${to}, which it sets too: ${from} does nothing - take it out.` });
     }
   }
-  const unknown = unknownConfigKeys(root).map(
+  const unknown = unknownKeysIn(files).map(
     ({ file, keys }): ConfigLine => ({
       kind: "unknown",
       file,

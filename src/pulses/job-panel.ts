@@ -31,7 +31,3 @@ export function finishedMark(job: Job, paint: MarkPaint = PLAIN_MARKS): string {
 export function pulseCost(job: Pick<Job, "usage">): string {
   return job.usage.cost > 0 ? ` · $${job.usage.cost.toFixed(2)}` : "";
 }
-
-import { summarizeDiff, type DiffStyle } from "../plan/index.ts";
-
-export { summarizeDiff, type DiffStyle };

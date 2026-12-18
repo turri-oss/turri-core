@@ -1,4 +1,2 @@
-export * from "./conform.ts";
-export * from "./conformance.ts";
-export * from "./spec-conflict.ts";
-export * from "./tests-folder.ts";
+export { describeSpecDiffConformance, renderSpecDiffConformance } from "./conform.ts";
+export { conformanceDirOf } from "./conformance.ts";

@@ -1,23 +1,29 @@
 import { basename } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, createExecutor } from "../agent/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
-import { reportActivity } from "../ledger/index.ts";
+import { ask, confinedTools, createExecutor } from "../agent/index.ts";
+import { diffFiles, diffSinceSnapshot, digestFiles, workDiff, workSnapshot } from "../codebase/index.ts";
+import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
-import { diffFiles, digestFiles } from "../project/index.ts";
-import { confinedTools } from "../agent/index.ts";
-import { REVIEWER_CALLS, reviewKind } from "./conformance-review.ts";
-import { readNotes, recordNote, reflectOnReview, REVIEW_LESSON } from "../agent/index.ts";
-import { diffSinceSnapshot, workDiff, workSnapshot } from "../project/index.ts";
-import { REVIEWER_COMPACTION } from "../agent/index.ts";
-import { describeAccounts, SUBMIT_AFTER_REVIEW, unanswered, unansweredPrompt, type WorkLedger } from "../agent/index.ts";
+import { codeReviewCasesBlock, type JobCases } from "../plan/index.ts";
+import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import {
+  createCanItFailTool,
+  describeAccounts,
+  readNotes,
+  recordNote,
+  reflectOnReview,
+  REVIEW_LESSON,
+  REVIEWER_COMPACTION,
+  SUBMIT_AFTER_REVIEW,
+  TEST_FILE_PATTERN,
+  unanswered,
+  unansweredPrompt,
+  type WorkLedger,
+} from "../workbench/index.ts";
 import { ARBITER_AFTER, arbitrateReview, dismissedNote, problemLine, REVIEW_LIMIT } from "./arbiter.ts";
-import { codeReviewCasesBlock } from "../plan/index.ts";
-import type { JobCases } from "../plan/index.ts";
-import { TEST_FILE_PATTERN } from "../agent/index.ts";
-import { createCanItFailTool } from "../agent/index.ts";
+import { REVIEWER_CALLS, reviewKind, reviewReply } from "./conformance-review.ts";
 
 /** How many times the reviewer runs can_it_fail in a review session: each is a run of the unit testing script. */
 export const REVIEWER_CAN_IT_FAIL_RUNS = 3;
@@ -194,15 +200,9 @@ export async function createUnitReviewer(options: {
       // "missing_test", "weak": the verdict is what counts, not the exact word - one bad word never throws a review away.
       const given = { ...(params as { pass: boolean; problems: Array<UnitReviewProblem & { kind: string }> }) };
       given.problems = given.problems.map((problem) => ({ ...problem, kind: /^\s*wrong/i.test(problem.kind) ? "wrong" : reviewKind(problem.kind) }));
-      // A pass with problems, or a fail with none, is not a verdict.
-      if (given.pass === given.problems.length > 0) {
-        return {
-          content: [{ type: "text" as const, text: given.pass ? "A pass lists no problems - either drop them or fail it." : "A fail has to say what is wrong: list every problem." }],
-          details: {},
-        };
-      }
-      verdict = given;
-      return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
+      const reply = reviewReply(given);
+      if (reply.terminate) verdict = given;
+      return reply;
     },
   }) as ToolDefinition;
   const fence = confinedTools({ workdir: options.buildDir, read: [options.buildDir], write: [], noBash: true });

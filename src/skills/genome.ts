@@ -3,15 +3,13 @@ import { join, resolve } from "node:path";
 import { Command, MemorySaver } from "@langchain/langgraph";
 import { compileSkill, type Reporter } from "./graph.ts";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { createExecutor } from "../agent/index.ts";
-import { plainWriteTools } from "../agent/index.ts";
+import { createExecutor, plainWriteTools, skillShell, type AskUser } from "../agent/index.ts";
+import { clearOfStop, describeToolCall, describeToolResult, withStopSignal } from "../context/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { skillShell } from "../agent/index.ts";
-import { toolchainsBlock } from "../system/index.ts";
-import { clearOfStop, describeToolCall, describeToolResult, withStopSignal } from "../ledger/index.ts";
+import { toolchainsBlock } from "../prompts/index.ts";
 import { createLiveReviewer, type LiveReviewer } from "./live-review.ts";
 import { loadSkill, readRubric, type Skill } from "./skill.ts";
-import { createAskUserTool, createEndQuestionsTool, createReviewTools, createWriteArtifactTool, withReviewNote, type AskUser } from "./tools.ts";
+import { createAskUserTool, createEndQuestionsTool, createReviewTools, createWriteArtifactTool, withReviewNote } from "./tools.ts";
 import { createQuestioning, levelOf, questioningQuestion, type Questioning, type QuestioningState } from "./questioning.ts";
 
 /** The conversation's tools a skill acts on the work loop with - never pi built-ins. */

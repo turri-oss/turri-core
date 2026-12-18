@@ -1,12 +1,9 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { projectImplementationReqs, stackOf } from "../system/index.ts";
-import { MODULES_DIR, projectRootOf } from "../project/index.ts";
-import { RECORD_FILE } from "../project/index.ts";
-import { recordDirOf } from "../project/index.ts";
-import { listFiles } from "../agent/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { listFiles } from "../codebase/index.ts";
+import { MODULES_DIR, projectImplementationReqs, projectRootOf, RECORD_FILE, recordDirOf } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
+import { probeCommandVersion, stackOf } from "../system/index.ts";
 
 /**
  * What an agent is told up front about its folder and this machine, beside its walls - what agents otherwise go looking
@@ -28,27 +25,6 @@ const VERSION_COMMANDS: Record<string, string[]> = {
   PHP: ["php"],
   Elixir: ["elixir"],
 };
-
-/** How each command is asked its version. */
-const VERSION_ARGS: Record<string, string[]> = { java: ["-version"], go: ["version"], zig: ["version"], odin: ["version"], ruby: ["-v"], php: ["-v"], mvn: ["-v"] };
-
-const probed = new Map<string, string | undefined>();
-
-/** The first line a command gives for its version on this machine - asked once - or nothing when it is not here. */
-function probeVersion(command: string): string | undefined {
-  if (probed.has(command)) return probed.get(command);
-  const run = spawnSync(command, VERSION_ARGS[command] ?? ["--version"], { encoding: "utf8", timeout: 10_000, env: { ...process.env, JAVA_TOOL_OPTIONS: "" } });
-  const first =
-    run.status === 0 || (run.status !== null && (run.stdout || run.stderr))
-      ? `${run.stdout ?? ""}\n${run.stderr ?? ""}`
-          .split("\n")
-          .map((line) => line.trim())
-          .find((line) => line !== "" && !line.startsWith("Picked up"))
-      : undefined;
-  const version = run.error === undefined ? first : undefined;
-  probed.set(command, version);
-  return version;
-}
 
 export interface WorkspaceInput {
   /** The agent's folder. */
@@ -72,7 +48,7 @@ function reqsOfModule(dir: string): string[] {
 
 /** The block, for the agent's system prompt beside its walls. */
 export function workspaceBlock(input: WorkspaceInput): string {
-  const probe = input.probe ?? probeVersion;
+  const probe = input.probe ?? probeCommandVersion;
   const files = listFiles(input.dir);
   const needs = stackOf((input.implementationReqs ?? reqsOfModule(input.dir)).join("\n"));
   const toolchains = needs.map((need) => {

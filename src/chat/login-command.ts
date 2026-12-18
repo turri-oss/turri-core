@@ -1,7 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { applyBedrockRegion } from "../models/index.ts";
 import { projectModels, readProjectConfig } from "../project/index.ts";
-import { initConfig, makerLabel, signInHelp, type ModelPair } from "../models/index.ts";
+import { initConfig, makerLabel, signInHelp } from "../models/index.ts";
+import type { ModelPair } from "../project/index.ts";
 import { askLogin, loginContext, providersOf, type LoginQuestions } from "../models/index.ts";
 import { installedModelRuntime } from "../models/index.ts";
 import { piModelCatalogue, signIn as signInHint, type ModelCatalogue } from "../models/index.ts";

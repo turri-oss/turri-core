@@ -26,26 +26,28 @@ const loadTestData = (relative: string) => readFileSync(`tests/${relative}`, "ut
 
 /** Port of tests/test_plainfileparser.py. */
 describe("plain file parser", () => {
+  const regularSections = {
+    definitions: [],
+    "implementation reqs": [
+      { markdown: "- First implementation requirement." },
+      { markdown: "- Second implementation requirement." },
+    ],
+    "functional specs": [
+      {
+        id: "display-hello-world",
+        markdown: 'Display "hello, world"',
+        linked_resources: [],
+        conformance_tests: [],
+        acceptance_tests: [],
+      },
+    ],
+  };
+
   it("parses a regular plain source", () => {
     const [, plainSections] = plainFileParser("regular_plain_source.plain", [
       dataPath("data/plainfileparser"),
     ]);
-    expect(plainSections).toEqual({
-      definitions: [],
-      "implementation reqs": [
-        { markdown: "- First implementation requirement." },
-        { markdown: "- Second implementation requirement." },
-      ],
-      "functional specs": [
-        {
-          id: "display-hello-world",
-          markdown: 'Display "hello, world"',
-          linked_resources: [],
-          conformance_tests: [],
-          acceptance_tests: [],
-        },
-      ],
-    });
+    expect(plainSections).toEqual(regularSections);
   });
 
   it("rejects an unknown section", () => {
@@ -119,17 +121,8 @@ description: 'Plain file with frontmatter'
       dataPath("data/plainfileparser"),
     ]);
     expect(plainSections).toEqual({
-      definitions: [],
+      ...regularSections,
       "implementation reqs": [{ markdown: "- Second implementation requirement." }],
-      "functional specs": [
-        {
-          id: "display-hello-world",
-          markdown: 'Display "hello, world"',
-          linked_resources: [],
-          conformance_tests: [],
-          acceptance_tests: [],
-        },
-      ],
     });
   });
 
@@ -137,22 +130,7 @@ description: 'Plain file with frontmatter'
     const [, plainSections] = plainFileParser("plain_file_with_comments_indented.plain", [
       dataPath("data/plainfileparser"),
     ]);
-    expect(plainSections).toEqual({
-      definitions: [],
-      "implementation reqs": [
-        { markdown: "- First implementation requirement." },
-        { markdown: "- Second implementation requirement." },
-      ],
-      "functional specs": [
-        {
-          id: "display-hello-world",
-          markdown: 'Display "hello, world"',
-          linked_resources: [],
-          conformance_tests: [],
-          acceptance_tests: [],
-        },
-      ],
-    });
+    expect(plainSections).toEqual(regularSections);
   });
 
   it("rejects a url link", () => {

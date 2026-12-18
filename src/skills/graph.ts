@@ -5,7 +5,7 @@ import { Annotation, END, START, StateGraph, interrupt } from "@langchain/langgr
 import { runGate, type GateOutcome } from "./judge.ts";
 import { ask } from "../agent/index.ts";
 import { describeFindings, type LiveReviewer } from "./live-review.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 import { readRubric, type Skill, type StepSpec } from "./skill.ts";
 
 export type Decision = "advance" | "retry" | "escalate" | "abort";

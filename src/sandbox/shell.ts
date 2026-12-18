@@ -3,8 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
-import { currentStopSignal } from "../ledger/index.ts";
-import { maskingStream } from "../ledger/index.ts";
+import { currentStopSignal, maskingStream } from "../context/index.ts";
 
 /**
  * The one way a command runs on this machine - an agent's, a testing script, a service.

@@ -1,29 +1,64 @@
-export * from "./background-skills.ts";
-export * from "./btw.ts";
-export * from "./chat-ask.ts";
-export * from "./chat-commands-capture.ts";
-export * from "./chat-commands-side.ts";
-export * from "./chat-commands-work.ts";
-export * from "./chat-context.ts";
-export * from "./chat-entries.ts";
-export * from "./chat-idle.ts";
-export * from "./chat-job-tools.ts";
-export * from "./chat-model.ts";
-export * from "./chat-queue.ts";
-export * from "./chat-records.ts";
-export * from "./chat-skills.ts";
-export * from "./chat-state.ts";
-export * from "./chats.ts";
-export * from "./doctor-tool.ts";
-export * from "./events.ts";
-export * from "./extension.ts";
-export * from "./identity.ts";
-export * from "./login-command.ts";
-export * from "./loop-tools.ts";
-export * from "./new-project.ts";
-export * from "./parse-tool.ts";
-export * from "./pulse-checkpoint.ts";
-export * from "./sentinel-chat.ts";
-export * from "./settings.ts";
-export * from "./spending.ts";
-export * from "./surface.ts";
+export { parallelJobs, turnOnConformance } from "./chat-context.ts";
+export {
+  BANNER_ENTRY,
+  CAPTURE_MESSAGE,
+  CAPTURE_REPORT_MESSAGE,
+  COMMAND_OUTCOME,
+  CONCLUDED_ENTRY,
+  HISTORY_ENTRY,
+  INTERVIEW_ENTRY,
+  isChatEntry,
+  isChatEntryOf,
+  JOB_ENTRY,
+  JOB_LANDED_MESSAGE,
+  JOBS_LIST_ENTRY,
+  LAUNCH_MESSAGE,
+  MILESTONE_ENTRY,
+  NOTICE_ANSWER_MESSAGE,
+  NOTICE_ENTRY,
+  NOTICE_OVER_ENTRY,
+  PULSE_CHECKPOINT_MESSAGE,
+  SENTINEL_CHECK_MESSAGE,
+  SENTINEL_PULSE_MESSAGE,
+  SENTINEL_RESUME_MESSAGE,
+  SIDE_ENTRY,
+  SKILL_MESSAGE_ENTRY,
+  SKILL_RUN_ENTRY,
+  SPEC_CONFLICT_MESSAGE,
+  VERSION_ENTRY,
+  type BannerData,
+  type ChatEntry,
+  type ChatEntryMap,
+  type ChatEntryOf,
+  type ChatEntryType,
+  type ChatMessageMap,
+  type ChatMessageOf,
+  type CommandOutcome,
+  type Exchange,
+  type JobAnnouncement,
+  type JobRef,
+  type TranscriptRecord,
+} from "./chat-entries.ts";
+export type { ModelOutOfReach } from "./chat-model.ts";
+export { plannedLoop, sessionLaunchesOf, sessionLoop } from "./chat-state.ts";
+export {
+  interruptChat,
+  MAX_CHATS,
+  savedChatFiles,
+  type ChatInfo,
+  type ChatState,
+  type ChatStatus,
+  type TurriCore,
+  type TurriHost,
+} from "./chats.ts";
+export type { SessionEvent, SkillProgress } from "./events.ts";
+export { createTurriCore } from "./extension.ts";
+export { haltLaunched } from "./loop-tools.ts";
+export {
+  changeSetting,
+  givenValue,
+  reachable,
+  ruleNames,
+  settingCandidates,
+} from "./settings.ts";
+export type { SessionSpending } from "./spending.ts";

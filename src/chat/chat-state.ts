@@ -4,7 +4,7 @@ import { applyBedrockRegion } from "../models/index.ts";
 import { CAPTURE_MESSAGE, isChatEntryOf, type ChatMessageMap } from "./chat-entries.ts";
 import type { TurriCore, TurriHost } from "./chats.ts";
 import { CONFIG_FILE, configForSpec, configModuleOf, configOverrides, modelSpec, projectModels, readProjectConfig, splitModelSpec } from "../project/index.ts";
-import type { SessionLaunches } from "../sentinel/index.ts";
+import type { SessionLaunches } from "../launch/index.ts";
 import type { Job, JobRegistry } from "../pulses/index.ts";
 import { createWorkLoop, type WorkLoop } from "../pulses/index.ts";
 import { describeResolution, resolveModel } from "../models/index.ts";

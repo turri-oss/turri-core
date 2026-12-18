@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, extname, join, relative, resolve, sep } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { testDirOf } from "./config.ts";
-import { projectDirOf, resolveTemplateDirs } from "./paths.ts";
+import { projectDirOf, projectFileName } from "./paths.ts";
 import { testPlainFileRefusal, projectTestFiles } from "./test-plain-files.ts";
-import { plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, OUTDATED_FUNCTIONALITY_SYNTAX_HINT, withParseCache } from "../plain/index.ts";
+import { resolveTemplateDirs, plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, OUTDATED_FUNCTIONALITY_SYNTAX_HINT, withParseCache } from "../plain/index.ts";
 import {
   ACCEPTANCE_TESTS,
   ALLOWED_SPECIFICATION_HEADINGS,
@@ -68,11 +68,6 @@ export function previousSyntaxStep(file: string): string {
   );
 }
 
-/** A path from the project's folder, as a person reads it. */
-function shown(path: string, projectDir: string): string {
-  return relative(projectDir, resolve(path)).split(sep).join("/");
-}
-
 /** A module parsed and checked by the language: its result, and - when it parsed - its tree and template folders. */
 export interface ParsedCheck {
   result: CheckResult;
@@ -124,7 +119,7 @@ export function checkParsed(file: string, templateDirs: string[] = []): ParsedCh
           funcId: item.id,
           testPlainFiles: bindings
             .filter(([, binding]) => binding.module === moduleName && binding.func_id === item.id)
-            .map(([name]) => shown(join(dirs[0]!, name), projectDir)),
+            .map(([name]) => projectFileName(join(dirs[0]!, name), projectDir)),
           conformance: item[CONFORMANCE_TESTS].length,
           acceptance: item[ACCEPTANCE_TESTS].length,
         })),
@@ -193,7 +188,7 @@ export function checkTestFolder(projectDir: string): CheckResult | undefined {
   if (strays.length === 0) return undefined;
   return {
     // The test folder by its name in the project, as every other name in the check is written: with `/` on every OS.
-    file: [...new Set(strays.map(({ testDir }) => `${shown(testDir, projectDir)}/`))].join(", "),
+    file: [...new Set(strays.map(({ testDir }) => `${projectFileName(testDir, projectDir)}/`))].join(", "),
     ok: false,
     errorType: `${strays.length} test plain file${strays.length === 1 ? "" : "s"} outside a module's folder`,
     problems: strays.map((stray) => `${stray.file} - ${stray.problem}`),

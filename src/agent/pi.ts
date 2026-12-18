@@ -1,5 +1,5 @@
-import { basename, dirname, join, resolve, sep } from "node:path";
-import { PACKAGE_ROOT } from "../plain/index.ts";
+import { basename, join, resolve, sep } from "node:path";
+import { PACKAGE_ROOT } from "../system/index.ts";
 import {
   AgentSession,
   createAgentSession,
@@ -11,28 +11,25 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { installedProviders, runtimeWithProviders } from "../models/index.ts";
-import { loadRules, renderRulesBlock } from "../project/index.ts";
-import { debugMode, inheritModel, configModuleOf, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, splitModelSpec, type AgentRole, type ProjectConfig } from "../project/index.ts";
-import { maskToolResults } from "../ledger/index.ts";
-import { withListArguments } from "./list-arguments.ts";
-import { checkAgainstScript, ENVIRONMENT_ERROR_TOOL, EnvironmentError, environmentErrorTool, sandboxGapOf, type EnvironmentReport } from "./environment-error.ts";
-import { MODULES_DIR, projectRootOf, sessionsDir } from "../project/index.ts";
-import type { ScriptKind } from "../project/index.ts";
+import { loadRules, renderPrompt, renderRulesBlock } from "../prompts/index.ts";
+import { debugMode, inheritModel, configModuleOf, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, splitModelSpec, type AgentRole, type ProjectConfig, MODULES_DIR, projectRootOf, sessionsDir, type ScriptKind } from "../project/index.ts";
 import {
   currentStopSignal,
   describeToolCall,
   describeToolResult,
   JobStoppedError,
+  maskToolResults,
   reportActivity,
-  reportNow,
   reportAgent,
-  reportTranscript,
   reportModelEvent,
+  reportNow,
+  reportTranscript,
   reportUsage,
-} from "../ledger/index.ts";
-import { debugLogOf, startDebugLog } from "../ledger/index.ts";
-import { firstLine, record } from "../ledger/index.ts";
-import { renderPrompt } from "../project/index.ts";
+} from "../context/index.ts";
+import { withListArguments } from "./list-arguments.ts";
+import { checkAgainstScript, ENVIRONMENT_ERROR_TOOL, EnvironmentError, sandboxGapOf, type EnvironmentReport } from "../sandbox/index.ts";
+import { environmentErrorTool } from "./environment-error-tool.ts";
+import { debugLogOf, firstLine, record, startDebugLog } from "../ledger/index.ts";
 
 type ThinkingLevel = Parameters<AgentSession["setThinkingLevel"]>[0];
 

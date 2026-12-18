@@ -4,8 +4,6 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { confinedTools } from "./confine.ts";
 import { changedKeys, CONFIG_FILE_NAME, projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
 
-export { projectTooling, TOOLING_CONFIG_KEYS };
-
 /** Whose file tools they are, and what else they may read. */
 export interface ToolingFence {
   /** The shell's home and temporary folder: the agent's own, in the modules' scratch. */

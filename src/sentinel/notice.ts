@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Job } from "../pulses/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * The sentinel's name and its notices - what it puts to the person - with nothing else: the session's chats (chats.ts)

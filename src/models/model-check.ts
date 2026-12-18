@@ -1,7 +1,7 @@
 import { ModelRegistry, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { EXTENSION_PROVIDERS, installedProviders, runtimeWithProviders } from "./installed-providers.ts";
 import { AGENT_ROLES, projectModels, roleModel, type ProjectConfig } from "../project/index.ts";
-import { renderPrompt } from "../project/index.ts";
+import { renderPrompt } from "../prompts/index.ts";
 
 /**
  * Whether the models a project's config names answer, with the credentials this machine has - for any provider pi
