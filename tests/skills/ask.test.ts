@@ -1,3 +1,4 @@
+import { firstText } from "../support/index.ts";
 import { describe, expect, it, vi } from "vitest";
 import { CHAT_OPTION, DONE_OPTION, OTHER_OPTION, TICKED, UNTICKED, isChat, missingOptions, runAsk, type AskUserIO } from "../../src/agent/ask.ts";
 
@@ -178,18 +179,29 @@ describe("the tool the model sees", () => {
     const { createAskUserTool } = await import("../../src/skills/tools.ts");
     const answered = vi.fn();
     const counted = vi.fn();
-    const tool = createAskUserTool(async () => "The user has not answered this question yet: they chose to talk about it first.\nThey said: why?", answered, undefined, { refusal: () => undefined, answered: counted });
+    const tool = createAskUserTool(
+      async () => "The user has not answered this question yet: they chose to talk about it first.\nThey said: why?",
+      answered,
+      undefined,
+      { refusal: () => undefined, answered: counted },
+    );
     const result = await tool.execute("id", { question: "q", options: ["a"] }, undefined, undefined, {} as never);
     expect(answered).not.toHaveBeenCalled();
     expect(counted).not.toHaveBeenCalled();
-    expect(result.content[0]!.text).toContain("Put your answer to them in the question's `context`");
+    expect(firstText(result)).toContain("Put your answer to them in the question's `context`");
   });
 
   it("tells the conversation's agent to answer a choice to talk in its reply, and end its turn", async () => {
     const { createAskUserTool } = await import("../../src/skills/tools.ts");
-    const tool = createAskUserTool(async () => "The user has not answered this question yet: they chose to talk about it first.\nThey said: why?", undefined, undefined, undefined, "reply");
+    const tool = createAskUserTool(
+      async () => "The user has not answered this question yet: they chose to talk about it first.\nThey said: why?",
+      undefined,
+      undefined,
+      undefined,
+      "reply",
+    );
     const result = await tool.execute("id", { question: "q", options: ["a"] }, undefined, undefined, {} as never);
-    expect(result.content[0]!.text).toContain("Answer what they said in your reply, and end your turn there");
+    expect(firstText(result)).toContain("Answer what they said in your reply, and end your turn there");
   });
 
   it("passes what the user must read to answer as context, and what the agent said before asking as said alone", async () => {
@@ -217,7 +229,7 @@ describe("tool-call markup a model leaks into a question", () => {
     const { cleanRequest, runAsk } = await import("../../src/agent/ask.ts");
     const leaked = {
       question: "Which CRM should be built first?",
-      options: ["HubSpot", "Salesforce\n<parameter name=\"multi_select\">false", "<parameter name=\"multi_select\">false"],
+      options: ["HubSpot", 'Salesforce\n<parameter name="multi_select">false', '<parameter name="multi_select">false'],
     };
     expect(cleanRequest(leaked)).toEqual({
       request: { question: "Which CRM should be built first?", options: ["HubSpot", "Salesforce"], multiSelect: false },
@@ -231,7 +243,7 @@ describe("tool-call markup a model leaks into a question", () => {
   it("sends the question back when nothing sensible is left of it", async () => {
     const { runAsk } = await import("../../src/agent/ask.ts");
     const { shown, io } = recording();
-    const answer = await runAsk({ question: "Pick one", options: ["</parameter>", "<parameter name=\"options\">[\"a\"]"] }, io);
+    const answer = await runAsk({ question: "Pick one", options: ["</parameter>", '<parameter name="options">["a"]'] }, io);
     expect(answer).toContain("This question was not asked: its question or options held tool-call markup");
     expect(shown).toEqual([]);
   });

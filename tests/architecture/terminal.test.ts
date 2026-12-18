@@ -36,7 +36,15 @@ const TERMINAL_PARTS = new Set([
 ]);
 const isTerminalPart = (name: string) => TERMINAL_PARTS.has(name) || name.endsWith("Component");
 /** What only a screen does: draw an entry or a message, take a key, put in its own footer, header or editor, read the terminal's input. */
-const SCREEN_CALLS = new Set(["registerEntryRenderer", "registerMessageRenderer", "registerShortcut", "setFooter", "setHeader", "setEditorComponent", "onTerminalInput"]);
+const SCREEN_CALLS = new Set([
+  "registerEntryRenderer",
+  "registerMessageRenderer",
+  "registerShortcut",
+  "setFooter",
+  "setHeader",
+  "setEditorComponent",
+  "onTerminalInput",
+]);
 
 /**
  * Where a core file passes one of those on, doing nothing of its own with it - each site by its file, the function it is
@@ -50,9 +58,7 @@ interface PassedOn {
   on: string;
   name: string;
 }
-const PASSED_ON: PassedOn[] = [
-  { file: "src/chat/chats.ts", within: "scopedToChat", on: "target", name: "registerShortcut" },
-];
+const PASSED_ON: PassedOn[] = [{ file: "src/chat/chats.ts", within: "scopedToChat", on: "target", name: "registerShortcut" }];
 const siteOf = (site: PassedOn) => `${site.file} ${site.within}: ${site.on}.${site.name}`;
 
 type Rule = "pi-tui" | "terminal-part" | "screen-call";
@@ -70,7 +76,14 @@ const nameOf = (node: ts.Node | undefined) =>
 /** What an expression is once its parentheses, casts and `!` are taken off. */
 const bare = (node: ts.Expression): ts.Expression => {
   let at = node;
-  while (ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isNonNullExpression(at) || ts.isSatisfiesExpression(at) || ts.isTypeAssertionExpression(at)) at = at.expression;
+  while (
+    ts.isParenthesizedExpression(at) ||
+    ts.isAsExpression(at) ||
+    ts.isNonNullExpression(at) ||
+    ts.isSatisfiesExpression(at) ||
+    ts.isTypeAssertionExpression(at)
+  )
+    at = at.expression;
   return at;
 };
 
@@ -89,7 +102,8 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
   // pi's whole API under one name - `import * as P from pi`, `const P = await import(pi)`, `const Q = P`: what is read
   // through it, or taken out of it by name, is taken from it too.
   const namespaces = new Set<string>();
-  const isNamespace = (node: ts.Expression | undefined) => node !== undefined && ts.isIdentifier(bare(node)) && namespaces.has((bare(node) as ts.Identifier).text);
+  const isNamespace = (node: ts.Expression | undefined) =>
+    node !== undefined && ts.isIdentifier(bare(node)) && namespaces.has((bare(node) as ts.Identifier).text);
   /** pi's whole API, imported then and there: `await import(pi)`, `require(pi)`. */
   const importsPi = (node: ts.Expression): boolean => {
     let at = bare(node);
@@ -103,7 +117,15 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
   const uiNames = new Set<string>(["ui"]);
   const isUi = (node: ts.Expression | undefined): boolean => {
     if (node === undefined) return false;
-    for (let at = node; ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isNonNullExpression(at) || ts.isSatisfiesExpression(at) || ts.isTypeAssertionExpression(at); at = at.expression) {
+    for (
+      let at = node;
+      ts.isParenthesizedExpression(at) ||
+      ts.isAsExpression(at) ||
+      ts.isNonNullExpression(at) ||
+      ts.isSatisfiesExpression(at) ||
+      ts.isTypeAssertionExpression(at);
+      at = at.expression
+    ) {
       if (!ts.isParenthesizedExpression(at) && !ts.isNonNullExpression(at) && namesUiType(at.type)) return true;
     }
     const at = bare(node);
@@ -135,7 +157,12 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
       const bindings = node.importClause?.namedBindings;
       if (bindings !== undefined && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
     }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined && (isNamespace(node.initializer) || importsPi(node.initializer))) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      (isNamespace(node.initializer) || importsPi(node.initializer))
+    ) {
       namespaces.add(node.name.text);
     }
     if (ts.isTypeAliasDeclaration(node) && namesUiType(node.type)) uiTypes.add(node.name.text);
@@ -146,7 +173,7 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
     ts.forEachChild(node, gather);
   };
   // Until nothing more is found: a name given a ui, a ui's type or pi's API can give it another, declared before or after it.
-  for (let known = -1; known !== namespaces.size + uiNames.size + uiTypes.size; ) {
+  for (let known = -1; known !== namespaces.size + uiNames.size + uiTypes.size;) {
     known = namespaces.size + uiNames.size + uiTypes.size;
     gather(source);
   }
@@ -226,7 +253,8 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
         }
       }
       // A screen call by its bare name: one imported, or taken from pi or a ui before.
-      if (ts.isIdentifier(node.expression) && SCREEN_CALLS.has(node.expression.text)) cross("screen-call", node, `calls ${node.expression.text} - the terminal's view does`);
+      if (ts.isIdentifier(node.expression) && SCREEN_CALLS.has(node.expression.text))
+        cross("screen-call", node, `calls ${node.expression.text} - the terminal's view does`);
     } else if (ts.isPropertyAccessExpression(node)) {
       // Read, whatever is done with it: `pi.registerShortcut(...)`, `const reg = pi.registerEntryRenderer`, `ctx.ui?.custom`.
       if (isNamespace(node.expression)) part(node, node.name.text);
@@ -291,9 +319,11 @@ describe("the core's boundary with the terminal", () => {
   it("finds pi's registerShortcut used anywhere else in the file that passes it on", () => {
     const chats = readFileSync("src/chat/chats.ts", "utf8");
     const lines = (text: string) => text.split("\n").length;
-    expect(crossings("src/chat/chats.ts", `${chats}\nexport function more(pi: ExtensionAPI) {\n  pi.registerShortcut("ctrl+h", { handler() {} });\n}\n`).map((crossing) => crossing.message)).toEqual([
-      `src/chat/chats.ts:${lines(chats) + 2} uses registerShortcut - the terminal's view does`,
-    ]);
+    expect(
+      crossings("src/chat/chats.ts", `${chats}\nexport function more(pi: ExtensionAPI) {\n  pi.registerShortcut("ctrl+h", { handler() {} });\n}\n`).map(
+        (crossing) => crossing.message,
+      ),
+    ).toEqual([`src/chat/chats.ts:${lines(chats) + 2} uses registerShortcut - the terminal's view does`]);
   });
 
   it("finds each crossing by the syntax - naming its file and line - and none in a comment or a string", () => {

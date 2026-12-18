@@ -92,6 +92,8 @@ function maskResult<R>(result: R): R {
   if (!Array.isArray(content)) return result;
   return {
     ...result,
-    content: content.map((part: { type?: string; text?: string }) => (part?.type === "text" && typeof part.text === "string" ? { ...part, text: maskSecrets(part.text) } : part)),
+    content: content.map((part: { type?: string; text?: string }) =>
+      part?.type === "text" && typeof part.text === "string" ? { ...part, text: maskSecrets(part.text) } : part,
+    ),
   };
 }

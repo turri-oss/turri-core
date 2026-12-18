@@ -87,7 +87,9 @@ describe("paths on Windows", () => {
       "C:\\Users\\anton\\shop\\plain_modules\\app\\code",
       "C:\\Users\\anton\\shop\\plain_modules\\app\\tests",
     ]);
-    expect(command).toBe("bash 'C:/Users/anton/shop/test_scripts/run_conformance_tests.sh' 'C:/Users/anton/shop/plain_modules/app/code' 'C:/Users/anton/shop/plain_modules/app/tests'");
+    expect(command).toBe(
+      "bash 'C:/Users/anton/shop/test_scripts/run_conformance_tests.sh' 'C:/Users/anton/shop/plain_modules/app/code' 'C:/Users/anton/shop/plain_modules/app/tests'",
+    );
   });
 
   it("takes /capture's first word for the codebase when it is a path written the Windows way, and the rest for what to capture", () => {

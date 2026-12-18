@@ -19,13 +19,7 @@ export {
   type EnvironmentScriptRun,
   type ReportVerdict,
 } from "./environment-error.ts";
-export {
-  sandboxAvailable,
-  sandboxSummary,
-  sandboxWithAsync,
-  type SandboxSummary,
-  type Wall,
-} from "./os-sandbox.ts";
+export { sandboxAvailable, sandboxSummary, sandboxWithAsync, type SandboxSummary, type Wall } from "./os-sandbox.ts";
 export {
   anotherPulseIn,
   COMMAND_TIMEOUT_MS,

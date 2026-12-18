@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marshallPlainSource, parsePlainSource } from "../../src/plain/parser.ts";
-import {
-  FUNCTIONAL_REQUIREMENTS,
-  NON_FUNCTIONAL_REQUIREMENTS,
-  getFunctionalSpecs,
-  getSpecificationItems,
-} from "../../src/plain/spec.ts";
+import { FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, getFunctionalSpecs, getSpecificationItems } from "../../src/plain/spec.ts";
 
 /**
  * Regressions from running this parser against real specs.
@@ -18,17 +13,14 @@ function marshal(source: string) {
   return marshallPlainSource(parsePlainSource(source, {}, [], [], []).plainSource);
 }
 
-const first = (source: string, heading = NON_FUNCTIONAL_REQUIREMENTS) =>
-  getSpecificationItems(marshal(source), heading)![0]!;
+const first = (source: string, heading = NON_FUNCTIONAL_REQUIREMENTS) => getSpecificationItems(marshal(source), heading)![0]!;
 
 /** The body of a module's first functional spec. */
 const body = (text: string) => getFunctionalSpecs(marshal(`***implementation reqs***\n- Req.\n\n***functional specs***\n\n# f\n${text}`))[0]!.markdown;
 
 describe("markdown rendering fidelity", () => {
   it("keeps backslash escapes that mdast decodes", () => {
-    const item = first(
-      `***implementation reqs***\n- Convert to json strings (e.g., "{\\"key1\\":\\"value1\\"}").\n`,
-    );
+    const item = first(`***implementation reqs***\n- Convert to json strings (e.g., "{\\"key1\\":\\"value1\\"}").\n`);
     expect(item.markdown).toBe('- Convert to json strings (e.g., "{\\"key1\\":\\"value1\\"}").');
   });
 

@@ -1,10 +1,4 @@
-export {
-  baseFolderDrift,
-  baseOfCodebase,
-  inCodebaseOf,
-  readBaseRecord,
-  seedFromBaseFolder,
-} from "./base-folder.ts";
+export { baseFolderDrift, baseOfCodebase, inCodebaseOf, readBaseRecord, seedFromBaseFolder } from "./base-folder.ts";
 export { hasFiles, listFiles, notesPath } from "./code-files.ts";
 export {
   byFileText,
@@ -20,14 +14,7 @@ export {
   type CodeMap,
 } from "./code-map.ts";
 export { codebaseMap, diffFiles, digestFiles, wroteNothing } from "./codebase.ts";
-export {
-  codeTreeOf,
-  exportModule,
-  holdsAcross,
-  holdsCommit,
-  launchTarget,
-  type ExportedCode,
-} from "./export.ts";
+export { codeTreeOf, exportModule, holdsAcross, holdsCommit, launchTarget, type ExportedCode } from "./export.ts";
 export {
   abandonWork,
   commitNotes,

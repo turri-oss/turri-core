@@ -31,7 +31,8 @@ const { createTurriCore } = await import("../../src/chat/extension.ts");
 const { checkPlainTool } = await import("../../src/chat/parse-tool.ts");
 const { doctorTool } = await import("../../src/chat/doctor-tool.ts");
 const { runPulseCheckpoint, SUBMIT_PULSE_CHECKPOINT } = await import("../../src/chat/pulse-checkpoint.ts");
-const { createAskUserTool, createEndQuestionsTool, createReviewTools, createVerdictTool, createWriteArtifactTool, withReviewNote } = await import("../../src/skills/tools.ts");
+const { createAskUserTool, createEndQuestionsTool, createReviewTools, createVerdictTool, createWriteArtifactTool, withReviewNote } =
+  await import("../../src/skills/tools.ts");
 const { subagentTool, SUBMIT_SUBAGENT_RESULT } = await import("../../src/capture/subagent.ts");
 const { createScriptTool } = await import("../../src/workbench/test-scripts.ts");
 const { createCanItFailTool, createMyDiffTool } = await import("../../src/workbench/self-check.ts");
@@ -94,7 +95,8 @@ function recordingPi() {
         if (key === "registerTool") return (tool: ToolDefinition) => void tools.set(tool.name, tool);
         if (key === "on") return (event: string, handler: Handler) => handlers.set(event, [...(handlers.get(event) ?? []), handler]);
         if (key === "appendEntry") return (type: string, data: unknown) => void entries.push({ type, data });
-        if (key === "sendMessage") return (message: { customType: string; content: string; details?: unknown; display?: boolean }) => void messages.push(message);
+        if (key === "sendMessage")
+          return (message: { customType: string; content: string; details?: unknown; display?: boolean }) => void messages.push(message);
         return () => undefined;
       },
     },
@@ -231,8 +233,18 @@ describe("tool execution mode declarations", () => {
       createAskUserTool(async () => "ok") as ToolDefinition,
       createEndQuestionsTool({ end: () => "ended" }) as ToolDefinition,
       ...reviewTools,
-      createScriptTool({ kind: "unit", script: "run_unittests.sh", run: async () => ({ command: "run", exitCode: 0, output: "", timeoutMs: 1000 }), runs: [] }) as ToolDefinition,
-      createScriptTool({ kind: "conformance", script: "run_conformance.sh", run: async () => ({ command: "run", exitCode: 0, output: "", timeoutMs: 1000 }), runs: [] }) as ToolDefinition,
+      createScriptTool({
+        kind: "unit",
+        script: "run_unittests.sh",
+        run: async () => ({ command: "run", exitCode: 0, output: "", timeoutMs: 1000 }),
+        runs: [],
+      }) as ToolDefinition,
+      createScriptTool({
+        kind: "conformance",
+        script: "run_conformance.sh",
+        run: async () => ({ command: "run", exitCode: 0, output: "", timeoutMs: 1000 }),
+        runs: [],
+      }) as ToolDefinition,
       createMyDiffTool({ dir: codeDir, what: "code" }),
       createCanItFailTool({ buildDir: codeDir, script: join(project, "run_unittests.sh") }),
       createWorkLedger().tool,
@@ -243,7 +255,7 @@ describe("tool execution mode declarations", () => {
       environmentErrorTool(() => {}),
       createDeleteTool(codeDir, [codeDir]),
       createCopyResourceTool({ resources: [], dir: codeDir }),
-      createSpecConflictTool({ moduleName: "app", scope: { specs: [] }, onRaise: () => {} }),
+      createSpecConflictTool({ moduleName: "app", scope: { functionalities: [] }, onRaise: () => {} }),
       launchTool({ cwd: project, track: {} as never, defaultPlainFile: () => undefined, chat: () => undefined, ended: () => {} }) as ToolDefinition,
       activateTool({ codebase: "app", plainFile: join(project, "app.plain"), hostDir: project }, { dir: codeDir }),
       stopLaunchedTool({ codebase: "app", plainFile: join(project, "app.plain"), hostDir: project }),
@@ -322,6 +334,7 @@ describe("tool execution mode declarations", () => {
         cause: {},
       } as never,
       code: {
+        plainFile: join(project, "app.plain"),
         dir: codeDir,
         buildDir: codeDir,
         moduleName: "app",
@@ -359,8 +372,12 @@ describe("tool execution mode declarations", () => {
       {} as never,
     );
     const planner = llmChunkAgents({ cwd: project, model: "openai/gpt-5" });
-    await planner.group([{ number: 1, funcId: "a", text: "Do A." }], () => undefined, 5, []).catch(() => {});
-    await planner.place({ groups: [{ number: 1, title: "A", specs: ["a"], definitions: [] }], implementationReqs: [{ number: 1, text: "Python" }], testReqs: [], built: false }, () => []);
+    await planner.group([{ number: 1, id: "a", text: "Do A." }], () => [], 5, []).catch(() => {});
+    await planner.place(
+      { groups: [{ number: 1, title: "A", specs: ["a"], definitions: [] }], implementationReqs: [{ number: 1, text: "Python" }], testReqs: [], built: false },
+      () => [],
+    );
+    if (!planner.title) throw new Error("Expected the LLM planner to provide titles");
     await planner.title([{ number: 1, specs: ["a"] }], () => [], "code");
 
     const allRegistered = capturedCustomTools.flat();

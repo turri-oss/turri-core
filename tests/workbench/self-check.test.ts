@@ -19,7 +19,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const text = (result: { content: Array<{ type: string; text?: string }> }) => result.content.map((part) => part.text ?? "").join("");
 const call = async (tool: { execute: (...args: never[]) => unknown }, params: object) =>
-  text((await (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ type: string; text?: string }> }>)("id", params, undefined, undefined, {})));
+  text(await (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ type: string; text?: string }> }>)("id", params, undefined, undefined, {}));
 
 describe("my_diff", () => {
   it("shows the work as the reviewer is shown it: the code folder from the commit the work started from, a new file whole", async () => {
@@ -107,7 +107,11 @@ describe("can_it_fail", () => {
       // A passing run first: the limit is three times as long as it took, and never under 15 seconds.
       expect((await runUnitScript(code, script)).exitCode).toBe(0);
       const started = Date.now();
-      const hung = await call(createCanItFailTool({ buildDir: code, script }), { file: "calc.sh", find: "echo $(( $1 + $2 ))", replace: "while true; do :; done" });
+      const hung = await call(createCanItFailTool({ buildDir: code, script }), {
+        file: "calc.sh",
+        find: "echo $(( $1 + $2 ))",
+        replace: "while true; do :; done",
+      });
       const limit = Number(/did not finish in (\d+)s with calc\.sh changed: the bug makes the code hang/.exec(hung)?.[1]);
       expect(limit).toBeGreaterThanOrEqual(15);
       expect(limit).toBeLessThanOrEqual(60);
@@ -121,7 +125,8 @@ describe("can_it_fail, the testing scripts run in place", () => {
   const source = "add() { echo $(( $1 + $2 )); }\n# the sum of two numbers\n";
   let script: string;
   /** A unit testing script as an embedded integration's is: it finds the code from where it sits, not from its argument. */
-  const fromItsOwnPath = 'cd "$(dirname "$0")/../plain_modules/app/code" && . ./calc.sh && [ "$(add 1 2)" = 3 ] && echo ok || { echo "add 1 2 is not 3"; exit 1; }\n';
+  const fromItsOwnPath =
+    'cd "$(dirname "$0")/../plain_modules/app/code" && . ./calc.sh && [ "$(add 1 2)" = 3 ] && echo ok || { echo "add 1 2 is not 3"; exit 1; }\n';
   beforeEach(() => {
     writeFileSync(join(code, "calc.sh"), source);
     mkdirSync(join(root, "test_scripts"));
@@ -160,7 +165,11 @@ describe("can_it_fail, the testing scripts run in place", () => {
     const { runUnitScript } = await import("../../src/workbench/test-scripts.ts");
     // A passing run in place first: the limit is three times as long as it took, and never under 15 seconds.
     expect((await runUnitScript(code, script)).exitCode).toBe(0);
-    const hung = await call(createCanItFailTool({ buildDir: code, script }), { file: "calc.sh", find: "echo $(( $1 + $2 ))", replace: "while true; do :; done" });
+    const hung = await call(createCanItFailTool({ buildDir: code, script }), {
+      file: "calc.sh",
+      find: "echo $(( $1 + $2 ))",
+      replace: "while true; do :; done",
+    });
     expect(hung).toMatch(/did not finish in 15s with calc\.sh changed: the bug makes the code hang/);
     expect(hung).not.toContain("something catches it");
     expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe(source);
@@ -193,7 +202,9 @@ describe("can_it_fail, the testing scripts run in place", () => {
     const first = runOnCode(code, script, "unit testing script, with the change", { file: "calc.sh", text: "first" });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe("first");
-    await expect(runOnCode(code, script, "unit testing script, with the change", { file: "calc.sh", text: "second" })).rejects.toThrow(/being changed for another run already/);
+    await expect(runOnCode(code, script, "unit testing script, with the change", { file: "calc.sh", text: "second" })).rejects.toThrow(
+      /being changed for another run already/,
+    );
     await first;
     expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe(source);
   }, 60_000);
@@ -204,7 +215,11 @@ describe("can_it_fail, the testing scripts run in place", () => {
     const module = pathToFileURL(resolve("src/workbench/test-scripts.ts")).href;
     const child = spawnSync(
       process.execPath,
-      ["--input-type=module", "-e", `const { runOnCode } = await import(${JSON.stringify(module)}); setTimeout(() => process.exit(3), 1000); await runOnCode(${JSON.stringify(code)}, ${JSON.stringify(script)}, "unit testing script, with the change", { file: "calc.sh", text: "the bug" });`],
+      [
+        "--input-type=module",
+        "-e",
+        `const { runOnCode } = await import(${JSON.stringify(module)}); setTimeout(() => process.exit(3), 1000); await runOnCode(${JSON.stringify(code)}, ${JSON.stringify(script)}, "unit testing script, with the change", { file: "calc.sh", text: "the bug" });`,
+      ],
       { encoding: "utf8", timeout: 30_000 },
     );
     expect(child.status).toBe(3);

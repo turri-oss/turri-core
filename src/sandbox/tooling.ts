@@ -1,8 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import { readConfigFile } from "../project/index.ts";
-import { MODULES_DIR } from "../project/index.ts";
+import { MODULES_DIR, readConfigFile } from "../project/index.ts";
 
 /**
  * A project's tooling - its testing scripts, and where its config says they are.
@@ -29,11 +28,15 @@ export function projectTooling(cwd: string): string[] {
         const configs = listFiles(project).filter((name) => CONFIG_FILE_NAME.test(name));
         const named = configs.flatMap((name) => {
           const config = readConfigFile(join(project, name));
-          return [config.unittestsScript, config.conformanceTestsScript, config.prepareEnvironmentScript].filter((path): path is string => typeof path === "string").map((path) => resolve(project, path));
+          return [config.unittestsScript, config.conformanceTestsScript, config.prepareEnvironmentScript]
+            .filter((path): path is string => typeof path === "string")
+            .map((path) => resolve(project, path));
         });
         return [
           join(project, "test_scripts"),
-          ...listFiles(project).filter((name) => SCRIPT_FILE.test(name)).map((name) => join(project, name)),
+          ...listFiles(project)
+            .filter((name) => SCRIPT_FILE.test(name))
+            .map((name) => join(project, name)),
           ...configs.map((name) => join(project, name)),
           ...named,
         ];
@@ -44,7 +47,9 @@ export function projectTooling(cwd: string): string[] {
 
 function listFiles(dir: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name);
   } catch {
     return [];
   }
@@ -52,7 +57,9 @@ function listFiles(dir: string): string[] {
 
 function listDirs(dir: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== MODULES_DIR && entry.name !== "node_modules").map((entry) => join(dir, entry.name));
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== MODULES_DIR && entry.name !== "node_modules")
+      .map((entry) => join(dir, entry.name));
   } catch {
     return [];
   }
@@ -63,7 +70,11 @@ export function changedKeys(before: string, after: string): string[] {
   const parse = (text: string): Record<string, unknown> | undefined => {
     try {
       const value = loadYaml(text);
-      return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : value === undefined || value === null ? {} : undefined;
+      return value !== null && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : value === undefined || value === null
+          ? {}
+          : undefined;
     } catch {
       return undefined;
     }

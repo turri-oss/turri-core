@@ -29,7 +29,14 @@ describe("the OS sandbox", () => {
   });
 
   it("says why none starts, and how to give it one - and that the check and the audit hold alone", () => {
-    const none = checkSandbox({ kind: "none", why: "this machine does not let an unprivileged process create a user namespace", fix: "in Docker, run the container with `--security-opt seccomp=unconfined`" }, "linux");
+    const none = checkSandbox(
+      {
+        kind: "none",
+        why: "this machine does not let an unprivileged process create a user namespace",
+        fix: "in Docker, run the container with `--security-opt seccomp=unconfined`",
+      },
+      "linux",
+    );
     expect(none).toMatchObject({ level: "limited", fix: expect.stringContaining("seccomp=unconfined") });
     expect(none.detail).toContain("the command check and the audit hold alone");
     expect(checkSandbox({ kind: "none", why: "Windows has no OS sandbox turri drives" }, "win32").level).toBe("info");
@@ -44,26 +51,48 @@ describe("a project, against this machine", () => {
   afterEach(() => rmSync(project, { recursive: true, force: true }));
 
   it("says which toolchains its modules' implementation reqs name and this machine lacks", async () => {
-    writeFileSync(join(project, "api.plain"), "***implementation reqs***\n\n- :Implementation: is written in Python with FastAPI.\n\n***functional specs***\n\n# serve\nServe.\n");
-    writeFileSync(join(project, "game.plain"), "***implementation reqs***\n\n- :Implementation: is written in Zig.\n\n***functional specs***\n\n# draw\nDraw.\n");
+    writeFileSync(
+      join(project, "api.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Python with FastAPI.\n\n***functional specs***\n\n# serve\nServe.\n",
+    );
+    writeFileSync(
+      join(project, "game.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Zig.\n\n***functional specs***\n\n# draw\nDraw.\n",
+    );
     const checks = await checkProject(project, { has: (command) => command === "python3" });
     expect(checks).toEqual([
       { level: "ok", name: "api", detail: "has Python" },
-      { level: "missing", name: "game", detail: "its implementation reqs need Zig (zig), which this machine lacks", fix: expect.stringContaining("install Zig on this machine") },
+      {
+        level: "missing",
+        name: "game",
+        detail: "its implementation reqs need Zig (zig), which this machine lacks",
+        fix: expect.stringContaining("install Zig on this machine"),
+      },
     ]);
   });
 
   it("counts Java as missing when java is found with no JDK behind it - macOS's stub that only asks to install one", async () => {
-    writeFileSync(join(project, "server.plain"), "***implementation reqs***\n\n- :Implementation: is written in Java 21 with Spring Boot.\n\n***functional specs***\n\n# serve\nServe.\n");
+    writeFileSync(
+      join(project, "server.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Java 21 with Spring Boot.\n\n***functional specs***\n\n# serve\nServe.\n",
+    );
     const has = (command: string) => command === "java";
     expect(await checkProject(project, { has, jdk: () => false })).toEqual([
-      { level: "missing", name: "server", detail: "its implementation reqs need Java 21 (java, spring boot), which this machine lacks", fix: expect.stringContaining("install Java 21 or newer") },
+      {
+        level: "missing",
+        name: "server",
+        detail: "its implementation reqs need Java 21 (java, spring boot), which this machine lacks",
+        fix: expect.stringContaining("install Java 21 or newer"),
+      },
     ]);
     expect(await checkProject(project, { has, jdk: () => true, version: () => "21.0.8" })).toEqual([{ level: "ok", name: "server", detail: "has Java" }]);
   });
 
   it("says a toolchain the reqs pin a version of is older here, with the version to install - one it cannot read is not held against it", async () => {
-    writeFileSync(join(project, "tidy.plain"), "***implementation reqs***\n\n- :Implementation: is written in Go 1.25, as one Go module.\n\n***functional specs***\n\n# plan\nPlan.\n");
+    writeFileSync(
+      join(project, "tidy.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Go 1.25, as one Go module.\n\n***functional specs***\n\n# plan\nPlan.\n",
+    );
     const asked: string[] = [];
     const has = (command: string) => command === "go";
     const go = (found: string | undefined) => (toolchain: string) => (asked.push(toolchain), found);
@@ -80,7 +109,10 @@ describe("a project, against this machine", () => {
     expect(await checkProject(project, { has, version: go(undefined) })).toEqual([{ level: "ok", name: "tidy", detail: "has Go" }]);
     // Not there at all: lacking it is what is said, and its version is not asked.
     asked.length = 0;
-    expect((await checkProject(project, { has: () => false, version: go("1.20") })).map(({ detail, fix }) => ({ detail, fix }))[0]).toEqual({ detail: "its implementation reqs need Go 1.25 (written in go, go module), which this machine lacks", fix: "install Go 1.25 or newer on this machine - the agents use its toolchains, and install none" });
+    expect((await checkProject(project, { has: () => false, version: go("1.20") })).map(({ detail, fix }) => ({ detail, fix }))[0]).toEqual({
+      detail: "its implementation reqs need Go 1.25 (written in go, go module), which this machine lacks",
+      fix: "install Go 1.25 or newer on this machine - the agents use its toolchains, and install none",
+    });
     expect(asked).toEqual([]);
   });
 
@@ -118,12 +150,18 @@ describe("what a testing script needs of this machine", () => {
 
 describe("what a project's implementation reqs need", () => {
   it("is the toolchains they name, read by keyword, each with the commands that show it is there", () => {
-    expect(stackOf("- :Implementation: uses Python 3.12 with FastAPI.\n- The frontend is React, built with Vite.").map((need) => need.toolchain)).toEqual(["Python", "Node"]);
+    expect(stackOf("- :Implementation: uses Python 3.12 with FastAPI.\n- The frontend is React, built with Vite.").map((need) => need.toolchain)).toEqual([
+      "Python",
+      "Node",
+    ]);
     expect(stackOf("- :Implementation: is written in Rust with Axum.")[0]).toEqual({ toolchain: "Rust", commands: ["cargo"], words: ["rust", "axum"] });
   });
 
   it("is pinned to the highest version they name of Go, Java, Node or Rust - not Python, which uv finds itself", () => {
-    expect(stackOf("- :Implementation: is written in Go 1.25, as one Go module.\n- It builds with Go 1.24 too.")[0]).toMatchObject({ toolchain: "Go", version: "1.25" });
+    expect(stackOf("- :Implementation: is written in Go 1.25, as one Go module.\n- It builds with Go 1.24 too.")[0]).toMatchObject({
+      toolchain: "Go",
+      version: "1.25",
+    });
     expect(stackOf("- :Implementation: is written in Java 21 with Spring Boot.")[0]).toMatchObject({ toolchain: "Java", version: "21" });
     expect(stackOf("- It runs on Node.js 22 with Express.")[0]).toMatchObject({ toolchain: "Node", version: "22" });
     expect(stackOf("- :Implementation: is written in Python 3.12.")[0]).not.toHaveProperty("version");
@@ -179,14 +217,22 @@ describe("doctor's Claude subscription check", () => {
 
   /** This machine as the check sees it: the extension, claude on the PATH, what `claude auth status` says. */
   const machine = (over: Partial<{ installed: boolean; claude: string | undefined; status: object | undefined }> = {}) => {
-    const seen = { installed: true, claude: "/usr/local/bin/claude" as string | undefined, status: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" } as object | undefined, ...over };
+    const seen = {
+      installed: true,
+      claude: "/usr/local/bin/claude" as string | undefined,
+      status: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" } as object | undefined,
+      ...over,
+    };
     const asked: Array<{ command: string; configDir?: string }> = [];
     return {
       asked,
       probe: {
         installed: async () => seen.installed,
         which: (command: string) => (command === "claude" || command.startsWith("/") ? seen.claude : undefined),
-        status: async (command: string, env: NodeJS.ProcessEnv) => (asked.push({ command, ...(env.CLAUDE_CONFIG_DIR !== undefined ? { configDir: env.CLAUDE_CONFIG_DIR } : {}) }), seen.status),
+        status: async (command: string, env: NodeJS.ProcessEnv) => (
+          asked.push({ command, ...(env.CLAUDE_CONFIG_DIR !== undefined ? { configDir: env.CLAUDE_CONFIG_DIR } : {}) }),
+          seen.status
+        ),
       },
     };
   };
@@ -195,7 +241,11 @@ describe("doctor's Claude subscription check", () => {
   it("is ready with the extension installed and Claude Code signed in to a subscription - and says which", async () => {
     const { probe, asked } = machine();
     expect(await checkClaudeSubscription(project, env(), probe)).toEqual([
-      { level: "ok", name: "Claude subscription", detail: "pi-claude-code installed, Claude Code signed in to max - for claude-code/claude-opus-5-5, claude-code/claude-sonnet-5" },
+      {
+        level: "ok",
+        name: "Claude subscription",
+        detail: "pi-claude-code installed, Claude Code signed in to max - for claude-code/claude-opus-5-5, claude-code/claude-sonnet-5",
+      },
     ]);
     expect(asked).toEqual([{ command: "/usr/local/bin/claude" }]);
   });
@@ -208,15 +258,34 @@ describe("doctor's Claude subscription check", () => {
   it("says what is missing, in the order it is needed: the extension, Claude Code, its sign-in, a subscription", async () => {
     const first = async (over: Parameters<typeof machine>[0]) => (await checkClaudeSubscription(project, env(), machine(over).probe))[0]!;
     expect(await first({ installed: false })).toMatchObject({ level: "missing", fix: "turri install https://github.com/earendil-works/pi-claude-code" });
-    expect(await first({ claude: undefined })).toMatchObject({ level: "missing", detail: expect.stringContaining("is not on the PATH"), fix: expect.stringContaining("npm install -g @anthropic-ai/claude-code") });
-    expect(await first({ status: { loggedIn: false } })).toMatchObject({ level: "missing", detail: expect.stringContaining("is not signed in"), fix: expect.stringContaining("claude auth login") });
+    expect(await first({ claude: undefined })).toMatchObject({
+      level: "missing",
+      detail: expect.stringContaining("is not on the PATH"),
+      fix: expect.stringContaining("npm install -g @anthropic-ai/claude-code"),
+    });
+    expect(await first({ status: { loggedIn: false } })).toMatchObject({
+      level: "missing",
+      detail: expect.stringContaining("is not signed in"),
+      fix: expect.stringContaining("claude auth login"),
+    });
     expect(await first({ status: undefined })).toMatchObject({ level: "missing", detail: expect.stringContaining("is not signed in") });
-    expect(await first({ status: { loggedIn: true, authMethod: "console" } })).toMatchObject({ level: "missing", detail: "Claude Code is signed in (console), but not to a Claude subscription" });
+    expect(await first({ status: { loggedIn: true, authMethod: "console" } })).toMatchObject({
+      level: "missing",
+      detail: "Claude Code is signed in (console), but not to a Claude subscription",
+    });
   });
 
   it("says which of the environment it refuses is set - a key, a base URL, another backend - and to unset it", async () => {
-    const [check] = await checkClaudeSubscription(project, env({ ANTHROPIC_API_KEY: "sk-ant", CLAUDE_CODE_USE_BEDROCK: "1", CLAUDE_CODE_USE_VERTEX: "0" }), machine().probe);
-    expect(check).toMatchObject({ level: "missing", detail: expect.stringContaining("ANTHROPIC_API_KEY, CLAUDE_CODE_USE_BEDROCK are set"), fix: "unset ANTHROPIC_API_KEY CLAUDE_CODE_USE_BEDROCK where turri starts - your shell's profile, say" });
+    const [check] = await checkClaudeSubscription(
+      project,
+      env({ ANTHROPIC_API_KEY: "sk-ant", CLAUDE_CODE_USE_BEDROCK: "1", CLAUDE_CODE_USE_VERTEX: "0" }),
+      machine().probe,
+    );
+    expect(check).toMatchObject({
+      level: "missing",
+      detail: expect.stringContaining("ANTHROPIC_API_KEY, CLAUDE_CODE_USE_BEDROCK are set"),
+      fix: "unset ANTHROPIC_API_KEY CLAUDE_CODE_USE_BEDROCK where turri starts - your shell's profile, say",
+    });
   });
 
   it("asks the Claude Code pi-claude-code is told to use - PI_CLAUDE_CODE_COMMAND, PI_CLAUDE_CODE_CONFIG_DIR", async () => {

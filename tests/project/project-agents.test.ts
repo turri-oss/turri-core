@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const executorCalls: Array<{ cwd: string; system?: string; task?: string; customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> }> = [];
+const executorCalls: Array<{
+  cwd: string;
+  system?: string;
+  task?: string;
+  customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>;
+}> = [];
 
 vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
@@ -77,9 +82,7 @@ describe("project AGENTS.md loading", () => {
     mkdirSync(sub, { recursive: true });
     writeFileSync(join(repo, "AGENTS.md"), "Import Vitest helpers explicitly so `npx tsc -b` passes.\n");
 
-    expect(subagentAgentsFiles(root, [sub]).map((file) => file.content)).toEqual([
-      "Import Vitest helpers explicitly so `npx tsc -b` passes.",
-    ]);
+    expect(subagentAgentsFiles(root, [sub]).map((file) => file.content)).toEqual(["Import Vitest helpers explicitly so `npx tsc -b` passes."]);
 
     const tool = subagentTool({ cwd: root, model: () => "p/m" });
     await tool.execute("id", { task: "Inspect engine.", folders: [sub] }, undefined, undefined, {} as never);
@@ -104,7 +107,7 @@ describe("project AGENTS.md loading", () => {
       cwd: plain,
       runDir: join(root, "run"),
       model: "p/m",
-      report: { step: () => {}, artifact: () => {}, judge: () => {}, verdict: () => {} },
+      report: { step: () => {}, artifact: () => {}, judge: () => {}, gate: () => {}, outcome: () => {} },
       escalate: async () => true,
     });
     expect(executorCalls.at(-1)?.system).toContain("There is no ESLint or Prettier configured in this repository.");

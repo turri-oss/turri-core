@@ -18,7 +18,11 @@ const plan = [{ id: "1", tests: "index a folder and check the output" }];
 
 describe("a list argument a small model sends in another shape", () => {
   it("is taken as the list when it is sent as JSON text", () => {
-    expect(prepare({ ...base, interfaces: JSON.stringify(interfaces), plan: `\`\`\`json\n${JSON.stringify(plan)}\n\`\`\`` })).toEqual({ ...base, interfaces, plan });
+    expect(prepare({ ...base, interfaces: JSON.stringify(interfaces), plan: `\`\`\`json\n${JSON.stringify(plan)}\n\`\`\`` })).toEqual({
+      ...base,
+      interfaces,
+      plan,
+    });
   });
 
   it("is taken as the list when each entry is JSON text, or the list is one object", () => {

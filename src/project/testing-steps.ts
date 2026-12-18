@@ -2,10 +2,19 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { conformanceTestsOn } from "./conformance-switch.ts";
 import { configModuleFor, configModulePinned, testDirOf, withConfigModule } from "./config.ts";
-import { resolveTemplateDirs, IMPORTS_DIRECTIVE, loadFrontmatter, namesIn } from "../plain/index.ts";
+import {
+  BASE_FUNCTIONAL_SPECS,
+  FUNCTIONAL_REQUIREMENTS,
+  hasScenarios,
+  IMPORTS_DIRECTIVE,
+  isStdlibModule,
+  loadFrontmatter,
+  namesIn,
+  resolveTemplateDirs,
+  TEST_REQUIREMENTS,
+  type MarshalledPlainSource,
+} from "../plain/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
-import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, hasScenarios, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
-import { isStdlibModule } from "../plain/index.ts";
 import { projectDirOf } from "./paths.ts";
 import { findTestScripts, projectRootFor } from "./test-script-files.ts";
 
@@ -81,12 +90,15 @@ export function conformanceScriptOf(plainFile: string, buildDir?: string): { scr
     return findTestScripts(root, plainFile, buildDir);
   };
   const found = configModulePinned() ? scripts() : withConfigModule(configModule, scripts);
-  return { ...(found.conformance !== undefined ? { script: found.conformance } : {}), ...(found.notes?.conformance !== undefined ? { note: found.notes.conformance } : {}) };
+  return {
+    ...(found.conformance !== undefined ? { script: found.conformance } : {}),
+    ...(found.notes?.conformance !== undefined ? { note: found.notes.conformance } : {}),
+  };
 }
 
 /** The functional specs of a codebase's tree - its own, or ones it inherits - that have scenarios, as `module:func-id`, a module below's first. */
 function withScenarios(tree: MarshalledPlainSource, moduleName: string): string[] {
-  const items = (section: string) => ((tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []);
+  const items = (section: string) => (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? [];
   return [...items(BASE_FUNCTIONAL_SPECS), ...items(FUNCTIONAL_REQUIREMENTS)].filter(hasScenarios).map((item) => `${item.module ?? moduleName}:${item.id}`);
 }
 
@@ -140,7 +152,10 @@ export function testingGap(input: { moduleName: string; plainFile: string; tree:
  * its conformance testing script, the scenarios - from the first one missing. What is said when conform
  * finds no scenarios: the whole way there, not the last step alone.
  */
-export function stepsToScenarios(input: { moduleName: string; plainFile: string; tree: MarshalledPlainSource; buildDir?: string }): { steps: TestingStep[]; text: string } {
+export function stepsToScenarios(input: { moduleName: string; plainFile: string; tree: MarshalledPlainSource; buildDir?: string }): {
+  steps: TestingStep[];
+  text: string;
+} {
   const { moduleName, plainFile } = input;
   const steps: TestingStep[] = [];
   const said: string[] = [];

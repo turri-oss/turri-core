@@ -12,7 +12,10 @@ import type { LaunchAgentInput } from "../../src/launch/launch-agent.ts";
 const called = vi.hoisted(() => [] as Array<{ model?: string; region?: string }>);
 vi.mock("../../src/launch/launch-agent.ts", () => ({
   runLaunchAgent: async (input: LaunchAgentInput) => {
-    called.push({ ...(input.model !== undefined ? { model: input.model } : {}), ...(process.env.AWS_REGION !== undefined ? { region: process.env.AWS_REGION } : {}) });
+    called.push({
+      ...(input.model !== undefined ? { model: input.model } : {}),
+      ...(process.env.AWS_REGION !== undefined ? { region: process.env.AWS_REGION } : {}),
+    });
     return { launched: true, summary: "runs" };
   },
 }));

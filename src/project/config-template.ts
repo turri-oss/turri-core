@@ -84,10 +84,7 @@ function modelLines(harness: string, coding: string): [string, string] {
   const harnessLine = `harness-model: ${harness}:${HARNESS_THINKING}`;
   const codingLine = `coding-model: ${coding}:${ROLE_THINKING.coding}`;
   const width = Math.max(46, harnessLine.length + 2, codingLine.length + 2);
-  return [
-    `${column(harnessLine, width)}# you talk to it: it writes the specs and plans the work`,
-    `${column(codingLine, width)}# it writes the code`,
-  ];
+  return [`${column(harnessLine, width)}# you talk to it: it writes the specs and plans the work`, `${column(codingLine, width)}# it writes the code`];
 }
 
 /**
@@ -97,7 +94,10 @@ function modelLines(harness: string, coding: string): [string, string] {
 export function withModels(text: string, lines: [string, string]): string {
   let out = text.split("\n");
   const missing: string[] = [];
-  for (const [key, line] of [["harness-model", lines[0]], ["coding-model", lines[1]]] as const) {
+  for (const [key, line] of [
+    ["harness-model", lines[0]],
+    ["coding-model", lines[1]],
+  ] as const) {
     const at = out.findIndex((entry) => entry.startsWith(`${key}:`));
     if (at === -1) {
       missing.push(line);
@@ -307,7 +307,10 @@ export function writeQuickStartConfig(
     ? withModels(readFileSync(path, "utf8"), modelLines(harness, coding))
     : shared.carried.reduce((text, [key, value]) => withTopLevelValue(text, key, value), formatQuickStartConfig(models));
   // Active chat/coding entries take precedence over the top-level pair. The pair just selected must take effect there too.
-  for (const [role, value] of [["chat", `${harness}:${HARNESS_THINKING}`], ["coding", `${coding}:${ROLE_THINKING.coding}`]] as const) {
+  for (const [role, value] of [
+    ["chat", `${harness}:${HARNESS_THINKING}`],
+    ["coding", `${coding}:${ROLE_THINKING.coding}`],
+  ] as const) {
     const key = `models.${role}`;
     const old = currentValue(config, key);
     if (old !== undefined && old !== value) config = withSetting(config, key, value);
@@ -319,11 +322,17 @@ export function writeQuickStartConfig(
     // The project names no models of its own: its two lines say where they come from instead - in a new file, or one
     // whose models give way to the global config's.
     for (const key of [CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel]) {
-      config = config.replace(new RegExp(`^${key}:.*$`, "m"), `# ${key}: your global ${shownGlobalConfigFile()}'s - set it here to override it for this project`);
+      config = config.replace(
+        new RegExp(`^${key}:.*$`, "m"),
+        `# ${key}: your global ${shownGlobalConfigFile()}'s - set it here to override it for this project`,
+      );
     }
   }
   // Each in the template's place for it, its comment above it: the commented line is the one set.
-  for (const [key, value] of [[CONFIG_KEYS.captureFrom, captureFrom], [CONFIG_KEYS.buildInto, buildInto]] as const) {
+  for (const [key, value] of [
+    [CONFIG_KEYS.captureFrom, captureFrom],
+    [CONFIG_KEYS.buildInto, buildInto],
+  ] as const) {
     if (value === undefined) continue;
     const commented = new RegExp(`^# ${key}:.*$`, "m");
     config = commented.test(config) ? config.replace(commented, `${key}: ${value}`) : withSetting(config, key, value);

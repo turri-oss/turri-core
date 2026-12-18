@@ -40,7 +40,11 @@ function file(path: string, text: string): void {
   writeFileSync(join(dir, path), text);
 }
 
-const slug = (line: string) => line.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (line: string) =>
+  line
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 const app = (specs: string[], requires?: string) =>
   `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
 
@@ -120,7 +124,9 @@ describe("a base folder", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     file("existing/assets/icon.png", "png");
-    expect(baseFolderDrift(codeOf("app"), join(dir, "app.plain"))).toBe("its base folder existing changed since its codebase started from it - regenerate it from scratch to start again from it");
+    expect(baseFolderDrift(codeOf("app"), join(dir, "app.plain"))).toBe(
+      "its base folder existing changed since its codebase started from it - regenerate it from scratch to start again from it",
+    );
     expect(describeDrift(loop.drift("app.plain"))).toContain("  its base folder existing changed since its codebase started from it");
     await loop.fromScratch("app.plain");
     await loop.drain();
@@ -144,7 +150,9 @@ describe("a base folder", () => {
   it("not there stops the first pulse before it starts - and parse, doctor and drift say so beforehand", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), "module: app.plain\nbase-folder: nowhere\n");
     expect(() => seedFromBaseFolder(codeOf("app"), join(dir, "app.plain"), "app")).toThrow(MissingBaseFolderError);
-    expect(checkModule(join(dir, "app.plain")).warnings).toEqual(["its base folder nowhere (base-folder:) is not there - its codebase's first pulse stops until it is"]);
+    expect(checkModule(join(dir, "app.plain")).warnings).toEqual([
+      "its base folder nowhere (base-folder:) is not there - its codebase's first pulse stops until it is",
+    ]);
     expect(await checkBaseFolders(dir)).toEqual([expect.objectContaining({ level: "missing", name: "base folder nowhere" })]);
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run });
@@ -189,7 +197,9 @@ describe("a base folder", () => {
   });
 
   it("is said by doctor with its files when it is there", async () => {
-    expect(await checkBaseFolders(dir)).toEqual([{ level: "ok", name: "base folder existing", detail: "2 files to start a codebase from - named in config.turri.yaml" }]);
+    expect(await checkBaseFolders(dir)).toEqual([
+      { level: "ok", name: "base folder existing", detail: "2 files to start a codebase from - named in config.turri.yaml" },
+    ]);
   });
 });
 
@@ -207,7 +217,14 @@ describe("what a coding agent is told of a base folder", () => {
     const prompt = buildSpecDiffPrompt({
       moduleName: "app",
       diff: "",
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [], "conformance tests": [], "acceptance tests": [] } as never,
+      specifications: {
+        definitions: [],
+        "implementation reqs": [],
+        "test reqs": [],
+        "functional specs": [],
+        "conformance tests": [],
+        "acceptance tests": [],
+      } as never,
       funcIds: [],
       required: [],
       linkedResources: [{ text: "logo", target: "existing/assets/logo.svg", content: "<svg/>", inCodebase: "assets/logo.svg" }],
@@ -225,7 +242,14 @@ describe("what a coding agent is told of a base folder", () => {
 
   it("tells a codebase's first pulse to build on what the base folder had, never to set the project up anew", () => {
     const input = {
-      moduleName: "app", diff: "", specifications, funcIds: [], required: [], linkedResources: [], codebase: "src/main.py", empty: false,
+      moduleName: "app",
+      diff: "",
+      specifications,
+      funcIds: [],
+      required: [],
+      linkedResources: [],
+      codebase: "src/main.py",
+      empty: false,
       cases: { fresh: true, add: [{ funcId: "say-hello", text: "Say hello." }], patch: [], again: [], delete: [] } as never,
     };
     const from = buildSpecDiffPrompt({ ...input, base });
@@ -243,7 +267,14 @@ describe("what a coding agent is told of a base folder", () => {
     expect(inCodebaseOf(join(dir, "existing", "assets", "logo.svg"), codeOf("app"), plainFile)).toBeUndefined();
   });
 
-  const specifications = { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [], "conformance tests": [], "acceptance tests": [] } as never;
+  const specifications = {
+    definitions: [],
+    "implementation reqs": [],
+    "test reqs": [],
+    "functional specs": [],
+    "conformance tests": [],
+    "acceptance tests": [],
+  } as never;
   const base = { folder: "existing", files: ["assets/logo.svg", "src/main.py"] };
 
   it("is told the reviewer too: what came from it is not the work's, kept - neither scope crept in nor left over", () => {

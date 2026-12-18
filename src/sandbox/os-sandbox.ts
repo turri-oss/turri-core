@@ -35,10 +35,7 @@ export interface SandboxFence {
   readOnly?: string[];
 }
 
-export type Wall =
-  | { kind: "seatbelt" }
-  | { kind: "bubblewrap"; proc: "mount" | "bind" }
-  | { kind: "none"; why: string; fix?: string };
+export type Wall = { kind: "seatbelt" } | { kind: "bubblewrap"; proc: "mount" | "bind" } | { kind: "none"; why: string; fix?: string };
 
 /** The caps set inside the sandbox before the command runs: processes, and file size in 1024-byte blocks (8 GiB). */
 export const PROCESS_CAP = 4096;
@@ -57,7 +54,12 @@ function real(path: string): string {
  * install: a `bin` whose parent is a version, `…/installs/node/24.16.0/bin`, links its tools into the install beside it
  * (`npm` into `lib/node_modules`), and an install holds the toolchain, never a credential.
  */
-export function machineFor(env: Record<string, string | undefined>, toolchainVariables: string[], extra: string[] = [], platform: NodeJS.Platform = process.platform): string[] {
+export function machineFor(
+  env: Record<string, string | undefined>,
+  toolchainVariables: string[],
+  extra: string[] = [],
+  platform: NodeJS.Platform = process.platform,
+): string[] {
   const base = platform === "darwin" ? MACOS_MACHINE : platform === "linux" ? LINUX_MACHINE : [];
   const onPath = (env.PATH ?? "").split(platform === "win32" ? ";" : ":").filter((dir) => dir.startsWith("/"));
   const installs = onPath.flatMap((dir) => {
@@ -103,7 +105,9 @@ export function seatbeltProfile(fence: SandboxFence, userDirs: { temp?: string; 
     ")",
     ...darwinToolCaches(userDirs),
     ";; The code record is the harness's. (A wildcard deny does not override an allow of one operation: each is named.)",
-    ...(fence.deny.length > 0 ? [`(deny file-read-data file-read-xattr file-write*${fence.deny.map((path) => ` (literal ${sbplString(real(path))})`).join("")})`] : []),
+    ...(fence.deny.length > 0
+      ? [`(deny file-read-data file-read-xattr file-write*${fence.deny.map((path) => ` (literal ${sbplString(real(path))})`).join("")})`]
+      : []),
     ...closedRules(fence),
     ";; No Unix socket outside its folders: the Docker daemon, an SSH agent, the person's services.",
     "(deny network-outbound (remote unix-socket))",
@@ -158,7 +162,10 @@ function darwinToolCaches({ temp, cache }: { temp?: string; cache?: string }): s
   const rules: string[] = [];
   const regex = (path: string) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (temp !== undefined) rules.push(`(allow file-read-data file-write* (regex #"^${regex(temp)}/xcrun_db"))`);
-  if (cache !== undefined) rules.push(`(allow file-read-data file-write* (subpath ${sbplString(posix.join(cache, "clang"))}) (subpath ${sbplString(posix.join(cache, "com.apple.dt.xcrun"))}))`);
+  if (cache !== undefined)
+    rules.push(
+      `(allow file-read-data file-write* (subpath ${sbplString(posix.join(cache, "clang"))}) (subpath ${sbplString(posix.join(cache, "com.apple.dt.xcrun"))}))`,
+    );
   return rules.length > 0 ? [";; The developer tools' own scratch files.", ...rules] : [];
 }
 
@@ -209,15 +216,13 @@ export function whyBubblewrapFailed(output: string): { why: string; fix?: string
   if (/Creating new namespace failed: Operation not permitted|No permissions to create a new namespace/.test(output)) {
     return {
       why: "this machine does not let an unprivileged process create a user namespace",
-      fix:
-        "in Docker, run the container as a user that is not root (`--user`), with `--security-opt seccomp=unconfined`; on the host, `sysctl -w kernel.unprivileged_userns_clone=1`",
+      fix: "in Docker, run the container as a user that is not root (`--user`), with `--security-opt seccomp=unconfined`; on the host, `sysctl -w kernel.unprivileged_userns_clone=1`",
     };
   }
   if (/setting up uid map: Permission denied|Failed to make \/ slave: Permission denied/.test(output)) {
     return {
       why: "AppArmor keeps bubblewrap from setting up its namespace",
-      fix:
-        "in Docker, add `--security-opt apparmor=unconfined`; on Ubuntu 24.04, `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` or an AppArmor profile for bwrap",
+      fix: "in Docker, add `--security-opt apparmor=unconfined`; on Ubuntu 24.04, `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` or an AppArmor profile for bwrap",
     };
   }
   if (/Can't mount proc on (\/newroot)?\/proc/.test(output)) {
@@ -281,7 +286,8 @@ interface ProbeRun {
 
 /** The wall where nothing need be run to tell: no Seatbelt to try, or a platform turri drives none on. */
 function noProbe(): Wall | undefined {
-  if (process.platform === "darwin") return existsSync("/usr/bin/sandbox-exec") ? undefined : { kind: "none", why: "this macOS has no sandbox-exec (Seatbelt)" };
+  if (process.platform === "darwin")
+    return existsSync("/usr/bin/sandbox-exec") ? undefined : { kind: "none", why: "this macOS has no sandbox-exec (Seatbelt)" };
   if (process.platform === "linux") return undefined;
   if (process.platform === "win32") return { kind: "none", why: "Windows has no OS sandbox turri drives" };
   return { kind: "none", why: `${process.platform} has no OS sandbox turri drives` };
@@ -329,6 +335,13 @@ export interface SandboxSummary {
 }
 
 export function sandboxSummary(wall: Wall = sandboxAvailable()): SandboxSummary {
-  if (wall.kind === "none") return { level: "limited", text: `agents' commands run on this machine behind the command check and the audit - no OS sandbox: ${wall.why} (turri doctor)` };
-  return { level: "ok", text: `agents' commands run on this machine behind the command check, ${wall.kind === "seatbelt" ? "Seatbelt" : "bubblewrap"} and the audit` };
+  if (wall.kind === "none")
+    return {
+      level: "limited",
+      text: `agents' commands run on this machine behind the command check and the audit - no OS sandbox: ${wall.why} (turri doctor)`,
+    };
+  return {
+    level: "ok",
+    text: `agents' commands run on this machine behind the command check, ${wall.kind === "seatbelt" ? "Seatbelt" : "bubblewrap"} and the audit`,
+  };
 }

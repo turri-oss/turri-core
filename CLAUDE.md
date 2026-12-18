@@ -8,12 +8,16 @@ turri is a harness that builds code from \*\*\*plain specs (`.plain` files). The
 
 ```bash
 npm install                                    # no `turri` command here: it is turri's CLI's (../turri-cli)
-npm run typecheck                              # tsc --noEmit - covers src/ only, not tests/
+npm run check                                  # formatting, types, lint, API reports, consumer imports and Vitest
+npm run check:full                             # check plus the packed consumer, without a second build
+npm run lint                                   # ESLint with type-aware promise and assertion checks
+npm run typecheck                              # strict source, test and Vitest config checks; typecheck:src for src/ alone
+npm run format                                 # Prettier for TypeScript; format:check checks without writing
 npm run build                                  # src/ compiled into dist/ - the npm package only; npm pack runs it
 npm test                                       # the whole vitest suite, about a minute
 npx vitest run tests/codebase/records.test.ts    # one file
 npx vitest run tests/pulses/loop.test.ts -t "one suite"   # matching tests in one file (-t alone still loads every file)
-npx vitest run tests/architecture/             # library and test boundaries, terminal separation and isolated module loading
+npm run test:architecture                      # library and test boundaries, terminal separation and isolated module loading
 ```
 
 To try a change in the chat, or with `turri parse`, `turri regenerate --dry-run`, `turri init-config` and `turri doctor`, run turri's CLI on this clone: `npm run link:core -- ../turri-core` in `../turri-cli`, and start it with `NODE_OPTIONS=--conditions=turri-source`, so the core runs from `src/`, unbuilt (`docs/core.md`).
@@ -25,7 +29,7 @@ Tests that run real commands behind the OS sandbox are wrapped in `runIf(sandbox
 A clone's sources run as they are: vitest runs them, and a linked consumer uses the named package entries with `--conditions=turri-source`. Node's own type stripping runs the sources; it will not strip types inside `node_modules`. For the npm package, `npm run build` compiles `src/` into `dist/` file for file, and the `exports` entries' `types` and `import` point there. So:
 
 - imports use explicit `.ts` extensions;
-- don't use syntax that type stripping can't erase: parameter properties (`constructor(readonly x: T)`), `enum`, `namespace`. Declare the field and assign it in the constructor. `tsc` and vitest both accept these, so they only fail when Node runs the sources - turri's CLI or turri-app on a clone.
+- don't use syntax that type stripping can't erase: parameter properties (`constructor(readonly x: T)`), `enum`, `namespace`. Declare the field and assign it in the constructor. `erasableSyntaxOnly` checks this in both source and tests.
 
 ## Linux, macOS and Windows
 

@@ -21,7 +21,11 @@ vi.mock("../../src/healing/diagnose.ts", async (importOriginal) => ({
 /** What cultivate runs, scripted: a skill whose interview asks one question, its answer its artifact. */
 vi.mock("../../src/skills/genome.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/skills/genome.ts")>()),
-  runSkill: vi.fn(async (options: { askUser: AskUser }) => ({ ok: true, artifacts: {}, output: await options.askUser({ question: "Which stack?", options: ["Flask", "Django"] }) })),
+  runSkill: vi.fn(async (options: { askUser: AskUser }) => ({
+    ok: true,
+    artifacts: {},
+    output: await options.askUser({ question: "Which stack?", options: ["Flask", "Django"] }),
+  })),
 }));
 
 /** What each chat's subagent tool is given: its sub-agents' model among it. */
@@ -49,7 +53,7 @@ afterEach(() => {
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 type Command = { handler: (args: string, ctx: unknown) => Promise<unknown> };
-type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
+type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; details?: unknown }> };
 
 /** pi as a chat's extension is built into it: what is registered and appended kept, in order, and nothing else done. */
 function recordingPi(own: Record<string, unknown> = {}) {
@@ -72,7 +76,8 @@ function recordingPi(own: Record<string, unknown> = {}) {
         if (key === "on") return (event: string, handler: Handler) => handlers.set(event, [...(handlers.get(event) ?? []), handler]);
         if (key === "appendEntry") return (type: string, data: unknown) => (order.push(`entry ${type}`), entries.push({ type, data }));
         if (typeof key === "string" && Object.hasOwn(own, key)) return own[key];
-        if (key === "sendMessage") return (message: { customType: string; content: string; details?: unknown; display?: boolean }) => void messages.push(message);
+        if (key === "sendMessage")
+          return (message: { customType: string; content: string; details?: unknown; display?: boolean }) => void messages.push(message);
         return () => undefined;
       },
     },
@@ -100,7 +105,13 @@ function withChats(host: TurriHost = {}, options: Parameters<typeof createTurriC
 }
 
 /** A chat's context, as pi hands it to the extension's handlers. */
-const contextOf = (hasUI: boolean, ui: Record<string, unknown> = {}) => ({ hasUI, cwd: project, model: undefined, sessionManager: { getBranch: () => [], getEntries: () => [] }, ui: { notify: () => {}, setWorkingMessage: () => {}, ...ui } });
+const contextOf = (hasUI: boolean, ui: Record<string, unknown> = {}) => ({
+  hasUI,
+  cwd: project,
+  model: undefined,
+  sessionManager: { getBranch: () => [], getEntries: () => [] },
+  ui: { notify: () => {}, setWorkingMessage: () => {}, ...ui },
+});
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
 
@@ -114,9 +125,15 @@ describe("the banner of each chat", () => {
         await session.extension(pi);
         await start(contextOf(false));
         const banner = entries.find((entry) => entry.type === "turri_banner")?.data;
-        expect(banner).toMatchObject(client !== undefined ? { name: "turri", version: "9.9.9", commit: "abcdef1", changed: true } : { name: "@turri-dev/core", version: coreIdentity().version });
+        expect(banner).toMatchObject(
+          client !== undefined
+            ? { name: "turri", version: "9.9.9", commit: "abcdef1", changed: true }
+            : { name: "@turri-dev/core", version: coreIdentity().version },
+        );
         expect(banner).not.toHaveProperty("versions");
-      } finally { await session.dispose(); }
+      } finally {
+        await session.dispose();
+      }
     }
   });
   it("is appended once a chat, however often the chat starts again", async () => {
@@ -134,7 +151,13 @@ describe("what the model reads of a chat", () => {
     try {
       await session.open({ hidden: true });
       // A conclusion told with no turn of its own, then the person's next message: one turn as the model reads it.
-      const concluded = { role: "custom", customType: "turri_sentinel_concluded", content: "The sentinel is done with tidy pulse 1: it holds.", display: false, timestamp: 1 };
+      const concluded = {
+        role: "custom",
+        customType: "turri_sentinel_concluded",
+        content: "The sentinel is done with tidy pulse 1: it holds.",
+        display: false,
+        timestamp: 1,
+      };
       const person = { role: "user", content: [{ type: "text", text: ".json goes under documents, not code." }], timestamp: 2 };
       const theirs = { role: "custom", customType: "another_extension", content: "Not turri's.", display: false, timestamp: 3 };
       const parts = { role: "custom", customType: "turri_job_landed", content: [{ type: "text", text: "Pulse 1 landed." }], display: false, timestamp: 4 };
@@ -144,7 +167,14 @@ describe("what the model reads of a chat", () => {
         { ...concluded, content: "<turri-note>\nThe sentinel is done with tidy pulse 1: it holds.\n</turri-note>" },
         person,
         theirs,
-        { ...parts, content: [{ type: "text", text: "<turri-note>" }, { type: "text", text: "Pulse 1 landed." }, { type: "text", text: "</turri-note>" }] },
+        {
+          ...parts,
+          content: [
+            { type: "text", text: "<turri-note>" },
+            { type: "text", text: "Pulse 1 landed." },
+            { type: "text", text: "</turri-note>" },
+          ],
+        },
       ]);
       // As it was sent, in the transcript.
       expect(concluded.content).toBe("The sentinel is done with tidy pulse 1: it holds.");
@@ -188,7 +218,8 @@ describe("/capture", () => {
     );
     const chat = recordingPi({ sendMessage: (message: never, options: never) => void sent.push({ message, options }) });
     await session.extension(chat.pi);
-    const capture = (args: string, ctx: Record<string, unknown> = {}) => chat.commands.get("capture")!.handler(args, { ...contextOf(true), mode: "tui", ...ctx });
+    const capture = (args: string, ctx: Record<string, unknown> = {}) =>
+      chat.commands.get("capture")!.handler(args, { ...contextOf(true), mode: "tui", ...ctx });
     const briefs = () => sent.filter((each) => each.message.customType === "turri_capture");
     return { session, chat, sent, capture, briefs, progress, done };
   };
@@ -249,7 +280,10 @@ describe("/capture", () => {
       writeFileSync(join(root, "plain", "notes.txt"), "mine\n");
       await capture("./app");
       expect(briefs()).toHaveLength(0);
-      expect(chat.entries.at(-1)).toMatchObject({ type: "turri_command_outcome", data: { level: "error", text: expect.stringContaining("holds notes.txt and no capture of turri's") } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        type: "turri_command_outcome",
+        data: { level: "error", text: expect.stringContaining("holds notes.txt and no capture of turri's") },
+      });
       await capture("./app --into elsewhere");
       expect(briefs()).toHaveLength(1);
       expect(briefs()[0]!.message.details).toEqual({ root, plainDir: join(project, "elsewhere"), started: expect.any(Number), piece: 1 });
@@ -307,17 +341,30 @@ describe("/capture", () => {
     const { session, chat, capture, briefs, done } = await captureChat();
     try {
       await capture("./app the billing functionality --guide missing.md");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `--guide names a file of guidance for the capture, and ${join(project, "missing.md")} is not one. Nothing was started.` } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: { level: "error", text: `--guide names a file of guidance for the capture, and ${join(project, "missing.md")} is not one. Nothing was started.` },
+      });
 
       await capture("./app the billing functionality --guide guide.md");
       const plainDir = join(root, "plain");
       const work = join(plainDir, ".turri", "capture");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 1 of ${root} - "the billing functionality" - into ${plainDir}, with the guide guide.md. The chat's agent finds it from a map of the whole codebase - 1 code files, 3 lines of code`) } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: {
+          level: "info",
+          text: expect.stringContaining(
+            `Capturing piece 1 of ${root} - "the billing functionality" - into ${plainDir}, with the guide guide.md. The chat's agent finds it from a map of the whole codebase - 1 code files, 3 lines of code`,
+          ),
+        },
+      });
       const billing = briefs()[0]!.message;
       expect(billing.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1, what: "the billing functionality" });
-      expect(billing.content).toContain(`Capture a piece of the codebase at ${root} into ***plain, in the project ${plainDir}: what the person asked for, in\ntheir words:\n\nthe billing functionality\n\n`);
+      expect(billing.content).toContain(
+        `Capture a piece of the codebase at ${root} into ***plain, in the project ${plainDir}: what the person asked for, in\ntheir words:\n\nthe billing functionality\n\n`,
+      );
       expect(billing.content).toContain("this is piece 1: the rest of it is for the\npieces to come");
-      expect(billing.content).toContain("The person gave a guide for this piece, from guide.md:\n\nName the modules after what a person does with the app: src/main.py starts it.\n\n");
+      expect(billing.content).toContain(
+        "The person gave a guide for this piece, from guide.md:\n\nName the modules after what a person does with the app: src/main.py starts it.\n\n",
+      );
       expect(billing.content).toContain(`- ${join(work, "pieces", "1", "request.md")}: the person's request for this piece`);
       expect(billing.content).toContain("- The code of this piece is accounted for");
       expect(billing.content).not.toContain("All the code is accounted for");
@@ -327,27 +374,38 @@ describe("/capture", () => {
       // The person's request names code, and is not the capture's account of it; the piece's code is asked about alone.
       const branch = [{ type: "custom_message", ...billing }];
       const ctx = { ...contextOf(true), mode: "tui", sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;
-      const coverage = async (params: { files?: string[]; code?: string[] }) => (await chat.tools.get("capture_coverage")!.execute("id", params, undefined, undefined, ctx)).content[0]!.text as string;
+      const coverage = async (params: { files?: string[]; code?: string[] }) =>
+        (await chat.tools.get("capture_coverage")!.execute("id", params, undefined, undefined, ctx)).content[0]!.text;
       expect(await coverage({})).toContain("No working file in");
       writeFileSync(join(work, "pieces", "1", "plan.md"), "billing: src/main.py\n");
       expect(await coverage({ code: ["src/"] })).toBe("Named in 1 working file (pieces/1/plan.md): all 3 lines of code in src.");
       expect(await coverage({ code: ["lib"] })).toContain("No code of the codebase is in lib");
 
       // Done: the next /capture is a new piece, on top of it.
-      writeFileSync(join(plainDir, "billing.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(
+        join(plainDir, "billing.plain"),
+        "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n",
+      );
       writeFileSync(join(work, "report.md"), "# Captured billing\n");
       writeTestScripts(plainDir);
-      const submitted = (await chat.tools.get("submit_capture")!.execute("id", { summary: "Billing: one module." }, undefined, undefined, ctx)).content[0]!.text;
+      const submitted = (await chat.tools.get("submit_capture")!.execute("id", { summary: "Billing: one module." }, undefined, undefined, ctx)).content[0]!
+        .text;
       expect(submitted).toContain("This piece of the capture is done - piece 1");
       expect(submitted).toContain("/capture alone the rest of the codebase");
       for (const handler of chat.handlers.get("agent_settled") ?? []) await handler({}, ctx);
       expect(done).toEqual([expect.objectContaining({ type: "captureDone", plainDir, what: "the billing functionality" })]);
 
       await capture("./app the authoring functionality");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`) } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: {
+          text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`),
+        },
+      });
       const authoring = briefs()[1]!.message;
       expect(authoring.details).toMatchObject({ piece: 2, what: "the authoring functionality" });
-      expect(authoring.content).toContain("The pieces of this codebase captured before this one, as the person asked for them:\n1. the billing functionality - done\n\nWhat they wrote");
+      expect(authoring.content).toContain(
+        "The pieces of this codebase captured before this one, as the person asked for them:\n1. the billing functionality - done\n\nWhat they wrote",
+      );
       expect(authoring.content).toContain("Its modules continue their chain: the first sets its `base` to the\nlast module of the pieces before");
       expect(authoring.content).not.toContain("The person gave a guide");
       expect(authoring.content).not.toContain("This piece was started before");
@@ -359,7 +417,9 @@ describe("/capture", () => {
 
       // Something else asked for instead: a new piece, the one stopped left as it was.
       await capture("./app exports");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { text: expect.stringContaining("Stopped before it was done, and left as it was: piece 2, the authoring functionality.") } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: { text: expect.stringContaining("Stopped before it was done, and left as it was: piece 2, the authoring functionality.") },
+      });
       expect(briefs()[3]!.message.content).toContain("1. the billing functionality - done\n2. the authoring functionality - stopped before it was done\n");
     } finally {
       await session.dispose();
@@ -405,13 +465,21 @@ describe("/capture", () => {
     const { session, chat, capture, briefs } = await captureChat();
     try {
       await capture("the authoring functionality");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`) } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: {
+          level: "info",
+          text: expect.stringContaining(`Capturing piece 2 of ${root} - "the authoring functionality" - into ${plainDir}, building on the piece before it.`),
+        },
+      });
       const authoring = briefs()[0]!.message;
       expect(authoring.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 2, what: "the authoring functionality" });
       expect(authoring.content).toContain("1. the billing functionality - done");
 
       // Done here: regenerated, and gone on with, here.
-      writeFileSync(join(plainDir, "app.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(
+        join(plainDir, "app.plain"),
+        "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n",
+      );
       writeFileSync(join(plainDir, ".turri", "capture", "report.md"), "# Captured billing and authoring\n");
       writeTestScripts(plainDir);
       const branch = [{ type: "custom_message", ...authoring }];
@@ -421,7 +489,12 @@ describe("/capture", () => {
 
       // The captured project is not a codebase to capture.
       await capture(".");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${plainDir} is the project a capture of ${root} wrote, not a codebase: /capture there, with no path, goes on capturing ${root} into it. Nothing was started.` } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: {
+          level: "error",
+          text: `${plainDir} is the project a capture of ${root} wrote, not a codebase: /capture there, with no path, goes on capturing ${root} into it. Nothing was started.`,
+        },
+      });
     } finally {
       await session.dispose();
     }
@@ -473,7 +546,12 @@ describe("/capture", () => {
     try {
       await capture(`./other --into ${plainDir}`);
       expect(briefs()).toHaveLength(0);
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${plainDir} is captured from ${root} (capture-from:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.` } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: {
+          level: "error",
+          text: `${plainDir} is captured from ${root} (capture-from:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`,
+        },
+      });
     } finally {
       await session.dispose();
     }
@@ -490,14 +568,23 @@ describe("/capture", () => {
     try {
       // The project is no codebase of its own: its code is the folder it builds into.
       await capture(".");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "error", text: `${plainDir} is a project that builds into ${root} (build-into:), not a codebase: /capture there, with no path, captures ${root} into it. Nothing was started.` } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: {
+          level: "error",
+          text: `${plainDir} is a project that builds into ${root} (build-into:), not a codebase: /capture there, with no path, captures ${root} into it. Nothing was started.`,
+        },
+      });
       expect(briefs()).toHaveLength(0);
 
       await capture("only the /links, leave the rest");
-      expect(chat.entries.at(-1)).toMatchObject({ data: { level: "info", text: expect.stringContaining(`Capturing piece 1 of ${root} - "only the /links, leave the rest" - into ${plainDir}.`) } });
+      expect(chat.entries.at(-1)).toMatchObject({
+        data: { level: "info", text: expect.stringContaining(`Capturing piece 1 of ${root} - "only the /links, leave the rest" - into ${plainDir}.`) },
+      });
       const brief = briefs()[0]!.message;
       expect(brief.details).toEqual({ root, plainDir, started: expect.any(Number), piece: 1, what: "only the /links, leave the rest" });
-      expect(brief.content).toContain(`${plainDir} builds into this codebase (\`build-into:\` in its config): turri regenerates the code in the codebase itself`);
+      expect(brief.content).toContain(
+        `${plainDir} builds into this codebase (\`build-into:\` in its config): turri regenerates the code in the codebase itself`,
+      );
       expect(brief.content).toContain("the base folder is not used while");
       // The codebase mapped without the project in it - turri's folder at the codebase's root - and the project's config
       // kept, conformance tests turned on.
@@ -519,7 +606,10 @@ describe("/capture", () => {
       expect(readFileSync(join(plainDir, ".gitignore"), "utf8")).toBe("/.turri/*\n");
 
       // Done here: regenerated here, into the codebase - no project of its own to open.
-      writeFileSync(join(plainDir, "links.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(
+        join(plainDir, "links.plain"),
+        "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n",
+      );
       writeFileSync(join(root, ".turri", "capture", "report.md"), "# Captured /links\n");
       writeTestScripts(plainDir);
       const branch = [{ type: "custom_message", ...brief }];
@@ -563,7 +653,7 @@ describe("/capture", () => {
       const work = join(plainDir, ".turri", "capture");
       const coverage = async (branch: unknown[], params: { files?: string[] } = {}) => {
         const ctx = { ...contextOf(true), sessionManager: { getBranch: () => branch, getEntries: () => branch } } as never;
-        return (await chat.tools.get("capture_coverage")!.execute("id", params, undefined, undefined, ctx)).content[0]!.text as string;
+        return (await chat.tools.get("capture_coverage")!.execute("id", params, undefined, undefined, ctx)).content[0]!.text;
       };
       expect(await coverage([])).toBe("This chat is capturing no codebase: /capture starts one.");
       const briefed = [{ type: "custom_message", ...briefs()[0]!.message }];
@@ -596,13 +686,20 @@ describe("/capture", () => {
       expect((await call([], { phase: 1 })).content[0]!.text).toBe("This chat is capturing no codebase: /capture starts one.");
       const briefed = [{ type: "custom_message", ...briefs()[0]!.message }];
 
-      const planned = await call(briefed, { phases: [{ title: "Plan the modules" }, { title: "Write the modules", share: 3 }], phase: 1, doing: "reading the map" });
+      const planned = await call(briefed, {
+        phases: [{ title: "Plan the modules" }, { title: "Write the modules", share: 3 }],
+        phase: 1,
+        doing: "reading the map",
+      });
       expect(planned.content[0]!.text).toBe("Shown to the person: phase 1 of 2, Plan the modules - 0% of the capture.");
       expect(planned.details).toEqual({ plan: ["Plan the modules", "Write the modules"], started: { phase: 1, of: 2, title: "Plan the modules" } });
       expect(progress.at(-1)).toMatchObject({ current: 0, doing: "reading the map", working: true });
 
       const wrong = await call(briefed, { phase: 3 });
-      expect(wrong).toMatchObject({ details: { failed: true }, content: [{ text: expect.stringContaining("`phase` 3 is not in the plan: it numbers the phases from 1 to 2. The bar is as it was.") }] });
+      expect(wrong).toMatchObject({
+        details: { failed: true },
+        content: [{ text: expect.stringContaining("`phase` 3 is not in the plan: it numbers the phases from 1 to 2. The bar is as it was.") }],
+      });
       expect(progress).toHaveLength(2);
 
       const moved = await call(briefed, { phase: 2, done: 2, total: 4, doing: "module 3, orders" });
@@ -619,7 +716,15 @@ describe("/capture", () => {
 
       // Going on with it, in a session of its own: where it was is shown again.
       await capture("./app");
-      expect(progress.at(-1)).toMatchObject({ phases: [{ title: "Plan the modules", share: 1 }, { title: "Write the modules", share: 3 }], current: 1, done: 3, working: true });
+      expect(progress.at(-1)).toMatchObject({
+        phases: [
+          { title: "Plan the modules", share: 1 },
+          { title: "Write the modules", share: 3 },
+        ],
+        current: 1,
+        done: 3,
+        working: true,
+      });
       expect(briefs()[1]!.message.content).toContain("The plan you last gave capture_progress is still shown");
     } finally {
       await session.dispose();
@@ -644,7 +749,10 @@ describe("/capture", () => {
       expect(notYet).toContain(`There is no report: write ${report}.`);
       expect(notYet).toContain(`${plainDir} holds no module`);
 
-      writeFileSync(join(plainDir, "app.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n");
+      writeFileSync(
+        join(plainDir, "app.plain"),
+        "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# print-arguments\nPrint the arguments it was given.\n",
+      );
       // An earlier run's report - a capture gone on with after one that finished - is not this run's.
       writeFileSync(report, "# Captured app, before\n");
       const before = new Date(Date.now() - 60 * 60 * 1000);
@@ -652,7 +760,10 @@ describe("/capture", () => {
       expect(await submit()).toContain(`The report in ${report} is an earlier run's: write this run's.`);
       writeFileSync(report, "# Captured app\n");
       const config = readFileSync(join(plainDir, "config.turri.yaml"), "utf8");
-      writeFileSync(join(plainDir, "config.turri.yaml"), `${config}# prepare-environment-script: test_scripts/prepare.sh\n when none is named.\nmodule: app.plain\n`);
+      writeFileSync(
+        join(plainDir, "config.turri.yaml"),
+        `${config}# prepare-environment-script: test_scripts/prepare.sh\n when none is named.\nmodule: app.plain\n`,
+      );
       const broken = await submit();
       expect(broken).toContain("config.turri.yaml, line");
       expect(broken).toContain("is read as empty while it does not parse");
@@ -708,7 +819,8 @@ describe("/capture", () => {
     expect(told[0]).toEqual([
       {
         customType: "turri_capture_report",
-        content: "The capture that wrote this project is done. Its report, .turri/capture/report.md:\n\n# Captured app\n\nOne module, app.plain.\n\nThe ***plain here is the source of truth now: /regenerate builds it, its first module first.",
+        content:
+          "The capture that wrote this project is done. Its report, .turri/capture/report.md:\n\n# Captured app\n\nOne module, app.plain.\n\nThe ***plain here is the source of truth now: /regenerate builds it, its first module first.",
         display: true,
         details: { report },
       },
@@ -762,7 +874,10 @@ describe("/capture", () => {
 it("reports a foreground skill's phases and retry in its own chat and clears its progress on failure", async () => {
   const dir = join(project, ".turri", "skills", "probe");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "SKILL.md"), "---\nname: probe\ndescription: Check.\nmetadata:\n  phases:\n    stack: chooses\n    product: writes\n---\n\n## Steps\n\n### stack\n\nChoose.\n\n### product\n\nWrite.\n");
+  writeFileSync(
+    join(dir, "SKILL.md"),
+    "---\nname: probe\ndescription: Check.\nmetadata:\n  phases:\n    stack: chooses\n    product: writes\n---\n\n## Steps\n\n### stack\n\nChoose.\n\n### product\n\nWrite.\n",
+  );
   vi.mocked((await import("../../src/skills/genome.ts")).runSkill).mockImplementationOnce(async ({ report }) => {
     report.step("stack", 1);
     report.step("stack", 2);
@@ -777,9 +892,12 @@ it("reports a foreground skill's phases and retry in its own chat and clears its
     const progress: Array<SkillProgress | null> = [
       { skill: "probe", phases: ["stack", "product"], current: -1, attempt: 1 },
       { skill: "probe", phases: ["stack", "product"], current: 0, attempt: 1, about: "chooses" },
-      { skill: "probe", phases: ["stack", "product"], current: 0, attempt: 2, about: "chooses" }, null,
+      { skill: "probe", phases: ["stack", "product"], current: 0, attempt: 2, about: "chooses" },
+      null,
     ];
-    expect(events.filter((e) => e.type === "skillProgress")).toEqual(progress.map((step) => ({ type: "skillProgress", chat: session.chats()[0]!.id, progress: step })));
+    expect(events.filter((e) => e.type === "skillProgress")).toEqual(
+      progress.map((step) => ({ type: "skillProgress", chat: session.chats()[0]!.id, progress: step })),
+    );
   } finally {
     await session.dispose();
   }
@@ -824,7 +942,10 @@ it("never lets the chat's write or edit leave a config.turri.yaml that parsed no
   };
   const result = async (toolCallId: string, toolName: string, input: object) => {
     for (const handler of handlers.get("tool_result") ?? []) {
-      const changed = await handler({ type: "tool_result", toolCallId, toolName, input, content: [{ type: "text", text: "Edited." }], isError: false }, contextOf(true));
+      const changed = await handler(
+        { type: "tool_result", toolCallId, toolName, input, content: [{ type: "text", text: "Edited." }], isError: false },
+        contextOf(true),
+      );
       if (changed !== undefined) return changed;
     }
     return undefined;
@@ -833,10 +954,16 @@ it("never lets the chat's write or edit leave a config.turri.yaml that parsed no
     const blocked = await call("w1", "write", { path: "config.turri.yaml", content: "module: app.plain\n  review: true\n" });
     expect(blocked).toMatchObject({ block: true, reason: expect.stringMatching(/^config\.turri\.yaml, line 2 does not parse: .* nothing was written/) });
 
-    const cut = { path: "config.turri.yaml", edits: [{ oldText: "# Optional: the .plain file turri regenerate builds", newText: "review: true\n# a comment\n" }] };
+    const cut = {
+      path: "config.turri.yaml",
+      edits: [{ oldText: "# Optional: the .plain file turri regenerate builds", newText: "review: true\n# a comment\n" }],
+    };
     expect(await call("e1", "edit", cut)).toBeUndefined();
     writeFileSync(join(project, "config.turri.yaml"), "review: true\n# a comment\n when none is named.\nmodule: app.plain\n");
-    expect(await result("e1", "edit", cut)).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining("config.turri.yaml is as it was") }] });
+    expect(await result("e1", "edit", cut)).toMatchObject({
+      isError: true,
+      content: [{ type: "text", text: expect.stringContaining("config.turri.yaml is as it was") }],
+    });
     expect(readFileSync(join(project, "config.turri.yaml"), "utf8")).toBe(config);
 
     const fine = { path: "config.turri.yaml", edits: [{ oldText: "module: app.plain", newText: "module: app.plain\nreview: true" }] };
@@ -948,7 +1075,9 @@ describe("a question in a chat with a screen", () => {
     const events: string[] = [];
     const { session, pis } = withChats({}, frontEndDialogs(events));
     await session.open({ hidden: true });
-    const result = await pis[0]!.tools.get("ask_user")!.execute("id", { question: "Ship it?", options: ["Yes", "Not yet"] }, undefined, undefined, withPiDialogs(events));
+    const result = await pis[0]!.tools
+      .get("ask_user")!
+      .execute("id", { question: "Ship it?", options: ["Yes", "Not yet"] }, undefined, undefined, withPiDialogs(events));
     expect(result.content[0]!.text).toContain("Not yet");
     expect(events).toEqual(["front end asked Ship it?"]);
   });
@@ -957,7 +1086,9 @@ describe("a question in a chat with a screen", () => {
     const events: string[] = [];
     const { session, pis } = withChats({}, frontEndDialogs(events));
     await session.open({ hidden: true });
-    const result = await pis[0]!.tools.get("cultivate")!.execute("id", { skill: "debug-specs", context: "The specs disagree." }, undefined, undefined, withPiDialogs(events));
+    const result = await pis[0]!.tools
+      .get("cultivate")!
+      .execute("id", { skill: "debug-specs", context: "The specs disagree." }, undefined, undefined, withPiDialogs(events));
     expect(result.content[0]!.text).toContain("<artifact>\nDjango\n</artifact>");
     expect(events).toEqual(["front end asked Which stack?"]);
   });
@@ -1017,7 +1148,9 @@ describe("a person's chat and harness-model", () => {
       expect(await send("build the todo app")).toBe(false);
       const chat = session.chats()[0]!.id;
       expect(events).toContainEqual({ type: "outOfReach", chat, outOfReach: { model: "openai/gpt-6-astra", provider: "openai", why: "signed-out" } });
-      expect(events).toContainEqual(expect.objectContaining({ type: "notification", chat, level: "error", text: expect.stringContaining("Nothing was sent: openai/gpt-6-astra") }));
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: "notification", chat, level: "error", text: expect.stringContaining("Nothing was sent: openai/gpt-6-astra") }),
+      );
       expect(session.outOfReach(chat)?.why).toBe("signed-out");
       // Signed in: the chat is put on it, and what is sent goes on.
       signedIn.add("openai");

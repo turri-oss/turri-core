@@ -36,9 +36,7 @@ function install(): void {
     original.set(method, console[method] as (...args: unknown[]) => void);
     console[method] = (...args: unknown[]) => {
       if (isNoise(args)) return;
-      const line = args
-        .map((arg) => (typeof arg === "string" ? arg : safeStringify(arg)))
-        .join(" ");
+      const line = args.map((arg) => (typeof arg === "string" ? arg : safeStringify(arg))).join(" ");
       for (const buffer of active) buffer.push(line);
     };
   }
@@ -115,9 +113,6 @@ export function describeCaptured(output: string[]): string | null {
   const shown = unique.slice(0, 3);
   const rest = unique.length - shown.length;
   return (
-    `(${output.length} line${output.length === 1 ? "" : "s"} of library output suppressed: ` +
-    shown.join(" | ") +
-    (rest > 0 ? ` | and ${rest} more` : "") +
-    ")"
+    `(${output.length} line${output.length === 1 ? "" : "s"} of library output suppressed: ` + shown.join(" | ") + (rest > 0 ? ` | and ${rest} more` : "") + ")"
   );
 }

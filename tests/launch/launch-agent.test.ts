@@ -11,7 +11,10 @@ const tasks: string[] = [];
 /** The tools each launch agent was given. */
 const toolSets: Array<Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>> = [];
 /** What the scripted agent does with its tools on its first turn - and on the turn it is asked again. */
-const script: { first?: (call: (name: string, params: object) => Promise<unknown>) => Promise<string>; again?: (call: (name: string, params: object) => Promise<unknown>) => Promise<string> } = {};
+const script: {
+  first?: (call: (name: string, params: object) => Promise<unknown>) => Promise<string>;
+  again?: (call: (name: string, params: object) => Promise<unknown>) => Promise<string>;
+} = {};
 
 vi.mock("../../src/agent/pi.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/agent/pi.ts")>()),
@@ -115,7 +118,9 @@ describe("the launch agent", () => {
     const { server, port } = await squatter();
     let refused = "";
     script.first = async (call) => {
-      await call("submit_launch", { launched: true, serves: true, summary: `Open http://127.0.0.1:${port}` }).catch((error: Error) => (refused = error.message));
+      await call("submit_launch", { launched: true, serves: true, summary: `Open http://127.0.0.1:${port}` }).catch(
+        (error: Error) => (refused = error.message),
+      );
       return "It answers, so it is up.";
     };
     script.again = async (call) => {
@@ -124,7 +129,9 @@ describe("the launch agent", () => {
     };
     try {
       const outcome = await runLaunchAgent({ launch, code, cwd: dir });
-      expect(refused).toContain(`Not taken: you say it runs, but nothing this launch started with activate is running, so what answers at port ${port} is not this launch's code`);
+      expect(refused).toContain(
+        `Not taken: you say it runs, but nothing this launch started with activate is running, so what answers at port ${port} is not this launch's code`,
+      );
       expect(refused).toContain("call submit_launch with launched false, saying what holds the port");
       expect(outcome.launched).toBe(false);
     } finally {
@@ -194,10 +201,15 @@ describe("the launch agent", () => {
 describe("the launch agent's shell", () => {
   it("installs what the launch needs into the project, and refuses what would change the machine", async () => {
     const { launchShell } = await import("../../src/launch/launch-agent.ts");
-    const shell = launchShell(mkdtempSync(join(tmpdir(), "turri-launch-shell-"))) as unknown as { execute: (...args: unknown[]) => Promise<unknown>; description: string };
+    const shell = launchShell(mkdtempSync(join(tmpdir(), "turri-launch-shell-"))) as unknown as {
+      execute: (...args: unknown[]) => Promise<unknown>;
+      description: string;
+    };
     expect(shell.description).toContain("activate does");
     expect(shell.description).toContain("It installs nothing on the machine and changes none of its settings");
-    await expect(shell.execute("call", { command: "brew install node" }, undefined, undefined, {})).rejects.toThrow(/turri changes nothing of this machine's - brew installs into the system/);
+    await expect(shell.execute("call", { command: "brew install node" }, undefined, undefined, {})).rejects.toThrow(
+      /turri changes nothing of this machine's - brew installs into the system/,
+    );
     await expect(shell.execute("call", { command: "npm install -g serve" }, undefined, undefined, {})).rejects.toThrow(/installs globally/);
   });
 });

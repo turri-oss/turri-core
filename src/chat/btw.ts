@@ -12,9 +12,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AskUser, AskUserRequest } from "../agent/index.ts";
-import { confinedTools } from "../agent/index.ts";
-import { ask, BEGIN, createExecutor } from "../agent/index.ts";
+import { ask, BEGIN, confinedTools, createExecutor, type AskUser, type AskUserRequest } from "../agent/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 
 /** How many tool calls the side agent may make before it is told to answer. */

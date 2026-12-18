@@ -162,10 +162,7 @@ function pinToSource(node: AnyNode, source: string, origin: number, lines: strin
 
     node.indentation = itemColumn - origin;
     node.prepend = contentColumn - origin;
-    node.leader =
-      start !== undefined && first
-        ? source.slice(start, start + (contentColumn - itemColumn)).trimEnd()
-        : "-";
+    node.leader = start !== undefined && first ? source.slice(start, start + (contentColumn - itemColumn)).trimEnd() : "-";
     childOrigin = contentColumn;
   }
 
@@ -310,10 +307,7 @@ function renderListItemLines(item: AnyNode): string[] {
   const leader = (item.leader as string) ?? "-";
 
   const lines = blocksToLines(childrenOf(item));
-  const firstPrefix =
-    " ".repeat(Math.max(0, indentation)) +
-    leader +
-    " ".repeat(Math.max(0, prepend - leader.length - indentation));
+  const firstPrefix = " ".repeat(Math.max(0, indentation)) + leader + " ".repeat(Math.max(0, prepend - leader.length - indentation));
 
   return prefixLines(lines.length > 0 ? lines : [""], firstPrefix, " ".repeat(Math.max(0, prepend)));
 }
@@ -395,9 +389,7 @@ function renderBlockLines(node: AnyNode): string[] {
       return renderListItemLines(node);
 
     default:
-      return node.children !== undefined
-        ? blocksToLines(childrenOf(node))
-        : (node.value ?? "").split("\n");
+      return node.children !== undefined ? blocksToLines(childrenOf(node)) : (node.value ?? "").split("\n");
   }
 }
 
@@ -411,5 +403,7 @@ export function renderToMarkdown(node: AnyNode): string {
  * and trailing blank lines.
  */
 export function renderTokens(nodes: AnyNode[]): string {
-  return blocksToLines(nodes).join("\n").replace(/^\n+|\n+$/g, "");
+  return blocksToLines(nodes)
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
 }

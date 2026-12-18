@@ -2,12 +2,21 @@ import { existsSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { AskUserIO } from "../agent/index.ts";
 import { chatAskUserTool } from "./chat-ask.ts";
 import { ONE_FRAME_MS } from "./chat-context.ts";
 import { appendChatEntry, COMMAND_OUTCOME, sendChatMessage, type CommandOutcome } from "./chat-entries.ts";
 import { jobModel, workLoopFor } from "./chat-state.ts";
-import { CONFORMANCE_OFF_REFUSAL, conformanceTestsOn } from "../project/index.ts";
+import {
+  buildIntoOf,
+  checkModule,
+  CONFORMANCE_OFF_REFUSAL,
+  conformanceTestsOn,
+  formatCheckResults,
+  projectDirOf,
+  refuseTestPlainFile,
+  slashed,
+  testPlainFileRefusal,
+} from "../project/index.ts";
 import {
   asksFromScratch,
   asksWholeChain,
@@ -21,27 +30,24 @@ import {
   WAIT_PARAM,
   WORKING_DIR_PARAM,
 } from "./loop-tools.ts";
-import { checkModule } from "../project/index.ts";
 import { checkPlainTool } from "./parse-tool.ts";
-import { formatCheckResults } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
-import { shouldWait, whenBuildable, type JobRegistry } from "../pulses/index.ts";
 import {
   bringUpOrRegenerateAgain,
   conformanceRefusal,
+  defaultMapFiles,
   describeModules,
   isUpToDate,
+  planWork,
+  shouldWait,
   takeOutNote,
   TestingStepsMissing,
+  whenBuildable,
+  type JobRegistry,
   type ModuleStatus,
   type WorkLoop,
 } from "../pulses/index.ts";
-import { projectDirOf, slashed } from "../project/index.ts";
-import { buildIntoOf } from "../project/index.ts";
-import { defaultMapFiles } from "../pulses/index.ts";
-import { createWebTools } from "../agent/index.ts";
-import { refuseTestPlainFile, testPlainFileRefusal } from "../project/index.ts";
-import { planWork } from "../pulses/index.ts";
+import { createWebTools, type AskUserIO } from "../agent/index.ts";
 
 export { COMMAND_OUTCOME, fromWorkingDir };
 
@@ -57,7 +63,8 @@ export function registerRegenerate(pi: ExtensionAPI, cwd: string, jobs: JobRegis
   );
 
   pi.registerCommand("regenerate", {
-    description: "Regenerate a module from its ***plain as it is now, in pulses the planner cuts - all its functional specs again when it is up to date, named functional specs though they did not change, or all of it from scratch, its whole chain too when asked: /regenerate [module | file.plain] [module:func-id ...] [from scratch [whole chain]]",
+    description:
+      "Regenerate a module from its ***plain as it is now, in pulses the planner cuts - all its functional specs again when it is up to date, named functional specs though they did not change, or all of it from scratch, its whole chain too when asked: /regenerate [module | file.plain] [module:func-id ...] [from scratch [whole chain]]",
     handler: async (args, ctx) => {
       const command = `/regenerate ${args.trim()}`.trim();
       await echoCommand(pi, command);
@@ -71,7 +78,10 @@ export function registerRegenerate(pi: ExtensionAPI, cwd: string, jobs: JobRegis
       const chain = scratch && asksWholeChain(words);
       const module = basename(plainFile).replace(/\.plain$/, "");
       if (words !== "" && !scratch) {
-        say(`/regenerate takes functional specs, each as module:func-id, and "from scratch" with "whole chain" - not "${words}". Nothing was started.`, "warning");
+        say(
+          `/regenerate takes functional specs, each as module:func-id, and "from scratch" with "whole chain" - not "${words}". Nothing was started.`,
+          "warning",
+        );
         return;
       }
       if (scratch && again.length > 0) {
@@ -104,7 +114,15 @@ export function registerRegenerate(pi: ExtensionAPI, cwd: string, jobs: JobRegis
           );
           const takingOut = scratch ? takeOutNote(loop.drift(target)) : "";
           const upToDate = statuses.length > 0 && statuses.every(isUpToDate);
-          shownAfterCommand(pi, ctx, command, (takingOut !== "" ? `${takingOut}\n` : "") + describeModules(statuses), "info", true, upToDate ? undefined : COMMAND_STARTED_REACTION);
+          shownAfterCommand(
+            pi,
+            ctx,
+            command,
+            (takingOut !== "" ? `${takingOut}\n` : "") + describeModules(statuses),
+            "info",
+            true,
+            upToDate ? undefined : COMMAND_STARTED_REACTION,
+          );
         } catch (error) {
           say(error instanceof Error ? error.message : String(error), "error");
         }
@@ -120,7 +138,10 @@ async function commandModule(
   say: (text: string, level: "info" | "warning" | "error") => void,
   words: { verb: "regenerate" | "conform"; outcome: string },
 ): Promise<{ plainFile: string; rest: string[] } | undefined> {
-  const all = args.trim().split(/\s+/).filter((word) => word !== "");
+  const all = args
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== "");
   const [first = ""] = all;
   const { named, rest } = moduleNamedFirst(cwd, all);
   if (named === undefined && first.endsWith(".plain")) {
@@ -144,7 +165,10 @@ async function commandModule(
   }
   const check = checkModule(plainFile);
   if (!check.ok) {
-    say(`${slashed(relative(cwd, plainFile)) || plainFile} does not parse, so nothing can be ${words.outcome} from it yet:\n${formatCheckResults([check])}`, "error");
+    say(
+      `${slashed(relative(cwd, plainFile)) || plainFile} does not parse, so nothing can be ${words.outcome} from it yet:\n${formatCheckResults([check])}`,
+      "error",
+    );
     return undefined;
   }
   return { plainFile, rest };
@@ -240,15 +264,22 @@ export function registerBind(pi: ExtensionAPI, cwd: string, jobs: JobRegistry, t
   );
 
   pi.registerCommand("conform", {
-    description: "Write and run a module's conformance tests now - the functional specs named, or every one with scenarios - in one pulse, or one a functional spec when asked; those written already written again, named, or from scratch - the tests folder at the tip of its chain taken out, started again from the tip's base module, or from nothing with whole chain; turned on first when they are off: /conform [module | file.plain] [module:func-id ...] [from scratch [whole chain]] [one by one]",
+    description:
+      "Write and run a module's conformance tests now - the functional specs named, or every one with scenarios - in one pulse, or one a functional spec when asked; those written already written again, named, or from scratch - the tests folder at the tip of its chain taken out, started again from the tip's base module, or from nothing with whole chain; turned on first when they are off: /conform [module | file.plain] [module:func-id ...] [from scratch [whole chain]] [one by one]",
     handler: async (args, ctx) => {
       const command = `/conform ${args.trim()}`.trim();
       await echoCommand(pi, command);
       const refuse = (text: string) => shownAfterCommand(pi, ctx, command, text, "error", true, CONFORM_REFUSED_REACTION);
-      const picked = await commandModule(cwd, ctx, args, (text, level) => (level === "info" ? shownAfterCommand(pi, ctx, command, text, level, true) : refuse(text)), {
-        verb: "conform",
-        outcome: "conformance tested",
-      });
+      const picked = await commandModule(
+        cwd,
+        ctx,
+        args,
+        (text, level) => (level === "info" ? shownAfterCommand(pi, ctx, command, text, level, true) : refuse(text)),
+        {
+          verb: "conform",
+          outcome: "conformance tested",
+        },
+      );
       if (picked === undefined) return;
       const { plainFile } = picked;
       const { funcIds, rest } = funcIdsNamedFirst(picked.rest);
@@ -256,11 +287,15 @@ export function registerBind(pi: ExtensionAPI, cwd: string, jobs: JobRegistry, t
       const separately = asksOneByOne(words);
       const scratch = asksFromScratch(words) ? (asksWholeChain(words) ? "chain" : "module") : undefined;
       if (words !== "" && !separately && scratch === undefined) {
-        refuse(`/conform takes functional specs, each as module:func-id, "from scratch" with "whole chain" and "one by one" - not "${words}". Nothing was started.`);
+        refuse(
+          `/conform takes functional specs, each as module:func-id, "from scratch" with "whole chain" and "one by one" - not "${words}". Nothing was started.`,
+        );
         return;
       }
       if (scratch !== undefined && funcIds.length > 0) {
-        refuse("Name functional specs or ask for the conformance tests from scratch, not both: from scratch writes every one of them again. Nothing was started.");
+        refuse(
+          "Name functional specs or ask for the conformance tests from scratch, not both: from scratch writes every one of them again. Nothing was started.",
+        );
         return;
       }
       let turnedOn: string | undefined;
@@ -306,7 +341,9 @@ export function registerBind(pi: ExtensionAPI, cwd: string, jobs: JobRegistry, t
           );
           const upToDate = statuses.length > 0 && statuses.every(isUpToDate);
           const note = statuses.find((status) => status.conformanceNote !== undefined)?.conformanceNote;
-          const text = upToDate ? `${(note ?? `the conformance tests of ${module} are written for it as built: there is nothing to write`).replace(/^./, (c) => c.toUpperCase())}.` : describeModules(statuses);
+          const text = upToDate
+            ? `${(note ?? `the conformance tests of ${module} are written for it as built: there is nothing to write`).replace(/^./, (c) => c.toUpperCase())}.`
+            : describeModules(statuses);
           shownAfterCommand(pi, ctx, command, text, "info", true, upToDate ? undefined : COMMAND_STARTED_REACTION);
         } catch (error) {
           if (error instanceof TestingStepsMissing) toldAfterCommand(pi, command, error.message, CONFORM_STEPS_REACTION);
@@ -351,7 +388,7 @@ export function conformTool(options: {
       "What the user asks for comes first: for a module already regenerated, while a module built on it is being regenerated, conform stops that pulse, deletes the codebase built on it, writes the tests, and the module above is regenerated from it after - say so. For a module not regenerated yet, its tests are written once its code is built, before anything is built on it.",
       "Conformance tests go in one pulse for all the functional specs tested. Set one_by_one only when the user asks for a pulse a functional spec - one at a time, separately, or the like.",
       "Name a functional spec whose tests are written only when the user asks for its tests to be written again: they are deleted and written anew. Set from_scratch only when the user asks for a module's conformance tests - or its whole chain's - to be written again from scratch, never to fix tests that did not pass. Name funcIds or set from_scratch, not both.",
-      'from_scratch works where the module\'s code lives - the tip of each chain it is built in, never a module in the middle - and takes that codebase\'s whole tests folder out, committed first so its lineage keeps it. "module" starts it again from a copy of the tests of the tip\'s base module, and writes the tip\'s own tests anew on them; "chain" starts it from nothing, every functional spec of the chain written anew. Neither touches the code, nor any other codebase.',
+      "from_scratch works where the module's code lives - the tip of each chain it is built in, never a module in the middle - and takes that codebase's whole tests folder out, committed first so its lineage keeps it. \"module\" starts it again from a copy of the tests of the tip's base module, and writes the tip's own tests anew on them; \"chain\" starts it from nothing, every functional spec of the chain written anew. Neither touches the code, nor any other codebase.",
     ],
     executionMode: "sequential",
     parameters: Type.Object({
@@ -359,7 +396,8 @@ export function conformTool(options: {
       working_dir: WORKING_DIR_PARAM,
       funcIds: Type.Optional(
         Type.Array(Type.String(), {
-          description: "The functional specs to test, each as module:func-id (todo:add-task) - each with scenarios; one whose tests are written has them written again. Omitted: every one with scenarios",
+          description:
+            "The functional specs to test, each as module:func-id (todo:add-task) - each with scenarios; one whose tests are written has them written again. Omitted: every one with scenarios",
         }),
       ),
       from_scratch: Type.Optional(
@@ -370,7 +408,10 @@ export function conformTool(options: {
         }),
       ),
       one_by_one: Type.Optional(
-        Type.Boolean({ description: "Only when the user asks for it: a pulse a functional spec. Omitted: every functional spec tested in one pulse, as far as the size guardrail lets" }),
+        Type.Boolean({
+          description:
+            "Only when the user asks for it: a pulse a functional spec. Omitted: every functional spec tested in one pulse, as far as the size guardrail lets",
+        }),
       ),
       model: MODEL_PARAM,
       wait: WAIT_PARAM,

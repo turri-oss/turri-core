@@ -51,7 +51,13 @@ describe("what a host is told of a background run", () => {
     const delivery = skillRunDelivery(pi, link, () => undefined);
     delivery.put({ skill: "implement-unit-testing-script", ok: false, line: "x", task: "the unit one failed", kind: "unit", plainFile: "hello.plain" });
     delivery.put({ skill: "tidy", ok: false, line: "y", task: "tidy failed" });
-    delivery.put({ skill: "implement-conformance-testing-script", ok: true, line: "Conformance testing script written: run.sh.", kind: "conformance", plainFile: "hello.plain" });
+    delivery.put({
+      skill: "implement-conformance-testing-script",
+      ok: true,
+      line: "Conformance testing script written: run.sh.",
+      kind: "conformance",
+      plainFile: "hello.plain",
+    });
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(entries).toEqual([{ type: "turri_skill_run", data: { text: "Conformance testing script written: run.sh." } }]);
@@ -66,8 +72,18 @@ describe("what a host is told of a background run", () => {
   });
 
   it("counts as a script run's own only its script, a prepare script and a config naming them - not what the chat wrote meanwhile", () => {
-    const changed = ["quotes.plain", "test_scripts/run_conformance_tests_python.sh", "tests/quotes/health.plain", "config.turri.yaml", "test_scripts/prepare_environment_python.sh"];
-    expect(ownChanges(changed, "conformance")).toEqual(["test_scripts/run_conformance_tests_python.sh", "config.turri.yaml", "test_scripts/prepare_environment_python.sh"]);
+    const changed = [
+      "quotes.plain",
+      "test_scripts/run_conformance_tests_python.sh",
+      "tests/quotes/health.plain",
+      "config.turri.yaml",
+      "test_scripts/prepare_environment_python.sh",
+    ];
+    expect(ownChanges(changed, "conformance")).toEqual([
+      "test_scripts/run_conformance_tests_python.sh",
+      "config.turri.yaml",
+      "test_scripts/prepare_environment_python.sh",
+    ]);
     expect(ownChanges(changed, "unit")).toEqual(["config.turri.yaml"]);
     expect(ownChanges(changed)).toEqual(changed);
   });

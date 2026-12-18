@@ -4,13 +4,4 @@
  */
 export { asksModels, doctor, type DoctorModels, type DoctorOptions } from "../doctor/index.ts";
 export { machineChange, machineChangeReason } from "../sandbox/index.ts";
-export {
-  checkNode,
-  coreVersion,
-  describeChecks,
-  MIN_NODE,
-  nodeVersionOk,
-  verdictOf,
-  type Check,
-  type Level,
-} from "../system/index.ts";
+export { checkNode, coreVersion, describeChecks, MIN_NODE, nodeVersionOk, verdictOf, type Check, type Level } from "../system/index.ts";

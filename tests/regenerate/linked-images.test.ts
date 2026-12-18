@@ -17,7 +17,7 @@ function treeLinking(...targets: string[]): MarshalledPlainSource {
         linked_resources: targets.map((target) => ({ text: target, target })),
       },
     ],
-  } as unknown as MarshalledPlainSource;
+  };
 }
 
 describe("linked images", () => {

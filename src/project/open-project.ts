@@ -159,7 +159,10 @@ export async function openProject(dir: string, options: OpenProjectOptions = {})
     // A codebase whose plain/ holds files of the person's: its project is not set up there, and that is said.
     const plain = join(at, PROJECT_FOLDER);
     if (place.dir === at && isFolder(plain) && !isEmpty(plain) && !isEmpty(at)) {
-      return { ...place, note: `${shown(plain)} holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.` };
+      return {
+        ...place,
+        note: `${shown(plain)} holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.`,
+      };
     }
     // Asked to build into a codebase where there is none - an empty folder, the home folder, the disk's root: said, not done.
     return options.buildInto === true ? { ...place, note: "This folder holds no codebase to build into - --in-place does nothing here." } : place;
@@ -232,12 +235,17 @@ function buildIntoCodebase(place: ProjectPlace): { place?: ProjectPlace; note?: 
   const modules = join(place.dir, MODULES_DIR);
   const built = existsSync(modules) ? readdirSync(modules).filter((name) => !name.startsWith(".") && existsSync(join(modules, name, "code"))) : [];
   if (built.length > 0) {
-    return { note: `It goes on building in ${MODULES_DIR}/, not into ${resolve(place.dir, captureFrom)}: ${built.join(", ")} ${built.length === 1 ? "is" : "are"} built there already - remove ${MODULES_DIR}/ to build into the codebase from the start.` };
+    return {
+      note: `It goes on building in ${MODULES_DIR}/, not into ${resolve(place.dir, captureFrom)}: ${built.join(", ")} ${built.length === 1 ? "is" : "are"} built there already - remove ${MODULES_DIR}/ to build into the codebase from the start.`,
+    };
   }
   try {
     writeSetting(place.dir, CONFIG_KEYS.buildInto, captureFrom);
   } catch (error) {
     return { note: `It could not be made to build into ${resolve(place.dir, captureFrom)}: ${error instanceof Error ? error.message : String(error)}` };
   }
-  return { place: { ...place, codebase: resolve(place.dir, captureFrom), buildsInto: true }, note: `It builds into the codebase now (build-into: ${captureFrom}), on the code already in it.` };
+  return {
+    place: { ...place, codebase: resolve(place.dir, captureFrom), buildsInto: true },
+    note: `It builds into the codebase now (build-into: ${captureFrom}), on the code already in it.`,
+  };
 }

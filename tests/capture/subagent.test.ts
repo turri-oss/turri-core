@@ -20,7 +20,15 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: StubTool[]; tools: string[]; task: string }) => {
-      const session = { tools: opts.customTools, names: opts.tools, task: opts.task, options: opts as unknown as Record<string, unknown>, asks: 0, dispose() {}, abort: async () => {} };
+      const session = {
+        tools: opts.customTools,
+        names: opts.tools,
+        task: opts.task,
+        options: opts as unknown as Record<string, unknown>,
+        asks: 0,
+        dispose() {},
+        abort: async () => {},
+      };
       sessions.push(session);
       return session;
     }),
@@ -46,13 +54,11 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const tool = (name: string, session: StubSession) => session.tools.find((candidate) => candidate.name === name)!;
 const run = (params: Record<string, unknown>, signal?: AbortSignal) =>
-  (subagentTool({ cwd: dir, model: () => "p/coder" }) as unknown as { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; details: Record<string, unknown> }> }).execute(
-    "id",
-    params,
-    signal,
-    undefined,
-    {},
-  );
+  (
+    subagentTool({ cwd: dir, model: () => "p/coder" }) as unknown as {
+      execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; details: Record<string, unknown> }>;
+    }
+  ).execute("id", params, signal, undefined, {});
 
 describe("subagent", () => {
   it("runs on the chat's model and thinking, with every ***plain rule, reads the folders it is given and hands its result back and to the file named", async () => {
@@ -82,7 +88,9 @@ describe("subagent", () => {
       await tool("write", session).execute("id", { path: join(draft, "app.plain"), content: "***functional specs***\n" });
       await tool("write", session).execute("id", { path: join(draft, "tests", "app", "greet.plain"), content: "---\n" });
       for (const path of ["src/new.py", join(dir, "plain", "app.plain")]) {
-        await tool("write", session).execute("id", { path, content: "x\n" }).catch((error: Error) => refused.push(error.message));
+        await tool("write", session)
+          .execute("id", { path, content: "x\n" })
+          .catch((error: Error) => refused.push(error.message));
       }
       await tool("submit_subagent_result", session).execute("id", { result: "Drafted app.plain and its test plain file." });
     };
@@ -99,7 +107,9 @@ describe("subagent", () => {
     writeFileSync(join(dir, "secret.txt"), "no\n");
     let refused = "";
     agent = async (session) => {
-      await tool("read", session).execute("id", { path: join(dir, "secret.txt") }).catch((error: Error) => (refused = error.message));
+      await tool("read", session)
+        .execute("id", { path: join(dir, "secret.txt") })
+        .catch((error: Error) => (refused = error.message));
       await tool("submit_subagent_result", session).execute("id", { result: "nothing" });
     };
     await run({ task: "Look around.", folders: ["app"] });
@@ -109,7 +119,9 @@ describe("subagent", () => {
   it("tells one that ended its turn without a result to go on, and says when it never gave one", async () => {
     agent = async () => {};
     const result = await run({ task: "Look.", folders: ["app"], name: "quiet" });
-    expect(result.content[0]!.text).toBe("Sub-agent quiet ended without a result: it never called submit_subagent_result. Start it again with a narrower task.");
+    expect(result.content[0]!.text).toBe(
+      "Sub-agent quiet ended without a result: it never called submit_subagent_result. Start it again with a narrower task.",
+    );
     expect(sessions[0]!.asks).toBeGreaterThan(1);
   });
 
@@ -121,7 +133,9 @@ describe("subagent", () => {
       copy = String(session.options.cwd);
       await tool("write", session).execute("id", { path: "src/main.py", content: "changed\n" });
       // A .plain file in the copy is its own, as the code is: a command leaves it, and one may make one to run a parser on.
-      afterCommand = (await tool("bash", session).execute("id", { command: "printf '***plain\\n' > made.plain && ls" })).content.map((part) => part.text ?? "").join("");
+      afterCommand = (await tool("bash", session).execute("id", { command: "printf '***plain\\n' > made.plain && ls" })).content
+        .map((part) => part.text ?? "")
+        .join("");
       await tool("submit_subagent_result", session).execute("id", { result: "ran it" });
     };
     const result = await run({ task: "Run its tests.", folders: ["app"], shell: true });

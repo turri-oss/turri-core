@@ -62,7 +62,16 @@ describe("a job's change as its agent is given it", () => {
 
   it("writes a changed functional spec out and in under its func-id heading, as its file has it - its scenarios are not in that file", () => {
     const diff = changeDiff(
-      [{ id: "f", section: "functional specs", kind: "change", before: item("One.", { id: "one" }), after: item("One, loudly.", { id: "one", acceptance_tests: [{ id: "loud", text: "It is loud." }] }), position: 1 }],
+      [
+        {
+          id: "f",
+          section: "functional specs",
+          kind: "change",
+          before: item("One.", { id: "one" }),
+          after: item("One, loudly.", { id: "one", acceptance_tests: [{ id: "loud", text: "It is loud." }] }),
+          position: 1,
+        },
+      ],
       "app.plain",
     );
     expect(diff).toContain(" ***functional specs***\n-# one\n-One.\n+# one\n+One, loudly.");
@@ -71,7 +80,10 @@ describe("a job's change as its agent is given it", () => {
 
   it("lays out a conformance job's changed scenarios as a diff of the functional spec's test plain file alone - nothing of the module's file, which did not change", () => {
     const change: SpecChange = {
-      id: "f", section: "functional specs", kind: "change", position: 1,
+      id: "f",
+      section: "functional specs",
+      kind: "change",
+      position: 1,
       before: item("One.", { id: "one", conformance_tests: [], acceptance_tests: [{ id: "loud", text: "It is loud." }] }),
       after: item("One.", { id: "one", conformance_tests: [], acceptance_tests: [{ id: "loud", text: "It is very loud." }] }),
     };
@@ -90,16 +102,29 @@ describe("a job's change as its agent is given it", () => {
 
   it("shows a scenario added to a test plain file as that scenario added, and a new test plain file as added whole", () => {
     const view = { module: "shorty", pathOf: (funcId: string) => `tests/shorty/${funcId}.plain` };
-    const two = [{ id: "creates", text: "It answers 201." }, { id: "codes-differ", text: "Two codes differ." }];
+    const two = [
+      { id: "creates", text: "It answers 201." },
+      { id: "codes-differ", text: "Two codes differ." },
+    ];
     const added: SpecChange = {
-      id: "f", section: "functional specs", kind: "change", position: 1,
+      id: "f",
+      section: "functional specs",
+      kind: "change",
+      position: 1,
       before: item("Creates a link.", { id: "create-link", conformance_tests: two, acceptance_tests: [] }),
-      after: item("Creates a link.", { id: "create-link", conformance_tests: [...two, { id: "url-echoed", text: "The url comes back as given." }], acceptance_tests: [] }),
+      after: item("Creates a link.", {
+        id: "create-link",
+        conformance_tests: [...two, { id: "url-echoed", text: "The url comes back as given." }],
+        acceptance_tests: [],
+      }),
     };
     const block = changeDiff([added], "shorty.plain", view).split("diff --git a/tests/shorty/create-link.plain")[1]!;
     expect(block.split("\n").filter((line) => /^[-+](?![-+]{2} )/.test(line))).toEqual(["+", "+# url-echoed", "+The url comes back as given."]);
     const fresh: SpecChange = {
-      id: "f", section: "functional specs", kind: "change", position: 1,
+      id: "f",
+      section: "functional specs",
+      kind: "change",
+      position: 1,
       before: item("Creates a link.", { id: "create-link", conformance_tests: [], acceptance_tests: [] }),
       after: item("Creates a link.", { id: "create-link", conformance_tests: two, acceptance_tests: [] }),
     };
@@ -115,7 +140,10 @@ describe("a job's change as its agent is given it", () => {
   it("keeps a functional spec in the module's file when its text changed with its scenarios - its scenarios in its test plain file", () => {
     const view = { module: "shorty", pathOf: (funcId: string) => `tests/shorty/${funcId}.plain` };
     const both: SpecChange = {
-      id: "f", section: "functional specs", kind: "change", position: 1,
+      id: "f",
+      section: "functional specs",
+      kind: "change",
+      position: 1,
       before: item("Creates a link.", { id: "create-link", conformance_tests: [], acceptance_tests: [] }),
       after: item("Creates a short link.", { id: "create-link", conformance_tests: [{ id: "creates", text: "It answers 201." }], acceptance_tests: [] }),
     };

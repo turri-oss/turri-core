@@ -2,7 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyBedrockRegion, bedrockRegionFor, describeBedrockRegion, profileRegion, regionInGeography, TURRI_AWS_REGION } from "../../src/models/bedrock-region.ts";
+import {
+  applyBedrockRegion,
+  bedrockRegionFor,
+  describeBedrockRegion,
+  profileRegion,
+  regionInGeography,
+  TURRI_AWS_REGION,
+} from "../../src/models/bedrock-region.ts";
 import * as host from "../../src/api/models.ts";
 import { checkBedrockRegion } from "../../src/doctor/setup.ts";
 
@@ -12,7 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-const models = (harness: string, coding: string, more = "") => writeFileSync(join(dir, "config.turri.yaml"), `harness-model: ${harness}\ncoding-model: ${coding}\n${more}`);
+const models = (harness: string, coding: string, more = "") =>
+  writeFileSync(join(dir, "config.turri.yaml"), `harness-model: ${harness}\ncoding-model: ${coding}\n${more}`);
 const eu = () => models("amazon-bedrock/eu.anthropic.claude-opus-5-5", "amazon-bedrock/eu.anthropic.claude-haiku-5-5");
 /** An AWS config file naming a profile's region, read through AWS_CONFIG_FILE. */
 const awsConfig = (text: string) => {
@@ -99,7 +107,10 @@ describe("the AWS region turri calls Bedrock in", () => {
     models("anthropic/claude-opus-5-5", "anthropic/claude-haiku-5-5");
     const env: NodeJS.ProcessEnv = {};
     expect(applyBedrockRegion(dir, { env }).models).toEqual([]);
-    expect(applyBedrockRegion(dir, { env, also: ["amazon-bedrock/au.anthropic.claude-haiku-5-5"] })).toMatchObject({ region: "ap-southeast-2", source: "turri" });
+    expect(applyBedrockRegion(dir, { env, also: ["amazon-bedrock/au.anthropic.claude-haiku-5-5"] })).toMatchObject({
+      region: "ap-southeast-2",
+      source: "turri",
+    });
     expect(env.AWS_REGION).toBe("ap-southeast-2");
   });
 
@@ -140,7 +151,11 @@ describe("the host's view of the region", () => {
     eu();
     expect(typeof host.bedrockRegionFor).toBe("function");
     const env: NodeJS.ProcessEnv = {};
-    expect(host.bedrockRegionFor(dir, { env })).toMatchObject({ region: "eu-central-1", source: "turri", models: ["amazon-bedrock/eu.anthropic.claude-opus-5-5", "amazon-bedrock/eu.anthropic.claude-haiku-5-5"] });
+    expect(host.bedrockRegionFor(dir, { env })).toMatchObject({
+      region: "eu-central-1",
+      source: "turri",
+      models: ["amazon-bedrock/eu.anthropic.claude-opus-5-5", "amazon-bedrock/eu.anthropic.claude-haiku-5-5"],
+    });
     expect(env.AWS_REGION).toBeUndefined();
     // Once turri set it, it is still turri's: the host sees the same answer.
     applyBedrockRegion(dir, { env });

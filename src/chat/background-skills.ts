@@ -120,8 +120,14 @@ export function skillRunDelivery(pi: ExtensionAPI, link: ChatLink, context: () =
       for (const end of now.filter((end) => end.ok)) appendChatEntry(pi, SKILL_RUN_ENTRY, { text: end.line });
       // A follow-up, never a steer: should a turn start in between, this waits for it to end.
       if (failed.length > 0) {
-        sendChatMessage(pi,
-          { customType: SKILL_RUN_ENTRY, content: failed.map((end) => end.task!).join("\n\n---\n\n"), display: false, details: { skills: failed.map((end) => end.skill), runs: failed.map((end) => ({ skill: end.skill, ...runDetails(end.kind, end.plainFile) })) } },
+        sendChatMessage(
+          pi,
+          {
+            customType: SKILL_RUN_ENTRY,
+            content: failed.map((end) => end.task!).join("\n\n---\n\n"),
+            display: false,
+            details: { skills: failed.map((end) => end.skill), runs: failed.map((end) => ({ skill: end.skill, ...runDetails(end.kind, end.plainFile) })) },
+          },
           { triggerTurn: true, deliverAs: "followUp" },
         );
       }

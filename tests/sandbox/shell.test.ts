@@ -93,7 +93,7 @@ describe.skipIf(process.platform === "win32")("runCommand", () => {
   });
 
   it("runs the command as `wrap` turns it - the way an OS sandbox goes around it", async () => {
-    const run = await runCommand("echo \"$WRAPPED\"", { cwd: dir, wrap: (argv) => ["env", "WRAPPED=yes", ...argv] });
+    const run = await runCommand('echo "$WRAPPED"', { cwd: dir, wrap: (argv) => ["env", "WRAPPED=yes", ...argv] });
     expect(run.output).toBe("yes\n");
   });
 });

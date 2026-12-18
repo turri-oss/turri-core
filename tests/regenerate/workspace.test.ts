@@ -45,7 +45,12 @@ describe("your folder", () => {
 
 describe("this machine", () => {
   it("gives the versions of the toolchains the implementation reqs name, probed on this machine", () => {
-    const block = workspaceBlock({ dir, hasMyDiff: true, implementationReqs: ["- :Implementation: is a Spring Boot service in Java 21, built with Maven."], probe });
+    const block = workspaceBlock({
+      dir,
+      hasMyDiff: true,
+      implementationReqs: ["- :Implementation: is a Spring Boot service in Java 21, built with Maven."],
+      probe,
+    });
     expect(block).toContain('- Java: openjdk version "21.0.8" 2025-07-15; Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b).');
     expect(block).not.toContain("Python");
   });

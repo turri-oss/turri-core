@@ -100,7 +100,13 @@ export function describeStop(facts: StopFacts): string {
     const problems = facts.conformance.review;
     why =
       `its conformance tests pass, but never passed review in ${tries} round${tries === 1 ? "" : "s"}: they do not yet test what the spec says, ` +
-      `black box. What the review last found:\n${problems.slice(0, 8).map((problem) => `    - ${problem.kind === "missing" ? "missing" : "bad"} · ${problem.file}${problem.test ? ` · ${problem.test}` : ""}: ${problem.what.trim().replace(/\s+/g, " ")}`).join("\n")}`;
+      `black box. What the review last found:\n${problems
+        .slice(0, 8)
+        .map(
+          (problem) =>
+            `    - ${problem.kind === "missing" ? "missing" : "bad"} · ${problem.file}${problem.test ? ` · ${problem.test}` : ""}: ${problem.what.trim().replace(/\s+/g, " ")}`,
+        )
+        .join("\n")}`;
     todo = [
       "If a scenario asks for something the tests cannot do - a service they cannot reach, data they cannot set up - say in the test " +
         "reqs how they do it, or change the scenario to what can be checked.",
@@ -164,7 +170,10 @@ export function describeSpecConflict(conflict: SpecConflict): string {
     "",
     ...conflict.specs.flatMap((spec) => [
       `Functional spec ${spec.module}:${spec.funcId} (${basename(spec.plainFile)}):`,
-      ...spec.text.trim().split("\n").map((line) => `  ${line}`),
+      ...spec.text
+        .trim()
+        .split("\n")
+        .map((line) => `  ${line}`),
       "",
     ]),
     "What cannot hold:",

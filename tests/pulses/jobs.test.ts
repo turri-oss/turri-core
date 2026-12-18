@@ -85,6 +85,29 @@ describe("the job registry", () => {
     await expect(registry.wait(job.id)).resolves.toMatchObject({ status: "succeeded" });
   });
 
+  it("releases the lane even when reading the finished job's details throws", async () => {
+    const registry = createJobRegistry();
+    const lanes = ["queue"];
+    const job = registry.start({
+      kind: "render",
+      summary: "first",
+      lanes,
+      run: async () => ({
+        report: "done",
+        details: {
+          get landed(): boolean {
+            throw new Error("cannot read the result");
+          },
+        },
+      }),
+    });
+    await expect(registry.wait(job.id)).rejects.toThrow("cannot read the result");
+    expect(registry.stop(job.id)).toBeUndefined();
+    const next = registry.start({ kind: "render", summary: "next", lanes, run: async () => outcome("done") });
+    expect(next.waitingOn).toEqual([]);
+    await expect(registry.wait(next.id)).resolves.toMatchObject({ status: "succeeded" });
+  });
+
   it("keeps a bounded tail of the streamed output", async () => {
     const registry = createJobRegistry({ tailChars: 10 });
     const job = registry.start({
@@ -143,7 +166,10 @@ describe("a job that fails", () => {
   it("is run once more; failing again, it is diagnosed and every job queued behind it fails without running", async () => {
     let runs = 0;
     let laterRan = false;
-    const diagnose = vi.fn(async (_job: unknown, failures: string[]) => `What happened: failed ${failures.length} times.\nTo fix - in the spec:\n  1. Say where the auth data comes from.`);
+    const diagnose = vi.fn(
+      async (_job: unknown, failures: string[]) =>
+        `What happened: failed ${failures.length} times.\nTo fix - in the spec:\n  1. Say where the auth data comes from.`,
+    );
     const registry = createJobRegistry({ retries: 1, diagnose });
     const first = registry.start({
       kind: "conformance",
@@ -151,14 +177,28 @@ describe("a job that fails", () => {
       lanes: ["queue"],
       run: async () => ((runs += 1), { report: `attempt ${runs}: the tests do not pass`, details: { passed: false } }),
     });
-    const second = registry.start({ kind: "render", summary: "backend.plain fs 2", lanes: ["queue"], run: async () => ((laterRan = true), { report: "built" }) });
-    const third = registry.start({ kind: "render", summary: "backend.plain fs 3", lanes: ["queue"], run: async () => ((laterRan = true), { report: "built" }) });
+    const second = registry.start({
+      kind: "render",
+      summary: "backend.plain fs 2",
+      lanes: ["queue"],
+      run: async () => ((laterRan = true), { report: "built" }),
+    });
+    const third = registry.start({
+      kind: "render",
+      summary: "backend.plain fs 3",
+      lanes: ["queue"],
+      run: async () => ((laterRan = true), { report: "built" }),
+    });
 
     const done = await registry.wait(first.id);
     expect(runs).toBe(2);
     expect(done.status).toBe("failed");
     expect(done.failedForGood).toBe(true);
-    expect(diagnose).toHaveBeenCalledWith(expect.objectContaining({ id: first.id }), ["attempt 1: the tests do not pass", "attempt 2: the tests do not pass"], undefined);
+    expect(diagnose).toHaveBeenCalledWith(
+      expect.objectContaining({ id: first.id }),
+      ["attempt 1: the tests do not pass", "attempt 2: the tests do not pass"],
+      undefined,
+    );
     expect(done.error).toContain("Failed 2 times, so it and every pulse queued behind it have stopped.");
     expect(done.error).toContain("Say where the auth data comes from.");
 
@@ -209,9 +249,24 @@ describe("a job that fails", () => {
 
   it("failing for good stops only what is queued behind it on its own lanes - a module that shares nothing goes on", async () => {
     const registry = createJobRegistry({ retries: 1, diagnose: async () => undefined });
-    const failing = registry.start({ kind: "regenerate", summary: "frontend.plain render spec diff", lanes: ["plain_modules/frontend"], run: async () => ({ report: "no", details: { passed: false } }) });
-    const behind = registry.start({ kind: "regenerate", summary: "frontend.plain render spec diff", lanes: ["plain_modules/frontend"], run: async () => ({ report: "built" }) });
-    const other = registry.start({ kind: "regenerate", summary: "backend.plain render spec diff", lanes: ["plain_modules/backend"], run: async () => ({ report: "built" }) });
+    const failing = registry.start({
+      kind: "regenerate",
+      summary: "frontend.plain render spec diff",
+      lanes: ["plain_modules/frontend"],
+      run: async () => ({ report: "no", details: { passed: false } }),
+    });
+    const behind = registry.start({
+      kind: "regenerate",
+      summary: "frontend.plain render spec diff",
+      lanes: ["plain_modules/frontend"],
+      run: async () => ({ report: "built" }),
+    });
+    const other = registry.start({
+      kind: "regenerate",
+      summary: "backend.plain render spec diff",
+      lanes: ["plain_modules/backend"],
+      run: async () => ({ report: "built" }),
+    });
     expect((await registry.wait(failing.id)).failedForGood).toBe(true);
     expect((await registry.wait(behind.id)).status).toBe("failed");
     expect((await registry.wait(other.id)).status).toBe("succeeded");
@@ -220,7 +275,15 @@ describe("a job that fails", () => {
   it("that passes on its second try goes on as if it had passed the first time - and one that throws is retried the same way", async () => {
     let runs = 0;
     const registry = createJobRegistry({ retries: 1 });
-    const flaky = registry.start({ kind: "render", summary: "app fs 1", run: async () => { runs += 1; if (runs === 1) throw new Error("provider down"); return { report: "built", details: { passed: true } }; } });
+    const flaky = registry.start({
+      kind: "render",
+      summary: "app fs 1",
+      run: async () => {
+        runs += 1;
+        if (runs === 1) throw new Error("provider down");
+        return { report: "built", details: { passed: true } };
+      },
+    });
     const done = await registry.wait(flaky.id);
     expect(done.status).toBe("succeeded");
     expect(runs).toBe(2);
@@ -239,7 +302,11 @@ describe("a job that fails", () => {
 });
 
 describe("a job that fails on its testing script", () => {
-  const fixedIt: ScriptRepair = { files: ["test_scripts/run_conformance_tests_python.sh"], wrong: "isort takes no --isolated", change: "took --isolated off the isort line" };
+  const fixedIt: ScriptRepair = {
+    files: ["test_scripts/run_conformance_tests_python.sh"],
+    wrong: "isort takes no --isolated",
+    change: "took --isolated off the isort line",
+  };
   const diagnosis = "What happened: the static checks failed on every run.\nTo fix - in the code:\n  1. Sort the imports.";
 
   it("has its testing scripts looked at as it fails, before it is tried again - repaired, it runs again, and nothing queued behind it fails", async () => {
@@ -253,9 +320,22 @@ describe("a job that fails on its testing script", () => {
       kind: "conformance",
       summary: "source.plain spec diff conformance",
       lanes: ["/project/plain_modules/source"],
-      run: async () => ((runs += 1), fixed ? { report: "landed", details: { passed: true, landed: true } } : { report: "Stopped at the spec change in source: 2 fixes in a row changed nothing\nexit 80: isort: error: unrecognized arguments: --isolated", details: { passed: false } }),
+      run: async () => (
+        (runs += 1),
+        fixed
+          ? { report: "landed", details: { passed: true, landed: true } }
+          : {
+              report: "Stopped at the spec change in source: 2 fixes in a row changed nothing\nexit 80: isort: error: unrecognized arguments: --isolated",
+              details: { passed: false },
+            }
+      ),
     });
-    const behind = registry.start({ kind: "render", summary: "source.plain fs 8", lanes: ["/project/plain_modules/source"], run: async () => ((laterRan = true), { report: "built" }) });
+    const behind = registry.start({
+      kind: "render",
+      summary: "source.plain fs 8",
+      lanes: ["/project/plain_modules/source"],
+      run: async () => ((laterRan = true), { report: "built" }),
+    });
 
     const done = await registry.wait(first.id);
     expect(runs).toBe(2);
@@ -279,7 +359,11 @@ describe("a job that fails on its testing script", () => {
     let runs = 0;
     const repair = vi.fn(async (_job: Job, _fault: ScriptFault) => undefined);
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
-    const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ((runs += 1), { report: `exit 1: attempt ${runs}`, details: { passed: false } }) });
+    const job = registry.start({
+      kind: "conformance",
+      summary: "source.plain spec diff conformance",
+      run: async () => ((runs += 1), { report: `exit 1: attempt ${runs}`, details: { passed: false } }),
+    });
     const done = await registry.wait(job.id);
     expect(runs).toBe(2);
     expect(done.status).toBe("failed");
@@ -290,7 +374,9 @@ describe("a job that fails on its testing script", () => {
     expect(repair.mock.calls[0]![1].why).toBe("exit 1: attempt 1");
     expect(repair.mock.calls[1]![1].why).toContain("Sort the imports.");
     expect(repair.mock.calls[1]![1].why).toContain("The last attempt ended with:\nexit 1: attempt 2");
-    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === "the testing scripts are not at fault, or were not repaired - going on")).toBe(true);
+    expect(
+      done.transcript.some((entry) => entry.kind === "stage" && entry.text === "the testing scripts are not at fault, or were not repaired - going on"),
+    ).toBe(true);
   });
 
   it("fails for good at once on a base folder that is not there - no second try, no repair, no diagnosis", async () => {
@@ -308,7 +394,12 @@ describe("a job that fails on its testing script", () => {
         throw new MissingBaseFolderError("app", "base", "/project/base");
       },
     });
-    const behind = registry.start({ kind: "render", summary: "app.plain fs 2", lanes: ["/project/plain_modules/app"], run: async () => ((laterRan = true), { report: "built" }) });
+    const behind = registry.start({
+      kind: "render",
+      summary: "app.plain fs 2",
+      lanes: ["/project/plain_modules/app"],
+      run: async () => ((laterRan = true), { report: "built" }),
+    });
     const done = await registry.wait(job.id);
     expect(runs).toBe(1);
     expect(done.status).toBe("failed");
@@ -325,7 +416,13 @@ describe("a job that fails on its testing script", () => {
     const diagnose = vi.fn(async () => diagnosis);
     const repair = vi.fn(async () => fixedIt);
     const registry = createJobRegistry({ retries: 1, diagnose, repair });
-    const providerDown = () => Object.assign(new Error("global.anthropic.claude-haiku-5-5: The pending stream has been canceled (caused by: getaddrinfo ENOTFOUND bedrock-runtime.eu-central-1.amazonaws.com)"), { name: "ProviderError" });
+    const providerDown = () =>
+      Object.assign(
+        new Error(
+          "global.anthropic.claude-haiku-5-5: The pending stream has been canceled (caused by: getaddrinfo ENOTFOUND bedrock-runtime.eu-central-1.amazonaws.com)",
+        ),
+        { name: "ProviderError" },
+      );
     const job = registry.start({
       kind: "render",
       summary: "tally.plain fs 1",
@@ -374,7 +471,14 @@ describe("a job that fails on its testing script", () => {
       summary: "source.plain spec diff conformance",
       run: async () => {
         runs += 1;
-        if (runs === 1) throw scriptFaultError("script", { moduleName: "source", script: "/project/test_scripts/run_conformance_tests_python.sh", kind: "conformance", reason: "isort takes no --isolated", fix: "take it off" });
+        if (runs === 1)
+          throw scriptFaultError("script", {
+            moduleName: "source",
+            script: "/project/test_scripts/run_conformance_tests_python.sh",
+            kind: "conformance",
+            reason: "isort takes no --isolated",
+            fix: "take it off",
+          });
         return { report: "landed", details: { passed: true, landed: true } };
       },
     });
@@ -383,8 +487,14 @@ describe("a job that fails on its testing script", () => {
     expect(done.status).toBe("succeeded");
     expect(runs).toBe(2);
     expect(diagnose).not.toHaveBeenCalled();
-    expect(repair).toHaveBeenCalledWith(expect.objectContaining({ id: job.id }), expect.objectContaining({ kind: "conformance", script: "/project/test_scripts/run_conformance_tests_python.sh" }), undefined);
-    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === `the testing script is at fault - repairing it (1 of ${SCRIPT_REPAIRS})`)).toBe(true);
+    expect(repair).toHaveBeenCalledWith(
+      expect.objectContaining({ id: job.id }),
+      expect.objectContaining({ kind: "conformance", script: "/project/test_scripts/run_conformance_tests_python.sh" }),
+      undefined,
+    );
+    expect(
+      done.transcript.some((entry) => entry.kind === "stage" && entry.text === `the testing script is at fault - repairing it (1 of ${SCRIPT_REPAIRS})`),
+    ).toBe(true);
   });
 
   it("has its scripts looked at when its agent says the machine lacks something - with the harness's own run of the script, which did not show it, as an isort flag reported as an isort missing", async () => {
@@ -403,7 +513,12 @@ describe("a job that fails on its testing script", () => {
             missing: "an isort that accepts the `--isolated` flag",
             neededBy: "the isort static check of the conformance tests",
             source: "agent",
-            scriptRun: { kind: "conformance", path: script, exitCode: 80, output: "python -m isort: error: unrecognized arguments: --isolated\nStatic checks: FAILED" },
+            scriptRun: {
+              kind: "conformance",
+              path: script,
+              exitCode: 80,
+              output: "python -m isort: error: unrecognized arguments: --isolated\nStatic checks: FAILED",
+            },
           });
         }
         return { report: "landed", details: { passed: true, landed: true } };
@@ -417,7 +532,13 @@ describe("a job that fails on its testing script", () => {
     expect(fault).toMatchObject({ kind: "conformance", script });
     expect(fault.why).toContain("the environment lacks an isort that accepts the `--isolated` flag");
     expect(fault.why).toContain("it exited 80, not for want of a toolchain:\npython -m isort: error: unrecognized arguments: --isolated");
-    expect(done.transcript.some((entry) => entry.kind === "stage" && entry.text === `the pulse stopped on its environment - checking whether its testing scripts are at fault (1 of ${SCRIPT_REPAIRS})`)).toBe(true);
+    expect(
+      done.transcript.some(
+        (entry) =>
+          entry.kind === "stage" &&
+          entry.text === `the pulse stopped on its environment - checking whether its testing scripts are at fault (1 of ${SCRIPT_REPAIRS})`,
+      ),
+    ).toBe(true);
   });
 
   it("stops as before on what the machine lacks when its scripts are not at fault - the agent's reason goes to the person as it is", async () => {
@@ -440,7 +561,11 @@ describe("a job that fails on its testing script", () => {
     let runs = 0;
     const repair = vi.fn(async () => fixedIt);
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
-    const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }) });
+    const job = registry.start({
+      kind: "conformance",
+      summary: "source.plain spec diff conformance",
+      run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }),
+    });
     const done = await registry.wait(job.id);
     expect(repair).toHaveBeenCalledTimes(SCRIPT_REPAIRS);
     // Each repair runs it again from its start; past the last, its one more try.
@@ -453,7 +578,11 @@ describe("a job that fails on its testing script", () => {
   it("is not repaired where the registry repairs nothing - a session with a front end, whose sentinel or chat fixes it", async () => {
     let runs = 0;
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis });
-    const job = registry.start({ kind: "conformance", summary: "source.plain spec diff conformance", run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }) });
+    const job = registry.start({
+      kind: "conformance",
+      summary: "source.plain spec diff conformance",
+      run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }),
+    });
     const done = await registry.wait(job.id);
     expect(runs).toBe(2);
     expect(done.status).toBe("failed");

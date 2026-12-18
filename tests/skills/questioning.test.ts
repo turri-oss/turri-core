@@ -76,7 +76,9 @@ describe("a capped phase", () => {
 
   it("tells the agent its cap as a capped phase starts, and the first phase which phases it caps", () => {
     const questioning = createQuestioning({ level: level("thorough"), phases: ["stack", "product"] });
-    expect(questioning.note("intent", true)).toMatch(/thorough questioning - the harness asked it, so do not ask it again\. It caps the questions of the stack and product phases/);
+    expect(questioning.note("intent", true)).toMatch(
+      /thorough questioning - the harness asked it, so do not ask it again\. It caps the questions of the stack and product phases/,
+    );
     expect(questioning.note("stack", false)).toMatch(/Ask at most 10 questions/);
     expect(questioning.note("stack", false)).toMatch(/Ask narrow questions/);
     expect(questioning.note("stack", false)).toMatch(/never the spec changes/);

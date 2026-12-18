@@ -5,7 +5,10 @@ import { guardRepeats, REFUSED_BEFORE_STOP, REPEATS_ALLOWED, REPEATS_BEFORE_STOP
 /** An ls that counts what it really ran, and a session that says when it was stopped. */
 function setUp() {
   const ran: string[] = [];
-  const ls = { name: "ls", execute: async (_id: string, params: { path: string }) => (ran.push(params.path), { content: [{ type: "text", text: "package.json" }] }) };
+  const ls = {
+    name: "ls",
+    execute: async (_id: string, params: { path: string }) => (ran.push(params.path), { content: [{ type: "text", text: "package.json" }] }),
+  };
   let aborted = 0;
   const session = { abort: async () => void (aborted += 1) } as unknown as AgentSession;
   const [tool] = guardRepeats([ls as unknown as ToolDefinition], () => session);
@@ -31,20 +34,28 @@ describe("an agent going round in a circle", () => {
 
   it("knows the same call with its arguments in another order - as a judge ran one find 84 times, path and pattern swapped", async () => {
     const ran: string[] = [];
-    const find = { name: "find", execute: async (_id: string, params: { path: string; pattern: string }) => (ran.push(params.path), { content: [{ type: "text", text: "a.json" }] }) };
+    const find = {
+      name: "find",
+      execute: async (_id: string, params: { path: string; pattern: string }) => (ran.push(params.path), { content: [{ type: "text", text: "a.json" }] }),
+    };
     let aborted = 0;
     const [tool] = guardRepeats([find as unknown as ToolDefinition], () => ({ abort: async () => void (aborted += 1) }) as unknown as AgentSession);
     const call = (params: Record<string, string>) => (tool!.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", params);
-    for (let n = 0; n < REPEATS_ALLOWED; n += 1) await call(n % 2 === 0 ? { path: "src/main/resources", pattern: "*.*" } : { pattern: "*.*", path: "src/main/resources" });
+    for (let n = 0; n < REPEATS_ALLOWED; n += 1)
+      await call(n % 2 === 0 ? { path: "src/main/resources", pattern: "*.*" } : { pattern: "*.*", path: "src/main/resources" });
     await expect(call({ pattern: "*.*", path: "src/main/resources" })).rejects.toThrow(/Not run: you have made this exact find call 4 times/);
     expect(ran).toHaveLength(REPEATS_ALLOWED);
   });
 
   it("is not stopped for looking again after something changed - listing the tests after each edit", async () => {
     const ran: string[] = [];
-    const tool = (name: string) => ({ name, execute: async (_id: string, params: { path: string }) => (ran.push(`${name} ${params.path}`), { content: [{ type: "text", text: "ok" }] }) });
+    const tool = (name: string) => ({
+      name,
+      execute: async (_id: string, params: { path: string }) => (ran.push(`${name} ${params.path}`), { content: [{ type: "text", text: "ok" }] }),
+    });
     const guarded = guardRepeats([tool("ls"), tool("edit")] as unknown as ToolDefinition[], () => undefined);
-    const call = (index: number, path: string) => (guarded[index]!.execute as unknown as (id: string, params: { path: string }) => Promise<unknown>)("id", { path });
+    const call = (index: number, path: string) =>
+      (guarded[index]!.execute as unknown as (id: string, params: { path: string }) => Promise<unknown>)("id", { path });
     for (let n = 0; n < 10; n += 1) {
       await call(0, "tests");
       await call(1, `change ${n}`);
@@ -54,7 +65,10 @@ describe("an agent going round in a circle", () => {
 
   it("refuses a look made again with nothing changed, however many other looks came between - as a judge alternated two greps 288 times", async () => {
     const ran: string[] = [];
-    const grep = { name: "grep", execute: async (_id: string, params: { pattern: string }) => (ran.push(params.pattern), { content: [{ type: "text", text: "match" }] }) };
+    const grep = {
+      name: "grep",
+      execute: async (_id: string, params: { pattern: string }) => (ran.push(params.pattern), { content: [{ type: "text", text: "match" }] }),
+    };
     let aborted = 0;
     const [tool] = guardRepeats([grep as unknown as ToolDefinition], () => ({ abort: async () => void (aborted += 1) }) as unknown as AgentSession);
     const call = (pattern: string) => (tool!.execute as unknown as (id: string, params: { pattern: string }) => Promise<unknown>)("id", { pattern });
@@ -70,13 +84,20 @@ describe("an agent going round in a circle", () => {
     const read = { name: "read", execute: async () => ({ content: [{ type: "text", text: "x" }] }) };
     const submit = { name: "submit_verdict", execute: async () => ({ content: [{ type: "text", text: "Recorded." }] }) };
     let aborted = 0;
-    const [readTool, submitTool] = guardRepeats([read, submit] as unknown as ToolDefinition[], () => ({ abort: async () => void (aborted += 1) }) as unknown as AgentSession, {
-      calls: 3,
-      finish: ["submit_verdict"],
-    });
-    const call = (tool: ToolDefinition, path: string) => (tool.execute as unknown as (id: string, params: { path: string }) => Promise<unknown>)("id", { path });
+    const [readTool, submitTool] = guardRepeats(
+      [read, submit] as unknown as ToolDefinition[],
+      () => ({ abort: async () => void (aborted += 1) }) as unknown as AgentSession,
+      {
+        calls: 3,
+        finish: ["submit_verdict"],
+      },
+    );
+    const call = (tool: ToolDefinition, path: string) =>
+      (tool.execute as unknown as (id: string, params: { path: string }) => Promise<unknown>)("id", { path });
     for (let n = 0; n < 3; n += 1) await call(readTool!, `f${n}`);
-    await expect(call(readTool!, "f3")).rejects.toThrow(/you have made 3 tool calls, which is all you have\. Decide now with what you know: call submit_verdict/);
+    await expect(call(readTool!, "f3")).rejects.toThrow(
+      /you have made 3 tool calls, which is all you have\. Decide now with what you know: call submit_verdict/,
+    );
     for (let n = 4; n < 6; n += 1) await call(readTool!, `f${n}`).catch(() => {});
     await expect(call(readTool!, "f6")).rejects.toThrow(/Stopped: 7 tool calls, past the budget of 3/);
     expect(aborted).toBe(1);
@@ -88,7 +109,8 @@ describe("an agent going round in a circle", () => {
     const read = { name: "read", execute: async () => ({ content: [{ type: "text", text: "x" }] }) };
     const submit = { name: "submit_review", execute: async () => ({ content: [{ type: "text", text: "Recorded." }] }) };
     const [readTool, submitTool] = guardRepeats([read, submit] as unknown as ToolDefinition[], () => undefined, { calls: 3, finish: ["submit_review"] });
-    const call = (tool: ToolDefinition, path: string) => (tool.execute as unknown as (id: string, params: { path: string }) => Promise<unknown>)("id", { path });
+    const call = (tool: ToolDefinition, path: string) =>
+      (tool.execute as unknown as (id: string, params: { path: string }) => Promise<unknown>)("id", { path });
     for (const path of ["a", "a", "a"]) await call(readTool!, path);
     await call(submitTool!, "");
     // The next review: the same file, changed since by the agent it reviews, read three times more - within budget.
@@ -109,7 +131,13 @@ describe("an agent whose calls keep failing", () => {
       async prompt() {
         for (const result of results) {
           for (const listener of listeners) {
-            listener({ type: "tool_execution_end", toolCallId: "id", toolName: result.toolName, isError: result.isError, result: { content: [{ type: "text", text: "Validation failed for tool" }] } });
+            listener({
+              type: "tool_execution_end",
+              toolCallId: "id",
+              toolName: result.toolName,
+              isError: result.isError,
+              result: { content: [{ type: "text", text: "Validation failed for tool" }] },
+            });
           }
         }
       },
@@ -150,7 +178,8 @@ describe("a turn with one thing left to do", () => {
     const call = (guarded: ToolDefinition) => (guarded.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", {});
 
     await withOnlyTools(session, ["update_notes"], async () => {
-      for (let n = 0; n < REFUSED_BEFORE_STOP; n += 1) await expect(call(write!)).rejects.toThrow(/Not run: your work is done and checked - this turn is for update_notes alone/);
+      for (let n = 0; n < REFUSED_BEFORE_STOP; n += 1)
+        await expect(call(write!)).rejects.toThrow(/Not run: your work is done and checked - this turn is for update_notes alone/);
       await call(notes!);
       expect(aborted).toBe(0);
       await expect(call(write!)).rejects.toThrow(/Stopped: 4 calls to tools this turn does not have/);

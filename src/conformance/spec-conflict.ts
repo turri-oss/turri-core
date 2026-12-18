@@ -78,9 +78,7 @@ export function conflictKey(functionalities: FunctionalityRef[]): string {
 }
 
 export function sortedRefs(functionalities: FunctionalityRef[]): FunctionalityRef[] {
-  return conflictRefs(functionalities).sort(
-    (a, b) => a.module.localeCompare(b.module) || a.funcId.localeCompare(b.funcId, undefined, { numeric: true }),
-  );
+  return conflictRefs(functionalities).sort((a, b) => a.module.localeCompare(b.module) || a.funcId.localeCompare(b.funcId, undefined, { numeric: true }));
 }
 
 /**
@@ -122,7 +120,8 @@ export function createSpecConflictTool(options: { moduleName: string; scope: Con
     async execute(_id, params) {
       const given = params as { functional_specs?: string[]; reason?: string };
       const refs = conflictRefs((given.functional_specs ?? []).map((name) => parseRef(name, options.moduleName)));
-      const problem = specConflictProblem(refs, options.scope) ?? ((given.reason ?? "").trim() === "" ? "Say why they cannot both hold, in reason." : undefined);
+      const problem =
+        specConflictProblem(refs, options.scope) ?? ((given.reason ?? "").trim() === "" ? "Say why they cannot both hold, in reason." : undefined);
       if (problem !== undefined) return { content: [{ type: "text" as const, text: `Not recorded. ${problem}` }], details: {} };
       options.onRaise({ functionalities: refs, reason: given.reason!.trim() });
       return { content: [{ type: "text" as const, text: "Recorded. Your turn ends here." }], details: {}, terminate: true };

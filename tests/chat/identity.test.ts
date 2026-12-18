@@ -8,7 +8,7 @@ describe("what the chat is told it is", () => {
     expect(TURRI_IDENTITY).toContain("A pulse is one unit of work regenerating the code");
     expect(TURRI_IDENTITY).toContain("the job_id a tool takes is a pulse's id");
     expect(TURRI_IDENTITY).toContain("parallel-jobs and");
-    expect(TURRI_IDENTITY).toContain("\"Job\" in what you read is a pulse; say pulse.");
+    expect(TURRI_IDENTITY).toContain('"Job" in what you read is a pulse; say pulse.');
     expect(TURRI_IDENTITY).not.toContain("Say regen,");
   });
 
@@ -74,7 +74,16 @@ describe("what the chat is told to do when a pulse is launched after it", () => 
 
 describe("what the chat that asked for a pulse is told as it ends, with the sentinel off", () => {
   const job = (over: Partial<Job> = {}) =>
-    ({ id: "p3", kind: "regenerate", status: "succeeded", startedAt: 0, finishedAt: 5000, report: "greet says hello.", details: { landed: true }, ...over }) as unknown as Job;
+    ({
+      id: "p3",
+      kind: "regenerate",
+      status: "succeeded",
+      startedAt: 0,
+      finishedAt: 5000,
+      report: "greet says hello.",
+      details: { landed: true },
+      ...over,
+    }) as unknown as Job;
 
   it("says the pulse's commit is being launched now, in the background, and that it is told once that ends - to say so in a line, and offer nothing else", () => {
     const text = pulseEndNote(job(), { launching: true });

@@ -118,13 +118,55 @@ export function loadLinkedResources(
 
 /** Source files, by extension: a linked resource that is one is code that lives elsewhere, never copied in. */
 const CODE_EXTENSIONS = new Set([
-  ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt", ".kts", ".scala", ".groovy", ".go", ".rs", ".rb",
-  ".php", ".cs", ".fs", ".vb", ".swift", ".m", ".mm", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".dart", ".lua", ".ex",
-  ".exs", ".erl", ".clj", ".hs", ".ml", ".r", ".jl", ".sh", ".bash", ".zsh", ".ps1", ".vue", ".svelte",
+  ".py",
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".java",
+  ".kt",
+  ".kts",
+  ".scala",
+  ".groovy",
+  ".go",
+  ".rs",
+  ".rb",
+  ".php",
+  ".cs",
+  ".fs",
+  ".vb",
+  ".swift",
+  ".m",
+  ".mm",
+  ".c",
+  ".h",
+  ".cc",
+  ".cpp",
+  ".cxx",
+  ".hpp",
+  ".dart",
+  ".lua",
+  ".ex",
+  ".exs",
+  ".erl",
+  ".clj",
+  ".hs",
+  ".ml",
+  ".r",
+  ".jl",
+  ".sh",
+  ".bash",
+  ".zsh",
+  ".ps1",
+  ".vue",
+  ".svelte",
 ]);
 
 /** Build manifests and lock files, by name: the dependencies of a codebase that is not this one. */
-const MANIFESTS = /^(requirements[\w.-]*\.txt|pyproject\.toml|setup\.cfg|pipfile(\.lock)?|poetry\.lock|package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|go\.(mod|sum)|cargo\.(toml|lock)|gemfile(\.lock)?|composer\.(json|lock)|[\w.-]+\.csproj|makefile|dockerfile)$/i;
+const MANIFESTS =
+  /^(requirements[\w.-]*\.txt|pyproject\.toml|setup\.cfg|pipfile(\.lock)?|poetry\.lock|package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|go\.(mod|sum)|cargo\.(toml|lock)|gemfile(\.lock)?|composer\.(json|lock)|[\w.-]+\.csproj|makefile|dockerfile)$/i;
 
 /**
  * A linked resource that is code - a source file, or a build manifest: the specification points at code that lives
@@ -166,11 +208,14 @@ export function createCopyResourceTool(options: { resources: LoadedResource[]; d
       to: Type.Optional(Type.String({ description: "Where in your folder, relative to it - its code-copy path when left out" })),
     }),
     async execute(_id, params) {
-      const { path, to } = params as { path: string; to?: string };
+      const { path, to } = params;
       const resource = copyable.find((candidate) => candidate.target === path || codeCopyOf(candidate.target) === codeCopyOf(path));
       if (resource === undefined) {
         const known = copyable.map((candidate) => candidate.target).join(", ");
-        return { content: [{ type: "text" as const, text: `No linked resource ${path}. ${known !== "" ? `The ones you have: ${known}.` : "You have none to copy."}` }], details: {} };
+        return {
+          content: [{ type: "text" as const, text: `No linked resource ${path}. ${known !== "" ? `The ones you have: ${known}.` : "You have none to copy."}` }],
+          details: {},
+        };
       }
       if (isCodeResource(resource.target)) {
         return {

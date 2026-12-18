@@ -157,7 +157,10 @@ const SOURCE = /^\[[^\]\n]+\]\s+/;
 
 /** A line without the `[where it came from]` in front. */
 function body(line: string): string {
-  return line.trim().replace(/^[-*]\s+/, "").replace(SOURCE, "");
+  return line
+    .trim()
+    .replace(/^[-*]\s+/, "")
+    .replace(SOURCE, "");
 }
 
 /**
@@ -205,18 +208,18 @@ export function applyNotesChanges(notes: Notes, changes: NotesChange[], stamp?: 
       continue;
     }
     if (change.action !== "remove" && isFiller(said)) {
-      problems.push(
-        `"${change.text.trim()}" in ${SECTIONS[change.section]} is not a note. Leave a section with nothing new alone.`,
-      );
+      problems.push(`"${change.text.trim()}" in ${SECTIONS[change.section]} is not a note. Leave a section with nothing new alone.`);
       continue;
     }
     if (change.action === "add") {
       if (!lines.some((line) => body(line) === said)) lines.push(text);
       continue;
     }
-    const target = change.action === "change" ? change.replaces ?? "" : text;
+    const target = change.action === "change" ? (change.replaces ?? "") : text;
     if (target.trim() === "") {
-      problems.push(`A ${change.action} in ${SECTIONS[change.section]} has to name the line it ${change.action === "change" ? "replaces, in `replaces`" : "removes"}.`);
+      problems.push(
+        `A ${change.action} in ${SECTIONS[change.section]} has to name the line it ${change.action === "change" ? "replaces, in `replaces`" : "removes"}.`,
+      );
       continue;
     }
     const at = find(lines, target);
@@ -241,12 +244,7 @@ function now(): string {
 }
 
 /** `update_notes`: lines added, changed or removed, never the notes rewritten. */
-export function createNotesTool(
-  buildDir: string,
-  onWrite: (text: string) => void,
-  before: () => void = () => {},
-  source?: string,
-) {
+export function createNotesTool(buildDir: string, onWrite: (text: string) => void, before: () => void = () => {}, source?: string) {
   return defineTool({
     name: "update_notes",
     label: "Update notes",
@@ -289,11 +287,7 @@ export function createNotesTool(
       if (theirs.length > 0) {
         throw new Error(`Nothing saved - ${theirs.map((change) => SECTIONS[change.section]).join(", ")} is written by turri as each pulse ends, not by you.`);
       }
-      const { notes, problems } = applyNotesChanges(
-        readNotes(buildDir),
-        changes as NotesChange[],
-        source === undefined ? undefined : `${now()} · ${source}`,
-      );
+      const { notes, problems } = applyNotesChanges(readNotes(buildDir), changes, source === undefined ? undefined : `${now()} · ${source}`);
       if (problems.length > 0) {
         throw new Error(`Nothing saved - fix these and call update_notes again:\n\n${problems.join("\n\n")}`);
       }
@@ -307,7 +301,12 @@ export function createNotesTool(
 
 /** The section a name means - its key or its heading, in any case, or the heading's first words. */
 export function sectionNamed(name: string): Section | undefined {
-  const wanted = name.trim().toLowerCase().replace(/[^a-z, ]+/g, " ").replace(/\s+/g, " ").trim();
+  const wanted = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z, ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (wanted === "") return undefined;
   return (
     ORDER.find((key) => key === wanted || SECTIONS[key].toLowerCase() === wanted) ??
@@ -381,7 +380,10 @@ export function gapMark(): number {
 /** The spec gaps reported in these codebases since `mark`. */
 export function gapsSince(mark: number, dirs: string[]): SpecGap[] {
   const wanted = new Set(dirs.map((dir) => resolve(dir)));
-  return reportedGaps.slice(mark).filter((entry) => wanted.has(entry.dir)).map((entry) => entry.gap);
+  return reportedGaps
+    .slice(mark)
+    .filter((entry) => wanted.has(entry.dir))
+    .map((entry) => entry.gap);
 }
 
 /**
@@ -400,7 +402,9 @@ export function createSpecGapTool(buildDir: string, source?: string) {
     promptSnippet: "tell the person about a behaviour the specification leaves open, and what you decided meanwhile",
     executionMode: "sequential",
     parameters: Type.Object({
-      question: Type.String({ description: 'The question it leaves the person, one line: "What happens to a contact archived in HubSpot after it was synced?"' }),
+      question: Type.String({
+        description: 'The question it leaves the person, one line: "What happens to a contact archived in HubSpot after it was synced?"',
+      }),
       assumption: Type.String({
         description:
           "What you decided meanwhile, as its line in the notes' assumptions - with the tests that assert it, when any do: " +
@@ -410,13 +414,16 @@ export function createSpecGapTool(buildDir: string, source?: string) {
     async execute(_id, params) {
       const question = params.question.replace(/\s+/g, " ").trim();
       const assumption = params.assumption.replace(/\s+/g, " ").trim();
-      if (question === "" || assumption === "") throw new Error("Nothing reported - a spec gap needs both the question it leaves and the assumption you made meanwhile.");
+      if (question === "" || assumption === "")
+        throw new Error("Nothing reported - a spec gap needs both the question it leaves and the assumption you made meanwhile.");
       // However many there are, spec gaps are put to the person - never a reason to stop the pulse.
       reportedGaps.push({ dir: resolve(buildDir), gap: { question, assumption } });
       const known = readNotes(buildDir).assumptions.some((line) => body(line) === assumption);
       if (!known) recordNote(buildDir, "assumptions", assumption, source ?? "spec gap");
       return {
-        content: [{ type: "text" as const, text: `Reported. The assumption is in the notes' assumptions${known ? " already" : " now"} - do not add it again.` }],
+        content: [
+          { type: "text" as const, text: `Reported. The assumption is in the notes' assumptions${known ? " already" : " now"} - do not add it again.` },
+        ],
         details: { question, assumption },
       };
     },

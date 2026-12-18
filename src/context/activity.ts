@@ -376,10 +376,9 @@ export function withinModules(text: string): string {
   return text.replace(/(?:(?:\/|~\/)(?:[^\s'"`/]+\/)*|(?<![\w.-]))plain_modules\//g, "");
 }
 
-
 /** A tool call as one short line. Unknown tools still show up, by name. */
 export function describeToolCall(name: string, args: Record<string, unknown> | undefined): string {
-  const text = (key: string) => (typeof args?.[key] === "string" ? withinModules(args[key] as string) : undefined);
+  const text = (key: string) => (typeof args?.[key] === "string" ? withinModules(args[key]) : undefined);
   const path = text("path");
   const command = text("command");
   const pattern = text("pattern");

@@ -19,7 +19,20 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 function spec(name: string, specs: string[], requires?: string): string {
   const file = join(dir, `${name}.plain`);
   const front = requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : "";
-  writeFileSync(file, `${front}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${specs.map((text) => `# ${text.toLowerCase().replace(/[^a-z ]/g, "").split(" ").slice(0, 2).join("-")}\n${text}`).join("\n\n")}\n`);
+  writeFileSync(
+    file,
+    `${front}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${specs
+      .map(
+        (text) =>
+          `# ${text
+            .toLowerCase()
+            .replace(/[^a-z ]/g, "")
+            .split(" ")
+            .slice(0, 2)
+            .join("-")}\n${text}`,
+      )
+      .join("\n\n")}\n`,
+  );
   return file;
 }
 
@@ -71,7 +84,10 @@ describe("how a project's modules stand", () => {
 
   it("looks only at the files given, and says what could not be read of one without failing the others", () => {
     spec("app", ["App one."]);
-    writeFileSync(join(dir, "broken.plain"), "---\nbase:\n  - nowhere\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n");
+    writeFileSync(
+      join(dir, "broken.plain"),
+      "---\nbase:\n  - nowhere\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n",
+    );
     const standing = projectStanding(dir, { files: ["broken.plain", "app.plain"] });
     expect(standing.map((entry) => entry.module)).toEqual(["broken", "app"]);
     expect(standing[0]!.driftError ?? standing[0]!.completionError).toMatch(/nowhere/);
@@ -82,7 +98,10 @@ describe("how a project's modules stand", () => {
 describe("the order a project's modules are built in", () => {
   /** A module's file, requiring those named. */
   const module = (name: string, requires: string[] = [], body = "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n") =>
-    writeFileSync(join(dir, `${name}.plain`), `${requires.length > 0 ? `---\nbase:\n${requires.map((each) => `  - ${each}`).join("\n")}\n---\n\n` : ""}${body}`);
+    writeFileSync(
+      join(dir, `${name}.plain`),
+      `${requires.length > 0 ? `---\nbase:\n${requires.map((each) => `  - ${each}`).join("\n")}\n---\n\n` : ""}${body}`,
+    );
   const names = (files: string[]) => files.map((file) => basename(file, ".plain"));
 
   it("puts each module after every module it requires - taken by name, each brought in after what it requires", () => {

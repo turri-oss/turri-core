@@ -1,7 +1,14 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { keptForParse, PLAIN_SOURCE_FILE_EXTENSION, resolveTemplateDirs, withParseCache } from "../plain/index.ts";
-import { BASE_FUNCTIONAL_SPECS, FUNCTIONAL_REQUIREMENTS, getInheritedFunctionalSpecs } from "../plain/index.ts";
+import {
+  BASE_FUNCTIONAL_SPECS,
+  FUNCTIONAL_REQUIREMENTS,
+  getInheritedFunctionalSpecs,
+  keptForParse,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  resolveTemplateDirs,
+  withParseCache,
+} from "../plain/index.ts";
 import { readTakeOut, specKey, writeTakeOut } from "./code-map.ts";
 import {
   baseModulesOf,
@@ -32,7 +39,6 @@ import { carryBaseRecord } from "./base-folder.ts";
  * What has already been built is not tracked here: each codebase's record says what it is built
  * from - see `records.ts`.
  */
-
 
 /**
  * The codebase a change to `plainFile`'s module lands in: the furthest-built module whose
@@ -88,7 +94,9 @@ export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
         chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
       } catch (error) {
         if (!baseModulesOf(file).includes(name)) continue;
-        throw new Error(`${basename(file, PLAIN_SOURCE_FILE_EXTENSION)} is to be built on ${name}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(
+          `${basename(file, PLAIN_SOURCE_FILE_EXTENSION)} is to be built on ${name}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
       if (chain.some((entry) => entry.moduleName === name)) over.push(chain);
     }
@@ -166,7 +174,9 @@ export function followLastModule(chain: ChainEntry[]): { from: string; to: strin
 function builtChainsOver(moduleName: string, plainFile: string, templateDirs: string[], buildRoot?: string): ChainEntry[][] {
   const dirs = resolveTemplateDirs(plainFile, templateDirs);
   // The built modules' chains once for a parse scope: every module asks which of them it is in.
-  const built = keptForParse(`builtChains\0${dirs.join("\0")}\0${templateDirs.join("\0")}\0${buildRoot ?? ""}`, () => builtChains(dirs, templateDirs, buildRoot));
+  const built = keptForParse(`builtChains\0${dirs.join("\0")}\0${templateDirs.join("\0")}\0${buildRoot ?? ""}`, () =>
+    builtChains(dirs, templateDirs, buildRoot),
+  );
   return built.filter((chain) => chain.some((entry) => entry.moduleName === moduleName));
 }
 

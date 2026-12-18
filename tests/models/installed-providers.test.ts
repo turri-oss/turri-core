@@ -72,7 +72,18 @@ describe("the providers a person's installed pi extensions register", () => {
     process.env[LOADING_PROVIDERS] = "1";
     try {
       // Built in, it would register every tool and link a chat: here it touches nothing of pi.
-      await expect(turri.extension(new Proxy({}, { get: () => { throw new Error("touched pi"); } }) as never)).resolves.toBeUndefined();
+      await expect(
+        turri.extension(
+          new Proxy(
+            {},
+            {
+              get: () => {
+                throw new Error("touched pi");
+              },
+            },
+          ) as never,
+        ),
+      ).resolves.toBeUndefined();
     } finally {
       delete process.env[LOADING_PROVIDERS];
       await turri.dispose();

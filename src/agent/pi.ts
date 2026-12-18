@@ -12,7 +12,22 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { installedProviders, runtimeWithProviders } from "../models/index.ts";
 import { loadRules, renderPrompt, renderRulesBlock } from "../prompts/index.ts";
-import { debugMode, inheritModel, configModuleOf, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, splitModelSpec, type AgentRole, type ProjectConfig, MODULES_DIR, projectRootOf, sessionsDir, type ScriptKind } from "../project/index.ts";
+import {
+  debugMode,
+  inheritModel,
+  configModuleOf,
+  readProjectConfig,
+  ROLE_THINKING,
+  roleModel,
+  roleTurnLimitMs,
+  splitModelSpec,
+  type AgentRole,
+  type ProjectConfig,
+  MODULES_DIR,
+  projectRootOf,
+  sessionsDir,
+  type ScriptKind,
+} from "../project/index.ts";
 import {
   currentStopSignal,
   describeToolCall,
@@ -51,7 +66,11 @@ export function inheritThinkingLevel(source: () => ThinkingLevel | undefined): v
  * How hard an agent thinks: the level the config or the model it is given names; else its role's (ROLE_THINKING) - the
  * work thinks little, the judgement more; else the conversation's, for an agent with no role.
  */
-export function agentThinking(named: ThinkingLevel | undefined, role: AgentRole | undefined, conversation: () => ThinkingLevel | undefined): ThinkingLevel | undefined {
+export function agentThinking(
+  named: ThinkingLevel | undefined,
+  role: AgentRole | undefined,
+  conversation: () => ThinkingLevel | undefined,
+): ThinkingLevel | undefined {
   return named ?? (role !== undefined ? ROLE_THINKING[role] : undefined) ?? conversation();
 }
 
@@ -120,7 +139,11 @@ const RULES_DIR = join(PACKAGE_ROOT, "genome", "rules");
  */
 export async function subAgentResources(cwd: string, withRules: boolean | readonly string[], system?: string): Promise<DefaultResourceLoader> {
   // Less any the project leaves out (rules-off).
-  const rules = withRules ? renderRulesBlock(loadRules(RULES_DIR, readProjectConfig(projectRootOf(cwd)).rulesOff ?? []).filter(rule => withRules === true || withRules.includes(rule.name))) : "";
+  const rules = withRules
+    ? renderRulesBlock(
+        loadRules(RULES_DIR, readProjectConfig(projectRootOf(cwd)).rulesOff ?? []).filter((rule) => withRules === true || withRules.includes(rule.name)),
+      )
+    : "";
   const extra = [rules, system ?? ""].filter((part) => part !== "");
   const loader = new DefaultResourceLoader({
     cwd,
@@ -341,10 +364,13 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   let stall: ReturnType<typeof setTimeout> | undefined;
   const watchForStall = (afterMs = PROVIDER_STALL_MS) => {
     if (stall !== undefined) clearTimeout(stall);
-    stall = toolsRunning > 0 || PROVIDER_STALL_MS <= 0 ? undefined : setTimeout(() => {
-      reportModelEvent({ kind: "provider_stall", ...modelEventOf(session), waitMs: PROVIDER_STALL_MS });
-      debugLogOf(session)?.note(`the provider has sent nothing back for ${seconds(PROVIDER_STALL_MS)}`);
-    }, afterMs);
+    stall =
+      toolsRunning > 0 || PROVIDER_STALL_MS <= 0
+        ? undefined
+        : setTimeout(() => {
+            reportModelEvent({ kind: "provider_stall", ...modelEventOf(session), waitMs: PROVIDER_STALL_MS });
+            debugLogOf(session)?.note(`the provider has sent nothing back for ${seconds(PROVIDER_STALL_MS)}`);
+          }, afterMs);
   };
 
   const unsubscribe = session.subscribe((event) => {
@@ -353,7 +379,14 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
     if (event.type === "tool_execution_end") toolsRunning = Math.max(0, toolsRunning - 1);
     // pi tries a failed request again itself first: the provider failing is said then, not only once pi gives up.
     if (event.type === "auto_retry_start") {
-      reportModelEvent({ kind: "provider_retry", ...modelEventOf(session), error: event.errorMessage, attempt: event.attempt, of: event.maxAttempts, waitMs: event.delayMs });
+      reportModelEvent({
+        kind: "provider_retry",
+        ...modelEventOf(session),
+        error: event.errorMessage,
+        attempt: event.attempt,
+        of: event.maxAttempts,
+        waitMs: event.delayMs,
+      });
       watchForStall(event.delayMs + PROVIDER_STALL_MS);
       onSessionActivity?.(event.delayMs);
     } else {
@@ -413,7 +446,10 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
       const output = resultText(event.result);
       const started = toolStarted.get(event.toolCallId);
       toolStarted.delete(event.toolCallId);
-      record({ kind: "tool.call", tool: event.toolName, ms: started !== undefined ? Date.now() - started : 0, ok: !event.isError, resultChars: output.length }, { agent: modelEventOf(session) });
+      record(
+        { kind: "tool.call", tool: event.toolName, ms: started !== undefined ? Date.now() - started : 0, ok: !event.isError, resultChars: output.length },
+        { agent: modelEventOf(session) },
+      );
       transcript({ kind: "result", text: clipText(output, MAX_TOOL_RESULT), error: event.isError, full: output });
       const line = describeToolResult(event.toolName, event.result, event.isError);
       if (line !== undefined) reportActivity(line);
@@ -499,12 +535,12 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
     silenceTimer = setTimeout(() => {
       silenceTimer = undefined;
       if (toolsRunning > 0 || outOfTime || stopped) return;
-      endTurn(limitMs, ` - silent for ${seconds(silenceMs!)}`);
+      endTurn(limitMs, ` - silent for ${seconds(silenceMs)}`);
     }, waitMs);
   };
   onSessionActivity = (retryDelayMs) => {
     if (!liveness || !pastSoftLimit || outOfTime || stopped) return;
-    scheduleSilence((retryDelayMs ?? 0) + silenceMs!);
+    scheduleSilence((retryDelayMs ?? 0) + silenceMs);
   };
   const atNextRequest = timed
     ? session.subscribe((event) => {
@@ -517,8 +553,8 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
         pastSoftLimit = true;
         if (outOfTime || stopped || toolsRunning > 0) return;
         const silentFor = Date.now() - lastActiveAt;
-        if (silentFor >= silenceMs!) endTurn(limitMs, ` - silent for ${seconds(silenceMs!)}`);
-        else scheduleSilence(silenceMs! - silentFor);
+        if (silentFor >= silenceMs) endTurn(limitMs, ` - silent for ${seconds(silenceMs)}`);
+        else scheduleSilence(silenceMs - silentFor);
       }, limitMs);
       outerTimer = setTimeout(() => {
         if (silenceTimer !== undefined) {
@@ -544,7 +580,10 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
     const images = sessionImages.get(session);
     const attach = images !== undefined && !images.sent ? images.images : undefined;
     // The log holds what the model is sent as text; an image is not text, so the log says it went too.
-    if (attach !== undefined) debug?.note(`sent with this message: ${attach.length === 1 ? "1 image" : `${attach.length} images`} (${attach.map((image) => image.mimeType).join(", ")})`);
+    if (attach !== undefined)
+      debug?.note(
+        `sent with this message: ${attach.length === 1 ? "1 image" : `${attach.length} images`} (${attach.map((image) => image.mimeType).join(", ")})`,
+      );
     await session.prompt(text, { expandPromptTemplates: false, ...(attach !== undefined ? { images: attach } : {}) });
     if (images !== undefined) images.sent = true;
   } catch (error) {
@@ -574,7 +613,10 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   // A turn turri ended is ended, whatever the provider was doing then: what comes back of the abort is not the provider failing.
   if (providerError !== undefined && stoppedFor === undefined) {
     debug?.note(`turn ended with a provider error after ${seconds(Date.now() - turnStarted)}: ${providerError}`);
-    record({ kind: "provider.error", error: firstLine(providerError, 300), transient: TRANSIENT_PROVIDER_ERROR.test(providerError) }, { agent: modelEventOf(session) });
+    record(
+      { kind: "provider.error", error: firstLine(providerError, 300), transient: TRANSIENT_PROVIDER_ERROR.test(providerError) },
+      { agent: modelEventOf(session) },
+    );
     throw new ProviderError(`${session.model?.id ?? "model"}: ${providerError}`);
   }
 
@@ -708,7 +750,9 @@ export async function compactIfDue(session: AgentSession): Promise<boolean> {
     reportModelEvent({ kind: "compaction", ...modelEventOf(session) });
     if (agent !== undefined) reportAgent({ label: agent.label, compactions: 1 });
     reportActivity(`  compacted ${who}'s work${result.estimatedTokensAfter !== undefined ? ` to about ${thousands(result.estimatedTokensAfter)} tokens` : ""}`);
-    debugLogOf(session)?.note(`compacted: ${result.tokensBefore} tokens before${result.estimatedTokensAfter !== undefined ? `, about ${result.estimatedTokensAfter} after` : ""}`);
+    debugLogOf(session)?.note(
+      `compacted: ${result.tokensBefore} tokens before${result.estimatedTokensAfter !== undefined ? `, about ${result.estimatedTokensAfter} after` : ""}`,
+    );
     return true;
   } catch (error) {
     reportActivity(`  could not compact ${who}'s work - it goes on as it is: ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`);
@@ -739,7 +783,8 @@ function agentOf(session: object): { label: string; model?: string } | undefined
 function modelEventOf(session: AgentSession): { model?: string; role?: string; label?: string } {
   const agent = agentOf(session);
   const role = agentRoles.get(session);
-  const model = session.model !== undefined ? `${session.model.provider}/${session.model.id}${session.thinkingLevel ? `:${session.thinkingLevel}` : ""}` : agent?.model;
+  const model =
+    session.model !== undefined ? `${session.model.provider}/${session.model.id}${session.thinkingLevel ? `:${session.thinkingLevel}` : ""}` : agent?.model;
   return { ...(model !== undefined ? { model } : {}), ...(role !== undefined ? { role } : {}), ...(agent !== undefined ? { label: agent.label } : {}) };
 }
 
@@ -823,7 +868,7 @@ export function guardRepeats(tools: ToolDefinition[], session: () => AgentSessio
       const current = session();
       const only = current !== undefined ? turnTools.get(current) : undefined;
       if (only !== undefined && !only.has(tool.name)) {
-        if (refusedIn !== only) (refused = 0), (refusedIn = only);
+        if (refusedIn !== only) ((refused = 0), (refusedIn = only));
         refused += 1;
         record({ kind: "guard.refused", rule: "restricted", tool: tool.name, times: refused }, guardPlace());
         if (refused > REFUSED_BEFORE_STOP) {
@@ -845,8 +890,7 @@ export function guardRepeats(tools: ToolDefinition[], session: () => AgentSessio
           throw new Error(`Stopped: ${calls} tool calls, past the budget of ${budget.calls}.`);
         }
         throw new Error(
-          `Not run: you have made ${budget.calls} tool calls, which is all you have. Decide now with what you know: call ` +
-            `${budget.finish.join(" or ")}.`,
+          `Not run: you have made ${budget.calls} tool calls, which is all you have. Decide now with what you know: call ` + `${budget.finish.join(" or ")}.`,
         );
       }
       let key: string;
@@ -960,7 +1004,8 @@ export async function createExecutor(opts: {
   // lacks what the work needs: its turn ends, and the pulse stops with it. Observers, reviewers and judges cannot.
   const hasShell = opts.customTools.some((tool) => tool.name === "bash") && opts.checkEnvironment !== undefined;
   const reported: { report?: EnvironmentReport } = {};
-  const check = opts.checkEnvironment !== undefined ? checkAgainstScript(opts.checkEnvironment.run, opts.checkEnvironment.script, opts.checkEnvironment.kind) : undefined;
+  const check =
+    opts.checkEnvironment !== undefined ? checkAgainstScript(opts.checkEnvironment.run, opts.checkEnvironment.script, opts.checkEnvironment.kind) : undefined;
   const withEnvironmentErrors = hasShell ? [...opts.customTools, environmentErrorTool((report) => (reported.report = report), check)] : opts.customTools;
   const { session } = await createAgentSession({
     cwd: opts.cwd,
@@ -969,11 +1014,16 @@ export async function createExecutor(opts: {
     // What an agent is shown never holds a credential the project passed: each value is its name (masking.ts).
     customTools: guardRepeats(maskToolResults(withListArguments(withEnvironmentErrors)), () => session, opts.budget),
     sessionManager,
-    resourceLoader: await subAgentResources(opts.cwd, opts.rules ?? false, [opts.system, opts.task].filter((part) => part !== undefined && part !== "").join("\n\n") || undefined),
+    resourceLoader: await subAgentResources(
+      opts.cwd,
+      opts.rules ?? false,
+      [opts.system, opts.task].filter((part) => part !== undefined && part !== "").join("\n\n") || undefined,
+    ),
   });
   if (opts.task !== undefined) pendingTask.set(session, opts.task);
   if (hasShell) environmentReports.set(session, { cwd: opts.cwd, reported });
-  if (opts.compaction !== undefined) keepCompacted(session, { instructions: opts.compaction.instructions, atTokens: opts.compaction.atTokens ?? compactAtFor(opts.cwd) });
+  if (opts.compaction !== undefined)
+    keepCompacted(session, { instructions: opts.compaction.instructions, atTokens: opts.compaction.atTokens ?? compactAtFor(opts.cwd) });
 
   // Its role's own model and thinking, where the config names them; otherwise what it was given.
   const config = opts.role !== undefined ? configForCwd(opts.cwd) : undefined;
@@ -982,7 +1032,9 @@ export async function createExecutor(opts: {
   if (chosen.model !== undefined) {
     const model = findModel(session, chosen.model);
     if (model === undefined) {
-      throw new Error(`Model '${chosen.model}' is not a model pi knows: no such id for that provider. \`turri --list-models <search>\` lists the ones it does; one of your own goes in ~/.pi/agent/models.json.`);
+      throw new Error(
+        `Model '${chosen.model}' is not a model pi knows: no such id for that provider. \`turri --list-models <search>\` lists the ones it does; one of your own goes in ~/.pi/agent/models.json.`,
+      );
     }
     await session.setModel(withCacheLifetimes(model));
   } else if (session.model !== undefined && withCacheLifetimes(session.model) !== session.model) {
@@ -1007,11 +1059,7 @@ export async function createExecutor(opts: {
     const configured = config !== undefined ? roleTurnLimitMs(config, opts.role) : undefined;
     const effective = configured ?? DEFAULT_TURN_LIMIT_MS;
     const liveness = effective > 0 && (opts.role === "coding" || opts.role === "conformance");
-    timeTurns(
-      session,
-      effective,
-      liveness ? { silenceMs: TURN_SILENCE_MS, maxMs: Math.max(effective, TURN_OUTER_CAP_MS) } : undefined,
-    );
+    timeTurns(session, effective, liveness ? { silenceMs: TURN_SILENCE_MS, maxMs: Math.max(effective, TURN_OUTER_CAP_MS) } : undefined);
   }
   sendReasoningEffort(session);
   // An agent given the rules shares them, and pi's prompt before them, with every agent like it: a cache point after
@@ -1021,7 +1069,10 @@ export async function createExecutor(opts: {
   if (opts.role !== undefined) agentRoles.set(session, opts.role);
   if (opts.label !== undefined) {
     const thinking = session.thinkingLevel;
-    agentLabels.set(session, { label: opts.label, model: session.model !== undefined ? `${session.model.provider}/${session.model.id}${thinking ? `:${thinking}` : ""}` : undefined });
+    agentLabels.set(session, {
+      label: opts.label,
+      model: session.model !== undefined ? `${session.model.provider}/${session.model.id}${thinking ? `:${thinking}` : ""}` : undefined,
+    });
   }
 
   return session;
@@ -1095,7 +1146,10 @@ export function withSharedCachePoint(payload: unknown, own: string): unknown {
   if (block.type === "text") {
     // Anthropic's Messages: a text block carries its own cache_control.
     if (block.cache_control === undefined || count("cache_control") >= MAX_CACHE_POINTS) return payload;
-    parts = [{ ...block, text: text.slice(0, cut) }, { ...block, text: text.slice(cut) }];
+    parts = [
+      { ...block, text: text.slice(0, cut) },
+      { ...block, text: text.slice(cut) },
+    ];
   } else {
     // Bedrock's Converse: text blocks, then { cachePoint }.
     const point = system.find((each) => each.cachePoint !== undefined);

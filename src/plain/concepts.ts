@@ -81,9 +81,7 @@ export function extractConceptsFromDefinition(text: string): [string[], string[]
     if (VALID_CONCEPT_PATTERN.test(candidate)) {
       valid.push(candidate);
     } else {
-      errors.push(
-        `Syntax error: Invalid concept: ${candidate}. Should contain only letters, numbers, hyphens and dots.`,
-      );
+      errors.push(`Syntax error: Invalid concept: ${candidate}. Should contain only letters, numbers, hyphens and dots.`);
     }
   }
   return [valid, errors];
@@ -111,19 +109,13 @@ function validateConceptsInSpec(spec: SpecificationItem, concepts: Set<string>, 
   const errors: string[] = [];
   for (const used of extractConceptsFromSpecText(spec.markdown)) {
     if (!concepts.has(used) && !DEFAULT_CONCEPTS.has(used)) {
-      errors.push(
-        `Syntax error: Concept ${used} is not defined in the definitions. ${specGroup}: ${spec.markdown}`,
-      );
+      errors.push(`Syntax error: Concept ${used} is not defined in the definitions. ${specGroup}: ${spec.markdown}`);
     }
   }
   return errors;
 }
 
-function validateConceptsInSpecGroup(
-  specGroup: string,
-  plainSource: MarshalledPlainSource,
-  concepts: Set<string>,
-): string[] {
+function validateConceptsInSpecGroup(specGroup: string, plainSource: MarshalledPlainSource, concepts: Set<string>): string[] {
   const specs = getSpecificationItems(plainSource, specGroup);
   if (specs === undefined) return [];
   return specs.flatMap((spec) => validateConceptsInSpec(spec, concepts, specGroup));
@@ -147,12 +139,7 @@ export function validateConcepts(marshalled: MarshalledPlainSource): string[] {
 
   const treeBasedConcepts = new Set([...DEFAULT_CONCEPTS, ...uniqueNewConcepts]);
 
-  for (const specGroup of [
-    NON_FUNCTIONAL_REQUIREMENTS,
-    TEST_REQUIREMENTS,
-    FUNCTIONAL_REQUIREMENTS,
-    DEFINITIONS,
-  ]) {
+  for (const specGroup of [NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS, DEFINITIONS]) {
     errors.push(...validateConceptsInSpecGroup(specGroup, marshalled, treeBasedConcepts));
   }
 
@@ -169,9 +156,7 @@ export function findConceptDefinitionsInPlainSource(concept: string, definitions
     if (!definedConcepts.includes(concept)) continue;
 
     found.push(definition);
-    const usedConcepts = extractConceptsFromSpecText(rendered).filter(
-      (used) => used !== concept && !DEFAULT_CONCEPTS.has(used),
-    );
+    const usedConcepts = extractConceptsFromSpecText(rendered).filter((used) => used !== concept && !DEFAULT_CONCEPTS.has(used));
     for (const used of usedConcepts) {
       found.push(...findConceptDefinitionsInPlainSource(used, definitions));
     }
@@ -180,20 +165,14 @@ export function findConceptDefinitionsInPlainSource(concept: string, definitions
   return found;
 }
 
-function buildAdjacencyList(
-  definitions: SpecificationItem[],
-): [Map<string, string[]>, Map<string, SpecificationItem>] {
+function buildAdjacencyList(definitions: SpecificationItem[]): [Map<string, string[]>, Map<string, SpecificationItem>] {
   const adjacency = new Map<string, string[]>();
   const conceptDefinitions = new Map<string, SpecificationItem>();
 
   for (const definition of definitions) {
     const text = definition.markdown;
     const [newConcepts] = extractConceptsFromDefinition(text);
-    const usedConcepts = new Set(
-      extractConceptsFromSpecText(text).filter(
-        (used) => !newConcepts.includes(used) && !DEFAULT_CONCEPTS.has(used),
-      ),
-    );
+    const usedConcepts = new Set(extractConceptsFromSpecText(text).filter((used) => !newConcepts.includes(used) && !DEFAULT_CONCEPTS.has(used)));
 
     for (const newConcept of newConcepts) {
       if (!adjacency.has(newConcept)) adjacency.set(newConcept, []);
@@ -259,10 +238,7 @@ export const MAX_REPORTED_CYCLES = 10;
  * earliest-defined concept, and cycles are ordered by definition position, so the report reads top to bottom like
  * the file. At most MAX_REPORTED_CYCLES are listed; the search stops once one more than that is found.
  */
-export function formatCyclesError(
-  adjacency: Map<string, string[]>,
-  conceptDefinitions: Map<string, SpecificationItem>,
-): string {
+export function formatCyclesError(adjacency: Map<string, string[]>, conceptDefinitions: Map<string, SpecificationItem>): string {
   const position = new Map([...conceptDefinitions.keys()].map((concept, index) => [concept, index]));
   const at = (concept: string) => position.get(concept)!;
   // Keyed in definition order, so a search cut short by the limit has found the earliest cycles.

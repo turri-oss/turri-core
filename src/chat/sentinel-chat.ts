@@ -2,7 +2,17 @@ import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-w
 import type { ChatLink, TurriCore } from "./chats.ts";
 import { appendChatEntry, sendChatMessage, NOTICE_ENTRY, NOTICE_OVER_ENTRY, CONCLUDED_ENTRY } from "./chat-entries.ts";
 import { projectModels, readProjectConfig, roleModel } from "../project/index.ts";
-import { concludedNote, concludeTool, keepGuidanceTool, notifyTool, resumeTool, sentinelFileTools, whoHoldsTool, type Conclusion, type Notice } from "../sentinel/index.ts";
+import {
+  concludedNote,
+  concludeTool,
+  keepGuidanceTool,
+  notifyTool,
+  resumeTool,
+  sentinelFileTools,
+  whoHoldsTool,
+  type Conclusion,
+  type Notice,
+} from "../sentinel/index.ts";
 
 /**
  * The sentinel in a chat: its tools in place of the chat's - the project to read, its shell behind the walls, notices,
@@ -22,7 +32,14 @@ const STEER = "Say what to do instead…";
 const DISMISS = "Dismiss";
 
 /** The sentinel's tools and model, built into its chat. */
-export function registerSentinel(pi: ExtensionAPI, session: TurriCore, cwd: string, hostTools: ToolDefinition[], allowed: Set<string>, resume: (plainFile: string) => Promise<string>): void {
+export function registerSentinel(
+  pi: ExtensionAPI,
+  session: TurriCore,
+  cwd: string,
+  hostTools: ToolDefinition[],
+  allowed: Set<string>,
+  resume: (plainFile: string) => Promise<string>,
+): void {
   // pi's own file tools and shell, replaced by fenced ones of the same names: the whole project to read, nothing to write.
   for (const tool of sentinelFileTools(cwd)) pi.registerTool(tool);
   pi.registerTool(
@@ -42,7 +59,12 @@ export function registerSentinel(pi: ExtensionAPI, session: TurriCore, cwd: stri
   let modelSet = false;
   pi.on("session_start", async (_event, ctx) => {
     try {
-      pi.setActiveTools(pi.getAllTools().map((tool) => tool.name).filter((name) => allowed.has(name)));
+      pi.setActiveTools(
+        pi
+          .getAllTools()
+          .map((tool) => tool.name)
+          .filter((name) => allowed.has(name)),
+      );
     } catch {
       /* a session let go has no tools to set */
     }
@@ -105,7 +127,9 @@ export function noticeDialogs(
         ...(starting ? [] : [STEER]),
         DISMISS,
       ];
-      const picked = await ctx.ui.select(starting ? startTitle(notice, session.chats().length) : `sentinel: ${notice.summary}`, options, { signal: controller.signal });
+      const picked = await ctx.ui.select(starting ? startTitle(notice, session.chats().length) : `sentinel: ${notice.summary}`, options, {
+        signal: controller.signal,
+      });
       if (controller.signal.aborted || notice.state !== "open") return;
       if (picked === STEER) {
         const words = await ctx.ui.input("What should be done about it?", "", { signal: controller.signal });
@@ -151,12 +175,17 @@ export function noticeDialogs(
       }
       // A front end that shows the person the conclusion itself: the chat knows of it - in order, with no turn of its own.
       const shown = session.host.pulseEndsShown === true;
-      sendChatMessage(pi,
+      sendChatMessage(
+        pi,
         {
           customType: "turri_sentinel_concluded",
           content: concludedNote(conclusion, { shown }),
           display: false,
-          details: { ...(conclusion.job !== undefined ? { jobId: conclusion.job } : {}), ...(conclusion.check !== undefined ? { checkId: conclusion.check } : {}), verdict: conclusion.verdict },
+          details: {
+            ...(conclusion.job !== undefined ? { jobId: conclusion.job } : {}),
+            ...(conclusion.check !== undefined ? { checkId: conclusion.check } : {}),
+            verdict: conclusion.verdict,
+          },
         },
         shown ? { triggerTurn: false } : { triggerTurn: true, deliverAs: "followUp" },
       );

@@ -106,7 +106,13 @@ describe("an agent's debug log", () => {
       event({ type: "tool_execution_start", toolCallId: "t1", toolName: "write", args: { path: "app.py", content: "print('hello')\nprint('bye')\n" } }),
       event({ type: "tool_execution_end", toolCallId: "t1", toolName: "write", isError: false, result: { content: [{ type: "text", text: "Wrote app.py" }] } }),
       event({ type: "tool_execution_start", toolCallId: "t2", toolName: "run_unit_tests", args: {} }),
-      event({ type: "tool_execution_end", toolCallId: "t2", toolName: "run_unit_tests", isError: true, result: { content: [{ type: "text", text: longOutput }] } }),
+      event({
+        type: "tool_execution_end",
+        toolCallId: "t2",
+        toolName: "run_unit_tests",
+        isError: true,
+        result: { content: [{ type: "text", text: longOutput }] },
+      }),
       event({
         type: "message_end",
         message: { role: "assistant", stopReason: "toolUse", usage: { input: 1200, output: 340, cacheRead: 5000, cacheWrite: 0, cost: { total: 0.0123 } } },
@@ -133,7 +139,17 @@ describe("an agent's debug log", () => {
     expect(text).toContain("provider retry succeeded");
     expect(text).toMatch(/\] turn finished after \d+s\n$/);
     // In the order it happened.
-    const order = ["prompt 1", "] thinking\n", "] reply\n", "→ #1 write", "← #1 write", "→ #2 run_unit_tests", "end of response", "provider retry 1", "turn finished"];
+    const order = [
+      "prompt 1",
+      "] thinking\n",
+      "] reply\n",
+      "→ #1 write",
+      "← #1 write",
+      "→ #2 run_unit_tests",
+      "end of response",
+      "provider retry 1",
+      "turn finished",
+    ];
     const positions = order.map((marker) => text.indexOf(marker));
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
@@ -149,9 +165,7 @@ describe("an agent's debug log", () => {
   });
 
   it("records a provider error, and the turn ending on it", async () => {
-    const session = fakeSession([
-      event({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "insufficient credits" } }),
-    ]);
+    const session = fakeSession([event({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "insufficient credits" } })]);
     startDebugLog(session, { cwd: codeDir, label: "app 1 coding agent" });
     await expect(ask(session as unknown as AgentSession, "Go.")).rejects.toBeInstanceOf(ProviderError);
     const text = onlyLog();
@@ -213,7 +227,12 @@ describe("an agent's debug log", () => {
     const session = fakeSession([
       event({
         type: "message_end",
-        message: { role: "assistant", stopReason: "error", errorMessage: "terminated", content: [{ type: "toolCall", name: "write", arguments: { path: "big.py", content: "a\nb" } }] },
+        message: {
+          role: "assistant",
+          stopReason: "error",
+          errorMessage: "terminated",
+          content: [{ type: "toolCall", name: "write", arguments: { path: "big.py", content: "a\nb" } }],
+        },
       }),
     ]);
     startDebugLog(session, { cwd: codeDir, label: "app 1 coding agent" });

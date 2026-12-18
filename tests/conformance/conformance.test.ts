@@ -121,28 +121,24 @@ describe("the harness's run of the conformance testing script", () => {
 
 describe("renderConformanceTests", () => {
   it("refuses to run before the functionality has been rendered", async () => {
-    await expect(
-      renderConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true }),
-    ).rejects.toThrow("Nothing to test");
+    await expect(renderConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true })).rejects.toThrow("Nothing to test");
   });
 
   it("points at the command that builds the code when the build is missing", async () => {
-    await expect(
-      renderConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true }),
-    ).rejects.toThrow(`turri regenerate ${relative(process.cwd(), SIMPLE)}`);
+    await expect(renderConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true })).rejects.toThrow(
+      `turri regenerate ${relative(process.cwd(), SIMPLE)}`,
+    );
   });
 
   it("rejects an unknown functionality id", async () => {
     writeFileSync(join(buildDir, "app.py"), "print('x')");
-    await expect(
-      renderConformanceTests({ plainFile: SIMPLE, funcId: "no-such-thing", buildDir, dryRun: true }),
-    ).rejects.toThrow("Functionality no-such-thing does not exist. Available: simple-functionality.");
+    await expect(renderConformanceTests({ plainFile: SIMPLE, funcId: "no-such-thing", buildDir, dryRun: true })).rejects.toThrow(
+      "Functionality no-such-thing does not exist. Available: simple-functionality.",
+    );
   });
 
   it("rejects a file that is not a .plain file", async () => {
-    await expect(renderConformanceTests({ plainFile: "README.md", dryRun: true })).rejects.toThrow(
-      "Expected a .plain file",
-    );
+    await expect(renderConformanceTests({ plainFile: "README.md", dryRun: true })).rejects.toThrow("Expected a .plain file");
   });
 
   it("refuses a functional spec with no scenarios - an empty test plain file has nothing to test", async () => {
@@ -212,8 +208,14 @@ describe("the functionalities a spec change touches", () => {
     const { plainFileParser } = await import("../../src/plain/parser.ts");
     const dir = mkdtempSync(join(tmpdir(), "turri-touched-"));
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
-    writeFileSync(join(dir, "tests", "app", "print-hello.plain"), testPlainFile("app", "print-hello", { acceptance: ["# hello\nRunning the app prints hello and exits 0."] }));
-    writeFileSync(join(dir, "tests", "app", "print-version.plain"), testPlainFile("app", "print-version", { acceptance: ["# version\nRunning it with --version prints 1.2 and exits 0."] }));
+    writeFileSync(
+      join(dir, "tests", "app", "print-hello.plain"),
+      testPlainFile("app", "print-hello", { acceptance: ["# hello\nRunning the app prints hello and exits 0."] }),
+    );
+    writeFileSync(
+      join(dir, "tests", "app", "print-version.plain"),
+      testPlainFile("app", "print-version", { acceptance: ["# version\nRunning it with --version prints 1.2 and exits 0."] }),
+    );
     writePlain(
       dir,
       "app.plain",
@@ -225,7 +227,9 @@ describe("the functionalities a spec change touches", () => {
     const [, tree] = plainFileParser("app.plain", [dir], { testDir: join(dir, "tests") });
     const funcIds = ["print-hello", "print-version", "print-help"];
     const specDiff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n";
-    expect(touchedFunctionalities(tree, funcIds, specDiff)).toEqual([{ funcId: "print-hello", conformance: [], acceptance: [{ id: "hello", text: expect.stringContaining("prints hello and exits 0") }] }]);
+    expect(touchedFunctionalities(tree, funcIds, specDiff)).toEqual([
+      { funcId: "print-hello", conformance: [], acceptance: [{ id: "hello", text: expect.stringContaining("prints hello and exits 0") }] },
+    ]);
     // One with no scenarios is never touched: it has no tests.
     expect(touchedFunctionalities(tree, funcIds, "@@ -1 +1 @@\n-The app prints help with -h.\n+The app prints help with --help.\n")).toEqual([]);
     // A line of a test plain file's scenario, changed: its functional spec is touched.
@@ -234,7 +238,12 @@ describe("the functionalities a spec change touches", () => {
     expect(touchedFunctionalities(tree, funcIds, "@@ -1 +1 @@\n-- Python 3.11.\n+- Python.\n")).toEqual([]);
     // The job's cases say which, when it has them: what it adds, changes or regenerates again of the module's own.
     const none = { fresh: false, add: [], patch: [], again: [], delete: [], mechanical: false };
-    const cases = { ...none, patch: [{ funcId: "print-version", text: "" }], add: [{ funcId: "print-hello", text: "", module: "base" }], delete: [{ funcId: "print-hello", text: "" }] };
+    const cases = {
+      ...none,
+      patch: [{ funcId: "print-version", text: "" }],
+      add: [{ funcId: "print-hello", text: "", module: "base" }],
+      delete: [{ funcId: "print-hello", text: "" }],
+    };
     expect(touchedFunctionalities(tree, funcIds, specDiff, "app", cases).map((item) => item.funcId)).toEqual(["print-version"]);
     rmSync(dir, { recursive: true, force: true });
   });

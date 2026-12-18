@@ -167,7 +167,7 @@ export function loadSkill(skillDir: string): Skill {
     throw new Error(`${join(dir, "SKILL.md")}: 'name' and 'description' are required by the Agent Skills spec`);
   }
 
-  const rawGates: RawGate[] = (data.metadata as any)?.gates ?? [];
+  const rawGates: RawGate[] = data.metadata?.gates ?? [];
   const gatesByStep = new Map<string, GateSpec>();
   for (const g of rawGates) {
     if (!g.after) throw new Error(`${name}: every gate needs an 'after: <step>'`);

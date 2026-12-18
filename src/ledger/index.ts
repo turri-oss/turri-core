@@ -1,9 +1,4 @@
-export {
-  debugDir,
-  debugLogOf,
-  logStamp,
-  startDebugLog,
-} from "./debug-log.ts";
+export { debugDir, debugLogOf, logStamp, startDebugLog } from "./debug-log.ts";
 export {
   DEFAULT_LEDGER_KEEP_MB,
   firstLine,

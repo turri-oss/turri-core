@@ -148,17 +148,16 @@ export function describeSpecDiffConformance(result: RenderSpecDiffConformanceRes
           conformance: result.conformance,
         }),
     result.diff === "applied" ? "The diff was applied to the .plain files." : "The diff was already applied.",
-    result.tested.length > 0
-      ? `Functionalities with conformance tests: ${result.tested.join(", ")}.`
-      : "No functionality has labelled conformance tests yet.",
+    result.tested.length > 0 ? `Functionalities with conformance tests: ${result.tested.join(", ")}.` : "No functionality has labelled conformance tests yet.",
     result.conformance.codeChanged ? "The code was changed where a test showed it did not do what the spec says." : "",
     result.conformance.reviewWaived !== undefined
-      ? `The tests were optimised as far as the review could take them; its last suggestions are in the notes: ${result.conformance.reviewWaived.map((problem) => problem.what.trim()).join(" ").slice(0, 400)}`
+      ? `The tests were optimised as far as the review could take them; its last suggestions are in the notes: ${result.conformance.reviewWaived
+          .map((problem) => problem.what.trim())
+          .join(" ")
+          .slice(0, 400)}`
       : "",
     ...(result.conformance.diagnosed ?? []).map((cause) => `The debugger looked at a failure that kept coming back: ${cause}`),
-    result.conformance.testRemovals.length > 0
-      ? `Tests removed and justified: ${result.conformance.testRemovals.map((r) => r.file).join(", ")}.`
-      : "",
+    result.conformance.testRemovals.length > 0 ? `Tests removed and justified: ${result.conformance.testRemovals.map((r) => r.file).join(", ")}.` : "",
     ...specGapsText(result.specGaps),
     "",
     result.conformance.response,

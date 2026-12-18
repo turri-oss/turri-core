@@ -132,7 +132,11 @@ function stopGroupsOnExit(): void {
   if (exitHooked) return;
   exitHooked = true;
   process.on("exit", killAllGroups);
-  for (const [signal, code] of [["SIGTERM", 143], ["SIGHUP", 129], ["SIGINT", 130]] as const) {
+  for (const [signal, code] of [
+    ["SIGTERM", 143],
+    ["SIGHUP", 129],
+    ["SIGINT", 130],
+  ] as const) {
     process.once(signal, () => {
       if (process.listenerCount(signal) === 0) process.exit(code);
     });
@@ -195,7 +199,8 @@ function killGroup(group: number): void {
     // Its id is its own while the child has not exited - Node holds the process until it has seen it end. After, the id
     // may be another process's: what the command left running is out of reach by its tree.
     const root = roots.get(group);
-    if (root !== undefined && root.exitCode === null && root.signalCode === null) spawnSync("taskkill", ["/T", "/F", "/PID", String(group)], { stdio: "ignore", windowsHide: true });
+    if (root !== undefined && root.exitCode === null && root.signalCode === null)
+      spawnSync("taskkill", ["/T", "/F", "/PID", String(group)], { stdio: "ignore", windowsHide: true });
     return;
   }
   try {
@@ -359,11 +364,20 @@ export async function runCommand(command: string, options: RunOptions): Promise<
  * Start `command` in the background, in a process group of its own, its output to `logFile` - a server an agent starts
  * to try from outside. It is its pulse's: running until stopped (`stopGroup`), and killed when the pulse ends.
  */
-export function startInBackground(command: string, options: { cwd: string; env?: NodeJS.ProcessEnv; wrap?: (argv: string[]) => string[]; logFile: string }): { pid: number } {
+export function startInBackground(
+  command: string,
+  options: { cwd: string; env?: NodeJS.ProcessEnv; wrap?: (argv: string[]) => string[]; logFile: string },
+): { pid: number } {
   const argv = options.wrap !== undefined ? options.wrap(["bash", "-c", command]) : ["bash", "-c", command];
   const log = openSync(options.logFile, "a");
   try {
-    const child = spawn(argv[0]!, argv.slice(1), { cwd: options.cwd, env: options.env ?? process.env, detached: !WINDOWS, stdio: ["ignore", log, log], windowsHide: true });
+    const child = spawn(argv[0]!, argv.slice(1), {
+      cwd: options.cwd,
+      env: options.env ?? process.env,
+      detached: !WINDOWS,
+      stdio: ["ignore", log, log],
+      windowsHide: true,
+    });
     child.on("error", () => undefined);
     child.unref();
     if (child.pid === undefined) throw new Error(`${argv[0]} could not be started`);
@@ -394,4 +408,3 @@ export async function stopGroup(group: number, graceMs = 1000): Promise<void> {
   killGroup(group);
   forget(group);
 }
-

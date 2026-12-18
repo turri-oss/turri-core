@@ -1,5 +1,5 @@
 import { dirname, join, resolve, sep } from "node:path";
-import { readProjectConfig, configModuleOf } from "../project/index.ts";
+import { configModuleOf, MODULES_DIR, placeContaining, projectRootOf, readProjectConfig, RECORD_FILE, walledOff } from "../project/index.ts";
 import { reportNote } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { agentEnvironment, DARWIN_TEMP_SUFFIX, packageCacheDir, TOOLCHAIN_VARIABLES } from "./agent-env.ts";
@@ -7,9 +7,6 @@ import { afterCommand, auditMessage, beforeCommand } from "./audit.ts";
 import { checkCommand, type CheckResult, type CommandFence } from "./command-check.ts";
 import { machineReadable } from "../system/index.ts";
 import { darwinUserDirs, machineFor, sandboxAvailable, sandboxWrap, type SandboxFence, type Wall } from "./os-sandbox.ts";
-import { MODULES_DIR, projectRootOf } from "../project/index.ts";
-import { placeContaining, walledOff } from "../project/index.ts";
-import { RECORD_FILE } from "../project/index.ts";
 import { runCommand, type RunResult } from "./shell.ts";
 
 /**
@@ -44,7 +41,10 @@ export interface AgentShell {
   /** How a command is run behind the wall. */
   wrap(argv: string[]): string[];
   /** Run a command behind every wall; refused, it is not run and says why (exit 126). */
-  run(command: string, options?: { timeoutMs?: number; signal?: AbortSignal; onData?: (data: Buffer) => void; timeoutNote?: (ms: number) => string }): Promise<RunResult>;
+  run(
+    command: string,
+    options?: { timeoutMs?: number; signal?: AbortSignal; onData?: (data: Buffer) => void; timeoutNote?: (ms: number) => string },
+  ): Promise<RunResult>;
   /** Run `work` - something that starts a command another way - under the audit; what it puts back, for the agent. */
   audited<T>(work: () => Promise<T>): Promise<{ value: T; note?: string }>;
 }
@@ -144,8 +144,14 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
     if (result.left.length > 0) reportNote(`  an agent's command changed ${result.left.join(", ")}, where another pulse is at work - left`);
     if (result.lost.length > 0) reportNote(`  an agent's command changed ${result.lost.join(", ")}, and it could not be put back`);
     if (result.conversation.length > 0) reportNote(`  the conversation changed ${result.conversation.join(", ")} while an agent's command ran - left as it is`);
-    if (result.others.length > 0) reportNote(`  ${result.others.join(", ")} changed while an agent's command ran, where the OS sandbox let it write nothing - someone else's change, left as it is`);
-    if (result.kept.length > 0) reportNote(`  what ${result.kept.length === 1 ? "it" : "they"} held before ${result.kept.length === 1 ? "it was" : "they were"} put back is kept in ${result.kept.join(", ")} - with no OS sandbox, a change of the person's cannot be told from the command's`);
+    if (result.others.length > 0)
+      reportNote(
+        `  ${result.others.join(", ")} changed while an agent's command ran, where the OS sandbox let it write nothing - someone else's change, left as it is`,
+      );
+    if (result.kept.length > 0)
+      reportNote(
+        `  what ${result.kept.length === 1 ? "it" : "they"} held before ${result.kept.length === 1 ? "it was" : "they were"} put back is kept in ${result.kept.join(", ")} - with no OS sandbox, a change of the person's cannot be told from the command's`,
+      );
     const note = auditMessage(result);
     return { value, ...(note !== undefined ? { note } : {}) };
   };

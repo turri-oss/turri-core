@@ -47,7 +47,10 @@ A :Task: can be deleted.
 /** The todo module: two functional specs with scenarios, and one - delete-task - with none, and so no test plain file. */
 function todo(): void {
   write("todo.plain", TODO);
-  write("tests/todo/add-task.plain", testPlainFile("todo", "add-task", "# add-one\nIt adds one.\n\n# add-two\nIt adds two.\n", "# add-then-list\nAdd, then list.\n"));
+  write(
+    "tests/todo/add-task.plain",
+    testPlainFile("todo", "add-task", "# add-one\nIt adds one.\n\n# add-two\nIt adds two.\n", "# add-then-list\nAdd, then list.\n"),
+  );
   write("tests/todo/list-tasks.plain", testPlainFile("todo", "list-tasks", "# lists\nIt lists.\n"));
 }
 
@@ -89,12 +92,21 @@ describe("checkPlainFile", () => {
   });
 
   it("refuses one link text for two files anywhere in a module - its scenarios too - listing every one", () => {
-    write("app.plain", "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# parse-module\nA module is parsed.\n\n# check-module\nA module is checked.\n");
+    write(
+      "app.plain",
+      "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# parse-module\nA module is parsed.\n\n# check-module\nA module is checked.\n",
+    );
     write("fixtures/a.plain.txt", "a\n");
     write("fixtures/b.plain.txt", "b\n");
     write("fixtures/c.plain.txt", "c\n");
-    write("tests/app/parse-module.plain", testPlainFile("app", "parse-module", "# parses-a\nParse [the module](fixtures/a.plain.txt).\n\n# parses-c\nParse [the input](fixtures/c.plain.txt).\n"));
-    write("tests/app/check-module.plain", testPlainFile("app", "check-module", "# checks-b\nCheck [the module](fixtures/b.plain.txt).\n\n# checks-c\nCheck [the input](fixtures/a.plain.txt).\n"));
+    write(
+      "tests/app/parse-module.plain",
+      testPlainFile("app", "parse-module", "# parses-a\nParse [the module](fixtures/a.plain.txt).\n\n# parses-c\nParse [the input](fixtures/c.plain.txt).\n"),
+    );
+    write(
+      "tests/app/check-module.plain",
+      testPlainFile("app", "check-module", "# checks-b\nCheck [the module](fixtures/b.plain.txt).\n\n# checks-c\nCheck [the input](fixtures/a.plain.txt).\n"),
+    );
 
     const result = checkPlainFile(join(dir, "app.plain"));
 
@@ -106,7 +118,10 @@ describe("checkPlainFile", () => {
   });
 
   it("passes one link text for the same file wherever it is linked", () => {
-    write("app.plain", "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# parse-module\nA module is parsed.\n\n# check-module\nA module is checked.\n");
+    write(
+      "app.plain",
+      "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# parse-module\nA module is parsed.\n\n# check-module\nA module is checked.\n",
+    );
     write("fixtures/a.plain.txt", "a\n");
     write("tests/app/parse-module.plain", testPlainFile("app", "parse-module", "# parses\nParse [the module](fixtures/a.plain.txt).\n"));
     write("tests/app/check-module.plain", testPlainFile("app", "check-module", "# checks\nCheck [the module](fixtures/a.plain.txt).\n"));
@@ -115,7 +130,10 @@ describe("checkPlainFile", () => {
   });
 
   it("sees a linked resource written after a check that did not find it - in a folder of its own - and one taken away", () => {
-    write("app.plain", "***definitions***\n\n- :Api: is the API in [resources/provider/openapi.yaml](resources/provider/openapi.yaml).\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# call-the-api\nCall the :Api:.\n");
+    write(
+      "app.plain",
+      "***definitions***\n\n- :Api: is the API in [resources/provider/openapi.yaml](resources/provider/openapi.yaml).\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# call-the-api\nCall the :Api:.\n",
+    );
     write("tests/app/call-the-api.plain", testPlainFile("app", "call-the-api"));
     // Checked before the resource is written - as a check run beside the write that makes it.
     expect(checkPlainFile(join(dir, "app.plain")).error).toContain("Link resources/provider/openapi.yaml does not exist");
@@ -148,8 +166,12 @@ describe("checkPlainFile", () => {
     const output = formatCheckResults([checkPlainFile(join(dir, "todo.plain"))]);
 
     expect(output).toContain("FAIL  todo.plain  PlainSyntaxError");
-    expect(output).toContain("Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.");
-    expect(output).toContain("        todo.plain is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.");
+    expect(output).toContain(
+      "Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.",
+    );
+    expect(output).toContain(
+      "        todo.plain is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.",
+    );
   });
 
   it("passes a module with no functional specs yet, and says so", () => {
@@ -165,7 +187,9 @@ describe("checkPlainFile", () => {
     todo();
     const result = checkPlainFile(join(dir, "tests", "todo", "add-task.plain"));
     expect(result.ok).toBe(false);
-    expect(result.error).toBe("`tests/todo/add-task.plain` is a test plain file of `todo`; name `todo.plain`, or `todo:add-task` for that one functional spec.");
+    expect(result.error).toBe(
+      "`tests/todo/add-task.plain` is a test plain file of `todo`; name `todo.plain`, or `todo:add-task` for that one functional spec.",
+    );
   });
 
   it("rejects a file that is not a .plain file", () => {
@@ -226,7 +250,8 @@ describe("the steps of adding tests", () => {
     expect(checkPlainFile(join(dir, "shop.plain"))).toEqual({ ...checkModule(join(dir, "shop.plain")), warnings: undefined });
   });
 
-  const SHOP = "---\nimports:\n  - stdlib/backend/python-flask\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n";
+  const SHOP =
+    "---\nimports:\n  - stdlib/backend/python-flask\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n";
   /** The shop module, its functional spec with the scenario given - none: no test plain file. */
   const shop = (text = SHOP, scenario = "# lists\nThe orders are listed.\n") => {
     write("shop.plain", text);
@@ -243,7 +268,9 @@ describe("the steps of adding tests", () => {
         "Next step: import the stack's conformance template, stdlib/backend/conformance/python-flask; " +
         "then write the conformance testing script with the implement-conformance-testing-script skill.",
     ]);
-    expect(formatCheckResults([result]).split("\n").at(-1)).toMatch(/^WARN {2}shop\.plain {2}shop has scenarios to test - shop:list-orders - but no \*\*\*test reqs\*\*\*/);
+    expect(formatCheckResults([result]).split("\n").at(-1)).toMatch(
+      /^WARN {2}shop\.plain {2}shop has scenarios to test - shop:list-orders - but no \*\*\*test reqs\*\*\*/,
+    );
   });
 
   it("warns a module with scenarios and test reqs but no conformance testing script", () => {
@@ -260,9 +287,13 @@ describe("the steps of adding tests", () => {
 
   it("judges a base module another builds on by the tip its conformance tests are written in, where its test reqs must be", () => {
     const flask = "---\nimports:\n  - stdlib/backend/python-flask\n";
-    write("base.plain", `${flask}exported_concepts:\n  - :Order:\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n`);
+    write(
+      "base.plain",
+      `${flask}exported_concepts:\n  - :Order:\n---\n\n***definitions***\n\n- :Order: is something bought.\n\n***functional specs***\n\n# list-orders\nEvery :Order: is listed.\n`,
+    );
     write("tests/base/list-orders.plain", testPlainFile("base", "list-orders", "# lists\nThe orders are listed.\n"));
-    const top = (imports: string) => write("top.plain", `${flask}${imports}base:\n  - base\n---\n\n***functional specs***\n\n# cancel-order\nAn :Order: can be cancelled.\n`);
+    const top = (imports: string) =>
+      write("top.plain", `${flask}${imports}base:\n  - base\n---\n\n***functional specs***\n\n# cancel-order\nAn :Order: can be cancelled.\n`);
     top("");
 
     const below =

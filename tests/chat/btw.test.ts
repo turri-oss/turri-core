@@ -19,7 +19,8 @@ vi.mock("../../src/agent/pi.ts", () => ({
   ask: async () => "A frid is a functionality id.",
 }));
 
-const { answerSideQuestion, askWithAsides, BTW_HOW, sideQuestionOf, sideQuestionPrompt, skillRunStarted, runningSkill, skillSessionText, transcriptOf } = await import("../../src/chat/btw.ts");
+const { answerSideQuestion, askWithAsides, BTW_HOW, sideQuestionOf, sideQuestionPrompt, skillRunStarted, runningSkill, skillSessionText, transcriptOf } =
+  await import("../../src/chat/btw.ts");
 
 let root: string;
 beforeEach(() => {
@@ -44,7 +45,11 @@ describe("a side question", () => {
   it("is shown the conversation as who said what, tool calls named and thinking left out, from its end", () => {
     const entries = [
       message("user", "Build me an invoice tracker."),
-      message("assistant", [{ type: "thinking", thinking: "hmm" }, { type: "text", text: "Starting probe." }, { type: "toolCall", name: "cultivate" }]),
+      message("assistant", [
+        { type: "thinking", thinking: "hmm" },
+        { type: "text", text: "Starting probe." },
+        { type: "toolCall", name: "cultivate" },
+      ]),
       message("toolResult", [{ type: "text", text: "ignored" }]),
       { type: "custom", data: {} },
     ];
@@ -54,7 +59,10 @@ describe("a side question", () => {
 
   it("reads the running skill's agent's session from the file its run.json names", () => {
     const session = join(root, "session.jsonl");
-    writeFileSync(session, [JSON.stringify({ type: "session" }), JSON.stringify(message("assistant", [{ type: "text", text: "Which stack?" }])), "not json"].join("\n"));
+    writeFileSync(
+      session,
+      [JSON.stringify({ type: "session" }), JSON.stringify(message("assistant", [{ type: "text", text: "Which stack?" }])), "not json"].join("\n"),
+    );
     writeFileSync(join(root, "run.json"), JSON.stringify({ sessionFile: session }));
     expect(skillSessionText(root)).toBe("assistant: Which stack?");
     expect(skillSessionText(join(root, "missing"))).toBe("");
@@ -64,7 +72,13 @@ describe("a side question", () => {
     const answer = await answerSideQuestion({
       question: "what is a frid?",
       conversation: "user: Build me an invoice tracker.",
-      skill: { name: "release-notes", dir: "/p/.agents/skills/release-notes", step: "interview, attempt 1", trace: ["step interview (attempt 1)", "  Q: Who uses it?", "  A: freelancers"], session: "assistant: Which stack?" },
+      skill: {
+        name: "release-notes",
+        dir: "/p/.agents/skills/release-notes",
+        step: "interview, attempt 1",
+        trace: ["step interview (attempt 1)", "  Q: Who uses it?", "  A: freelancers"],
+        session: "assistant: Which stack?",
+      },
       pulses: ["ab12 running: app.plain Accounts"],
       projectDir: root,
       harnessDir: root,
@@ -109,13 +123,21 @@ describe("a skill's question, answered with /btw", () => {
     );
     expect(answer).toBe("Build it");
     expect(asked).toHaveLength(2);
-    expect(asked[1]).toEqual({ question: "Is this the brief?", options: ["Build it"], context: "btw: what is a frid?\nanswered: what is a frid?\n\n- invoices get lost" });
+    expect(asked[1]).toEqual({
+      question: "Is this the brief?",
+      options: ["Build it"],
+      context: "btw: what is a frid?\nanswered: what is a frid?\n\n- invoices get lost",
+    });
   });
 
   it("keeps only the latest side answer above the question", async () => {
     const asked: AskUserRequest[] = [];
     const answers = ["/btw one", "/btw two", "yes"];
-    await askWithAsides({ question: "Go?", freeForm: true }, async (request) => (asked.push(request), answers.shift()!), async (question) => `re ${question}`);
+    await askWithAsides(
+      { question: "Go?", freeForm: true },
+      async (request) => (asked.push(request), answers.shift()!),
+      async (question) => `re ${question}`,
+    );
     expect(asked[2]!.context).toBe("btw: two\nre two");
   });
 
@@ -134,4 +156,3 @@ describe("a skill's question, answered with /btw", () => {
     expect(asked[2]!.context).toBe("btw: boom\nThe side question could not be answered: no provider");
   });
 });
-

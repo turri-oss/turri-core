@@ -98,7 +98,9 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
     description: "Hand over the root cause of the failure and the change that fixes it. The coding agent gets only this.",
     executionMode: "sequential",
     parameters: Type.Object({
-      root_cause: Type.String({ description: "The one thing that makes the failure happen, and the evidence for it: the lines of the run, the code, the docs" }),
+      root_cause: Type.String({
+        description: "The one thing that makes the failure happen, and the evidence for it: the lines of the run, the code, the docs",
+      }),
       fix: Type.String({ description: "The change that fixes it: which files, and exactly what to change in them" }),
       too_slow: Type.Optional(
         Type.Boolean({
@@ -131,7 +133,12 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
     },
   }) as ToolDefinition;
   // It reads the code - and the conformance tests, for their suite - and the web, and changes nothing: the file tools, no shell.
-  const fence = confinedTools({ workdir: input.buildDir, read: [input.buildDir, ...(input.testsDir !== undefined ? [input.testsDir] : [])], write: [], noBash: true });
+  const fence = confinedTools({
+    workdir: input.buildDir,
+    read: [input.buildDir, ...(input.testsDir !== undefined ? [input.testsDir] : [])],
+    write: [],
+    noBash: true,
+  });
   const session = await createExecutor({
     cwd: input.buildDir,
     customTools: [submit, ...createWebTools(), ...fence.tools],

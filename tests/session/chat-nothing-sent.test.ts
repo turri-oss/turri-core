@@ -1,7 +1,16 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAgentSession, DefaultResourceLoader, ModelRegistry, ModelRuntime, SessionManager, SettingsManager, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  ModelRegistry,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+  type AgentSession,
+  type ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTurri, type Turri, type TurriEvent } from "../../src/session/session.ts";
 
@@ -37,7 +46,18 @@ afterEach(() => {
 });
 
 /** The provider the chat would reach: it answers nothing, and counts each request it is asked to send. */
-const COUNTING = { id: "model-a", name: "A", api: "counting-api", provider: "counting", baseUrl: "counting:", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100_000, maxTokens: 1000 } as const;
+const COUNTING = {
+  id: "model-a",
+  name: "A",
+  api: "counting-api",
+  provider: "counting",
+  baseUrl: "counting:",
+  reasoning: false,
+  input: ["text"],
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 100_000,
+  maxTokens: 1000,
+} as const;
 const counting = (pi: ExtensionAPI) =>
   pi.registerProvider("counting", {
     baseUrl: COUNTING.baseUrl,
@@ -47,7 +67,15 @@ const counting = (pi: ExtensionAPI) =>
       asked += 1;
       throw new Error("the counting provider was asked");
     },
-    models: ["model-a", "model-b"].map((id) => ({ id, name: id, reasoning: false, input: ["text" as const], cost: COUNTING.cost, contextWindow: COUNTING.contextWindow, maxTokens: COUNTING.maxTokens })),
+    models: ["model-a", "model-b"].map((id) => ({
+      id,
+      name: id,
+      reasoning: false,
+      input: ["text" as const],
+      cost: COUNTING.cost,
+      contextWindow: COUNTING.contextWindow,
+      maxTokens: COUNTING.maxTokens,
+    })),
   });
 
 /** A session whose chats are pi's own AgentSessions, made as a front end makes them, on the counting provider. */
@@ -79,7 +107,7 @@ async function session(): Promise<{ turri: Turri; events: TurriEvent[]; chat: ()
       },
     },
   });
-  return { turri, events, chat: async () => (await turri!.chats.open()).session };
+  return { turri, events, chat: async () => (await turri.chats.open()).session };
 }
 
 /** The last thing the model side said in the chat: an error's text, or its words. */
@@ -99,8 +127,12 @@ describe("a person's chat that cannot be on harness-model", () => {
       expect(lastSaid(chat)).toBe(
         "Nothing was sent: counting/model-z, the model this project talks to, cannot be reached - there is no model counting/model-z here - check harness-model in config.turri.yaml, or the provider's extension.",
       );
-      expect(events).toContainEqual(expect.objectContaining({ type: "outOfReach", outOfReach: { model: "counting/model-z", provider: "counting", why: "unknown" } }));
-      expect(events).toContainEqual(expect.objectContaining({ type: "notification", level: "error", text: expect.stringContaining("Nothing was sent: counting/model-z") }));
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: "outOfReach", outOfReach: { model: "counting/model-z", provider: "counting", why: "unknown" } }),
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: "notification", level: "error", text: expect.stringContaining("Nothing was sent: counting/model-z") }),
+      );
       await chat.prompt("hello");
       expect(asked).toBe(0);
       expect(fetched).toBe(0);
@@ -184,7 +216,10 @@ describe("a person's chat while the project's config does not parse", () => {
     try {
       const chat = await open();
       writeFileSync(join(project, "config.turri.yaml"), "sentinel: false\nreview: [\n");
-      await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: "outOfReach", outOfReach: expect.objectContaining({ why: "config-invalid" }) })), { timeout: 5000 });
+      await vi.waitFor(
+        () => expect(events).toContainEqual(expect.objectContaining({ type: "outOfReach", outOfReach: expect.objectContaining({ why: "config-invalid" }) })),
+        { timeout: 5000 },
+      );
       expect(chat.model).toMatchObject({ provider: "turri", id: "nothing-sent" });
       expect(asked).toBe(0);
     } finally {

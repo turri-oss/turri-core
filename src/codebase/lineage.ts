@@ -75,11 +75,15 @@ function git(history: History, args: string[], input?: string) {
   const { gitDir, workTree } = history;
   // The history is turri's, not the person's: hooks their git config names - gitleaks, husky - would refuse some of its
   // commits, and the next start would put back what landed. Its own hooks folder holds only git's samples.
-  return spawnSync("git", [...AUTHOR, ...HISTORY_GIT_CONFIG, "-c", `core.hooksPath=${join(gitDir, "hooks")}`, "--git-dir", gitDir, "--work-tree", workTree, ...args], {
-    cwd: workTree,
-    encoding: "utf8",
-    input,
-  });
+  return spawnSync(
+    "git",
+    [...AUTHOR, ...HISTORY_GIT_CONFIG, "-c", `core.hooksPath=${join(gitDir, "hooks")}`, "--git-dir", gitDir, "--work-tree", workTree, ...args],
+    {
+      cwd: workTree,
+      encoding: "utf8",
+      input,
+    },
+  );
 }
 
 /**
@@ -92,7 +96,11 @@ function historyAt(workTree: string): History {
 
 /** Whether two code or tests folders are kept in the same histories: a unit of work landing in one lands in both. */
 export function sameHistories(a: string, b: string): boolean {
-  const of = (dir: string) => historiesOf(dir).map((history) => history.gitDir).sort().join("\0");
+  const of = (dir: string) =>
+    historiesOf(dir)
+      .map((history) => history.gitDir)
+      .sort()
+      .join("\0");
   return of(a) === of(b);
 }
 
@@ -174,7 +182,8 @@ function landedIn(history: History): void {
 /** A commit made or failed, in the ledger - nothing for a step that changed nothing. */
 function recorded(history: History, subject: string, made: { commit?: string; failed?: string }, landing: boolean): { commit?: string; failed?: string } {
   const place = ledgerPlaceOf(history);
-  if (made.failed !== undefined) record({ kind: "history.failed", subject: firstLineText(subject, 200), said: firstLineText(made.failed, 400), landing }, place);
+  if (made.failed !== undefined)
+    record({ kind: "history.failed", subject: firstLineText(subject, 200), said: firstLineText(made.failed, 400), landing }, place);
   else if (made.commit !== undefined) record({ kind: "history.committed", subject: firstLineText(subject, 200), commit: made.commit }, place);
   return made;
 }
@@ -304,7 +313,13 @@ function ensureCommit(history: History): string | undefined {
   const current = git(history, ["rev-parse", "HEAD"]);
   if (current.status === 0) return current.stdout.trim();
   git(history, ["add", "-A"]);
-  git(history, ["commit", "-q", "--allow-empty", "-m", placeOfHistory(history) !== undefined ? "the folder as turri found it" : "the module as turri found it"]);
+  git(history, [
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    placeOfHistory(history) !== undefined ? "the folder as turri found it" : "the module as turri found it",
+  ]);
   const made = git(history, ["rev-parse", "HEAD"]);
   return made.status === 0 ? made.stdout.trim() : undefined;
 }
@@ -337,7 +352,10 @@ export function startWork(dirs: string[], moduleName: string): WorkStart {
       markUnderWay(history, true);
       modules.push({ moduleDir, commit: found.commit ?? commit });
       if (placeOfHistory(history) !== undefined) {
-        if (undone.length > 0) reportActivity(`${moduleName}: ${undone.length} change${undone.length === 1 ? "" : "s"} an unfinished run left in ${codebaseLabelOf(moduleDir)} undone`);
+        if (undone.length > 0)
+          reportActivity(
+            `${moduleName}: ${undone.length} change${undone.length === 1 ? "" : "s"} an unfinished run left in ${codebaseLabelOf(moduleDir)} undone`,
+          );
         continue;
       }
       if (undone.length > 0) {
@@ -446,7 +464,9 @@ function headCommit(gitDir: string): string | null | undefined {
   }
   const packed = join(gitDir, "packed-refs");
   if (!existsSync(packed)) return null;
-  const line = readFileSync(packed, "utf8").split("\n").find((entry) => entry.endsWith(` ${ref}`));
+  const line = readFileSync(packed, "utf8")
+    .split("\n")
+    .find((entry) => entry.endsWith(` ${ref}`));
   return line !== undefined ? line.slice(0, line.indexOf(" ")) : null;
 }
 
@@ -521,7 +541,8 @@ export function projectHistoryShow(module: string, commit: string, options: { cw
 }
 
 /** Kept out of a work's diff: the harness's own files, and lockfiles - long, generated, and nothing to review. */
-const NOT_REVIEWED = /(^|\/)(\.turri\.json|\.turri-notes\.md|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
+const NOT_REVIEWED =
+  /(^|\/)(\.turri\.json|\.turri-notes\.md|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
 
 /** How much of a work's diff is shown whole; past it, the rest is named, to be read from the files. */
 const WORK_DIFF_MAX = 80_000;
@@ -568,7 +589,12 @@ export function workSnapshot(dir: string): string | undefined {
   const folder = pathspecOf(history);
   // An index of its own, so the module's - what the next commit is made from - is never touched.
   const env = { ...process.env, GIT_INDEX_FILE: join(history.gitDir, "turri-snapshot-index") };
-  const run = (args: string[]) => spawnSync("git", [...HISTORY_GIT_CONFIG, "--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8", env });
+  const run = (args: string[]) =>
+    spawnSync("git", [...HISTORY_GIT_CONFIG, "--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], {
+      cwd: history.workTree,
+      encoding: "utf8",
+      env,
+    });
   if (run(["read-tree", "--empty"]).status !== 0) return undefined;
   if (run(["add", "-A", "--", folder]).status !== 0) return undefined;
   const tree = run(["write-tree"]);
@@ -585,8 +611,12 @@ export function diffSinceSnapshot(dir: string, snapshot: string): string {
   if (now === snapshot) return "";
   const history = historyOf(dir);
   const folder = pathspecOf(history);
-  const files = git(history, ["diff", "--no-color", "--name-only", ...relativeTo(history), snapshot, now, "--", folder]).stdout.split("\n").filter((path) => path !== "" && !NOT_REVIEWED.test(path));
-  const parts = files.map((file) => git(history, ["diff", "--no-color", ...relativeTo(history), snapshot, now, "--", inHistory(history, file)]).stdout.trimEnd());
+  const files = git(history, ["diff", "--no-color", "--name-only", ...relativeTo(history), snapshot, now, "--", folder])
+    .stdout.split("\n")
+    .filter((path) => path !== "" && !NOT_REVIEWED.test(path));
+  const parts = files.map((file) =>
+    git(history, ["diff", "--no-color", ...relativeTo(history), snapshot, now, "--", inHistory(history, file)]).stdout.trimEnd(),
+  );
   const diff = parts.filter(Boolean).join("\n");
   if (diff.length <= WORK_DIFF_MAX) return diff;
   const shown = diff.slice(0, WORK_DIFF_MAX);
@@ -617,10 +647,15 @@ export function ignoredOutputs(codeDir: string): string[] {
   if (!hasHistory(history)) return [];
   const listed = git(history, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
   if (listed.status !== 0) return [];
-  return listed.stdout
-    .split("\0")
-    .filter((path) => path !== "" && !OPEN_WHILE_SEALED.test(path))
-    .map((path) => join(place.code, ...path.replace(/\/$/, "").split("/")))
-    // turri's own folder - the agents' homes and caches among it - and the project are walled off as they always are.
-    .filter((path) => ![turriDirOf(place.project), ...(place.project !== place.code ? [place.project] : [])].some((own) => isWithin(path, own) || isWithin(own, path)));
+  return (
+    listed.stdout
+      .split("\0")
+      .filter((path) => path !== "" && !OPEN_WHILE_SEALED.test(path))
+      .map((path) => join(place.code, ...path.replace(/\/$/, "").split("/")))
+      // turri's own folder - the agents' homes and caches among it - and the project are walled off as they always are.
+      .filter(
+        (path) =>
+          ![turriDirOf(place.project), ...(place.project !== place.code ? [place.project] : [])].some((own) => isWithin(path, own) || isWithin(own, path)),
+      )
+  );
 }

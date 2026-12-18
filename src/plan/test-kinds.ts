@@ -49,7 +49,10 @@ export function scenarioLabel(kind: ScenarioKind, scenarioId: string, module: st
 
 /** Every scenario of a functional spec, each with its kind, in its file's order: the conformance ones, then the acceptance ones. */
 export function scenariosOf(spec: TestedSpec): Array<Scenario & { kind: ScenarioKind }> {
-  return [...spec.conformance.map((scenario) => ({ ...scenario, kind: "conformance" as const })), ...spec.acceptance.map((scenario) => ({ ...scenario, kind: "acceptance" as const }))];
+  return [
+    ...spec.conformance.map((scenario) => ({ ...scenario, kind: "conformance" as const })),
+    ...spec.acceptance.map((scenario) => ({ ...scenario, kind: "acceptance" as const })),
+  ];
 }
 
 /** A scenario as the agents are given it: its label, and its text under it. */

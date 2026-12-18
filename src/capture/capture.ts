@@ -187,9 +187,7 @@ export function captureTarget(args: string, cwd: string, codebase?: string): Cap
 
   const owner = owningProjectOf(fromCwd);
   if (owner !== undefined) {
-    return fromCwd === owner.root
-      ? withPiece(owner.root, owner.plainDir)
-      : withPiece(owner.root, owner.plainDir, slashed(relative(owner.root, fromCwd)));
+    return fromCwd === owner.root ? withPiece(owner.root, owner.plainDir) : withPiece(owner.root, owner.plainDir, slashed(relative(owner.root, fromCwd)));
   }
 
   return withPiece(fromCwd, join(fromCwd, "plain"));
@@ -218,8 +216,10 @@ export function captureRefusal(target: CaptureTarget, configFrom: string): strin
   if (target.guide !== undefined && !(existsSync(target.guide.path) && statSync(target.guide.path).isFile())) {
     return `--guide names a file of guidance for the capture, and ${target.guide.path} is not one. Nothing was started.`;
   }
-  if (existsSync(plainDir) && !statSync(plainDir).isDirectory()) return `${plainDir} is a file: capture writes its ***plain into a folder of its own. Nothing was started.`;
-  if (resolve(plainDir) === resolve(root)) return `The ***plain goes into a folder of its own, never the codebase's own folder: name another with --into. Nothing was started.`;
+  if (existsSync(plainDir) && !statSync(plainDir).isDirectory())
+    return `${plainDir} is a file: capture writes its ***plain into a folder of its own. Nothing was started.`;
+  if (resolve(plainDir) === resolve(root))
+    return `The ***plain goes into a folder of its own, never the codebase's own folder: name another with --into. Nothing was started.`;
   // A project that builds into the codebase, or is captured from it, is where its capture goes, as it is: its config, and
   // any ***plain of the person's.
   const into = builtInto(plainDir);
@@ -232,7 +232,8 @@ export function captureRefusal(target: CaptureTarget, configFrom: string): strin
   }
   if (into === undefined && from === undefined && existsSync(plainDir) && !existsSync(captureWorkDir(plainDir))) {
     const held = readdirSync(plainDir).filter((entry) => entry !== ".turri" && entry !== ".DS_Store");
-    if (held.length > 0) return `${plainDir} holds ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", ..." : ""} and no capture of turri's: capture writes its ***plain into a folder of its own - name another with --into. Nothing was started.`;
+    if (held.length > 0)
+      return `${plainDir} holds ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", ..." : ""} and no capture of turri's: capture writes its ***plain into a folder of its own - name another with --into. Nothing was started.`;
   }
   const config = configInUse(configFrom);
   const problem = config !== undefined ? configFileProblem(config) : undefined;
@@ -254,7 +255,16 @@ export function configInUse(dir: string): string | undefined {
 }
 
 /** The keys of a config in use that name the original project's own things: never carried into a capture. */
-const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.baseFolder, CONFIG_KEYS.buildInto, CONFIG_KEYS.captureFrom, CONFIG_KEYS.unittestsScript, CONFIG_KEYS.conformanceTestsScript, CONFIG_KEYS.prepareEnvironmentScript];
+const ORIGINAL_ONLY = [
+  CONFIG_KEYS.module,
+  CONFIG_KEYS.testDir,
+  CONFIG_KEYS.baseFolder,
+  CONFIG_KEYS.buildInto,
+  CONFIG_KEYS.captureFrom,
+  CONFIG_KEYS.unittestsScript,
+  CONFIG_KEYS.conformanceTestsScript,
+  CONFIG_KEYS.prepareEnvironmentScript,
+];
 
 /**
  * The captured project's first config. It starts as the config in use where the capture was started - the person's models,
@@ -263,7 +273,10 @@ const ORIGINAL_ONLY = [CONFIG_KEYS.module, CONFIG_KEYS.testDir, CONFIG_KEYS.base
  * old name of a renamed key under its new one. With none in use, init-config's. Then conformance tests on, and the models
  * the session was opened with over the file's.
  */
-export async function captureConfig(source: string | undefined, given: { harnessModel?: string; codingModel?: string; conformance?: boolean; pulseMode?: PulseMode }): Promise<string> {
+export async function captureConfig(
+  source: string | undefined,
+  given: { harnessModel?: string; codingModel?: string; conformance?: boolean; pulseMode?: PulseMode },
+): Promise<string> {
   const carried = source !== undefined && existsSync(source) ? readFileSync(source, "utf8") : "";
   // Only what turri reads, under the names it reads them by: a key it renamed, or one it no longer has, would be said under
   // the captured project's banner from its first start.
@@ -274,14 +287,22 @@ export async function captureConfig(source: string | undefined, given: { harness
   if (!conformance) text = withSetting(text, CONFIG_KEYS.captureConformance, false);
   if (given.pulseMode !== undefined) text = withSetting(text, CONFIG_KEYS.pulseMode, given.pulseMode);
   // Where the setting takes effect: under models: when that role's entry overrides the top-level key.
-  for (const [role, key, value] of [["chat", CONFIG_KEYS.harnessModel, given.harnessModel], ["coding", CONFIG_KEYS.codingModel, given.codingModel]] as const) {
+  for (const [role, key, value] of [
+    ["chat", CONFIG_KEYS.harnessModel, given.harnessModel],
+    ["coding", CONFIG_KEYS.codingModel, given.codingModel],
+  ] as const) {
     if (value === undefined || value === "") continue;
     const target = currentValue(text, `models.${role}`) !== undefined ? `models.${role}` : key;
     if (shownValue(currentValue(text, target)) !== value) text = withSetting(text, target, value);
   }
   const header = [
     "# Written by turri capture.",
-    ...(carried !== "" ? [`# It started as the config in use where the capture was started - ${source} - without what was that project's own:`, "# its module, testing scripts, base folder, test folder and the codebases it builds into and is captured from."] : []),
+    ...(carried !== ""
+      ? [
+          `# It started as the config in use where the capture was started - ${source} - without what was that project's own:`,
+          "# its module, testing scripts, base folder, test folder and the codebases it builds into and is captured from.",
+        ]
+      : []),
     "# Every key is in turri's docs/config.md.",
   ];
   return `${header.join("\n")}\n${text.replace(/^\s*\n/, "")}`;
@@ -315,10 +336,17 @@ export interface PreparedCapture {
  * and the codebase's map - always the whole of it, whatever the piece - written into it, as the agents read it and as
  * data. A new piece starts with no plan.
  */
-export async function prepareCapture(target: CaptureTarget, options: { configFrom: string; harnessModel?: string; codingModel?: string; conformance?: boolean; pulseMode?: PulseMode; now?: number }): Promise<PreparedCapture> {
+export async function prepareCapture(
+  target: CaptureTarget,
+  options: { configFrom: string; harnessModel?: string; codingModel?: string; conformance?: boolean; pulseMode?: PulseMode; now?: number },
+): Promise<PreparedCapture> {
   const { root, plainDir } = target;
   const guide = target.guide !== undefined ? { file: target.guide.file, text: readFileSync(target.guide.path, "utf8") } : undefined;
-  const chosen = choosePiece(capturePieces(plainDir), { ...(target.what !== undefined ? { what: target.what } : {}), ...(guide !== undefined ? { guide } : {}) }, options.now);
+  const chosen = choosePiece(
+    capturePieces(plainDir),
+    { ...(target.what !== undefined ? { what: target.what } : {}), ...(guide !== undefined ? { guide } : {}) },
+    options.now,
+  );
   const work = captureWorkDir(plainDir);
   mkdirSync(work, { recursive: true });
   keepPiece(plainDir, root, chosen);
@@ -362,7 +390,18 @@ export async function prepareCapture(target: CaptureTarget, options: { configFro
   const into = builtInto(plainDir);
   const buildsInto = into !== undefined && resolve(into) === resolve(root);
   const agents = agentsFileIn(root);
-  return { root, plainDir, piece, earlier, goesOn, planKept: startedProgress(root, plainDir).phases.length > 0, buildsInto, conformance, ...(agents !== undefined ? { agents } : {}), map };
+  return {
+    root,
+    plainDir,
+    piece,
+    earlier,
+    goesOn,
+    planKept: startedProgress(root, plainDir).phases.length > 0,
+    buildsInto,
+    conformance,
+    ...(agents !== undefined ? { agents } : {}),
+    map,
+  };
 }
 
 /** The base folder a capture writes in the project it captures into, as `base-folder:` names it. */
@@ -412,7 +451,11 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     number: String(piece.number),
     rest: piece.what === undefined && earlier.length > 0,
     earlier: earlier.length > 0,
-    pieces: earlier.map((each) => `${each.number}. ${pieceName(each, earlier.slice(0, each.number - 1))} - ${each.done !== undefined ? "done" : "stopped before it was done"}`).join("\n"),
+    pieces: earlier
+      .map(
+        (each) => `${each.number}. ${pieceName(each, earlier.slice(0, each.number - 1))} - ${each.done !== undefined ? "done" : "stopped before it was done"}`,
+      )
+      .join("\n"),
     guided: piece.guide !== undefined,
     guide: piece.guide?.text.trim() ?? "",
     guideFile: piece.guide?.file ?? "",
@@ -474,7 +517,10 @@ export function capturedText(cwd: string, summary: string): string {
   } catch {
     /* none to show: the summary is told instead */
   }
-  const done = piece !== undefined ? `Piece ${piece.number} of the capture that writes this project - ${pieceName(piece, pieces.slice(0, piece.number - 1))} - is done` : undefined;
+  const done =
+    piece !== undefined
+      ? `Piece ${piece.number} of the capture that writes this project - ${pieceName(piece, pieces.slice(0, piece.number - 1))} - is done`
+      : undefined;
   if (report === "") return `${done ?? "Capture finished"}: ${summary.trim()}\n\n${next}`;
   return `${done ?? "The capture that wrote this project is done"}. Its report, ${slashed(relative(cwd, file))}:\n\n${report}\n\n${next}`;
 }
@@ -496,16 +542,20 @@ export function captureUnfinished(plainDir: string, run: { since?: number } = {}
   const left: string[] = [];
   const report = captureReportFile(plainDir);
   if (!existsSync(report) || readFileSync(report, "utf8").trim() === "") left.push(`There is no report: write ${report}.`);
-  else if (run.since !== undefined && statSync(report).mtimeMs < run.since - MTIME_SLACK_MS) left.push(`The report in ${report} is an earlier run's: write this run's.`);
+  else if (run.since !== undefined && statSync(report).mtimeMs < run.since - MTIME_SLACK_MS)
+    left.push(`The report in ${report} is an earlier run's: write this run's.`);
   // The project's own files: the person's global config, which is not the capture's, is said where it is read.
   for (const problem of configProblems(plainDir).filter((problem) => existsSync(join(plainDir, problem.file)))) {
-    left.push(`${problem.text}: ${join(plainDir, problem.file)} is read as empty while it does not parse - fix it, each key set once and every comment line whole.`);
+    left.push(
+      `${problem.text}: ${join(plainDir, problem.file)} is read as empty while it does not parse - fix it, each key set once and every comment line whole.`,
+    );
   }
   const { modules } = projectSources(plainDir);
   if (modules.length === 0) return [...left, `${plainDir} holds no module: write the ***plain there.`];
   for (const result of checkModules(plainDir)) {
     const shown = slashed(relative(plainDir, result.file)) || result.file;
-    if (!result.ok) left.push(`${shown} does not parse: ${[result.error, ...(result.problems ?? [])].filter((text) => text !== undefined && text !== "").join(" ")}`);
+    if (!result.ok)
+      left.push(`${shown} does not parse: ${[result.error, ...(result.problems ?? [])].filter((text) => text !== undefined && text !== "").join(" ")}`);
     for (const warning of result.warnings ?? []) left.push(`${shown}: ${warning}`);
   }
   // Each script once for the modules built with the same config file: a module's own, else the one of a module it requires.
@@ -525,7 +575,9 @@ export function captureUnfinished(plainDir: string, run: { since?: number } = {}
       asked.add(key);
       const { skill, what } = testingScriptSkill(kind);
       const note = scripts.notes?.[kind];
-      left.push(`There is no ${what} for ${slashed(relative(plainDir, module))}: cultivate ${skill}, plainFile ${module}.${note !== undefined ? ` ${note}` : ""}`);
+      left.push(
+        `There is no ${what} for ${slashed(relative(plainDir, module))}: cultivate ${skill}, plainFile ${module}.${note !== undefined ? ` ${note}` : ""}`,
+      );
     }
   }
   return left;
@@ -562,17 +614,18 @@ export function captureCoverage(plainDir: string, files?: string[], code?: strin
   }
   const notFound: string[] = [];
   const requests = new Set(capturePieces(plainDir).map((piece) => pieceRequestFile(plainDir, piece.number)));
-  const chosen = ((files ?? []).length === 0
-    ? markdownFiles(work).filter((file) => file !== join(work, MAP_TEXT))
-    : files!.flatMap((path) => {
-        const full = resolve(work, path);
-        try {
-          return statSync(full).isDirectory() ? markdownFiles(full) : [full];
-        } catch {
-          notFound.push(path);
-          return [];
-        }
-      })
+  const chosen = (
+    (files ?? []).length === 0
+      ? markdownFiles(work).filter((file) => file !== join(work, MAP_TEXT))
+      : files!.flatMap((path) => {
+          const full = resolve(work, path);
+          try {
+            return statSync(full).isDirectory() ? markdownFiles(full) : [full];
+          } catch {
+            notFound.push(path);
+            return [];
+          }
+        })
   ).filter((file) => !requests.has(file));
   // The code asked about, by its names in the codebase: a file, or every file in a folder.
   const asked = (code ?? []).map((path) => posix.normalize(path.replace(/\\/g, "/")).replace(/^\.\/|\/$/g, "")).filter((path) => path !== "");
@@ -581,21 +634,31 @@ export function captureCoverage(plainDir: string, files?: string[], code?: strin
   if (asked.length > 0) map = { ...map, order: map.order.filter(inScope) };
   const lost = [
     ...(notFound.length > 0 ? [`Not found in ${work}: ${notFound.join(", ")}.`] : []),
-    ...(unknown.length > 0 ? [`No code of the codebase is in ${unknown.join(", ")}: \`code\` names its files and folders by their paths in it, as the map does.`] : []),
+    ...(unknown.length > 0
+      ? [`No code of the codebase is in ${unknown.join(", ")}: \`code\` names its files and folders by their paths in it, as the map does.`]
+      : []),
   ];
   if (chosen.length === 0) return [...lost, `No working file in ${work} names any code yet: name it as \`path\` or \`path:start-end\`.`].join("\n");
-  const text = chosen.map((file) => {
-    try {
-      return readFileSync(file, "utf8");
-    } catch {
-      return "";
-    }
-  }).join("\n");
+  const text = chosen
+    .map((file) => {
+      try {
+        return readFileSync(file, "utf8");
+      } catch {
+        return "";
+      }
+    })
+    .join("\n");
   const names = chosen.map((file) => slashed(relative(work, file)));
   const title = `Named in ${names.length === 1 ? "1 working file" : `${names.length} working files`} (${names.slice(0, 8).join(", ")}${names.length > 8 ? `, and ${names.length - 8} more` : ""})`;
   const { lines, total, missing, more } = accountedFor(text, map);
   const of = `lines of code${asked.length > 0 ? ` in ${asked.join(", ")}` : ""}`;
   if (missing.length === 0 && lines === total) return [...lost, `${title}: all ${total} ${of}.`].join("\n");
-  if (missing.length === 0) return [...lost, `${title}: ${lines} of ${total} ${of} - what is left is in no definition, and short: imports, blank lines.`].join("\n");
-  return [...lost, `${title}: ${lines} of ${total} ${of}. Not yet:`, ...missing.map((entry) => `- ${entry}`), ...(more > 0 ? [`- and ${more} files more`] : [])].join("\n");
+  if (missing.length === 0)
+    return [...lost, `${title}: ${lines} of ${total} ${of} - what is left is in no definition, and short: imports, blank lines.`].join("\n");
+  return [
+    ...lost,
+    `${title}: ${lines} of ${total} ${of}. Not yet:`,
+    ...missing.map((entry) => `- ${entry}`),
+    ...(more > 0 ? [`- and ${more} files more`] : []),
+  ].join("\n");
 }

@@ -122,9 +122,7 @@ export function relativeResourcePath(baseDir: string, resourceDir: string, targe
 }
 
 const MAX_BASE64_BLOB_LENGTH = 8192;
-const BASE64_BLOB_PATTERN = new RegExp(
-  `(?:data:[\\w.+-]+/[\\w.+-]+;base64,)?[A-Za-z0-9+/_-]{${MAX_BASE64_BLOB_LENGTH},}={0,2}`,
-);
+const BASE64_BLOB_PATTERN = new RegExp(`(?:data:[\\w.+-]+/[\\w.+-]+;base64,)?[A-Za-z0-9+/_-]{${MAX_BASE64_BLOB_LENGTH},}={0,2}`);
 
 /** The file a linked resource is read from: the first template folder that has it, else the current folder - or null. */
 export function resourceFile(target: string, templateDirs: string[]): string | null {
@@ -145,11 +143,7 @@ export function findLargeBase64Blob(text: string): string | null {
  * name to raw source, which is what the second (real) render is given so that it does
  * not touch the filesystem again.
  */
-export function getLoadedTemplates(
-  templateDirs: string[],
-  plainSource: string,
-  templateName?: string,
-): [string, Record<string, string>] {
+export function getLoadedTemplates(templateDirs: string[], plainSource: string, templateName?: string): [string, Record<string, string>] {
   const loadedTemplates: Record<string, string> = {};
 
   const engine = createEnvironment({
@@ -214,7 +208,13 @@ export function resolveTemplateDirs(plainFile: string, extra: string[] = []): st
   dirs.push(...extra.map((dir) => resolve(dir)));
 
   const fromEnv = process.env.PLAIN_TEMPLATE_DIRS;
-  if (fromEnv) dirs.push(...fromEnv.split(delimiter).filter(Boolean).map((dir) => resolve(dir)));
+  if (fromEnv)
+    dirs.push(
+      ...fromEnv
+        .split(delimiter)
+        .filter(Boolean)
+        .map((dir) => resolve(dir)),
+    );
 
   return [...new Set(dirs)];
 }

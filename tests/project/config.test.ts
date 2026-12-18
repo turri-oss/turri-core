@@ -2,7 +2,23 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_ROLES, brokenConfig, chatHarnessModel, commandTimeoutMs, configFileProblem, modelOnly, projectModels, readProjectConfig, ROLE_THINKING, roleModel, roleTurnLimitMs, skillModel, moduleConfigsOf, unknownConfigKeys, configLines } from "../../src/project/config.ts";
+import {
+  AGENT_ROLES,
+  brokenConfig,
+  chatHarnessModel,
+  commandTimeoutMs,
+  configFileProblem,
+  modelOnly,
+  projectModels,
+  readProjectConfig,
+  ROLE_THINKING,
+  roleModel,
+  roleTurnLimitMs,
+  skillModel,
+  moduleConfigsOf,
+  unknownConfigKeys,
+  configLines,
+} from "../../src/project/config.ts";
 
 let root: string;
 beforeEach(() => {
@@ -162,7 +178,11 @@ describe("models: and turn-limit:", () => {
       reviewer: { thinking: "low" },
     });
     // The job's model - the coding agents' - and the chat's.
-    expect(projectModels(config)).toEqual({ harness: { model: opus }, coding: { model: sonnet, thinking: "high" }, judge: { model: luna, thinking: "medium" } });
+    expect(projectModels(config)).toEqual({
+      harness: { model: opus },
+      coding: { model: sonnet, thinking: "high" },
+      judge: { model: luna, thinking: "medium" },
+    });
     // What a role runs on: its own entry, what it leaves out from the default; the coding role is given its model.
     expect(roleModel(config, "conformance")).toEqual({ model: lite, thinking: "medium" });
     expect(roleModel(config, "reviewer")).toEqual({ model: luna, thinking: "low" });
@@ -198,7 +218,10 @@ describe("models: and turn-limit:", () => {
   });
 
   it("reads the capture tiers an earlier turri wrote as nothing, and the rest of models: as written", () => {
-    writeFileSync(join(root, "config.turri.yaml"), "models:\n  capture: { model: p/writer, thinking: medium, turn-limit: 420 }\n  capture-analysis: p/fast:low\n  reviewer: p/review:high\n");
+    writeFileSync(
+      join(root, "config.turri.yaml"),
+      "models:\n  capture: { model: p/writer, thinking: medium, turn-limit: 420 }\n  capture-analysis: p/fast:low\n  reviewer: p/review:high\n",
+    );
     expect(readProjectConfig(root).models).toEqual({ reviewer: { model: "p/review", thinking: "high" } });
   });
 
@@ -208,7 +231,10 @@ describe("models: and turn-limit:", () => {
     expect(projectModels(config)).toEqual({ harness: { model: opus }, coding: { model: luna }, judge: { model: sonnet } });
     expect(roleModel(config, "test-reviewer")).toEqual({ model: sonnet });
     expect(roleModel(config, "conformance")).toBeUndefined();
-    writeFileSync(join(root, "config.yaml"), [`harness-model: ${opus}`, `coding-model: ${luna}`, "models:", `  coding: ${sonnet}`, `  chat: ${lite}`].join("\n"));
+    writeFileSync(
+      join(root, "config.yaml"),
+      [`harness-model: ${opus}`, `coding-model: ${luna}`, "models:", `  coding: ${sonnet}`, `  chat: ${lite}`].join("\n"),
+    );
     config = readProjectConfig(root);
     expect(projectModels(config).coding).toEqual({ model: sonnet });
     expect(projectModels(config).harness).toEqual({ model: lite });
@@ -218,7 +244,10 @@ describe("models: and turn-limit:", () => {
   });
 
   it("ignores a models: entry for a role turri no longer has - the explorer's and the judge's", () => {
-    writeFileSync(join(root, "config.yaml"), [`judge-model: ${sonnet}`, "models:", `  explorer: ${lite}`, `  judge: ${opus}`, `  conformance: ${sonnet}`].join("\n"));
+    writeFileSync(
+      join(root, "config.yaml"),
+      [`judge-model: ${sonnet}`, "models:", `  explorer: ${lite}`, `  judge: ${opus}`, `  conformance: ${sonnet}`].join("\n"),
+    );
     const config = readProjectConfig(root);
     expect(config.models).toEqual({ conformance: { model: sonnet } });
     // judge-model is still read: the test review runs on it, not on the old models: judge.
@@ -228,7 +257,10 @@ describe("models: and turn-limit:", () => {
 
   it("lays a module's own models: over the project's, role by role - but never the chat's", () => {
     writeFileSync(join(root, "config.turri.yaml"), ["models:", `  default: { model: ${luna}, turn-limit: 120 }`, `  chat: ${opus}`].join("\n"));
-    writeFileSync(join(root, "config.turri.backend.yaml"), ["models:", "  default: { thinking: high }", `  conformance: ${lite}`, `  chat: ${lite}`, "turn-limit: 200"].join("\n"));
+    writeFileSync(
+      join(root, "config.turri.backend.yaml"),
+      ["models:", "  default: { thinking: high }", `  conformance: ${lite}`, `  chat: ${lite}`, "turn-limit: 200"].join("\n"),
+    );
     const config = readProjectConfig(root, "backend");
     expect(config.models).toEqual({ default: { model: luna, thinking: "high", turnLimit: 120 }, chat: { model: opus }, conformance: { model: lite } });
     expect(config.turnLimit).toBe(200);
@@ -238,7 +270,10 @@ describe("models: and turn-limit:", () => {
 describe("a module's own config file", () => {
   /** cognio: a Python backend and a React frontend side by side, each with its own testing scripts. */
   beforeEach(() => {
-    writeFileSync(join(root, "config.turri.yaml"), ["harness-model: anthropic/claude-opus-5-5", "coding-model: google/gemini-3.1-flash:low", "review: true"].join("\n"));
+    writeFileSync(
+      join(root, "config.turri.yaml"),
+      ["harness-model: anthropic/claude-opus-5-5", "coding-model: google/gemini-3.1-flash:low", "review: true"].join("\n"),
+    );
     writeFileSync(
       join(root, "config.turri.backend.yaml"),
       ["unittests-script: test_scripts/run_unittests_python.sh", "conformance-tests-script: test_scripts/run_conformance_tests_python.sh"].join("\n"),
@@ -293,9 +328,17 @@ describe("a module's own config file", () => {
     const { configForSpec, configModuleFor } = await import("../../src/project/config.ts");
     const { checkModule } = await import("../../src/project/module-check.ts");
     // A chain is one line: app on frontend, frontend on backend - each of them with a file of its own.
-    writeFileSync(join(root, "frontend.plain"), "---\nbase: [backend]\n---\n\n***implementation reqs***\n\n- :Implementation: is React.\n\n***functional specs***\n\n# show\nShow.\n");
-    writeFileSync(join(root, "app.plain"), "---\nbase: [frontend]\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# both\nBoth.\n");
-    expect(() => configModuleFor(join(root, "app.plain"))).toThrow(/config\.turri\.frontend\.yaml, config\.turri\.backend\.yaml[\s\S]*Give app\.plain its own config\.turri\.app\.yaml/);
+    writeFileSync(
+      join(root, "frontend.plain"),
+      "---\nbase: [backend]\n---\n\n***implementation reqs***\n\n- :Implementation: is React.\n\n***functional specs***\n\n# show\nShow.\n",
+    );
+    writeFileSync(
+      join(root, "app.plain"),
+      "---\nbase: [frontend]\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# both\nBoth.\n",
+    );
+    expect(() => configModuleFor(join(root, "app.plain"))).toThrow(
+      /config\.turri\.frontend\.yaml, config\.turri\.backend\.yaml[\s\S]*Give app\.plain its own config\.turri\.app\.yaml/,
+    );
     // Read as anything reads the config, it is the project's alone; parsed, it is an error.
     expect(configForSpec(join(root, "app.plain")).unittestsScript).toBeUndefined();
     const check = checkModule(join(root, "app.plain"));
@@ -415,10 +458,15 @@ describe("keys turri does not read", () => {
   });
 
   it("rename release-after-pulse to launch-after-pulse as the config is first read - value and comment kept - and say so, not as a key turri does not read", () => {
-    writeFileSync(join(root, "config.turri.yaml"), "coding-model: p/small\n# Whether every pulse that lands code is released.\nrelease-after-pulse: true   # on for the demo\n");
+    writeFileSync(
+      join(root, "config.turri.yaml"),
+      "coding-model: p/small\n# Whether every pulse that lands code is released.\nrelease-after-pulse: true   # on for the demo\n",
+    );
     writeFileSync(join(root, "config.turri.web.yaml"), "release-after-pulse:  false\n");
     expect(readProjectConfig(root).launchAfterPulse).toBe(true);
-    expect(readFileSync(join(root, "config.turri.yaml"), "utf8")).toBe("coding-model: p/small\n# Whether every pulse that lands code is released.\nlaunch-after-pulse: true   # on for the demo\n");
+    expect(readFileSync(join(root, "config.turri.yaml"), "utf8")).toBe(
+      "coding-model: p/small\n# Whether every pulse that lands code is released.\nlaunch-after-pulse: true   # on for the demo\n",
+    );
     expect(readFileSync(join(root, "config.turri.web.yaml"), "utf8")).toBe("launch-after-pulse:  false\n");
     expect(readProjectConfig(root, "web").launchAfterPulse).toBe(false);
     expect(unknownConfigKeys(root)).toEqual([]);
@@ -426,8 +474,16 @@ describe("keys turri does not read", () => {
     expect(lines).toHaveLength(2);
     expect(lines).toEqual(
       expect.arrayContaining([
-        { kind: "renamed", file: "config.turri.web.yaml", text: "config.turri.web.yaml: release-after-pulse is called launch-after-pulse now - turri renamed it there, its value kept." },
-        { kind: "renamed", file: "config.turri.yaml", text: "config.turri.yaml: release-after-pulse is called launch-after-pulse now - turri renamed it there, its value kept." },
+        {
+          kind: "renamed",
+          file: "config.turri.web.yaml",
+          text: "config.turri.web.yaml: release-after-pulse is called launch-after-pulse now - turri renamed it there, its value kept.",
+        },
+        {
+          kind: "renamed",
+          file: "config.turri.yaml",
+          text: "config.turri.yaml: release-after-pulse is called launch-after-pulse now - turri renamed it there, its value kept.",
+        },
       ]),
     );
   });
@@ -439,7 +495,11 @@ describe("keys turri does not read", () => {
     expect(readFileSync(join(root, "config.turri.yaml"), "utf8")).toBe("launch-after-pulse: false\nrelease-after-pulse: true\n");
     expect(readFileSync(join(root, "config.turri.api.yaml"), "utf8")).toBe("agent-env:\n  release-after-pulse: x\n");
     expect(configLines(root)).toEqual([
-      { kind: "old-beside-new", file: "config.turri.yaml", text: "config.turri.yaml has release-after-pulse, the old name of launch-after-pulse, which it sets too: release-after-pulse does nothing - take it out." },
+      {
+        kind: "old-beside-new",
+        file: "config.turri.yaml",
+        text: "config.turri.yaml has release-after-pulse, the old name of launch-after-pulse, which it sets too: release-after-pulse does nothing - take it out.",
+      },
     ]);
   });
 
@@ -460,17 +520,24 @@ describe("keys turri does not read", () => {
 
 describe("a config that does not parse", () => {
   it("is read as empty, and said - the file, its line and the key set twice - first among what turri says of the config", () => {
-    writeFileSync(join(root, "config.turri.yaml"), "# the capture's\nconformance-tests: true\nharness-model: p/big\n\n# pasted under it\nconformance-tests: false\n");
+    writeFileSync(
+      join(root, "config.turri.yaml"),
+      "# the capture's\nconformance-tests: true\nharness-model: p/big\n\n# pasted under it\nconformance-tests: false\n",
+    );
     writeFileSync(join(root, "config.turri.api.yaml"), "unittests-script: [a\n");
     expect(readProjectConfig(root)).toEqual({});
     expect(configFileProblem(join(root, "config.turri.yaml"))).toBe("config.turri.yaml, line 6: conformance-tests is set twice");
     expect(configFileProblem(join(root, "config.turri.api.yaml"))).toMatch(/^config\.turri\.api\.yaml, line \d+ does not parse: /);
     expect(configLines(root).map((line) => line.kind)).toEqual(["broken", "broken"]);
-    expect(configLines(root)[0]!.text).toMatch(/^config\.turri\.api\.yaml, line \d+ does not parse: .* - so none of config\.turri\.api\.yaml applies: nothing is regenerated, and module api is read with config\.turri\.yaml's settings alone\. Set each key once\.$/);
+    expect(configLines(root)[0]!.text).toMatch(
+      /^config\.turri\.api\.yaml, line \d+ does not parse: .* - so none of config\.turri\.api\.yaml applies: nothing is regenerated, and module api is read with config\.turri\.yaml's settings alone\. Set each key once\.$/,
+    );
     expect(configLines(root)[1]!.text).toBe(
       "config.turri.yaml, line 6: conformance-tests is set twice - so none of config.turri.yaml applies: nothing is regenerated, every other setting is at its default, and the chat talks to p/big, the harness-model the file still names for certain, so it can put the file right. Set each key once.",
     );
-    expect(brokenConfig(root)).toMatch(/^config\.turri\.api\.yaml, line \d+ does not parse: .*; config\.turri\.yaml, line 6: conformance-tests is set twice\. A config that does not parse is read as empty: none of it would apply/);
+    expect(brokenConfig(root)).toMatch(
+      /^config\.turri\.api\.yaml, line \d+ does not parse: .*; config\.turri\.yaml, line 6: conformance-tests is set twice\. A config that does not parse is read as empty: none of it would apply/,
+    );
     writeFileSync(join(root, "config.turri.yaml"), "conformance-tests: true\nconformance-tests: false\n");
     expect(configLines(root)[1]!.text).toBe(
       "config.turri.yaml, line 2: conformance-tests is set twice - so none of config.turri.yaml applies: nothing is regenerated, every other setting is at its default, and the chat sends nothing, as the file names no harness-model for certain - put it right by hand. Set each key once.",
@@ -525,13 +592,20 @@ describe("the person's global config, ~/.turri/config.turri.yaml", () => {
   it("is read under the project's: the project's file overrides any key of it, key by key", () => {
     writeFileSync(global(), "harness-model: anthropic/claude-opus-5-5:medium\nreview: true\ncommand-timeout: 300\nmodule: elsewhere.plain\n");
     writeFileSync(join(root, "config.turri.yaml"), "review: false\n");
-    expect(readProjectConfig(root)).toMatchObject({ harnessModel: { model: "anthropic/claude-opus-5-5", thinking: "medium" }, review: false, commandTimeout: 300 });
+    expect(readProjectConfig(root)).toMatchObject({
+      harnessModel: { model: "anthropic/claude-opus-5-5", thinking: "medium" },
+      review: false,
+      commandTimeout: 300,
+    });
     // A module is a project's: a global one is never read.
     expect(readProjectConfig(root).module).toBeUndefined();
   });
 
   it("joins models: entries, the project's winning a role, its chat model too", () => {
-    writeFileSync(global(), "models:\n  coding: amazon-bedrock/global.anthropic.claude-haiku-5-5:low\n  planner: amazon-bedrock/global.anthropic.claude-opus-5-5:medium\n");
+    writeFileSync(
+      global(),
+      "models:\n  coding: amazon-bedrock/global.anthropic.claude-haiku-5-5:low\n  planner: amazon-bedrock/global.anthropic.claude-opus-5-5:medium\n",
+    );
     writeFileSync(join(root, "config.turri.yaml"), "models:\n  chat: anthropic/claude-opus-5-5\n  planner:\n    thinking: high\n");
     expect(readProjectConfig(root).models).toEqual({
       coding: { model: "amazon-bedrock/global.anthropic.claude-haiku-5-5", thinking: "low" },

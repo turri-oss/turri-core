@@ -36,9 +36,31 @@ export interface SearchResult {
 }
 
 const ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", times: "×", hellip: "…", mdash: "—", ndash: "–",
-  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", copy: "©", reg: "®", trade: "™",
-  bull: "•", middot: "·", rarr: "→", larr: "←", deg: "°", euro: "€",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  times: "×",
+  hellip: "…",
+  mdash: "—",
+  ndash: "–",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  laquo: "«",
+  raquo: "»",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  bull: "•",
+  middot: "·",
+  rarr: "→",
+  larr: "←",
+  deg: "°",
+  euro: "€",
 };
 
 export function decodeEntities(text: string): string {
@@ -52,7 +74,9 @@ export function decodeEntities(text: string): string {
 }
 
 function stripTags(html: string): string {
-  return decodeEntities(html.replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+  return decodeEntities(html.replace(/<[^>]*>/g, ""))
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** A DuckDuckGo link, which may point at its own redirect, as the address it leads to. */
@@ -73,13 +97,14 @@ function resultUrl(href: string): string | undefined {
 /** The results on a page of DuckDuckGo Lite: each a link, then its snippet. Ads are left out. */
 export function parseSearchResults(html: string): SearchResult[] {
   const results: SearchResult[] = [];
-  const link = /<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*\bclass=(["'])result-link\3[^>]*>([\s\S]*?)<\/a>|<a\b[^>]*\bclass=(["'])result-link\5[^>]*\bhref=(["'])(.*?)\6[^>]*>([\s\S]*?)<\/a>/gi;
+  const link =
+    /<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*\bclass=(["'])result-link\3[^>]*>([\s\S]*?)<\/a>|<a\b[^>]*\bclass=(["'])result-link\5[^>]*\bhref=(["'])(.*?)\6[^>]*>([\s\S]*?)<\/a>/gi;
   const matches = [...html.matchAll(link)];
   matches.forEach((match, i) => {
     const url = resultUrl(match[2] ?? match[7] ?? "");
     if (url === undefined) return;
     const end = matches[i + 1]?.index ?? html.length;
-    const between = html.slice(match.index! + match[0].length, end);
+    const between = html.slice(match.index + match[0].length, end);
     const snippet = /<td[^>]*class=(["'])result-snippet\1[^>]*>([\s\S]*?)<\/td>/i.exec(between);
     results.push({ title: stripTags(match[4] ?? match[8] ?? ""), url, snippet: snippet ? stripTags(snippet[2]!) : "" });
   });
@@ -145,9 +170,11 @@ export async function checkPublicUrl(raw: string, resolve: Lookup = lookupAll): 
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
     throw new Error(`${url.hostname} is not on the public web, and only the public web can be fetched.`);
   }
-  const addresses = isIP(host) ? [host] : await resolve(host).catch(() => {
-    throw new Error(`${url.hostname} could not be found.`);
-  });
+  const addresses = isIP(host)
+    ? [host]
+    : await resolve(host).catch(() => {
+        throw new Error(`${url.hostname} could not be found.`);
+      });
   if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
     throw new Error(`${url.hostname} is not on the public web, and only the public web can be fetched.`);
   }

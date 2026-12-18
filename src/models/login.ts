@@ -57,9 +57,7 @@ export interface LoginContext {
 
 /** What was chosen: the models kept as they are, the global config's, or a vendor's - for Bedrock, whose, where and which two. */
 export type LoginAnswer =
-  | { keep: true; models: ModelPair }
-  | { fromGlobal: true; models: ModelPair }
-  | { vendor: Vendor; bedrock?: BedrockChoice; models?: ModelPair };
+  { keep: true; models: ModelPair } | { fromGlobal: true; models: ModelPair } | { vendor: Vendor; bedrock?: BedrockChoice; models?: ModelPair };
 
 /** A model spec as the questions show it: without amazon-bedrock/ - its id says where it is served. */
 const shown = (spec: string) => spec.replace(/^amazon-bedrock\//, "");
@@ -148,7 +146,10 @@ export async function askLogin(ask: LoginQuestions, given: LoginGiven, context: 
   if (region === undefined) {
     const chosen = await ask.choose(
       "Which region?",
-      regions.map((entry) => ({ label: entry, ...(entry === "global" ? { detail: "wherever Bedrock has room" } : entry === BEDROCK_IN_REGION ? { detail: "the AWS region it is called in" } : {}) })),
+      regions.map((entry) => ({
+        label: entry,
+        ...(entry === "global" ? { detail: "wherever Bedrock has room" } : entry === BEDROCK_IN_REGION ? { detail: "the AWS region it is called in" } : {}),
+      })),
     );
     if (chosen === undefined) return undefined;
     region = regions[chosen]!;
@@ -163,7 +164,10 @@ export async function askLogin(ask: LoginQuestions, given: LoginGiven, context: 
   /** A model of the maker's there, the one offered first. */
   const pick = async (question: string, first: string): Promise<string | undefined> => {
     const ordered = [...models].sort((a, b) => Number(`amazon-bedrock/${b.id}` === first) - Number(`amazon-bedrock/${a.id}` === first));
-    const chosen = await ask.choose(question, ordered.map((model) => ({ label: model.id, detail: priced(model) })));
+    const chosen = await ask.choose(
+      question,
+      ordered.map((model) => ({ label: model.id, detail: priced(model) })),
+    );
     return chosen === undefined ? undefined : `amazon-bedrock/${ordered[chosen]!.id}`;
   };
   const harness = await pick("The model you talk to - it writes the specs and plans the work", offered.harness);

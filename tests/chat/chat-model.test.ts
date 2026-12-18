@@ -18,7 +18,10 @@ function runtime(models: Model[]) {
   for (const model of models) providers.set(model.provider, { models: [...(providers.get(model.provider)?.models ?? []), model] });
   const pi = {
     registerProvider(name: string, config: { models: Array<{ id: string }>; streamSimple?: () => unknown }) {
-      providers.set(name, { models: config.models.map((model) => ({ provider: name, id: model.id })), ...(config.streamSimple !== undefined ? { stream: config.streamSimple } : {}) });
+      providers.set(name, {
+        models: config.models.map((model) => ({ provider: name, id: model.id })),
+        ...(config.streamSimple !== undefined ? { stream: config.streamSimple } : {}),
+      });
     },
     unregisterProvider(name: string) {
       providers.delete(name);
@@ -101,7 +104,9 @@ describe("a person's chat back in reach", () => {
     named = {};
     await one.check();
     expect(one.ctx.model).toMatchObject({ provider: "turri", id: "nothing-sent" });
-    expect(world.said()).toBe("Nothing was sent: this chat is on turri's stand-in, turri/nothing-sent, which sends nothing anywhere - choose the model it talks to.");
+    expect(world.said()).toBe(
+      "Nothing was sent: this chat is on turri's stand-in, turri/nothing-sent, which sends nothing anywhere - choose the model it talks to.",
+    );
   });
 });
 

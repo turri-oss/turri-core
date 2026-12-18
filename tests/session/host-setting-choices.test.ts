@@ -35,14 +35,19 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
         {},
         {
           get: (_target, key) => {
-            if (key === "on") return (event: string, handler: (event: unknown, ctx: unknown) => void) => (event === "session_start" ? started.push(handler) : undefined);
-            if (key === "registerCommand") return (name: string, command: (typeof commands)[number]) => (name === "settings" ? commands.push(command) : undefined);
+            if (key === "on")
+              return (event: string, handler: (event: unknown, ctx: unknown) => void) => (event === "session_start" ? started.push(handler) : undefined);
+            if (key === "registerCommand")
+              return (name: string, command: (typeof commands)[number]) => (name === "settings" ? commands.push(command) : undefined);
             return () => undefined;
           },
         },
       );
       for (const factory of resourceLoader.factories) factory(api);
-      const context = new Proxy({ hasUI: false, modelRegistry: { getAvailable: () => MODELS } }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : quiet()) });
+      const context = new Proxy(
+        { hasUI: false, modelRegistry: { getAvailable: () => MODELS } },
+        { get: (target, key) => (key in target ? target[key as keyof typeof target] : quiet()) },
+      );
       const session = {
         isStreaming: false,
         isCompacting: false,
@@ -108,7 +113,9 @@ describe("a setting's values, for a host's settings list", () => {
     const turri = await createTurri({ frontend: {} });
     await turri.chats.open();
     expect(turri.settings.choices("harness-model", "anthropic/claude-07:")).toEqual(THINKING_LEVELS.map((level) => `anthropic/claude-07:${level}`));
-    expect(turri.settings.choices("harness-model", "anthropic/claude-07:h")).toEqual(THINKING_LEVELS.filter((level) => level.startsWith("h")).map((level) => `anthropic/claude-07:${level}`));
+    expect(turri.settings.choices("harness-model", "anthropic/claude-07:h")).toEqual(
+      THINKING_LEVELS.filter((level) => level.startsWith("h")).map((level) => `anthropic/claude-07:${level}`),
+    );
     await turri.dispose();
   });
 
@@ -117,6 +124,7 @@ describe("a setting's values, for a host's settings list", () => {
     await turri.chats.open();
     expect(turri.settings.choices("review")).toEqual(["true", "false"]);
     expect(turri.settings.choices("testing-scripts-run-on")).toEqual(["in-place", "copy"]);
+    // @ts-expect-error An unknown key is rejected by TypeScript, but a JavaScript host can still pass it.
     expect(turri.settings.choices("no-such-setting")).toEqual([]);
     await turri.dispose();
   });

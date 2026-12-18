@@ -29,7 +29,17 @@ async function conversationWithGateway(): Promise<ModelRegistry> {
     baseUrl: "https://llm.example.com/v1",
     apiKey: "test-key",
     api: "openai-completions",
-    models: [{ id: "gpt-5.6-luna", name: "Luna", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128_000, maxTokens: 8_000 }],
+    models: [
+      {
+        id: "gpt-5.6-luna",
+        name: "Luna",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128_000,
+        maxTokens: 8_000,
+      },
+    ],
   });
   return registry;
 }
@@ -43,6 +53,8 @@ describe("a sub-agent's models", () => {
   });
 
   it("are pi's configuration alone without a conversation - an unattended run - and say so for a model it lacks", async () => {
-    await expect(createExecutor({ cwd: join(root, "project", "plain_modules"), customTools: [], tools: [], model: "arcus/gpt-5.6-luna" })).rejects.toThrow(/'arcus\/gpt-5.6-luna' is not a model pi knows/);
+    await expect(createExecutor({ cwd: join(root, "project", "plain_modules"), customTools: [], tools: [], model: "arcus/gpt-5.6-luna" })).rejects.toThrow(
+      /'arcus\/gpt-5.6-luna' is not a model pi knows/,
+    );
   });
 });

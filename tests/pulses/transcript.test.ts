@@ -99,7 +99,7 @@ describe("the spec text shown for a functionality", () => {
       conformance_tests: [{ id: "subtracts", text: "2 - 1 is 1." }],
       acceptance_tests: [{ id: "adds", text: "1 + 1 is 2." }],
     };
-    expect(buildingSpec("rt_tuples", "tuple-arithmetic", 5, specifications as never)).toEqual({
+    expect(buildingSpec("rt_tuples", "tuple-arithmetic", 5, specifications)).toEqual({
       spec: { module: "rt_tuples", funcId: "tuple-arithmetic" },
       label: "rt_tuples:tuple-arithmetic, functional spec of 5",
       text: "A :Tuple: supports arithmetic.\n\nconformance tests:\n# subtracts\n2 - 1 is 1.\n\nacceptance tests:\n# adds\n1 + 1 is 2.",
@@ -117,11 +117,11 @@ describe("how long the job has been on what it is building now", () => {
       kind: "regenerate",
       summary: "m",
       run: async () => {
-        reportSpec({ label: "app functionality 1 of 2", text: "one" });
+        reportSpec({ spec: { module: "app", funcId: "one" }, label: "app functionality 1 of 2", text: "one" });
         await hold();
-        reportSpec({ label: "app functionality 1 of 2", text: "one, with its acceptance tests" });
+        reportSpec({ spec: { module: "app", funcId: "one" }, label: "app functionality 1 of 2", text: "one, with its acceptance tests" });
         await hold();
-        reportSpec({ label: "app functionality 2 of 2", text: "two" });
+        reportSpec({ spec: { module: "app", funcId: "two" }, label: "app functionality 2 of 2", text: "two" });
         return { report: "" };
       },
     });

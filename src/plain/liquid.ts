@@ -106,7 +106,10 @@ export function createEnvironment(options: PlainLiquidOptions): Liquid {
         // The reference implementation's loader: rstrip, then re-indent every line to match the
         // include site. The rstrip is what stops a block-level include from ending
         // the surrounding list.
-        const indented = templateSource.replace(/\s+$/, "").split("\n").join("\n" + " ".repeat(whitespaces));
+        const indented = templateSource
+          .replace(/\s+$/, "")
+          .split("\n")
+          .join("\n" + " ".repeat(whitespaces));
 
         const scope: Record<string, unknown> = Object.fromEntries(namespace);
         scopeStack.push(scope);
@@ -145,9 +148,7 @@ export function createEnvironment(options: PlainLiquidOptions): Liquid {
     const variableName = Object.keys(scope)[0]!;
     for (const char of prohibitedChars) {
       if (text.includes(char)) {
-        throw new InvalidLiquidVariableName(
-          `'${char}' is not a valid character for variable '${variableName}' (value: '${text}').`,
-        );
+        throw new InvalidLiquidVariableName(`'${char}' is not a valid character for variable '${variableName}' (value: '${text}').`);
       }
     }
     return text;
@@ -157,17 +158,11 @@ export function createEnvironment(options: PlainLiquidOptions): Liquid {
 }
 
 function randomHex(): string {
-  return [...crypto.getRandomValues(new Uint8Array(16))]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** Port of plain_file.render_plain_source. */
-export function renderPlainSource(
-  plainSource: string,
-  loadedTemplates: Record<string, string>,
-  codeVariables: Record<string, Record<string, string>>,
-): string {
+export function renderPlainSource(plainSource: string, loadedTemplates: Record<string, string>, codeVariables: Record<string, Record<string, string>>): string {
   const engine = createEnvironment({
     loadTemplateSource: (name) => loadedTemplates[name] ?? null,
     codeVariables,

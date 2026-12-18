@@ -54,15 +54,63 @@ const DEVICES = ["/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/
  * `/api/v1` in a curl or `/orders/1` in a JSON body names a route, not a file, and is let through.
  */
 const KNOWN_TOPS = new Set([
-  "Users", "home", "root", "etc", "var", "tmp", "private", "opt", "usr", "bin", "sbin", "lib", "lib32", "lib64", "libexec",
-  "System", "Library", "Applications", "Volumes", "mnt", "media", "srv", "proc", "sys", "dev", "run", "boot", "snap", "nix", "cores",
+  "Users",
+  "home",
+  "root",
+  "etc",
+  "var",
+  "tmp",
+  "private",
+  "opt",
+  "usr",
+  "bin",
+  "sbin",
+  "lib",
+  "lib32",
+  "lib64",
+  "libexec",
+  "System",
+  "Library",
+  "Applications",
+  "Volumes",
+  "mnt",
+  "media",
+  "srv",
+  "proc",
+  "sys",
+  "dev",
+  "run",
+  "boot",
+  "snap",
+  "nix",
+  "cores",
 ]);
 
 /** Programs that run the command after them. */
 const WRAPPERS = new Set(["env", "exec", "time", "nohup", "command", "nice", "setsid", "xargs", "timeout", "stdbuf", "builtin", "caffeinate"]);
 
 /** The system's package managers, and what they install with. */
-const SYSTEM_PACKAGE_MANAGERS = new Set(["brew", "apt", "apt-get", "aptitude", "dnf", "yum", "apk", "pacman", "port", "choco", "winget", "scoop", "zypper", "snap", "flatpak", "nix-env", "pkg", "pkg_add", "emerge"]);
+const SYSTEM_PACKAGE_MANAGERS = new Set([
+  "brew",
+  "apt",
+  "apt-get",
+  "aptitude",
+  "dnf",
+  "yum",
+  "apk",
+  "pacman",
+  "port",
+  "choco",
+  "winget",
+  "scoop",
+  "zypper",
+  "snap",
+  "flatpak",
+  "nix-env",
+  "pkg",
+  "pkg_add",
+  "emerge",
+]);
 const SYSTEM_INSTALL_WORDS = new Set(["install", "add", "upgrade", "update", "reinstall", "tap", "-S", "-Sy", "-Syu", "-U", "-i"]);
 
 /** Toolchain managers: what installs a toolchain outside the project. */
@@ -153,24 +201,41 @@ function installIn(segment: string): string | undefined {
     if (program === "pkg_add" || args.some((arg) => SYSTEM_INSTALL_WORDS.has(arg))) return `${program} installs into the system`;
     return undefined;
   }
-  if (TOOLCHAIN_MANAGERS.has(program) && (has("install") || (program === "asdf" && has("plugin")) || ((program === "mise" || program === "rtx") && has("use") && args.some((arg) => GLOBAL_FLAGS.has(arg))))) {
+  if (
+    TOOLCHAIN_MANAGERS.has(program) &&
+    (has("install") ||
+      (program === "asdf" && has("plugin")) ||
+      ((program === "mise" || program === "rtx") && has("use") && args.some((arg) => GLOBAL_FLAGS.has(arg))))
+  ) {
     return `${program} installs a toolchain on the machine`;
   }
-  if (program === "rustup" && (has("install") || (has("target", "component", "toolchain") && has("add", "install")))) return "rustup installs a toolchain on the machine";
-  if (program === "corepack" && (has("enable") || (has("install") && args.some((arg) => GLOBAL_FLAGS.has(arg))))) return "corepack installs package managers on the machine";
-  if ((program === "npm" || program === "pnpm" || program === "bun") && args.some((arg) => GLOBAL_FLAGS.has(arg))) return `${program} ${args.join(" ")} installs globally`;
+  if (program === "rustup" && (has("install") || (has("target", "component", "toolchain") && has("add", "install"))))
+    return "rustup installs a toolchain on the machine";
+  if (program === "corepack" && (has("enable") || (has("install") && args.some((arg) => GLOBAL_FLAGS.has(arg)))))
+    return "corepack installs package managers on the machine";
+  if ((program === "npm" || program === "pnpm" || program === "bun") && args.some((arg) => GLOBAL_FLAGS.has(arg)))
+    return `${program} ${args.join(" ")} installs globally`;
   if (program === "yarn" && args[0] === "global") return "yarn global installs globally";
-  const pipArgs = program === "pip" || program === "pip3" ? args : /^python(\d+(\.\d+)?)?$/.test(program) && args[0] === "-m" && /^pip3?$/.test(args[1] ?? "") ? args.slice(2) : undefined;
-  if (pipArgs !== undefined && pipArgs.includes("install") && (pipArgs.includes("--user") || pipArgs.includes("--break-system-packages"))) return "pip installs into the user's or the system's Python";
-  if (program === "pipx" && args.some((arg) => ["install", "inject", "upgrade", "ensurepath", "reinstall"].includes(arg))) return "pipx installs on the machine";
+  const pipArgs =
+    program === "pip" || program === "pip3"
+      ? args
+      : /^python(\d+(\.\d+)?)?$/.test(program) && args[0] === "-m" && /^pip3?$/.test(args[1] ?? "")
+        ? args.slice(2)
+        : undefined;
+  if (pipArgs !== undefined && pipArgs.includes("install") && (pipArgs.includes("--user") || pipArgs.includes("--break-system-packages")))
+    return "pip installs into the user's or the system's Python";
+  if (program === "pipx" && args.some((arg) => ["install", "inject", "upgrade", "ensurepath", "reinstall"].includes(arg)))
+    return "pipx installs on the machine";
   if (program === "gem" && has("install")) return "gem install installs outside the project - use Bundler";
   if (program === "installer" || program === "msiexec" || (program === "hdiutil" && has("attach"))) return `${program} runs an installer`;
-  if (INSTALLER_FILE.test(program) || ((program === "sh" || program === "bash" || program === "open") && args.some((arg) => INSTALLER_FILE.test(arg)))) return "it runs an installer";
+  if (INSTALLER_FILE.test(program) || ((program === "sh" || program === "bash" || program === "open") && args.some((arg) => INSTALLER_FILE.test(arg))))
+    return "it runs an installer";
   return undefined;
 }
 
 /** The files a shell reads as it starts, and the system's own configuration: what changes the person's environment. */
-const PROFILE_FILE = /(^|[\/])\.(bashrc|bash_profile|bash_login|profile|zshrc|zprofile|zshenv|zlogin|kshrc|cshrc|tcshrc)$|(^|[\/])\.config[\/]fish[\/]|^\/etc\//;
+const PROFILE_FILE =
+  /(^|[\/])\.(bashrc|bash_profile|bash_login|profile|zshrc|zprofile|zshenv|zlogin|kshrc|cshrc|tcshrc)$|(^|[\/])\.config[\/]fish[\/]|^\/etc\//;
 
 /** Why one simple command changes a setting of the machine's, or nothing when it does not. */
 function systemSettingIn(segment: string): string | undefined {
@@ -179,16 +244,44 @@ function systemSettingIn(segment: string): string | undefined {
   const { program, args } = found;
   const has = (...wanted: string[]) => wanted.some((word) => args.includes(word));
   if (program === "defaults" && has("write", "delete", "import", "rename")) return "defaults writes the machine's settings";
-  if (program === "launchctl" && args.some((arg) => !["list", "print", "print-disabled", "blame", "help", "version"].includes(arg) && !arg.startsWith("-"))) return "launchctl changes the machine's services";
-  if (program === "systemctl" && args.some((arg) => ["enable", "disable", "start", "stop", "restart", "reload", "mask", "unmask", "set-default", "set-property", "edit", "daemon-reload"].includes(arg))) return "systemctl changes the machine's services";
+  if (program === "launchctl" && args.some((arg) => !["list", "print", "print-disabled", "blame", "help", "version"].includes(arg) && !arg.startsWith("-")))
+    return "launchctl changes the machine's services";
+  if (
+    program === "systemctl" &&
+    args.some((arg) =>
+      ["enable", "disable", "start", "stop", "restart", "reload", "mask", "unmask", "set-default", "set-property", "edit", "daemon-reload"].includes(arg),
+    )
+  )
+    return "systemctl changes the machine's services";
   if (program === "sysctl" && (has("-w") || args.some((arg) => /^[\w.]+=/.test(arg)))) return "sysctl changes the kernel's settings";
-  if (["scutil", "networksetup", "pmset", "nvram", "csrutil", "spctl", "systemsetup", "update-alternatives", "chsh", "dscl", "visudo", "usermod", "useradd", "passwd", "timedatectl", "hostnamectl"].includes(program) && args.length > 0) {
+  if (
+    [
+      "scutil",
+      "networksetup",
+      "pmset",
+      "nvram",
+      "csrutil",
+      "spctl",
+      "systemsetup",
+      "update-alternatives",
+      "chsh",
+      "dscl",
+      "visudo",
+      "usermod",
+      "useradd",
+      "passwd",
+      "timedatectl",
+      "hostnamectl",
+    ].includes(program) &&
+    args.length > 0
+  ) {
     const reads = ["--get", "-get", "-getcomputername", "status", "-g", "--list", "--display", "--query", "show", "-read", "-list"];
     if (!args.some((arg) => reads.includes(arg) || arg.startsWith("-get"))) return `${program} changes the machine's settings`;
   }
   if (program === "xcode-select" && has("--switch", "-s", "--reset", "-r", "--install")) return "xcode-select changes the machine's developer tools";
   if (program === "git" && has("config") && has("--global", "--system")) return "git config --global changes the person's git settings";
-  if ((program === "npm" || program === "pnpm" || program === "yarn") && has("config") && has("set", "delete", "edit")) return `${program} config changes the person's ${program} settings`;
+  if ((program === "npm" || program === "pnpm" || program === "yarn") && has("config") && has("set", "delete", "edit"))
+    return `${program} config changes the person's ${program} settings`;
   if ((program === "pip" || program === "pip3") && has("config") && has("set", "unset", "edit")) return "pip config changes the person's pip settings";
   if (program === "mise" && has("settings", "trust")) return "mise changes the person's mise settings";
   return undefined;
@@ -223,7 +316,30 @@ export function writesPlain(command: string): string | undefined {
 }
 
 /** Programs that only read what they are pointed at: run on built code, they start nothing of it. */
-const READERS = new Set(["ls", "cat", "head", "tail", "less", "more", "grep", "rg", "find", "git", "wc", "diff", "tree", "file", "stat", "du", "jq", "echo", "pwd", "true", "test", "["]);
+const READERS = new Set([
+  "ls",
+  "cat",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "grep",
+  "rg",
+  "find",
+  "git",
+  "wc",
+  "diff",
+  "tree",
+  "file",
+  "stat",
+  "du",
+  "jq",
+  "echo",
+  "pwd",
+  "true",
+  "test",
+  "[",
+]);
 
 /**
  * The path in plain_modules a command line runs in or from - `cd` there and run something, a program or its arguments
@@ -233,7 +349,11 @@ const READERS = new Set(["ls", "cat", "head", "tail", "less", "more", "grep", "r
 export function runsBuiltCode(command: string): string | undefined {
   let inBuilt: string | undefined;
   for (const part of command.split(/&&|\|\||[;|\n]/)) {
-    const words = part.trim().split(/\s+/).filter((word) => word !== "").map((word) => word.replace(/^["']|["']$/g, ""));
+    const words = part
+      .trim()
+      .split(/\s+/)
+      .filter((word) => word !== "")
+      .map((word) => word.replace(/^["']|["']$/g, ""));
     let at = 0;
     while (at < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[at]!)) {
       if (words[at]!.includes("plain_modules")) return words[at]!.slice(words[at]!.indexOf("=") + 1);
@@ -334,7 +454,10 @@ function readShell(command: string): { code: string; bodies: Array<{ from: numbe
     const opened: Array<{ delimiter: string; strip: boolean; body: "data" | "shell" | "program" }> = [];
     for (const match of maskQuotes(lines[index]!).matchAll(HEREDOC)) {
       const quoted = match[2] ?? match[3];
-      const before = lines[index]!.slice(0, match.index).split(/&&|\|\||[;|]/).pop() ?? "";
+      const before =
+        lines[index]!.slice(0, match.index)
+          .split(/&&|\|\||[;|]/)
+          .pop() ?? "";
       const program = programOf(before)?.program;
       const body = quoted === undefined || program === undefined || /^(ba|z|da|k)?sh$/.test(program) ? "shell" : DATA_SINKS.has(program) ? "data" : "program";
       opened.push({ delimiter: quoted ?? match[4]!, strip: match[1] === "-", body });
@@ -550,8 +673,10 @@ function writeTargets(segment: string): string[] {
     }
     if (into !== undefined) targets.push(into);
     else if (program === "tee") targets.push(...operands);
-    else if ((program === "cp" || program === "mv" || program === "install" || program === "ln") && operands.length >= 2) targets.push(operands[operands.length - 1]!);
-    else if (["touch", "rm", "rmdir", "mkdir", "truncate", "chmod", "chown"].includes(program)) targets.push(...operands.slice(program === "chmod" || program === "chown" ? 1 : 0));
+    else if ((program === "cp" || program === "mv" || program === "install" || program === "ln") && operands.length >= 2)
+      targets.push(operands[operands.length - 1]!);
+    else if (["touch", "rm", "rmdir", "mkdir", "truncate", "chmod", "chown"].includes(program))
+      targets.push(...operands.slice(program === "chmod" || program === "chown" ? 1 : 0));
     else if ((program === "sed" || program === "perl") && args.some((arg) => /^-p?i/.test(arg))) targets.push(...operands.slice(1));
   }
   return targets;
@@ -570,9 +695,39 @@ function reach(fence: CommandFence): string {
 
 /** git's commands that read or put back what its history holds: what a from-scratch pulse may not run. */
 const GIT_HISTORY = new Set([
-  "log", "show", "diff", "restore", "checkout", "switch", "stash", "reset", "revert", "cherry-pick", "blame", "annotate",
-  "cat-file", "rev-list", "reflog", "archive", "grep", "ls-tree", "ls-files", "whatchanged", "format-patch", "bundle",
-  "rebase", "merge", "pull", "fetch", "clone", "worktree", "difftool", "shortlog", "range-diff", "fsck", "unpack-objects",
+  "log",
+  "show",
+  "diff",
+  "restore",
+  "checkout",
+  "switch",
+  "stash",
+  "reset",
+  "revert",
+  "cherry-pick",
+  "blame",
+  "annotate",
+  "cat-file",
+  "rev-list",
+  "reflog",
+  "archive",
+  "grep",
+  "ls-tree",
+  "ls-files",
+  "whatchanged",
+  "format-patch",
+  "bundle",
+  "rebase",
+  "merge",
+  "pull",
+  "fetch",
+  "clone",
+  "worktree",
+  "difftool",
+  "shortlog",
+  "range-diff",
+  "fsck",
+  "unpack-objects",
 ]);
 
 /** Why one simple command reads git's history, or nothing when it does not. */
@@ -583,7 +738,8 @@ function readsGitHistory(segment: string): string | undefined {
   // git's own options before its command: `-C <dir>`, `-c <name=value>`, `--git-dir=<dir>`, `--no-pager`.
   while (args[0] !== undefined && args[0].startsWith("-")) {
     const option = args.shift()!;
-    if (option === "--git-dir" || option.startsWith("--git-dir=") || option === "--work-tree" || option.startsWith("--work-tree=")) return `git ${option.split("=")[0]}`;
+    if (option === "--git-dir" || option.startsWith("--git-dir=") || option === "--work-tree" || option.startsWith("--work-tree="))
+      return `git ${option.split("=")[0]}`;
     if (option === "-C" || option === "-c") args.shift();
   }
   const command = args[0];
@@ -597,7 +753,10 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
   const writable = [...fence.write, ...(fence.writable ?? []), ...(paths.win ? [] : DEVICES)];
 
   if (command.includes(RECORD_FILE)) {
-    return refusal("record", `${RECORD_FILE} is the harness's record of what the code is built from: no agent reads or writes it, and nothing in it is yours to go by.`);
+    return refusal(
+      "record",
+      `${RECORD_FILE} is the harness's record of what the code is built from: no agent reads or writes it, and nothing in it is yours to go by.`,
+    );
   }
 
   // Built again from scratch, the code it replaces is out of reach: git's history first, which holds it all.
@@ -624,7 +783,10 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
     const setting = systemSettingIn(segment);
     if (setting !== undefined) return refusal("system", machineChangeReason(setting));
     const found = programOf(segment);
-    if (found !== undefined && (["pkill", "killall", "taskkill"].includes(found.program) || (found.program === "fuser" && found.args.some((arg) => /^-\w*k/.test(arg))))) {
+    if (
+      found !== undefined &&
+      (["pkill", "killall", "taskkill"].includes(found.program) || (found.program === "fuser" && found.args.some((arg) => /^-\w*k/.test(arg))))
+    ) {
       return refusal("kill", killReason());
     }
   }
@@ -638,13 +800,22 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
   const outside = (word: string): CheckResult | undefined => {
     const target = resolveWord(word, cwd, fence, paths, known);
     if (target !== undefined && paths.inside(target, fence.sealed ?? []) && !paths.inside(target, fence.writable ?? [])) {
-      return refusal("path", `\`${word}\` holds the code this pulse replaces (${target}) - the person's git history, or a build output the folder's .gitignore keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from the spec in your prompt.`);
+      return refusal(
+        "path",
+        `\`${word}\` holds the code this pulse replaces (${target}) - the person's git history, or a build output the folder's .gitignore keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from the spec in your prompt.`,
+      );
     }
     if (target !== undefined && paths.inside(target, fence.closed ?? []) && !paths.inside(target, fence.writable ?? [])) {
-      return refusal("path", `\`${word}\` is in the ***plain project the code is built from, or turri's own records of it (${target}) - not part of the code: no agent reads or writes them. What you build from is in your prompt.`);
+      return refusal(
+        "path",
+        `\`${word}\` is in the ***plain project the code is built from, or turri's own records of it (${target}) - not part of the code: no agent reads or writes them. What you build from is in your prompt.`,
+      );
     }
     if (target === undefined || paths.inside(target, readable)) return undefined;
-    return refusal("path", `\`${word}\` is outside what this command may reach (${target}). ${reach(fence)} Everything you need from outside them is in your prompt.`);
+    return refusal(
+      "path",
+      `\`${word}\` is outside what this command may reach (${target}). ${reach(fence)} Everything you need from outside them is in your prompt.`,
+    );
   };
   let at = 0;
   for (const body of [...bodies, { from: code.length, to: code.length }]) {
@@ -657,16 +828,23 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
       if ((fence.closed ?? []).length + (fence.sealed ?? []).length > 0) {
         for (const word of relativeWords(segment)) {
           const refused = outside(word);
-          if (refused !== undefined && refused.ok === false && (refused.reason.includes("***plain project") || refused.reason.includes("from scratch"))) return refused;
+          if (refused !== undefined && refused.ok === false && (refused.reason.includes("***plain project") || refused.reason.includes("from scratch")))
+            return refused;
         }
       }
       for (const word of writeTargets(segment)) {
         if (isCredentialFile(word)) {
-          return refusal("credential", `${word.split(/[\\/]/).pop()} holds credentials, and they are the person's to provide - never an agent's to write, not even a placeholder. If the software needs one that is missing, say so and name the variable.`);
+          return refusal(
+            "credential",
+            `${word.split(/[\\/]/).pop()} holds credentials, and they are the person's to provide - never an agent's to write, not even a placeholder. If the software needs one that is missing, say so and name the variable.`,
+          );
         }
         const target = resolveWord(word, cwd, fence, paths, known);
         if (target !== undefined && paths.inside(target, fence.readOnly ?? [])) {
-          return refusal("path", `\`${word}\` is in the person's own git repository (${target}): it is read, never written. turri keeps the history of your work itself.`);
+          return refusal(
+            "path",
+            `\`${word}\` is in the person's own git repository (${target}): it is read, never written. turri keeps the history of your work itself.`,
+          );
         }
         if (target !== undefined && !paths.inside(target, writable)) {
           return refusal("path", `\`${word}\` is outside what this command may write (${target}). ${reach(fence)}`);

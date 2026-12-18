@@ -1,9 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { DEFAULT_TEST_DIR, moduleConfigsOf, readProjectConfig, testDirOf } from "./config.ts";
-import { PLAIN_SOURCE_FILE_EXTENSION } from "../plain/index.ts";
-import { FUNC_ID_KEY, loadFrontmatter, MODULE_KEY } from "../plain/index.ts";
-import { discoverTestPlainFiles } from "../plain/index.ts";
+import { discoverTestPlainFiles, FUNC_ID_KEY, loadFrontmatter, MODULE_KEY, PLAIN_SOURCE_FILE_EXTENSION } from "../plain/index.ts";
 import { isProjectDir, isWithin, projectDirOf, projectFileName, slashed } from "./paths.ts";
 import { projectSources } from "./requires-chain.ts";
 
@@ -95,9 +93,10 @@ export function testPlaceOf(path: string): TestPlace | undefined {
   const metadata = directory || !existsSync(absolute) ? {} : frontmatterOf(absolute);
   const bound = typeof metadata[MODULE_KEY] === "string" && typeof metadata[FUNC_ID_KEY] === "string";
   // Checking a module in the project root is common and needs no inventory of all its siblings.
-  const testDir = (directory || bound || dirname(absolute) !== projectDir) && moduleConfigsOf(projectDir).length > 0
-    ? testLayout(projectDir).rootOf(absolute, bound ? metadata[MODULE_KEY] as string : undefined) ?? defaultDir
-    : defaultDir;
+  const testDir =
+    (directory || bound || dirname(absolute) !== projectDir) && moduleConfigsOf(projectDir).length > 0
+      ? (testLayout(projectDir).rootOf(absolute, bound ? (metadata[MODULE_KEY] as string) : undefined) ?? defaultDir)
+      : defaultDir;
   if (!isWithin(absolute, testDir) && !bound) return undefined;
   const parts = isWithin(absolute, testDir) ? relative(testDir, absolute).split(sep).filter(Boolean) : [];
   const folderModule = directory ? parts[0] : parts.length > 1 ? parts[0] : undefined;
@@ -160,11 +159,18 @@ export function projectTestFiles(projectDir: string): Array<{ path: string; file
     const folder = relative(testDir, dirname(path)).split(sep).filter(Boolean)[0];
     const home = (name: string) => `${slashed(relative(root, join(moduleDirs.get(name) ?? testDir, name)))}/`;
     let problem: string | undefined;
-    if (folder === undefined) problem = module === undefined ? "move it to the folder of its module, in the test folder" : `move it to ${home(module)} (its module: ${module})`;
+    if (folder === undefined)
+      problem = module === undefined ? "move it to the folder of its module, in the test folder" : `move it to ${home(module)} (its module: ${module})`;
     else if (!moduleDirs.has(folder)) problem = module === undefined ? `no module ${folder}` : `no module ${folder}; module: ${module} is in ${home(module)}`;
     else if (module !== undefined && folder !== module) problem = `its module: is ${module}, not ${folder}; move it to ${home(module)}`;
     else if (moduleDirs.get(folder) !== testDir) problem = `move it to ${home(folder)} (the test folder configured for ${folder})`;
-    return { path, file, testDir, ...(folder !== undefined && moduleDirs.has(folder) ? { module: folder } : {}), ...(problem === undefined ? {} : { problem }) };
+    return {
+      path,
+      file,
+      testDir,
+      ...(folder !== undefined && moduleDirs.has(folder) ? { module: folder } : {}),
+      ...(problem === undefined ? {} : { problem }),
+    };
   });
 }
 

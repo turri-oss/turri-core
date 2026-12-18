@@ -21,7 +21,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const spec = "***implementation reqs***\n\n- Python, as [the notes](resources/notes.md) say.\n\n***functional specs***\n\n# it-prints-hello\nIt prints hello.\n";
+const spec =
+  "***implementation reqs***\n\n- Python, as [the notes](resources/notes.md) say.\n\n***functional specs***\n\n# it-prints-hello\nIt prints hello.\n";
 
 describe("a spec kept in a folder of its own, named from the one above", () => {
   beforeEach(() => {

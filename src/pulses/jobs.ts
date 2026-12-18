@@ -209,7 +209,6 @@ const ACTIVITY_LINES = 10;
 /** A long render's full transcript is kept, up to about this much text. */
 const MAX_TRANSCRIPT_CHARS = 600_000;
 
-
 /** How many times a job that failed has its testing scripts looked at, and repaired where they are at fault. */
 export const SCRIPT_REPAIRS = 2;
 
@@ -303,11 +302,7 @@ export function createJobRegistry(options?: {
       const chat = currentChat()?.id;
       const claimed = [...new Set(input.lanes ?? [])];
       const blockers = [
-        ...new Set(
-          claimed
-            .map((lane) => lanes.get(lane))
-            .filter((other): other is string => other !== undefined && jobs.has(other) && !done.has(other)),
-        ),
+        ...new Set(claimed.map((lane) => lanes.get(lane)).filter((other): other is string => other !== undefined && jobs.has(other) && !done.has(other))),
       ];
       for (const lane of claimed) lanes.set(lane, id);
 
@@ -358,7 +353,8 @@ export function createJobRegistry(options?: {
         place,
       );
       // Its ***plain diff, whole: what an earlier session's pulse regenerated is read back from the ledger.
-      if (input.diff !== undefined && input.diff.trim() !== "") record({ kind: "job.diff", diff: input.diff, ...(input.diffWhere !== undefined ? { where: input.diffWhere } : {}) }, place);
+      if (input.diff !== undefined && input.diff.trim() !== "")
+        record({ kind: "job.diff", diff: input.diff, ...(input.diffWhere !== undefined ? { where: input.diffWhere } : {}) }, place);
       places.set(id, place);
 
       const changed = () => {
@@ -382,7 +378,10 @@ export function createJobRegistry(options?: {
         ...(input.module !== undefined ? { module: input.module } : {}),
         specConflict(conflict: SpecConflict) {
           job.specConflict = conflict;
-          this.transcript({ kind: "stage", text: `the spec contradicts itself: functional specs ${conflict.specs.map((spec) => `${spec.module}:${spec.funcId}`).join(" and ")} cannot both hold` });
+          this.transcript({
+            kind: "stage",
+            text: `the spec contradicts itself: functional specs ${conflict.specs.map((spec) => `${spec.module}:${spec.funcId}`).join(" and ")} cannot both hold`,
+          });
           changed();
         },
         stage(label: string) {
@@ -436,17 +435,14 @@ export function createJobRegistry(options?: {
           addAgentReport(job.agents, report);
         },
         now(label: string | undefined, opts?: { keepSince?: boolean }) {
-          job.now =
-            label === undefined
-              ? undefined
-              : { label, since: opts?.keepSince && job.now ? job.now.since : Date.now() };
+          job.now = label === undefined ? undefined : { label, since: opts?.keepSince && job.now ? job.now.since : Date.now() };
           changed();
         },
       };
 
       // Whether the job ahead succeeded or failed, this one gets its turn: each reports on its own -
       // unless the registry retries, and one ahead of it failed for good: then nothing behind it runs.
-      const turn = Promise.allSettled(blockers.map((other) => settled.get(other)));
+      const turn = Promise.allSettled(blockers.map((other) => settled.get(other)).filter((pending) => pending !== undefined));
       const guarded = options?.retries !== undefined;
       const retries = options?.retries ?? 0;
       /** A job's work ran, and did not do what it was asked: it threw, or said it did not pass. */
@@ -480,7 +476,13 @@ export function createJobRegistry(options?: {
         if (options?.repair === undefined || repairs >= SCRIPT_REPAIRS) return false;
         repairs += 1;
         sink.stage(`${stage} (${repairs} of ${SCRIPT_REPAIRS})`);
-        const repair = await withActivity(sink, () => healing("script repair", () => options.repair!(job, fault, input.lanes?.[0]), (found) => found?.wrong));
+        const repair = await withActivity(sink, () =>
+          healing(
+            "script repair",
+            () => options.repair!(job, fault, input.lanes?.[0]),
+            (found) => found?.wrong,
+          ),
+        );
         if (repair === undefined) {
           sink.stage("the testing scripts are not at fault, or were not repaired - going on");
           return false;
@@ -525,19 +527,38 @@ export function createJobRegistry(options?: {
             record({ kind: "environment.error", missing: firstLine(error.missing, 300), source: error.source, sandbox: error.sandbox !== undefined }, place);
             if (error.source === "harness" && options?.diagnose !== undefined) {
               sink.stage("the environment lacks something - working out what to do about it");
-              job.diagnosis = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, [error.message, describeEnvironmentError(error, input.rerun)], log?.file)));
+              job.diagnosis = await withActivity(sink, () =>
+                healing("diagnosis", () => options.diagnose!(job, [error.message, describeEnvironmentError(error, input.rerun)], log?.file)),
+              );
             }
             const environment = describeEnvironmentError(error, input.rerun);
             const { script, scriptRun } = error;
             const fault: ScriptFault = {
               why: [
                 environment,
-                ...(scriptRun !== undefined ? ["", `The harness's own run of the ${scriptRun.kind} testing script did not show it missing - it exited ${scriptRun.exitCode}, not for want of a toolchain:`, scriptRun.output] : []),
+                ...(scriptRun !== undefined
+                  ? [
+                      "",
+                      `The harness's own run of the ${scriptRun.kind} testing script did not show it missing - it exited ${scriptRun.exitCode}, not for want of a toolchain:`,
+                      scriptRun.output,
+                    ]
+                  : []),
                 ...(job.diagnosis !== undefined ? ["", job.diagnosis] : []),
               ].join("\n"),
-              ...(script !== undefined ? { kind: script.kind, script: script.path } : scriptRun !== undefined ? { kind: scriptRun.kind, script: scriptRun.path } : {}),
+              ...(script !== undefined
+                ? { kind: script.kind, script: script.path }
+                : scriptRun !== undefined
+                  ? { kind: scriptRun.kind, script: scriptRun.path }
+                  : {}),
             };
-            if (await repaired(fault, script !== undefined ? "the testing script is at fault - repairing it" : "the pulse stopped on its environment - checking whether its testing scripts are at fault")) {
+            if (
+              await repaired(
+                fault,
+                script !== undefined
+                  ? "the testing script is at fault - repairing it"
+                  : "the pulse stopped on its environment - checking whether its testing scripts are at fault",
+              )
+            ) {
               failures = [];
               attempt = -1;
               continue;
@@ -565,7 +586,9 @@ export function createJobRegistry(options?: {
           // What its last attempt said of itself - where its gate stopped it - stays with the job that failed.
           if (outcome?.details !== undefined) job.details = outcome.details;
           if (providerDown) {
-            throw new Error(`The model provider failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so the pulse and every pulse queued behind it have stopped - nothing about the work, the spec or the testing scripts. Run it again once the provider answers.\n\nThe last attempt ended with:\n${failures.at(-1)!.trim().slice(-4000)}`);
+            throw new Error(
+              `The model provider failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so the pulse and every pulse queued behind it have stopped - nothing about the work, the spec or the testing scripts. Run it again once the provider answers.\n\nThe last attempt ended with:\n${failures.at(-1)!.trim().slice(-4000)}`,
+            );
           }
           if (options?.diagnose !== undefined) {
             sink.stage("the pulse failed again - working out why, and what has to be done");
@@ -602,7 +625,9 @@ export function createJobRegistry(options?: {
           if (failedAhead !== undefined) {
             job.failedForGood = true;
             if (failedAhead.environment !== undefined) {
-              throw new Error(`Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) stopped, and this waits for it.\n\n${failedAhead.environment}`);
+              throw new Error(
+                `Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) stopped, and this waits for it.\n\n${failedAhead.environment}`,
+              );
             }
             throw new Error(
               `Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) failed twice, so nothing queued behind it runs.` +
@@ -662,9 +687,18 @@ export function createJobRegistry(options?: {
             giveSlot();
           }
           finished.finishedAt = Date.now();
-          log?.end(finished.status === "succeeded" ? "finished" : finished.status === "stopped" ? "stopped" : "finished - failed", finished.announce ?? finished.report ?? finished.error, describeAgents(finished.agents));
+          log?.end(
+            finished.status === "succeeded" ? "finished" : finished.status === "stopped" ? "stopped" : "finished - failed",
+            finished.announce ?? finished.report ?? finished.error,
+            describeAgents(finished.agents),
+          );
           // What it wrote for a person goes now, outside debug mode - its log too, which nothing names from then on.
-          if (ran && project !== undefined && !pulseEnded({ job: id, project, ...(input.module !== undefined ? { module: input.module } : {}), lanes: claimed })) delete finished.logFile;
+          if (
+            ran &&
+            project !== undefined &&
+            !pulseEnded({ job: id, project, ...(input.module !== undefined ? { module: input.module } : {}), lanes: claimed })
+          )
+            delete finished.logFile;
           // Why one that did not land did not, kept past the session whatever the debug setting (failure-reports.ts).
           if (ran && project !== undefined) keepFailureReport(project, finished);
           const outcome = finished.details;
@@ -678,7 +712,9 @@ export function createJobRegistry(options?: {
               ms: finished.finishedAt - finished.startedAt,
               usage: finished.usage,
               ...(finished.failedForGood === true ? { failedForGood: true } : {}),
-              ...(finished.status === "stopped" ? { stoppedBy: stoppedBy.get(id) ?? (stopReason !== undefined ? ("turri" as const) : ("person" as const)) } : {}),
+              ...(finished.status === "stopped"
+                ? { stoppedBy: stoppedBy.get(id) ?? (stopReason !== undefined ? ("turri" as const) : ("person" as const)) }
+                : {}),
               ...(finished.error !== undefined ? { error: firstLine(finished.error, 300) } : {}),
               ...(finished.logFile !== undefined ? { logFile: finished.logFile } : {}),
             },
@@ -695,12 +731,14 @@ export function createJobRegistry(options?: {
         });
 
       settled.set(job.id, promise);
-      promise.then(() => {
+      const release = () => {
         controllers.delete(id);
         done.add(id);
         // Release the lanes this job still holds, so a later job does not wait on a ghost.
         for (const lane of claimed) if (lanes.get(lane) === id) lanes.delete(lane);
-      });
+      };
+      // Release even if finalisation throws. Callers of wait still receive the original rejection.
+      promise.then(release, release);
       return job;
     },
 
@@ -850,7 +888,6 @@ export function describeJob(job: Job): string {
   const agents = describeAgents(job.agents ?? []);
   return `${header}\n\n${job.report ?? "(no report)"}${agents.length > 0 ? `\n\n<its agents>\n${agents.join("\n")}\n</its agents>` : ""}`;
 }
-
 
 /**
  * Whether a tool should block rather than hand back a job id.

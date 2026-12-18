@@ -3,7 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { asksOneByOne, COMMAND_OUTCOME, COMMAND_STARTED_REACTION, CONFORM_REFUSED_REACTION, CONFORM_STEPS_REACTION, echoCommand, funcIdsNamedFirst, moduleNamedFirst, shownAfterCommand, toldAfterCommand } from "../../src/chat/extension.ts";
+import {
+  asksOneByOne,
+  COMMAND_OUTCOME,
+  COMMAND_STARTED_REACTION,
+  CONFORM_REFUSED_REACTION,
+  CONFORM_STEPS_REACTION,
+  echoCommand,
+  funcIdsNamedFirst,
+  moduleNamedFirst,
+  shownAfterCommand,
+  toldAfterCommand,
+} from "../../src/chat/extension.ts";
 
 function fakes(options: { appendFails?: boolean } = {}) {
   const notified: Array<{ text: string; level: string }> = [];
@@ -23,15 +34,30 @@ function fakes(options: { appendFails?: boolean } = {}) {
 describe("what a slash command showed the person", () => {
   it("is kept in the chat and put in the conversation unseen, so the agent knows what they mean when they say fix it", () => {
     const { pi, ctx, notified, entries, sent } = fakes();
-    shownAfterCommand(pi, ctx, "/regenerate d365_version_api", "d365_version_api.plain does not parse, so nothing can be regenerated from it yet: Plain syntax error", "error");
+    shownAfterCommand(
+      pi,
+      ctx,
+      "/regenerate d365_version_api",
+      "d365_version_api.plain does not parse, so nothing can be regenerated from it yet: Plain syntax error",
+      "error",
+    );
     expect(entries).toEqual([
-      { type: COMMAND_OUTCOME, data: { command: "/regenerate d365_version_api", text: "d365_version_api.plain does not parse, so nothing can be regenerated from it yet: Plain syntax error", level: "error" } },
+      {
+        type: COMMAND_OUTCOME,
+        data: {
+          command: "/regenerate d365_version_api",
+          text: "d365_version_api.plain does not parse, so nothing can be regenerated from it yet: Plain syntax error",
+          level: "error",
+        },
+      },
     ]);
     expect(notified).toEqual([]);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.message.customType).toBe(COMMAND_OUTCOME);
     expect(sent[0]!.message.display).toBe(false);
-    expect(sent[0]!.message.content).toBe("The person ran /regenerate d365_version_api, and was shown:\nd365_version_api.plain does not parse, so nothing can be regenerated from it yet: Plain syntax error");
+    expect(sent[0]!.message.content).toBe(
+      "The person ran /regenerate d365_version_api, and was shown:\nd365_version_api.plain does not parse, so nothing can be regenerated from it yet: Plain syntax error",
+    );
     expect(sent[0]!.options).toBeUndefined();
   });
 
@@ -69,8 +95,13 @@ describe("a command the person typed", () => {
     // The echo is for the person: the conversation hears what the command said, with the command.
     expect(sent).toEqual([]);
     shownAfterCommand(pi, ctx, "/regenerate d365_restore_api.plain", "Planning d365_restore_api's pulses…", "info", true);
-    expect(entries[1]).toEqual({ type: COMMAND_OUTCOME, data: { command: "/regenerate d365_restore_api.plain", text: "Planning d365_restore_api's pulses…", level: "info", echoed: true } });
-    expect(sent.map((entry) => entry.message.content)).toEqual(["The person ran /regenerate d365_restore_api.plain, and was shown:\nPlanning d365_restore_api's pulses…"]);
+    expect(entries[1]).toEqual({
+      type: COMMAND_OUTCOME,
+      data: { command: "/regenerate d365_restore_api.plain", text: "Planning d365_restore_api's pulses…", level: "info", echoed: true },
+    });
+    expect(sent.map((entry) => entry.message.content)).toEqual([
+      "The person ran /regenerate d365_restore_api.plain, and was shown:\nPlanning d365_restore_api's pulses…",
+    ]);
   });
 });
 
@@ -103,7 +134,10 @@ describe("the module a /regenerate names", () => {
 
 describe("the functional specs a /regenerate or /conform names", () => {
   it("are the module:func-ids typed first, a comma after one allowed, the words after them left", () => {
-    expect(funcIdsNamedFirst(["app:add-task,", "app:list-tasks", "one", "by", "one"])).toEqual({ funcIds: ["app:add-task", "app:list-tasks"], rest: ["one", "by", "one"] });
+    expect(funcIdsNamedFirst(["app:add-task,", "app:list-tasks", "one", "by", "one"])).toEqual({
+      funcIds: ["app:add-task", "app:list-tasks"],
+      rest: ["one", "by", "one"],
+    });
   });
 
   it("are none when the first word is not one, every word left", () => {
@@ -125,7 +159,12 @@ describe("a /conform asking for a pulse a functional spec", () => {
 describe("what the agent does when /conform found a step of adding tests still to take", () => {
   it("is told it alone, as what conform needs first - nothing shown to the person, and nothing called an error", () => {
     const { pi, notified, entries, sent } = fakes();
-    toldAfterCommand(pi, "/conform app.plain", "app has scenarios to test - app:say-hello - and ***test reqs*** but no conformance testing script.", CONFORM_STEPS_REACTION);
+    toldAfterCommand(
+      pi,
+      "/conform app.plain",
+      "app has scenarios to test - app:say-hello - and ***test reqs*** but no conformance testing script.",
+      CONFORM_STEPS_REACTION,
+    );
     expect(entries).toEqual([]);
     expect(notified).toEqual([]);
     expect(sent).toHaveLength(1);
@@ -158,7 +197,15 @@ describe("what the agent does when /conform started nothing for another reason",
 
   it("starts a turn, as a follow-up, so the chat replies without the person typing", () => {
     const { pi, ctx, sent } = fakes();
-    shownAfterCommand(pi, ctx, "/conform app.plain app:nope", "app has no functional spec app:nope. Nothing was started.", "error", true, CONFORM_REFUSED_REACTION);
+    shownAfterCommand(
+      pi,
+      ctx,
+      "/conform app.plain app:nope",
+      "app has no functional spec app:nope. Nothing was started.",
+      "error",
+      true,
+      CONFORM_REFUSED_REACTION,
+    );
     expect(sent[0]!.options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
   });
 });

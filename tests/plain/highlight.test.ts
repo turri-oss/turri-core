@@ -8,7 +8,18 @@ describe("***plain, highlighted by turri's own grammar", () => {
   it("tells a section's header, a concept, a name in backticks, text in quotes, a link and a comment apart", () => {
     expect(read(["***functional specs***", '- :User: sets `HUBSPOT_TOKEN` to "on", as [the docs](docs/a.md) say.', "> not built"])).toEqual([
       ["***functional specs***|section"],
-      ["-|bullet", " |-", ":User:|concept", " sets |-", "`HUBSPOT_TOKEN`|literal", " to |-", '"on"|literal', ", as |-", "[the docs](docs/a.md)|link", " say.|-"],
+      [
+        "-|bullet",
+        " |-",
+        ":User:|concept",
+        " sets |-",
+        "`HUBSPOT_TOKEN`|literal",
+        " to |-",
+        '"on"|literal',
+        ", as |-",
+        "[the docs](docs/a.md)|link",
+        " say.|-",
+      ],
       ["> not built|comment"],
     ]);
   });
@@ -26,7 +37,21 @@ describe("***plain, highlighted by turri's own grammar", () => {
   });
 
   it("reads a test plain file - its module: as a module, its func_id: as an id, both sections, and each scenario's id heading", () => {
-    expect(read(["---", "module: todo", "func_id: add-task", "---", "", "***conformance tests***", "", "# rejects-empty-title", "An empty title is refused.", "", "***acceptance tests***"])).toEqual([
+    expect(
+      read([
+        "---",
+        "module: todo",
+        "func_id: add-task",
+        "---",
+        "",
+        "***conformance tests***",
+        "",
+        "# rejects-empty-title",
+        "An empty title is refused.",
+        "",
+        "***acceptance tests***",
+      ]),
+    ).toEqual([
       ["---|-"],
       ["module:|keyword", " |-", "todo|module"],
       ["func_id:|keyword", " |-", "add-task|id"],
@@ -42,7 +67,12 @@ describe("***plain, highlighted by turri's own grammar", () => {
   });
 
   it("reads a test plain file's module: whole, hyphens and dots and folders too, and its func_id: as an id only when it is one", () => {
-    expect(read(["---", "module: my-app", "func_id: add-task-2", "---"])).toEqual([["---|-"], ["module:|keyword", " |-", "my-app|module"], ["func_id:|keyword", " |-", "add-task-2|id"], ["---|-"]]);
+    expect(read(["---", "module: my-app", "func_id: add-task-2", "---"])).toEqual([
+      ["---|-"],
+      ["module:|keyword", " |-", "my-app|module"],
+      ["func_id:|keyword", " |-", "add-task-2|id"],
+      ["---|-"],
+    ]);
     expect(read(["---", "module: billing.v2", "---"])[1]).toEqual(["module:|keyword", " |-", "billing.v2|module"]);
     expect(read(["---", "module: stdlib/backend/python-flask", "---"])[1]).toEqual(["module:|keyword", " |-", "stdlib/backend/python-flask|module"]);
     // A comment after it is not part of it.

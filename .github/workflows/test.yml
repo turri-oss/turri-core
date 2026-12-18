@@ -1,11 +1,10 @@
 name: test
 
-# The typecheck and the whole suite, for each pull request and each push to main - the check a pull request must pass
+# The core checks and the whole suite, for each pull request and each push to main - the check a pull request must pass
 # before it is merged. The suite calls no model. A pull request from a fork runs here only once the maintainer has
 # approved its run, and with a read-only token: this is `pull_request`, never `pull_request_target`.
 #
-# publish.yml runs the same checks again before it publishes; it stays as it is, since npm's trusted publisher is bound
-# to its filename.
+# publish.yml runs check:full before publishing. Here the packed consumer runs separately on the minimum Node version.
 on:
   pull_request:
   push:
@@ -32,10 +31,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run api:check
-      - run: node scripts/check-consumer-imports.mjs tests/contracts/consumer.mts
-      - run: npm test
+      - run: npm run check
 
   package-contract:
     runs-on: ubuntu-latest

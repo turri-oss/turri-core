@@ -52,7 +52,14 @@ describe("the environment of an agent's command", () => {
   });
   it("passes on only what the host may - the path, the locale, the terminal, the user - and no key or token", () => {
     const { env } = agentEnvironment(module, { hostEnv: host, home });
-    expect(env).toMatchObject({ PATH: "/usr/bin:/bin", LANG: "en_GB.UTF-8", LC_ALL: "en_GB.UTF-8", TERM: "xterm-256color", TZ: "Europe/Ljubljana", USER: "zan" });
+    expect(env).toMatchObject({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_GB.UTF-8",
+      LC_ALL: "en_GB.UTF-8",
+      TERM: "xterm-256color",
+      TZ: "Europe/Ljubljana",
+      USER: "zan",
+    });
     for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "SSH_AUTH_SOCK", "D365_TENANT_ID"]) {
       expect(env[name]).toBeUndefined();
     }
@@ -106,10 +113,18 @@ describe("the environment of an agent's command", () => {
 
 describe("agent-env: the credentials a project passes to its agents", () => {
   it("passes every variable of the dotenv files it names, and the variables it names from turri's own environment", () => {
-    writeFileSync(join(project, ".env"), ["# the Dynamics app", "export D365_CLIENT_ID=client-1", "D365_CLIENT_SECRET='s3cr3t=='", 'D365_URL="https://org.crm.dynamics.com"', ""].join("\n"));
+    writeFileSync(
+      join(project, ".env"),
+      ["# the Dynamics app", "export D365_CLIENT_ID=client-1", "D365_CLIENT_SECRET='s3cr3t=='", 'D365_URL="https://org.crm.dynamics.com"', ""].join("\n"),
+    );
     writeFileSync(join(project, "config.yaml"), "agent-env:\n  files: [.env]\n  vars: [D365_TENANT_ID]\n");
     const result = agentEnvironment(module, { hostEnv: host, home });
-    expect(result.env).toMatchObject({ D365_CLIENT_ID: "client-1", D365_CLIENT_SECRET: "s3cr3t==", D365_URL: "https://org.crm.dynamics.com", D365_TENANT_ID: "tenant-1" });
+    expect(result.env).toMatchObject({
+      D365_CLIENT_ID: "client-1",
+      D365_CLIENT_SECRET: "s3cr3t==",
+      D365_URL: "https://org.crm.dynamics.com",
+      D365_TENANT_ID: "tenant-1",
+    });
     expect(result.passed).toEqual(["D365_CLIENT_ID", "D365_CLIENT_SECRET", "D365_TENANT_ID", "D365_URL"]);
     expect(result.missing).toEqual([]);
     // turri's own are never overridden by what is passed.

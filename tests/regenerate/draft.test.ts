@@ -24,10 +24,12 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
       if (review !== undefined) return (await review.execute("id", { pass: true, problems: [] }), "Reviewed.");
       prompts.push(prompt);
       if (!silent && prompt.startsWith("You have not written anything yet") && prompt.includes(writesOn)) {
-        await session.tools.find((candidate) => candidate.name === "write")!.execute("id", {
-          path: "test_app.py",
-          content: "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1 + 1, 2)\n",
-        });
+        await session.tools
+          .find((candidate) => candidate.name === "write")!
+          .execute("id", {
+            path: "test_app.py",
+            content: "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1 + 1, 2)\n",
+          });
       }
       return "I have thought it through.";
     }),

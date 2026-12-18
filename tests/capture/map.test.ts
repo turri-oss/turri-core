@@ -51,8 +51,10 @@ describe("the map of a codebase", () => {
 
   it("lists each definition with its lines and header - members under their container, nothing inside a function", async () => {
     files({
-      "src/greet.py": "import functools\n\n\n@functools.cache\ndef greet(name: str, *, loud=False) -> str:\n    def inner():\n        return name\n    return inner()\n\n\nclass Greeter(Base):\n    def hello(self, who):\n        return who\n",
-      "src/greet.ts": "export function shout(text: string): string {\n  return text.toUpperCase();\n}\n\nexport const whisper = (text: string) => text.toLowerCase();\n\nexport class Speaker {\n  say(line: string) {\n    return line;\n  }\n}\n\nexport interface Line {\n  text: string;\n}\n",
+      "src/greet.py":
+        "import functools\n\n\n@functools.cache\ndef greet(name: str, *, loud=False) -> str:\n    def inner():\n        return name\n    return inner()\n\n\nclass Greeter(Base):\n    def hello(self, who):\n        return who\n",
+      "src/greet.ts":
+        "export function shout(text: string): string {\n  return text.toUpperCase();\n}\n\nexport const whisper = (text: string) => text.toLowerCase();\n\nexport class Speaker {\n  say(line: string) {\n    return line;\n  }\n}\n\nexport interface Line {\n  text: string;\n}\n",
     });
     const map = await mapCodebase(dir);
     expect(fileOf(map, "src/greet.py").definitions).toEqual([
@@ -89,7 +91,7 @@ describe("the map of a codebase", () => {
   it("links by name in a language whose files use what they do not import", async () => {
     files({
       "store/open.go": "package store\n\nfunc Open(path string) error {\n\treturn nil\n}\n",
-      "store/use.go": "package store\n\nfunc Use() error {\n\treturn Open(\"db\")\n}\n",
+      "store/use.go": 'package store\n\nfunc Use() error {\n\treturn Open("db")\n}\n',
     });
     const map = await mapCodebase(dir);
     expect(fileOf(map, "store/use.go").uses).toEqual(["store/open.go"]);
@@ -146,7 +148,12 @@ describe("the map of a codebase", () => {
   it("says how much of the code a text names, by path and line - a writer's copy's paths too - and which definitions it leaves", async () => {
     files({ "src/greet.py": "def hello():\n    return 1\n\n\ndef bye():\n    return 2\n", "src/notes.go": `package notes\n\n${"// a\n".repeat(10)}` });
     const map = await mapCodebase(dir);
-    expect(accountedFor("greet/hello: src/greet.py:1-2", map)).toEqual({ lines: 2, total: 18, missing: ["src/greet.py: bye (5-6)", "src/notes.go: lines 1-12"], more: 0 });
+    expect(accountedFor("greet/hello: src/greet.py:1-2", map)).toEqual({
+      lines: 2,
+      total: 18,
+      missing: ["src/greet.py: bye (5-6)", "src/notes.go: lines 1-12"],
+      more: 0,
+    });
     const copied = accountedFor(`a: /tmp/turri-subagent/x/code/src/greet.py:5-6, ${join(dir, "src", "notes.go")}`, map);
     expect(copied.missing).toEqual(["src/greet.py: hello (1-2)"]);
     // A writer's copy on Windows, as its agent was shown it.

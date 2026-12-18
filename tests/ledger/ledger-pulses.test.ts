@@ -129,7 +129,14 @@ describe("why a pulse did not land, kept past its session", () => {
   it("is not written for a pulse that was stopped - halted, or its ***plain moved on", async () => {
     startLedger({ mode: "chat", project });
     const registry = createJobRegistry();
-    const job = registry.start({ kind: "regenerate", summary: "backend.plain", module: "backend", pulse: 3, lanes: [join(project, "plain_modules", "backend", "code")], run: async () => ({ report: "", details: { landed: false } }) });
+    const job = registry.start({
+      kind: "regenerate",
+      summary: "backend.plain",
+      module: "backend",
+      pulse: 3,
+      lanes: [join(project, "plain_modules", "backend", "code")],
+      run: async () => ({ report: "", details: { landed: false } }),
+    });
     registry.stop(job.id);
     await registry.wait(job.id);
     stopLedger();

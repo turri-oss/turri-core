@@ -40,11 +40,24 @@ describe("placing a spec diff's lines in their files", () => {
   // The module's own definition with a link comes after a context line of a template it imports - as the spec reads.
   const common = { name: "template/crm_common.plain", text: "***definitions***\n\n- :Provider: is a CRM.\n" };
   const own = { name: "hubspot.plain", text: "***definitions***\n\n- :HubSpotMapping: is described in [resources/mapping.md](resources/mapping.md).\n" };
-  const spec = ["--- a/hubspot.plain", "+++ b/hubspot.plain", "@@ -1,3 +1,5 @@", " - :Provider: is a CRM.", " ", "+- :HubSpotMapping: is described in `[resource]resources/mapping.md`.", ""].join("\n");
+  const spec = [
+    "--- a/hubspot.plain",
+    "+++ b/hubspot.plain",
+    "@@ -1,3 +1,5 @@",
+    " - :Provider: is a CRM.",
+    " ",
+    "+- :HubSpotMapping: is described in `[resource]resources/mapping.md`.",
+    "",
+  ].join("\n");
 
   it("finds a line with a link in the file it is written in - the link as the parser renders it - never in the template beside it", () => {
     const where = locateDiffLines(spec, [own, common]);
-    expect(where[5]).toEqual({ file: "hubspot.plain", line: 3, section: "***definitions***", written: "- :HubSpotMapping: is described in [resources/mapping.md](resources/mapping.md)." });
+    expect(where[5]).toEqual({
+      file: "hubspot.plain",
+      line: 3,
+      section: "***definitions***",
+      written: "- :HubSpotMapping: is described in [resources/mapping.md](resources/mapping.md).",
+    });
   });
 
   it("says how a nested line with a link is written in its file - the link as written, not as the diff reads it - so a host finds it again", () => {
@@ -64,13 +77,27 @@ describe("placing a spec diff's lines in their files", () => {
       "",
     ].join("\n");
     const where = locateDiffLines(diff, [nested]);
-    expect(where[6]).toEqual({ file: "tasks.plain", line: 4, section: "***definitions***", written: "  - It is described in [resources/task list ui.yaml](resources/task list ui.yaml)." });
-    expect(where[7]).toEqual({ file: "tasks.plain", line: 5, section: "***definitions***", written: "  - It looks as [resources/shot.png](resources/shot.png) shows." });
+    expect(where[6]).toEqual({
+      file: "tasks.plain",
+      line: 4,
+      section: "***definitions***",
+      written: "  - It is described in [resources/task list ui.yaml](resources/task list ui.yaml).",
+    });
+    expect(where[7]).toEqual({
+      file: "tasks.plain",
+      line: 5,
+      section: "***definitions***",
+      written: "  - It looks as [resources/shot.png](resources/shot.png) shows.",
+    });
   });
 
   it("says a linked resource's content changed - which item links it, in which file, and its new hash", async () => {
     const { resourceDiff } = await import("../../src/plan/spec-steps.ts");
-    const item = (digest: string) => JSON.stringify({ markdown: "- :HubSpotMapping: is described in `[resource]resources/mapping.md`.", linked_resources: [{ digest, target: "resources/mapping.md", text: "resources/mapping.md" }] });
+    const item = (digest: string) =>
+      JSON.stringify({
+        markdown: "- :HubSpotMapping: is described in `[resource]resources/mapping.md`.",
+        linked_resources: [{ digest, target: "resources/mapping.md", text: "resources/mapping.md" }],
+      });
     const resource = resourceDiff([{ id: "1", section: "definitions", kind: "change", before: item("a1"), after: item("b2"), position: 1 }], "hubspot.plain");
     expect(resource).toContain("+resources/mapping.md, linked by :HubSpotMapping: in hubspot.plain: its content changed, sha256 b2");
   });
@@ -78,7 +105,10 @@ describe("placing a spec diff's lines in their files", () => {
 
 describe("placing a test plain file's lines", () => {
   it("places the lines under a test plain file's header in that file alone, never in the module's frontmatter or another test plain file", () => {
-    const module = { name: "shorty.plain", text: "---\nimports:\n  - stdlib/backend/python-fastapi\n---\n\n***functional specs***\n\n# create-link\nCreates a link.\n" };
+    const module = {
+      name: "shorty.plain",
+      text: "---\nimports:\n  - stdlib/backend/python-fastapi\n---\n\n***functional specs***\n\n# create-link\nCreates a link.\n",
+    };
     const testFile = (funcId: string, scenario: string) => ({
       name: `tests/shorty/${funcId}.plain`,
       text: `---\nmodule: shorty\nfunc_id: ${funcId}\n---\n\n***conformance tests***\n\n# ${scenario}\nIt works.\n\n***acceptance tests***\n`,
@@ -89,7 +119,10 @@ describe("placing a test plain file's lines", () => {
       "--- a/tests/shorty/create-link.plain",
       "+++ b/tests/shorty/create-link.plain",
       "@@ -0,0 +1,11 @@",
-      ...files[2]!.text.replace(/\n$/, "").split("\n").map((line) => `+${line}`),
+      ...files[2]!.text
+        .replace(/\n$/, "")
+        .split("\n")
+        .map((line) => `+${line}`),
     ].join("\n");
     const where = locateDiffLines(diff, files);
     const placed = Object.values(where);

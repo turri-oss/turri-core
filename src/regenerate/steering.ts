@@ -109,7 +109,12 @@ export function steerableChanges(changes: SpecChange[], mine: Set<string>, built
  * the change steers it. `toSpec(tree)` is the work from a tree to the spec, as the job's track sees it; `own` the job's
  * changes, from its record `from` to what it regenerates towards now.
  */
-export function steer(steering: JobSteering, from: MarshalledPlainSource, own: SpecChange[], toSpec: (tree: MarshalledPlainSource) => SpecChange[]): { target: MarshalledPlainSource; agent: MarshalledPlainSource; steered: SpecChange[] } | undefined {
+export function steer(
+  steering: JobSteering,
+  from: MarshalledPlainSource,
+  own: SpecChange[],
+  toSpec: (tree: MarshalledPlainSource) => SpecChange[],
+): { target: MarshalledPlainSource; agent: MarshalledPlainSource; steered: SpecChange[] } | undefined {
   // The job's own functional specs, as it regenerates them; those built before it that it does not touch.
   const mine = new Set(own.filter((change) => change.section === FUNCTIONAL_REQUIREMENTS && change.after !== undefined).map((change) => change.after!));
   const patched = new Set(own.filter((change) => change.section === FUNCTIONAL_REQUIREMENTS && change.kind === "change").map((change) => change.before ?? ""));

@@ -56,12 +56,7 @@ interface LiveVerdict extends Verdict {
   question?: string;
 }
 
-function livePrompt(opts: {
-  rubric: string;
-  scope: string;
-  cleared: string[];
-  replies: string[];
-}): string {
+function livePrompt(opts: { rubric: string; scope: string; cleared: string[]; replies: string[] }): string {
   return renderPrompt("skills/live", {
     hasRubric: opts.rubric !== "",
     rubric: opts.rubric,
@@ -76,18 +71,13 @@ function livePrompt(opts: {
 /** One review pass. Replaceable so the loop around it can be tested without a model. */
 export type JudgePass = (prompt: string) => Promise<LiveVerdict | undefined>;
 
-function defaultJudge(opts: {
-  cwd: string;
-  spec: ContinuousSpec;
-  executor: AgentSession;
-  defaultModel?: string;
-}): JudgePass {
+function defaultJudge(opts: { cwd: string; spec: ContinuousSpec; executor: AgentSession; defaultModel?: string }): JudgePass {
   return async (prompt) => {
     let captured: LiveVerdict | undefined;
     const { session } = await createJudge({
       cwd: opts.cwd,
       verdictTool: createVerdictTool((v) => {
-        captured = v as LiveVerdict;
+        captured = v;
       }),
       modelSpec: opts.spec.model ?? opts.defaultModel,
       borrowAuthFrom: opts.executor,
@@ -136,9 +126,7 @@ export function createLiveReviewer(opts: {
 
   async function onePass(scope: string): Promise<void> {
     passes += 1;
-    const captured = await judge(
-      livePrompt({ rubric: opts.rubric, scope, cleared, replies: [...replies] }),
-    );
+    const captured = await judge(livePrompt({ rubric: opts.rubric, scope, cleared, replies: [...replies] }));
 
     const violations = captured?.verdict === "fail" ? captured.violations : [];
     for (const v of violations) {

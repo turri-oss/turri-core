@@ -19,7 +19,9 @@ afterEach(() => forgetSecretsForTests());
 
 describe("a value, masked", () => {
   it("is replaced by its name wherever it appears whole", () => {
-    expect(maskSecrets(`token=${SECRET}; tenant tenant-4711, again ${SECRET}`)).toBe("token=[D365_CLIENT_SECRET]; tenant [D365_TENANT_ID], again [D365_CLIENT_SECRET]");
+    expect(maskSecrets(`token=${SECRET}; tenant tenant-4711, again ${SECRET}`)).toBe(
+      "token=[D365_CLIENT_SECRET]; tenant [D365_TENANT_ID], again [D365_CLIENT_SECRET]",
+    );
   });
 
   it("is replaced URL-encoded too, as a query string or a form carries it", () => {
@@ -59,7 +61,10 @@ describe("where it is masked", () => {
 
   it.skipIf(process.platform === "win32")("masks a command's output as it streams, a value split between two writes included", async () => {
     const chunks: string[] = [];
-    const run = await runCommand(`printf 's3cr3t/val'; sleep 0.2; printf 'ue+with=chars done'`, { cwd: project, onData: (data) => chunks.push(data.toString("utf8")) });
+    const run = await runCommand(`printf 's3cr3t/val'; sleep 0.2; printf 'ue+with=chars done'`, {
+      cwd: project,
+      onData: (data) => chunks.push(data.toString("utf8")),
+    });
     expect(run.output).toBe("[D365_CLIENT_SECRET] done");
     expect(chunks.join("")).toBe("[D365_CLIENT_SECRET] done");
   });
@@ -92,7 +97,10 @@ describe("where it is masked", () => {
     expect(text).not.toContain("tenant-4711");
     expect(text).toContain("[D365_TENANT_ID]");
     const { startDebugLog } = await import("../../src/ledger/debug-log.ts");
-    const debug = startDebugLog({ subscribe: () => () => {}, systemPrompt: `the token is ${SECRET}` }, { cwd: join(project, "plain_modules", "app", "code"), label: "app coding agent" })!;
+    const debug = startDebugLog(
+      { subscribe: () => () => {}, systemPrompt: `the token is ${SECRET}` },
+      { cwd: join(project, "plain_modules", "app", "code"), label: "app coding agent" },
+    )!;
     debug.prompt(`call it with tenant-4711`);
     debug.note(`ended: ${SECRET}`);
     const written = readFileSync(debug.file, "utf8");

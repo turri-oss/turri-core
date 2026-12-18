@@ -68,7 +68,9 @@ describe("a job's log", () => {
     ]);
     const dir = join(root, ".turri", "jobs");
     const text = readFileSync(join(dir, readdirSync(dir)[0]!), "utf8");
-    expect(text).toContain("── its agents\n  app 1 coding agent · 3 turns · 1 compaction · 18.6k tok · $0.15 · anthropic/claude-sonnet-5\n  app 1 reviewer · 2 turns · 6.2k tok · $0.05");
+    expect(text).toContain(
+      "── its agents\n  app 1 coding agent · 3 turns · 1 compaction · 18.6k tok · $0.15 · anthropic/claude-sonnet-5\n  app 1 reviewer · 2 turns · 6.2k tok · $0.05",
+    );
     expect(describeJob(finished)).toContain("<its agents>\napp 1 coding agent · 3 turns");
   });
 

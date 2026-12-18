@@ -7,7 +7,10 @@ import { checkModels, fixFor, modelsInUse, type ModelAccess } from "../../src/mo
 import { checkProjectModels } from "../../src/doctor/setup.ts";
 
 /** A provider stand-in: the models it knows, and what each answers - an error, or nothing when it answers. */
-function provider(known: Record<string, string[]>, answers: Record<string, string | undefined> = {}): ModelAccess & { asked: string[]; thinking: Array<string | undefined> } {
+function provider(
+  known: Record<string, string[]>,
+  answers: Record<string, string | undefined> = {},
+): ModelAccess & { asked: string[]; thinking: Array<string | undefined> } {
   const asked: string[] = [];
   const thinking: Array<string | undefined> = [];
   return {
@@ -111,8 +114,12 @@ describe("checking the models answer", () => {
     expect(fixFor("amazon-bedrock", "getaddrinfo ENOTFOUND bedrock-runtime.nowhere-1.amazonaws.com")).toContain("AWS_REGION");
     // With the region turri calls it in, the hint says that region and where it comes from - never "set AWS_REGION" alone.
     const turris = "turri calls Bedrock in eu-central-1, the region the models' geography needs - AWS_REGION, set, overrides it";
-    expect(fixFor("amazon-bedrock", "getaddrinfo ENOTFOUND bedrock-runtime.nowhere-1.amazonaws.com", turris)).toBe(`the model has to be served in the region it is called in - ${turris}`);
-    expect(fixFor("amazon-bedrock", "AccessDeniedException: You don't have access to the model with the specified model ID.", turris)).toContain("for its region - turri calls Bedrock in eu-central-1");
+    expect(fixFor("amazon-bedrock", "getaddrinfo ENOTFOUND bedrock-runtime.nowhere-1.amazonaws.com", turris)).toBe(
+      `the model has to be served in the region it is called in - ${turris}`,
+    );
+    expect(fixFor("amazon-bedrock", "AccessDeniedException: You don't have access to the model with the specified model ID.", turris)).toContain(
+      "for its region - turri calls Bedrock in eu-central-1",
+    );
     expect(fixFor("google", "429 Resource has been exhausted (e.g. check quota).")).toContain("try again later");
     // pi has no credentials for it at all: sign in, not "see what the provider said".
     expect(fixFor("anthropic", "Provider is not configured: anthropic")).toBe("sign in to anthropic: ANTHROPIC_API_KEY, or /login in turri");
@@ -126,7 +133,13 @@ describe("turri doctor, in a project", () => {
     const checks = await checkProjectModels(dir, access);
     expect(checks).toEqual([
       expect.objectContaining({ level: "ok", name: "harness-model", detail: expect.stringMatching(/^openai\/gpt-6-astra answered/) }),
-      expect.objectContaining({ level: "missing", name: "coding-model", detail: "openai/gpt-6-luna", more: ["401 Unauthorized"], fix: expect.stringContaining("OPENAI_API_KEY") }),
+      expect.objectContaining({
+        level: "missing",
+        name: "coding-model",
+        detail: "openai/gpt-6-luna",
+        more: ["401 Unauthorized"],
+        fix: expect.stringContaining("OPENAI_API_KEY"),
+      }),
     ]);
   });
 
@@ -138,7 +151,9 @@ describe("turri doctor, in a project", () => {
       codingModel: splitModelSpec("amazon-bedrock/eu.anthropic.claude-sonnet-5-5:low"),
       judgeModel: splitModelSpec("amazon-bedrock/eu.anthropic.claude-haiku-5-5"),
     });
-    const access = provider({ "amazon-bedrock": ["eu.anthropic.claude-opus-5-5", "eu.anthropic.claude-sonnet-5-5", "eu.anthropic.claude-opus-5", "eu.anthropic.claude-haiku-5-5"] });
+    const access = provider({
+      "amazon-bedrock": ["eu.anthropic.claude-opus-5-5", "eu.anthropic.claude-sonnet-5-5", "eu.anthropic.claude-opus-5", "eu.anthropic.claude-haiku-5-5"],
+    });
     const checks = await checkProjectModels(dir, access);
     expect(checks.map((check) => [check.level, check.name, check.detail.split(" ")[0]])).toEqual([
       ["ok", "harness-model", "amazon-bedrock/eu.anthropic.claude-opus-5-5"],

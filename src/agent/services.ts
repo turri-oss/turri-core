@@ -64,7 +64,11 @@ function tail(log: string, lines = LOG_LINES): string {
 export function createServiceTools(options: { dir: string; read?: string[]; write?: string[]; shell?: AgentShell }): ServiceTools {
   let shell = options.shell;
   const shellOf = () =>
-    (shell ??= agentShell({ workdir: options.dir, ...(options.read !== undefined ? { read: options.read } : {}), ...(options.write !== undefined ? { write: options.write } : {}) }));
+    (shell ??= agentShell({
+      workdir: options.dir,
+      ...(options.read !== undefined ? { read: options.read } : {}),
+      ...(options.write !== undefined ? { write: options.write } : {}),
+    }));
   const running = new Map<string, Service>();
   const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
   const logsDir = join(modulesScratchDir(options.dir), "services");
@@ -90,10 +94,12 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
       command: Type.String({ description: "The command that starts it, run from the code folder - e.g. `uvicorn src.main:app --port 8000`" }),
       port: Type.Optional(Type.Number({ description: "The port it listens on: it is up once the port answers" })),
       ready_log: Type.Optional(Type.String({ description: "Text its log prints once it is up - used when it has no port" })),
-      timeout_seconds: Type.Optional(Type.Number({ description: `How long it may take to come up. Default ${DEFAULT_READY_SECONDS}, at most ${MAX_READY_SECONDS}` })),
+      timeout_seconds: Type.Optional(
+        Type.Number({ description: `How long it may take to come up. Default ${DEFAULT_READY_SECONDS}, at most ${MAX_READY_SECONDS}` }),
+      ),
     }),
     async execute(_id, params) {
-      const { name, command, port, ready_log: readyLog, timeout_seconds: seconds } = params as { name: string; command: string; port?: number; ready_log?: string; timeout_seconds?: number };
+      const { name, command, port, ready_log: readyLog, timeout_seconds: seconds } = params;
       if (running.has(name)) return say(`A service called ${name} is running already: stop it first, or give this one another name.`);
       if (running.size >= MAX_SERVICES) return say(`${MAX_SERVICES} services are running already (${[...running.keys()].join(", ")}): stop one first.`);
       const fenced = shellOf();
@@ -125,7 +131,9 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
       const audit = note !== undefined ? `\n\n${note}` : "";
       if (outcome === "READY") {
         const where = port !== undefined ? ` on port ${Math.trunc(port)} - reach it with curl http://127.0.0.1:${Math.trunc(port)}/...` : "";
-        return say(`${name} is up${where}. stop_service stops it; service_logs reads what it prints.\n\n<its log so far>\n${printed}\n</its log so far>${audit}`);
+        return say(
+          `${name} is up${where}. stop_service stops it; service_logs reads what it prints.\n\n<its log so far>\n${printed}\n</its log so far>${audit}`,
+        );
       }
       await stop(service);
       const why = outcome === "EXITED" ? "It exited before it was up" : `It was not up after ${limit} seconds, and was stopped`;
@@ -143,7 +151,7 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
       lines: Type.Optional(Type.Number({ description: `How many of the last lines. Default ${LOG_LINES}` })),
     }),
     async execute(_id, params) {
-      const { name, lines } = params as { name: string; lines?: number };
+      const { name, lines } = params;
       const service = running.get(name);
       if (service === undefined) return say(`No service called ${name} is running.${running.size > 0 ? ` Running: ${[...running.keys()].join(", ")}.` : ""}`);
       const printed = tail(service.log, Math.min(Math.max(Math.trunc(lines ?? LOG_LINES), 1), 1000));
@@ -159,7 +167,7 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
     executionMode: "sequential",
     parameters: Type.Object({ name: Type.String({ description: "The service's name" }) }),
     async execute(_id, params) {
-      const { name } = params as { name: string };
+      const { name } = params;
       const service = running.get(name);
       if (service === undefined) return say(`No service called ${name} is running.`);
       await stop(service);

@@ -14,7 +14,10 @@ let agentDir: string;
 let saved: { agent?: string; home?: string };
 beforeAll(() => {
   agentDir = mkdtempSync(join(tmpdir(), "turri-login-pi-"));
-  saved = { ...(process.env.PI_CODING_AGENT_DIR !== undefined ? { agent: process.env.PI_CODING_AGENT_DIR } : {}), ...(process.env.TURRI_HOME !== undefined ? { home: process.env.TURRI_HOME } : {}) };
+  saved = {
+    ...(process.env.PI_CODING_AGENT_DIR !== undefined ? { agent: process.env.PI_CODING_AGENT_DIR } : {}),
+    ...(process.env.TURRI_HOME !== undefined ? { home: process.env.TURRI_HOME } : {}),
+  };
   process.env.PI_CODING_AGENT_DIR = agentDir;
 });
 afterAll(() => {
@@ -80,7 +83,10 @@ describe("login's questions", () => {
   it("offers to keep the models a config names already, and asks for others when they are not kept", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), quickStartConfig("anthropic"));
     const context = loginContext(dir, { catalogue: noCatalogue });
-    expect(await askLogin(answering("Keep them"), {}, context)).toEqual({ keep: true, models: { harness: "anthropic/claude-opus-5-5", coding: "anthropic/claude-haiku-5-5" } });
+    expect(await askLogin(answering("Keep them"), {}, context)).toEqual({
+      keep: true,
+      models: { harness: "anthropic/claude-opus-5-5", coding: "anthropic/claude-haiku-5-5" },
+    });
     const ask = answering("Choose other models", "Google");
     expect(await askLogin(ask, {}, context)).toEqual({ vendor: "google" });
     expect(ask.asked.map((entry) => entry.question)).toEqual(["This config already names its models. Keep them?", "Which models do you use?"]);
@@ -108,7 +114,10 @@ describe("initConfig with the global config's models", () => {
 
 /** pi's providers as /login reads them: OpenAI with a ChatGPT sign-in and an API key, Google with a key alone. */
 const PROVIDERS: Record<string, SignInSourceProvider> = {
-  openai: { name: "OpenAI", auth: { oauth: { name: "OpenAI (ChatGPT subscription)", loginLabel: "Sign in with ChatGPT" }, apiKey: { name: "OpenAI API key", login: () => undefined } } },
+  openai: {
+    name: "OpenAI",
+    auth: { oauth: { name: "OpenAI (ChatGPT subscription)", loginLabel: "Sign in with ChatGPT" }, apiKey: { name: "OpenAI API key", login: () => undefined } },
+  },
   anthropic: { name: "Anthropic", auth: { oauth: { name: "Anthropic (Claude Pro/Max)" }, apiKey: { name: "Anthropic API key", login: () => undefined } } },
   google: { name: "Google", auth: { apiKey: { name: "Gemini API key", login: () => undefined } } },
 };
@@ -147,7 +156,11 @@ describe("how a provider is signed in to", () => {
 });
 
 /** /login on a stand-in pi: the labels picked in turn, the providers signed in to here, and what it said and opened. */
-async function login(args: string, picks: string[], options: { signedIn?: string[]; stored?: string[]; signIn?: LoginCommandOptions["signIn"]; forgotten?: string[] } = {}) {
+async function login(
+  args: string,
+  picks: string[],
+  options: { signedIn?: string[]; stored?: string[]; signIn?: LoginCommandOptions["signIn"]; forgotten?: string[] } = {},
+) {
   let command: { handler: (args: string, ctx: never) => Promise<void> } | undefined;
   const pi = {
     registerCommand: (name: string, given: typeof command) => {

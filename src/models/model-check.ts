@@ -43,8 +43,7 @@ export function modelsInUse(config: Pick<ProjectConfig, "harnessModel" | "coding
 }
 
 export type ModelVerdict =
-  | { ok: true; spec: string; usedBy: string[]; ms: number }
-  | { ok: false; spec: string; usedBy: string[]; problem: string; fix: string };
+  { ok: true; spec: string; usedBy: string[]; ms: number } | { ok: false; spec: string; usedBy: string[]; problem: string; fix: string };
 
 /** What it takes to talk to a model: pi's runtime, or a stand-in for tests. */
 export interface ModelAccess {
@@ -103,7 +102,10 @@ export async function piModelCatalogue(): Promise<ModelCatalogue> {
 
 /** The ids of `known` closest to `id`, at most three: the most of its words in common - claude, haiku - then the most of its characters in order. */
 export function closestModels(id: string, known: string[]): string[] {
-  const words = id.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word !== "");
+  const words = id
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== "");
   const score = (other: string) => {
     const theirs = other.toLowerCase().split(/[^a-z0-9]+/);
     return words.filter((word) => theirs.includes(word)).length * 100 + commonPrefix(id.toLowerCase(), other.toLowerCase());
@@ -133,7 +135,11 @@ export async function piModelAccess(): Promise<ModelAccess> {
         const reply = await runtime.completeSimple(
           model as Parameters<typeof runtime.completeSimple>[0],
           { messages: [{ role: "user", content: renderPrompt("doctor/model-check"), timestamp: Date.now() }] },
-          { maxTokens: reasoning !== undefined ? 2048 : 64, ...(reasoning !== undefined ? { reasoning: reasoning as never } : {}), signal: AbortSignal.timeout(60_000) },
+          {
+            maxTokens: reasoning !== undefined ? 2048 : 64,
+            ...(reasoning !== undefined ? { reasoning: reasoning as never } : {}),
+            signal: AbortSignal.timeout(60_000),
+          },
         );
         return reply.stopReason === "error" || reply.stopReason === "aborted" ? (reply.errorMessage ?? `the request ended: ${reply.stopReason}`) : undefined;
       } catch (error) {
@@ -166,11 +172,17 @@ export function fixFor(provider: string, problem: string, region?: string): stri
     return `ask for access to this model in the Bedrock console, under model access, for its region${where}`;
   }
   if (/provider is not configured|no credentials|not logged in/.test(text)) return `sign in to ${provider}: ${signIn(provider)}`;
-  if (/401|403|unauthori[sz]ed|forbidden|invalid.*(api key|x-api-key|token|credential)|credential|security token|could not load|unable to locate|expired|no api key|missing api key|authentication/.test(text)) {
+  if (
+    /401|403|unauthori[sz]ed|forbidden|invalid.*(api key|x-api-key|token|credential)|credential|security token|could not load|unable to locate|expired|no api key|missing api key|authentication/.test(
+      text,
+    )
+  ) {
     return `check the credentials pi reads for ${provider}: ${signIn(provider)}`;
   }
   if (/region|endpoint|enotfound|getaddrinfo/.test(text)) {
-    return provider === "amazon-bedrock" ? `the model has to be served in the region it is called in${where}` : "check the network, and the provider's endpoint";
+    return provider === "amazon-bedrock"
+      ? `the model has to be served in the region it is called in${where}`
+      : "check the network, and the provider's endpoint";
   }
   if (/not found|404|does not exist|unknown model|invalid model/.test(text)) return "the provider does not serve this model id: change it in config.turri.yaml";
   if (/429|rate|quota|overloaded|capacity/.test(text)) return "the provider is busy or the quota is used up: try again later";
@@ -190,7 +202,8 @@ export async function checkModels(models: UsedModel[], access: ModelAccess, opti
   return Promise.all(
     models.map(async ({ spec, usedBy, thinking }): Promise<ModelVerdict> => {
       const slash = spec.indexOf("/");
-      if (slash === -1) return { ok: false, spec, usedBy, problem: "not provider/model-id", fix: "write it as provider/model-id - amazon-bedrock/global.openai.gpt-6-astra" };
+      if (slash === -1)
+        return { ok: false, spec, usedBy, problem: "not provider/model-id", fix: "write it as provider/model-id - amazon-bedrock/global.openai.gpt-6-astra" };
       const [provider, id] = [spec.slice(0, slash), spec.slice(slash + 1)];
       const model = access.find(provider, id);
       if (model === undefined) {
@@ -198,17 +211,38 @@ export async function checkModels(models: UsedModel[], access: ModelAccess, opti
         if (known.length === 0) {
           // A provider an extension brings: its extension is not installed - or, installed, not ready.
           const extension = EXTENSION_PROVIDERS[provider];
-          if (extension !== undefined) return { ok: false, spec, usedBy, problem: `${provider} - ${extension.label} - is not there`, fix: `install its pi extension: ${extension.install} - with ${extension.signIn}` };
+          if (extension !== undefined)
+            return {
+              ok: false,
+              spec,
+              usedBy,
+              problem: `${provider} - ${extension.label} - is not there`,
+              fix: `install its pi extension: ${extension.install} - with ${extension.signIn}`,
+            };
           return { ok: false, spec, usedBy, problem: `pi knows no provider ${provider}`, fix: "use a provider pi supports - https://pi.dev" };
         }
         const close = closestModels(id, known);
-        return { ok: false, spec, usedBy, problem: `pi knows no model ${id} at ${provider}`, fix: close.length > 0 ? `did you mean ${close.map((other) => `${provider}/${other}`).join(", ")}?` : `change it in config.turri.yaml to a model pi knows at ${provider}` };
+        return {
+          ok: false,
+          spec,
+          usedBy,
+          problem: `pi knows no model ${id} at ${provider}`,
+          fix:
+            close.length > 0
+              ? `did you mean ${close.map((other) => `${provider}/${other}`).join(", ")}?`
+              : `change it in config.turri.yaml to a model pi knows at ${provider}`,
+        };
       }
       const started = Date.now();
       // How the agents run it: as the config says, else low - a role's own default is at least that.
       const problem = await access.ask(model, thinking ?? "low");
       if (problem === undefined) return { ok: true, spec, usedBy, ms: Date.now() - started };
-      const said = problem.split("\n").find((line) => line.trim() !== "")?.trim().slice(0, 300) ?? problem;
+      const said =
+        problem
+          .split("\n")
+          .find((line) => line.trim() !== "")
+          ?.trim()
+          .slice(0, 300) ?? problem;
       return { ok: false, spec, usedBy, problem: said, fix: fixFor(provider, problem, provider === "amazon-bedrock" ? options.bedrockRegion : undefined) };
     }),
   );

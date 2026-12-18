@@ -97,7 +97,7 @@ export async function createTestReviewer(options: {
           kind: Type.String({
             description:
               '"missing" when a test the specification calls for is not there at all; "bad" when a test is there but weak, wrong or ' +
-              "not black box. Any other word is read as one of the two - one starting with \"missing\" as missing, the rest as bad",
+              'not black box. Any other word is read as one of the two - one starting with "missing" as missing, the rest as bad',
           }),
           what: Type.String({ description: "Exactly what is missing or bad, and what the specification says instead" }),
           blocking: Type.Boolean({
@@ -124,7 +124,8 @@ export async function createTestReviewer(options: {
     customTools: [submit, ...fence.tools],
     tools: [...fence.names, "submit_review"],
     model: options.model,
-    label: `${options.label} test reviewer`, role: "test-reviewer",
+    label: `${options.label} test reviewer`,
+    role: "test-reviewer",
     system: [fence.note, projectAgentsBlock(projectAgentsFiles(options.conformanceDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task: testReviewTask(options),
     compaction: { instructions: REVIEWER_COMPACTION },
@@ -138,7 +139,9 @@ export async function createTestReviewer(options: {
       return (
         verdict ?? {
           pass: false,
-          problems: [{ file: "(all)", kind: "bad", what: "The review gave no verdict. Check every test you added or changed against the rules above yourself." }],
+          problems: [
+            { file: "(all)", kind: "bad", what: "The review gave no verdict. Check every test you added or changed against the rules above yourself." },
+          ],
         }
       );
     },
@@ -160,9 +163,16 @@ export function testReviewTask(options: {
   functionalities: TestedSpec[];
   forChange?: boolean;
 }): string {
-  const scenarios = options.functionalities.flatMap((item) => scenariosOf(item).map((scenario) => ({ module: item.module ?? options.spec.moduleName, funcId: item.funcId, scenario })));
+  const scenarios = options.functionalities.flatMap((item) =>
+    scenariosOf(item).map((scenario) => ({ module: item.module ?? options.spec.moduleName, funcId: item.funcId, scenario })),
+  );
   const mechanical = options.cases !== undefined && options.cases.mechanical;
-  const cases = options.cases === undefined ? [] : mechanical ? conformanceReviewCasesBlock(options.cases) : conformanceReviewCasesBlock(options.cases, options.spec.moduleName);
+  const cases =
+    options.cases === undefined
+      ? []
+      : mechanical
+        ? conformanceReviewCasesBlock(options.cases)
+        : conformanceReviewCasesBlock(options.cases, options.spec.moduleName);
   return renderPrompt("regenerate/conformance-review", {
     testReqs: true,
     context: false,

@@ -10,15 +10,7 @@ export {
   type SessionLaunches,
 } from "./launch-session.ts";
 export { launchTool } from "./launch-tools.ts";
-export {
-  describeLaunchLine,
-  launchText,
-  type Launch,
-  type LaunchCause,
-  type LaunchStatus,
-  type LaunchStopped,
-  type LaunchTrack,
-} from "./launch-track.ts";
+export { describeLaunchLine, launchText, type Launch, type LaunchCause, type LaunchStatus, type LaunchStopped, type LaunchTrack } from "./launch-track.ts";
 export {
   describeHolder,
   followLaunchedLogs,

@@ -43,8 +43,13 @@ async function run(startAt?: string, initial: object = {}) {
   const { prompts, session } = fakeSession();
   const started: string[] = [];
   const app = compileSkill({
-    skill, cwd: dir, runDir: dir, executor: session, report: { step() {}, artifact() {}, gate() {}, judge() {}, outcome() {} },
-    startAt, onStepStart: (step) => started.push(step),
+    skill,
+    cwd: dir,
+    runDir: dir,
+    executor: session,
+    report: { step() {}, artifact() {}, gate() {}, judge() {}, outcome() {} },
+    startAt,
+    onStepStart: (step) => started.push(step),
   }).compile({ checkpointer: new MemorySaver() });
   await app.invoke(initial, { configurable: { thread_id: "t" } });
   return { prompts, started };
@@ -68,7 +73,10 @@ describe("resuming a skill run", () => {
 
   it("knows an interrupted run from a finished one", () => {
     const write = (status: string) =>
-      writeFileSync(join(dir, "run.json"), JSON.stringify({ skill: "demo", status, step: "stack", artifacts: {}, attempts: {}, updatedAt: "2026-09-23T10:00:00.000Z" }));
+      writeFileSync(
+        join(dir, "run.json"),
+        JSON.stringify({ skill: "demo", status, step: "stack", artifacts: {}, attempts: {}, updatedAt: "2026-09-23T10:00:00.000Z" }),
+      );
     write("running");
     expect(interruptedRun(dir, "demo")).toEqual({ step: "stack", updatedAt: "2026-09-23T10:00:00.000Z" });
     expect(interruptedRun(dir, "other")).toBeUndefined();
@@ -94,7 +102,11 @@ describe("a gate the user overrules", () => {
     } as unknown as Skill;
     const { prompts, session } = fakeSession();
     const app = compileSkill({
-      skill: gated, cwd: dir, runDir: dir, executor: session, report: { step() {}, artifact() {}, gate() {}, judge() {}, outcome() {} },
+      skill: gated,
+      cwd: dir,
+      runDir: dir,
+      executor: session,
+      report: { step() {}, artifact() {}, gate() {}, judge() {}, outcome() {} },
     }).compile({ checkpointer: new MemorySaver() });
     const thread = { configurable: { thread_id: "t" } };
     // No artifact, no retries left: it goes to the user, who accepts it anyway.
@@ -117,11 +129,11 @@ describe("the builds after a restart", () => {
       writeCodeRecord(job.buildDir, job.spec.tree as never);
       return { landed: true, report: "" };
     };
-    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run as never });
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run });
     await loop.bringUp("app.plain");
     await loop.drain();
     // A new process: what is built is read from the records, so nothing is built again.
-    const again = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run as never });
+    const again = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run });
     await again.bringUp("app.plain");
     await again.drain();
     expect(ran).toEqual([["one"], ["two"]]);

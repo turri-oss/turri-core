@@ -128,7 +128,9 @@ describe("where turri opens", () => {
     expect(projectPlaceFor(app)).toEqual({ dir: app, found: "none" });
     const opened = await openProject(app, { buildInto: true });
     expect(opened).toMatchObject({ dir: app, found: "none" });
-    expect(opened.note).toBe("plain holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.");
+    expect(opened.note).toBe(
+      "plain holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.",
+    );
     expect(existsSync(join(app, "plain", "config.turri.yaml"))).toBe(false);
 
     rmSync(join(app, "plain", "notes.txt"));
@@ -141,7 +143,11 @@ describe("where turri opens", () => {
     mkdirSync(join(empty, ".git"), { recursive: true });
     expect(await openProject(empty)).toEqual({ dir: empty, found: "none" });
     // Asked to build into a codebase, it says there is none here, and still sets nothing up.
-    expect(await openProject(empty, { buildInto: true })).toEqual({ dir: empty, found: "none", note: "This folder holds no codebase to build into - --in-place does nothing here." });
+    expect(await openProject(empty, { buildInto: true })).toEqual({
+      dir: empty,
+      found: "none",
+      note: "This folder holds no codebase to build into - --in-place does nothing here.",
+    });
     expect(existsSync(join(empty, "plain"))).toBe(false);
 
     const home = codebase("home");

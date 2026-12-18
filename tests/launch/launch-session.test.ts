@@ -69,7 +69,7 @@ describe("what the sentinel is told runs for a pulse", () => {
     expect(told.laterSpecs).toEqual([{ module: "app", funcId: "greet" }]);
     expect(launches.forPulse(third.job).later).toEqual([]);
     // How the person tries it, as the launch that holds it said - the agent's own words.
-    expect(launches.tryIt({ job: first.job })).toBe("runs");
+    expect(launches.tryIt?.({ job: first.job })).toBe("runs");
     // What runs holds the first pulse's commit: carried on after a pause, it is told so.
     expect(launches.resumeText({ job: first.job })).toContain(`It still holds pulse p1's commit, ${first.commit.slice(0, 7)}.`);
   });
@@ -88,7 +88,14 @@ describe("what the sentinel is told runs for a pulse", () => {
     writeFileSync(join(top, "game.py"), "# p2\n");
     recordHistory(top, "p2");
     writePlain(dir, "game.plain", "---\nbase:\n    - app\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# play\ngame plays.\n");
-    const job = { id: "p2", sequence: 2, status: "succeeded", module: "game", details: { landed: true }, cases: { add: [{ module: "game", funcId: "play" }], patch: [], again: [], delete: [] } } as unknown as Job;
+    const job = {
+      id: "p2",
+      sequence: 2,
+      status: "succeeded",
+      module: "game",
+      details: { landed: true },
+      cases: { add: [{ module: "game", funcId: "play" }], patch: [], again: [], delete: [] },
+    } as unknown as Job;
     jobs.push(job);
     launches.landed({ job, plainFile: join(dir, "game.plain"), moduleName: "game", commit: lastCommit(top)!, title: "p2" });
     let ready = false;
@@ -104,7 +111,9 @@ describe("what the sentinel is told runs for a pulse", () => {
     const told = launches.forPulse(below.job);
     expect(told.launch?.codebase).toBe("game");
     expect(told.later.map((each) => each.id)).toEqual(["p2"]);
-    expect(launches.resumeText({ job: below.job })).toContain(`It still holds pulse p1's commit, ${below.commit.slice(0, 7)} - built on app, it holds its code.`);
+    expect(launches.resumeText({ job: below.job })).toContain(
+      `It still holds pulse p1's commit, ${below.commit.slice(0, 7)} - built on app, it holds its code.`,
+    );
   });
 
   it("says launch-after-pulse was off, and waits for nothing, for a pulse of a project that does not launch", async () => {

@@ -1,5 +1,4 @@
-import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS } from "../plain/index.ts";
-import type { DiffWhere } from "../plain/index.ts";
+import { BASE_FUNCTIONAL_SPECS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type DiffWhere } from "../plain/index.ts";
 import { diffFileTexts, resourceDiff, testPlainFileText, type SpecChange, type TestPlainPath } from "./spec-steps.ts";
 
 /**
@@ -52,7 +51,12 @@ export interface TestPlainView {
  * `changeDiff`, each section's items in the order they are written - by file, then by line - rather than in the
  * order the spec is read in, which puts a concept after those it uses: placed by `locate`, as the panels place it.
  */
-export function changeDiffInFiles(changes: SpecChange[], file: string, locate: (diff: string) => DiffWhere, testPlain?: TestPlainView): { diff: string; where: DiffWhere } {
+export function changeDiffInFiles(
+  changes: SpecChange[],
+  file: string,
+  locate: (diff: string) => DiffWhere,
+  testPlain?: TestPlainView,
+): { diff: string; where: DiffWhere } {
   const first = laidOut(changes, file, false, testPlain);
   const where = locate(first.diff);
   const placeOf = (change: SpecChange) => {
@@ -64,7 +68,7 @@ export function changeDiffInFiles(changes: SpecChange[], file: string, locate: (
     if (a.section !== b.section) return a.section < b.section ? -1 : 1;
     const [x, y] = [placeOf(a), placeOf(b)];
     if (x === undefined || y === undefined) return a.position - b.position;
-    return x.file === y.file ? x.line - y.line : (x.file === file ? -1 : y.file === file ? 1 : x.file.localeCompare(y.file));
+    return x.file === y.file ? x.line - y.line : x.file === file ? -1 : y.file === file ? 1 : x.file.localeCompare(y.file);
   });
   const diff = laidOut(ordered, file, true, testPlain).diff;
   return { diff, where: locate(diff) };
@@ -138,20 +142,27 @@ function testPlainDiffs(changes: SpecChange[], testPlain: TestPlainView): string
       return undefined;
     }
   };
-  return changes
-    // A module below's functional specs too: the tip's conformance suite holds the chain's.
-    .filter((change) => change.section === FUNCTIONAL_REQUIREMENTS || change.section === BASE_FUNCTIONAL_SPECS)
-    .flatMap((change) => {
-      const [was, now] = [scenarioCarrier(change.kind === "add" ? undefined : change.before), scenarioCarrier(change.kind === "remove" ? undefined : change.after)];
-      const funcId = now?.id ?? was?.id;
-      if (funcId === undefined) return [];
-      const module = now?.module ?? was?.module ?? testPlain.module;
-      const fileOf = (carrier: typeof was) =>
-        carrier !== undefined && (carrier.conformance_tests ?? []).length + (carrier.acceptance_tests ?? []).length > 0 ? testPlainFileText(module, carrier as never) : "";
-      const diff = diffFileTexts(fileOf(was), fileOf(now), testPlain.pathOf(funcId, module));
-      return diff === "" ? [] : [diff];
-    })
-    .join("");
+  return (
+    changes
+      // A module below's functional specs too: the tip's conformance suite holds the chain's.
+      .filter((change) => change.section === FUNCTIONAL_REQUIREMENTS || change.section === BASE_FUNCTIONAL_SPECS)
+      .flatMap((change) => {
+        const [was, now] = [
+          scenarioCarrier(change.kind === "add" ? undefined : change.before),
+          scenarioCarrier(change.kind === "remove" ? undefined : change.after),
+        ];
+        const funcId = now?.id ?? was?.id;
+        if (funcId === undefined) return [];
+        const module = now?.module ?? was?.module ?? testPlain.module;
+        const fileOf = (carrier: typeof was) =>
+          carrier !== undefined && (carrier.conformance_tests ?? []).length + (carrier.acceptance_tests ?? []).length > 0
+            ? testPlainFileText(module, carrier as never)
+            : "";
+        const diff = diffFileTexts(fileOf(was), fileOf(now), testPlain.pathOf(funcId, module));
+        return diff === "" ? [] : [diff];
+      })
+      .join("")
+  );
 }
 
 /** The changes a job's agent works from: a code job's leave out the test reqs, which are the conformance job's. */

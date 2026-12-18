@@ -12,12 +12,7 @@ import {
 } from "../../src/plain/parser.ts";
 import { renderPlainSource } from "../../src/plain/liquid.ts";
 import { getLoadedTemplates } from "../../src/plain/files.ts";
-import {
-  DEFINITIONS,
-  FUNCTIONAL_REQUIREMENTS,
-  NON_FUNCTIONAL_REQUIREMENTS,
-  getSpecificationItems,
-} from "../../src/plain/spec.ts";
+import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, getSpecificationItems } from "../../src/plain/spec.ts";
 import { MissingFunctionalitiesError, PlainSyntaxError } from "../../src/plain/errors.ts";
 
 /** Mirrors the get_test_data_path / load_test_data pytest fixtures. */
@@ -28,10 +23,7 @@ const loadTestData = (relative: string) => readFileSync(`tests/${relative}`, "ut
 describe("plain file parser", () => {
   const regularSections = {
     definitions: [],
-    "implementation reqs": [
-      { markdown: "- First implementation requirement." },
-      { markdown: "- Second implementation requirement." },
-    ],
+    "implementation reqs": [{ markdown: "- First implementation requirement." }, { markdown: "- Second implementation requirement." }],
     "functional specs": [
       {
         id: "display-hello-world",
@@ -44,9 +36,7 @@ describe("plain file parser", () => {
   };
 
   it("parses a regular plain source", () => {
-    const [, plainSections] = plainFileParser("regular_plain_source.plain", [
-      dataPath("data/plainfileparser"),
-    ]);
+    const [, plainSections] = plainFileParser("regular_plain_source.plain", [dataPath("data/plainfileparser")]);
     expect(plainSections).toEqual(regularSections);
   });
 
@@ -67,9 +57,7 @@ describe("plain file parser", () => {
 
 ***definitions***
 `;
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow(
-      "Syntax error at line 4: Duplicate specification heading (`definitions`)",
-    );
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 4: Duplicate specification heading (`definitions`)");
   });
 
   it("rejects an invalid top level element", () => {
@@ -79,9 +67,7 @@ describe("plain file parser", () => {
 code block
 \`\`\`
 `;
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow(
-      "Syntax error at line 3: Invalid source structure (`code block`)",
-    );
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 3: Invalid source structure (`code block`)");
   });
 
   it("reports a line number that accounts for frontmatter", () => {
@@ -93,23 +79,13 @@ description: 'Plain file with frontmatter'
 
 ***Unknown Section:***
 `;
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow(
-      "Syntax error at line 7: Invalid specification heading (`Unknown Section:`)",
-    );
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 7: Invalid specification heading (`Unknown Section:`)");
   });
 
   it("reports a line number with windows line endings", () => {
     const plainSource =
-      "---\r\n" +
-      "description: 'Plain file with frontmatter'\r\n" +
-      "---\r\n" +
-      "\r\n" +
-      "***definitions***\r\n" +
-      "\r\n" +
-      "***Unknown Section:***\r\n";
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow(
-      "Syntax error at line 7: Invalid specification heading (`Unknown Section:`)",
-    );
+      "---\r\n" + "description: 'Plain file with frontmatter'\r\n" + "---\r\n" + "\r\n" + "***definitions***\r\n" + "\r\n" + "***Unknown Section:***\r\n";
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 7: Invalid specification heading (`Unknown Section:`)");
   });
 
   it("normalizes line endings without duplicating newlines", () => {
@@ -117,9 +93,7 @@ description: 'Plain file with frontmatter'
   });
 
   it("drops commented requirements", () => {
-    const [, plainSections] = plainFileParser("plain_file_parser_with_comments.plain", [
-      dataPath("data/plainfileparser"),
-    ]);
+    const [, plainSections] = plainFileParser("plain_file_parser_with_comments.plain", [dataPath("data/plainfileparser")]);
     expect(plainSections).toEqual({
       ...regularSections,
       "implementation reqs": [{ markdown: "- Second implementation requirement." }],
@@ -127,22 +101,16 @@ description: 'Plain file with frontmatter'
   });
 
   it("drops indented comments", () => {
-    const [, plainSections] = plainFileParser("plain_file_with_comments_indented.plain", [
-      dataPath("data/plainfileparser"),
-    ]);
+    const [, plainSections] = plainFileParser("plain_file_with_comments_indented.plain", [dataPath("data/plainfileparser")]);
     expect(plainSections).toEqual(regularSections);
   });
 
   it("rejects a url link", () => {
-    expect(() => plainFileParser("plain_source_with_url_link.plain", [dataPath("data/plainfile")])).toThrow(
-      "Only relative links are allowed",
-    );
+    expect(() => plainFileParser("plain_source_with_url_link.plain", [dataPath("data/plainfile")])).toThrow("Only relative links are allowed");
   });
 
   it("rejects an absolute link", () => {
-    expect(() =>
-      plainFileParser("plain_source_with_absolute_link.plain", [dataPath("data/plainfile")]),
-    ).toThrow("Only relative links are allowed");
+    expect(() => plainFileParser("plain_source_with_absolute_link.plain", [dataPath("data/plainfile")])).toThrow("Only relative links are allowed");
   });
 
   it("lists the folders it searched for a missing link", () => {
@@ -160,14 +128,9 @@ description: 'Plain file with frontmatter'
   });
 
   it("parses reference links", () => {
-    const [, plainSections] = plainFileParser("task_manager_with_reference_links.plain", [
-      dataPath("data/plainfile"),
-    ]);
+    const [, plainSections] = plainFileParser("task_manager_with_reference_links.plain", [dataPath("data/plainfile")]);
 
-    const assertedResources = [
-      "task_list_ui_specification.yaml",
-      "add_new_task_modal_specification.yaml",
-    ];
+    const assertedResources = ["task_list_ui_specification.yaml", "add_new_task_modal_specification.yaml"];
     const functionalSpecs = getSpecificationItems(plainSections, FUNCTIONAL_REQUIREMENTS)!;
 
     for (const functionalRequirement of functionalSpecs) {
@@ -205,9 +168,7 @@ description: 'Plain file with frontmatter'
     try {
       const [, plainSections] = plainFileParser("task_manager_with_reference_links.plain", [folder]);
       const functionalSpecs = getSpecificationItems(plainSections, FUNCTIONAL_REQUIREMENTS)!;
-      expect(functionalSpecs[1]!.linked_resources).toEqual([
-        { text: "task_list_ui_specification.yaml", target: "task_list_ui_specification.yaml" },
-      ]);
+      expect(functionalSpecs[1]!.linked_resources).toEqual([{ text: "task_list_ui_specification.yaml", target: "task_list_ui_specification.yaml" }]);
       expect(functionalSpecs[2]!.linked_resources).toEqual([
         { text: "add_new_task_modal_specification.yaml", target: "add_new_task_modal_specification.yaml" },
       ]);
@@ -223,21 +184,21 @@ description: 'Plain file with frontmatter'
   });
 
   it("rejects a duplicate specification heading in a file", () => {
-    expect(() =>
-      plainFileParser("duplicate_specification_heading.plain", [dataPath("data/plainfile")]),
-    ).toThrow("Syntax error at line 6 in module 'duplicate_specification_heading': Duplicate specification heading (`definitions`)");
+    expect(() => plainFileParser("duplicate_specification_heading.plain", [dataPath("data/plainfile")])).toThrow(
+      "Syntax error at line 6 in module 'duplicate_specification_heading': Duplicate specification heading (`definitions`)",
+    );
   });
 
   it("rejects missing implementation reqs", () => {
-    expect(() =>
-      plainFileParser("missing_non_functional_requirements.plain", [dataPath("data/plainfile")]),
-    ).toThrow("defines functionalities but specifies no implementation reqs");
+    expect(() => plainFileParser("missing_non_functional_requirements.plain", [dataPath("data/plainfile")])).toThrow(
+      "defines functionalities but specifies no implementation reqs",
+    );
   });
 
   it("rejects a file without implementation reqs", () => {
-    expect(() =>
-      plainFileParser("without_non_functional_requirement.plain", [dataPath("data/plainfile")]),
-    ).toThrow("defines functionalities but specifies no implementation reqs");
+    expect(() => plainFileParser("without_non_functional_requirement.plain", [dataPath("data/plainfile")])).toThrow(
+      "defines functionalities but specifies no implementation reqs",
+    );
   });
 
   it("adds a hint about base modules when implementation reqs are missing", () => {
@@ -259,15 +220,11 @@ description: 'Plain file with frontmatter'
   });
 
   it("rejects a module with no functional specs section", () => {
-    expect(() => plainFileParser("no_functional_specs_section.plain", [dataPath("data/plainfile")])).toThrow(
-      MissingFunctionalitiesError,
-    );
+    expect(() => plainFileParser("no_functional_specs_section.plain", [dataPath("data/plainfile")])).toThrow(MissingFunctionalitiesError);
   });
 
   it("rejects an empty functional specs section", () => {
-    expect(() =>
-      plainFileParser("empty_functional_specs_section.plain", [dataPath("data/plainfile")]),
-    ).toThrow(
+    expect(() => plainFileParser("empty_functional_specs_section.plain", [dataPath("data/plainfile")])).toThrow(
       "has a 'functional specs' section without a `# <func-id>` heading. A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.",
     );
   });
@@ -331,10 +288,7 @@ description: 'Plain file with frontmatter'
 
     // The Python test patches the loader; here the templates are read from disk and the
     // tracking loader is exercised for real.
-    const [renderedFromDisk, loadedFromDisk] = getLoadedTemplates(
-      [dataPath("data/templates")],
-      `{% include "implement.plain", variable_name: "nice" %}\n`,
-    );
+    const [renderedFromDisk, loadedFromDisk] = getLoadedTemplates([dataPath("data/templates")], `{% include "implement.plain", variable_name: "nice" %}\n`);
     expect(renderedFromDisk).toContain("something nice and useful");
     expect(Object.keys(loadedFromDisk)).toEqual(["implement.plain"]);
   });
@@ -365,10 +319,7 @@ Implement something nice and useful
     const [, parsed] = plainFileParser("code_variables.plain", [dataPath("data/templates")]);
     expect(parsed).toEqual({
       definitions: [{ markdown: "- :concept: is a concept." }],
-      "implementation reqs": [
-        { markdown: "- First implementation requirement." },
-        { markdown: "- Second implementation requirement." },
-      ],
+      "implementation reqs": [{ markdown: "- First implementation requirement." }, { markdown: "- Second implementation requirement." }],
       "functional specs": [
         {
           id: "implement",
@@ -557,9 +508,7 @@ Implement something nice and useful
       "| id | name |\n|---|---|\n| 1 | Buy milk |\n\n# list-tasks\nEvery :Task: is listed.\n";
     const functionalities = marshal(plainSource)[FUNCTIONAL_REQUIREMENTS] as Array<{ markdown: string }>;
     // The table is re-rendered with padded cells; the blank lines between the blocks are kept.
-    expect(functionalities[0]!.markdown).toBe(
-      "A :Task: can be added.\n\n```\ntodo add\n```\n\n| id  | name     |\n| --- | -------- |\n| 1   | Buy milk |",
-    );
+    expect(functionalities[0]!.markdown).toBe("A :Task: can be added.\n\n```\ntodo add\n```\n\n| id  | name     |\n| --- | -------- |\n| 1   | Buy milk |");
     expect(functionalities[1]!.markdown).toBe("Every :Task: is listed.");
   });
 
@@ -595,7 +544,6 @@ Implement something nice and useful
     it("allows several concepts in one definition", () => {
       expect(() => parse("concept_validation_several_concepts.plain")).not.toThrow();
     });
-
   });
 
   describe("module directives", () => {
@@ -645,9 +593,7 @@ Implement something nice and useful
   });
 
   it("sorts definitions topologically including unreferenced concepts", () => {
-    const [, plainSource] = plainFileParser("topological_sort_not_referenced.plain", [
-      dataPath("data/plainfileparser"),
-    ]);
+    const [, plainSource] = plainFileParser("topological_sort_not_referenced.plain", [dataPath("data/plainfileparser")]);
     expect(plainSource[DEFINITIONS]).toEqual([
       { markdown: "- :Concept1: is a concept." },
       { markdown: "- :NonReferencedConcept: is a concept." },

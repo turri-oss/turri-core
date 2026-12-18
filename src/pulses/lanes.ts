@@ -1,6 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
-import { buildDirUnder, modulesRoot, projectDirOf } from "../project/index.ts";
-import { resolveBaseChain } from "../project/index.ts";
+import { buildDirUnder, modulesRoot, projectDirOf, resolveBaseChain } from "../project/index.ts";
 
 /**
  * What a job on this spec may write, as lanes for the job registry.

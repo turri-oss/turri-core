@@ -1,6 +1,16 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager, type AgentSession, type ExtensionAPI, type ExtensionFactory, type ExtensionUIContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  getAgentDir,
+  SessionManager,
+  type AgentSession,
+  type ExtensionAPI,
+  type ExtensionFactory,
+  type ExtensionUIContext,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import { runAsk, type AskUserIO, type DialogAsked } from "../agent/index.ts";
 import type { CaptureProgress, SubagentRun } from "../capture/index.ts";
 import {
@@ -92,9 +102,7 @@ export type Question =
   | { kind: "input"; title: string; context?: string };
 
 /** Where a front end shows what turri asks it to: every pulse, one pulse, the spec map, or the sub-agents. */
-export type RevealTarget =
-  | { kind: "pulses" | "map" | "subagents" }
-  | { kind: "pulse" | "subagent"; id: string };
+export type RevealTarget = { kind: "pulses" | "map" | "subagents" } | { kind: "pulse" | "subagent"; id: string };
 
 /** turri makes each chat's pi session itself, and lets it go. */
 export interface ManagedSessions {
@@ -269,8 +277,7 @@ export interface TurriEventMap {
  * happened in one - the pulse (`job`), its module and the chat that asked for it. A provider's error says whether it was
  * waited out (`transient`) - said already as an `incident` - or is for good.
  */
-export type TurriFailure = FailurePlace &
-  ({ what: "provider"; text: string; transient: boolean } | { what: "healer" | "history" | "planner"; text: string });
+export type TurriFailure = FailurePlace & ({ what: "provider"; text: string; transient: boolean } | { what: "healer" | "history" | "planner"; text: string });
 
 /** Where a failure happened: the ledger's run, and the pulse, module and chat when it was in one. */
 export interface FailurePlace {
@@ -502,7 +509,11 @@ export interface Turri {
      * checked (`refused`, with why), written, and what turri fixed at its start changed now. `said` is what changed and
      * when it takes effect, in a line or more.
      */
-    set<K extends SettingKey>(key: K, value: SettingValues[K] | undefined, options?: { module?: string; global?: boolean }): Promise<{ file: string; said: string }>;
+    set<K extends SettingKey>(
+      key: K,
+      value: SettingValues[K] | undefined,
+      options?: { module?: string; global?: boolean },
+    ): Promise<{ file: string; said: string }>;
     /** The values /settings offers for a setting after `typed`. */
     choices(key: SettingKey, typed?: string): string[];
     /**
@@ -562,7 +573,7 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       case "agentCost":
         return emit({ type: "spending", spending: core.spending() });
       default:
-        return emit(event as TurriEvent);
+        return emit(event);
     }
   };
 
@@ -615,7 +626,11 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   const host: TurriHost = {
     onEvent: fromCore,
     onJobChange: (job) => {
-      emit({ type: "job", job: snapshot(job), final: job.replacedBy === undefined && (job.status === "succeeded" || job.status === "failed" || job.status === "stopped") });
+      emit({
+        type: "job",
+        job: snapshot(job),
+        final: job.replacedBy === undefined && (job.status === "succeeded" || job.status === "failed" || job.status === "stopped"),
+      });
       mapMoved();
     },
     onSubagentChange: (subagent, final) => {
@@ -699,11 +714,22 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     core.setDriver({
       async create(chat, sessionFile) {
         const session = await sessions.create({ chat: chat.id, ...(sessionFile !== undefined ? { sessionFile } : {}), persisted: options.persist ?? true });
-        if (chat.instance === undefined) throw new TurriError("extension-not-built", "The front end's session was made without turri's extension: build Turri.extension into it before create resolves.");
+        if (chat.instance === undefined)
+          throw new TurriError(
+            "extension-not-built",
+            "The front end's session was made without turri's extension: build Turri.extension into it before create resolves.",
+          );
         chat.session = session;
         follow(chat.id, session);
       },
-      ...(sessions.show !== undefined ? { show: async (chat: ChatState) => { await sessions.show!(chat.id); core.showing(chat); } } : {}),
+      ...(sessions.show !== undefined
+        ? {
+            show: async (chat: ChatState) => {
+              await sessions.show!(chat.id);
+              core.showing(chat);
+            },
+          }
+        : {}),
       async dispose(chat) {
         if (chat.session !== undefined) await sessions.release?.(chat.id, chat.session);
       },
@@ -722,8 +748,18 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   function follow(chat: string, session: AgentSession): void {
     session.subscribe((event) => {
       // pi announces a custom entry as entry_appended but a delivered custom message as message_end.
-      const entry = event.type === "entry_appended" ? event.entry : event.type === "message_end" && event.message.role === "custom"
-        ? { type: "custom_message" as const, customType: event.message.customType, content: event.message.content, details: event.message.details, display: event.message.display } : undefined;
+      const entry =
+        event.type === "entry_appended"
+          ? event.entry
+          : event.type === "message_end" && event.message.role === "custom"
+            ? {
+                type: "custom_message" as const,
+                customType: event.message.customType,
+                content: event.message.content,
+                details: event.message.details,
+                display: event.message.display,
+              }
+            : undefined;
       if (entry !== undefined && isChatEntry(entry)) emit({ type: "entry", chat, entry: snapshot(entry) });
     });
   }
@@ -772,7 +808,8 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   const work = (kind: "regenerate" | "conform") => async (request: Partial<WorkRequest> & WorkRunOptions & { chat?: string }) => {
     const { chat, ...asked } = request;
     const plainFile = resolve(cwd, asked.plainFile ?? readProjectConfig(cwd).module ?? "");
-    if (asked.plainFile === undefined && readProjectConfig(cwd).module === undefined) throw new TurriError("refused", "Name the module's .plain file: config.turri.yaml names no module.");
+    if (asked.plainFile === undefined && readProjectConfig(cwd).module === undefined)
+      throw new TurriError("refused", "Name the module's .plain file: config.turri.yaml names no module.");
     // Each pulse's end, as the session's events tell it - for the run's report.
     const finished = new Set<(job: Job) => void>();
     const hear = (event: TurriEvent) => {
@@ -805,7 +842,12 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     extension,
     on(...args: unknown[]): () => void {
       const [first, second, third] = args;
-      const listener = typeof first === "function" ? (first as (event: TurriEvent) => void) : (event: TurriEvent) => { if (event.type === first) (second as (event: TurriEvent) => void)(event); };
+      const listener =
+        typeof first === "function"
+          ? (first as (event: TurriEvent) => void)
+          : (event: TurriEvent) => {
+              if (event.type === first) (second as (event: TurriEvent) => void)(event);
+            };
       const { signal } = ((typeof first === "function" ? second : third) ?? {}) as { signal?: AbortSignal };
       if (signal?.aborted === true) return () => {};
       listeners.add(listener);
@@ -814,10 +856,14 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       return off;
     },
     events(options = {}) {
-      return eventStream((listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      }, options.signal, closed);
+      return eventStream(
+        (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        options.signal,
+        closed,
+      );
     },
     chats: {
       list: () => core.chats(),
@@ -825,12 +871,24 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       focused: () => core.shown(),
       focus: (id) => core.show(id),
       async open(asked = {}) {
-        if (sessions === undefined) throw new TurriError("no-chat", frontend === undefined ? "A session with no front end has no chats: open it with a frontend." : "This front end has no chats (sessions: none).");
+        if (sessions === undefined)
+          throw new TurriError(
+            "no-chat",
+            frontend === undefined ? "A session with no front end has no chats: open it with a frontend." : "This front end has no chats (sessions: none).",
+          );
         try {
-          const info = await core.open({ ...(asked.sessionFile !== undefined ? { sessionFile: asked.sessionFile } : {}), ...(asked.title !== undefined ? { title: asked.title } : {}), ...(asked.focus === false ? { hidden: true } : {}) });
+          const info = await core.open({
+            ...(asked.sessionFile !== undefined ? { sessionFile: asked.sessionFile } : {}),
+            ...(asked.title !== undefined ? { title: asked.title } : {}),
+            ...(asked.focus === false ? { hidden: true } : {}),
+          });
           return handle(info.id);
         } catch (error) {
-          throw isTurriError(error) ? error : new TurriError(/the most there can be/.test(String(error)) ? "chat-limit" : "refused", error instanceof Error ? error.message : String(error), { cause: error });
+          throw isTurriError(error)
+            ? error
+            : new TurriError(/the most there can be/.test(String(error)) ? "chat-limit" : "refused", error instanceof Error ? error.message : String(error), {
+                cause: error,
+              });
         }
       },
       adopt: (session) => handle(core.adopt(session).id),
@@ -839,7 +897,10 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
         if (saved === undefined) return [];
         const before = new Set(core.chats().map((chat) => chat.id));
         await core.restore(saved);
-        return core.chats().filter((chat) => !before.has(chat.id)).map((chat) => handle(chat.id));
+        return core
+          .chats()
+          .filter((chat) => !before.has(chat.id))
+          .map((chat) => handle(chat.id));
       },
       close: (id) => core.close(id),
       onHarnessModel: () => core.onHarnessModel(),
@@ -850,11 +911,16 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
         const planned = loop?.planned() ?? [];
         const held = new Set(planned.filter((row) => row.lookedAhead).map((row) => row.module));
         const jobs = core.jobs.list().filter((each) => each.replacedBy === undefined);
-        const busy = planned.some((row) => row.planning !== undefined) || jobs.some((each) => each.status === "running" && (each.kind === "regenerate" || each.kind === "conformance"));
+        const busy =
+          planned.some((row) => row.planning !== undefined) ||
+          jobs.some((each) => each.status === "running" && (each.kind === "regenerate" || each.kind === "conformance"));
         return snapshot({ modules: (loop?.status() ?? []).map((row) => (held.has(row.module) ? { ...row, lookedAhead: true } : row)), jobs, planned, busy });
       },
       jobs: () => snapshot(core.jobs.list()),
-      job: (id) => { const found = job(id); return found !== undefined ? snapshot(found) : undefined; },
+      job: (id) => {
+        const found = job(id);
+        return found !== undefined ? snapshot(found) : undefined;
+      },
       standing: (files) => projectStanding(cwd, { ...(files !== undefined ? { files } : {}), loop: plannedLoop(core.jobs) }),
       map(asked = {}) {
         if (asked.refresh === true) map.refresh();
@@ -913,7 +979,12 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
         const follow = (id: string): void => void track.replaced(id).then((next) => (ours.add(next.id), follow(next.id)));
         follow(launch.id);
         const onOutput = asked.onOutput;
-        const off = onOutput !== undefined ? turri.on("launchOutput", (event) => { if (ours.has(event.launch)) onOutput(event.text); }) : () => {};
+        const off =
+          onOutput !== undefined
+            ? turri.on("launchOutput", (event) => {
+                if (ours.has(event.launch)) onOutput(event.text);
+              })
+            : () => {};
         const stop = () => void track.stop(launch.codebase);
         asked.signal?.addEventListener("abort", stop, { once: true });
         try {
@@ -937,8 +1008,10 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       async set(key, value, asked = {}) {
         const setting = settingOf(key, ruleNames());
         if (setting === undefined) throw new TurriError("not-found", `There is no setting ${String(key)}.`);
-        if (asked.global === true && asked.module !== undefined) throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
-        if (asked.module !== undefined && setting.projectOnly === true) throw new TurriError("refused", `${setting.key} is the whole project's: it is set in config.turri.yaml alone, never in a module's file.`);
+        if (asked.global === true && asked.module !== undefined)
+          throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
+        if (asked.module !== undefined && setting.projectOnly === true)
+          throw new TurriError("refused", `${setting.key} is the whole project's: it is set in config.turri.yaml alone, never in a module's file.`);
         const known = reachableModels();
         const written = givenValue(cwd, setting, value, known.length > 0 ? (model) => known.includes(model) : undefined);
         return changeSetting(
@@ -1016,7 +1089,7 @@ function sessionConfigOverrides(overrides: SessionOverrides | undefined): Config
     ...(overrides.debug !== undefined ? { debug: overrides.debug } : {}),
     ...(overrides.captureConformance !== undefined ? { captureConformance: overrides.captureConformance } : {}),
     ...(overrides.pulseMode !== undefined ? { pulseMode: overrides.pulseMode } : {}),
-  } as ConfigOverrides;
+  };
 }
 
 /**
@@ -1042,7 +1115,8 @@ function listenerThrew(error: unknown): void {
 function frontendDialogs(ask: NonNullable<Frontend["ask"]>, chat: string | undefined): AskUserIO {
   const asking = (asked: DialogAsked | undefined) => ({ ...(chat !== undefined ? { chat } : {}), signal: asked?.signal ?? new AbortController().signal });
   return {
-    select: (title, options, context, at, asked) => ask({ kind: "select", title, options, ...(context !== undefined ? { context } : {}), ...(at !== undefined ? { at } : {}) }, asking(asked)),
+    select: (title, options, context, at, asked) =>
+      ask({ kind: "select", title, options, ...(context !== undefined ? { context } : {}), ...(at !== undefined ? { at } : {}) }, asking(asked)),
     input: (title, context, asked) => ask({ kind: "input", title, ...(context !== undefined ? { context } : {}) }, asking(asked)),
   };
 }
@@ -1051,7 +1125,10 @@ const YES = "Yes";
 
 /** A yes or no put to the person through the front end: true for yes; undefined when they gave no answer. */
 async function askYesNo(ask: NonNullable<Frontend["ask"]>, chat: string | undefined, title: string, body: string): Promise<boolean | undefined> {
-  const answer = await ask({ kind: "select", title, options: [YES, "No"], context: body }, { ...(chat !== undefined ? { chat } : {}), signal: new AbortController().signal });
+  const answer = await ask(
+    { kind: "select", title, options: [YES, "No"], context: body },
+    { ...(chat !== undefined ? { chat } : {}), signal: new AbortController().signal },
+  );
   return answer === undefined ? undefined : answer === YES;
 }
 
@@ -1065,7 +1142,11 @@ function snapshot<T>(value: T): T {
 }
 
 /** The events from now on as an async iterable, until `signal` or `closed` is aborted. */
-function eventStream(subscribe: (listener: (event: TurriEvent) => void) => () => void, signal: AbortSignal | undefined, closed: AbortController): AsyncIterable<TurriEvent> {
+function eventStream(
+  subscribe: (listener: (event: TurriEvent) => void) => () => void,
+  signal: AbortSignal | undefined,
+  closed: AbortController,
+): AsyncIterable<TurriEvent> {
   return {
     [Symbol.asyncIterator]() {
       const queue: TurriEvent[] = [];
@@ -1140,7 +1221,13 @@ function skillAsked(cwd: string, which: string | { dir: string }): Skill {
 }
 
 /** A skill run outside any chat: its questions and escalations put through the front end, its progress as events. */
-async function runSkillOutsideChats(core: TurriCore, which: string | { dir: string }, options: SkillRunOptions, ask: Frontend["ask"], progress: (progress: SkillProgress | null) => void): Promise<SkillResult> {
+async function runSkillOutsideChats(
+  core: TurriCore,
+  which: string | { dir: string },
+  options: SkillRunOptions,
+  ask: Frontend["ask"],
+  progress: (progress: SkillProgress | null) => void,
+): Promise<SkillResult> {
   const { cwd } = core;
   const skill = skillAsked(cwd, which);
   const phases = skill.steps.map((step) => step.name);
@@ -1183,11 +1270,13 @@ async function runSkillOutsideChats(core: TurriCore, which: string | { dir: stri
           gating = step;
           tell({ kind: "gate", step, judges });
         },
-        judge: (index, model, verdict, violations) => tell({ kind: "judge", step: gating, judge: index, model, verdict: verdict === "pass" || verdict === "fail" ? verdict : "none", violations }),
+        judge: (index, model, verdict, violations) =>
+          tell({ kind: "judge", step: gating, judge: index, model, verdict: verdict === "pass" || verdict === "fail" ? verdict : "none", violations }),
         outcome: (step, decision, critique) => tell({ kind: "outcome", step, decision, critique }),
       },
       ...(io !== undefined ? { askUser: (request) => runAsk(request, io) } : {}),
-      escalate: async ({ question, critique }) => (ask !== undefined ? (await askYesNo(ask, undefined, `Review gate: ${skill.name} - ${question}`, critique)) === true : false),
+      escalate: async ({ question, critique }) =>
+        ask !== undefined ? (await askYesNo(ask, undefined, `Review gate: ${skill.name} - ${question}`, critique)) === true : false,
     });
     return { ok: result.ok, artifacts: result.artifacts, output: result.output, runDir };
   } finally {

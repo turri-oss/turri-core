@@ -142,7 +142,6 @@ export function unitReviewRequest(options: {
   });
 }
 
-
 export interface UnitReviewer {
   /** One review: what it is shown (`unitReviewRequest`), and its verdict. No verdict is no pass. */
   review(request: string): Promise<{ pass: boolean; problems: UnitReviewProblem[] }>;
@@ -179,7 +178,9 @@ export async function createUnitReviewer(options: {
       pass: Type.Boolean({ description: "True only when the code does what the specification says and no test is missing or weak" }),
       problems: Type.Array(
         Type.Object({
-          file: Type.String({ description: "The file, relative to the code folder: the code that is wrong, the test file, or the file a missing test belongs in" }),
+          file: Type.String({
+            description: "The file, relative to the code folder: the code that is wrong, the test file, or the file a missing test belongs in",
+          }),
           test: Type.Optional(Type.String({ description: "The test or the function in it, when it is one" })),
           kind: Type.String({
             description:
@@ -207,13 +208,15 @@ export async function createUnitReviewer(options: {
   }) as ToolDefinition;
   const fence = confinedTools({ workdir: options.buildDir, read: [options.buildDir], write: [], noBash: true });
   // A test it doubts, it checks: whether the tests catch a bug put in a copy of the code - the code itself untouched.
-  const canItFail = options.unitScript !== undefined ? [createCanItFailTool({ buildDir: options.buildDir, script: options.unitScript, runs: REVIEWER_CAN_IT_FAIL_RUNS })] : [];
+  const canItFail =
+    options.unitScript !== undefined ? [createCanItFailTool({ buildDir: options.buildDir, script: options.unitScript, runs: REVIEWER_CAN_IT_FAIL_RUNS })] : [];
   const session = await createExecutor({
     cwd: options.buildDir,
     customTools: [submit, ...canItFail, ...fence.tools],
     tools: [...fence.names, ...canItFail.map((tool) => tool.name), "submit_review"],
     model: options.model,
-    label: `${options.label} reviewer`, role: "reviewer",
+    label: `${options.label} reviewer`,
+    role: "reviewer",
     system: [fence.note, projectAgentsBlock(projectAgentsFiles(options.buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
     task: unitReviewTask({ ...options, canItFail: options.unitScript !== undefined }),
     compaction: { instructions: REVIEWER_COMPACTION },
@@ -227,7 +230,13 @@ export async function createUnitReviewer(options: {
       return (
         verdict ?? {
           pass: false,
-          problems: [{ file: "(all)", kind: "bad", what: "The review gave no verdict. Check the code and every unit test you added or changed against the specification yourself." }],
+          problems: [
+            {
+              file: "(all)",
+              kind: "bad",
+              what: "The review gave no verdict. Check the code and every unit test you added or changed against the specification yourself.",
+            },
+          ],
         }
       );
     },
@@ -297,7 +306,11 @@ async function reviewLoop(
   let seen: string | undefined;
   /** What the arbiter dismissed of the last review: the reviewer is told, so it does not raise them again. */
   let letGo: UnitReviewProblem[] = [];
-  const said = (problems: UnitReviewProblem[]) => problems.map((problem) => `${problem.file}${problem.test ? ` ${problem.test}` : ""}: ${problem.what.trim()}`).join("; ").slice(0, 600);
+  const said = (problems: UnitReviewProblem[]) =>
+    problems
+      .map((problem) => `${problem.file}${problem.test ? ` ${problem.test}` : ""}: ${problem.what.trim()}`)
+      .join("; ")
+      .slice(0, 600);
   for (let reviews = 0; reviews < UNIT_REVIEW_LIMIT; reviews += 1) {
     const changed = changedUnitTests(options.buildDir, options.atStart);
     // What the coding agent has written by now: it changes between reviews. The arbiter, fresh each time, reads it whole.
@@ -309,7 +322,9 @@ async function reviewLoop(
         : unitReviewRequest({ diff: diffSinceSnapshot(options.buildDir, seen), changed, account, earlier, letGo });
     seen = workSnapshot(options.buildDir);
     letGo = [];
-    options.stage(`reviewing the code and its unit tests (review ${reviews + 1}): does the code do what the spec says, and does each test fail when that breaks`);
+    options.stage(
+      `reviewing the code and its unit tests (review ${reviews + 1}): does the code do what the spec says, and does each test fail when that breaks`,
+    );
     const review = await reviewer.review(request);
     record({ kind: "review.verdict", reviewer: "unit", review: reviews + 1, pass: review.pass, problems: review.pass ? 0 : review.problems.length });
     if (review.pass) {
@@ -343,7 +358,9 @@ async function reviewLoop(
           options.stage("the arbiter approved the code and its unit tests as they are - what the review still raised is let go, and in the notes");
           return { passed: true, waived, reviews: reviews + 1 };
         }
-        options.stage(`the arbiter upheld ${ruling.upheld.length} of the review's ${review.problems.length} problem${review.problems.length === 1 ? "" : "s"} - the coding agent fixes ${ruling.upheld.length === 1 ? "it" : "those"}`);
+        options.stage(
+          `the arbiter upheld ${ruling.upheld.length} of the review's ${review.problems.length} problem${review.problems.length === 1 ? "" : "s"} - the coding agent fixes ${ruling.upheld.length === 1 ? "it" : "those"}`,
+        );
         problems = ruling.upheld.map((entry) => entry.problem);
         letGo = ruling.dismissed.map((entry) => entry.problem);
       }

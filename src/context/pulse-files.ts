@@ -1,8 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { debugMode } from "../project/index.ts";
+import { debugMode, modulesScratchDir } from "../project/index.ts";
 import { currentJob } from "./activity.ts";
-import { modulesScratchDir } from "../project/index.ts";
 
 /**
  * What a pulse writes only for a person debugging turri, and when it goes.

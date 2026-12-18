@@ -24,7 +24,20 @@ describe("a shell command that runs turri again", () => {
   });
 
   it("lets pi configure and describe itself, and catches it starting an agent", () => {
-    for (const ok of ["pi install npm:some-extension", "pi update", "pi list", "pi config", "pi auth status", "pi --version", "pi --list-models", "pi remove ./ext -l", "turri install https://github.com/earendil-works/pi-claude-code", "turri update --extensions", "turri list", "turri remove ./ext -l"]) {
+    for (const ok of [
+      "pi install npm:some-extension",
+      "pi update",
+      "pi list",
+      "pi config",
+      "pi auth status",
+      "pi --version",
+      "pi --list-models",
+      "pi remove ./ext -l",
+      "turri install https://github.com/earendil-works/pi-claude-code",
+      "turri update --extensions",
+      "turri list",
+      "turri remove ./ext -l",
+    ]) {
       expect(selfInvocation(ok)).toBeUndefined();
     }
     for (const agent of ["pi", 'pi "build the module"', "pi --mode rpc", "pi -c", "pi --model openai/gpt-5.5 -p hi", "pi update && pi -p go"]) {
@@ -80,7 +93,7 @@ describe("a skill's shell", () => {
       );
       await expect(run('pi -p "write the scenarios"')).rejects.toThrow(/starts another agent/);
       const result = await run("echo still runs");
-      expect(result.content.map((part: { text?: string }) => part.text ?? "").join("")).toContain("still runs");
+      expect(result.content.map((part) => (part.type === "text" ? part.text : "")).join("")).toContain("still runs");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

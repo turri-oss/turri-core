@@ -18,14 +18,21 @@ describe("what a skill run changed", () => {
     mkdirSync(join(root, ".turri"), { recursive: true });
     const before = plainEditableFiles(root);
 
-    writeFileSync(join(root, "frontend.plain"), "***implementation reqs***\n\n- Use the [brand theme](resources/brand-theme.css).\n\n***functional specs***\n\n- Show.\n");
+    writeFileSync(
+      join(root, "frontend.plain"),
+      "***implementation reqs***\n\n- Use the [brand theme](resources/brand-theme.css).\n\n***functional specs***\n\n- Show.\n",
+    );
     mkdirSync(join(root, "resources"));
     writeFileSync(join(root, "resources", "brand-theme.css"), ":root { --brand: #0a7; }\n");
     rmSync(join(root, "old.plain"));
     writeFileSync(join(root, "plain_modules", "frontend", "code", "app.ts"), "export {};\n");
     writeFileSync(join(root, ".turri", "log"), "x\n");
 
-    expect(changedFiles(before, plainEditableFiles(root, before.keys()))).toEqual(["frontend.plain", "old.plain (removed)", join("resources", "brand-theme.css")]);
+    expect(changedFiles(before, plainEditableFiles(root, before.keys()))).toEqual([
+      "frontend.plain",
+      "old.plain (removed)",
+      join("resources", "brand-theme.css"),
+    ]);
   });
 
   it("is the testing scripts and config.turri*.yaml too - those named in the config, whatever they are called", () => {
@@ -108,7 +115,9 @@ describe("what a skill's agent may write", () => {
     const [write, edit] = plainWriteTools(root);
     const call = (tool: typeof write, params: object) => tool!.execute("id", params, undefined, undefined, {} as never);
     await expect(call(write, { path: join("dist", "task-manager", "widgets.py"), content: "x = 2\n" })).rejects.toThrow(/not the project's/);
-    await expect(call(edit, { path: join("dist", "task-manager", "widgets.py"), edits: [{ oldText: "x = 1", newText: "x = 2" }] })).rejects.toThrow(/not the project's/);
+    await expect(call(edit, { path: join("dist", "task-manager", "widgets.py"), edits: [{ oldText: "x = 1", newText: "x = 2" }] })).rejects.toThrow(
+      /not the project's/,
+    );
     expect(readFileSync(join(root, "dist", "task-manager", "widgets.py"), "utf8")).toBe("x = 1\n");
 
     await call(write, { path: join("resources", "brand", "logo.svg"), content: "<svg/>" });
@@ -116,21 +125,28 @@ describe("what a skill's agent may write", () => {
   });
 
   it("never leaves a config.turri.yaml that parsed not parsing - the edit that cut a comment line in two is refused", async () => {
-    const config = "# prepare-environment-script: test_scripts/prepare_environment_python.sh\n\n# Optional: the .plain file turri regenerate builds when none is named.\nmodule: shorty.plain\n";
+    const config =
+      "# prepare-environment-script: test_scripts/prepare_environment_python.sh\n\n# Optional: the .plain file turri regenerate builds when none is named.\nmodule: shorty.plain\n";
     writeFileSync(join(root, "config.turri.yaml"), config);
     const [write, edit] = plainWriteTools(root);
     const call = (tool: typeof write, params: object) => tool!.execute("id", params, undefined, undefined, {} as never);
     // The conformance-testing-script skill's agent's own edit, which left " when none is named." behind a comment line.
     const cut = {
       oldText: "# Optional: the .plain file turri regenerate builds",
-      newText: "conformance-tests-script: test_scripts/run_conformance_tests_python.sh\n# prepare-environment-script: test_scripts/prepare_environment_python.sh\n",
+      newText:
+        "conformance-tests-script: test_scripts/run_conformance_tests_python.sh\n# prepare-environment-script: test_scripts/prepare_environment_python.sh\n",
     };
-    await expect(call(edit, { path: "config.turri.yaml", edits: [cut] })).rejects.toThrow(/config\.turri\.yaml, line 5 does not parse: bad indentation .* nothing was written/);
+    await expect(call(edit, { path: "config.turri.yaml", edits: [cut] })).rejects.toThrow(
+      /config\.turri\.yaml, line 5 does not parse: bad indentation .* nothing was written/,
+    );
     await expect(call(write, { path: "config.turri.backend.yaml", content: "unittests-script: a.sh\n  module: b.plain\n" })).rejects.toThrow(/does not parse/);
     expect(readFileSync(join(root, "config.turri.yaml"), "utf8")).toBe(config);
     expect(existsSync(join(root, "config.turri.backend.yaml"))).toBe(false);
 
-    await call(edit, { path: "config.turri.yaml", edits: [{ oldText: "module: shorty.plain\n", newText: "module: shorty.plain\nconformance-tests-script: test_scripts/run_conformance_tests_python.sh\n" }] });
+    await call(edit, {
+      path: "config.turri.yaml",
+      edits: [{ oldText: "module: shorty.plain\n", newText: "module: shorty.plain\nconformance-tests-script: test_scripts/run_conformance_tests_python.sh\n" }],
+    });
     expect(readFileSync(join(root, "config.turri.yaml"), "utf8")).toContain("\nconformance-tests-script: test_scripts/run_conformance_tests_python.sh\n");
     // One that does not parse already is put right a step at a time.
     writeFileSync(join(root, "config.turri.yaml"), " broken: [\nmodule: a.plain\n");

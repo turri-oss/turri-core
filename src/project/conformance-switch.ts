@@ -1,6 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { adoptLegacyConfig, CONFIG_FILE, CONFIG_KEYS, configForSpec, readConfigFile, readProjectConfig, moduleConfigFileIn, configModuleFor, moduleConfigsOf } from "./config.ts";
+import {
+  adoptLegacyConfig,
+  CONFIG_FILE,
+  CONFIG_KEYS,
+  configForSpec,
+  readConfigFile,
+  readProjectConfig,
+  moduleConfigFileIn,
+  configModuleFor,
+  moduleConfigsOf,
+} from "./config.ts";
 import { withSetting, writeSetting } from "./config-edit.ts";
 import { renderPrompt } from "../prompts/index.ts";
 
@@ -32,7 +42,10 @@ export function conformanceTestsOn(plainFile: string): boolean {
 /** Whether the project conformance tests anything: its own config, or a module's own file - for the chat's tools, which are the project's. */
 export function conformanceTestsOnIn(project: string): boolean {
   try {
-    return readProjectConfig(project).conformanceTests === true || moduleConfigsOf(project).some((module) => readProjectConfig(project, module).conformanceTests === true);
+    return (
+      readProjectConfig(project).conformanceTests === true ||
+      moduleConfigsOf(project).some((module) => readProjectConfig(project, module).conformanceTests === true)
+    );
   } catch {
     return false;
   }

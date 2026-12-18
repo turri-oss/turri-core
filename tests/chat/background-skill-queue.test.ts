@@ -40,22 +40,28 @@ afterEach(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-function chatTools() {
+async function chatTools() {
   const tools = new Map<string, { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }>();
-  const pi = new Proxy({}, {
-    get: (_target, key) =>
-      key === "registerTool" ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool) : () => undefined,
-  }) as never;
-  createTurriCore().extension(pi);
+  const pi = new Proxy(
+    {},
+    {
+      get: (_target, key) =>
+        key === "registerTool"
+          ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool)
+          : () => undefined,
+    },
+  ) as never;
+  await createTurriCore().extension(pi);
   const ctx = { hasUI: true, mode: "tui", model: undefined, sessionManager: { getBranch: () => [] } };
-  return (plainFile: string) => tools.get("cultivate")!.execute("id", { skill: "implement-unit-testing-script", plainFile, context: "two stacks" }, undefined, undefined, ctx);
+  return (plainFile: string) =>
+    tools.get("cultivate")!.execute("id", { skill: "implement-unit-testing-script", plainFile, context: "two stacks" }, undefined, undefined, ctx);
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe("a background skill asked for a second module while it runs for one", () => {
   it("waits its turn and runs once the first ends - its module's script counted as being written all along", async () => {
-    const cultivate = chatTools();
+    const cultivate = await chatTools();
     expect((await cultivate("backend.plain")).content[0]!.text).toContain("is writing the unit testing script for backend.plain");
     const queued = (await cultivate("frontend.plain")).content[0]!.text;
     expect(queued).toContain("running in the background for backend.plain; the run for frontend.plain starts once it ends");
@@ -74,7 +80,7 @@ describe("a background skill asked for a second module while it runs for one", (
   });
 
   it("is the run under way, asked for the same module again - nothing new started or queued", async () => {
-    const cultivate = chatTools();
+    const cultivate = await chatTools();
     await cultivate("backend.plain");
     expect((await cultivate("backend.plain")).content[0]!.text).toContain("running in the background already");
     await cultivate("frontend.plain");

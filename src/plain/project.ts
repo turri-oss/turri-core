@@ -5,20 +5,8 @@ import { collectConcepts } from "./concepts.ts";
 import { MissingTestPlainFileError, PlainSyntaxError, UnsupportedBase64Content } from "./errors.ts";
 import { findLargeBase64Blob, relativeResourcePath } from "./files.ts";
 import { keptForParse, parseModuleChain } from "./parser.ts";
-import {
-  ACCEPTANCE_TESTS,
-  CONFORMANCE_TESTS,
-  getFunctionalSpecs,
-  type MarshalledPlainSource,
-} from "./spec.ts";
-import {
-  isTestPlainFile,
-  loadFrontmatter,
-  parseTestPlainFileSource,
-  scenarioItem,
-  validateScenarioConcepts,
-  type TestPlainFile,
-} from "./test-plain-file.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, getFunctionalSpecs, type MarshalledPlainSource } from "./spec.ts";
+import { isTestPlainFile, loadFrontmatter, parseTestPlainFileSource, scenarioItem, validateScenarioConcepts, type TestPlainFile } from "./test-plain-file.ts";
 
 /** Port of project.py: a module with its base chain and the test plain files bound to its functionalities. */
 
@@ -107,13 +95,14 @@ export function bindTestPlainFiles(
     }
     if (!isTestPlainFile(metadata)) {
       throw new PlainSyntaxError(
-        `Plain syntax error: File '${name}' is under a test folder but is not a test plain file: its ` +
-          "frontmatter needs the keys `module:` and `func_id:`.",
+        `Plain syntax error: File '${name}' is under a test folder but is not a test plain file: its ` + "frontmatter needs the keys `module:` and `func_id:`.",
       );
     }
 
     // Each file once for the length of a parse scope: every module above it in its chain binds it again.
-    const parsed = keptForParse(`testPlainFile\0${path}\0${name}\0${templateDirs.join("\0")}\0${text}`, () => parseTestPlainFileSource(text, name, templateDirs, {}));
+    const parsed = keptForParse(`testPlainFile\0${path}\0${name}\0${templateDirs.join("\0")}\0${text}`, () =>
+      parseTestPlainFileSource(text, name, templateDirs, {}),
+    );
     const tree = trees.get(parsed.module);
     if (tree === undefined) {
       throw new PlainSyntaxError(
@@ -181,12 +170,7 @@ export function checkTestPlainFiles(chain: Array<[string, MarshalledPlainSource]
  * `templateDirs[0]` is the entry module's folder; test plain files are named relative to it. With
  * `requireTestPlainFiles`, every functionality of every module in the chain needs a test plain file.
  */
-export function parseProject(
-  plainFileName: string,
-  templateDirs: string[],
-  testDirs: string[],
-  requireTestPlainFiles: boolean,
-): ProjectParseResult {
+export function parseProject(plainFileName: string, templateDirs: string[], testDirs: string[], requireTestPlainFiles: boolean): ProjectParseResult {
   const chain = parseModuleChain(plainFileName, templateDirs).map(([name, tree]): [string, MarshalledPlainSource] => [name, structuredClone(tree)]);
   const bound = bindTestPlainFiles(chain, testDirs, templateDirs, templateDirs[0]!);
   if (requireTestPlainFiles) checkTestPlainFiles(chain, bound);
@@ -194,10 +178,7 @@ export function parseProject(
 }
 
 /** Every functionality of the chain, in render order, with no test plain file bound to it. turri's: it lists them all. */
-export function missingTestPlainFiles(
-  chain: Array<[string, MarshalledPlainSource]>,
-  bound: BoundTestPlainFile[],
-): Array<{ module: string; funcId: string }> {
+export function missingTestPlainFiles(chain: Array<[string, MarshalledPlainSource]>, bound: BoundTestPlainFile[]): Array<{ module: string; funcId: string }> {
   const boundFunctionalities = new Set(bound.map((item) => `${item.parsed.module}\0${item.parsed.funcId}`));
   const missing: Array<{ module: string; funcId: string }> = [];
   for (const [moduleName, tree] of chain) {

@@ -30,13 +30,7 @@ export {
   type RunView,
 } from "./ledger-view.ts";
 export { chainSpec, codebaseCompletion, conformanceRefusal } from "./loop-chain.ts";
-export {
-  bringUpOrRegenerateAgain,
-  describeDrift,
-  describeModules,
-  isUpToDate,
-  takeOutNote,
-} from "./loop-describe.ts";
+export { bringUpOrRegenerateAgain, describeDrift, describeModules, isUpToDate, takeOutNote } from "./loop-describe.ts";
 export {
   TestingStepsMissing,
   type DriftReport,
@@ -51,12 +45,7 @@ export {
 export { createWorkLoop } from "./loop.ts";
 export { lookAhead, nextPulses } from "./preview.ts";
 export type { ModuleState } from "./run-report.ts";
-export {
-  scriptsBeingWrittenIn,
-  scriptsWritten,
-  testingScriptChanged,
-  writingScript,
-} from "./scripts-being-written.ts";
+export { scriptsBeingWrittenIn, scriptsWritten, testingScriptChanged, writingScript } from "./scripts-being-written.ts";
 export {
   countOf,
   createSpecMapSource,
@@ -75,13 +64,4 @@ export {
   type Rung,
 } from "./spec-map.ts";
 export { projectStanding, projectStandingAt, readDrift, type ModuleStanding } from "./standing.ts";
-export {
-  exportCode,
-  planWork,
-  runWork,
-  type ExportResult,
-  type StartOverQuestion,
-  type WorkRequest,
-  type WorkResult,
-  type WorkRunOptions,
-} from "./work.ts";
+export { exportCode, planWork, runWork, type ExportResult, type StartOverQuestion, type WorkRequest, type WorkResult, type WorkRunOptions } from "./work.ts";

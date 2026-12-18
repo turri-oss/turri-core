@@ -36,7 +36,11 @@ export function asksModels(options: DoctorOptions): options is DoctorOptions & {
 export function modelChoices(given: DoctorModels): Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel">> {
   const choice = (spec: string | undefined) => (spec !== undefined && spec.trim() !== "" ? splitModelSpec(spec.trim()) : undefined);
   const [harnessModel, codingModel, judgeModel] = [choice(given.harnessModel), choice(given.codingModel), choice(given.judgeModel)];
-  return { ...(harnessModel !== undefined ? { harnessModel } : {}), ...(codingModel !== undefined ? { codingModel } : {}), ...(judgeModel !== undefined ? { judgeModel } : {}) };
+  return {
+    ...(harnessModel !== undefined ? { harnessModel } : {}),
+    ...(codingModel !== undefined ? { codingModel } : {}),
+    ...(judgeModel !== undefined ? { judgeModel } : {}),
+  };
 }
 
 /** The models given, as specs. */

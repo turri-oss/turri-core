@@ -56,9 +56,9 @@ export function regionInGeography(region: string, geography: string): boolean {
     au: ["ap-southeast-2", "ap-southeast-4"],
     in: ["ap-south-1", "ap-south-2"],
   };
-  if (exact[geography] !== undefined) return exact[geography]!.includes(region);
+  if (exact[geography] !== undefined) return exact[geography].includes(region);
   const prefix: Record<string, string> = { eu: "eu-", apac: "ap-", ca: "ca-", "us-gov": "us-gov-", us: "us-" };
-  if (prefix[geography] !== undefined) return region.startsWith(prefix[geography]!) && (geography !== "us" || !region.startsWith("us-gov-"));
+  if (prefix[geography] !== undefined) return region.startsWith(prefix[geography]) && (geography !== "us" || !region.startsWith("us-gov-"));
   // global and in-region: any region serves them.
   return true;
 }
@@ -160,7 +160,9 @@ export function applyBedrockRegion(projectDir: string, options: { also?: string[
 /** A line on the region, for a model check: what turri set and how to override it - or the conflict it would not guess. */
 export function describeBedrockRegion(decided: BedrockRegion): string | undefined {
   if (decided.conflict !== undefined) {
-    const needs = decided.conflict.map((each) => `${each.models.join(", ")} need${each.models.length === 1 ? "s" : ""} ${each.region} (${each.geography})`).join("; ");
+    const needs = decided.conflict
+      .map((each) => `${each.models.join(", ")} need${each.models.length === 1 ? "s" : ""} ${each.region} (${each.geography})`)
+      .join("; ");
     return `the Bedrock models need two AWS regions - ${needs} - and one AWS_REGION serves every model: turri set none. Use models of one geography, or global ones.`;
   }
   if (decided.region === undefined) return undefined;

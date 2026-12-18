@@ -29,10 +29,12 @@ import {
   toldAfterCommand,
 } from "./chat-commands-work.ts";
 import {
+  CAPTURE_HINT,
   chatRulesBlock,
   conversationSystemPrompt,
   machineBlock,
   machineNeeds,
+  NEW_PROJECT,
   parallelJobs,
   projectConfigBlock,
   registerBranding,
@@ -74,7 +76,6 @@ import {
   workLoopFor,
   workLoops,
 } from "./chat-state.ts";
-import { CAPTURE_HINT, NEW_PROJECT } from "./chat-context.ts";
 import { createChats, scopedToChat, type ChatLink, type TurriCore, type TurriHost } from "./chats.ts";
 import { describeTurnIncident, JobStoppedError, onModelEvent, setClient, type ClientInfo } from "../context/index.ts";
 import { describeDiagnosis, diagnoseFailure, repairTestingScript, type ScriptFault } from "../healing/index.ts";
@@ -104,8 +105,27 @@ import {
   writeSetting,
 } from "../project/index.ts";
 import { loadRules } from "../prompts/index.ts";
-import { createJobRegistry, describeModules, didNotPass, failureEvidence, shouldWait, testingScriptChanged, writingScript, type Job, type JobRegistry } from "../pulses/index.ts";
-import { conversationCommand, conversationSettled, conversationWriting, machineChange, machineChangeReason, runsBuiltCode, sweepOrphanedGroups, writesPlain } from "../sandbox/index.ts";
+import {
+  createJobRegistry,
+  describeModules,
+  didNotPass,
+  failureEvidence,
+  shouldWait,
+  testingScriptChanged,
+  writingScript,
+  type Job,
+  type JobRegistry,
+} from "../pulses/index.ts";
+import {
+  conversationCommand,
+  conversationSettled,
+  conversationWriting,
+  machineChange,
+  machineChangeReason,
+  runsBuiltCode,
+  sweepOrphanedGroups,
+  writesPlain,
+} from "../sandbox/index.ts";
 import {
   checkedSpecs,
   ignoredGuidance,
@@ -239,7 +259,12 @@ export function createTurriCore(
   const busy = () => planning || running.size > 0 || subagents.busy();
   const updateActivity = (job?: Job) => {
     const before = busy();
-    if (!job) planning = workLoops.get(jobs)?.loop.planned().some((row) => row.planning !== undefined) ?? false;
+    if (!job)
+      planning =
+        workLoops
+          .get(jobs)
+          ?.loop.planned()
+          .some((row) => row.planning !== undefined) ?? false;
     else if (job.status === "running" && (job.kind === "regenerate" || job.kind === "conformance")) running.add(job.id);
     else running.delete(job.id);
     if (busy() !== before) core?.changed();
@@ -329,7 +354,12 @@ export function createTurriCore(
   const spending = createSessionSpending();
   core = createChats({
     spending,
-    onDispose: () => { checkpoints?.dispose(); stopModelEvents(); closeLedger?.(); setClient(undefined); },
+    onDispose: () => {
+      checkpoints?.dispose();
+      stopModelEvents();
+      closeLedger?.();
+      setClient(undefined);
+    },
     cwd,
     launches,
     host,
@@ -461,7 +491,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
     if (toldByWaitingCall(jobs, job) && job.specConflict === undefined) return;
     // A spec that contradicts itself is the person's to settle, now: the agent is started on it.
     if (job.specConflict !== undefined) {
-      sendChatMessage(pi,
+      sendChatMessage(
+        pi,
         { customType: SPEC_CONFLICT_MESSAGE, content: specConflictTask(job.specConflict), display: false, details: { jobId: job.id } },
         { triggerTurn: true },
       );
@@ -475,7 +506,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
     }
     // A front end that shows the person the pulse's end itself: one that landed is told to the agent with no turn of its own.
     const quiet = host.pulseEndsShown === true && job.status === "succeeded" && !didNotPass(job);
-    sendChatMessage(pi,
+    sendChatMessage(
+      pi,
       {
         customType: "turri_job",
         content: pulseEndNote(job, { launching, quiet }),
@@ -512,7 +544,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       ...(current !== undefined ? { dir: launchedDir(current) } : {}),
       ...(context.focused !== undefined ? { focused: context.focused } : {}),
     });
-    sendChatMessage(pi,
+    sendChatMessage(
+      pi,
       { customType: SENTINEL_CHECK_MESSAGE, content, display: false, details: { checkId: check.id, module: check.module, funcIds: check.funcIds } },
       { triggerTurn: true },
     );
@@ -541,7 +574,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
     } catch {
       /* a config that cannot be read launches nothing */
     }
-    sendChatMessage(pi,
+    sendChatMessage(
+      pi,
       { customType: JOB_LANDED_MESSAGE, content: landedNote(job, { shown, launching }), display: false, details: { jobId: job.id, status: job.status } },
       shown ? { triggerTurn: false } : { triggerTurn: true, deliverAs: "followUp" },
     );
@@ -622,21 +656,34 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       }
     }
     if (isSentinel) {
-      const prompt = [event.systemPrompt, sentinelPrompt(cwd, { extraTools: hostSentinelTools.map((tool) => tool.name), ...(host.sentinel?.surface !== undefined ? { surface: host.sentinel.surface } : {}) }), projectConfigBlock(cwd), rulesBlock()].join("\n\n");
+      const prompt = [
+        event.systemPrompt,
+        sentinelPrompt(cwd, {
+          extraTools: hostSentinelTools.map((tool) => tool.name),
+          ...(host.sentinel?.surface !== undefined ? { surface: host.sentinel.surface } : {}),
+        }),
+        projectConfigBlock(cwd),
+        rulesBlock(),
+      ].join("\n\n");
       return { systemPrompt: host.systemPrompt !== undefined ? host.systemPrompt(prompt, link.id) : prompt };
     }
     return {
-      systemPrompt: conversationSystemPrompt(event.systemPrompt, host, [
-        TOOLS_NOT_CLI,
-        NEW_PROJECT,
-        CAPTURE_HINT,
-        pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true),
-        // Conformance tests - what they are, whether they are on here, and how they are turned on: every turn, read afresh.
-        conformanceBlock(conformanceTestsOnIn(cwd)),
-        projectConfigBlock(cwd),
-        machineBlock(cwd, machine.now()),
-        rulesBlock(),
-      ], link.id),
+      systemPrompt: conversationSystemPrompt(
+        event.systemPrompt,
+        host,
+        [
+          TOOLS_NOT_CLI,
+          NEW_PROJECT,
+          CAPTURE_HINT,
+          pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true),
+          // Conformance tests - what they are, whether they are on here, and how they are turned on: every turn, read afresh.
+          conformanceBlock(conformanceTestsOnIn(cwd)),
+          projectConfigBlock(cwd),
+          machineBlock(cwd, machine.now()),
+          rulesBlock(),
+        ],
+        link.id,
+      ),
     };
   });
 
@@ -686,7 +733,10 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
   pi.on("tool_call", (event) => {
     // The sentinel reads, and puts what it finds to the person: whatever else it calls is refused.
     if (isSentinel && !sentinelAllowed.has(event.toolName)) {
-      return { block: true, reason: `${event.toolName} is not one of the sentinel's tools: it fixes the project's testing scripts and their config, and nothing else. Put what needs doing to the person with notify_person.` };
+      return {
+        block: true,
+        reason: `${event.toolName} is not one of the sentinel's tools: it fixes the project's testing scripts and their config, and nothing else. Put what needs doing to the person with notify_person.`,
+      };
     }
     const command = (event.input as { command?: unknown }).command;
     // turri changes nothing of the machine's - no install, no system setting - asked or not, through any tool that runs a
@@ -696,7 +746,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       if (changes !== undefined) return { block: true, reason: machineChangeReason(changes) };
       // The sentinel's write and edit reach its tooling alone: a host's command does not write ***plain for it.
       const plain = isSentinel ? writesPlain(command) : undefined;
-      if (plain !== undefined) return { block: true, reason: `${plain} is ***plain: the sentinel never changes it - put what it needs to the person with notify_person.` };
+      if (plain !== undefined)
+        return { block: true, reason: `${plain} is ***plain: the sentinel never changes it - put what it needs to the person with notify_person.` };
       // Nor does a host's terminal start the code in plain_modules for it: what it tests is what is launched.
       const built = isSentinel && event.toolName !== "bash" ? runsBuiltCode(command) : undefined;
       if (built !== undefined) {
@@ -721,7 +772,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       }
       if (event.toolName === "edit") configEdits.set(event.toolCallId, configEditGuard(file));
     }
-    markConversationWrite(event.toolCallId, event.toolName, event.input as Record<string, unknown>);
+    markConversationWrite(event.toolCallId, event.toolName, event.input);
     return undefined;
   });
   // An edit's own result is known once it has run: one that left a config not parsing is put back, and said.
@@ -737,7 +788,8 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
   pi.on("tool_result", (event) => {
     // A testing script written or fixed here - by the person's chat or the sentinel's: what halted on it is looked at again.
     const written = event.input.path;
-    if ((event.toolName === "write" || event.toolName === "edit") && !event.isError && typeof written === "string" && isTestingScriptName(written)) testingScriptChanged();
+    if ((event.toolName === "write" || event.toolName === "edit") && !event.isError && typeof written === "string" && isTestingScriptName(written))
+      testingScriptChanged();
     conversationWrites.get(event.toolCallId)?.();
     conversationWrites.delete(event.toolCallId);
     const broken = configEdits.get(event.toolCallId)?.();
@@ -832,10 +884,14 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       // Another module's run waits its turn - its testing script counted as being written from now, so the modules that
       // need it wait for it rather than start with another's. The same module's, or one for none, is the run under way.
       if (plainFile === undefined || runningFor === undefined || runningFor === plainFile || waiting.some((run) => run.plainFile === plainFile)) {
-        return { text: `${skill.name} is running in the background already; what it does comes back to this chat when it ends. Nothing new was started.`, details: { background: true, started: false } };
+        return {
+          text: `${skill.name} is running in the background already; what it does comes back to this chat when it ends. Nothing new was started.`,
+          details: { background: true, started: false },
+        };
       }
       const configModule = configModuleFor(plainFile);
-      const held = kind !== undefined ? writingScript({ project: projectDirOf(plainFile), kind, ...(configModule !== undefined ? { configModule } : {}) }) : () => {};
+      const held =
+        kind !== undefined ? writingScript({ project: projectDirOf(plainFile), kind, ...(configModule !== undefined ? { configModule } : {}) }) : () => {};
       waiting.push({
         plainFile,
         // Started before the hold is let go: the module is never seen with no script being written in between.
@@ -844,7 +900,13 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
             startInBackground(skill, params, plainFile, ctx);
           } catch (error) {
             const why = `did not start: ${error instanceof Error ? error.message : String(error)}`;
-            skillRunEnds.put({ skill: skill.name, ok: false, line: `${skill.name} ${why}.`, task: failedTask(skill.name, why, undefined, kind), ...runDetails(kind, shown) });
+            skillRunEnds.put({
+              skill: skill.name,
+              ok: false,
+              line: `${skill.name} ${why}.`,
+              task: failedTask(skill.name, why, undefined, kind),
+              ...runDetails(kind, shown),
+            });
           } finally {
             held();
           }
@@ -860,13 +922,18 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
     const model = skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx);
     const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
     // While it writes a testing script, the modules that need it wait for it rather than fail for want of it.
-    const written = kind !== undefined ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) }) : () => {};
+    const written =
+      kind !== undefined
+        ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
+        : () => {};
     const controller = new AbortController();
     backgroundSkillRuns.set(key, controller);
     backgroundSkillFor.set(key, plainFile);
     const context = [
       conversationContext(ctx, params.context),
-      shown !== undefined ? `It is for ${shown}${configModule !== undefined ? `, built with ${moduleConfigFile(configModule)} over ${CONFIG_FILE}` : ""}.` : undefined,
+      shown !== undefined
+        ? `It is for ${shown}${configModule !== undefined ? `, built with ${moduleConfigFile(configModule)} over ${CONFIG_FILE}` : ""}.`
+        : undefined,
       BACKGROUND_NOTE,
     ]
       .filter((part) => part !== undefined && part.trim() !== "")
@@ -916,7 +983,11 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
         written();
       });
     return {
-      text: startedText(skill.name, { ...(model !== undefined ? { model } : {}), ...(shown !== undefined ? { plainFile: shown } : {}), ...(kind !== undefined ? { kind } : {}) }),
+      text: startedText(skill.name, {
+        ...(model !== undefined ? { model } : {}),
+        ...(shown !== undefined ? { plainFile: shown } : {}),
+        ...(kind !== undefined ? { kind } : {}),
+      }),
       details: { background: true, ...about },
     };
   };
@@ -1089,16 +1160,14 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
         },
         artifact: (path, body) => push(`  ${path}: ${body.split("\n")[0]}${body.includes("\n") ? " ..." : ""}`),
         gate: (name, judges) => push(judges === 0 ? `gate ${name}: no artifact` : `gate ${name}: ${judges} judges`),
-        livePass: (step, scope, findings) =>
-          push(`  review ${step}: ${scope} - ${findings === 0 ? "clean" : `${findings} to fix`}`),
+        livePass: (step, scope, findings) => push(`  review ${step}: ${scope} - ${findings === 0 ? "clean" : `${findings} to fix`}`),
         liveReview: (name, passes, findings) =>
           push(
             findings === 0
               ? `gate ${name}: reviewer read along in ${passes} passes, nothing outstanding`
               : `gate ${name}: ${findings} unresolved from the reviewer`,
           ),
-        judge: (index, model, verdict, violations) =>
-          push(`  judge ${index + 1} (${model}): ${verdict}${violations ? ` (${violations} violations)` : ""}`),
+        judge: (index, model, verdict, violations) => push(`  judge ${index + 1} (${model}): ${verdict}${violations ? ` (${violations} violations)` : ""}`),
         outcome: (name, decision, critique) => {
           push(`  ${decision} <- gate ${name}`);
           if (critique) for (const line of critique.split("\n")) push(`    ${line}`);
@@ -1115,7 +1184,10 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       // a pulse started meanwhile, by a regenerate called beside it, would run against the script as it was.
       const kind = scriptKindOfSkill(skill.name);
       const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
-      const written = kind !== undefined ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) }) : () => {};
+      const written =
+        kind !== undefined
+          ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
+          : () => {};
       const ended = () => {
         written();
         ran_();
@@ -1123,57 +1195,86 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       progressChanged({ skill: skill.name, phases, current: -1, attempt: 1 });
       const ran = await captureConsole(() =>
         runSkill({
-        skillDir: skill.dir,
-        // The chat's turn stopped - ctrl+c, esc - stops the run with it.
-        signal,
-        cwd: where,
-        runDir,
-        resume: params.resume === true && interrupted !== undefined,
-        report,
-        context: conversationContext(ctx, params.context),
-        messages,
-        askUser: askUserVia(ctx, (question, answer, said) => {
-          // What the skill's agent said before asking stays in the run's record, not only in the dialog.
-          for (const line of (said ?? "").trim().split("\n").filter((line) => line.trim() !== "")) push(`  ${line}`);
-          push(`  Q: ${question}`);
-          push(`  A: ${answer}`);
-          recordExchange(pi, { skill: skill.name, question, answer, ...(said !== undefined && said.trim() !== "" ? { said: said.trim() } : {}) });
-        }, (question) => askOnTheSide(pi, ctx, cwd, jobs, question), dialogs),
-        model: skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx),
-        // Renders queued by a step land in the same registry as everything else, so
-        // pulses sees them without knowing a skill started them.
-        // Asked per job as it is queued, so a model chosen mid-interview applies from then on.
-        renderQueue: workLoopFor(jobs, cwd, ctx),
-        // The person answers the skill's agent while it runs, so it can take "render these with ..." too.
-        // parse too: a skill parses what it wrote with the same check the conversation has.
-        sharedTools: [checkPlainTool(cwd), ...createWebTools()],
-        // The conversation's own regenerate, drift, halt and conform, on its loop: a skill waits for nothing, and regenerates on the model chosen.
-        loopTools: [
-          regenerateTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx), model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile), wait: () => false }),
-          driftTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx) }),
-          haltTool({ jobs, workLoop: () => workLoops.get(jobs)?.loop, ...(sessionLaunches.get(jobs) !== undefined ? { launches: sessionLaunches.get(jobs)!.track } : {}) }),
-          conformTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx), model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile), wait: () => false }),
-        ],
-        // The escalation becomes a real dialog - the host's own, when it has them. Without one there is nobody to ask,
-        // so the gate stands.
-        escalate: async ({ question, critique }) => {
-          if (dialogs !== undefined) {
-            const through = "Let it through";
-            // Declined, as any question in the host's dialogs can be: the gate stands.
-            const asked = asking(signal);
-            try {
-              const answer = await hostDialogs(dialogs, asked.declining).select(`Review gate: ${skill.name} - ${question}`, [through, "Keep the gate"], critique);
-              return !asked.declining.declined && answer === through;
-            } finally {
-              asked.done();
+          skillDir: skill.dir,
+          // The chat's turn stopped - ctrl+c, esc - stops the run with it.
+          signal,
+          cwd: where,
+          runDir,
+          resume: params.resume === true && interrupted !== undefined,
+          report,
+          context: conversationContext(ctx, params.context),
+          messages,
+          askUser: askUserVia(
+            ctx,
+            (question, answer, said) => {
+              // What the skill's agent said before asking stays in the run's record, not only in the dialog.
+              for (const line of (said ?? "")
+                .trim()
+                .split("\n")
+                .filter((line) => line.trim() !== ""))
+                push(`  ${line}`);
+              push(`  Q: ${question}`);
+              push(`  A: ${answer}`);
+              recordExchange(pi, { skill: skill.name, question, answer, ...(said !== undefined && said.trim() !== "" ? { said: said.trim() } : {}) });
+            },
+            (question) => askOnTheSide(pi, ctx, cwd, jobs, question),
+            dialogs,
+          ),
+          model: skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx),
+          // Renders queued by a step land in the same registry as everything else, so
+          // pulses sees them without knowing a skill started them.
+          // Asked per job as it is queued, so a model chosen mid-interview applies from then on.
+          renderQueue: workLoopFor(jobs, cwd, ctx),
+          // The person answers the skill's agent while it runs, so it can take "render these with ..." too.
+          // parse too: a skill parses what it wrote with the same check the conversation has.
+          sharedTools: [checkPlainTool(cwd), ...createWebTools()],
+          // The conversation's own regenerate, drift, halt and conform, on its loop: a skill waits for nothing, and regenerates on the model chosen.
+          loopTools: [
+            regenerateTool({
+              cwd,
+              jobs,
+              loop: () => workLoopFor(jobs, cwd, ctx),
+              model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
+              wait: () => false,
+            }),
+            driftTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx) }),
+            haltTool({
+              jobs,
+              workLoop: () => workLoops.get(jobs)?.loop,
+              ...(sessionLaunches.get(jobs) !== undefined ? { launches: sessionLaunches.get(jobs)!.track } : {}),
+            }),
+            conformTool({
+              cwd,
+              jobs,
+              loop: () => workLoopFor(jobs, cwd, ctx),
+              model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
+              wait: () => false,
+            }),
+          ],
+          // The escalation becomes a real dialog - the host's own, when it has them. Without one there is nobody to ask,
+          // so the gate stands.
+          escalate: async ({ question, critique }) => {
+            if (dialogs !== undefined) {
+              const through = "Let it through";
+              // Declined, as any question in the host's dialogs can be: the gate stands.
+              const asked = asking(signal);
+              try {
+                const answer = await hostDialogs(dialogs, asked.declining).select(
+                  `Review gate: ${skill.name} - ${question}`,
+                  [through, "Keep the gate"],
+                  critique,
+                );
+                return !asked.declining.declined && answer === through;
+              } finally {
+                asked.done();
+              }
             }
-          }
-          if (!ctx.hasUI) {
-            push("  no UI available for human review - gate stands");
-            return false;
-          }
-          return ctx.ui.confirm(`Review gate: ${skill.name}`, `${critique}\n\n${question}`);
-        },
+            if (!ctx.hasUI) {
+              push("  no UI available for human review - gate stands");
+              return false;
+            }
+            return ctx.ui.confirm(`Review gate: ${skill.name}`, `${critique}\n\n${question}`);
+          },
         }),
       )
         .catch((error: unknown) => {
@@ -1186,14 +1287,22 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
           progressChanged(null);
         });
       if (ran === undefined) {
-        const text = [`${skill.name}: stopped by the person, in its ${live.step || "first"} step. It can be continued with resume: true.`, "", "<trace>", ...trace, "</trace>"].join("\n");
+        const text = [
+          `${skill.name}: stopped by the person, in its ${live.step || "first"} step. It can be continued with resume: true.`,
+          "",
+          "<trace>",
+          ...trace,
+          "</trace>",
+        ].join("\n");
         return { content: [{ type: "text" as const, text }], details: { stopped: true } };
       }
       const { result, output: captured } = ran;
       const noise = describeCaptured(captured);
       if (noise !== null) push(noise);
 
-      const changes = changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())).map((path) => (where === cwd ? path : slashed(relative(cwd, join(where, path)))));
+      const changes = changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())).map((path) =>
+        where === cwd ? path : slashed(relative(cwd, join(where, path))),
+      );
       // A skill that only reads and reports - an analysis - changes nothing, and its result is its verdict.
       const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
       const changed =
@@ -1207,7 +1316,9 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       const specsChanged = changes.filter((path) => path.endsWith(".plain"));
       const named = specsChanged.map((path) => {
         const owner = moduleOfTestPlainFile(resolve(cwd, path));
-        return owner === undefined ? path : `${path} (a test plain file of ${owner.plainFile !== undefined ? slashed(relative(cwd, owner.plainFile)) : owner.module})`;
+        return owner === undefined
+          ? path
+          : `${path} (a test plain file of ${owner.plainFile !== undefined ? slashed(relative(cwd, owner.plainFile)) : owner.module})`;
       });
       const unrendered =
         specsChanged.length > 0
@@ -1215,10 +1326,14 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
           : "";
       const gated = skill.steps.some((step) => step.gate !== undefined);
       const said =
-        heard.length > 0 ? ["", `While it ran, the person said to it - its agent read and acted on each:`, ...heard.map((text) => `- ${text.replace(/\s+/g, " ").trim()}`)] : [];
+        heard.length > 0
+          ? ["", `While it ran, the person said to it - its agent read and acted on each:`, ...heard.map((text) => `- ${text.replace(/\s+/g, " ").trim()}`)]
+          : [];
       const text = result.ok
         ? [
-            gated ? `${skill.name}: passed all gates.` : `${skill.name}: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.`,
+            gated
+              ? `${skill.name}: passed all gates.`
+              : `${skill.name}: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.`,
             changed,
             ...(unrendered !== "" ? [unrendered] : []),
             ...said,

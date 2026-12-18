@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { builtTips } from "../codebase/index.ts";
-import { ACCEPTANCE_TESTS, BASE_FUNCTIONAL_SPECS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, PLAIN_SOURCE_FILE_EXTENSION, withParseCache } from "../plain/index.ts";
+import {
+  ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
+  CONFORMANCE_TESTS,
+  FUNCTIONAL_REQUIREMENTS,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  withParseCache,
+} from "../plain/index.ts";
 import { isImportModule, projectPlainFiles, resolveBaseChain, type ChainEntry } from "../project/index.ts";
 import { chainSpec, codebaseCompletion } from "../pulses/index.ts";
 import type { SentinelCheck } from "./notice.ts";
@@ -28,7 +35,8 @@ export function prepareCheck(project: string, request: CheckRequest): SentinelCh
   return withParseCache(() => {
     const name = (request.module ?? "").trim();
     const file = projectPlainFiles(project).find((path) => basename(path, PLAIN_SOURCE_FILE_EXTENSION) === name);
-    if (name === "" || file === undefined) return { refused: `There is no module ${name === "" ? "named" : name} in the project: no .plain file of its folder is ${name || "<module>"}.plain.` };
+    if (name === "" || file === undefined)
+      return { refused: `There is no module ${name === "" ? "named" : name} in the project: no .plain file of its folder is ${name || "<module>"}.plain.` };
     if (isImportModule(file)) return { refused: `${name} is an import module: it has no codebase of its own to launch. Check a module that imports it.` };
     let chain: ChainEntry[];
     try {
@@ -63,14 +71,22 @@ export function prepareCheck(project: string, request: CheckRequest): SentinelCh
 
     // Built in its own codebase, as its ***plain has it now: its record, as last committed, holds it.
     const completion = codebaseCompletion(chain);
-    const incomplete = new Set(completion.codebase === tip.buildDir ? completion.modules.flatMap((module) => module.incomplete.map((id) => `${module.module}\0${id}`)) : named.map(({ module, id }) => `${module}\0${id}`));
+    const incomplete = new Set(
+      completion.codebase === tip.buildDir
+        ? completion.modules.flatMap((module) => module.incomplete.map((id) => `${module.module}\0${id}`))
+        : named.map(({ module, id }) => `${module}\0${id}`),
+    );
     const notBuilt = named.filter(({ module, id }) => incomplete.has(`${module}\0${id}`));
     if (notBuilt.length > 0) {
-      const above = builtTips(file).map((built) => built.at(-1)!.moduleName).filter((module) => module !== name);
+      const above = builtTips(file)
+        .map((built) => built.at(-1)!.moduleName)
+        .filter((module) => module !== name);
       return {
         refused:
           `Not built in ${whose(name)} codebase as its ***plain has ${notBuilt.length === 1 ? "it" : "them"} now: ${notBuilt.map((spec) => spec.label).join(", ")}.` +
-          (above.length > 0 ? ` ${whose(name)} code is built on in ${above.join(" and ")}'s codebase: check ${above.length === 1 ? above[0] : "one of them"}, naming ${notBuilt.length === 1 ? "it" : "them"} as ${name}:<func-id>.` : ""),
+          (above.length > 0
+            ? ` ${whose(name)} code is built on in ${above.join(" and ")}'s codebase: check ${above.length === 1 ? above[0] : "one of them"}, naming ${notBuilt.length === 1 ? "it" : "them"} as ${name}:<func-id>.`
+            : ""),
       };
     }
     return { id: randomUUID().slice(0, 8), module: name, plainFile: file, funcIds: named.map((spec) => spec.label), at: new Date().toISOString() };
@@ -92,16 +108,25 @@ export interface CheckedSpec {
 /** The check's functional specs as the module's ***plain has them now, with their scenarios - in the brief. */
 export function checkedSpecs(check: SentinelCheck): CheckedSpec[] {
   const tree = chainSpec(resolveBaseChain(check.plainFile, [], undefined, { allowNoFunctionalities: true })).tree;
-  type Item = { id?: string; markdown?: string; module?: string; [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>; [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }> };
+  type Item = {
+    id?: string;
+    markdown?: string;
+    module?: string;
+    [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>;
+    [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }>;
+  };
   const own = (tree[FUNCTIONAL_REQUIREMENTS] as Item[] | undefined) ?? [];
   const inherited = (tree[BASE_FUNCTIONAL_SPECS] as Item[] | undefined) ?? [];
-  const scenarios = (list: Item[typeof CONFORMANCE_TESTS]) => (list ?? []).map((scenario) => ({ id: String(scenario.id ?? ""), text: String(scenario.text ?? "").trim() }));
+  const scenarios = (list: Item[typeof CONFORMANCE_TESTS]) =>
+    (list ?? []).map((scenario) => ({ id: String(scenario.id ?? ""), text: String(scenario.text ?? "").trim() }));
   return check.funcIds.flatMap((funcId) => {
     const colon = funcId.indexOf(":");
     const module = colon === -1 ? check.module : funcId.slice(0, colon);
     const id = colon === -1 ? funcId : funcId.slice(colon + 1);
     const item = module === check.module ? own.find((each) => each.id === id) : inherited.find((each) => each.module === module && each.id === id);
     if (item === undefined) return [];
-    return [{ funcId, text: String(item.markdown ?? "").trim(), conformance: scenarios(item[CONFORMANCE_TESTS]), acceptance: scenarios(item[ACCEPTANCE_TESTS]) }];
+    return [
+      { funcId, text: String(item.markdown ?? "").trim(), conformance: scenarios(item[CONFORMANCE_TESTS]), acceptance: scenarios(item[ACCEPTANCE_TESTS]) },
+    ];
   });
 }

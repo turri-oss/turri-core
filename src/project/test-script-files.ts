@@ -1,7 +1,18 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { isFileAt } from "../system/index.ts";
-import { CONFIG_FILE, CONFIG_KEYS, configModuleFor, configModuleOf, configModulePinned, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readProjectConfig } from "./config.ts";
+import {
+  CONFIG_FILE,
+  CONFIG_KEYS,
+  configModuleFor,
+  configModuleOf,
+  configModulePinned,
+  moduleConfigFile,
+  moduleConfigFileIn,
+  moduleConfigsOf,
+  projectConfigFile,
+  readProjectConfig,
+} from "./config.ts";
 
 /**
  * Finding a project's testing scripts (`run_unittests_*.sh`, `run_conformance_tests_*.sh`, `prepare_environment_*.sh`)
@@ -80,7 +91,9 @@ export function projectRootFor(plainFile: string, buildDir: string): string {
 function onlyScriptIn(dir: string, kind: ScriptKind | "prepare", claimed: Set<string> = new Set()): { path?: string; several?: string[] } {
   if (!existsSync(dir)) return {};
   const candidates = readdirSync(dir)
-    .filter((name) => (kind === "prepare" ? PREPARE_NAME.test(name) : scriptKind(name) === kind) && isFileAt(join(dir, name)) && !claimed.has(resolve(dir, name)))
+    .filter(
+      (name) => (kind === "prepare" ? PREPARE_NAME.test(name) : scriptKind(name) === kind) && isFileAt(join(dir, name)) && !claimed.has(resolve(dir, name)),
+    )
     .sort();
   if (candidates.length === 1) return { path: join(dir, candidates[0]!) };
   return candidates.length > 1 ? { several: candidates } : {};
@@ -108,7 +121,9 @@ export function findTestScripts(root: string, plainFile?: string, _buildDir?: st
   const claimed = new Set(
     others.flatMap((each) => {
       const theirs = readProjectConfig(root, each);
-      return [theirs.unittestsScript, theirs.conformanceTestsScript, theirs.prepareEnvironmentScript].flatMap((named) => (named !== undefined ? [resolve(root, named.trim())] : []));
+      return [theirs.unittestsScript, theirs.conformanceTestsScript, theirs.prepareEnvironmentScript].flatMap((named) =>
+        named !== undefined ? [resolve(root, named.trim())] : [],
+      );
     }),
   );
   // Where a script is named: the module's own file - or, where modules have their own, the one of the module that builds it.
@@ -152,7 +167,8 @@ export function findTestScripts(root: string, plainFile?: string, _buildDir?: st
   } else if (preparePath !== undefined && isFileAt(preparePath)) {
     found.prepare = preparePath;
   } else {
-    if (preparePath !== undefined) notes.prepare = `${file} names ${prepareNamed!.trim()} as the ${CONFIG_KEYS.prepareEnvironmentScript}, and there is no such file.`;
+    if (preparePath !== undefined)
+      notes.prepare = `${file} names ${prepareNamed!.trim()} as the ${CONFIG_KEYS.prepareEnvironmentScript}, and there is no such file.`;
     for (const dir of [root, join(root, SCRIPTS_DIR)]) {
       const { path, several } = onlyScriptIn(dir, "prepare", claimed);
       if (path !== undefined) {

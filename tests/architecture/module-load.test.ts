@@ -25,11 +25,15 @@ const FIRST = [
 
 describe("each module, loaded first in a process of its own", () => {
   it.each(FIRST)("loads %s", (file) => {
-    const said = execFileSync(process.execPath, ["-e", `import("./${file}").then(() => console.log("loaded"), (error) => console.log("failed: " + error.message))`], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 60_000,
-    });
+    const said = execFileSync(
+      process.execPath,
+      ["-e", `import("./${file}").then(() => console.log("loaded"), (error) => console.log("failed: " + error.message))`],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 60_000,
+      },
+    );
     expect(said.trim().split("\n").at(-1)).toBe("loaded");
   });
 });
@@ -51,7 +55,11 @@ describe("the packages an entry loads", () => {
       } });
       await import("./${file}");
       console.log(JSON.stringify([...packages].sort()));`;
-    const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+    const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 60_000,
+    });
     return JSON.parse(said.trim().split("\n").at(-1)!) as string[];
   };
 
@@ -84,7 +92,11 @@ describe("an entry, imported", () => {
       const before = count();
       await import("./${file}");
       console.log(JSON.stringify({ before, after: count() }));`;
-    const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+    const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 60_000,
+    });
     const { before, after } = JSON.parse(said.trim().split("\n").at(-1)!) as { before: number[]; after: number[] };
     expect(after).toEqual(before);
   });

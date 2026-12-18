@@ -85,7 +85,8 @@ export async function askLoop(loop: WorkLoop, kind: WorkKind, request: WorkReque
       const check = checkModule(plainFile);
       // The parser's message as it gives it, a test plain file out of place, and turri's next step for the old syntax.
       if (!check.ok) throw new TurriError("refused", `${plainFile} does not parse, so nothing can be regenerated from it yet:\n${formatCheckResults([check])}`);
-      if ((request.funcIds ?? []).length > 0 && request.fromScratch !== undefined) throw new TurriError("refused", "Name funcIds or set fromScratch, not both: from scratch regenerates every one of them.");
+      if ((request.funcIds ?? []).length > 0 && request.fromScratch !== undefined)
+        throw new TurriError("refused", "Name funcIds or set fromScratch, not both: from scratch regenerates every one of them.");
     }
   } catch (error) {
     throw isTurriError(error) ? error : new TurriError("refused", error instanceof Error ? error.message : String(error), { cause: error });
@@ -195,18 +196,19 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
   }
   const { loop, jobs } = context;
   const project = readProjectConfig(projectDir);
-  const report = request.report !== undefined
-    ? startRunReport({
-        file: request.report,
-        command: request.command ?? [kind, plainFile],
-        specFile: plainFile,
-        projectDir,
-        ...(exportTo !== undefined ? { buildDir: exportTo } : {}),
-        review: project.review === true,
-        mutationTesting: project.mutationTesting !== false,
-        models: reportModels(project, request.model ?? modelSpec(projectModels(project).coding)),
-      })
-    : undefined;
+  const report =
+    request.report !== undefined
+      ? startRunReport({
+          file: request.report,
+          command: request.command ?? [kind, plainFile],
+          specFile: plainFile,
+          projectDir,
+          ...(exportTo !== undefined ? { buildDir: exportTo } : {}),
+          review: project.review === true,
+          mutationTesting: project.mutationTesting !== false,
+          models: reportModels(project, request.model ?? modelSpec(projectModels(project).coding)),
+        })
+      : undefined;
   let exported: ExportResult | undefined;
   /** Planned and not finished: what a signal ends. */
   let underWay = false;
@@ -273,7 +275,10 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
     if (agreed === true) planned = await loop.startOver(plainFile, request.model !== undefined ? { model: request.model } : {});
     else if (agreed === undefined) {
       const reason = `${why}\nNobody answered whether to start over: run again with startOver true to start over, or false to regenerate the rest of the chain without it.`;
-      return { planned, done: Promise.resolve(finish({ status: "incomplete", jobs: jobs.list(), failed: [], unfinished: moduleStates(loop.drift(plainFile)), reason })) };
+      return {
+        planned,
+        done: Promise.resolve(finish({ status: "incomplete", jobs: jobs.list(), failed: [], unfinished: moduleStates(loop.drift(plainFile)), reason })),
+      };
     }
   }
 

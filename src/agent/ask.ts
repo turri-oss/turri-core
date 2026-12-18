@@ -88,7 +88,7 @@ export function missingOptions(request: AskUserRequest): string | null {
   if (hasOptions || request.freeForm === true) return null;
   return (
     "This question was not asked. Offer concrete options so the user can pick one, or set " +
-    "free_form to true if the answer genuinely cannot be anticipated (\"What is the app?\"). " +
+    'free_form to true if the answer genuinely cannot be anticipated ("What is the app?"). ' +
     "Call ask_user again."
   );
 }

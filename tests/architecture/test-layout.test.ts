@@ -10,7 +10,7 @@ const domains = new Set<string>([...LIBRARY_ORDER, "architecture"]);
 function testCrossings(file: string, text: string): string[] {
   const parts = file.split("/");
   const domain = parts[1];
-  if (parts.length < 3 || (!domains.has(domain) && domain !== "support")) return [`${file}: outside a test domain`];
+  if (parts.length < 3 || !domain || (!domains.has(domain) && domain !== "support")) return [`${file}: outside a test domain`];
   if (domain === "support" && file.endsWith(".test.ts")) return [`${file}: move this suite to its domain`];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const violations: string[] = [];

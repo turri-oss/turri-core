@@ -5,26 +5,45 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The conformance agent, stubbed: it records what it was given, and leaves a labelled test where it was asked to. */
-const conformanceRuns: Array<{ plainFile: string; funcId: string; buildDir: string; conformanceDir: string; diff?: string; module?: string; specs?: string }> = [];
+const conformanceRuns: Array<{ plainFile: string; funcId: string; buildDir: string; conformanceDir: string; diff?: string; module?: string; specs?: string }> =
+  [];
 let passing = true;
 vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/conformance/conformance.ts")>();
   return {
     ...actual,
     renderConformanceTests: async (options: {
-      plainFile: string; funcId: string; buildDir: string; conformanceDir: string; diff?: string;
+      plainFile: string;
+      funcId: string;
+      buildDir: string;
+      conformanceDir: string;
+      diff?: string;
       spec?: { moduleName: string; tree: Record<string, unknown> };
     }) => {
       conformanceRuns.push({
-        plainFile: options.plainFile, funcId: options.funcId, buildDir: options.buildDir, conformanceDir: options.conformanceDir,
-        diff: options.diff, module: options.spec?.moduleName, specs: JSON.stringify(options.spec?.tree),
+        plainFile: options.plainFile,
+        funcId: options.funcId,
+        buildDir: options.buildDir,
+        conformanceDir: options.conformanceDir,
+        diff: options.diff,
+        module: options.spec?.moduleName,
+        specs: JSON.stringify(options.spec?.tree),
       });
       mkdirSync(options.conformanceDir, { recursive: true });
       writeFileSync(join(options.conformanceDir, "check_1.sh"), "# conformance tests of top:top-one\n# conformance tests of base:base-one\nexit 0\n");
       return {
-        moduleName: options.spec?.moduleName ?? "x", funcId: options.funcId, buildDir: options.buildDir, conformanceDir: options.conformanceDir,
-        prompt: "", response: "Brought the tests in line.", files: ["check_1.sh"], runs: [{ command: "sh check.sh", exitCode: passing ? 0 : 1 }],
-        passed: passing, rounds: 1, codeChanged: false, testRemovals: [],
+        moduleName: options.spec?.moduleName ?? "x",
+        funcId: options.funcId,
+        buildDir: options.buildDir,
+        conformanceDir: options.conformanceDir,
+        prompt: "",
+        response: "Brought the tests in line.",
+        files: ["check_1.sh"],
+        runs: [{ command: "sh check.sh", exitCode: passing ? 0 : 1 }],
+        passed: passing,
+        rounds: 1,
+        codeChanged: false,
+        testRemovals: [],
       };
     },
   };
@@ -73,7 +92,14 @@ function diffOf(name: string, content: string): string {
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "turri-conform-conformance-")));
   writeFileSync(join(dir, "config.turri.yaml"), "conformance-tests: true\n");
-  writePlain(dir, "base.plain", module_([["base-one", "Base one."], ["base-two", "Base two."]]));
+  writePlain(
+    dir,
+    "base.plain",
+    module_([
+      ["base-one", "Base one."],
+      ["base-two", "Base two."],
+    ]),
+  );
   writePlain(dir, "top.plain", module_([["top-one", "Top one."]], "base"));
   // The project's scripts: every check in the suite, run from the build.
   mkdirSync(join(dir, "test_scripts"), { recursive: true });
@@ -90,7 +116,13 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe("conformance for a spec diff", () => {
   it("applies the diff and brings the tests of the latest codebase in line with it, even for a change to a module it requires", async () => {
     for (const name of ["base", "top"]) built(name);
-    const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
+    const diff = diffOf(
+      "base",
+      module_([
+        ["base-one", "Base one."],
+        ["base-two", "Base two, now with a limit of ten."],
+      ]),
+    );
 
     const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
 
@@ -115,7 +147,13 @@ describe("conformance for a spec diff", () => {
 
   it("runs no suite of its own after the conformance run - that run was the whole suite, with the unit tests, and no repair agent follows it", async () => {
     for (const name of ["base", "top"]) built(name);
-    const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
+    const diff = diffOf(
+      "base",
+      module_([
+        ["base-one", "Base one."],
+        ["base-two", "Base two, now with a limit of ten."],
+      ]),
+    );
     const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
     expect(result.passed).toBe(true);
     expect(result).not.toHaveProperty("regression");
@@ -126,7 +164,13 @@ describe("conformance for a spec diff", () => {
   it("stops at a conformance step that does not pass, and undoes it", async () => {
     built("base");
     passing = false;
-    const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
+    const diff = diffOf(
+      "base",
+      module_([
+        ["base-one", "Base one."],
+        ["base-two", "Base two, now with a limit of ten."],
+      ]),
+    );
     const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
     expect(result).toMatchObject({ passed: false, stoppedAt: "conformance" });
     expect(existsSync(join(testsOf("base"), "check_1.sh"))).toBe(false);
@@ -134,11 +178,21 @@ describe("conformance for a spec diff", () => {
 
   it("says what the debugger found, and the tests removed - unit tests too - in what the conformance for the change did", async () => {
     for (const name of ["base", "top"]) built(name);
-    const diff = diffOf("base", module_([["base-one", "Base one."], ["base-two", "Base two, now with a limit of ten."]]));
+    const diff = diffOf(
+      "base",
+      module_([
+        ["base-one", "Base one."],
+        ["base-two", "Base two, now with a limit of ten."],
+      ]),
+    );
     const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
     const said = describeSpecDiffConformance({
       ...result,
-      conformance: { ...result.conformance, diagnosed: ["the runner did not put the build on its path"], testRemovals: [{ file: "test_old.py", before: 2, after: 0 }] as never },
+      conformance: {
+        ...result.conformance,
+        diagnosed: ["the runner did not put the build on its path"],
+        testRemovals: [{ file: "test_old.py", before: 2, after: 0 }] as never,
+      },
     });
     expect(said).toContain("The debugger looked at a failure that kept coming back: the runner did not put the build on its path");
     expect(said).toContain("Tests removed and justified: test_old.py.");
@@ -183,7 +237,7 @@ describe("the work loop's conformance jobs", () => {
     };
     withScenario("base", "base-one");
     withScenario("base", "base-two");
-    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run as never });
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run });
     await loop.bringUp(file("base"));
     await loop.drain();
 
@@ -217,7 +271,7 @@ describe("the work loop's conformance jobs", () => {
       return { landed: true, report: "built" };
     };
     withScenario("base", "base-one");
-    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run as never });
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run });
     await loop.bringUp(file("base"));
     await loop.drain();
     // The module's code was built whole, then its conformance tests ran and did not pass.

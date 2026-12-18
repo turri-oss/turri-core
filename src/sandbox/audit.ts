@@ -59,8 +59,27 @@ export interface AuditResult {
 
 /** Folders never looked in: dependencies, build output, caches, histories, turri's scratch. */
 const SKIPPED = new Set([
-  "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", "target", "build",
-  "dist", ".gradle", ".m2", ".cargo", ".next", "coverage", ".git", ".turri", ".plaingit", ".idea", ".vscode",
+  "node_modules",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  ".tox",
+  "target",
+  "build",
+  "dist",
+  ".gradle",
+  ".m2",
+  ".cargo",
+  ".next",
+  "coverage",
+  ".git",
+  ".turri",
+  ".plaingit",
+  ".idea",
+  ".vscode",
 ]);
 
 /** How close to the command's start a file's time must be for its time and size alone not to be trusted. */
@@ -171,7 +190,11 @@ export function beforeCommand(scope: AuditScope): AuditSnapshot {
   const trees: Tree[] = [];
 
   // The project's own files, outside plain_modules.
-  const own = walk(scope.project, (path) => projectFile(scope.project, path), (dir) => dir === modulesRoot);
+  const own = walk(
+    scope.project,
+    (path) => projectFile(scope.project, path),
+    (dir) => dir === modulesRoot,
+  );
   trees.push({ root: scope.project, files: own, kept: keep(own), from: "copy" });
 
   // In what the role writes: only the record and credential files are watched.
@@ -212,7 +235,7 @@ export function beforeCommand(scope: AuditScope): AuditSnapshot {
 function committed(moduleDir: string, path: string): Buffer | undefined {
   const rel = relative(moduleDir, path).split(sep).join("/");
   const run = spawnSync("git", ["--git-dir", join(moduleDir, ".plaingit"), "show", `HEAD:${rel}`], { maxBuffer: 256 * 1024 * 1024 });
-  return run.status === 0 ? (run.stdout as Buffer) : undefined;
+  return run.status === 0 ? run.stdout : undefined;
 }
 
 function put(path: string, content: Buffer): void {
@@ -251,7 +274,11 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
       tree.watchOnly === true
         ? walk(tree.root, (path) => basename(path) === RECORD_FILE || isCredentialFile(path))
         : tree.root === scope.project
-          ? walk(scope.project, (path) => projectFile(scope.project, path), (dir) => dir === modulesRoot)
+          ? walk(
+              scope.project,
+              (path) => projectFile(scope.project, path),
+              (dir) => dir === modulesRoot,
+            )
           : isLineage
             ? walk(tree.root, (path) => !within(path, join(tree.root, "objects")) && !within(path, join(tree.root, "logs")))
             : walk(tree.root, () => true);
@@ -315,8 +342,5 @@ export function auditMessage(result: AuditResult): string | undefined {
   const parts: string[] = [];
   if (result.putBack.length > 0) parts.push(`turri put back ${list(result.putBack)} as it was before this command`);
   if (result.lost.length > 0) parts.push(`${list(result.lost)} changed and could not be put back`);
-  return (
-    `[${parts.join("; ")}: outside what you may change. Your own work is kept. What you need from there is in your ` +
-    "prompt; leave it as it is.]"
-  );
+  return `[${parts.join("; ")}: outside what you may change. Your own work is kept. What you need from there is in your ` + "prompt; leave it as it is.]";
 }

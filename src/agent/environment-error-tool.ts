@@ -1,19 +1,17 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { reportActivity } from "../context/index.ts";
-import {
-  ENVIRONMENT_ERROR_TOOL,
-  type EnvironmentReport,
-  type EnvironmentScriptRun,
-  type ReportVerdict,
-} from "../sandbox/index.ts";
+import { ENVIRONMENT_ERROR_TOOL, type EnvironmentReport, type EnvironmentScriptRun, type ReportVerdict } from "../sandbox/index.ts";
 
 /**
  * `report_environment_error`: an agent that finds the machine lacking what the work needs says so, and its turn ends.
  * `record` is told what it reported; whoever asked the turn stops the pulse with it. With `check`, the report is checked
  * first: one that does not stand is not recorded, and the agent is told why and goes on.
  */
-export function environmentErrorTool(record: (report: EnvironmentReport) => void, check?: (report: EnvironmentReport) => Promise<ReportVerdict>): ToolDefinition {
+export function environmentErrorTool(
+  record: (report: EnvironmentReport) => void,
+  check?: (report: EnvironmentReport) => Promise<ReportVerdict>,
+): ToolDefinition {
   return defineTool({
     name: ENVIRONMENT_ERROR_TOOL,
     label: "Report an environment error",
@@ -31,7 +29,7 @@ export function environmentErrorTool(record: (report: EnvironmentReport) => void
       shown_by: Type.Optional(Type.String({ description: "The command that showed it, and what it said" })),
     }),
     async execute(_id, params) {
-      const { missing, needed_by: neededBy, shown_by: shownBy } = params as { missing: string; needed_by: string; shown_by?: string };
+      const { missing, needed_by: neededBy, shown_by: shownBy } = params;
       const report = { missing, neededBy, ...(shownBy !== undefined ? { shownBy } : {}) };
       let scriptRun: EnvironmentScriptRun | undefined;
       if (check !== undefined) {

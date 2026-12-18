@@ -3,9 +3,36 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentSession, SessionManager } from "@earendil-works/pi-coding-agent";
-import { BANNER_ENTRY, CAPTURE_MESSAGE, createTurri, isChatEntry, isChatEntryOf, isTurriError, rungOf, type ChatEntry, type SkillReport, type StartOverQuestion, type Turri, type TurriEvent, type WorkRunOptions } from "@turri-dev/core";
+import {
+  BANNER_ENTRY,
+  CAPTURE_MESSAGE,
+  createTurri,
+  isChatEntry,
+  isChatEntryOf,
+  isTurriError,
+  rungOf,
+  type ChatEntry,
+  type SkillReport,
+  type StartOverQuestion,
+  type Turri,
+  type TurriEvent,
+  type WorkRunOptions,
+} from "@turri-dev/core";
 import { checkPlainFile, highlightLines, isStack, plainGraph, stdlibTemplates } from "@turri-dev/core/plain";
-import { checkModule, configForSpec, configLines, configSettings, configuredModel, credentialsFile, historyLog, readDrift, readLedger, readProjectConfig, runViews, savedChatFiles } from "@turri-dev/core/project";
+import {
+  checkModule,
+  configForSpec,
+  configLines,
+  configSettings,
+  configuredModel,
+  credentialsFile,
+  historyLog,
+  readDrift,
+  readLedger,
+  readProjectConfig,
+  runViews,
+  savedChatFiles,
+} from "@turri-dev/core/project";
 import { bedrockModels, hasBedrockPreset, loginDeviceId } from "@turri-dev/core/models";
 import { asksModels, checkNode, coreVersion, doctor } from "@turri-dev/core/system";
 
@@ -17,7 +44,10 @@ writeFileSync("config.turri.yaml", "sentinel: false\n");
 
 // /plain: the language alone.
 assert.equal(checkPlainFile(file).ok, true);
-assert.equal(plainGraph(project).modules.some((module) => module.module === "app"), true);
+assert.equal(
+  plainGraph(project).modules.some((module) => module.module === "app"),
+  true,
+);
 assert.ok(highlightLines(["# greet"])[0]!.length);
 assert.ok(stdlibTemplates().length);
 assert.ok(isStack({ name: "stdlib/backend/python-flask" })); // a catalogue may name a stack by its import name alone
@@ -30,7 +60,10 @@ assert.deepEqual(configLines(project), []);
 const settingsDir = join(project, "settings");
 mkdirSync(settingsDir);
 const versioned = "amazon-bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0";
-writeFileSync(join(settingsDir, "config.turri.yaml"), `harness-model: ${versioned}\nmodels:\n  coding: { thinking: high, turn-limit: 3 }\n  reviewer: { turn-limit: 7 }\n`);
+writeFileSync(
+  join(settingsDir, "config.turri.yaml"),
+  `harness-model: ${versioned}\nmodels:\n  coding: { thinking: high, turn-limit: 3 }\n  reviewer: { turn-limit: 7 }\n`,
+);
 const settings = readProjectConfig(settingsDir);
 assert.deepEqual(configuredModel(settings, "harness-model"), { model: versioned });
 assert.deepEqual(configuredModel(settings, "models.coding"), { thinking: "high" });
@@ -68,8 +101,11 @@ try {
   await turri.settings.set("agent-env.vars", ["HOME"]);
   const vars: string[] | undefined = turri.settings.get("agent-env.vars");
   assert.deepEqual(vars, ["HOME"]);
-  // @ts-expect-error a key there is no setting of
-  assert.throws(() => turri.settings.get("no-such-setting"), (error: unknown) => isTurriError(error, "not-found"));
+  assert.throws(
+    // @ts-expect-error a key there is no setting of
+    () => turri.settings.get("no-such-setting"),
+    (error: unknown) => isTurriError(error, "not-found"),
+  );
   // @ts-expect-error a setting's value of another type
   await assert.rejects(turri.settings.set("review", "maybe"), (error: unknown) => isTurriError(error, "refused"));
   assert.deepEqual(turri.launches.list(), []);
@@ -92,9 +128,24 @@ try {
   const savedDir = join(project, "saved");
   mkdirSync(savedDir);
   const history = SessionManager.create(project, savedDir);
-  const usage = (cost: number) => ({ input: 1, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 3,
-    cost: { input: 0, output: cost, cacheRead: 0, cacheWrite: 0, total: cost } });
-  history.appendMessage({ role: "assistant", api: "openai-completions", provider: "stub", model: "test", content: [{ type: "text", text: "saved" }], stopReason: "stop", timestamp: Date.now(), usage: usage(5) });
+  const usage = (cost: number) => ({
+    input: 1,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 3,
+    cost: { input: 0, output: cost, cacheRead: 0, cacheWrite: 0, total: cost },
+  });
+  history.appendMessage({
+    role: "assistant",
+    api: "openai-completions",
+    provider: "stub",
+    model: "test",
+    content: [{ type: "text", text: "saved" }],
+    stopReason: "stop",
+    timestamp: Date.now(),
+    usage: usage(5),
+  });
   const saved = await turri.chats.open({ sessionFile: history.getSessionFile()! });
   assert.equal(saved.session.getSessionStats().cost, 5);
   assert.equal(turri.spending().chat, 0);
@@ -102,13 +153,19 @@ try {
   assert.equal(turri.spending().chat, 2);
   await turri.chats.close(saved.id);
   assert.equal(turri.spending().chat, 2);
-  assert.throws(() => saved.session, (error: unknown) => isTurriError(error, "chat-closed"));
+  assert.throws(
+    () => saved.session,
+    (error: unknown) => isTurriError(error, "chat-closed"),
+  );
 } finally {
   await turri.dispose();
 }
 
 // A command at a terminal: it answers questions, and has no chats.
-const command = await createTurri({ frontend: { sessions: { kind: "none" }, ask: async (_question, context) => (context.chat === undefined ? "No" : undefined) }, client: { name: "consumer", version: "0.0.0", mode: "regenerate" } });
+const command = await createTurri({
+  frontend: { sessions: { kind: "none" }, ask: async (_question, context) => (context.chat === undefined ? "No" : undefined) },
+  client: { name: "consumer", version: "0.0.0", mode: "regenerate" },
+});
 try {
   await assert.rejects(command.chats.open(), (error: unknown) => isTurriError(error, "no-chat"));
 } finally {

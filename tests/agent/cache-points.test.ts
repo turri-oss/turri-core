@@ -28,7 +28,11 @@ describe("a cache point after what agents of a kind share", () => {
   });
 
   it("leaves a request as it is with no room for another cache point, no cache point, or no shared part before the agent's own", () => {
-    const full = { system: [{ type: "text", text: `${shared}${own}`, cache_control: {} }], tools: [{ cache_control: {} }], messages: [{ cache_control: {} }, { cache_control: {} }] };
+    const full = {
+      system: [{ type: "text", text: `${shared}${own}`, cache_control: {} }],
+      tools: [{ cache_control: {} }],
+      messages: [{ cache_control: {} }, { cache_control: {} }],
+    };
     expect(withSharedCachePoint(full, own)).toBe(full);
     const uncached = { system: [{ text: `${shared}${own}` }] };
     expect(withSharedCachePoint(uncached, own)).toBe(uncached);

@@ -31,7 +31,14 @@ export function askUserVia(
       const bare: AskUserRequest = { ...request, said: undefined };
       const given = declining.declined ? DECLINED : aside !== undefined ? await askWithAsides(bare, askingNow, aside) : await askingNow(bare);
       const answer = declining.declined ? DECLINED : given;
-      onExchange(request.question, answer, [request.context, request.said].map((part) => part?.trim() ?? "").filter((part) => part !== "").join("\n\n") || undefined);
+      onExchange(
+        request.question,
+        answer,
+        [request.context, request.said]
+          .map((part) => part?.trim() ?? "")
+          .filter((part) => part !== "")
+          .join("\n\n") || undefined,
+      );
       return answer;
     } finally {
       done();
@@ -110,7 +117,8 @@ function uiDialogs(ctx: ExtensionContext, declining: Declining): AskUserIO {
 export function chatAskUserTool(dialogs?: AskUserIO, afterAnswer?: (answer: string) => string | undefined): ReturnType<typeof createAskUserTool> {
   let conversation: ExtensionContext | undefined;
   const tool = createAskUserTool(
-    (request) => (conversation !== undefined ? askUserVia(conversation, () => {}, undefined, dialogs)(request) : Promise.resolve("No user is available to answer.")),
+    (request) =>
+      conversation !== undefined ? askUserVia(conversation, () => {}, undefined, dialogs)(request) : Promise.resolve("No user is available to answer."),
     undefined,
     undefined,
     undefined,
@@ -123,7 +131,7 @@ export function chatAskUserTool(dialogs?: AskUserIO, afterAnswer?: (answer: stri
       "When a question to the user has a handful of plausible answers - a choice, yes or no, which of these - ask it with ask_user rather than in your reply.",
     ],
     async execute(...args: Parameters<typeof tool.execute>) {
-      conversation = args[4] as ExtensionContext;
+      conversation = args[4];
       const result = await tool.execute(...args);
       const answer = result.details?.answer;
       const note = answer !== undefined && answer !== "" ? afterAnswer?.(answer) : undefined;

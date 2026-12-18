@@ -44,9 +44,7 @@ describe("template directory resolution", () => {
   });
 
   it("picks up a sibling template directory when there is one", () => {
-    const dirs = resolveTemplateDirs("tests/data/templates/code_variables.plain", [
-      "tests/data/plainfileparser",
-    ]);
+    const dirs = resolveTemplateDirs("tests/data/templates/code_variables.plain", ["tests/data/plainfileparser"]);
     expect(dirs.some((dir) => dir.endsWith(join("tests", "data", "plainfileparser")))).toBe(true);
   });
 });
@@ -70,7 +68,9 @@ describe("the coding agent's prompt", () => {
       "+It prints two.",
       "",
     ].join("\n");
-    const prompt = codingPrompt({ diff: `diff --git a/demo.plain b/demo.plain\n--- a/demo.plain\n+++ b/demo.plain\n@@ -1,2 +1,5 @@\n # mine-one\n Mine one.\n+\n+# mine-two\n+Mine two.\n${testPlain}` });
+    const prompt = codingPrompt({
+      diff: `diff --git a/demo.plain b/demo.plain\n--- a/demo.plain\n+++ b/demo.plain\n@@ -1,2 +1,5 @@\n # mine-one\n Mine one.\n+\n+# mine-two\n+Mine two.\n${testPlain}`,
+    });
     expect(prompt).toContain("+# mine-two\n+Mine two.");
     expect(prompt).toContain("each\nfunctional spec is a `# <func-id>` heading");
     expect(prompt).not.toContain("It prints two.");
@@ -99,7 +99,17 @@ describe("the coding agent's prompt", () => {
   });
 
   it("omits sections that are empty", () => {
-    const prompt = codingPrompt({ specifications: { [DEFINITIONS]: [], [NON_FUNCTIONAL_REQUIREMENTS]: ["- A req."], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] }, funcIds: [] });
+    const prompt = codingPrompt({
+      specifications: {
+        [DEFINITIONS]: [],
+        [NON_FUNCTIONAL_REQUIREMENTS]: ["- A req."],
+        [TEST_REQUIREMENTS]: [],
+        [FUNCTIONAL_REQUIREMENTS]: [],
+        [CONFORMANCE_TESTS]: [],
+        [ACCEPTANCE_TESTS]: [],
+      },
+      funcIds: [],
+    });
     // The primer names every section's tag; an empty section's own tag is not there.
     expect(prompt).not.toContain("<definitions>\n");
     expect(prompt).not.toContain("<test reqs>\n");
@@ -125,7 +135,9 @@ describe("the coding agent's prompt", () => {
     expect(prompt).toContain("A linked resource is not in your workspace.");
     expect(prompt).toContain("exactly one copy");
     // An image is looked at, never copied.
-    const image = codingPrompt({ linkedResources: [{ text: "mockup.png", target: "mockup.png", content: "[an image]", image: { mimeType: "image/png", data: "" } as never }] });
+    const image = codingPrompt({
+      linkedResources: [{ text: "mockup.png", target: "mockup.png", content: "[an image]", image: { mimeType: "image/png", data: "" } as never }],
+    });
     expect(image).toContain('<resource name="mockup.png" path="mockup.png" type="image/png">');
   });
 });
@@ -157,15 +169,30 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
     "base functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })),
     [FUNCTIONAL_REQUIREMENTS]: [item("show-page", "Show the :Page:.", [["shows", "Opening / shows the tasks."]]), item("clear", "Clear the list.")],
   } as never;
-  const built = codeTree({ [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."], [FUNCTIONAL_REQUIREMENTS]: [todoSpecs[0]] } as never);
-  const step = codeTree({ [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."], [FUNCTIONAL_REQUIREMENTS]: todoSpecs.slice(0, 2) } as never);
+  const built = codeTree({
+    [DEFINITIONS]: ["- :Task: is a to-do item with a title."],
+    [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."],
+    [FUNCTIONAL_REQUIREMENTS]: [todoSpecs[0]],
+  });
+  const step = codeTree({
+    [DEFINITIONS]: ["- :Task: is a to-do item with a title."],
+    [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."],
+    [FUNCTIONAL_REQUIREMENTS]: todoSpecs.slice(0, 2),
+  });
   const now = codeWork(built, step);
   const ends = [{ module: "ui", tree: uiChain }];
   const future = futureOf(ends, step, "todo");
   const prompt = codingPrompt({
     moduleName: "todo",
     changes: now,
-    specifications: { [DEFINITIONS]: ["- :Task: is a to-do item with a title."], [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: ["Add a :Task:."], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] },
+    specifications: {
+      [DEFINITIONS]: ["- :Task: is a to-do item with a title."],
+      [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."],
+      [TEST_REQUIREMENTS]: [],
+      [FUNCTIONAL_REQUIREMENTS]: ["Add a :Task:."],
+      [CONFORMANCE_TESTS]: [],
+      [ACCEPTANCE_TESTS]: [],
+    },
     funcIds: ["add-task"],
     cases: { fresh: false, add: [{ funcId: "list-tasks", text: "List every :Task:, oldest first." }], patch: [], again: [], delete: [], mechanical: false },
     future,
@@ -178,10 +205,16 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
     expect(prompt).toContain("3. The future - <future>: the rest of the specification, to the last module to be built on this one");
     const later = between("\n<future>\n", "</future>");
     // This module's own still to come, and the module built on it, each under its module.
-    expect(later).toContain('<definitions>\n<module name="todo" role="current">\n- :Tag: is a label on a :Task:.\n</module>\n\n<module name="ui">\n- :Page: is a web page listing every :Task:.\n</module>\n</definitions>');
+    expect(later).toContain(
+      '<definitions>\n<module name="todo" role="current">\n- :Tag: is a label on a :Task:.\n</module>\n\n<module name="ui">\n- :Page: is a web page listing every :Task:.\n</module>\n</definitions>',
+    );
     expect(later).toContain('<implementation reqs>\n<module name="ui">\n- :Page: is served by Flask.\n</module>\n</implementation reqs>');
-    expect(later).toContain('<module name="todo" role="current">\n<functionality module="todo" id="tag-task" status="future">\nGive a :Task: a :Tag:.\n</functionality>\n</module>');
-    expect(later).toContain('<module name="ui">\n<functionality module="ui" id="show-page" status="future">\nShow the :Page:.\n</functionality>\n\n<functionality module="ui" id="clear" status="future">\nClear the list.\n</functionality>\n</module>');
+    expect(later).toContain(
+      '<module name="todo" role="current">\n<functionality module="todo" id="tag-task" status="future">\nGive a :Task: a :Tag:.\n</functionality>\n</module>',
+    );
+    expect(later).toContain(
+      '<module name="ui">\n<functionality module="ui" id="show-page" status="future">\nShow the :Page:.\n</functionality>\n\n<functionality module="ui" id="clear" status="future">\nClear the list.\n</functionality>\n</module>',
+    );
     // Nothing the other parts give: what is built, and what this pulse builds.
     expect(later).not.toContain("add-task");
     expect(later).not.toContain("list-tasks");
@@ -194,16 +227,22 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
   });
 
   it("puts a functional spec still to change in the future as it will read, and leaves one gone out", () => {
-    const changed = futureOf([{ module: "todo", tree: { [FUNCTIONAL_REQUIREMENTS]: [item("add-task", "Add a :Task:, with a due date.")] } as never }], step, "todo");
+    const changed = futureOf([{ module: "todo", tree: { [FUNCTIONAL_REQUIREMENTS]: [item("add-task", "Add a :Task:, with a due date.")] } }], step, "todo");
     expect(changed.functionalities).toEqual([{ module: "todo", funcId: "add-task", spec: "Add a :Task:, with a due date." }]);
     // Each item once, whatever branch it is reached by.
-    const twice = futureOf([ends[0]!, { module: "admin", tree: { "base functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })) } as never }], step, "todo");
+    const twice = futureOf(
+      [ends[0]!, { module: "admin", tree: { "base functional specs": todoSpecs.map((spec) => ({ ...spec, module: "todo" })) } }],
+      step,
+      "todo",
+    );
     expect(twice.functionalities.filter((spec) => spec.funcId === "tag-task")).toHaveLength(1);
   });
 
   it("shows every functional spec's scenarios, marked with the part it is in, as context - never as tests to write", () => {
     const scenarios = between("<scenarios>\n", "</scenarios>");
-    expect(scenarios).toContain('<functionality module="todo" id="add-task" status="implemented">\n<conformance tests>\n# adds\nAdding "milk" lists "milk".\n</conformance tests>\n</functionality>');
+    expect(scenarios).toContain(
+      '<functionality module="todo" id="add-task" status="implemented">\n<conformance tests>\n# adds\nAdding "milk" lists "milk".\n</conformance tests>\n</functionality>',
+    );
     expect(scenarios).toContain('<functionality module="todo" id="list-tasks" status="now">\n<conformance tests>\n# in-order\n');
     expect(scenarios).toContain('<functionality module="todo" id="tag-task" status="future">\n<conformance tests>\n# tags\n');
     expect(scenarios).toContain('<module name="ui">\n<functionality module="ui" id="show-page" status="future">\n<conformance tests>\n# shows\n');
@@ -221,14 +260,30 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
     expect(plain).not.toContain("<future>");
     expect(plain).not.toContain("<scenarios>");
     expect(codingPrompt({ future: futureOf([{ module: "todo", tree: step }], step, "todo") })).not.toContain("<future>");
-    expect(codingPrompt({ empty: true, funcIds: [] })).toContain("Nothing is built yet: the working directory is empty, and the change is the whole specification.");
+    expect(codingPrompt({ empty: true, funcIds: [] })).toContain(
+      "Nothing is built yet: the working directory is empty, and the change is the whole specification.",
+    );
     // With a future, this change is not the whole specification.
     expect(codingPrompt({ empty: true, funcIds: [], future })).toContain("Nothing is built yet: the working directory is empty.\n");
   });
 
   it("gives the reviewer the same parts, the future and the scenarios apart from what is new in this work", () => {
-    const none = { [DEFINITIONS]: [], [NON_FUNCTIONAL_REQUIREMENTS]: [], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
-    const spec = reviewedSpec({ moduleName: "todo", specifications: none, funcIds: [], change: "(a change)", future, scenarios: scenarioContext(ends, "todo", now, future) });
+    const none = {
+      [DEFINITIONS]: [],
+      [NON_FUNCTIONAL_REQUIREMENTS]: [],
+      [TEST_REQUIREMENTS]: [],
+      [FUNCTIONAL_REQUIREMENTS]: [],
+      [CONFORMANCE_TESTS]: [],
+      [ACCEPTANCE_TESTS]: [],
+    };
+    const spec = reviewedSpec({
+      moduleName: "todo",
+      specifications: none,
+      funcIds: [],
+      change: "(a change)",
+      future,
+      scenarios: scenarioContext(ends, "todo", now, future),
+    });
     expect(spec).toMatch(/<\/new in this work>\n<future>\n[\s\S]*<\/future>\n<scenarios>\n/);
     expect(spec).toContain("- <future>: ");
     expect(reviewedSpec({ moduleName: "todo", specifications: none, funcIds: [], change: "(a change)" })).not.toContain("<scenarios>");
@@ -259,7 +314,14 @@ describe("what the other agents are told is already implemented", () => {
 
   it("the conformance agent: context to set up from, with only the target under test", () => {
     const prompt = buildConformancePrompt({
-      moduleName: "demo", funcId: "mine-two", specifications, funcIds, linkedResources: [], manifest: ["app.py"], codeDir: "/code", required,
+      moduleName: "demo",
+      funcId: "mine-two",
+      specifications,
+      funcIds,
+      linkedResources: [],
+      manifest: ["app.py"],
+      codeDir: "/code",
+      required,
     });
     expect(inOrder(prompt)).toBe(true);
     expect(prompt).toContain('<functionality module="demo" id="mine-two">\nMine two.\n</functionality>');
@@ -312,13 +374,32 @@ describe("a linked resource the conformance tests check against", () => {
     expect(specPrimer({ testReqs: false })).not.toContain("the tests' own copy");
     expect(specPrimer({ testReqs: false })).toContain("it keeps exactly one copy, at the path its code-copy names");
     // The conformance agent finds the build's files from where the tests run, and its own beside the test file.
-    const specifications = { definitions: [":HelpText: is the text of [help.txt](resources/help.txt)."], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Print :HelpText:."], conformance_tests: [], acceptance_tests: [] };
-    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "help", specifications: specifications as never, funcIds: ["help"], linkedResources: [{ text: "help.txt", target: "resources/help.txt", content: "Usage: calc" }], manifest: [], codeDir: "/b" });
-    expect(conformance).toContain("resolved against the current working\n  directory rather than against your test file's own location. The tests' own files - a linked resource's\n  copy among them - are in this folder, found from the test file's own location.");
+    const specifications = {
+      definitions: [":HelpText: is the text of [help.txt](resources/help.txt)."],
+      "implementation reqs": [],
+      "test reqs": ["- pytest."],
+      "functional specs": ["Print :HelpText:."],
+      conformance_tests: [],
+      acceptance_tests: [],
+    };
+    const conformance = buildConformancePrompt({
+      moduleName: "app",
+      funcId: "help",
+      specifications: specifications,
+      funcIds: ["help"],
+      linkedResources: [{ text: "help.txt", target: "resources/help.txt", content: "Usage: calc" }],
+      manifest: [],
+      codeDir: "/b",
+    });
+    expect(conformance).toContain(
+      "resolved against the current working\n  directory rather than against your test file's own location. The tests' own files - a linked resource's\n  copy among them - are in this folder, found from the test file's own location.",
+    );
     expect(conformance).toContain("reads the tests' own copy, in the tests folder");
     // Its reviewer sends back a test that takes what it expects from the build.
-    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "<spec>" } as never, functionalities: [] });
-    expect(review).toContain("a linked resource it checks against is read from the tests' own copy, in\n  the tests folder - not from the code's copy or another file of the build.");
+    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "<spec>" }, functionalities: [] });
+    expect(review).toContain(
+      "a linked resource it checks against is read from the tests' own copy, in\n  the tests folder - not from the code's copy or another file of the build.",
+    );
   });
 });
 
@@ -331,11 +412,20 @@ describe("the spec, by the module each part belongs to", () => {
     } as never;
     const prompt = codingPrompt({
       moduleName: "app",
-      specifications: { [DEFINITIONS]: ["- :User: is a person.", "- :Comment: is a text."], [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is Python."], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] },
+      specifications: {
+        [DEFINITIONS]: ["- :User: is a person.", "- :Comment: is a text."],
+        [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is Python."],
+        [TEST_REQUIREMENTS]: [],
+        [FUNCTIONAL_REQUIREMENTS]: [],
+        [CONFORMANCE_TESTS]: [],
+        [ACCEPTANCE_TESTS]: [],
+      },
       funcIds: [],
       modules: sectionModules(tree, "app"),
     });
-    expect(prompt).toContain('<definitions>\n<module name="base">\n- :User: is a person.\n</module>\n\n<module name="app" role="current">\n- :Comment: is a text.\n</module>\n</definitions>');
+    expect(prompt).toContain(
+      '<definitions>\n<module name="base">\n- :User: is a person.\n</module>\n\n<module name="app" role="current">\n- :Comment: is a text.\n</module>\n</definitions>',
+    );
     expect(prompt).toContain('<implementation reqs>\n<module name="base">\n- :Implementation: is Python.\n</module>\n</implementation reqs>');
   });
 
@@ -352,7 +442,14 @@ describe("functional specs, by the module they belong to", () => {
   it("are grouped under their module, in the order the modules are built on each other, the current one marked", async () => {
     const prompt = codingPrompt({
       moduleName: "top",
-      specifications: { [DEFINITIONS]: [], [NON_FUNCTIONAL_REQUIREMENTS]: [], [TEST_REQUIREMENTS]: [], [FUNCTIONAL_REQUIREMENTS]: ["Top one."], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] },
+      specifications: {
+        [DEFINITIONS]: [],
+        [NON_FUNCTIONAL_REQUIREMENTS]: [],
+        [TEST_REQUIREMENTS]: [],
+        [FUNCTIONAL_REQUIREMENTS]: ["Top one."],
+        [CONFORMANCE_TESTS]: [],
+        [ACCEPTANCE_TESTS]: [],
+      },
       funcIds: ["start"],
       required: [
         { module: "base", funcId: "start", spec: "Base one." },
@@ -405,22 +502,54 @@ describe("the build's identity, and the code's build files", () => {
 
   it("never loses why something failed: every agent that writes code keeps the cause - the conformance agent too", async () => {
     const { buildConformancePrompt } = await import("../../src/regenerate/prompt.ts");
-    const specifications = { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Take an order."], conformance_tests: [], acceptance_tests: [] };
+    const specifications = {
+      definitions: [],
+      "implementation reqs": [],
+      "test reqs": ["- pytest."],
+      "functional specs": ["Take an order."],
+      conformance_tests: [],
+      acceptance_tests: [],
+    };
     const render = codingPrompt();
     expect(render).toContain("Never lose why something failed");
     expect(render).toContain("Never make the code behave differently when a test runs it");
-    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "take-order", specifications: specifications as never, funcIds: ["take-order"], linkedResources: [], manifest: [], codeDir: "/b" });
+    const conformance = buildConformancePrompt({
+      moduleName: "app",
+      funcId: "take-order",
+      specifications: specifications,
+      funcIds: ["take-order"],
+      linkedResources: [],
+      manifest: [],
+      codeDir: "/b",
+    });
     expect(conformance).toContain("Never lose why something failed");
     expect(conformance).toContain("Never make the code behave differently when a test runs it");
   });
 
   it("is kept by every agent that writes code - the conformance agent, which fixes the code its tests find wrong, too", async () => {
     const { buildConformancePrompt } = await import("../../src/regenerate/prompt.ts");
-    const specifications = { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Take an order."], conformance_tests: [], acceptance_tests: [] };
+    const specifications = {
+      definitions: [],
+      "implementation reqs": [],
+      "test reqs": ["- pytest."],
+      "functional specs": ["Take an order."],
+      conformance_tests: [],
+      acceptance_tests: [],
+    };
     const render = codingPrompt();
     expect(render).toContain("Keep the build's identity as it is: its name, coordinates, version, package and main class.");
-    const conformance = buildConformancePrompt({ moduleName: "app", funcId: "take-order", specifications: specifications as never, funcIds: ["take-order"], linkedResources: [], manifest: [], codeDir: "/b" });
-    expect(conformance).toContain("Keep the build's identity as it is - its name, coordinates,\n  version, package and main class - unless the specification asks for another.");
+    const conformance = buildConformancePrompt({
+      moduleName: "app",
+      funcId: "take-order",
+      specifications: specifications,
+      funcIds: ["take-order"],
+      linkedResources: [],
+      manifest: [],
+      codeDir: "/b",
+    });
+    expect(conformance).toContain(
+      "Keep the build's identity as it is - its name, coordinates,\n  version, package and main class - unless the specification asks for another.",
+    );
     // It reads the code's own build files for what its tests' build points at - never a folder or module name.
     expect(conformance).toContain("take the code's exact name,\ncoordinates and version from its own build files, never from a folder or module name.");
     // The tests and the code are both its own: a failure of the software is fixed in the code, never worked around in the tests.
@@ -440,7 +569,14 @@ describe("the code map, in the prompts of the agents that change the code", () =
     "demo:mine-two": { "src/mine.py": "the mine-two command" },
     "base:greet": { "src/greet.py": "" },
   };
-  const conformanceSpecs = { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["Mine one."], conformance_tests: [], acceptance_tests: [] };
+  const conformanceSpecs = {
+    definitions: [],
+    "implementation reqs": [],
+    "test reqs": ["- pytest."],
+    "functional specs": ["Mine one."],
+    conformance_tests: [],
+    acceptance_tests: [],
+  };
 
   it("shows the coding agent where each functional spec's code is, file by file", () => {
     const render = codingPrompt({ codeMap: map });
@@ -468,21 +604,46 @@ describe("the code map, in the prompts of the agents that change the code", () =
   });
 
   it("shows the conformance agent where the code it tests is", () => {
-    const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b", codeMap: map });
+    const conformance = buildConformancePrompt({
+      moduleName: "demo",
+      funcId: "mine-one",
+      specifications: conformanceSpecs,
+      funcIds: ["mine-one"],
+      linkedResources: [],
+      manifest: [],
+      codeDir: "/b",
+      codeMap: map,
+    });
     expect(conformance).toContain("<code map>");
     expect(conformance).toContain("- tests/test_mine.py: demo:mine-one - its unit tests");
   });
 
   it("asks the coding agent to mark its code with the functional spec it implements, and the conformance agent to keep the marks true", () => {
     expect(codingPrompt()).toContain("Mark the code with the functional spec it implements");
-    const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b" });
+    const conformance = buildConformancePrompt({
+      moduleName: "demo",
+      funcId: "mine-one",
+      specifications: conformanceSpecs,
+      funcIds: ["mine-one"],
+      linkedResources: [],
+      manifest: [],
+      codeDir: "/b",
+    });
     expect(conformance).toContain("every file you change has\n  that comment updated in the same edit");
   });
 
   it("asks the coding agent to open each file with a few lines of what it is, and the conformance agent to keep them true", () => {
     expect(codingPrompt()).toContain("the\n  functional specs whose behaviour is in it, each as `module:func-id` - often several");
     expect(codingPrompt()).toContain("Every file you change, you update its opening comment in the same edit");
-    const conformance = buildConformancePrompt({ moduleName: "demo", funcId: "mine-one", specifications: conformanceSpecs as never, funcIds: ["mine-one"], linkedResources: [], manifest: [], codeDir: "/b" });
+    const conformance = buildConformancePrompt({
+      moduleName: "demo",
+      funcId: "mine-one",
+      specifications: conformanceSpecs,
+      funcIds: ["mine-one"],
+      linkedResources: [],
+      manifest: [],
+      codeDir: "/b",
+    });
     expect(conformance).toContain("Each file opens with a short comment on what it holds and the\n  functional specs whose behaviour is in it.");
   });
 });

@@ -8,7 +8,21 @@ import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { createWorkLoop, type JobRunner, type MapCodebase, type MapPlan, type MapPulse } from "../../src/pulses/loop.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
 import { writeCodeRecord } from "../../src/codebase/records.ts";
-import { createSpecMapSource, defaultMapFiles, focusOf, importLabel, layOut, lineDiff, markSpecMap, pageItems, readSpecMap, rungOf, type MapItem, type MapPage, type MarkedPage } from "../../src/pulses/spec-map.ts";
+import {
+  createSpecMapSource,
+  defaultMapFiles,
+  focusOf,
+  importLabel,
+  layOut,
+  lineDiff,
+  markSpecMap,
+  pageItems,
+  readSpecMap,
+  rungOf,
+  type MapItem,
+  type MapPage,
+  type MarkedPage,
+} from "../../src/pulses/spec-map.ts";
 
 let dir: string;
 let cwd: string;
@@ -26,29 +40,66 @@ afterEach(() => {
 const item = (markdown: string) => ({ markdown });
 /** A functional spec's func-id from its text: its first words but the filler - "A user can log in." is `log-in`. */
 const funcIdOf = (text: string) =>
-  text.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((word) => word !== "" && !["a", "an", "the", "user", "can"].includes(word)).slice(0, 2).join("-");
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word !== "" && !["a", "an", "the", "user", "can"].includes(word))
+    .slice(0, 2)
+    .join("-");
 /** A tree of the sections given; a functional spec is its text - its func-id taken from it - or [func-id, text]. */
 const tree = (sections: Record<string, Array<string | [string, string]>>): MarshalledPlainSource =>
   Object.fromEntries(
     Object.entries(sections).map(([key, items]) => [
       key,
-      items.map((entry) => (key === FUNCTIONAL_REQUIREMENTS ? (typeof entry === "string" ? { id: funcIdOf(entry), markdown: entry } : { id: entry[0], markdown: entry[1] }) : item(entry as string))),
+      items.map((entry) =>
+        key === FUNCTIONAL_REQUIREMENTS
+          ? typeof entry === "string"
+            ? { id: funcIdOf(entry), markdown: entry }
+            : { id: entry[0], markdown: entry[1] }
+          : item(entry as string),
+      ),
     ]),
   );
 const noPlan: MapPlan = { files: [], codebases: [] };
 
 /** The page of one module built from `record`, its spec now `spec`. */
 function page(spec: MarshalledPlainSource, record: MarshalledPlainSource | null, tested?: MarshalledPlainSource): MapPage {
-  return { module: "app", plainFile: join(dir, "app.plain"), buildDir: join(dir, "code"), imports: [], items: pageItems({ module: "app", own: true, spec, record, tested: tested ?? null }) };
+  return {
+    module: "app",
+    plainFile: join(dir, "app.plain"),
+    buildDir: join(dir, "code"),
+    imports: [],
+    items: pageItems({ module: "app", own: true, spec, record, tested: tested ?? null }),
+  };
 }
 
 /** A pulse that regenerates the items given: from their record lines to their lines now. */
 function pulseOf(items: MapItem[], number: number, running: boolean, title = `pulse ${number}`): MapPulse {
-  const lines = (pick: (entry: MapItem) => string | undefined) => `["${FUNCTIONAL_REQUIREMENTS}"]\n${items.map(pick).filter((line) => line !== undefined).join("\n")}\n`;
-  return { number, title, track: "code", running, rowId: running ? `job${number}` : `planned-app-${number}`, before: lines((entry) => entry.wasLine), after: lines((entry) => entry.line) };
+  const lines = (pick: (entry: MapItem) => string | undefined) =>
+    `["${FUNCTIONAL_REQUIREMENTS}"]\n${items
+      .map(pick)
+      .filter((line) => line !== undefined)
+      .join("\n")}\n`;
+  return {
+    number,
+    title,
+    track: "code",
+    running,
+    rowId: running ? `job${number}` : `planned-app-${number}`,
+    before: lines((entry) => entry.wasLine),
+    after: lines((entry) => entry.line),
+  };
 }
 
-const codebase = (first: MapPage, rest: Partial<MapCodebase> = {}): MapCodebase => ({ module: "app", plainFile: first.plainFile, buildDir: first.buildDir, pulses: [], conformance: true, ...rest });
+const codebase = (first: MapPage, rest: Partial<MapCodebase> = {}): MapCodebase => ({
+  module: "app",
+  plainFile: first.plainFile,
+  buildDir: first.buildDir,
+  pulses: [],
+  conformance: true,
+  ...rest,
+});
 
 describe("the regeneration from the files", () => {
   it("marks each item built, new or changed against the code record, and keeps an item taken out as a ghost in its place", () => {
@@ -86,7 +137,9 @@ describe("the regeneration from the files", () => {
   });
 
   it("marks the conformance tests of a functional spec whose scenario changed as written for an earlier text - matched by its func-id", () => {
-    const withScenario = (text: string): MarshalledPlainSource => ({ [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", markdown: "Say hello.", acceptance_tests: [{ id: "greets", text }] }] }) as MarshalledPlainSource;
+    const withScenario = (text: string): MarshalledPlainSource => ({
+      [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", markdown: "Say hello.", acceptance_tests: [{ id: "greets", text }] }],
+    });
     const record = tree({ [FUNCTIONAL_REQUIREMENTS]: [["say-hello", "Say hello."]] });
     const testsOf = (spec: MarshalledPlainSource) => page(spec, record, withScenario("It says hello.")).items.map((entry) => [entry.funcId, entry.tests]);
     expect(testsOf(withScenario("It says hello."))).toEqual([["say-hello", "now"]]);
@@ -95,7 +148,12 @@ describe("the regeneration from the files", () => {
 
   it("marks the conformance tests of a functional spec regenerated again as written for an earlier build until they are written again", () => {
     const spec = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Say hello.", "- Say goodbye."] });
-    const tested: MarshalledPlainSource = { [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", markdown: "- Say hello.", regenerate_again: true }, { id: "say-goodbye", markdown: "- Say goodbye." }] };
+    const tested: MarshalledPlainSource = {
+      [FUNCTIONAL_REQUIREMENTS]: [
+        { id: "say-hello", markdown: "- Say hello.", regenerate_again: true },
+        { id: "say-goodbye", markdown: "- Say goodbye." },
+      ],
+    };
     const items = page(spec, spec, tested).items.filter((entry) => entry.section === FUNCTIONAL_REQUIREMENTS);
     expect(items.map((entry) => [entry.text, entry.tests])).toEqual([
       ["- Say hello.", "older"],
@@ -105,10 +163,10 @@ describe("the regeneration from the files", () => {
 
   it("lays the items out as the file has them: its sections in its order, its definitions in its order, then each imported file", () => {
     const items: MapItem[] = [
-      { key: "1", section: DEFINITIONS, state: "built", text: "- :Zebra: is an animal.", acceptance: [] },
-      { key: "2", section: DEFINITIONS, state: "built", text: "- :Apple: is a fruit.", acceptance: [] },
-      { key: "3", section: NON_FUNCTIONAL_REQUIREMENTS, state: "built", text: "- Use Python 3.12.", acceptance: [] },
-      { key: "4", section: FUNCTIONAL_REQUIREMENTS, state: "new", text: "- Eat an :Apple:.", acceptance: [] },
+      { key: "1", section: DEFINITIONS, state: "built", text: "- :Zebra: is an animal.", scenarios: { conformance: [], acceptance: [] } },
+      { key: "2", section: DEFINITIONS, state: "built", text: "- :Apple: is a fruit.", scenarios: { conformance: [], acceptance: [] } },
+      { key: "3", section: NON_FUNCTIONAL_REQUIREMENTS, state: "built", text: "- Use Python 3.12.", scenarios: { conformance: [], acceptance: [] } },
+      { key: "4", section: FUNCTIONAL_REQUIREMENTS, state: "new", text: "- Eat an :Apple:.", scenarios: { conformance: [], acceptance: [] } },
     ];
     const own = "***functional specs***\n\n# eat-an-apple\nEat an :Apple:.\n\n***definitions***\n\n- :Apple: is a fruit.\n\n- :Zebra: is an animal.\n";
     const lang = "***implementation reqs***\n\n- Use Python 3.12.\n";
@@ -127,9 +185,16 @@ describe("the regeneration from the files", () => {
   });
 
   it("reads a project before anything has run: what the code record has is built, the rest waits, and nobody has asked to build it", () => {
-    writePlain(dir, "app.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n");
+    writePlain(
+      dir,
+      "app.plain",
+      "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n",
+    );
     const code = join(dir, "plain_modules", "app", "code");
-    writeCodeRecord(code, { ...tree({ [NON_FUNCTIONAL_REQUIREMENTS]: ["- Use Python."] }), [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", linked_resources: [], markdown: "Say hello." }] });
+    writeCodeRecord(code, {
+      ...tree({ [NON_FUNCTIONAL_REQUIREMENTS]: ["- Use Python."] }),
+      [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", linked_resources: [], markdown: "Say hello." }],
+    });
     const [only] = markSpecMap(readSpecMap([join(dir, "app.plain")]), noPlan);
     expect(only!.items.map((entry) => [entry.mark, entry.text])).toEqual([
       ["built", "- Use Python."],
@@ -161,14 +226,22 @@ describe("the regeneration from the files", () => {
   });
 
   it("has a page for each module of the requires chain, a module below read from the codebase built on it", () => {
-    writePlain(dir, "base.plain", "***definitions***\n\n- :Store: is a key-value store.\n\n***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# put-a-value\nPut a value in the :Store:.\n");
-    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# get-a-value\nGet a value back.\n");
+    writePlain(
+      dir,
+      "base.plain",
+      "***definitions***\n\n- :Store: is a key-value store.\n\n***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# put-a-value\nPut a value in the :Store:.\n",
+    );
+    writePlain(
+      dir,
+      "top.plain",
+      "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# get-a-value\nGet a value back.\n",
+    );
     const code = join(dir, "plain_modules", "top", "code");
     writeCodeRecord(code, {
       [DEFINITIONS]: [{ markdown: "- :Store: is a key-value store.", module: "base" }],
       [NON_FUNCTIONAL_REQUIREMENTS]: [{ markdown: "- Use Python.", module: "base" }],
       "base functional specs": [{ id: "put-a-value", linked_resources: [], markdown: "Put a value in the :Store:.", module: "base" }],
-    } as MarshalledPlainSource);
+    });
     writeFileSync(join(code, "main.py"), "");
     const pages = markSpecMap(readSpecMap([join(dir, "top.plain")]), noPlan);
     expect(pages.map((entry) => [entry.module, entry.buildDir, entry.items.map((each) => each.state)])).toEqual([
@@ -179,7 +252,11 @@ describe("the regeneration from the files", () => {
 
   it("maps the project's module from config.yaml when nothing has been asked for, else the files no other one imports or requires", () => {
     writePlain(dir, "base.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# do-a-thing\nDo a thing.\n");
-    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# do-another\nDo another.\n");
+    writePlain(
+      dir,
+      "top.plain",
+      "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- Serve it over HTTP.\n\n***functional specs***\n\n# do-another\nDo another.\n",
+    );
     expect(defaultMapFiles(dir)).toEqual([join(dir, "top.plain")]);
     writeFileSync(join(dir, "config.yaml"), "module: base.plain\n");
     expect(defaultMapFiles(dir)).toEqual([join(dir, "base.plain")]);
@@ -191,7 +268,11 @@ describe("the regeneration from the files", () => {
     const source = createSpecMapSource({ files: () => [join(dir, "app.plain")], plan: () => noPlan, every: 1000, now: () => at });
     const specs = () => source.read()[0]!.items.filter((entry) => entry.section === FUNCTIONAL_REQUIREMENTS);
     expect(specs()).toHaveLength(1);
-    writePlain(dir, "app.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n");
+    writePlain(
+      dir,
+      "app.plain",
+      "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n",
+    );
     at = 500;
     expect(specs()).toHaveLength(1);
     at = 1500;
@@ -242,7 +323,14 @@ describe("the plan laid over the map", () => {
     const failed = pulseOf([login], 3, false);
     const [marked] = markSpecMap([first], {
       files: [],
-      codebases: [codebase(first, { stuck: { why: `pulse abc ("log in") did not land - it runs again once the spec changes`, pulse: { number: 3, before: failed.before, after: failed.after } } })],
+      codebases: [
+        codebase(first, {
+          stuck: {
+            why: `pulse abc ("log in") did not land - it runs again once the spec changes`,
+            pulse: { number: 3, before: failed.before, after: failed.after },
+          },
+        }),
+      ],
     });
     expect(marked!.items.find((entry) => entry.text === "- Log in.")).toMatchObject({ mark: "stuck", rolledBack: 3 });
     expect(marked!.items.find((entry) => entry.text === "- Follow someone.")!.mark).toBe("waiting");
@@ -251,7 +339,10 @@ describe("the plan laid over the map", () => {
 
   it("marks every item that differs stuck when the planner found no plan", () => {
     const first = page(spec, record);
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { stuck: { why: "the planner found no way to cut the work into pulses that hold together" } })] });
+    const [marked] = markSpecMap([first], {
+      files: [],
+      codebases: [codebase(first, { stuck: { why: "the planner found no way to cut the work into pulses that hold together" } })],
+    });
     expect(marked!.items.filter((entry) => entry.state !== "built").every((entry) => entry.mark === "stuck")).toBe(true);
     expect(marked!.status).toBe("the planner couldn't cut it into pulses");
   });
@@ -260,28 +351,47 @@ describe("the plan laid over the map", () => {
     const first = page(spec, record);
     const login = first.items.find((entry) => entry.text === "- Log in.")!;
     const failed = pulseOf([login], 3, false);
-    const stuck = { why: `pulse abc ("log in") did not land - it runs again once the spec changes`, pulse: { number: 3, before: failed.before, after: failed.after }, cause: "its unit tests never passed" };
+    const stuck = {
+      why: `pulse abc ("log in") did not land - it runs again once the spec changes`,
+      pulse: { number: 3, before: failed.before, after: failed.after },
+      cause: "its unit tests never passed",
+    };
     const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { stuck })] });
     expect(marked!.status).toBe("pulse 3 didn't land - its unit tests never passed");
   });
 
   it("spins beside each functional spec a running conformance pulse writes tests for - its acceptance tests changed too", () => {
     const first = page(tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in."] }), tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in."] }));
-    const spec = (markdown: string, id: string, tests: string[]) => JSON.stringify({ acceptance_tests: tests.map((text, index) => ({ id: `t${index + 1}`, text })), id, markdown });
+    const spec = (markdown: string, id: string, tests: string[]) =>
+      JSON.stringify({ acceptance_tests: tests.map((text, index) => ({ id: `t${index + 1}`, text })), id, markdown });
     const conformance = (before: string[], after: string[], extra = ""): MapPulse => ({
-      number: 2, title: "conformance", track: "conformance", running: true, rowId: "job2",
+      number: 2,
+      title: "conformance",
+      track: "conformance",
+      running: true,
+      rowId: "job2",
       before: `["${DEFINITIONS}"]\n${extra}["${FUNCTIONAL_REQUIREMENTS}"]\n${before.join("\n")}\n`,
       after: `["${DEFINITIONS}"]\n["${FUNCTIONAL_REQUIREMENTS}"]\n${after.join("\n")}\n`,
     });
     // Log in's acceptance scenario changed, its text did not: its tests are written again.
-    const changed = conformance([spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Wrong password gives 401."])], [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Wrong password gives 403."])]);
+    const changed = conformance(
+      [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Wrong password gives 401."])],
+      [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Wrong password gives 403."])],
+    );
     let [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [changed] })] });
-    expect(marked!.items.map((entry) => [entry.text, entry.testing === true])).toEqual([["- Register.", false], ["- Log in.", true]]);
+    expect(marked!.items.map((entry) => [entry.text, entry.testing === true])).toEqual([
+      ["- Register.", false],
+      ["- Log in.", true],
+    ]);
     expect(marked!.items.map(rungOf)).toEqual(["regenerated", "validating"]);
     // The count is of all the module's pulses; what the running one does comes after it.
     expect(marked!.status).toBe("pulse 2 of 2 regenerating · conformance tests");
     // Only a definition changed: every one is tested again.
-    const definitions = conformance([spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Logs in."])], [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Logs in."])], `{"markdown":"- :User: is a person."}\n`);
+    const definitions = conformance(
+      [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Logs in."])],
+      [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Logs in."])],
+      `{"markdown":"- :User: is a person."}\n`,
+    );
     [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [definitions] })] });
     expect(marked!.items.every((entry) => entry.testing === true)).toBe(true);
   });
@@ -293,14 +403,31 @@ describe("the plan laid over the map", () => {
     );
     const spec = (markdown: string, id: string) => JSON.stringify({ acceptance_tests: [{ id: "works", text: "It works." }], id, markdown });
     const planned: MapPulse = {
-      number: 4, title: "app:register", track: "conformance", running: false, rowId: "planned-app-1",
+      number: 4,
+      title: "app:register",
+      track: "conformance",
+      running: false,
+      rowId: "planned-app-1",
       before: `["${FUNCTIONAL_REQUIREMENTS}"]\n`,
       after: `["${FUNCTIONAL_REQUIREMENTS}"]\n${spec("- Register.", "register")}\n`,
     };
     // Following the code still to build: no trees, its functional specs named module:func-id.
-    const scheduled: MapPulse = { number: 12, title: "conformance tests", track: "conformance", running: false, rowId: "planned-app-2", before: "", after: "", specs: ["app:log-in"] };
+    const scheduled: MapPulse = {
+      number: 12,
+      title: "conformance tests",
+      track: "conformance",
+      running: false,
+      rowId: "planned-app-2",
+      before: "",
+      after: "",
+      specs: ["app:log-in"],
+    };
     const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [planned, scheduled] })] });
-    expect(marked!.items.map((entry) => [entry.text.split("\n")[0], entry.testsPulse?.number])).toEqual([["- Register.", 4], ["- Log in.", 12], ["- Log out.", undefined]]);
+    expect(marked!.items.map((entry) => [entry.text.split("\n")[0], entry.testsPulse?.number])).toEqual([
+      ["- Register.", 4],
+      ["- Log in.", 12],
+      ["- Log out.", undefined],
+    ]);
   });
 
   it("marks a test req from the conformance track: followed by the tests, being written for, or not yet - none where nothing is tested", () => {
@@ -314,7 +441,11 @@ describe("the plan laid over the map", () => {
     const first = page(spec, record, tested);
     expect(reqs(markSpecMap([first], noPlan)[0]!)).toEqual(["built", "waiting"]);
     const pulse: MapPulse = {
-      number: 3, title: "conformance", track: "conformance", running: true, rowId: "job3",
+      number: 3,
+      title: "conformance",
+      track: "conformance",
+      running: true,
+      rowId: "job3",
       before: `["${TEST_REQUIREMENTS}"]\n{"markdown":"- Use pytest."}\n`,
       after: `["${TEST_REQUIREMENTS}"]\n{"markdown":"- Use pytest."}\n{"markdown":"- Run against the sandbox."}\n`,
     };
@@ -326,9 +457,16 @@ describe("the plan laid over the map", () => {
     const unused = { ...page(spec, null), conformance: false };
     const [marked] = markSpecMap([unused], noPlan);
     const reqs = marked!.items.filter((entry) => entry.section === TEST_REQUIREMENTS);
-    expect(reqs.map((entry) => [entry.mark, entry.unused])).toEqual([["none", true], ["none", true]]);
+    expect(reqs.map((entry) => [entry.mark, entry.unused])).toEqual([
+      ["none", true],
+      ["none", true],
+    ]);
     // Used where one has scenarios: marked from the conformance track.
-    expect(markSpecMap([{ ...page(spec, null), conformance: true }], noPlan)[0]!.items.filter((entry) => entry.section === TEST_REQUIREMENTS).every((entry) => entry.unused === undefined)).toBe(true);
+    expect(
+      markSpecMap([{ ...page(spec, null), conformance: true }], noPlan)[0]!
+        .items.filter((entry) => entry.section === TEST_REQUIREMENTS)
+        .every((entry) => entry.unused === undefined),
+    ).toBe(true);
   });
 
   it("says what a module waits for", () => {
@@ -352,7 +490,11 @@ describe("the regeneration drawn", () => {
   });
 
   it("diffs a line word by word and an item line by line", () => {
-    expect(lineDiff("a\nb\nc", "a\nB\nc")).toEqual([{ was: "a", now: "a" }, { was: "b", now: "B" }, { was: "c", now: "c" }]);
+    expect(lineDiff("a\nb\nc", "a\nB\nc")).toEqual([
+      { was: "a", now: "a" },
+      { was: "b", now: "B" },
+      { was: "c", now: "c" },
+    ]);
   });
 });
 
@@ -376,14 +518,23 @@ describe("the side panel's two views", () => {
 
   it("reads a plan that fails as a page saying so", () => {
     writePlain(dir, "app.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n");
-    const source = createSpecMapSource({ files: () => [join(dir, "app.plain")], plan: () => { throw new Error("no plan"); } });
+    const source = createSpecMapSource({
+      files: () => [join(dir, "app.plain")],
+      plan: () => {
+        throw new Error("no plan");
+      },
+    });
     expect(source.read()[0]).toMatchObject({ status: "the map could not be read: no plan", stuck: true });
   });
 });
 
 describe("the work loop's plan for the map", () => {
   it("numbers the module's pulses - the running one, then each planned one after it - with the trees each goes between", async () => {
-    writePlain(dir, "app.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n");
+    writePlain(
+      dir,
+      "app.plain",
+      "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n",
+    );
     let release: () => void = () => {};
     const hold = new Promise<void>((resolve) => (release = resolve));
     const run: JobRunner = async (job) => {

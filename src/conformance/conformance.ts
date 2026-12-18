@@ -142,7 +142,15 @@ import {
   type TestRemoval,
   type TestRun,
 } from "../workbench/index.ts";
-import { conflictKey, createSpecConflictTool, sortedRefs, SPEC_CONFLICT_RAISES, specConflictRecheckPrompt, type ConflictScope, type RaisedConflict } from "./spec-conflict.ts";
+import {
+  conflictKey,
+  createSpecConflictTool,
+  sortedRefs,
+  SPEC_CONFLICT_RAISES,
+  specConflictRecheckPrompt,
+  type ConflictScope,
+  type RaisedConflict,
+} from "./spec-conflict.ts";
 import { chooseTestsFolder } from "./tests-folder.ts";
 
 const DEFAULT_MAX_ROUNDS = ATTEMPTS.conformance;
@@ -258,9 +266,7 @@ export interface RenderConformanceTestsResult {
  * Runs after the functionality has been rendered: the build directory is the subject,
  * and this refuses to start without one.
  */
-export async function renderConformanceTests(
-  options: RenderConformanceTestsOptions,
-): Promise<RenderConformanceTestsResult> {
+export async function renderConformanceTests(options: RenderConformanceTestsOptions): Promise<RenderConformanceTestsResult> {
   if (extname(options.plainFile) !== PLAIN_SOURCE_FILE_EXTENSION) {
     throw new Error(`Expected a ${PLAIN_SOURCE_FILE_EXTENSION} file, got '${options.plainFile}'.`);
   }
@@ -282,8 +288,7 @@ export async function renderConformanceTests(
 
   const buildDir = resolve(options.buildDir ?? defaultBuildDir(moduleName, projectDirOf(options.plainFile)));
   // The review gives a verdict, and may run on a stronger model than the agent.
-  const judgeModel =
-    options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
+  const judgeModel = options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
   let conformanceDir = resolve(options.conformanceDir ?? conformanceDirOf({ moduleName, plainFile: options.plainFile, buildDir }));
   const stage = (label: string) => {
     if (!options.dryRun) reportStage(`${forChange ? unitOf(moduleName) : unitOf(moduleName, funcId)}: ${label}`);
@@ -313,8 +318,7 @@ export async function renderConformanceTests(
   const manifest = listFiles(buildDir);
   if (manifest.length === 0) {
     throw new Error(
-      `Nothing to test: ${buildDir} is empty or missing. ` +
-        `Build the code first: turri regenerate ${relative(process.cwd(), options.plainFile)}.`,
+      `Nothing to test: ${buildDir} is empty or missing. ` + `Build the code first: turri regenerate ${relative(process.cwd(), options.plainFile)}.`,
     );
   }
 
@@ -339,8 +343,7 @@ export async function renderConformanceTests(
   // A functional spec's tests are its scenarios': one with none - no test plain file - has nothing to test.
   if (!forChange && (specifications[CONFORMANCE_TESTS] ?? []).length + (specifications[ACCEPTANCE_TESTS] ?? []).length === 0) {
     throw new Error(
-      `${moduleName}:${funcId} has no scenarios - no test plain file - so there is nothing to test: write its conformance or ` +
-        "acceptance scenarios first.",
+      `${moduleName}:${funcId} has no scenarios - no test plain file - so there is nothing to test: write its conformance or ` + "acceptance scenarios first.",
     );
   }
 
@@ -420,7 +423,10 @@ export async function renderConformanceTests(
   // The scenarios the run's tests carry out: those of every functionality the change touches, or of the one under test.
   const carriedOut = forChange ? touched : [testedSpecOf(specifications, funcId!)];
   // The spec as the reviewer and the debugger read it.
-  const specContext: SpecContext = { moduleName, text: specText(specifications, moduleName, funcIds, required, carriedOut, options.change ?? options.diff, sectionModules(tree, moduleName)) };
+  const specContext: SpecContext = {
+    moduleName,
+    text: specText(specifications, moduleName, funcIds, required, carriedOut, options.change ?? options.diff, sectionModules(tree, moduleName)),
+  };
   // Any functionality of the codebase - this module's, and those of the modules it requires. A
   // functionality's run may raise a spec conflict only with that functionality; a spec diff's, between any two.
   const own = (forChange ? funcIds : funcIds.slice(0, funcIds.indexOf(funcId!) + 1)).map((id) => ({ module: moduleName, funcId: id }));
@@ -487,7 +493,12 @@ export async function renderConformanceTests(
 
   // The conformance agent: its file tools and its shell read and write the tests folder and the code alike - it writes
   // the tests, and fixes the code where they show it wrong. The full outputs of test runs come through read_output.
-  const fence = confinedTools({ workdir: conformanceDir, read: [conformanceDir, buildDir, specFolder], write: [conformanceDir, buildDir], reportsEnvironment: true });
+  const fence = confinedTools({
+    workdir: conformanceDir,
+    read: [conformanceDir, buildDir, specFolder],
+    write: [conformanceDir, buildDir],
+    reportsEnvironment: true,
+  });
   // Its notes are the tests' own, beside them: what it learns of black-box testing this module is no coding agent's to
   // read. It reads the code's too.
   const notes = notesForSession(conformanceDir, `${label} conformance`);
@@ -551,7 +562,9 @@ export async function renderConformanceTests(
     model: options.model,
     label: `${label} conformance agent`,
     role: "conformance",
-    system: [fence.note, workspaceBlock({ dir: conformanceDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(conformanceDir), { code: true })].filter((part) => part !== "").join("\n\n"),
+    system: [fence.note, workspaceBlock({ dir: conformanceDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(conformanceDir), { code: true })]
+      .filter((part) => part !== "")
+      .join("\n\n"),
     task,
     compaction: { instructions: CONFORMANCE_COMPACTION },
     checkEnvironment: { run: () => runConformanceScript(buildDir, [conformanceDir], scripts), script: scripts.conformance!, kind: "conformance" },
@@ -657,7 +670,11 @@ export async function renderConformanceTests(
             break;
           }
           labelAsks += 1;
-          stage(listFiles(conformanceDir).length === 0 ? "no tests in the tests folder - the conformance agent writes them" : "labelling the tests of the scenarios");
+          stage(
+            listFiles(conformanceDir).length === 0
+              ? "no tests in the tests folder - the conformance agent writes them"
+              : "labelling the tests of the scenarios",
+          );
           await askAgent(labelsPrompt(moduleName, funcId!, missing, listFiles(conformanceDir).length === 0));
           continue;
         }
@@ -668,7 +685,11 @@ export async function renderConformanceTests(
         const touchedKeys = new Set(touched.map((item) => `${item.module ?? moduleName}:${item.funcId}`));
         const others = testedSpecsOf(options.recorded).filter((item) => !touchedKeys.has(`${item.module ?? moduleName}:${item.funcId}`));
         const pending = [...touched, ...others]
-          .map((item) => ({ funcId: item.funcId, ...(item.module !== undefined ? { module: item.module } : {}), missing: missingTestLabels(conformanceDir, moduleName, item) }))
+          .map((item) => ({
+            funcId: item.funcId,
+            ...(item.module !== undefined ? { module: item.module } : {}),
+            missing: missingTestLabels(conformanceDir, moduleName, item),
+          }))
           .filter((item) => item.missing.length > 0);
         if (pending.length > 0) {
           if (labelAsks >= LABEL_ASKS) {
@@ -677,7 +698,9 @@ export async function renderConformanceTests(
             break;
           }
           labelAsks += 1;
-          stage(`labelling the tests of the scenarios of ${pending.map((item) => `${item.module ?? moduleName}:${item.funcId}`).join(", ")}, which the change touches`);
+          stage(
+            `labelling the tests of the scenarios of ${pending.map((item) => `${item.module ?? moduleName}:${item.funcId}`).join(", ")}, which the change touches`,
+          );
           await askAgent(labelsPromptFor(moduleName, pending, listFiles(conformanceDir).length === 0));
           continue;
         }
@@ -691,7 +714,9 @@ export async function renderConformanceTests(
             break;
           }
           labelAsks += 1;
-          stage(`${orphans.length} label${orphans.length === 1 ? "" : "s"} in the tests name${orphans.length === 1 ? "s" : ""} nothing they are written for - the conformance agent removes or relabels them`);
+          stage(
+            `${orphans.length} label${orphans.length === 1 ? "" : "s"} in the tests name${orphans.length === 1 ? "s" : ""} nothing they are written for - the conformance agent removes or relabels them`,
+          );
           await askAgent(orphansPrompt(orphans));
           continue;
         }
@@ -714,7 +739,13 @@ export async function renderConformanceTests(
       runs.push({ command: recheck.command, exitCode: recheck.exitCode });
       options.onRun?.(recheck.command, recheck.exitCode);
       const signature = recheck.exitCode !== 0 ? failureSignature(recheck) : undefined;
-      record({ kind: "gate.round", gate: "conformance", round: rounds, of: maxRounds, ...(signature !== undefined ? { signature: signatureHash(signature) } : {}) });
+      record({
+        kind: "gate.round",
+        gate: "conformance",
+        round: rounds,
+        of: maxRounds,
+        ...(signature !== undefined ? { signature: signatureHash(signature) } : {}),
+      });
       // The script cannot find its toolchain: the machine lacks it, and no change to the tests or the code would pass it.
       // The pulse stops - rolled back by the loop - and the person is told; the agent is not sent to work around it.
       const lacking = recheck.exitCode !== 0 ? missingToolchainError(recheck, { moduleName, script: scripts.conformance!, kind: "conformance" }) : undefined;
@@ -733,7 +764,12 @@ export async function renderConformanceTests(
         if (debugged && seen >= STUCK_ROUNDS) {
           stuck = { failure: truncateOutput(recheck.output, undefined).slice(-4000), rounds, error: failureLine(recheck), times: seen };
           stage(`the same failure ${seen} times again, after the debugger looked at it - stopping`);
-          recordNote(conformanceDir, "pitfalls", `stuck after ${rounds} attempts: failed with ${failureLine(recheck)} ${seen} times, before and after the debugger looked at it`, `${label} conformance`);
+          recordNote(
+            conformanceDir,
+            "pitfalls",
+            `stuck after ${rounds} attempts: failed with ${failureLine(recheck)} ${seen} times, before and after the debugger looked at it`,
+            `${label} conformance`,
+          );
           break;
         }
         let failure = scriptFailure(recheck, "conformance testing");
@@ -749,18 +785,23 @@ export async function renderConformanceTests(
                 ? `the conformance testing script did not finish in ${Math.round(recheck.timeoutMs / 1000)}s - a debugger works out whether something hangs`
                 : `the same failure ${seen} times - a debugger looks at it with fresh eyes`,
           );
-          const found = await healing("debugger", () => debugFailure({
-            buildDir,
-            testsDir: conformanceDir,
-            failure: recheck.output,
-            times,
-            task: specContext.text,
-            script: scripts.conformance,
-            run: recheck,
-            label,
-            ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
-            onDelta: options.onDelta,
-          }), (finding) => finding?.rootCause);
+          const found = await healing(
+            "debugger",
+            () =>
+              debugFailure({
+                buildDir,
+                testsDir: conformanceDir,
+                failure: recheck.output,
+                times,
+                task: specContext.text,
+                script: scripts.conformance,
+                run: recheck,
+                label,
+                ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
+                onDelta: options.onDelta,
+              }),
+            (finding) => finding?.rootCause,
+          );
           // Nothing hangs: the suite needs more time than a test run may take, and no agent can give it that.
           if (found?.tooSlow === true) {
             stage(`the conformance testing script needs more than the ${Math.round(recheck.timeoutMs / 1000)}s a test run may take - stopping`);
@@ -787,7 +828,12 @@ export async function renderConformanceTests(
             reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
             diagnosed.push(cause);
             // A lesson that cost a debugger to learn is kept for every agent after - not left to the agent to write down.
-            recordNote(conformanceDir, "pitfalls", `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`, `${label} conformance`);
+            recordNote(
+              conformanceDir,
+              "pitfalls",
+              `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`,
+              `${label} conformance`,
+            );
             failure = renderPrompt("regenerate/conformance-debugged", {
               failure,
               circling,
@@ -810,9 +856,20 @@ export async function renderConformanceTests(
         // A turn that ended on a spec conflict changed nothing for a reason of its own: counted at the top of the loop.
         if (raised.conflict === undefined) idleFixes = fixed.files.length === 0 ? idleFixes + 1 : 0;
         if (idleFixes >= IDLE_FIXES) {
-          stuck = { failure: truncateOutput(recheck.output, undefined).slice(-4000), rounds, error: failureLine(recheck), times: idleFixes, changedNothing: true };
+          stuck = {
+            failure: truncateOutput(recheck.output, undefined).slice(-4000),
+            rounds,
+            error: failureLine(recheck),
+            times: idleFixes,
+            changedNothing: true,
+          };
           stage(`${IDLE_FIXES} fixes in a row changed nothing - stopping`);
-          recordNote(conformanceDir, "pitfalls", `stuck after ${rounds} attempts: failed with ${failureLine(recheck)}, and ${IDLE_FIXES} fixes in a row changed nothing`, `${label} conformance`);
+          recordNote(
+            conformanceDir,
+            "pitfalls",
+            `stuck after ${rounds} attempts: failed with ${failureLine(recheck)}, and ${IDLE_FIXES} fixes in a row changed nothing`,
+            `${label} conformance`,
+          );
           break;
         }
         continue;
@@ -858,7 +915,13 @@ export async function renderConformanceTests(
         const request =
           reviewSeen === undefined || lastReview === undefined
             ? testReviewRequest({ diff: workDiff(conformanceDir), changed: changedTests, account })
-            : testReviewRequest({ diff: diffSinceSnapshot(conformanceDir, reviewSeen), changed: changedTests, account, earlier: lastReview, letGo: reviewLetGo });
+            : testReviewRequest({
+                diff: diffSinceSnapshot(conformanceDir, reviewSeen),
+                changed: changedTests,
+                account,
+                earlier: lastReview,
+                letGo: reviewLetGo,
+              });
         reviewSeen = workSnapshot(conformanceDir);
         reviewLetGo = [];
         const review = await reviewer.review(request);
@@ -891,11 +954,16 @@ export async function renderConformanceTests(
             if (ruling !== undefined) {
               if (ruling.dismissed.length > 0) recordNote(conformanceDir, "pitfalls", dismissedNote(ruling, "conformance test"), `${label} conformance`);
               if (ruling.upheld.length === 0) {
-                letGo("the arbiter approved the tests as they are - what the review still raised is let go, and in the notes", ruling.dismissed.map((entry) => entry.problem));
+                letGo(
+                  "the arbiter approved the tests as they are - what the review still raised is let go, and in the notes",
+                  ruling.dismissed.map((entry) => entry.problem),
+                );
                 break;
               }
               reviewWaived = [...(reviewWaived ?? []), ...ruling.dismissed.map((entry) => entry.problem)];
-              stage(`the arbiter upheld ${ruling.upheld.length} of the review's ${review.problems.length} problem${review.problems.length === 1 ? "" : "s"} - the conformance agent fixes ${ruling.upheld.length === 1 ? "it" : "those"}`);
+              stage(
+                `the arbiter upheld ${ruling.upheld.length} of the review's ${review.problems.length} problem${review.problems.length === 1 ? "" : "s"} - the conformance agent fixes ${ruling.upheld.length === 1 ? "it" : "those"}`,
+              );
               problems = ruling.upheld.map((entry) => entry.problem);
               reviewLetGo = ruling.dismissed.map((entry) => entry.problem);
             }
@@ -906,7 +974,10 @@ export async function renderConformanceTests(
             recordNote(
               conformanceDir,
               "pitfalls",
-              `the conformance tests went on after ${REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again: ${problems.map((problem) => `${problem.file}${problem.test ? ` ${problem.test}` : ""}: ${problem.what.trim()}`).join("; ").slice(0, 600)}`,
+              `the conformance tests went on after ${REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again: ${problems
+                .map((problem) => `${problem.file}${problem.test ? ` ${problem.test}` : ""}: ${problem.what.trim()}`)
+                .join("; ")
+                .slice(0, 600)}`,
               `${label} conformance`,
             );
             stage(`the last of ${REVIEW_LIMIT} reviews sends the tests back once more - after that they go on once they pass, without another review`);
@@ -931,7 +1002,11 @@ export async function renderConformanceTests(
           await reflectOnReview(conformanceDir, pitfalls, (next) => askAgent(next));
           recordAttempt(
             rounds,
-            "passed, but the review found " + problems.map((problem) => `${problem.kind} ${problem.file}: ${problem.what}`).join("; ").slice(0, 220),
+            "passed, but the review found " +
+              problems
+                .map((problem) => `${problem.kind} ${problem.file}: ${problem.what}`)
+                .join("; ")
+                .slice(0, 220),
             fixed.files,
           );
           continue;
@@ -1044,7 +1119,9 @@ export function touchedFunctionalities(tree: MarshalledPlainSource, funcIds: str
     const spec = tested(funcId);
     if (spec === undefined) return [];
     const text = getSpecificationsForFrid(tree, funcId)[0][FUNCTIONAL_REQUIREMENTS].at(-1) ?? "";
-    const lines = [text, ...spec.conformance.map((scenario) => scenario.text), ...spec.acceptance.map((scenario) => scenario.text)].flatMap((item) => item.split("\n")).map(bare);
+    const lines = [text, ...spec.conformance.map((scenario) => scenario.text), ...spec.acceptance.map((scenario) => scenario.text)]
+      .flatMap((item) => item.split("\n"))
+      .map(bare);
     return lines.some((line) => changed.has(line)) ? [spec] : [];
   });
 }
@@ -1061,7 +1138,10 @@ export const IDLE_FIXES = 2;
 /** What a failing run failed with, in one line as it said it: its first line that says what went wrong. */
 export function failureLine(run: ScriptRun): string {
   if (run.timedOut === true) return "the time limit - the run did not finish";
-  const lines = run.output.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const lines = run.output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
   // The error itself - `AssertionError: …`, `ConnectException: …` - says more than a summary line: up to two, each once.
   const errors = [...new Set(lines.filter((line) => /\w(Error|Exception)\b[^\n]*:/.test(line)))];
   const telling = errors.length > 0 ? errors : lines.filter((line) => /error|exception|fail|refused|cannot|unable|not found|denied/i.test(line));
@@ -1117,13 +1197,21 @@ export function buildingSpec(
   moduleName: string,
   funcId: string,
   total: number,
-  specifications: { "functional specs": string[]; [CONFORMANCE_TESTS]?: Array<{ id: string; text: string }>; [ACCEPTANCE_TESTS]?: Array<{ id: string; text: string }> },
+  specifications: {
+    "functional specs": string[];
+    [CONFORMANCE_TESTS]?: Array<{ id: string; text: string }>;
+    [ACCEPTANCE_TESTS]?: Array<{ id: string; text: string }>;
+  },
 ): BuildingSpec {
   const kind = (name: string, scenarios: Array<{ id: string; text: string }> | undefined) =>
     (scenarios ?? []).length > 0 ? ["", `${name}:`, ...(scenarios ?? []).map((scenario) => `# ${scenario.id}\n${scenario.text.trim()}`)] : [];
   return {
     spec: { module: moduleName, funcId },
     label: `${moduleName}:${funcId}, functional spec of ${total}`,
-    text: [(specifications["functional specs"].at(-1) ?? "").trim(), ...kind("conformance tests", specifications[CONFORMANCE_TESTS]), ...kind("acceptance tests", specifications[ACCEPTANCE_TESTS])].join("\n"),
+    text: [
+      (specifications["functional specs"].at(-1) ?? "").trim(),
+      ...kind("conformance tests", specifications[CONFORMANCE_TESTS]),
+      ...kind("acceptance tests", specifications[ACCEPTANCE_TESTS]),
+    ].join("\n"),
   };
 }

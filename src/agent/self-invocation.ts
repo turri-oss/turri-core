@@ -73,10 +73,7 @@ export function selfInvocation(command: string): string | undefined {
 }
 
 /** pi's commands and flags that manage or describe pi rather than start an agent. */
-const PI_CONFIGURES = new Set([
-  "install", "remove", "uninstall", "update", "list", "config", "auth",
-  "--version", "-v", "--help", "-h", "--list-models",
-]);
+const PI_CONFIGURES = new Set(["install", "remove", "uninstall", "update", "list", "config", "auth", "--version", "-v", "--help", "-h", "--list-models"]);
 
 /**
  * Whether the person's message asks for the command line: it says so, or names the command.
@@ -108,7 +105,6 @@ export function refusal(what: string): string {
 /** The instruction that goes into the conversation's system prompt. */
 export const TOOLS_NOT_CLI = renderPrompt("chat/tools-not-cli");
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTool = ToolDefinition<any, any, any>;
 
 /** What a skill's agent is told when its shell would run turri or another pi. */

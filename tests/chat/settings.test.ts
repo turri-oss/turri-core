@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerSettings, type LiveHooks } from "../../src/chat/settings.ts";
-import { configOverrides, globalConfigFile, modelSpec, projectModels, readProjectConfig, setConfigOverrides, shownGlobalConfigFile } from "../../src/project/config.ts";
+import {
+  configOverrides,
+  globalConfigFile,
+  modelSpec,
+  projectModels,
+  readProjectConfig,
+  setConfigOverrides,
+  shownGlobalConfigFile,
+} from "../../src/project/config.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 let dir: string;
@@ -39,12 +47,13 @@ function setUp(answers: string[] = [], extraModels: Array<{ provider: string; id
     chatModel: async (spec) => (live.push(["chat", spec]), `The conversation runs on ${spec} now.`),
     parallelJobs: (count) => (live.push(["parallel", count]), `Up to ${count} pulses run at once now.`),
   };
-  registerSettings(pi as never, { cwd: dir, rules: () => ["concise-specs", "integrations"], chatSpec: () => modelSpec(projectModels(readProjectConfig(dir)).harness), live: hooks });
-  const models = [
-    { provider: "openai", id: "gpt-6-astra", name: "GPT-6 Astra" },
-    { provider: "openai", id: "gpt-6-luna", name: "GPT-6 Luna" },
-    ...extraModels,
-  ];
+  registerSettings(pi as never, {
+    cwd: dir,
+    rules: () => ["concise-specs", "integrations"],
+    chatSpec: () => modelSpec(projectModels(readProjectConfig(dir)).harness),
+    live: hooks,
+  });
+  const models = [{ provider: "openai", id: "gpt-6-astra", name: "GPT-6 Astra" }, { provider: "openai", id: "gpt-6-luna", name: "GPT-6 Luna" }, ...extraModels];
   const ctx = {
     hasUI: true,
     modelRegistry: { getAvailable: () => models, getAll: () => models, hasConfiguredAuth: () => true },
@@ -54,8 +63,16 @@ function setUp(answers: string[] = [], extraModels: Array<{ provider: string; id
       input: async (title: string) => (asked.push({ title }), answers.shift()),
     },
   };
-  const call = async (params: { key?: string; value?: string; module?: string }) => (await tool!.execute("id", params, undefined, undefined, ctx as never)).content[0]!.text;
-  return { run: (args: string) => command!.handler(args, ctx as never), complete: (prefix: string) => command!.getArgumentCompletions!(prefix), call, said, asked, live };
+  const call = async (params: { key?: string; value?: string; module?: string }) =>
+    (await tool!.execute("id", params, undefined, undefined, ctx as never)).content[0]!.text;
+  return {
+    run: (args: string) => command!.handler(args, ctx as never),
+    complete: (prefix: string) => command!.getArgumentCompletions!(prefix),
+    call,
+    said,
+    asked,
+    live,
+  };
 }
 
 describe("/settings", () => {
@@ -163,9 +180,7 @@ describe("/settings", () => {
     expect(existsSync(join(dir, "config.turri.yaml"))).toBe(false);
     expect(readFileSync(globalConfigFile(), "utf8")).toBe("review: false\n");
     expect(readProjectConfig(dir).review).toBe(false);
-    expect(said[0]).toBe(
-      `review: false - written to ${shownGlobalConfigFile()}, in effect from the next pulse - one running now keeps what it started with.`,
-    );
+    expect(said[0]).toBe(`review: false - written to ${shownGlobalConfigFile()}, in effect from the next pulse - one running now keeps what it started with.`);
 
     await run("command-timeout 300 --global");
     expect(readProjectConfig(dir).commandTimeout).toBe(300);
@@ -195,7 +210,9 @@ describe("/settings", () => {
     await run("--global harness-model openai/gpt-6-astra:high");
     expect(readFileSync(globalConfigFile(), "utf8")).toBe("harness-model: openai/gpt-6-astra:high\n");
     expect(live).toEqual([]);
-    expect(said[0]).toContain(`config.turri.yaml sets harness-model in this project, and wins over ${shownGlobalConfigFile()} here - unset it with /settings harness-model unset`);
+    expect(said[0]).toContain(
+      `config.turri.yaml sets harness-model in this project, and wins over ${shownGlobalConfigFile()} here - unset it with /settings harness-model unset`,
+    );
   });
 
   it("refuses module under --global and completes --global and its keys and values", async () => {

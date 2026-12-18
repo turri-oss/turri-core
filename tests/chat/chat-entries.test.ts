@@ -1,17 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { BANNER_ENTRY, isChatEntry, isChatEntryOf, JOB_LANDED_MESSAGE, LAUNCH_MESSAGE, NOTICE_ENTRY, NOTICE_ANSWER_MESSAGE, SIDE_ENTRY, type ChatEntry } from "../../src/chat/chat-entries.ts";
+import {
+  BANNER_ENTRY,
+  isChatEntry,
+  isChatEntryOf,
+  JOB_LANDED_MESSAGE,
+  LAUNCH_MESSAGE,
+  NOTICE_ENTRY,
+  NOTICE_ANSWER_MESSAGE,
+  SIDE_ENTRY,
+  type ChatEntry,
+  type TranscriptRecord,
+} from "../../src/chat/chat-entries.ts";
 
 /** What a front end reads of a chat: turri's own records told from pi's and from each other, by their type. */
 
-const records = [
-  { type: "message", message: { role: "user", content: "hi" } },
-  { type: "custom", customType: SIDE_ENTRY, data: { question: "why?", answer: "because." } },
-  { type: "custom", customType: "someone_elses", data: { anything: 1 } },
-  { type: "custom", customType: SIDE_ENTRY, data: null },
+const meta = { parentId: null, timestamp: "2026-11-27T10:00:00Z" };
+const records: TranscriptRecord[] = [
+  { ...meta, id: "1", type: "message", message: { role: "user", content: "hi", timestamp: 0 } },
+  { ...meta, id: "2", type: "custom", customType: SIDE_ENTRY, data: { question: "why?", answer: "because." } },
+  { ...meta, id: "3", type: "custom", customType: "someone_elses", data: { anything: 1 } },
+  { ...meta, id: "4", type: "custom", customType: SIDE_ENTRY, data: null },
   { type: "custom_message", customType: JOB_LANDED_MESSAGE, content: "landed", display: false, details: { jobId: "a1", status: "succeeded" } },
   { type: "custom_message", customType: JOB_LANDED_MESSAGE, content: "landed", display: false },
   { type: "custom_message", customType: NOTICE_ANSWER_MESSAGE, content: "do it", display: false },
-] as never[];
+];
 
 describe("a chat's records", () => {
   it("are turri's when their type is turri's and their payload is what that type carries - safe as an array filter", () => {
@@ -27,8 +39,17 @@ describe("a chat's records", () => {
 });
 
 describe("what a record of turri's carries", () => {
-  const notice = { id: "n1", chat: "c1", state: "open", at: "2026-11-27T10:00:00Z", severity: "error", summary: "It broke.", evidence: ["step 2 failed"], actions: [{ label: "Fix it", task: "Fix step 2." }] };
-  const entry = (customType: string, data: unknown) => ({ type: "custom", customType, data }) as never;
+  const notice = {
+    id: "n1",
+    chat: "c1",
+    state: "open",
+    at: "2026-11-27T10:00:00Z",
+    severity: "error",
+    summary: "It broke.",
+    evidence: ["step 2 failed"],
+    actions: [{ label: "Fix it", task: "Fix step 2." }],
+  };
+  const entry = (customType: string, data: unknown) => ({ ...meta, id: "test", type: "custom" as const, customType, data });
 
   it("is checked field by field: a missing field, a field of another type or a word its type does not take is not turri's", () => {
     expect(isChatEntry(entry(NOTICE_ENTRY, notice))).toBe(true);
@@ -41,7 +62,16 @@ describe("what a record of turri's carries", () => {
 
   it("takes a field it does not know - a later turri's - and an optional one left out, as an earlier turri left it", () => {
     expect(isChatEntry(entry(BANNER_ENTRY, { version: "0.2.0", pending: 0, fromLater: true }))).toBe(true);
-    expect(isChatEntry(entry(BANNER_ENTRY, { version: "0.1.0", pending: 0, sandbox: { level: "ok", text: "Seatbelt" }, config: [{ kind: "unknown", file: "config.turri.yaml", text: "colour: blue" }] }))).toBe(true);
+    expect(
+      isChatEntry(
+        entry(BANNER_ENTRY, {
+          version: "0.1.0",
+          pending: 0,
+          sandbox: { level: "ok", text: "Seatbelt" },
+          config: [{ kind: "unknown", file: "config.turri.yaml", text: "colour: blue" }],
+        }),
+      ),
+    ).toBe(true);
     expect(isChatEntry(entry(BANNER_ENTRY, { version: "0.1.0", pending: "none" }))).toBe(false);
   });
 

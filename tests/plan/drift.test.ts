@@ -3,10 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
-import { codeTree, conformanceTarget, isOldRecord, notBuilt, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
+import {
+  codeTree,
+  conformanceTarget,
+  isOldRecord,
+  notBuilt,
+  readRecord,
+  REGENERATE_AGAIN,
+  writeCodeRecord,
+  writeTestsRecord,
+} from "../../src/codebase/records.ts";
 import { RECORD_FILE } from "../../src/project/paths.ts";
 import { casesOf, codeWork, conceptsUsed, conformanceWork, stillWanted, whyNotWanted } from "../../src/plan/drift.ts";
-import { REGENERATE_AGAIN } from "../../src/codebase/records.ts";
 
 /** A functional spec as the parser gives it: its func-id, its body, and its scenarios - acceptance ones here. */
 const spec = (id: string, markdown: string, tests: string[] = []) => ({
@@ -22,20 +30,24 @@ const refs = (funcIds: string[]) => funcIds.map((funcId) => ({ funcId }));
 const item = (markdown: string) => ({ markdown });
 
 /** A small spec: two concepts, one using the other, and three functional specs. */
-const shop = (overrides: Partial<Record<string, unknown>> = {}): MarshalledPlainSource =>
-  ({
-    definitions: [item("- :Price: is the net amount of an :Order:."), item("- :Order: is what a :Customer: buys."), item("- :Customer: is a person with an account.")],
-    "implementation reqs": [item("- :Implementation: is Python.")],
-    "test reqs": [item("- :ConformanceTests: use pytest.")],
-    "functional specs": [
-      spec("sign-up", "A :Customer: signs up.", ["Signing up twice fails."]),
-      { ...spec("place-order", "A :Customer: places an :Order:."), conformance_tests: [scenario("refused", "An :Order: of nothing is refused.")] },
-      spec("show-price", "The :Price: of an :Order: is shown.", ["A price of 10 shows as 10.00."]),
-    ],
-    ...overrides,
-  }) as MarshalledPlainSource;
+const shop = (overrides: Partial<Record<string, unknown>> = {}): MarshalledPlainSource => ({
+  definitions: [
+    item("- :Price: is the net amount of an :Order:."),
+    item("- :Order: is what a :Customer: buys."),
+    item("- :Customer: is a person with an account."),
+  ],
+  "implementation reqs": [item("- :Implementation: is Python.")],
+  "test reqs": [item("- :ConformanceTests: use pytest.")],
+  "functional specs": [
+    spec("sign-up", "A :Customer: signs up.", ["Signing up twice fails."]),
+    { ...spec("place-order", "A :Customer: places an :Order:."), conformance_tests: [scenario("refused", "An :Order: of nothing is refused.")] },
+    spec("show-price", "The :Price: of an :Order: is shown.", ["A price of 10 shows as 10.00."]),
+  ],
+  ...overrides,
+});
 
-const fs = (tree: MarshalledPlainSource) => tree["functional specs"] as Array<{ id: string; markdown: string; acceptance_tests?: unknown }>;
+const fs = (tree: MarshalledPlainSource) =>
+  tree["functional specs"] as Array<{ id: string; markdown: string; conformance_tests?: unknown; acceptance_tests?: unknown }>;
 
 describe("the code record", () => {
   it("holds the spec without its test reqs and without the scenarios of the functional specs", () => {
@@ -71,7 +83,10 @@ describe("the code record", () => {
   });
 
   it("reads the first layout of all, a snapshot a functionality, as an old record", () => {
-    const stored = { module: "shop", functionalities: { a: { frid: "1", unitTests: "passed", specifications: { "functional specs": ["- A :Customer: signs up."] } } } };
+    const stored = {
+      module: "shop",
+      functionalities: { a: { frid: "1", unitTests: "passed", specifications: { "functional specs": ["- A :Customer: signs up."] } } },
+    };
     mkdirSync(join(dir, "code"), { recursive: true });
     writeFileSync(join(dir, "code", RECORD_FILE), JSON.stringify(stored));
     expect(isOldRecord(readRecord(join(dir, "code")))).toBe(true);
@@ -194,7 +209,10 @@ describe("the conformance work", () => {
 
   it("keeps the tests of a functional spec regenerated again while its code regenerates, then writes them again for the new code", () => {
     const tested = conformanceTarget(codeTree(shop()), null, shop());
-    const marked = (tree: MarshalledPlainSource) => ({ ...tree, "functional specs": fs(tree).map((entry, index) => (index === 1 ? { ...entry, [REGENERATE_AGAIN]: true } : entry)) });
+    const marked = (tree: MarshalledPlainSource) => ({
+      ...tree,
+      "functional specs": fs(tree).map((entry, index) => (index === 1 ? { ...entry, [REGENERATE_AGAIN]: true } : entry)),
+    });
     const testsMarked = marked(tested);
     // While the code is marked, the tests are what they are: conformance follows the code.
     expect(conformanceWork(testsMarked, marked(codeTree(shop())), shop())).toEqual([]);
@@ -254,7 +272,9 @@ describe("a job's cases", () => {
 
   it("patches a functional spec moved and changed at once, by its func-id", () => {
     const built = codeTree(shop());
-    const now = shop({ "functional specs": [{ ...fs(shop())[2]!, markdown: "The :Price: of an :Order: is shown, with tax." }, fs(shop())[0]!, fs(shop())[1]!] });
+    const now = shop({
+      "functional specs": [{ ...fs(shop())[2]!, markdown: "The :Price: of an :Order: is shown, with tax." }, fs(shop())[0]!, fs(shop())[1]!],
+    });
     const cases = casesOf(built, codeWork(built, now));
     expect(cases).toMatchObject({ add: [], delete: [] });
     expect(cases.patch.map((entry) => entry.funcId)).toEqual(["show-price"]);
@@ -272,7 +292,11 @@ describe("a job's cases", () => {
   it("gives one edit that adds, patches and deletes functional specs at once all three cases", () => {
     const built = codeTree(shop());
     const now = shop({
-      "functional specs": [{ ...fs(shop())[0]!, markdown: "A :Customer: signs up with an email." }, fs(shop())[2]!, spec("cancel-order", "A :Customer: cancels an :Order:.")],
+      "functional specs": [
+        { ...fs(shop())[0]!, markdown: "A :Customer: signs up with an email." },
+        fs(shop())[2]!,
+        spec("cancel-order", "A :Customer: cancels an :Order:."),
+      ],
     });
     const cases = casesOf(built, codeWork(built, now));
     expect(cases.add.map((entry) => entry.funcId)).toEqual(["cancel-order"]);
@@ -283,8 +307,15 @@ describe("a job's cases", () => {
 
   it("patches every functional spec that uses a concept whose definition changed, directly or through another concept", () => {
     const built = codeTree(shop());
-    const now = shop({ definitions: [item("- :Price: is the net amount of an :Order:."), item("- :Order: is what a :Customer: buys, with at least one item."), item("- :Customer: is a person with an account.")] });
-    const priceOnly = (tree: MarshalledPlainSource) => ({ ...tree, "functional specs": [...fs(tree).slice(0, 2), spec("show-price", "The :Price: is shown.")] }) as MarshalledPlainSource;
+    const now = shop({
+      definitions: [
+        item("- :Price: is the net amount of an :Order:."),
+        item("- :Order: is what a :Customer: buys, with at least one item."),
+        item("- :Customer: is a person with an account."),
+      ],
+    });
+    const priceOnly = (tree: MarshalledPlainSource) =>
+      ({ ...tree, "functional specs": [...fs(tree).slice(0, 2), spec("show-price", "The :Price: is shown.")] }) as MarshalledPlainSource;
     const cases = casesOf(priceOnly(built), codeWork(priceOnly(built), priceOnly(now)));
     // place-order names :Order:; show-price names only :Price:, whose definition names :Order:. sign-up names only :Customer:.
     expect(cases.patch.map((entry) => entry.funcId)).toEqual(["place-order", "show-price"]);
@@ -293,12 +324,18 @@ describe("a job's cases", () => {
 
   it("regenerates again a functional spec marked to - not a change to it, whatever else changed in its text - and nothing else", () => {
     const built = codeTree(shop());
-    const marked = { ...built, "functional specs": fs(built).map((entry, index) => (index === 1 ? { ...entry, [REGENERATE_AGAIN]: true } : entry)) } as MarshalledPlainSource;
+    const marked = {
+      ...built,
+      "functional specs": fs(built).map((entry, index) => (index === 1 ? { ...entry, [REGENERATE_AGAIN]: true } : entry)),
+    } as MarshalledPlainSource;
     const cases = casesOf(marked, codeWork(marked, shop()));
     expect(cases).toMatchObject({ add: [], patch: [], delete: [], mechanical: false });
     expect(cases.again.map((entry) => entry.funcId)).toEqual(["place-order"]);
     // Regenerated again as it reads now: its text changed as well, it is still regenerated again, not patched.
-    const reworded = { ...shop(), "functional specs": fs(shop()).map((entry, index) => (index === 1 ? { ...entry, markdown: `${entry.markdown} Twice.` } : entry)) } as MarshalledPlainSource;
+    const reworded = {
+      ...shop(),
+      "functional specs": fs(shop()).map((entry, index) => (index === 1 ? { ...entry, markdown: `${entry.markdown} Twice.` } : entry)),
+    } as MarshalledPlainSource;
     expect(casesOf(marked, codeWork(marked, reworded)).again.map((entry) => entry.funcId)).toEqual(["place-order"]);
   });
 
@@ -335,7 +372,9 @@ describe("a job's cases", () => {
       fs(now)[1]!.conformance_tests = [];
       fs(now)[1]!.acceptance_tests = [scenario("kept", "An order is kept.")];
       const cases = casesFor(now);
-      expect(cases.scenarios!.map((spec) => [spec.funcId, ids(spec.added), ids(spec.changed), ids(spec.removed), ids(spec.unchanged), spec.codeChanged])).toEqual([
+      expect(
+        cases.scenarios!.map((spec) => [spec.funcId, ids(spec.added), ids(spec.changed), ids(spec.removed), ids(spec.unchanged), spec.codeChanged]),
+      ).toEqual([
         ["sign-up", ["acceptance no-email"], ["acceptance sign-up-1"], [], [], undefined],
         ["place-order", ["acceptance kept"], [], ["conformance refused"], [], undefined],
       ]);
@@ -355,14 +394,27 @@ describe("a job's cases", () => {
       const reworded = shop();
       fs(reworded)[0]!.markdown = "A :Customer: signs up with an email.";
       expect(casesFor(reworded, codeTree(reworded)).scenarios).toEqual([
-        expect.objectContaining({ funcId: "sign-up", unchanged: [{ kind: "acceptance", id: "sign-up-1", text: "Signing up twice fails." }], codeChanged: "text" }),
+        expect.objectContaining({
+          funcId: "sign-up",
+          unchanged: [{ kind: "acceptance", id: "sign-up-1", text: "Signing up twice fails." }],
+          codeChanged: "text",
+        }),
       ]);
-      const redefined = shop({ definitions: [item("- :Price: is the gross amount of an :Order:."), item("- :Order: is what a :Customer: buys."), item("- :Customer: is a person with an account.")] });
+      const redefined = shop({
+        definitions: [
+          item("- :Price: is the gross amount of an :Order:."),
+          item("- :Order: is what a :Customer: buys."),
+          item("- :Customer: is a person with an account."),
+        ],
+      });
       expect(casesFor(redefined, codeTree(redefined)).scenarios!.map((spec) => [spec.funcId, spec.codeChanged])).toEqual([["show-price", "concept"]]);
-      const marked = { ...tested, "functional specs": fs(tested).map((entry, index) => (index === 1 ? { ...entry, [REGENERATE_AGAIN]: true } : entry)) } as MarshalledPlainSource;
-      expect(casesOf(marked, conformanceWork(marked, codeTree(shop()), shop())).scenarios!.map((spec) => [spec.funcId, spec.codeChanged, ids(spec.unchanged)])).toEqual([
-        ["place-order", "again", ["conformance refused"]],
-      ]);
+      const marked = {
+        ...tested,
+        "functional specs": fs(tested).map((entry, index) => (index === 1 ? { ...entry, [REGENERATE_AGAIN]: true } : entry)),
+      } as MarshalledPlainSource;
+      expect(
+        casesOf(marked, conformanceWork(marked, codeTree(shop()), shop())).scenarios!.map((spec) => [spec.funcId, spec.codeChanged, ids(spec.unchanged)]),
+      ).toEqual([["place-order", "again", ["conformance refused"]]]);
     });
 
     it("lists a functional spec taken out with every scenario removed, and gives a code job none", () => {
@@ -375,7 +427,9 @@ describe("a job's cases", () => {
   it("gives every functional spec it touches the module whose codebase it is", () => {
     const built = codeTree(shop());
     const now = shop({ "functional specs": [...fs(shop()), spec("cancel-order", "A :Customer: cancels an :Order:.")] });
-    expect(casesOf(built, codeWork(built, now), { module: "shop" }).add).toEqual([{ funcId: "cancel-order", text: "A :Customer: cancels an :Order:.", module: "shop" }]);
+    expect(casesOf(built, codeWork(built, now), { module: "shop" }).add).toEqual([
+      { funcId: "cancel-order", text: "A :Customer: cancels an :Order:.", module: "shop" },
+    ]);
   });
 
   it("names a functional spec by its func-id, wherever it is", () => {
@@ -385,7 +439,9 @@ describe("a job's cases", () => {
 
   it("regenerates again a functional spec of a module below marked to, by that module and its func-id", () => {
     const required = (marked: boolean) =>
-      ({ "base functional specs": [{ module: "base", id: "sign-in", markdown: "A :Customer: signs in.", ...(marked ? { [REGENERATE_AGAIN]: true } : {}) }] }) as MarshalledPlainSource;
+      ({
+        "base functional specs": [{ module: "base", id: "sign-in", markdown: "A :Customer: signs in.", ...(marked ? { [REGENERATE_AGAIN]: true } : {}) }],
+      }) as MarshalledPlainSource;
     const cases = casesOf(required(true), codeWork(required(true), required(false)), { module: "shop" });
     expect(cases.again).toEqual([{ funcId: "sign-in", text: "A :Customer: signs in.", module: "base" }]);
   });
@@ -393,13 +449,22 @@ describe("a job's cases", () => {
   describe("of the functional specs of a module below, built in the tip", () => {
     const below = (specs: Array<{ id: string; markdown: string }>) => specs.map((entry) => ({ module: "base", ...entry, linked_resources: [] }));
     const tip = (specs: Array<{ id: string; markdown: string }>, definitions = [item("- :Customer: is a person with an account.")]) =>
-      ({ definitions, "functional specs": [spec("place-order", "A :Customer: places an order.")], "base functional specs": below(specs) }) as MarshalledPlainSource;
+      ({
+        definitions,
+        "functional specs": [spec("place-order", "A :Customer: places an order.")],
+        "base functional specs": below(specs),
+      }) as MarshalledPlainSource;
     const signUp = { id: "sign-up", markdown: "A :Customer: signs up." };
     const signIn = { id: "sign-in", markdown: "A :Customer: signs in." };
 
     it("adds, patches and deletes them as the tip's own are, each by its module and func-id - never mechanical", () => {
       const built = codeTree(tip([signUp, signIn]));
-      const now = codeTree(tip([{ ...signUp, markdown: "A :Customer: signs up with an email." }, { id: "sign-out", markdown: "A :Customer: signs out." }]));
+      const now = codeTree(
+        tip([
+          { ...signUp, markdown: "A :Customer: signs up with an email." },
+          { id: "sign-out", markdown: "A :Customer: signs out." },
+        ]),
+      );
       const cases = casesOf(built, codeWork(built, now), { module: "shop" });
       expect(cases.add).toEqual([{ funcId: "sign-out", text: "A :Customer: signs out.", module: "base" }]);
       expect(cases.patch).toEqual([{ funcId: "sign-up", text: "A :Customer: signs up with an email.", module: "base" }]);
@@ -427,7 +492,11 @@ describe("a job's cases", () => {
   it("patches a functional spec once when it changed and a concept it uses did too, all of them in order", () => {
     const built = codeTree(shop());
     const now = shop({
-      definitions: [item("- :Price: is the net amount of an :Order:."), item("- :Order: is what a :Customer: buys."), item("- :Customer: is a person with a verified account.")],
+      definitions: [
+        item("- :Price: is the net amount of an :Order:."),
+        item("- :Order: is what a :Customer: buys."),
+        item("- :Customer: is a person with a verified account."),
+      ],
     });
     fs(now)[2]!.markdown = "The :Price: of an :Order: is shown, with tax.";
     // show-price changed itself; all three use :Customer: - show-price through :Price: and :Order:.
@@ -437,7 +506,11 @@ describe("a job's cases", () => {
   it("patches a functional spec that uses any one of the concepts redefined, not only one that uses them all", () => {
     const built = codeTree(shop());
     const now = shop({
-      definitions: [item("- :Price: is the gross amount of an :Order:."), item("- :Order: is what a :Customer: buys."), item("- :Customer: is a person with a verified account.")],
+      definitions: [
+        item("- :Price: is the gross amount of an :Order:."),
+        item("- :Order: is what a :Customer: buys."),
+        item("- :Customer: is a person with a verified account."),
+      ],
     });
     // sign-up uses :Customer: alone, not :Price:.
     expect(casesOf(built, codeWork(built, now)).patch.map((entry) => entry.funcId)).toContain("sign-up");
@@ -477,7 +550,14 @@ describe("the stop rule", () => {
 
   /** A change, as the stop rule compares them. */
   const made = (section: string, kind: "add" | "remove" | "change", before?: string, after?: string, position = 1) =>
-    ({ id: `${section}-${position}`, section, kind, position, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) }) as never;
+    ({
+      id: `${section}-${position}`,
+      section,
+      kind,
+      position,
+      ...(before !== undefined ? { before } : {}),
+      ...(after !== undefined ? { after } : {}),
+    }) as never;
   const line = (markdown: string, extra: object = {}) => JSON.stringify({ markdown, ...extra });
 
   it("wants a change only once: a job that makes it twice, where the spec makes it once, is stopped", () => {

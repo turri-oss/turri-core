@@ -5,8 +5,7 @@ import { PlainSyntaxError } from "../../src/plain/errors.ts";
 /** Port of tests/test_concept_utils.py. */
 
 const definitions = (...markdown: string[]) => markdown.map((line) => ({ markdown: line }));
-const definedConcepts = (sorted: Array<{ markdown: string }>) =>
-  sorted.map((definition) => extractConceptsFromDefinition(definition.markdown)[0][0]);
+const definedConcepts = (sorted: Array<{ markdown: string }>) => sorted.map((definition) => extractConceptsFromDefinition(definition.markdown)[0][0]);
 
 function sortError(defs: Array<{ markdown: string }>): string {
   try {
@@ -18,8 +17,7 @@ function sortError(defs: Array<{ markdown: string }>): string {
   throw new Error("the definitions sorted");
 }
 
-const separateTwoCycles = (count: number) =>
-  Array.from({ length: count }, (_, i) => [`- :A${i}: uses :B${i}:.`, `- :B${i}: uses :A${i}:.`]).flat();
+const separateTwoCycles = (count: number) => Array.from({ length: count }, (_, i) => [`- :A${i}: uses :B${i}:.`, `- :B${i}: uses :A${i}:.`]).flat();
 const cycleLines = (message: string) => message.split("\n").filter((line) => line.startsWith("Cycle "));
 
 describe("sorting definitions", () => {

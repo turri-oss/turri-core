@@ -43,10 +43,18 @@
     "./package.json": "./package.json"
   },
   "scripts": {
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm run api:check && node scripts/check-consumer-imports.mjs tests/contracts/consumer.mts && npm test",
+    "check:full": "npm run check && node scripts/package-contract.mjs",
+    "lint": "eslint --max-warnings 0 \"src/**/*.ts\" \"tests/**/*.{ts,mts}\" \"scripts/*.mjs\" \"*.config.mjs\" \"vitest*.config.ts\"",
+    "test:architecture": "vitest run tests/architecture/",
     "api:report": "npm run build && node scripts/api-report.mjs --update",
     "api:check": "npm run build && node scripts/api-report.mjs",
     "test:package": "npm run build && node scripts/package-contract.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm run typecheck:tests",
+    "typecheck:src": "tsc -p tsconfig.json --noEmit",
+    "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.{ts,mts}\" \"vitest*.config.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.{ts,mts}\" \"vitest*.config.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "mutation": "node scripts/mutation.mjs",
@@ -76,8 +84,11 @@
     "@stryker-mutator/vitest-runner": "^10.0.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^24.0.0",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "8.76.0",
     "vitest": "^5.0.1"
   },
   "publishConfig": {

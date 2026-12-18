@@ -44,7 +44,9 @@ describe("a gate whose judge fails", () => {
       [undefined, "The provided model identifier is invalid."],
       ["pass", undefined],
     ]);
-    expect(outcome.critique).toBe("- judge 1 returned no verdict - it failed: The provided model identifier is invalid.; treat as a failure and re-check the rubric yourself");
+    expect(outcome.critique).toBe(
+      "- judge 1 returned no verdict - it failed: The provided model identifier is invalid.; treat as a failure and re-check the rubric yourself",
+    );
   });
 
   it("is stopped with the run when the run is stopped", async () => {

@@ -20,7 +20,12 @@ export function digestFiles(root: string): Map<string, string> {
   const digests = new Map<string, string>();
   for (const file of listFiles(root)) {
     try {
-      digests.set(file, createHash("sha1").update(readFileSync(join(root, file))).digest("hex"));
+      digests.set(
+        file,
+        createHash("sha1")
+          .update(readFileSync(join(root, file)))
+          .digest("hex"),
+      );
     } catch {
       // Gone between listing and reading: it is not there to describe.
     }
@@ -28,10 +33,7 @@ export function digestFiles(root: string): Map<string, string> {
   return digests;
 }
 
-export function diffFiles(
-  before: Map<string, string>,
-  after: Map<string, string>,
-): { added: string[]; changed: string[]; removed: string[] } {
+export function diffFiles(before: Map<string, string>, after: Map<string, string>): { added: string[]; changed: string[]; removed: string[] } {
   const added: string[] = [];
   const changed: string[] = [];
   for (const [file, digest] of after) {
@@ -63,10 +65,7 @@ function fileTree(files: string[]): string[] {
     if (slash === -1) topLevel.push(file);
     else counts.set(file.slice(0, slash), (counts.get(file.slice(0, slash)) ?? 0) + 1);
   }
-  return [
-    ...topLevel.map((file) => `  ${file}`),
-    ...[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([dir, count]) => `  ${dir}/  (${count} files)`),
-  ];
+  return [...topLevel.map((file) => `  ${file}`), ...[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([dir, count]) => `  ${dir}/  (${count} files)`)];
 }
 
 /** The map of the codebase as it stands - or null when there is no code yet. */

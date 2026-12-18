@@ -62,7 +62,10 @@ export function sentinelStartNotice(about: Job | SentinelCheck, cwd: string): No
       evidence: [],
       actions: [
         { label: SENTINEL_START.start, task: "The sentinel is started for this session: this check, and each pulse after it, go to it." },
-        { label: SENTINEL_START.always, task: "The sentinel is started, and sentinel: true written to config.turri.yaml: it opens without asking from now on." },
+        {
+          label: SENTINEL_START.always,
+          task: "The sentinel is started, and sentinel: true written to config.turri.yaml: it opens without asking from now on.",
+        },
         { label: SENTINEL_START.notNow, task: "No sentinel this session: the check is not done. turri asks again next time." },
         { label: SENTINEL_START.never, task: "sentinel: false written to config.turri.yaml: no sentinel, and no asking." },
       ],
@@ -92,7 +95,9 @@ export function specConflictNotice(job: Job, task: string): NoticeInput {
   return {
     severity: "warning",
     summary: `${pulseName(job)} stopped: two functional specs contradict each other`,
-    evidence: describeSpecConflict(job.specConflict!).split("\n").filter((line) => line.trim() !== ""),
+    evidence: describeSpecConflict(job.specConflict!)
+      .split("\n")
+      .filter((line) => line.trim() !== ""),
     actions: [{ label: "Work out the conflict with me", task }],
     ...(job.module !== undefined ? { module: job.module } : {}),
     job: job.id,
@@ -257,7 +262,10 @@ export function sentinelCheckBrief(
 ): string {
   const specs = context.specs.map((spec) => {
     const lines = [`# ${spec.funcId}`, spec.text];
-    for (const [title, scenarios] of [["Conformance scenarios", spec.conformance], ["Acceptance scenarios", spec.acceptance]] as const) {
+    for (const [title, scenarios] of [
+      ["Conformance scenarios", spec.conformance],
+      ["Acceptance scenarios", spec.acceptance],
+    ] as const) {
       if (scenarios.length === 0) continue;
       lines.push(`${title}:`, ...scenarios.map((scenario) => `- ${scenario.id}: ${scenario.text.replace(/\n+/g, " ")}`));
     }
@@ -290,7 +298,26 @@ export function sentinelCheckBrief(
  * The tools the sentinel's agent may call: what reads, write and edit for the project's tooling alone, resume, its
  * notices and its guidance - and what a host gives it.
  */
-export const SENTINEL_TOOLS = ["read", "ls", "grep", "find", "write", "edit", "bash", "read_output", "pulses", "parse", "doctor", "web_search", "web_fetch", "resume", "notify_person", "conclude", "keep_guidance", "who_holds"];
+export const SENTINEL_TOOLS = [
+  "read",
+  "ls",
+  "grep",
+  "find",
+  "write",
+  "edit",
+  "bash",
+  "read_output",
+  "pulses",
+  "parse",
+  "doctor",
+  "web_search",
+  "web_fetch",
+  "resume",
+  "notify_person",
+  "conclude",
+  "keep_guidance",
+  "who_holds",
+];
 
 /** The keys of config.turri.yaml the sentinel may change: where the testing scripts are, and the toolchains' folders. */
 export const SENTINEL_CONFIG_KEYS = TOOLING_CONFIG_KEYS;
@@ -325,12 +352,14 @@ export function notifyTool(notify: (input: NoticeInput) => Notice | undefined): 
       "the testing scripts or their config, and why.",
     executionMode: "sequential",
     parameters: Type.Object({
-      severity: Type.Union([Type.Literal("error"), Type.Literal("warning"), Type.Literal("info")], { description: "error: it is broken; warning: it works but not as its ***plain says, or something is missing; info: worth their knowing" }),
+      severity: Type.Union([Type.Literal("error"), Type.Literal("warning"), Type.Literal("info")], {
+        description: "error: it is broken; warning: it works but not as its ***plain says, or something is missing; info: worth their knowing",
+      }),
       summary: Type.String({ description: "What is wrong, in one line" }),
       evidence: Type.Array(Type.String(), { description: "What shows it, a line each: a step that failed, a log's lines, a request and its answer" }),
       actions: Type.Array(
         Type.Object({
-          label: Type.String({ description: "What the person accepts, in a few words: \"Change the ***plain to …\", \"Regenerate fs 3 again\"" }),
+          label: Type.String({ description: 'What the person accepts, in a few words: "Change the ***plain to …", "Regenerate fs 3 again"' }),
           task: Type.String({ description: "Exactly what their chat's agent does once they accept it - all it is given" }),
         }),
         { description: "What can be done, the best first" },
@@ -338,7 +367,11 @@ export function notifyTool(notify: (input: NoticeInput) => Notice | undefined): 
       module: Type.Optional(Type.String({ description: "The module it is about" })),
       pulse: Type.Optional(Type.String({ description: "The pulse's id" })),
       check: Type.Optional(Type.String({ description: "The check's id, when it is about a check the person asked for" })),
-      fixed: Type.Optional(Type.Boolean({ description: "true when this says what you fixed yourself in a testing script or its config - severity info, no actions: a note, nothing to answer" })),
+      fixed: Type.Optional(
+        Type.Boolean({
+          description: "true when this says what you fixed yourself in a testing script or its config - severity info, no actions: a note, nothing to answer",
+        }),
+      ),
       ignorable: Type.Optional(
         Type.Boolean({
           description:
@@ -361,7 +394,12 @@ export function notifyTool(notify: (input: NoticeInput) => Notice | undefined): 
         ...(params.check !== undefined ? { check: params.check } : {}),
       });
       return {
-        content: [{ type: "text" as const, text: notice !== undefined ? `Put to the person, in the chat they are in (notice ${notice.id}).` : "There is no chat to put it in: say it here." }],
+        content: [
+          {
+            type: "text" as const,
+            text: notice !== undefined ? `Put to the person, in the chat they are in (notice ${notice.id}).` : "There is no chat to put it in: say it here.",
+          },
+        ],
         details: { notice: notice?.id },
       };
     },
@@ -380,12 +418,20 @@ export function concludeTool(conclude: (conclusion: Conclusion) => string | unde
     parameters: Type.Object({
       pulse: Type.Optional(Type.String({ description: "The pulse's id" })),
       check: Type.Optional(Type.String({ description: "The check's id, for a check the person asked for - in place of pulse" })),
-      verdict: Type.Union([Type.Literal("holds"), Type.Literal("wrong")], { description: "holds: it does what its ***plain says; wrong: it does not, or it went wrong" }),
-      summary: Type.String({ description: "What you checked and what you found, in a line or two: \"GET /api/ping answers pong; the new alias route redirects\"" }),
+      verdict: Type.Union([Type.Literal("holds"), Type.Literal("wrong")], {
+        description: "holds: it does what its ***plain says; wrong: it does not, or it went wrong",
+      }),
+      summary: Type.String({
+        description: 'What you checked and what you found, in a line or two: "GET /api/ping answers pong; the new alias route redirects"',
+      }),
     }),
     async execute(_id, params) {
       if ((params.pulse === undefined) === (params.check === undefined)) throw new Error("Name the pulse, or the check - one of them.");
-      const chat = conclude({ ...(params.pulse !== undefined ? { job: params.pulse } : { check: params.check! }), verdict: params.verdict, summary: params.summary });
+      const chat = conclude({
+        ...(params.pulse !== undefined ? { job: params.pulse } : { check: params.check! }),
+        verdict: params.verdict,
+        summary: params.summary,
+      });
       return {
         content: [{ type: "text" as const, text: chat !== undefined ? "The chat the person is in is told." : "There is no chat to tell: say it here." }],
         details: {},
@@ -455,7 +501,12 @@ export function whoHoldsTool(cwd: string): ToolDefinition {
           ? `turri cannot tell what holds port ${params.port} here: there is no lsof.`
           : pids.length === 0
             ? `Nothing listens on port ${params.port}.`
-            : [`Port ${params.port} is held by:`, ...pids.map((pid) => whoHolds(pid, launchLogDir(projectDirOf(join(cwd, "turri.plain"))))).map((holder) => `- ${describeHolder(holder)}. ${howToFree(holder)}`)].join("\n");
+            : [
+                `Port ${params.port} is held by:`,
+                ...pids
+                  .map((pid) => whoHolds(pid, launchLogDir(projectDirOf(join(cwd, "turri.plain")))))
+                  .map((holder) => `- ${describeHolder(holder)}. ${howToFree(holder)}`),
+              ].join("\n");
       return { content: [{ type: "text" as const, text }], details: {} };
     },
   });
@@ -465,7 +516,8 @@ export function keepGuidanceTool(cwd: string): ToolDefinition {
   return defineTool({
     name: "keep_guidance",
     label: "Keep guidance",
-    description: "Keep what the person told you about how to check their software, in their words: it is in your prompt from now on, after you are closed and opened again too.",
+    description:
+      "Keep what the person told you about how to check their software, in their words: it is in your prompt from now on, after you are closed and opened again too.",
     executionMode: "sequential",
     parameters: Type.Object({ text: Type.String({ description: "What to keep in mind, as they said it" }) }),
     async execute(_id, params) {

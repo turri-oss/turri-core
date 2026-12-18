@@ -46,8 +46,7 @@ import { givenWay, registerSettings, ruleNames, type LiveHooks } from "./setting
 const EARLIER_RUNS = 3;
 
 const pastPulseNote =
-  "A pulse of an earlier session, as the ledger recorded it - facts, not its transcript. Its whole log is the file it names, " +
-  "for the read tool.";
+  "A pulse of an earlier session, as the ledger recorded it - facts, not its transcript. Its whole log is the file it names, " + "for the read tool.";
 
 export async function deliver(
   jobs: JobRegistry,
@@ -109,8 +108,7 @@ export async function deliver(
               "It is running now and will report back when it finishes - nothing to wait for: if what you are doing has a " +
               "next step, take it now, in this same turn, and tell the user it has started alongside it, never as a reply " +
               "that ends your turn - and that the two of you can go on with the ***plain, or anything else, meanwhile: they " +
-              "need not wait for it. ") +
-          `Use pulses with "${job.id}" if they ask how it is going.`,
+              "need not wait for it. ") + `Use pulses with "${job.id}" if they ask how it is going.`,
       },
     ],
     details: { jobId: job.id, status: job.status },
@@ -161,7 +159,11 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       if (params.plain_file !== undefined) {
-        if (params.job_id !== undefined) return { content: [{ type: "text" as const, text: "Pass job_id or plain_file, not both: plain_file looks ahead at a module, job_id tells one pulse." }], details: { status: "refused" } };
+        if (params.job_id !== undefined)
+          return {
+            content: [{ type: "text" as const, text: "Pass job_id or plain_file, not both: plain_file looks ahead at a module, job_id tells one pulse." }],
+            details: { status: "refused" },
+          };
         const given = fromWorkingDir(cwd, params);
         const plainFile = resolve(given.base, given.plain_file!);
         const loop = workLoopFor(jobs, cwd, ctx);
@@ -194,7 +196,8 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
       }
 
       const job = params.wait === true ? await jobs.wait(params.job_id) : existing;
-      if (job.status === "running" || job.status === "queued") return { content: [{ type: "text" as const, text: describeJob(job) }], details: { status: job.status as string } };
+      if (job.status === "running" || job.status === "queued")
+        return { content: [{ type: "text" as const, text: describeJob(job) }], details: { status: job.status as string } };
       const told = didNotLand(job) ? whyFailed(job) : describeJob(job);
       const facts = describePastPulse(ledgerProjects(cwd), job.id, { report: false });
       const text = facts !== undefined ? `${told}\n\nWhat the ledger recorded of it:\n${facts}` : told;
@@ -203,7 +206,8 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
   });
 
   pi.registerCommand("halt", {
-    description: "Halt a queued or running pulse, a module's planned pulses, a launch, or what a launch started: /halt [pulse id | module | launched <name | module>]",
+    description:
+      "Halt a queued or running pulse, a module's planned pulses, a launch, or what a launch started: /halt [pulse id | module | launched <name | module>]",
     handler: async (args, ctx) => {
       if (!ctx.hasUI) return;
       const live = jobs.list().filter((job) => job.status === "running" || job.status === "queued");
@@ -215,7 +219,8 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
       const planned = [...new Set(plannedRows.map((row) => row.module ?? ""))].filter((module) => module !== "");
       let id = args.trim();
       if (id === "") {
-        if (live.length === 0 && servers.length === 0 && underWay.length === 0 && planned.length === 0) return ctx.ui.notify("Nothing is regenerating, queued, planned or launched.", "info");
+        if (live.length === 0 && servers.length === 0 && underWay.length === 0 && planned.length === 0)
+          return ctx.ui.notify("Nothing is regenerating, queued, planned or launched.", "info");
         const label = (job: Job) => `${job.id}  ${job.status.padEnd(8)} ${pulseName(job)}`;
         const plannedLabel = (module: string) => {
           const rows = plannedRows.filter((row) => row.module === module);
@@ -285,7 +290,8 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
         if (!resolved.ok) return `The conversation keeps its model: ${model} cannot be used here.\n${describeResolution(resolved)}`;
         const slash = resolved.model.indexOf("/");
         const found = ctx.modelRegistry.find(resolved.model.slice(0, slash), resolved.model.slice(slash + 1));
-        if (found === undefined || !(await pi.setModel(withCacheLifetimes(found)))) return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
+        if (found === undefined || !(await pi.setModel(withCacheLifetimes(found))))
+          return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
       }
       if (thinking !== undefined) pi.setThinkingLevel(thinking);
       return `The conversation runs on ${spec} now.`;
@@ -351,7 +357,10 @@ function launchedLabel(name: string, what: string): string {
 
 export function listJobs(jobs: JobRegistry, cwd: string, runs = EARLIER_RUNS): string {
   const all = [...shownJobs(jobs)].reverse().filter((job) => job.replacedBy === undefined);
-  const servers = runningLaunched().map((item) => `launched ${item.name}  running  ${item.moduleName}: ${item.url ?? item.command}  (pid ${item.pid}, output in ${relative(process.cwd(), item.log) || item.log})`);
+  const servers = runningLaunched().map(
+    (item) =>
+      `launched ${item.name}  running  ${item.moduleName}: ${item.url ?? item.command}  (pid ${item.pid}, output in ${relative(process.cwd(), item.log) || item.log})`,
+  );
   const launches = (sessionLaunches.get(jobs)?.track.list() ?? []).slice(-10).reverse().map(describeLaunchLine);
   const listed =
     (launches.length > 0 ? `\n\nLaunches, newest first - /halt launched <module> halts one under way:\n${launches.join("\n")}` : "") +
@@ -375,7 +384,10 @@ function earlierRuns(jobs: JobRegistry, cwd: string, runs: number): string {
 function describeLookAhead(loop: WorkLoop, statuses: ModuleStatus[]): string {
   const modules = new Set(statuses.map((status) => status.module));
   const rows = loop.planned().filter((row) => row.module !== undefined && modules.has(row.module));
-  const listed = rows.length > 0 ? `\n\nThe planned pulses - pulses with a row's id tells its cases and, for the next pulse of a codebase, the whole prompt its coding agent will get:\n${rows.map((row) => `${row.id}  ${row.summary}`).join("\n")}` : "";
+  const listed =
+    rows.length > 0
+      ? `\n\nThe planned pulses - pulses with a row's id tells its cases and, for the next pulse of a codebase, the whole prompt its coding agent will get:\n${rows.map((row) => `${row.id}  ${row.summary}`).join("\n")}`
+      : "";
   return (
     `${describeModules(statuses)}${listed}\n\n` +
     "Nothing was started. What is planned here waits for regenerate, conform or /regenerate, which runs this plan as it is - unless " +
@@ -424,7 +436,10 @@ export function announceJob(pi: ExtensionAPI, job: Job): void {
         : job.status === "succeeded"
           ? (job.announce ?? job.report ?? "")
           : job.status === "stopped"
-            ? (job.note ?? (job.error !== undefined && job.error !== STOPPED_ON_REQUEST ? job.error : "Stopped on request: what it had done is rolled back, and the functionality it was on counts as not built."))
+            ? (job.note ??
+              (job.error !== undefined && job.error !== STOPPED_ON_REQUEST
+                ? job.error
+                : "Stopped on request: what it had done is rolled back, and the functionality it was on counts as not built."))
             : (job.error ?? "no error recorded"),
   };
   try {

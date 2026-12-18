@@ -33,7 +33,15 @@ interface RawGrammar {
 /** A rule, read: its expression compiled, its includes followed. */
 type Rule =
   | { kind: "match"; name?: string; re: RegExp; captures?: Record<string, string | undefined> }
-  | { kind: "block"; name?: string; begin: RegExp; end: RegExp; patterns: Rule[]; beginCaptures?: Record<string, string | undefined>; endCaptures?: Record<string, string | undefined> };
+  | {
+      kind: "block";
+      name?: string;
+      begin: RegExp;
+      end: RegExp;
+      patterns: Rule[];
+      beginCaptures?: Record<string, string | undefined>;
+      endCaptures?: Record<string, string | undefined>;
+    };
 
 /** A piece of a line, and the scopes it is in, outermost first. */
 export interface Token {
@@ -70,7 +78,12 @@ function readGrammar(raw: RawGrammar): Rule[] {
         continue;
       }
       if (rule.match !== undefined) {
-        into.push({ kind: "match", ...(rule.name !== undefined ? { name: rule.name } : {}), re: compile(rule.match), ...(rule.captures !== undefined ? { captures: namesOf(rule.captures) } : {}) });
+        into.push({
+          kind: "match",
+          ...(rule.name !== undefined ? { name: rule.name } : {}),
+          re: compile(rule.match),
+          ...(rule.captures !== undefined ? { captures: namesOf(rule.captures) } : {}),
+        });
       } else if (rule.begin !== undefined && rule.end !== undefined) {
         const inner: Rule[] = [];
         read(rule.patterns ?? [], inner, seen);
@@ -80,8 +93,8 @@ function readGrammar(raw: RawGrammar): Rule[] {
           begin: compile(rule.begin),
           end: compile(rule.end),
           patterns: inner,
-          ...(rule.beginCaptures ?? rule.captures ? { beginCaptures: namesOf(rule.beginCaptures ?? rule.captures) } : {}),
-          ...(rule.endCaptures ?? rule.captures ? { endCaptures: namesOf(rule.endCaptures ?? rule.captures) } : {}),
+          ...((rule.beginCaptures ?? rule.captures) ? { beginCaptures: namesOf(rule.beginCaptures ?? rule.captures) } : {}),
+          ...((rule.endCaptures ?? rule.captures) ? { endCaptures: namesOf(rule.endCaptures ?? rule.captures) } : {}),
         });
       } else if (rule.patterns !== undefined) {
         read(rule.patterns, into, seen);
@@ -176,7 +189,8 @@ export function highlightLine(line: string, state?: HighlightState): { tokens: T
     const scopes = scopesNow();
     if (rule === "end") {
       const block = stack.pop()!;
-      for (const token of piecesOf(match, scopes.slice(0, block.name !== undefined ? -1 : undefined), block.name, block.endCaptures)) push(token.text, token.scopes);
+      for (const token of piecesOf(match, scopes.slice(0, block.name !== undefined ? -1 : undefined), block.name, block.endCaptures))
+        push(token.text, token.scopes);
     } else if (rule.kind === "match") {
       for (const token of piecesOf(match, scopes, rule.name, rule.captures)) push(token.text, token.scopes);
     } else {

@@ -5,16 +5,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import {
   ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
   CONFORMANCE_TESTS,
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
-  NON_FUNCTIONAL_REQUIREMENTS,
-  BASE_FUNCTIONAL_SPECS,
-  TEST_REQUIREMENTS,
   getInheritedFunctionalSpecs,
+  NON_FUNCTIONAL_REQUIREMENTS,
+  TEST_REQUIREMENTS,
+  validateConcepts,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
-import { validateConcepts } from "../plain/index.ts";
 
 /** A section's tag - its name in every prompt: `<implementation reqs>`, `<acceptance tests>`. */
 export function sectionTag(key: string): string {
@@ -192,7 +192,9 @@ export function diffTrees(before: string, after: string, context = 3): string {
 function gitDiff(before: string, after: string, context: number, names: [string, string]): string {
   if (before === after) return "";
   // The same texts, the same diff: a project looked at again - every codebase of every chain - runs git only for what changed.
-  const key = createHash("sha1").update(`${context}\0${names.join("\0")}\0${before.length}\0${before}\0${after}`).digest("hex");
+  const key = createHash("sha1")
+    .update(`${context}\0${names.join("\0")}\0${before.length}\0${before}\0${after}`)
+    .digest("hex");
   const kept = keptDiffs.get(key);
   if (kept !== undefined) return kept;
   const diff = gitDiffNow(before, after, context, names);
@@ -212,11 +214,10 @@ function gitDiffNow(before: string, after: string, context: number, [from, to]: 
     mkdirSync(dirname(join(dir, "b", to)), { recursive: true });
     writeFileSync(join(dir, "a", from), before);
     writeFileSync(join(dir, "b", to), after);
-    const run = spawnSync(
-      "git",
-      ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-prefix", `-U${context}`, `a/${from}`, `b/${to}`],
-      { cwd: dir, encoding: "utf8" },
-    );
+    const run = spawnSync("git", ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-prefix", `-U${context}`, `a/${from}`, `b/${to}`], {
+      cwd: dir,
+      encoding: "utf8",
+    });
     // 1 means the two differ: that is the diff, not a failure.
     if (run.status !== 0 && run.status !== 1) throw new Error(`git diff failed: ${run.stderr}`);
     // As a spec diff written in the interview reads: no index line, and no heading git guesses
@@ -410,7 +411,10 @@ function mergeMoves(changes: SpecChange[]): SpecChange[] {
   const used = new Set<SpecChange>();
   for (const change of changes) {
     const identity = change.kind === "remove" && FUNCTIONAL_SECTIONS.includes(change.section) ? identityOfLine(change.before) : undefined;
-    const added = identity === undefined ? undefined : changes.find((other) => !used.has(other) && other.kind === "add" && other.section === change.section && identityOfLine(other.after) === identity);
+    const added =
+      identity === undefined
+        ? undefined
+        : changes.find((other) => !used.has(other) && other.kind === "add" && other.section === change.section && identityOfLine(other.after) === identity);
     if (added === undefined) continue;
     used.add(added);
     pairs.set(change, added);
@@ -469,7 +473,7 @@ function pairItems(removed: string[], added: string[]): Array<[number, number]> 
     }
   }
   const pairs: Array<[number, number]> = [];
-  for (let r = 0, a = 0; r < removed.length && a < added.length; ) {
+  for (let r = 0, a = 0; r < removed.length && a < added.length;) {
     const score = alike(r, a);
     if (score > 0 && best[r]![a] === score + best[r + 1]![a + 1]!) {
       pairs.push([r, a]);
@@ -485,9 +489,7 @@ function pairItems(removed: string[], added: string[]): Array<[number, number]> 
 export function applyChanges(before: string, changes: SpecChange[]): string {
   const lines = before.split("\n").slice(0, -1);
   const removed = new Set(changes.flatMap((change) => (change.removes === undefined ? [] : [change.removes])));
-  const inserts = changes
-    .filter((change) => change.inserts !== undefined)
-    .sort((a, b) => a.inserts!.order - b.inserts!.order);
+  const inserts = changes.filter((change) => change.inserts !== undefined).sort((a, b) => a.inserts!.order - b.inserts!.order);
   const out: string[] = [];
   for (let at = 0; at <= lines.length; at += 1) {
     for (const change of inserts) if (change.inserts!.at === at) out.push(change.after!);
@@ -499,7 +501,11 @@ export function applyChanges(before: string, changes: SpecChange[]): string {
 /** A functional spec's scenarios of one kind, as a person reads them: each under its scenario-id, in its section's tag. */
 export function scenarioLines(tag: string, scenarios: Array<{ id?: string; text?: string }> | undefined): string[] {
   if (scenarios === undefined || scenarios.length === 0) return [];
-  const indent = (text: string) => text.split("\n").map((line) => (line === "" ? "" : `  ${line}`)).join("\n");
+  const indent = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => (line === "" ? "" : `  ${line}`))
+      .join("\n");
   return [`  <${tag}>`, ...scenarios.map((scenario) => indent(`# ${scenario.id ?? ""}\n${scenario.text ?? ""}`)), `  </${tag}>`];
 }
 
@@ -508,7 +514,12 @@ export function scenarioLines(tag: string, scenarios: Array<{ id?: string; text?
  * with its conformance and acceptance scenarios under it where the tree has them; anything else as it reads.
  */
 function itemText(line: string): string {
-  const item = JSON.parse(line) as { id?: string; markdown?: string; [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>; [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }> };
+  const item = JSON.parse(line) as {
+    id?: string;
+    markdown?: string;
+    [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>;
+    [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }>;
+  };
   return [
     item.id !== undefined ? `# ${item.id}\n${item.markdown ?? ""}` : (item.markdown ?? line),
     ...scenarioLines("conformance tests", item[CONFORMANCE_TESTS]),
@@ -529,7 +540,9 @@ type ScenarioCarrier = { id?: string; [CONFORMANCE_TESTS]?: ScenarioItem[]; [ACC
 export function testPlainFileText(module: string, item: ScenarioCarrier): string {
   // A section with no scenarios is left out: it is a syntax error.
   const section = (title: string, scenarios: ScenarioItem[] | undefined) =>
-    (scenarios ?? []).length === 0 ? [] : [`${title}\n\n${(scenarios ?? []).map((scenario) => `# ${scenario.id ?? ""}\n${(scenario.text ?? "").trim()}`).join("\n\n")}`];
+    (scenarios ?? []).length === 0
+      ? []
+      : [`${title}\n\n${(scenarios ?? []).map((scenario) => `# ${scenario.id ?? ""}\n${(scenario.text ?? "").trim()}`).join("\n\n")}`];
   const sections = [...section("***conformance tests***", item[CONFORMANCE_TESTS]), ...section("***acceptance tests***", item[ACCEPTANCE_TESTS])];
   return `---\nmodule: ${module}\nfunc_id: ${item.id ?? ""}\n---\n\n${sections.join("\n\n")}\n`;
 }
@@ -563,7 +576,8 @@ export function diffTestPlainFiles(before: string, after: string, module: string
       if (section === undefined || !FUNCTIONAL_SECTIONS.includes(section)) continue;
       const item = JSON.parse(line) as ScenarioCarrier & { module?: string };
       // A functional spec with no scenarios - none listed, or the lists empty - has no test plain file.
-      if (item.id !== undefined && (item[CONFORMANCE_TESTS] ?? []).length + (item[ACCEPTANCE_TESTS] ?? []).length > 0) found.set(`${item.module ?? ""}:${item.id}`, item);
+      if (item.id !== undefined && (item[CONFORMANCE_TESTS] ?? []).length + (item[ACCEPTANCE_TESTS] ?? []).length > 0)
+        found.set(`${item.module ?? ""}:${item.id}`, item);
     }
     return found;
   };
@@ -716,7 +730,8 @@ export function layoutOf(text: string): SpecLayout {
       continue;
     }
     // An item straight after another's last line, with no blank line: the section is written tight.
-    if (section !== undefined && section !== FUNCTIONAL_REQUIREMENTS && line.startsWith("- ") && previous.trim() !== "" && !SECTION_HEADING.test(previous)) tight.add(section);
+    if (section !== undefined && section !== FUNCTIONAL_REQUIREMENTS && line.startsWith("- ") && previous.trim() !== "" && !SECTION_HEADING.test(previous))
+      tight.add(section);
     previous = line;
     const concept = CONCEPT.exec(line);
     if (section === DEFINITIONS && concept && !concepts.has(concept[1]!)) concepts.set(concept[1]!, concepts.size);
@@ -813,7 +828,11 @@ export function resourcesChanged(before: string | undefined, after: string | und
   const was = new Map(resources(before).map((resource) => [resource.target, resource.digest]));
   return resources(after)
     .filter((resource) => was.has(resource.target) && was.get(resource.target) !== resource.digest)
-    .map((resource) => ({ target: resource.target, ...(was.get(resource.target) !== undefined ? { was: was.get(resource.target)! } : {}), ...(resource.digest !== undefined ? { now: resource.digest } : {}) }));
+    .map((resource) => ({
+      target: resource.target,
+      ...(was.get(resource.target) !== undefined ? { was: was.get(resource.target)! } : {}),
+      ...(resource.digest !== undefined ? { now: resource.digest } : {}),
+    }));
 }
 
 /**
@@ -826,7 +845,11 @@ export function resourceDiff(changes: SpecChange[], file = "spec.plain"): string
   const byTarget = new Map<string, { was?: string; now?: string; links: string[] }>();
   for (const change of changes.filter((entry) => entry.kind === "change")) {
     for (const resource of resourcesChanged(change.before, change.after)) {
-      const entry = byTarget.get(resource.target) ?? { ...(resource.was !== undefined ? { was: resource.was } : {}), ...(resource.now !== undefined ? { now: resource.now } : {}), links: [] };
+      const entry = byTarget.get(resource.target) ?? {
+        ...(resource.was !== undefined ? { was: resource.was } : {}),
+        ...(resource.now !== undefined ? { now: resource.now } : {}),
+        links: [],
+      };
       const link = linkedBy(change, file);
       if (!entry.links.includes(link)) entry.links.push(link);
       byTarget.set(resource.target, entry);
@@ -869,7 +892,16 @@ function linkedBy(change: SpecChange, file: string): string {
  * A step of the work. `testPlain`: for the conformance tests' steps, the module and where its functional specs' test plain
  * files are - a scenario changed shows as a diff of its test plain file, after the module's.
  */
-export function makeStep(title: string, reason: string, changes: SpecChange[], before: string, after: string, file: string, layout?: SpecLayout, testPlain?: { module: string; pathOf: TestPlainPath }): SpecStep {
+export function makeStep(
+  title: string,
+  reason: string,
+  changes: SpecChange[],
+  before: string,
+  after: string,
+  file: string,
+  layout?: SpecLayout,
+  testPlain?: { module: string; pathOf: TestPlainPath },
+): SpecStep {
   return {
     title,
     reason,
@@ -883,4 +915,3 @@ export function makeStep(title: string, reason: string, changes: SpecChange[], b
     sections: [...new Set(changes.map((change) => change.section))],
   };
 }
-

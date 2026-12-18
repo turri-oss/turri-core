@@ -115,7 +115,7 @@ describe("what quotes hold, and a file's text in a here-document", () => {
 
   it.each([
     "cat > src/App.tsx <<'EOF'\nimport { log } from \"../lib/logger\";\nexport const App = () => <main>{items.length > 0 ? 'some' : 'none'}</main>;\nEOF",
-    "tee src/config.ts <<-\"END\"\n\texport const api = \"../../api\";\n\tEND",
+    'tee src/config.ts <<-"END"\n\texport const api = "../../api";\n\tEND',
   ])("lets `%s` through - a `>`, `<` or `../` there is text, not a redirection or a path", (command) => {
     expect(refused(command)).toBeUndefined();
   });
@@ -138,7 +138,10 @@ describe("commands that write only where they may, as agents write them", () => 
   const readOnly: CommandFence = { ...coder, cwd: project, read: [project], write: [] };
 
   it.each([
-    ["a folder the line names in a variable, then cds into", 'D=$TMPDIR/t1; rm -rf $D; mkdir -p $D/images; cd $D\ntouch photo.jpg "images/photo (2).jpg"\necho new > photo.jpg'],
+    [
+      "a folder the line names in a variable, then cds into",
+      'D=$TMPDIR/t1; rm -rf $D; mkdir -p $D/images; cd $D\ntouch photo.jpg "images/photo (2).jpg"\necho new > photo.jpg',
+    ],
     ["a variable set from another, braced and exported", 'export OUT=${TMPDIR}/o; cd "$OUT" && touch a.txt && mkdir large'],
     ["a folder only running the line tells", 'cd "$(mktemp -d)"; touch a.txt; mkdir large'],
     ["an option's value", "truncate -s 1073741825 $TMPDIR/big.mp4; mkdir -m 700 $TMPDIR/d; touch -t 202401010000 $TMPDIR/a; cp -S .bak $TMPDIR/a $TMPDIR/b"],
@@ -148,8 +151,11 @@ describe("commands that write only where they may, as agents write them", () => 
 
   it("reads a program's here-document as its code, not the shell's - and the shell's own lines after it as the shell's", () => {
     // An apostrophe in a comment puts the shell's quotes out of step with Python's: the `>/,` after it was a redirection.
-    const python = "python3 - <<'EOF'\n# moves each file into its kind's folder\ns = s.replace('into folder/<kind>/, creating it', 'x')\nopen('internal/apply/apply.go', 'w').write(s)\nEOF";
-    expect(refused(`cat > internal/plan/plan.go <<'EOF'\n// into folder/<kind>/, as planned\nEOF\n${python}\ngrep -n Kind internal/apply/apply.go`)).toBeUndefined();
+    const python =
+      "python3 - <<'EOF'\n# moves each file into its kind's folder\ns = s.replace('into folder/<kind>/, creating it', 'x')\nopen('internal/apply/apply.go', 'w').write(s)\nEOF";
+    expect(
+      refused(`cat > internal/plan/plan.go <<'EOF'\n// into folder/<kind>/, as planned\nEOF\n${python}\ngrep -n Kind internal/apply/apply.go`),
+    ).toBeUndefined();
     expect(refused(`${python}\necho x > notes.txt`, readOnly)?.reason).toContain("`notes.txt` is outside what this command may write");
   });
 
@@ -268,7 +274,10 @@ describe("installs outside the project", () => {
     ["a pattern whose quoted alternation ends in .run", `grep -rn "__main__\\|uvicorn.run" app | head`],
     ["a response piped to python as data", `curl -s -XPOST localhost:8765/links -d '{}' | python3 -c 'import json, sys; print(json.load(sys.stdin)["code"])'`],
     ["a response piped to a module that reads it", "curl -s localhost:8765/links | python3 -m json.tool"],
-    ["a response piped to node or perl as data", "curl -s localhost:8765 | node -e 'process.stdin.pipe(process.stdout)' && curl -s localhost:8765 | perl -ne print"],
+    [
+      "a response piped to node or perl as data",
+      "curl -s localhost:8765 | node -e 'process.stdin.pipe(process.stdout)' && curl -s localhost:8765 | perl -ne print",
+    ],
     ["a file's text that names an installer", "cat > NOTES.md <<'EOF'\nbrew install jq\nEOF"],
   ])("lets %s through", (_what, command) => {
     expect(refused(command)).toBeUndefined();

@@ -3,19 +3,23 @@ import { basename, extname, join, resolve } from "node:path";
 import { testDirOf } from "./config.ts";
 import { projectDirOf, projectFileName } from "./paths.ts";
 import { testPlainFileRefusal, projectTestFiles } from "./test-plain-files.ts";
-import { resolveTemplateDirs, plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, OUTDATED_FUNCTIONALITY_SYNTAX_HINT, withParseCache } from "../plain/index.ts";
 import {
   ACCEPTANCE_TESTS,
   ALLOWED_SPECIFICATION_HEADINGS,
   CONFORMANCE_TESTS,
   FUNCTIONAL_REQUIREMENTS,
   getFunctionalSpecs,
+  OUTDATED_FUNCTIONALITY_SYNTAX_HINT,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  plainFileParser,
+  resolveTemplateDirs,
   TEST_PLAIN_FILES,
+  withParseCache,
   type FunctionalSpecItem,
+  type LinkedResource,
   type MarshalledPlainSource,
   type TestPlainFileBinding,
 } from "../plain/index.ts";
-import type { LinkedResource } from "../plain/index.ts";
 
 /**
  * The ***plain language's check of a module, with turri's own parser: it parses the module with its test plain files,
@@ -57,7 +61,9 @@ export interface CheckResult {
 
 /** Whether a parser error is one the previous ***plain syntax makes. */
 export function isPreviousSyntaxError(message: string): boolean {
-  return message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes("is not allowed in a spec plain file; test scenarios live in test plain files");
+  return (
+    message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes("is not allowed in a spec plain file; test scenarios live in test plain files")
+  );
 }
 
 /** turri's next step for a module in the previous ***plain syntax. */
@@ -256,19 +262,23 @@ export function formatCheckResults(results: CheckResult[]): string {
     const name = result.file.endsWith("/") ? result.file : basename(result.file);
     if (result.ok) {
       const specs = result.functionalSpecs ?? [];
-      const base =
-        result.baseModules && result.baseModules.length > 0 ? `, base ${result.baseModules.join(", ")}` : "";
+      const base = result.baseModules && result.baseModules.length > 0 ? `, base ${result.baseModules.join(", ")}` : "";
       lines.push(
         specs.length === 0
           ? `PASS  ${name}  no functional specs yet${base}`
           : `PASS  ${name}  ${specs.length} functional spec${specs.length === 1 ? "" : "s"}${base}`,
       );
       // No test plain file is a functional spec not tested - the one way to say so: an empty one is a syntax error.
-      lines.push(...columns(specs.map((spec) => [spec.funcId, spec.testPlainFiles.length > 0 ? spec.testPlainFiles.join(", ") : "no test plain file", scenarioCounts(spec)])));
+      lines.push(
+        ...columns(
+          specs.map((spec) => [spec.funcId, spec.testPlainFiles.length > 0 ? spec.testPlainFiles.join(", ") : "no test plain file", scenarioCounts(spec)]),
+        ),
+      );
       for (const warning of result.warnings ?? []) lines.push(`WARN  ${name}  ${warning}`);
     } else {
       lines.push(`FAIL  ${name}  ${result.errorType ?? "Error"}`);
-      for (const line of [...(result.error ?? "").split("\n").filter((line, index) => index > 0 || line !== ""), ...(result.problems ?? [])]) lines.push(`        ${line}`);
+      for (const line of [...(result.error ?? "").split("\n").filter((line, index) => index > 0 || line !== ""), ...(result.problems ?? [])])
+        lines.push(`        ${line}`);
       if (result.nextStep !== undefined) lines.push(`        ${result.nextStep}`);
     }
   }

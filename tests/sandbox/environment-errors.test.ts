@@ -12,7 +12,13 @@ import { createJobRegistry } from "../../src/pulses/jobs.ts";
  */
 
 const jdk = (source: "agent" | "harness") =>
-  new EnvironmentError({ moduleName: "d365_version_api", missing: "JDK 21", neededBy: "`run_unittests.sh`", shownBy: "`/usr/libexec/java_home -v 21` found none", source });
+  new EnvironmentError({
+    moduleName: "d365_version_api",
+    missing: "JDK 21",
+    neededBy: "`run_unittests.sh`",
+    shownBy: "`/usr/libexec/java_home -v 21` found none",
+    source,
+  });
 
 describe("what the person is told", () => {
   it("says which module stopped, what the environment lacks, what needs it, how to fix it and how to run it again", () => {
@@ -53,7 +59,11 @@ describe("report_environment_error", () => {
     expect(result.terminate).toBe(true);
     expect(reports).toEqual([{ missing: "the CUDA toolkit (nvcc)", neededBy: "torch's GPU build", shownBy: "nvcc: command not found" }]);
   });
-  const mockito = { missing: "Mockito agent attachment capability", needed_by: "mvn test", shown_by: "Could not initialize plugin: interface org.mockito.plugins.MockMaker" };
+  const mockito = {
+    missing: "Mockito agent attachment capability",
+    needed_by: "mvn test",
+    shown_by: "Could not initialize plugin: interface org.mockito.plugins.MockMaker",
+  };
   const script = "/project/test_scripts/run_unittests.sh";
 
   it("does not stand when the harness's own run of the testing script passes - as a sandboxed mvn test's Mockito failure did not - and the agent goes on", async () => {
@@ -145,7 +155,12 @@ describe("a credential agent-env names that is not there", () => {
     writeFileSync(join(project, "config.yaml"), "agent-env:\n  vars: [TURRI_TEST_NO_SUCH_SECRET]\n");
     let ran = false;
     const registry = createJobRegistry({ retries: 1, diagnose: async () => undefined });
-    const job = registry.start({ kind: "render", summary: "d365 fs 1", lanes: [join(project, "plain_modules", "d365")], run: async () => ((ran = true), { report: "built" }) });
+    const job = registry.start({
+      kind: "render",
+      summary: "d365 fs 1",
+      lanes: [join(project, "plain_modules", "d365")],
+      run: async () => ((ran = true), { report: "built" }),
+    });
     const done = await registry.wait(job.id);
     expect(ran).toBe(false);
     expect(done.error).toContain("**d365 stopped: the environment lacks the credential `TURRI_TEST_NO_SUCH_SECRET`.**");
@@ -167,23 +182,42 @@ describe("a report of what turri's own sandbox hid", () => {
   it("is the sandbox's, not the machine's, when a file it names is on this machine - and names the toolchain folder that holds it", async () => {
     const { sandboxGapOf } = await import("../../src/sandbox/environment-error.ts");
     const on = (path: string) => path === npm;
-    const gap = sandboxGapOf([report.missing, report.neededBy, report.shownBy].join("\n"), { exists: on, platform: "darwin", project: "/Users/tstoyche/projects/lunch" });
+    const gap = sandboxGapOf([report.missing, report.neededBy, report.shownBy].join("\n"), {
+      exists: on,
+      platform: "darwin",
+      project: "/Users/tstoyche/projects/lunch",
+    });
     expect(gap).toEqual({ paths: [npm], folder: "/Users/tstoyche/.local/share/mise/installs/node/24.16.0", access: "read" });
     // Not on this machine: missing indeed.
     expect(sandboxGapOf(report.shownBy, { exists: () => false, platform: "darwin" })).toBeUndefined();
     // In the project, or the system's folders the sandbox already reads: not the sandbox's either.
-    expect(sandboxGapOf("cannot open /Users/tstoyche/projects/lunch/code/package.json", { exists: () => true, platform: "darwin", project: "/Users/tstoyche/projects/lunch" })).toBeUndefined();
+    expect(
+      sandboxGapOf("cannot open /Users/tstoyche/projects/lunch/code/package.json", {
+        exists: () => true,
+        platform: "darwin",
+        project: "/Users/tstoyche/projects/lunch",
+      }),
+    ).toBeUndefined();
     expect(sandboxGapOf("cannot open /opt/homebrew/bin/node", { exists: () => true, platform: "darwin" })).toBeUndefined();
     // No version in its path: the folder above its lib.
-    expect(sandboxGapOf("EPERM /Users/t/tools/node/lib/node_modules/npm/bin/npm-cli.js", { exists: () => true, platform: "darwin" })?.folder).toBe("/Users/t/tools/node");
+    expect(sandboxGapOf("EPERM /Users/t/tools/node/lib/node_modules/npm/bin/npm-cli.js", { exists: () => true, platform: "darwin" })?.folder).toBe(
+      "/Users/t/tools/node",
+    );
   });
 
   it("tells the person - and the conversation - that nothing is missing, and the line of config that fixes it", async () => {
     const { describeEnvironmentError, EnvironmentError } = await import("../../src/sandbox/environment-error.ts");
-    const error = new EnvironmentError({ moduleName: "lunch", ...report, source: "agent", sandbox: { paths: [npm], folder: "/Users/tstoyche/.local/share/mise/installs/node/24.16.0", access: "read" } });
+    const error = new EnvironmentError({
+      moduleName: "lunch",
+      ...report,
+      source: "agent",
+      sandbox: { paths: [npm], folder: "/Users/tstoyche/.local/share/mise/installs/node/24.16.0", access: "read" },
+    });
     const said = describeEnvironmentError(error, "turri regenerate razgrad-lunch/lunch.plain");
     expect(said).toContain(`**lunch stopped: turri's sandbox kept its agents from reading \`${npm}\` - it is on this machine; nothing is missing.**`);
-    expect(said).toContain("add its folder to `toolchains:` in config.turri.yaml, keeping what is there: `toolchains: [/Users/tstoyche/.local/share/mise/installs/node/24.16.0]`");
+    expect(said).toContain(
+      "add its folder to `toolchains:` in config.turri.yaml, keeping what is there: `toolchains: [/Users/tstoyche/.local/share/mise/installs/node/24.16.0]`",
+    );
     expect(said).not.toContain("provide it on this machine");
     expect(error.message).toBe(`lunch stopped: turri's sandbox kept its agents from reading ${npm}, which is on this machine.`);
   });
@@ -217,9 +251,16 @@ describe("a report of a write turri's own sandbox refused", () => {
 
   it("tells the person no setting lets the agents write there - not toolchains: - and what does fix it", async () => {
     const { describeEnvironmentError, EnvironmentError } = await import("../../src/sandbox/environment-error.ts");
-    const error = new EnvironmentError({ moduleName: "app", ...report, source: "agent", sandbox: { paths: [lock], folder: dirname(lock), access: "write", lock: true } });
+    const error = new EnvironmentError({
+      moduleName: "app",
+      ...report,
+      source: "agent",
+      sandbox: { paths: [lock], folder: dirname(lock), access: "write", lock: true },
+    });
     const said = describeEnvironmentError(error);
-    expect(said).toContain(`**app stopped: turri's sandbox kept its agents from writing the lock file \`${lock}\`, which the build takes as it runs - it is on this machine; nothing is missing, and nothing needs installing.**`);
+    expect(said).toContain(
+      `**app stopped: turri's sandbox kept its agents from writing the lock file \`${lock}\`, which the build takes as it runs - it is on this machine; nothing is missing, and nothing needs installing.**`,
+    );
     expect(said).toContain("`toolchains:` lets them read a folder, not write it");
     expect(said).toContain("it is in your home, not the agents' own");
     expect(said).toContain("-Duser.home=$HOME");
@@ -230,7 +271,13 @@ describe("a report of a write turri's own sandbox refused", () => {
   it("says a write into a toolchain's own install is the toolchain's, not a setting", async () => {
     const { describeEnvironmentError, EnvironmentError } = await import("../../src/sandbox/environment-error.ts");
     const flutter = "/opt/flutter/bin/cache/lockfile";
-    const error = new EnvironmentError({ moduleName: "app", missing: "a lock", neededBy: "flutter test", source: "agent", sandbox: { paths: [flutter], folder: "/opt/flutter/bin/cache", access: "write", lock: true } });
+    const error = new EnvironmentError({
+      moduleName: "app",
+      missing: "a lock",
+      neededBy: "flutter test",
+      source: "agent",
+      sandbox: { paths: [flutter], folder: "/opt/flutter/bin/cache", access: "write", lock: true },
+    });
     const said = describeEnvironmentError(error);
     expect(said).toContain("it is in a toolchain's own install, `/opt/flutter/bin/cache`");
     expect(said).not.toContain("your home");

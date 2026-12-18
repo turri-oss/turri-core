@@ -47,13 +47,15 @@ export function startJobLog(job: { id: string; kind: string; summary: string; mo
     for (let n = 2; existsSync(file); n += 1) file = join(dir, `${stamp}-${job.id}-${job.kind}-${n}.log`);
     appendFileSync(
       file,
-      maskSecrets([
-        `turri job ${job.id} · ${job.kind} · ${job.summary}`,
-        `started   ${new Date().toISOString()}`,
-        ...(job.model !== undefined ? [`model     ${job.model}`] : []),
-        ...(job.diff !== undefined ? ["", "── the spec change", job.diff.trimEnd()] : []),
-        "",
-      ].join("\n")),
+      maskSecrets(
+        [
+          `turri job ${job.id} · ${job.kind} · ${job.summary}`,
+          `started   ${new Date().toISOString()}`,
+          ...(job.model !== undefined ? [`model     ${job.model}`] : []),
+          ...(job.diff !== undefined ? ["", "── the spec change", job.diff.trimEnd()] : []),
+          "",
+        ].join("\n"),
+      ),
       { flag: "wx" },
     );
   } catch {
@@ -107,7 +109,17 @@ export function startJobLog(job: { id: string; kind: string; summary: string; mo
           write(`\n\n${at} ⚙ ${text}\n`);
           break;
         case "result":
-          write(`${at} ${entry.error ? "✗" : "↳"}\n${text === "" ? "    (no output)" : text.replace(/\n+$/, "").split("\n").map((line) => `    ${line}`).join("\n")}\n`);
+          write(
+            `${at} ${entry.error ? "✗" : "↳"}\n${
+              text === ""
+                ? "    (no output)"
+                : text
+                    .replace(/\n+$/, "")
+                    .split("\n")
+                    .map((line) => `    ${line}`)
+                    .join("\n")
+            }\n`,
+          );
           break;
       }
     },

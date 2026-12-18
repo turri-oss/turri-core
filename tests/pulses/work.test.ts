@@ -21,13 +21,21 @@ async function scriptedAgent(session: StubSession, prompt: string): Promise<stri
   }
   if (tool("write") === undefined || tool("run_unit_tests") === undefined) return "";
   await tool("write")!.execute("id", { path: "app.py", content: "print('one')\n" });
-  await tool("write")!.execute("id", { path: "test_app.py", content: "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n" });
+  await tool("write")!.execute("id", {
+    path: "test_app.py",
+    content: "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
+  });
   await tool("run_unit_tests")!.execute("id", {});
   return "Done.";
 }
 vi.mock("../../src/agent/pi.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/agent/pi.ts")>()),
-  createExecutor: vi.fn(async (opts: { customTools?: StubSession["tools"] }) => ({ tools: opts.customTools ?? [], dispose: () => {}, abort: async () => {}, turns: 0 })),
+  createExecutor: vi.fn(async (opts: { customTools?: StubSession["tools"] }) => ({
+    tools: opts.customTools ?? [],
+    dispose: () => {},
+    abort: async () => {},
+    turns: 0,
+  })),
   ask: vi.fn(scriptedAgent),
 }));
 /** What the last run report was made from: its atExit is what the process's exit runs, after a signal too. */
@@ -38,7 +46,10 @@ vi.mock("../../src/pulses/run-report.ts", async (importOriginal) => {
     ...actual,
     startRunReport: (options: Parameters<typeof actual.startRunReport>[0]) => {
       const reporter = actual.startRunReport({ ...options, onExit: false });
-      return { ...reporter, attach: (sources: import("../../src/pulses/run-report.ts").ReportSources) => ((reports.sources = sources), reporter.attach(sources)) };
+      return {
+        ...reporter,
+        attach: (sources: import("../../src/pulses/run-report.ts").ReportSources) => ((reports.sources = sources), reporter.attach(sources)),
+      };
     },
   };
 });
@@ -67,7 +78,10 @@ afterEach(() => {
 
 function spec(name: string, text: string, requires?: string): string {
   const file = join(dir, `${name}.plain`);
-  writeFileSync(file, `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# ${name}-one\n${text}\n`);
+  writeFileSync(
+    file,
+    `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# ${name}-one\n${text}\n`,
+  );
   return file;
 }
 
@@ -76,7 +90,12 @@ function session(ask?: (title: string, body: string) => Promise<boolean | undefi
   const finished = new Set<(job: Job) => void>();
   const jobs = createJobRegistry({ retries: 0, onFinish: (job) => finished.forEach((listener) => listener(job)) });
   const loop = createWorkLoop({ registry: jobs, cwd: dir, planner: false });
-  return { loop, jobs, onFinish: (listener: (job: Job) => void) => (finished.add(listener), () => void finished.delete(listener)), ...(ask !== undefined ? { ask } : {}) };
+  return {
+    loop,
+    jobs,
+    onFinish: (listener: (job: Job) => void) => (finished.add(listener), () => void finished.delete(listener)),
+    ...(ask !== undefined ? { ask } : {}),
+  };
 }
 
 describe("a run of work", () => {
@@ -93,7 +112,9 @@ describe("a run of work", () => {
 
   it("exports the code as the process exits when a signal ends it before it finishes - from the last commit", async () => {
     const app = spec("app", "Print one.");
-    await (await runWork(session(), "regenerate", { plainFile: app })).done;
+    await (
+      await runWork(session(), "regenerate", { plainFile: app })
+    ).done;
     spec("app", "Print one, and then two.");
     const build = join(dir, "out", "build");
     const run = await runWork(session(), "regenerate", { plainFile: app, report: join(dir, "out", "report.json"), exportTo: build });
@@ -107,7 +128,12 @@ describe("a run of work", () => {
     const app = spec("app", "Print one.");
     const report = join(dir, "out", "report.json");
     await expect(runWork(session(), "regenerate", { plainFile: app, funcIds: ["2"], report })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
-    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({ outcome: { status: "refused", error: expect.stringMatching(/^2 names no functional spec: name one as <module>:<func-id>. app's are app:[a-z0-9-]+\. Nothing was done\.$/) } });
+    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({
+      outcome: {
+        status: "refused",
+        error: expect.stringMatching(/^2 names no functional spec: name one as <module>:<func-id>. app's are app:[a-z0-9-]+\. Nothing was done\.$/),
+      },
+    });
   });
 
   it("refuses, as a TurriError, a config that does not parse and an export into the project", async () => {
@@ -147,12 +173,15 @@ describe("a run of work", () => {
 
     // Scenarios, and neither test reqs nor a conformance testing script: the two steps skipped.
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
-    writeFileSync(join(dir, "tests", "app", "app-one.plain"), "---\nmodule: app\nfunc_id: app-one\n---\n\n***conformance tests***\n\n# prints\nIt prints one.\n");
-    expect((await refusal() as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["test reqs", "conformance testing script"] });
+    writeFileSync(
+      join(dir, "tests", "app", "app-one.plain"),
+      "---\nmodule: app\nfunc_id: app-one\n---\n\n***conformance tests***\n\n# prints\nIt prints one.\n",
+    );
+    expect(((await refusal()) as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["test reqs", "conformance testing script"] });
 
     // Test reqs: the script alone.
     writeFileSync(app, readFileSync(app, "utf8").replace("***functional specs***", "***test reqs***\n\n- unittest.\n\n***functional specs***"));
-    expect((await refusal() as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["conformance testing script"] });
+    expect(((await refusal()) as InstanceType<typeof TurriError>).testingSteps).toEqual({ module: "app", steps: ["conformance testing script"] });
 
     // A functional spec that is not there, and one named without its module: refusals of their own, no steps.
     const missing = await refusal({ funcIds: ["app:app-two"] });
@@ -178,7 +207,13 @@ describe("a run of work", () => {
     expect(unasked.reason).toContain("was built without base");
 
     const asked: string[] = [];
-    const declined = await (await runWork(session(async (title) => (asked.push(title), false)), "regenerate", { plainFile: app, startOver: "ask" })).done;
+    const declined = await (
+      await runWork(
+        session(async (title) => (asked.push(title), false)),
+        "regenerate",
+        { plainFile: app, startOver: "ask" },
+      )
+    ).done;
     expect(asked).toEqual(["Start over?"]);
     expect(declined.status).toBe("incomplete");
 
@@ -222,7 +257,12 @@ describe("a run of work", () => {
   it("says why a pulse that stopped at its unit tests did not land, from its details", async () => {
     const app = spec("app", "Print one.");
     const jobs = createJobRegistry({ retries: 1 });
-    const loop = createWorkLoop({ registry: jobs, cwd: dir, planner: false, run: async () => ({ landed: false, report: "Its unit tests never passed.", stoppedAt: "unit tests" }) });
+    const loop = createWorkLoop({
+      registry: jobs,
+      cwd: dir,
+      planner: false,
+      run: async () => ({ landed: false, report: "Its unit tests never passed.", stoppedAt: "unit tests" }),
+    });
     const result = await (await runWork({ loop, jobs, onFinish: () => () => {} }, "regenerate", { plainFile: app })).done;
     expect(result.jobs[0]).toMatchObject({ status: "failed", details: { passed: false, landed: false, stoppedAt: "unit tests" } });
     expect(loop.mapPlan().codebases[0]?.stuck?.cause).toBe("its unit tests never passed");
@@ -237,7 +277,10 @@ describe("a run of work", () => {
     const jobs = createJobRegistry({
       retries: 1,
       onFinish: (job) => finished.forEach((listener) => listener(job)),
-      repair: async () => (writeFileSync(unitScript, working), { files: ["test_scripts/run_unittests_python.sh"], wrong: "isort takes no --isolated", change: "took it off" }),
+      repair: async () => (
+        writeFileSync(unitScript, working),
+        { files: ["test_scripts/run_unittests_python.sh"], wrong: "isort takes no --isolated", change: "took it off" }
+      ),
     });
     const loop = createWorkLoop({ registry: jobs, cwd: dir, planner: false });
     const onFinish = (listener: (job: Job) => void) => (finished.add(listener), () => void finished.delete(listener));
@@ -245,7 +288,15 @@ describe("a run of work", () => {
     expect(result).toMatchObject({ status: "completed", failed: [], unfinished: [] });
     expect(result.jobs.map((job) => job.status)).toEqual(["succeeded"]);
     expect(JSON.parse(readFileSync(join(dir, "out", "report.json"), "utf8")).script_repairs).toEqual([
-      { module: "app", pulse: 1, pulse_id: result.jobs[0]!.id, landed: true, files: ["test_scripts/run_unittests_python.sh"], what_was_wrong: "isort takes no --isolated", what_changed: "took it off" },
+      {
+        module: "app",
+        pulse: 1,
+        pulse_id: result.jobs[0]!.id,
+        landed: true,
+        files: ["test_scripts/run_unittests_python.sh"],
+        what_was_wrong: "isort takes no --isolated",
+        what_changed: "took it off",
+      },
     ]);
   });
 

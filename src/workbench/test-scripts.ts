@@ -80,7 +80,11 @@ export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: 
     inPlace,
     buildInto,
     runs: used
-      .map((kind) => (kind === "unit" ? renderPrompt("regenerate/test-scripts-run-unit") : renderPrompt("regenerate/test-scripts-run-conformance", { prepare: prepare !== undefined })))
+      .map((kind) =>
+        kind === "unit"
+          ? renderPrompt("regenerate/test-scripts-run-unit")
+          : renderPrompt("regenerate/test-scripts-run-conformance", { prepare: prepare !== undefined }),
+      )
       .join(", "),
     tools,
     staticChecksFailed: String(STATIC_CHECKS_FAILED),
@@ -186,7 +190,8 @@ function projectOfBuild(buildDir: string): { root: string; inPlace: boolean } {
 }
 
 /** The model providers' keys, kept out of what runs on this machine: the tests are agents' code. */
-const PROVIDER_KEY = /^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|GOOGLE|GOOGLE_GENERATIVE_AI|MISTRAL|GROQ|XAI|OPENROUTER|DEEPSEEK|CEREBRAS|TOGETHER|FIREWORKS)_API_KEY$|^AWS_BEARER_TOKEN_BEDROCK$/;
+const PROVIDER_KEY =
+  /^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|GOOGLE|GOOGLE_GENERATIVE_AI|MISTRAL|GROQ|XAI|OPENROUTER|DEEPSEEK|CEREBRAS|TOGETHER|FIREWORKS)_API_KEY$|^AWS_BEARER_TOKEN_BEDROCK$/;
 
 /** The environment a testing script runs in: the person's own, but for turri's model providers' keys. */
 function scriptEnv(): NodeJS.ProcessEnv {
@@ -198,12 +203,20 @@ function scriptEnv(): NodeJS.ProcessEnv {
  * its own, so the time limit and a stopped job end it and all it started. `named`: the path the script names itself by
  * in its output, shown as the project's script.
  */
-async function runScript(cwd: string, script: string, args: string[], logDir: string, options: { limitMs?: number; named?: string; mutated?: boolean } = {}): Promise<ScriptRun> {
+async function runScript(
+  cwd: string,
+  script: string,
+  args: string[],
+  logDir: string,
+  options: { limitMs?: number; named?: string; mutated?: boolean } = {},
+): Promise<ScriptRun> {
   // How long a test run may take: the project's command time limit (`command-timeout`). Over it, the run counts as failed.
   const timeoutMs = options.limitMs ?? scriptTimeoutMs ?? commandTimeoutMs(projectOfBuild(logDir).root);
   const started = Date.now();
   // Where and how it runs, for the log: how it ended is what the activity says.
-  reportLogNote(`  ▶ ${shown(script)} on this machine, ${options.named !== undefined ? "on a fresh copy of the code" : `in place, from ${cwd}`} (limit ${Math.round(timeoutMs / 1000)}s)`);
+  reportLogNote(
+    `  ▶ ${shown(script)} on this machine, ${options.named !== undefined ? "on a fresh copy of the code" : `in place, from ${cwd}`} (limit ${Math.round(timeoutMs / 1000)}s)`,
+  );
   const { exitCode, output, timedOut } = await runCommand(scriptCommand(options.named ?? script, args), {
     cwd,
     env: scriptEnv(),
@@ -371,7 +384,11 @@ export async function runOnCode(
     return run;
   };
   if (project.inPlace) {
-    const inPlace = () => runScript(project.root, script, [resolve(buildDir)], buildDir, { ...(limitMs !== undefined ? { limitMs } : {}), ...(change !== undefined ? { mutated: true } : {}) });
+    const inPlace = () =>
+      runScript(project.root, script, [resolve(buildDir)], buildDir, {
+        ...(limitMs !== undefined ? { limitMs } : {}),
+        ...(change !== undefined ? { mutated: true } : {}),
+      });
     const started = Date.now();
     if (change === undefined) return passed(await inPlace(), started);
     reportActivity(`  changing ${change.file} in place for the ${what} - put back once it has run`);
@@ -594,7 +611,12 @@ export function runTiming(run: Pick<ScriptRun, "exitCode" | "timedOut" | "timeou
 
 /** A run the time limit stopped: failed, and what most often keeps a test run from ending. */
 function timedOutFailure(run: ScriptRun, what: string): string {
-  return renderPrompt("regenerate/test-scripts-timed-out", { what, command: run.command, limit: String(Math.round(run.timeoutMs / 1000)), output: run.output.trimEnd() });
+  return renderPrompt("regenerate/test-scripts-timed-out", {
+    what,
+    command: run.command,
+    limit: String(Math.round(run.timeoutMs / 1000)),
+    output: run.output.trimEnd(),
+  });
 }
 
 /** What a failed script run means, for the agent that has to fix it. */
@@ -628,7 +650,10 @@ export const STUCK_ROUNDS = 3;
  */
 export function failureSignature(run: ScriptRun): string {
   if (run.timedOut === true) return "the run did not finish in the time limit";
-  const lines = run.output.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const lines = run.output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
   const telling = lines.filter((line) => /error|exception|fail|refused|timed out|cannot|unable|not found|denied/i.test(line));
   const normal = (line: string) =>
     line

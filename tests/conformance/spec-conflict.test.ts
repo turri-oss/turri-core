@@ -67,7 +67,11 @@ describe("report_spec_conflict", () => {
   });
 
   it("tells the agent, in its description, which functional spec one of the two must be", () => {
-    expect(createSpecConflictTool({ moduleName: "app", scope, onRaise: () => {} }).description).toContain("One of the two must be app:post, the functional spec under test.");
-    expect(createSpecConflictTool({ moduleName: "app", scope: { functionalities: scope.functionalities }, onRaise: () => {} }).description).not.toContain("must be");
+    expect(createSpecConflictTool({ moduleName: "app", scope, onRaise: () => {} }).description).toContain(
+      "One of the two must be app:post, the functional spec under test.",
+    );
+    expect(createSpecConflictTool({ moduleName: "app", scope: { functionalities: scope.functionalities }, onRaise: () => {} }).description).not.toContain(
+      "must be",
+    );
   });
 });

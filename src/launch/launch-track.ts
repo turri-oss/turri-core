@@ -228,7 +228,13 @@ export function createLaunchTrack(options: {
   };
   const finished = (launch: Launch) =>
     record(
-      { kind: "launch.finished", launch: launch.id, commit: launch.short, status: launch.status, ms: (launch.finishedAt ?? Date.now()) - (launch.startedAt ?? launch.queuedAt) },
+      {
+        kind: "launch.finished",
+        launch: launch.id,
+        commit: launch.short,
+        status: launch.status,
+        ms: (launch.finishedAt ?? Date.now()) - (launch.startedAt ?? launch.queuedAt),
+      },
       place(launch),
     );
   const place = (launch: Launch) => ({ project: options.cwd, module: launch.codebase });
@@ -284,7 +290,8 @@ export function createLaunchTrack(options: {
   /** Whether a launch of a module below `state`'s in its chain is under way: it waits for that one to end. */
   const belowBusy = (state: CodebaseState) => state.below.some((module) => codebases.get(module)?.running !== undefined);
   /** A launch waiting, of a module built on `codebase`: it stops what `codebase`'s launch started as it starts. */
-  const aboveWaiting = (codebase: string): Launch | undefined => [...codebases.values()].find((state) => state.waiting !== undefined && state.below.includes(codebase))?.waiting;
+  const aboveWaiting = (codebase: string): Launch | undefined =>
+    [...codebases.values()].find((state) => state.waiting !== undefined && state.below.includes(codebase))?.waiting;
   /** The launches of modules built on `codebase` that waited for its launch to end, and can start now. */
   const startAbove = (codebase: string) => {
     for (const state of codebases.values()) {
@@ -299,7 +306,13 @@ export function createLaunchTrack(options: {
   const leftBehind = new Map<string, LaunchRecord[]>();
   const noteLeftBehind = (stopped: LaunchRecord[]) => {
     if (stopped.length === 0) return;
-    record({ kind: "launch.left-behind", stopped: stopped.map((each) => ({ name: each.name, pid: each.pid, module: each.moduleName, ...(each.url !== undefined ? { url: each.url } : {}) })) }, { project: options.cwd });
+    record(
+      {
+        kind: "launch.left-behind",
+        stopped: stopped.map((each) => ({ name: each.name, pid: each.pid, module: each.moduleName, ...(each.url !== undefined ? { url: each.url } : {}) })),
+      },
+      { project: options.cwd },
+    );
     for (const each of stopped) leftBehind.set(each.moduleName, [...(leftBehind.get(each.moduleName) ?? []), each]);
   };
 
@@ -363,7 +376,10 @@ export function createLaunchTrack(options: {
     launch.status = "running";
     launch.startedAt = Date.now();
     changed(launch);
-    record({ kind: "launch.started", launch: launch.id, commit: launch.short, ...("pulse" in launch.cause ? { pulse: launch.cause.pulse } : {}) }, place(launch));
+    record(
+      { kind: "launch.started", launch: launch.id, commit: launch.short, ...("pulse" in launch.cause ? { pulse: launch.cause.pulse } : {}) },
+      place(launch),
+    );
     void runIt(state, launch, abort);
   };
 
@@ -459,7 +475,10 @@ export function createLaunchTrack(options: {
 
   const track: LaunchTrack = {
     request(input) {
-      const target = launchTarget(input.plainFile, { ...(input.inModule !== undefined ? { inModule: input.inModule } : {}), ...(input.commit !== undefined ? { commit: input.commit } : {}) });
+      const target = launchTarget(input.plainFile, {
+        ...(input.inModule !== undefined ? { inModule: input.inModule } : {}),
+        ...(input.commit !== undefined ? { commit: input.commit } : {}),
+      });
       const codebase = target.entry.moduleName;
       const state = stateOf(codebase, codebaseDirOf(target.entry.buildDir));
       state.below = target.below;
@@ -631,7 +650,12 @@ export function launchText(launch: Pick<Launch, "codebase" | "summary" | "stoppe
   const stopped = launch.stopped ?? [];
   const left = stopped.filter((each) => each.why === "left-behind");
   const lines: string[] = [];
-  if (left.length > 0) lines.push(describeLeftBehind(left.map((each) => ({ name: each.name, pid: each.pid, moduleName: each.module, ...(each.url !== undefined ? { url: each.url } : {}) }))));
+  if (left.length > 0)
+    lines.push(
+      describeLeftBehind(
+        left.map((each) => ({ name: each.name, pid: each.pid, moduleName: each.module, ...(each.url !== undefined ? { url: each.url } : {}) })),
+      ),
+    );
   const below = new Map<string, LaunchStopped[]>();
   for (const each of stopped.filter((item) => item.why === "below")) {
     const key = `${each.module}\u0000${each.launch ?? ""}`;
@@ -639,7 +663,10 @@ export function launchText(launch: Pick<Launch, "codebase" | "summary" | "stoppe
   }
   for (const items of below.values()) {
     const first = items[0]!;
-    const which = first.launch !== undefined ? `${first.module}'s launch ${first.launch}${first.commit !== undefined ? ` at ${first.commit}` : ""}` : `${first.module}'s launch`;
+    const which =
+      first.launch !== undefined
+        ? `${first.module}'s launch ${first.launch}${first.commit !== undefined ? ` at ${first.commit}` : ""}`
+        : `${first.module}'s launch`;
     const what = items.map((item) => `${item.name} (pid ${item.pid}${item.url !== undefined ? `, ${item.url}` : ""})`).join(", ");
     lines.push(`Stopped what ${which} started - ${what}: ${launch.codebase} is built on ${first.module} and holds its code, so this launch takes its place.`);
   }

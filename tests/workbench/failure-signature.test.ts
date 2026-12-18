@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { failureSignature } from "../../src/workbench/test-scripts.ts";
 
-const run = (output: string) => ({ command: "run_conformance_tests_python.sh", exitCode: 1, output });
+const run = (output: string) => ({ command: "run_conformance_tests_python.sh", exitCode: 1, timeoutMs: 1000, output });
 const rejected = (correlation: string) =>
   `\x1B[1m\x1B[31mE           RuntimeError: GET https://api.hubapi.com/crm/objects/2026-09/contacts returned status 401: ` +
   `{"status":"error","message":"Authentication credentials not found.","correlationId":"${correlation}","category":"INVALID_AUTHENTICATION"}\x1B[0m\n` +

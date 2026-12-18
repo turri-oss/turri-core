@@ -1,9 +1,8 @@
 import { basename, resolve } from "node:path";
 import { PLAIN_SOURCE_FILE_EXTENSION, withParseCache } from "../plain/index.ts";
-import { refuseTestPlainFile } from "../project/index.ts";
+import { projectPlainFiles, refuseTestPlainFile } from "../project/index.ts";
 import { createJobRegistry } from "./jobs.ts";
 import { createWorkLoop, functionalityCompletion, type DriftReport, type ModuleCompletion, type WorkLoop } from "./loop.ts";
-import { projectPlainFiles } from "../project/index.ts";
 
 /** What is left to regenerate in each codebase of the module's chain - planning nothing, starting nothing, calling no model. */
 export function readDrift(plainFile: string, cwd = process.cwd()): DriftReport[] {

@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "../../src/project/conformance-switch.ts";
+import {
+  CONFORMANCE_OFF_REFUSAL,
+  conformanceBlock,
+  conformanceTestsOn,
+  conformanceTestsOnIn,
+  turnOnConformanceTests,
+} from "../../src/project/conformance-switch.ts";
 import { checkModule } from "../../src/project/module-check.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
@@ -20,7 +26,10 @@ beforeEach(() => {
   process.chdir(dir);
   writeFileSync(join(dir, "config.turri.yaml"), "module: app.plain\n");
   writeTestScripts(dir);
-  writeFileSync(join(dir, "app.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# say-hello\nSay hello.\n");
+  writeFileSync(
+    join(dir, "app.plain"),
+    "***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# say-hello\nSay hello.\n",
+  );
   mkdirSync(join(dir, "tests", "app"), { recursive: true });
   writeFileSync(join(dir, "tests", "app", "say-hello.plain"), testPlainFile("app", "say-hello", { conformance: ["# greets\nIt says hello."] }));
 });
@@ -46,7 +55,13 @@ function loop() {
       recordHistory(job.buildDir, job.planned.title);
       return { landed: true, report: "landed" };
     };
-  const work = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run: land("code"), runConformance: land("conformance") });
+  const work = createWorkLoop({
+    registry: createJobRegistry({ maxRunning: 1 }),
+    cwd: dir,
+    planner: false,
+    run: land("code"),
+    runConformance: land("conformance"),
+  });
   return { ran, work };
 }
 
@@ -67,7 +82,9 @@ describe("conformance tests", () => {
     await work.drain();
     expect(ran).toEqual(["code"]);
     expect(describeDrift(work.drift("app.plain"))).toContain("conformance tests: off (conformance-tests: false) - none written or run");
-    await expect(work.conformance("app.plain")).rejects.toThrow("Conformance tests are off for app (conformance-tests: false, or unset): nothing is conformance tested.");
+    await expect(work.conformance("app.plain")).rejects.toThrow(
+      "Conformance tests are off for app (conformance-tests: false, or unset): nothing is conformance tested.",
+    );
     // No step of adding them is skipped, so no module waits on one.
     expect(work.status()[0]!.why).not.toContain("waiting for its");
   });

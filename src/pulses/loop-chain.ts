@@ -79,7 +79,13 @@ export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
 function moduleTree(entry: ChainEntry): { module: string; tree: MarshalledPlainSource } {
   return keptForParse(`moduleTree\0${entry.moduleName}\0${entry.plainFile}`, () => {
     const dirs = resolveTemplateDirs(entry.plainFile);
-    return { module: entry.moduleName, tree: withResourceDigests(plainFileParser(basename(entry.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(entry.plainFile) })[1], dirs) };
+    return {
+      module: entry.moduleName,
+      tree: withResourceDigests(
+        plainFileParser(basename(entry.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(entry.plainFile) })[1],
+        dirs,
+      ),
+    };
   });
 }
 
@@ -89,7 +95,9 @@ export function specToTheEnd(spec: SpecSnapshot): ChainEnd[] {
       try {
         return moduleTree(entry);
       } catch (error) {
-        throw new Error(`${entry.moduleName} is to be built on ${spec.moduleName}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(
+          `${entry.moduleName} is to be built on ${spec.moduleName}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     });
     return { module: tipOf(chain).moduleName, tree: chainTree(trees) };
@@ -147,7 +155,9 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
       whole = undefined;
     }
     const ownItems = (tree: MarshalledPlainSource | undefined, module: string, own: boolean) =>
-      ((tree?.[own ? FUNCTIONAL_REQUIREMENTS : BASE_FUNCTIONAL_SPECS] as Array<{ markdown: string; module?: string; id: string }> | undefined) ?? []).filter((item) => own || item.module === module);
+      ((tree?.[own ? FUNCTIONAL_REQUIREMENTS : BASE_FUNCTIONAL_SPECS] as Array<{ markdown: string; module?: string; id: string }> | undefined) ?? []).filter(
+        (item) => own || item.module === module,
+      );
     const counts: ModuleCompletion[] = chain.map((entry, index) => ({
       module: entry.moduleName,
       specified: entry.funcIds.length,
@@ -176,17 +186,18 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
     }
     const reads = (item: Record<string, unknown> | undefined): string | undefined => {
       if (item === undefined) return undefined;
-      const scenarios = (key: string) => ((item[key] as Array<{ id?: string; text?: string }> | undefined) ?? []).map((scenario) => [scenario.id, scenario.text]);
+      const scenarios = (key: string) =>
+        ((item[key] as Array<{ id?: string; text?: string }> | undefined) ?? []).map((scenario) => [scenario.id, scenario.text]);
       return JSON.stringify([String(item.markdown ?? "").trim(), scenarios(CONFORMANCE_TESTS), scenarios(ACCEPTANCE_TESTS)]);
     };
     const specText = (module: string, funcId: string): string | undefined =>
-      reads(ownItems(spec, module, module === tip.moduleName).find((item) => item.id === funcId) as Record<string, unknown> | undefined);
+      reads(ownItems(spec, module, module === tip.moduleName).find((item) => item.id === funcId));
     const testsRecord = readRecord(conformanceDirOf(tip));
     codebase.forEach((entry, index) => {
       const count = counts[index]!;
       const completed = entry.funcIds.filter((funcId) => !touched.has(`${entry.moduleName}:${funcId}`));
       const tested = ownItems(testsRecord ?? undefined, entry.moduleName, entry.moduleName === tip.moduleName).filter(
-        (item) => item.id !== undefined && !marksTestsAgain(item) && reads(item as Record<string, unknown>) === specText(entry.moduleName, item.id),
+        (item) => item.id !== undefined && !marksTestsAgain(item) && reads(item) === specText(entry.moduleName, item.id),
       );
       count.completed = completed.length;
       count.tested = completed.filter((funcId) => tested.some((item) => item.id === funcId));
@@ -252,7 +263,8 @@ export function funcIdsNamed(module: string, names: string[], funcIds: string[] 
       const byNumber = /^[1-9]\d*$/.test(name) ? funcIds[Number(name) - 1] : undefined;
       const meant = funcIds.includes(name) ? name : byNumber;
       if (meant !== undefined) {
-        const how = meant === name ? "a func-id with its module" : `a func-id with its module, never a number: functional spec ${name} of ${module} is ${meant}`;
+        const how =
+          meant === name ? "a func-id with its module" : `a func-id with its module, never a number: functional spec ${name} of ${module} is ${meant}`;
         throw new Error(`Name the functional spec as ${module}:${meant} - ${how}. Nothing was done.`);
       }
       const known = funcIds.length > 0 ? ` ${module}'s are ${namesOf(module, funcIds)}.` : "";
@@ -264,7 +276,10 @@ export function funcIdsNamed(module: string, names: string[], funcIds: string[] 
   });
 }
 
-export function conformanceAskedIn(own: ChainEntry[], funcIds: string[] | undefined): { named: string[] | undefined; spec: MarshalledPlainSource; withScenarios: string[] } {
+export function conformanceAskedIn(
+  own: ChainEntry[],
+  funcIds: string[] | undefined,
+): { named: string[] | undefined; spec: MarshalledPlainSource; withScenarios: string[] } {
   const self = tipOf(own);
   const named = funcIds === undefined ? undefined : funcIdsNamed(self.moduleName, [...new Set(funcIds)], self.funcIds);
   const spec = chainSpec(own).tree;
@@ -282,7 +297,8 @@ export function conformanceAskedIn(own: ChainEntry[], funcIds: string[] | undefi
   if (named !== undefined && named.length > 0) {
     const items = (spec[FUNCTIONAL_REQUIREMENTS] as Array<{ id: string }> | undefined) ?? [];
     const unknown = named.filter((funcId) => !items.some((item) => item.id === funcId));
-    if (unknown.length > 0) throw new FunctionalSpecNotFound(`${self.moduleName} has no functional spec ${namesOf(self.moduleName, unknown)}. Nothing was started.`);
+    if (unknown.length > 0)
+      throw new FunctionalSpecNotFound(`${self.moduleName} has no functional spec ${namesOf(self.moduleName, unknown)}. Nothing was started.`);
     const untested = named.filter((funcId) => !hasScenarios(items.find((item) => item.id === funcId)));
     if (untested.length > 0) {
       const { steps, text } = toScenarios();

@@ -67,9 +67,7 @@ describe("loaders", () => {
 
   it("reports a malformed Liquid tag as a plain syntax error naming the template", () => {
     expect(() => getLoadedTemplates([templates], fixture("malformed_tag"), "malformed_tag")).toThrow(PlainSyntaxError);
-    expect(() => getLoadedTemplates([templates], fixture("malformed_tag"), "malformed_tag")).toThrow(
-      "Plain syntax error: Invalid Liquid at malformed_tag:3:",
-    );
+    expect(() => getLoadedTemplates([templates], fixture("malformed_tag"), "malformed_tag")).toThrow("Plain syntax error: Invalid Liquid at malformed_tag:3:");
   });
 
   it("reports unterminated Liquid output as a plain syntax error naming the template", () => {
@@ -79,9 +77,7 @@ describe("loaders", () => {
   });
 
   it("says where a Liquid syntax error is only as far as it is known", () => {
-    expect(liquidErrorMessage(new Error("missing expression"), "header")).toBe(
-      "Plain syntax error: Invalid Liquid in header: missing expression",
-    );
+    expect(liquidErrorMessage(new Error("missing expression"), "header")).toBe("Plain syntax error: Invalid Liquid in header: missing expression");
     expect(liquidErrorMessage(new Error("missing expression"))).toBe("Plain syntax error: Invalid Liquid: missing expression");
   });
 });

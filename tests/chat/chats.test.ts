@@ -1,7 +1,16 @@
 import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { currentChat, inChat } from "../../src/context/chat-scope.ts";
-import { createChats, INTERRUPT_SETTLE_MS, interruptChat, MAX_CHATS, scopedToChat, type ChatLink, type Stoppable, type TurriCore } from "../../src/chat/chats.ts";
+import {
+  createChats,
+  INTERRUPT_SETTLE_MS,
+  interruptChat,
+  MAX_CHATS,
+  scopedToChat,
+  type ChatLink,
+  type Stoppable,
+  type TurriCore,
+} from "../../src/chat/chats.ts";
 import { createJobRegistry, type Job } from "../../src/pulses/jobs.ts";
 
 /** A pi session as the session follows it: its events, sent by the test. */
@@ -35,6 +44,15 @@ function session() {
     extension: (_pi, link) => {
       links.push(link);
       link.live({
+        landed() {},
+        async brief() {},
+        async briefCheck() {},
+        async resume() {},
+        launched() {},
+        notice() {},
+        noticeOver() {},
+        concluded() {},
+        act() {},
         announce: (job: Job) => told.set(link.id, [...(told.get(link.id) ?? []), job.summary]),
         thinkingLevel: () => undefined,
         context: () => undefined,
@@ -43,7 +61,7 @@ function session() {
   });
   core.setDriver({
     async create(chat) {
-      core.extension({} as ExtensionAPI);
+      await core.extension({} as ExtensionAPI);
       const made = fakeSession();
       sessions.set(chat.id, made);
       chat.session = made.session;
@@ -64,7 +82,7 @@ function frontEndSession() {
   const core = createChats({ cwd: process.cwd(), host: {}, jobs: createJobRegistry(), extension: () => {} });
   core.setDriver({
     async create(chat) {
-      core.extension({} as ExtensionAPI);
+      await core.extension({} as ExtensionAPI);
       chat.session = Object.assign(fakeSession().session, {
         disposed: false,
         dispose() {
@@ -90,7 +108,12 @@ describe("the chats of a session", () => {
     const { core } = session();
     for (let index = 0; index < MAX_CHATS; index += 1) await core.open();
     expect(core.chats()).toHaveLength(MAX_CHATS);
-    expect(core.chats().filter((chat) => chat.shown).map((chat) => chat.id)).toEqual([core.chats().at(-1)!.id]);
+    expect(
+      core
+        .chats()
+        .filter((chat) => chat.shown)
+        .map((chat) => chat.id),
+    ).toEqual([core.chats().at(-1)!.id]);
     await expect(core.open()).rejects.toThrow(`${MAX_CHATS} chats are open, the most there can be: close one first.`);
   });
 
@@ -126,7 +149,9 @@ describe("the chats of a session", () => {
     await core.open();
     const [asker, other] = links;
     let finish: () => void = () => {};
-    inChat(asker!.scope, () => jobs.start({ kind: "render", summary: "app pulse 2", run: () => new Promise((resolve) => (finish = () => resolve({ report: "done" }))) }));
+    inChat(asker!.scope, () =>
+      jobs.start({ kind: "render", summary: "app pulse 2", run: () => new Promise((resolve) => (finish = () => resolve({ report: "done" }))) }),
+    );
     await core.close(asker!.id);
     finish();
     await settled();
@@ -160,11 +185,13 @@ describe("the chats of a session", () => {
     const events: Array<{ type: string; text?: string }> = [];
     const shown: string[] = [];
     let core: TurriCore;
-    core = createChats({ cwd: process.cwd(), host: { onEvent: (event) => events.push(event as never) }, jobs: createJobRegistry(), extension: () => {} });
+    core = createChats({ cwd: process.cwd(), host: { onEvent: (event) => events.push(event) }, jobs: createJobRegistry(), extension: () => {} });
     core.setDriver({
       async create(chat) {
         const made = fakeSession();
-        (made.session as unknown as { extensionRunner: unknown }).extensionRunner = { getUIContext: () => ({ notify: (message: string) => shown.push(message) }) };
+        (made.session as unknown as { extensionRunner: unknown }).extensionRunner = {
+          getUIContext: () => ({ notify: (message: string) => shown.push(message) }),
+        };
         chat.session = made.session;
       },
       async dispose() {},
@@ -293,7 +320,7 @@ describe("what each chat keeps for itself", () => {
       registerCommand: (name: string, command: { handler: (...args: unknown[]) => unknown }) => (registered[`/${name}`] = command.handler),
       on: (event: string, handler: (...args: unknown[]) => unknown) => (registered[event] = handler),
     } as unknown as ExtensionAPI;
-    const scoped = scopedToChat(pi, { id: "c1" });
+    const scoped = scopedToChat(pi, { id: "c1", asking: new Set() });
     scoped.registerTool({ name: "t", execute: async () => currentChat()?.id } as never);
     scoped.registerCommand("c", { handler: async () => currentChat()?.id } as never);
     scoped.on("agent_end", (() => currentChat()?.id) as never);

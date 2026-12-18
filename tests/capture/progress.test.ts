@@ -2,7 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { captureProgressFile, finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "../../src/capture/progress.ts";
+import {
+  captureProgressFile,
+  finishedProgress,
+  keepProgress,
+  progressText,
+  reportProgress,
+  startedProgress,
+  type CaptureProgress,
+} from "../../src/capture/progress.ts";
 
 let plainDir: string;
 beforeEach(() => {
@@ -61,7 +69,9 @@ describe("a capture's progress", () => {
     const none = startedProgress("/code/app", plainDir);
     expect(reportProgress(none, { phase: 1 })).toEqual({ problem: expect.stringMatching(/No plan yet: give `phases` first/) });
     const planned = reported(none, { phases: PLAN });
-    expect(reportProgress(planned, { phase: 5 })).toEqual({ problem: expect.stringMatching(/`phase` 5 is not in the plan: it numbers the phases from 1 to 4/) });
+    expect(reportProgress(planned, { phase: 5 })).toEqual({
+      problem: expect.stringMatching(/`phase` 5 is not in the plan: it numbers the phases from 1 to 4/),
+    });
     expect(reportProgress(planned, { phase: 1, done: 2 })).toEqual({ problem: expect.stringMatching(/`done` needs `total`/) });
     expect(reportProgress(planned, { phases: [{ title: " " }] })).toEqual({ problem: expect.stringMatching(/`phases` is empty/) });
     // More done than there are is all of them.

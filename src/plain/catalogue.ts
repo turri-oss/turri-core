@@ -47,8 +47,18 @@ export function stdlibTemplates(dir: string = STDLIB_DIR): StdlibTemplate[] {
   const templates: StdlibTemplate[] = found
     .map((file) => {
       const text = readFileSync(file, "utf8").trim();
-      const name = `stdlib/${relative(dir, file).split(sep).join("/").replace(/\.plain$/, "")}`;
-      return { name, file, kind: name.split("/")[1] as StdlibKind, description: /^description:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? "", text, imports: importsOf(text) };
+      const name = `stdlib/${relative(dir, file)
+        .split(sep)
+        .join("/")
+        .replace(/\.plain$/, "")}`;
+      return {
+        name,
+        file,
+        kind: name.split("/")[1] as StdlibKind,
+        description: /^description:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? "",
+        text,
+        imports: importsOf(text),
+      };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   const names = new Set(templates.map((template) => template.name));
@@ -99,7 +109,7 @@ export function stdlibCatalogue(templates: StdlibTemplate[] = stdlibTemplates(),
   const names = new Set(templates.map((template) => template.name));
   const row = (template: StdlibTemplate) =>
     `| \`${template.name}\` | ${names.has(conformanceOf(template.name)) ? `\`${conformanceOf(template.name)}\`` : "none"} | ${template.description} |`;
-  const shared = templates.filter((template) => !isStack(template) && !template.name.includes("/conformance/") );
+  const shared = templates.filter((template) => !isStack(template) && !template.name.includes("/conformance/"));
   return [
     "## What there is",
     "",

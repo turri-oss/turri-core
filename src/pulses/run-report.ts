@@ -209,15 +209,19 @@ export function startRunReport(options: RunReportOptions): RunReporter {
 
   const pulsesOf = (jobs: Job[], now: number) => {
     const callsOf = new Map<string, UsageTotals>();
-    for (const event of events) if (event.job !== undefined) addEvent(callsOf.get(event.job) ?? callsOf.set(event.job, emptyTotals()).get(event.job)!, event, false);
+    for (const event of events)
+      if (event.job !== undefined) addEvent(callsOf.get(event.job) ?? callsOf.set(event.job, emptyTotals()).get(event.job)!, event, false);
     const list = jobs.map((job) => {
       const landed = job.status === "succeeded" && job.details?.landed === true;
       const ran = job.status !== "queued";
-      const usage = sumTotals(callsOf.get(job.id) ?? emptyTotals(), (() => {
-        const tokens = emptyTotals();
-        addUsage(tokens, job.usage);
-        return tokens;
-      })());
+      const usage = sumTotals(
+        callsOf.get(job.id) ?? emptyTotals(),
+        (() => {
+          const tokens = emptyTotals();
+          addUsage(tokens, job.usage);
+          return tokens;
+        })(),
+      );
       return {
         id: job.id,
         module: job.module ?? null,
@@ -362,7 +366,9 @@ export function startRunReport(options: RunReportOptions): RunReporter {
           Object.entries(options.models).map(([role, choice]) => [role, { model: choice.model ?? null, thinking: choice.thinking ?? null }]),
         ),
         observed: Object.fromEntries(
-          [...new Set(events.map((event) => event.role ?? "unknown"))].sort().map((role) => [role, [...new Set(events.filter((event) => (event.role ?? "unknown") === role).map((event) => event.model ?? "unknown"))].sort()]),
+          [...new Set(events.map((event) => event.role ?? "unknown"))]
+            .sort()
+            .map((role) => [role, [...new Set(events.filter((event) => (event.role ?? "unknown") === role).map((event) => event.model ?? "unknown"))].sort()]),
         ),
       },
       started_at: new Date(startedAt).toISOString(),

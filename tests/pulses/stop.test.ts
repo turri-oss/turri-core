@@ -50,7 +50,12 @@ describe("stopping a job", () => {
     const jobs = createJobRegistry();
     const { opened, release } = gate();
     const order: string[] = [];
-    const a = jobs.start({ kind: "render", summary: "a", lanes: ["m"], run: async () => (order.push("a start"), await opened, order.push("a end"), { report: "" }) });
+    const a = jobs.start({
+      kind: "render",
+      summary: "a",
+      lanes: ["m"],
+      run: async () => (order.push("a start"), await opened, order.push("a end"), { report: "" }),
+    });
     const b = jobs.start({ kind: "render", summary: "b", lanes: ["m"], run: async () => ({ report: "" }) });
     jobs.stop(b.id);
     const c = jobs.start({ kind: "render", summary: "c", lanes: ["m"], run: async () => (order.push("c"), { report: "" }) });
@@ -107,7 +112,11 @@ describe("a spec that contradicts itself, for the person", () => {
         { module: "accounts", funcId: "register", plainFile: "/p/accounts.plain", text: "A user can register.\n  - A duplicate email returns `400`." },
         { module: "cognio", funcId: "duplicate-email", plainFile: "/p/cognio.plain", text: "A duplicate email returns `409`." },
       ],
-      reasons: ["register says 400, duplicate-email says 409 for the same request.", "register says 400, duplicate-email says 409 for the same request.", "Both cannot hold."],
+      reasons: [
+        "register says 400, duplicate-email says 409 for the same request.",
+        "register says 400, duplicate-email says 409 for the same request.",
+        "Both cannot hold.",
+      ],
     });
     // Across modules: each named with its module and the file it is in.
     expect(text).toContain("functional spec accounts:register and functional spec cognio:duplicate-email cannot both hold");

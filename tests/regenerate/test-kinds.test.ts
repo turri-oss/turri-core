@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildConformancePrompt } from "../../src/regenerate/prompt.ts";
-import { conformanceLabel, labelsPrompt, labelsPromptFor, misplacedConformanceTests, misplacedTestsPrompt, missingTestLabels, scenarioLabel } from "../../src/plan/test-kinds.ts";
+import {
+  conformanceLabel,
+  labelsPrompt,
+  labelsPromptFor,
+  misplacedConformanceTests,
+  misplacedTestsPrompt,
+  missingTestLabels,
+  scenarioLabel,
+} from "../../src/plan/test-kinds.ts";
 
 let tests: string;
 beforeEach(() => {
@@ -20,7 +28,10 @@ const register = {
 
 describe("telling which scenario a test carries out", () => {
   it("finds the file's label and a test for each scenario, of either kind", () => {
-    writeFileSync(join(tests, "test_conformance_register.py"), "# conformance tests of users:register\n# conformance scenario twice of users:register\ndef test_a(): ...\n");
+    writeFileSync(
+      join(tests, "test_conformance_register.py"),
+      "# conformance tests of users:register\n# conformance scenario twice of users:register\ndef test_a(): ...\n",
+    );
     mkdirSync(join(tests, "acceptance"));
     writeFileSync(join(tests, "acceptance", "test_acceptance_register.py"), "# Acceptance scenario then-log-in of users:register\ndef test_b(): ...\n");
     expect(missingTestLabels(tests, "users", register)).toEqual([]);
@@ -48,7 +59,9 @@ describe("telling which scenario a test carries out", () => {
 
   it("never takes another module's label for the functional spec's own", () => {
     writeFileSync(join(tests, "test_x.py"), "# conformance tests of base:log-in\n");
-    expect(missingTestLabels(tests, "todo", { funcId: "log-in", conformance: [], acceptance: [] })).toEqual(['No test file is labelled "conformance tests of todo:log-in".']);
+    expect(missingTestLabels(tests, "todo", { funcId: "log-in", conformance: [], acceptance: [] })).toEqual([
+      'No test file is labelled "conformance tests of todo:log-in".',
+    ]);
   });
 });
 
@@ -56,7 +69,10 @@ describe("asking for the labels", () => {
   it("asks for every functional spec's missing labels in one request, a line each, keeping the labels there already", () => {
     const prompt = labelsPromptFor(
       "todo",
-      ["add-task", "list-tasks", "delete-task"].map((funcId) => ({ funcId, missing: funcId === "add-task" ? [] : [`No test file is labelled "${conformanceLabel("todo", funcId)}".`] })),
+      ["add-task", "list-tasks", "delete-task"].map((funcId) => ({
+        funcId,
+        missing: funcId === "add-task" ? [] : [`No test file is labelled "${conformanceLabel("todo", funcId)}".`],
+      })),
       false,
     );
     expect(prompt).toContain("Missing, for functional specs todo:list-tasks and todo:delete-task:");
@@ -81,7 +97,7 @@ describe("the conformance prompt", () => {
     funcId: "register",
     funcIds: ["log-in", "register"],
     specifications: {
-      "definitions": [],
+      definitions: [],
       "implementation reqs": [],
       "test reqs": ["- pytest"],
       "functional specs": ["A user can log in.", "A user can register."],
@@ -95,7 +111,9 @@ describe("the conformance prompt", () => {
 
   it("gives each scenario under its label, in its kind's tag, and carries out exactly them - no test of its own", () => {
     const prompt = buildConformancePrompt(input({ conformance: register.conformance, acceptance: register.acceptance }));
-    expect(prompt).toContain("<conformance tests>\nconformance scenario twice of users:register:\nRegistering twice with one email is refused.\n</conformance tests>");
+    expect(prompt).toContain(
+      "<conformance tests>\nconformance scenario twice of users:register:\nRegistering twice with one email is refused.\n</conformance tests>",
+    );
     expect(prompt).toContain("<acceptance tests>\nacceptance scenario then-log-in of users:register:\nA new user can log in.\n</acceptance tests>");
     expect(prompt).toContain("carry out the scenarios");
     expect(prompt).toContain("Write no test that is not a scenario's");

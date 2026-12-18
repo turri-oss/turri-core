@@ -21,7 +21,14 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   return {
     ...actual,
     createExecutor: vi.fn(async (opts: { customTools: StubSession["tools"]; task?: string; system?: string; role?: string; model?: string }) => {
-      const session: StubSession & { dispose(): void } = { tools: opts.customTools, task: opts.task, system: opts.system, role: opts.role, model: opts.model, dispose() {} };
+      const session: StubSession & { dispose(): void } = {
+        tools: opts.customTools,
+        task: opts.task,
+        system: opts.system,
+        role: opts.role,
+        model: opts.model,
+        dispose() {},
+      };
       opened.push(session);
       return session;
     }),
@@ -39,13 +46,18 @@ const { renderPrompt } = await import("../../src/prompts/prompts.ts");
 
 const BROKEN = '#!/usr/bin/env bash\n.venv/bin/python -m isort --isolated --check-only "$2" || CHECKS=1\n';
 const FIXED = '#!/usr/bin/env bash\n.venv/bin/python -m isort --check-only "$2" || CHECKS=1\n';
-const FINDING = "What happened: the static checks failed on every run: isort: error: unrecognized arguments: --isolated\nTo fix - in the project's testing scripts:\n  1. Take --isolated off the isort line.";
+const FINDING =
+  "What happened: the static checks failed on every run: isort: error: unrecognized arguments: --isolated\nTo fix - in the project's testing scripts:\n  1. Take --isolated off the isort line.";
 
 let project: string;
 const script = () => join(project, "test_scripts", "run_conformance_tests_python.sh");
 const tool = (session: StubSession, name: string) => session.tools.find((each) => each.name === name)!;
 const submit = (session: StubSession, fixed: boolean) =>
-  tool(session, "submit_script_repair").execute("id", { fixed, what_was_wrong: "isort takes no --isolated", what_changed: fixed ? "took --isolated off the isort line; isort --help has no such flag" : "" });
+  tool(session, "submit_script_repair").execute("id", {
+    fixed,
+    what_was_wrong: "isort takes no --isolated",
+    what_changed: fixed ? "took --isolated off the isort line; isort --help has no such flag" : "",
+  });
 
 const repair = () =>
   repairTestingScript({
@@ -77,7 +89,11 @@ describe("repairing a testing script a pulse stopped on", () => {
       await submit(session, true);
     };
     const repaired = await repair();
-    expect(repaired).toEqual({ files: ["test_scripts/run_conformance_tests_python.sh"], wrong: "isort takes no --isolated", change: "took --isolated off the isort line; isort --help has no such flag" });
+    expect(repaired).toEqual({
+      files: ["test_scripts/run_conformance_tests_python.sh"],
+      wrong: "isort takes no --isolated",
+      change: "took --isolated off the isort line; isort --help has no such flag",
+    });
     expect(readFileSync(script(), "utf8")).toBe(FIXED);
   });
 
@@ -99,7 +115,17 @@ describe("repairing a testing script a pulse stopped on", () => {
     expect(session!.system).toContain('<skill name="implement-conformance-testing-script"');
     expect(session!.system).toContain("### Static checks of the tests");
     expect(session!.system).not.toContain('<skill name="implement-unit-testing-script"');
-    expect(session!.tools.map((each) => each.name).sort()).toEqual(["bash", "edit", "find", "grep", "ls", "read", "read_output", "submit_script_repair", "write"]);
+    expect(session!.tools.map((each) => each.name).sort()).toEqual([
+      "bash",
+      "edit",
+      "find",
+      "grep",
+      "ls",
+      "read",
+      "read_output",
+      "submit_script_repair",
+      "write",
+    ]);
   });
 
   it("is given both skills when it is not known which script is at fault", async () => {
@@ -127,7 +153,9 @@ describe("repairing a testing script a pulse stopped on", () => {
     let refused = 0;
     agent = async (session) => {
       for (const path of [join(project, "plain_modules", "source", "code", "main.py"), join(project, "source.plain")]) {
-        await tool(session, "write").execute("id", { path, content: "x" }).catch(() => (refused += 1));
+        await tool(session, "write")
+          .execute("id", { path, content: "x" })
+          .catch(() => (refused += 1));
       }
       await submit(session, false);
     };

@@ -16,7 +16,10 @@ describe("the Node turri runs on", () => {
 
 describe("where the agents' commands run, as the banner says it", () => {
   it("names the walls that are up, and where no OS sandbox starts, why - and turri doctor", () => {
-    expect(sandboxSummary({ kind: "seatbelt" })).toEqual({ level: "ok", text: "agents' commands run on this machine behind the command check, Seatbelt and the audit" });
+    expect(sandboxSummary({ kind: "seatbelt" })).toEqual({
+      level: "ok",
+      text: "agents' commands run on this machine behind the command check, Seatbelt and the audit",
+    });
     expect(sandboxSummary({ kind: "none", why: "bubblewrap is not installed" })).toEqual({
       level: "limited",
       text: "agents' commands run on this machine behind the command check and the audit - no OS sandbox: bubblewrap is not installed (turri doctor)",

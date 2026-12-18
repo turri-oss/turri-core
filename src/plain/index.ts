@@ -1,12 +1,4 @@
-export {
-  describeStdlib,
-  isStack,
-  STDLIB_KINDS,
-  stdlibCatalogue,
-  stdlibTemplates,
-  type StdlibKind,
-  type StdlibTemplate,
-} from "./catalogue.ts";
+export { describeStdlib, isStack, STDLIB_KINDS, stdlibCatalogue, stdlibTemplates, type StdlibKind, type StdlibTemplate } from "./catalogue.ts";
 export {
   conceptBeingTyped,
   DEFAULT_CONCEPT_DEFINITIONS,
@@ -19,30 +11,9 @@ export {
 } from "./concepts.ts";
 export { DIFF_HEADER, locateDiffLines, type DiffWhere } from "./diff-where.ts";
 export { resolveTemplateDirs, resourceFile } from "./files.ts";
-export {
-  highlightLine,
-  highlightLines,
-  roleOf,
-  type HighlightState,
-  type PlainRole,
-  type Token,
-} from "./highlight.ts";
-export {
-  lineNumber,
-  parseMarkdown,
-  renderTokens,
-  renderToMarkdown,
-  RESOURCE_MARKER,
-  type AnyNode,
-  type LinkedResource,
-} from "./markdown.ts";
-export {
-  attempt,
-  conceptsOf,
-  namesIn,
-  readModule,
-  type ModuleConcept,
-} from "./module-concepts.ts";
+export { highlightLine, highlightLines, roleOf, type HighlightState, type PlainRole, type Token } from "./highlight.ts";
+export { lineNumber, parseMarkdown, renderTokens, renderToMarkdown, RESOURCE_MARKER, type AnyNode, type LinkedResource } from "./markdown.ts";
+export { attempt, conceptsOf, namesIn, readModule, type ModuleConcept } from "./module-concepts.ts";
 export {
   BASE_DIRECTIVE,
   functionalitiesOf,
@@ -90,10 +61,4 @@ export {
   type TestPlainFileBinding,
 } from "./spec.ts";
 export { isStdlibModule, STDLIB_DIR } from "./stdlib.ts";
-export {
-  FUNC_ID_KEY,
-  loadFrontmatter,
-  MODULE_KEY,
-  parseTestPlainFileSource,
-  type Scenario,
-} from "./test-plain-file.ts";
+export { FUNC_ID_KEY, loadFrontmatter, MODULE_KEY, parseTestPlainFileSource, type Scenario } from "./test-plain-file.ts";

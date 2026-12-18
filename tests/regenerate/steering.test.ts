@@ -3,7 +3,14 @@ import { createSteering, markTold, steer, steerableChanges, waitingSteer } from 
 import { changesBetween, serializeTree, type SpecChange } from "../../src/plan/spec-steps.ts";
 
 const item = (markdown: string) => JSON.stringify({ markdown });
-const change = (section: string, before: string, after: string, position = 1): SpecChange => ({ id: `${section}-${position}`, section, kind: "change", before: item(before), after: item(after), position });
+const change = (section: string, before: string, after: string, position = 1): SpecChange => ({
+  id: `${section}-${position}`,
+  section,
+  kind: "change",
+  before: item(before),
+  after: item(after),
+  position,
+});
 
 describe("what steers a running job", () => {
   it("is a change to a functional spec it regenerates - a sub-bullet added under it too - but not to one built before it", () => {
@@ -107,7 +114,11 @@ describe("steering a running job", () => {
     const newer = { impl: ["- :Implementation: is Python 3.12."] };
     const fresh = steered(tree({}), tree({ ...req, specs: ["- Say hello."] }), tree({ ...newer, specs: ["- Say hello."] }))!;
     expect(implOf(fresh.target)).toEqual(newer.impl);
-    const onTop = steered(tree({ ...req, specs: ["- Say hello."] }), tree({ ...req, specs: ["- Say hello.", "- Say goodbye."] }), tree({ ...newer, specs: ["- Say hello.", "- Say goodbye."] }))!;
+    const onTop = steered(
+      tree({ ...req, specs: ["- Say hello."] }),
+      tree({ ...req, specs: ["- Say hello.", "- Say goodbye."] }),
+      tree({ ...newer, specs: ["- Say hello.", "- Say goodbye."] }),
+    )!;
     expect(implOf(onTop.agent)).toEqual(newer.impl);
     expect(implOf(onTop.target)).toEqual(req.impl);
   });
@@ -121,8 +132,8 @@ describe("steering a running job", () => {
 
 describe("a steer waiting for the agent", () => {
   it("names the functional spec by the module the job regenerates, and says to make the code match", () => {
-    const steering = createSteering({ "functional specs": [{ id: "say-hello", markdown: "Say hello." }] } as never, "app");
-    steering.agent = { "functional specs": [{ id: "say-hello", markdown: "Say hello loudly." }] } as never;
+    const steering = createSteering({ "functional specs": [{ id: "say-hello", markdown: "Say hello." }] }, "app");
+    steering.agent = { "functional specs": [{ id: "say-hello", markdown: "Say hello loudly." }] };
     const text = waitingSteer(steering)!;
     expect(text).toContain("functional spec `app:say-hello`");
     expect(text).toContain("Make the code and its unit tests match the spec as it is now");
@@ -131,9 +142,9 @@ describe("a steer waiting for the agent", () => {
   it("waits until it is told, and is gone once it is", () => {
     const before = { "functional specs": [{ markdown: "- Say hello." }] };
     const after = { "functional specs": [{ markdown: "- Say hello.\n  - In French." }] };
-    const steering = createSteering(before as never);
+    const steering = createSteering(before);
     expect(waitingSteer(steering)).toBeUndefined();
-    steering.agent = after as never;
+    steering.agent = after;
     expect(waitingSteer(steering)).toContain("The spec changed while you work");
     expect(waitingSteer(steering)).toContain("In French.");
     markTold(steering);

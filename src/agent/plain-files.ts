@@ -2,13 +2,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createEditToolDefinition, createWriteToolDefinition, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { configWriteRefusal, readProjectConfig, moduleConfigsOf } from "../project/index.ts";
-import { parseMarkdown } from "../plain/index.ts";
-import { hasScheme, linksIn } from "../plain/index.ts";
+import { configWriteRefusal, DIST_DIR, moduleConfigsOf, MODULES_DIR, PREPARE_NAME, readProjectConfig, scriptKind, SCRIPTS_DIR } from "../project/index.ts";
+import { hasScheme, linksIn, parseMarkdown } from "../plain/index.ts";
 import { insideAny } from "./confine.ts";
 import { credentialRefusal, isCredentialFile } from "../sandbox/index.ts";
-import { DIST_DIR, MODULES_DIR } from "../project/index.ts";
-import { PREPARE_NAME, SCRIPTS_DIR, scriptKind } from "../project/index.ts";
 
 /** A config.turri.yaml, a module's own config.turri.<module>.yaml - what the project's testing scripts are named in. */
 const TURRI_CONFIG_NAME = /^config\.turri(\.[^/]+)?\.yaml$/;
@@ -74,7 +71,12 @@ export function plainEditableFiles(root: string, also: Iterable<string> = []): M
   for (const path of wanted) {
     if (path.startsWith("..") || isAbsolute(path) || path.split(sep).includes(MODULES_DIR)) continue;
     try {
-      files.set(path, createHash("sha1").update(readFileSync(join(root, path))).digest("hex"));
+      files.set(
+        path,
+        createHash("sha1")
+          .update(readFileSync(join(root, path)))
+          .digest("hex"),
+      );
     } catch {
       // A file that cannot be read, or is not there, is left out.
     }

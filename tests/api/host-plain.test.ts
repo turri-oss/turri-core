@@ -2,7 +2,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkPlainFile, checkPlainTargets, conceptBeingTyped, conceptsOf, findConcepts, plainGraph, STDLIB_KINDS, stdlibTemplates } from "../../src/api/plain.ts";
+import {
+  checkPlainFile,
+  checkPlainTargets,
+  conceptBeingTyped,
+  conceptsOf,
+  findConcepts,
+  plainGraph,
+  STDLIB_KINDS,
+  stdlibTemplates,
+} from "../../src/api/plain.ts";
 import { DEFAULT_CONCEPTS } from "../../src/plain/concepts.ts";
 import { PACKAGE_ROOT } from "../../src/system/environment.ts";
 
@@ -10,10 +19,19 @@ let project: string;
 beforeEach(() => {
   project = mkdtempSync(join(tmpdir(), "turri-host-plain-"));
   mkdirSync(join(project, "template"));
-  write("base.plain", "---\nexported_concepts:\n  - :Order:\n---\n\n***definitions***\n\n- :User: is a person who signs up.\n\n- :Order: is what a :User: pays for.\n\n- :Secret: is kept to itself.\n\n***implementation reqs***\n\n- :Implementation: is in Python.\n\n***functional specs***\n\n# sign-up\n:User: can sign up.\n");
+  write(
+    "base.plain",
+    "---\nexported_concepts:\n  - :Order:\n---\n\n***definitions***\n\n- :User: is a person who signs up.\n\n- :Order: is what a :User: pays for.\n\n- :Secret: is kept to itself.\n\n***implementation reqs***\n\n- :Implementation: is in Python.\n\n***functional specs***\n\n# sign-up\n:User: can sign up.\n",
+  );
   write("template/shared.plain", "***definitions***\n\n- :Money: is an amount in euros.\n");
-  write("app.plain", "---\nimports:\n  - shared\n  - stdlib/backend/python-flask\nbase:\n  - base\n---\n\n***definitions***\n\n- :Cart: is the :Order: a :User: is making, priced in :Money:.\n\n***functional specs***\n\n# fill-cart\n:User: can fill :Cart:.\n");
-  write("broken.plain", "---\nimports:\n  - missing\n  - shared\nbase:\n  - base\n  - nowhere\n---\n\n***definitions***\n\n- :Thing: is something.\n\n***functional specs***\n\n# thing-exists\n:Thing: exists.\n");
+  write(
+    "app.plain",
+    "---\nimports:\n  - shared\n  - stdlib/backend/python-flask\nbase:\n  - base\n---\n\n***definitions***\n\n- :Cart: is the :Order: a :User: is making, priced in :Money:.\n\n***functional specs***\n\n# fill-cart\n:User: can fill :Cart:.\n",
+  );
+  write(
+    "broken.plain",
+    "---\nimports:\n  - missing\n  - shared\nbase:\n  - base\n  - nowhere\n---\n\n***definitions***\n\n- :Thing: is something.\n\n***functional specs***\n\n# thing-exists\n:Thing: exists.\n",
+  );
   for (const dir of ["docs", "data"]) mkdirSync(join(project, dir));
   for (const file of ["docs/style.md", "schema.json", "docs/api.md", "notes.txt", "data/sample.csv"]) write(file, "x\n");
   write(
@@ -45,7 +63,11 @@ describe("the standard library for a host", () => {
 
   it("gives each template its kind, its file, and the modules its front matter imports", () => {
     const flask = named("stdlib/backend/python-flask");
-    expect(flask).toMatchObject({ kind: "backend", file: join(PACKAGE_ROOT, "stdlib/backend/python-flask.plain"), imports: ["stdlib/lang/python", "stdlib/backend/common"] });
+    expect(flask).toMatchObject({
+      kind: "backend",
+      file: join(PACKAGE_ROOT, "stdlib/backend/python-flask.plain"),
+      imports: ["stdlib/lang/python", "stdlib/backend/common"],
+    });
     expect(named("stdlib/lang/python").kind).toBe("lang");
     for (const template of templates) expect(STDLIB_KINDS.map(({ kind }) => kind)).toContain(template.kind);
   });
@@ -81,8 +103,16 @@ describe("a project's .plain files and their links", () => {
 
   it("gives each file what builds on it and what imports it", () => {
     const graph = plainGraph(project);
-    expect(entry(graph, "base").baseOf.map((link) => link.name).sort()).toEqual(["app", "broken"]);
-    expect(entry(graph, "shared").importedBy.map((link) => link.name).sort()).toEqual(["app", "broken"]);
+    expect(
+      entry(graph, "base")
+        .baseOf.map((link) => link.name)
+        .sort(),
+    ).toEqual(["app", "broken"]);
+    expect(
+      entry(graph, "shared")
+        .importedBy.map((link) => link.name)
+        .sort(),
+    ).toEqual(["app", "broken"]);
     expect(entry(graph, "stdlib/backend/python-flask").importedBy).toEqual([{ name: "app", file: join(project, "app.plain") }]);
   });
 
@@ -90,8 +120,14 @@ describe("a project's .plain files and their links", () => {
     const graph = plainGraph(project);
     const broken = entry(graph, "broken");
     expect(broken.error).toMatch(/missing/);
-    expect(broken.imports).toEqual([{ name: "missing", file: null }, { name: "shared", file: join(project, "template", "shared.plain") }]);
-    expect(broken.base).toEqual([{ name: "base", file: join(project, "base.plain") }, { name: "nowhere", file: null }]);
+    expect(broken.imports).toEqual([
+      { name: "missing", file: null },
+      { name: "shared", file: join(project, "template", "shared.plain") },
+    ]);
+    expect(broken.base).toEqual([
+      { name: "base", file: join(project, "base.plain") },
+      { name: "nowhere", file: null },
+    ]);
     const garbled = entry(graph, "garbled");
     expect(garbled.error).toMatch(/frontmatter/);
     expect(garbled.imports).toEqual([]);
@@ -144,7 +180,11 @@ describe("the test plain files of a project", () => {
   };
 
   it("are nodes linked to the functional spec they bind to, which carries its file and its scenarios", () => {
-    testPlain("app", "fill-cart.plain", "---\nmodule: app\nfunc_id: fill-cart\n---\n\n***conformance tests***\n\n# adds-an-item\nAn item put in is in :Cart:.\n\n***acceptance tests***\n\n# pays\nA full :Cart: is paid for.\n");
+    testPlain(
+      "app",
+      "fill-cart.plain",
+      "---\nmodule: app\nfunc_id: fill-cart\n---\n\n***conformance tests***\n\n# adds-an-item\nAn item put in is in :Cart:.\n\n***acceptance tests***\n\n# pays\nA full :Cart: is paid for.\n",
+    );
     const graph = plainGraph(project);
     const file = graph.testPlainFiles.find((node) => node.file === join(project, "tests", "app", "fill-cart.plain"))!;
     const spec = graph.items.find((item) => item.funcId === "fill-cart")!;
@@ -172,7 +212,10 @@ describe("the test plain files of a project", () => {
     write("config.turri.yaml", "test-dir: tests\n");
     write("config.turri.base.yaml", "test-dir: tests/stack\n");
     const content = (module: string, funcId: string) => `---\nmodule: ${module}\nfunc_id: ${funcId}\n---\n\n***conformance tests***\n\n# works\nIt works.\n`;
-    const specs = [["base", "sign-up"], ["app", "fill-cart"]] as const;
+    const specs = [
+      ["base", "sign-up"],
+      ["app", "fill-cart"],
+    ] as const;
     for (const [module, id] of specs) {
       mkdirSync(join(project, "tests", "stack", module), { recursive: true });
       write(join("tests", "stack", module, `${id}.plain`), content(module, id));
@@ -184,17 +227,22 @@ describe("the test plain files of a project", () => {
       const parsed = checkPlainFile(join(project, `${module}.plain`));
       expect(parsed.functionalSpecs).toContainEqual(expect.objectContaining({ funcId: id, conformance: 1 }));
       expect(graph.items.find((item) => item.module === module && item.funcId === id)).toMatchObject({
-        testPlainFile: join(project, "tests", "stack", module, `${id}.plain`), scenarios: { conformance: [{ id: "works" }] },
+        testPlainFile: join(project, "tests", "stack", module, `${id}.plain`),
+        scenarios: { conformance: [{ id: "works" }] },
       });
       expect(checkPlainTargets(join(project, "tests", "stack", module))[0]?.error).toContain(`the test folder of \`${module}\``);
     }
-    expect(graph.testPlainFiles.find((node) => node.file.endsWith("old.plain"))).toMatchObject({ item: null, error: expect.stringContaining("tests/stack/app/") });
+    expect(graph.testPlainFiles.find((node) => node.file.endsWith("old.plain"))).toMatchObject({
+      item: null,
+      error: expect.stringContaining("tests/stack/app/"),
+    });
     expect(checkPlainTargets(join(project, "app.plain")).at(-1)?.problems).toEqual([expect.stringContaining("tests/app/old.plain")]);
   });
 });
 
 describe("the linked resources an item names", () => {
-  const itemAt = (graph: ReturnType<typeof plainGraph>, file: string, line: number) => graph.items.find((item) => item.id === `${join(project, file)}:${line}`)!;
+  const itemAt = (graph: ReturnType<typeof plainGraph>, file: string, line: number) =>
+    graph.items.find((item) => item.id === `${join(project, file)}:${line}`)!;
 
   it("gives each link with its text, its target, the file regenerating reads, and its line - two on one line, one on the next", () => {
     const spec = itemAt(plainGraph(project), "linked.plain", 7);

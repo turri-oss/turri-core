@@ -15,7 +15,9 @@ export function loadRules(rulesDir: string, off: readonly string[] = []): Array<
   try {
     // A project's config.turri.yaml can leave rules out (rules-off): by name, with or without .md.
     const left = new Set(off.map((name) => name.replace(/\.md$/, "")));
-    entries = readdirSync(rulesDir).filter((entry) => entry.endsWith(".md") && !left.has(basename(entry, ".md"))).sort();
+    entries = readdirSync(rulesDir)
+      .filter((entry) => entry.endsWith(".md") && !left.has(basename(entry, ".md")))
+      .sort();
   } catch {
     return [];
   }
@@ -32,9 +34,7 @@ export function loadRules(rulesDir: string, off: readonly string[] = []): Array<
 export function renderRulesBlock(rules: Array<{ name: string; content: string }>): string {
   if (rules.length === 0) return "";
 
-  const body = rules
-    .map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`)
-    .join("\n\n");
+  const body = rules.map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`).join("\n\n");
 
   return renderPrompt("rules/plain-rules", { rules: body });
 }

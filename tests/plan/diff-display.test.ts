@@ -19,7 +19,6 @@ describe("showing a spec change", () => {
   it("sums it up in one line: the files, the lines, and what it is about", () => {
     expect(summarizeDiff(diff)).toBe("backend.plain +3 −1 · :Kudo: is a unit of appreciation a :User: gives to a :StudySession:.");
   });
-
 });
 
 describe("colouring a spec change", () => {

@@ -51,7 +51,13 @@ describe("what a dead turri's launch left, on Windows", () => {
     const record: LaunchRecord = { pid: leader, pgid: leader, name: "app", moduleName: "app", command: "serve", dir, startedAt, turri: 2_000_000 };
     mkdirSync(join(dir, ".turri", "launch", "running"), { recursive: true });
     writeFileSync(join(dir, ".turri", "launch", "running", `${leader}.json`), JSON.stringify(record));
-    listings.push([[orphan, leader, startedAt + 1000]], [[leader, 4, Date.now()], [orphan, leader, startedAt + 1000]]);
+    listings.push(
+      [[orphan, leader, startedAt + 1000]],
+      [
+        [leader, 4, Date.now()],
+        [orphan, leader, startedAt + 1000],
+      ],
+    );
 
     const stopped = await launch.stopLeftBehind(dir, "app");
     expect(stopped.map((each) => each.pid)).toEqual([leader]);

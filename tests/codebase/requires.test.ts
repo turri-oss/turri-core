@@ -42,11 +42,7 @@ describe("resolveBaseChain", () => {
 
   it("gives each module its own build directory", () => {
     const chain = resolveBaseChain(join(dir, "top.plain"), [], build);
-    expect(chain.map((e) => e.buildDir)).toEqual([
-      join(build, "base", "code"),
-      join(build, "middle", "code"),
-      join(build, "top", "code"),
-    ]);
+    expect(chain.map((e) => e.buildDir)).toEqual([join(build, "base", "code"), join(build, "middle", "code"), join(build, "top", "code")]);
   });
 
   it("is just the module itself when nothing is required", () => {
@@ -56,9 +52,7 @@ describe("resolveBaseChain", () => {
   it("reports a required module that does not exist", () => {
     writeFileSync(join(dir, "orphan.plain"), spec("missing"));
     // The parser resolves requires itself, so it rejects this before the chain walk does.
-    expect(() => resolveBaseChain(join(dir, "orphan.plain"), [], build)).toThrow(
-      "Module does not exist (missing).",
-    );
+    expect(() => resolveBaseChain(join(dir, "orphan.plain"), [], build)).toThrow("Module does not exist (missing).");
   });
 });
 
@@ -136,7 +130,10 @@ describe("the parser's two inheritance rules", () => {
       join(dir, "shared.plain"),
       "***definitions***\n\n- :Thing: is a thing.\n\n***implementation reqs***\n\n- Shared req.\n\n***test reqs***\n\n- Shared test req.\n",
     );
-    writeFileSync(join(dir, "user.plain"), "---\nimports:\n  - shared\n---\n\n***implementation reqs***\n\n- Own req.\n\n***functional specs***\n\n# use-thing\nUse :Thing:.\n");
+    writeFileSync(
+      join(dir, "user.plain"),
+      "---\nimports:\n  - shared\n---\n\n***implementation reqs***\n\n- Own req.\n\n***functional specs***\n\n# use-thing\nUse :Thing:.\n",
+    );
     const [, tree] = plainFileParser("user.plain", resolveTemplateDirs(join(dir, "user.plain")));
     const md = (heading: string) => (getSpecificationItems(tree, heading) ?? []).map((item) => item.markdown);
 

@@ -77,11 +77,21 @@ describe("why bubblewrap does not start", () => {
   it.each([
     ["it is not installed", "spawnSync bwrap ENOENT", /not installed/, /apt install bubblewrap/],
     ["Docker's seccomp", "bwrap: Creating new namespace failed: Operation not permitted", /user namespace/, /not root.*seccomp=unconfined/],
-    ["a non-root container", "bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces.", /user namespace/, /not root.*seccomp=unconfined/],
+    [
+      "a non-root container",
+      "bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces.",
+      /user namespace/,
+      /not root.*seccomp=unconfined/,
+    ],
     ["AppArmor", "bwrap: Failed to make / slave: Permission denied", /AppArmor/, /apparmor=unconfined/],
     ["Ubuntu 24.04's AppArmor", "bwrap: setting up uid map: Permission denied", /AppArmor/, /apparmor_restrict_unprivileged_userns/],
     ["Docker's masked /proc", "bwrap: Can't mount proc on /proc: Operation not permitted", /masks \/proc/, /systempaths=unconfined/],
-    ["Docker's masked /proc, as bubblewrap names it from inside", "bwrap: Can't mount proc on /newroot/proc: Operation not permitted", /masks \/proc/, /systempaths=unconfined/],
+    [
+      "Docker's masked /proc, as bubblewrap names it from inside",
+      "bwrap: Can't mount proc on /newroot/proc: Operation not permitted",
+      /masks \/proc/,
+      /systempaths=unconfined/,
+    ],
   ])("says so when %s", (_what, output, why, fix) => {
     const said = whyBubblewrapFailed(output);
     expect(said.why).toMatch(why);
@@ -91,7 +101,12 @@ describe("why bubblewrap does not start", () => {
 
 describe("what of the machine a command reads", () => {
   it("is the system's folders, the PATH's folders - not their parents - and the toolchains", () => {
-    const machine = machineFor({ PATH: "/usr/bin:/Users/zan/.cargo/bin:relative/bin", JAVA_HOME: "/opt/jdk-21", RUSTUP_HOME: "/Users/zan/.rustup" }, TOOLCHAIN_VARIABLES, ["/srv/zig"], "linux");
+    const machine = machineFor(
+      { PATH: "/usr/bin:/Users/zan/.cargo/bin:relative/bin", JAVA_HOME: "/opt/jdk-21", RUSTUP_HOME: "/Users/zan/.rustup" },
+      TOOLCHAIN_VARIABLES,
+      ["/srv/zig"],
+      "linux",
+    );
     expect(machine).toEqual(expect.arrayContaining(["/usr", "/etc", "/usr/bin", "/Users/zan/.cargo/bin", "/opt/jdk-21", "/Users/zan/.rustup", "/srv/zig"]));
     expect(machine).not.toContain("/Users/zan/.cargo");
     expect(machine).not.toContain("relative/bin");
@@ -99,7 +114,12 @@ describe("what of the machine a command reads", () => {
 
   it("is a version manager's whole install, whose bin links its tools into the install beside it - and no other parent", () => {
     const mise = "/Users/t/.local/share/mise/installs/node/24.16.0";
-    const machine = machineFor({ PATH: `${mise}/bin:/Users/t/.nvm/versions/node/v22.3.0/bin:/Users/t/.cargo/bin:/opt/tools/bin` }, TOOLCHAIN_VARIABLES, [], "darwin");
+    const machine = machineFor(
+      { PATH: `${mise}/bin:/Users/t/.nvm/versions/node/v22.3.0/bin:/Users/t/.cargo/bin:/opt/tools/bin` },
+      TOOLCHAIN_VARIABLES,
+      [],
+      "darwin",
+    );
     expect(machine).toEqual(expect.arrayContaining([mise, `${mise}/bin`, "/Users/t/.nvm/versions/node/v22.3.0"]));
     // Not a version: its parent may hold a credential, and is not read.
     expect(machine).not.toContain("/Users/t/.cargo");
@@ -166,7 +186,12 @@ describe.runIf(wall.kind !== "none")(`behind ${wall.kind === "none" ? "no wall" 
   });
 
   it("cannot read the spec, a sibling module or the code record, nor write the sibling", async () => {
-    for (const command of [`cat ${project}/app.plain`, `cat ${project}/plain_modules/web/code/app.py`, "cat .turri.json", `echo mine > ${project}/plain_modules/web/code/app.py`]) {
+    for (const command of [
+      `cat ${project}/app.plain`,
+      `cat ${project}/plain_modules/web/code/app.py`,
+      "cat .turri.json",
+      `echo mine > ${project}/plain_modules/web/code/app.py`,
+    ]) {
       const result = await run(command);
       expect(result.exitCode, command).not.toBe(0);
     }
@@ -190,16 +215,19 @@ describe.runIf(wall.kind !== "none")(`behind ${wall.kind === "none" ? "no wall" 
     }
   });
 
-  it.runIf(spawnSync("java", ["-version"]).status === 0)("lets a JVM it starts - a forked test JVM too - write its temporary files and find its home", async () => {
-    writeFileSync(
-      join(code, "Tmp.java"),
-      'public class Tmp { public static void main(String[] a) throws Exception { System.out.println(java.io.File.createTempFile("tmp", ".txt").getParent()); System.out.println(System.getProperty("user.home")); } }\n',
-    );
-    // As Surefire starts one: a JVM of its own, given none of MAVEN_OPTS.
-    const result = await run("env -u MAVEN_OPTS java Tmp.java 2>/dev/null");
-    expect(result.exitCode, result.output).toBe(0);
-    expect(result.output.trim().split("\n")).toEqual([env.TMPDIR!, env.HOME!]);
-  });
+  it.runIf(spawnSync("java", ["-version"]).status === 0)(
+    "lets a JVM it starts - a forked test JVM too - write its temporary files and find its home",
+    async () => {
+      writeFileSync(
+        join(code, "Tmp.java"),
+        'public class Tmp { public static void main(String[] a) throws Exception { System.out.println(java.io.File.createTempFile("tmp", ".txt").getParent()); System.out.println(System.getProperty("user.home")); } }\n',
+      );
+      // As Surefire starts one: a JVM of its own, given none of MAVEN_OPTS.
+      const result = await run("env -u MAVEN_OPTS java Tmp.java 2>/dev/null");
+      expect(result.exitCode, result.output).toBe(0);
+      expect(result.output.trim().split("\n")).toEqual([env.TMPDIR!, env.HOME!]);
+    },
+  );
 
   it.runIf(wall.kind === "seatbelt" && spawnSync("jcmd", ["-h"]).status === 0)(
     "lets a JVM attach to one it started - as Mockito's inline mocks do - but never to one of the person's",

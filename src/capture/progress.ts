@@ -62,7 +62,12 @@ export function startedProgress(root: string, plainDir: string, now = Date.now()
   const progress: CaptureProgress = { root, plainDir, phases: [], current: -1, fraction: 0, working: true, started: now };
   // A plan every phase of which is done is a finished run's: this one gives its own.
   if (kept === undefined || kept.current >= kept.phases.length) return progress;
-  return withFraction({ ...progress, phases: kept.phases, current: kept.current, ...(kept.done !== undefined && kept.total !== undefined ? { done: kept.done, total: kept.total } : {}) });
+  return withFraction({
+    ...progress,
+    phases: kept.phases,
+    current: kept.current,
+    ...(kept.done !== undefined && kept.total !== undefined ? { done: kept.done, total: kept.total } : {}),
+  });
 }
 
 /** The progress kept on disk for a capture into `plainDir`, or none - one that does not read is none. */
@@ -131,7 +136,8 @@ export function reportProgress(progress: CaptureProgress, report: CaptureProgres
     const total = report.total ?? next.total;
     const done = report.done ?? next.done ?? 0;
     if (total === undefined) return { problem: "`done` needs `total`, how many items the phase has: give both once, then `done` alone." };
-    if (!Number.isInteger(total) || total < 1 || !Number.isInteger(done) || done < 0) return { problem: "`done` and `total` are whole numbers: `total` 1 or more, `done` 0 or more." };
+    if (!Number.isInteger(total) || total < 1 || !Number.isInteger(done) || done < 0)
+      return { problem: "`done` and `total` are whole numbers: `total` 1 or more, `done` 0 or more." };
     next = { ...next, done: Math.min(done, total), total };
   }
   if (report.doing !== undefined) {

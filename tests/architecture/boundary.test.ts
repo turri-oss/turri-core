@@ -89,7 +89,7 @@ describe("the core's layered library boundaries", () => {
       .map(({ file }) => file)
       .filter((file) => {
         const parts = file.split("/");
-        return parts.length < 3 || !(parts[1]! in LIBRARY_RANK);
+        return parts.length < 3 || parts[1] === undefined || !(parts[1] in LIBRARY_RANK);
       });
     expect(loose, loose.join("\n")).toEqual([]);
   });
@@ -97,16 +97,12 @@ describe("the core's layered library boundaries", () => {
   it("exposes an explicit named index.ts interface on every internal library with zero export * barrels", () => {
     const missing = LIBRARY_ORDER.filter((lib) => lib !== "api" && !existsSync(join("src", lib, "index.ts")));
     expect(missing).toEqual([]);
-    const wildcards = files
-      .filter(({ file }) => /^src\/[^/]+\/index\.ts$/.test(file))
-      .flatMap(({ file, text }) => wildcardExportsIn(file, text));
+    const wildcards = files.filter(({ file }) => /^src\/[^/]+\/index\.ts$/.test(file)).flatMap(({ file, text }) => wildcardExportsIn(file, text));
     expect(wildcards, wildcards.join("\n")).toEqual([]);
   });
 
   it("keeps every src/api/*.ts file as a pure named-export manifest with zero inline implementation", () => {
-    const violations = files
-      .filter(({ file }) => file.startsWith("src/api/"))
-      .flatMap(({ file, text }) => apiManifestViolations(file, text));
+    const violations = files.filter(({ file }) => file.startsWith("src/api/")).flatMap(({ file, text }) => apiManifestViolations(file, text));
     expect(violations, violations.join("\n")).toEqual([]);
   });
 
@@ -118,13 +114,9 @@ describe("the core's layered library boundaries", () => {
   it("reserves cross-library re-exports for the public entries, including renamed imports and types", () => {
     const direct = 'export { coreVersion } from "../system/index.ts";';
     expect(libraryCrossings("src/api/system.ts", direct)).toEqual([]);
-    expect(libraryCrossings("src/project/index.ts", direct)).toEqual([
-      "src/project/index.ts:1 re-exports ../system/index.ts outside the public API",
-    ]);
+    expect(libraryCrossings("src/project/index.ts", direct)).toEqual(["src/project/index.ts:1 re-exports ../system/index.ts outside the public API"]);
     const indirect = 'export type { Pair as Models };\nimport type { ModelPair as Pair } from "../project/index.ts";';
-    expect(libraryCrossings("src/models/init-config.ts", indirect)).toEqual([
-      "src/models/init-config.ts:1 passes on Pair from another library",
-    ]);
+    expect(libraryCrossings("src/models/init-config.ts", indirect)).toEqual(["src/models/init-config.ts:1 passes on Pair from another library"]);
   });
 
   it("catches loose files, internal file bypasses, upward layer imports, export * barrels, and inline api code", () => {

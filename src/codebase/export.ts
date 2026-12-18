@@ -51,7 +51,10 @@ export interface ExportedCode {
 /** git on a codebase's history, by its folder (`codebaseDirOf`): a module's `.plaingit`, or a `build-into:` folder's. */
 function git(moduleDir: string, args: string[]) {
   const history = codebaseHistoryOf(moduleDir);
-  return spawnSync("git", [...HISTORY_GIT_CONFIG, "--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], { cwd: history.workTree, encoding: "utf8" });
+  return spawnSync("git", [...HISTORY_GIT_CONFIG, "--git-dir", history.gitDir, "--work-tree", history.workTree, ...args], {
+    cwd: history.workTree,
+    encoding: "utf8",
+  });
 }
 
 /** A commit of the module's history, whole - `HEAD` its last - when it has one with code in it. */
@@ -122,8 +125,14 @@ export function holdsAcross(from: { codebase: string; commit: string }, to: { co
  * chain, so the top module holds everything below it - at `commit`, or its last. Before the tip has anything committed,
  * the nearest module below it that has.
  */
-export function launchTarget(plainFile: string, options: { inModule?: string; commit?: string } = {}): { entry: ChainEntry; commit: string; instead?: string; below: string[] } {
-  const { tip, chain } = findCodebaseTip(plainFile, { allowNoFunctionalities: true, ...(options.inModule !== undefined ? { inModule: options.inModule } : {}) });
+export function launchTarget(
+  plainFile: string,
+  options: { inModule?: string; commit?: string } = {},
+): { entry: ChainEntry; commit: string; instead?: string; below: string[] } {
+  const { tip, chain } = findCodebaseTip(plainFile, {
+    allowNoFunctionalities: true,
+    ...(options.inModule !== undefined ? { inModule: options.inModule } : {}),
+  });
   const belowOf = (entry: ChainEntry) => {
     const at = chain.findIndex((each) => each.moduleName === entry.moduleName);
     return (at === -1 ? chain : chain.slice(0, at)).map((each) => each.moduleName).filter((name) => name !== entry.moduleName);
@@ -138,7 +147,9 @@ export function launchTarget(plainFile: string, options: { inModule?: string; co
     const commit = committedCode(codebaseDirOf(entry.buildDir));
     if (commit !== undefined) return { entry, commit, below: belowOf(entry), ...(entry.moduleName !== tip.moduleName ? { instead: tip.moduleName } : {}) };
   }
-  throw new Error(`Nothing is built yet for ${tip.moduleName}${candidates.length > 1 ? " or its base modules" : ""}: there is no code to launch. Regenerate it first.`);
+  throw new Error(
+    `Nothing is built yet for ${tip.moduleName}${candidates.length > 1 ? " or its base modules" : ""}: there is no code to launch. Regenerate it first.`,
+  );
 }
 
 /**
@@ -149,19 +160,35 @@ export function exportModule(plainFile: string, options: { inModule?: string; in
   const { entry, commit: asked, instead } = launchTarget(plainFile, options);
   const moduleDir = codebaseDirOf(entry.buildDir);
   const history = codebaseHistoryOf(moduleDir);
-  if (options.into === undefined && placeOfCode(moduleDir) !== undefined) return described(entry, moduleDir, moduleDir, lastCommit(moduleDir) ?? asked, { inPlace: true, instead });
+  if (options.into === undefined && placeOfCode(moduleDir) !== undefined)
+    return described(entry, moduleDir, moduleDir, lastCommit(moduleDir) ?? asked, { inPlace: true, instead });
   const commit = asked;
   const dir = options.into ?? distDirFor(projectDirOf(entry.plainFile), entry.moduleName);
   mkdirSync(dir, { recursive: true });
   for (const each of readdirSync(dir)) rmSync(join(dir, each), { recursive: true, force: true });
   const tree = git(moduleDir, ["rev-parse", "--verify", "--quiet", treeAt(history, commit)]).stdout.trim();
-  if (tree === "") throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: its history has no ${history.path === "" ? "tree" : history.path} at that commit`);
+  if (tree === "")
+    throw new Error(
+      `Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: its history has no ${history.path === "" ? "tree" : history.path} at that commit`,
+    );
   const exported = spawnSync(
     "bash",
-    ["-o", "pipefail", "-c", 'git -c core.autocrlf=false -C "$3" --git-dir "$1" archive --format=tar "$2" | tar -x -f -', "export", slashed(history.gitDir), tree, slashed(history.workTree)],
+    [
+      "-o",
+      "pipefail",
+      "-c",
+      'git -c core.autocrlf=false -C "$3" --git-dir "$1" archive --format=tar "$2" | tar -x -f -',
+      "export",
+      slashed(history.gitDir),
+      tree,
+      slashed(history.workTree),
+    ],
     { encoding: "utf8", cwd: dir },
   );
-  if (exported.status !== 0) throw new Error(`Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${exported.error !== undefined ? `bash could not start (${exported.error.message})` : (exported.stderr ?? "").trim()}`);
+  if (exported.status !== 0)
+    throw new Error(
+      `Could not export ${entry.moduleName}'s code at ${commit.slice(0, 8)}: ${exported.error !== undefined ? `bash could not start (${exported.error.message})` : (exported.stderr ?? "").trim()}`,
+    );
   for (const file of [RECORD_FILE, NOTES_FILE, BASE_RECORD_FILE]) rmSync(join(dir, file), { force: true });
   return described(entry, moduleDir, dir, commit, { instead });
 }
@@ -171,7 +198,13 @@ function lastCommit(moduleDir: string): string | undefined {
   return head.status === 0 && head.stdout.trim() !== "" ? head.stdout.trim() : undefined;
 }
 
-function described(entry: ChainEntry, moduleDir: string, dir: string, commit: string, options: { inPlace?: boolean; instead?: string | undefined }): ExportedCode {
+function described(
+  entry: ChainEntry,
+  moduleDir: string,
+  dir: string,
+  commit: string,
+  options: { inPlace?: boolean; instead?: string | undefined },
+): ExportedCode {
   const history = codebaseHistoryOf(moduleDir);
   const [short, subject, when] = git(moduleDir, ["log", "-1", "--format=%h%x1f%s%x1f%cr", commit]).stdout.trim().split("\x1f");
   const unfinished = git(moduleDir, ["status", "--porcelain", "--untracked-files=all", "--", history.path === "" ? "." : history.path]).stdout.trim() !== "";

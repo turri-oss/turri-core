@@ -3,7 +3,23 @@ import { join, resolve } from "node:path";
 import { dump as dumpYaml, load as loadYaml } from "js-yaml";
 import { PACKAGE_ROOT } from "../system/index.ts";
 import { loadRules } from "../prompts/index.ts";
-import { adoptLegacyConfig, AGENT_ROLES, CONFIG_FILE, globalConfigDir, globalConfigFile, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, readsConfigKey, RENAMED_KEYS, shownGlobalConfigFile, splitModelSpec, THINKING_LEVELS, type AgentRole } from "./config.ts";
+import {
+  adoptLegacyConfig,
+  AGENT_ROLES,
+  CONFIG_FILE,
+  globalConfigDir,
+  globalConfigFile,
+  moduleConfigFile,
+  moduleConfigFileIn,
+  moduleConfigsOf,
+  projectConfigFile,
+  readsConfigKey,
+  RENAMED_KEYS,
+  shownGlobalConfigFile,
+  splitModelSpec,
+  THINKING_LEVELS,
+  type AgentRole,
+} from "./config.ts";
 import { TurriError } from "./errors.ts";
 
 /**
@@ -149,37 +165,213 @@ export function settings(rules: string[] = []): Setting[] {
 /** The settings that are not a role's, by key - each one there, with the kind its value takes. */
 function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${string}`>]: Entry<K> } {
   return {
-    "harness-model": { about: "the model you talk to: it writes the ***plain and plans the work", kind: "model", unset: "pi's own choice", effect: "now", projectOnly: true },
+    "harness-model": {
+      about: "the model you talk to: it writes the ***plain and plans the work",
+      kind: "model",
+      unset: "pi's own choice",
+      effect: "now",
+      projectOnly: true,
+    },
     "coding-model": { about: "the model that writes the code", kind: "model", unset: "harness-model", effect: "next-pulse" },
     "judge-model": { about: "the test review of a conformance run", kind: "model", unset: "coding-model", effect: "next-pulse" },
-    module: { about: "the .plain file turri regenerate builds when none is named", kind: "path", unset: "the folder's .plain files", effect: "next-regenerate", projectOnly: true },
+    module: {
+      about: "the .plain file turri regenerate builds when none is named",
+      kind: "path",
+      unset: "the folder's .plain files",
+      effect: "next-regenerate",
+      projectOnly: true,
+    },
     review: { about: "whether the code and its tests are reviewed once they pass", kind: "boolean", unset: "true", effect: "next-pulse" },
-    "mutation-testing": { about: "whether the coding agent and the reviewer can put a bug in the code for one test run (can_it_fail)", kind: "boolean", unset: "true", effect: "next-pulse" },
+    "mutation-testing": {
+      about: "whether the coding agent and the reviewer can put a bug in the code for one test run (can_it_fail)",
+      kind: "boolean",
+      unset: "true",
+      effect: "next-pulse",
+    },
     "allow-to-stop-jobs": { about: "whether turri stops a running pulse the ***plain has moved on from", kind: "boolean", unset: "true", effect: "now" },
-    "launch-after-pulse": { about: "whether every pulse that lands code is launched, in the background", kind: "boolean", unset: "false", effect: "next-landing" },
-    sentinel: { about: "whether a chat of its own checks every finished pulse, tests what is launched, and tells you what is wrong - ask: you are asked before it first opens", kind: "choice", options: ["ask", "true", "false"], unset: "ask", effect: "next-landing", personOnly: true },
-    "conformance-tests": { about: "whether functional specs' scenarios are written and conformance tested - false: none, and the chat's conform refused", kind: "boolean", unset: "false", effect: "now", personOnly: true },
-    "capture-conformance": { about: "whether /capture writes test reqs, testing scenarios and a conformance testing script - false skips them", kind: "boolean", unset: "true", effect: "now", projectOnly: true },
-    "test-dir": { about: "the folder of the test plain files, a folder per module in it, by path from the project root", kind: "path", unset: "tests", effect: "now" },
-    "base-folder": { about: "a folder a codebase with no base module starts from, by path from the project root - code to build on, files to use, copied in once", kind: "path", unset: "none: it starts empty", effect: "next-pulse" },
-    "unittests-script": { about: "the unit testing script, by path from the project root", kind: "path", unset: "the one run_unittests*.sh found", effect: "next-test-run" },
-    "conformance-tests-script": { about: "the conformance testing script, by path from the project root", kind: "path", unset: "the one run_conformance_tests*.sh found", effect: "next-test-run" },
-    "prepare-environment-script": { about: "run on the build before every conformance testing script run, by path from the project root - optional", kind: "path", unset: "the one prepare_environment*.sh found, else none", effect: "next-test-run" },
-    "testing-scripts-run-on": { about: "what the testing scripts run on: the code itself, or a fresh copy", kind: "choice", options: ["in-place", "copy"], unset: "in-place", effect: "next-test-run" },
-    "parallel-jobs": { about: "how many pulses run at once, on modules that share nothing", kind: "number", options: ["1", "2", "3", "4", "6"], min: 1, unset: "half this machine's cores, one to four", effect: "now", projectOnly: true },
-    "pulse-mode": { about: "how work is cut into pulses: auto (planner groups up to max-specs-per-pulse) or module (one whole pulse per module)", kind: "choice", options: ["auto", "module"], unset: "auto", effect: "next-plan" },
-    "max-specs-per-pulse": { about: "the most functional specs the planner groups into one pulse", kind: "number", options: ["1", "2", "3", "4", "5", "6"], min: 1, unset: "3", effect: "next-plan" },
-    "max-lines-per-pulse": { about: "the most lines of ***plain in one pulse before a group is split", kind: "number", options: ["60", "120", "200", "300"], min: 1, unset: "120", effect: "next-plan" },
-    "turn-limit": { about: "seconds each agent turn has, for every role without its own - 0 for none", kind: "number", options: SECONDS, min: 0, unset: "120", effect: "next-pulse" },
-    "command-timeout": { about: "seconds a command may run before it is stopped - an agent's own, and each test run, which counts as failed when stopped; TURRI_COMMAND_TIMEOUT wins over it", kind: "number", options: ["120", "300", "600", "1200"], min: 1, unset: "120", effect: "next-pulse" },
-    "compact-at": { about: "tokens of work an agent holds before it is compacted between turns", kind: "number", options: ["50000", "100000", "150000", "200000"], min: 1000, unset: "100000", effect: "next-pulse", projectOnly: true },
-    "rules-off": { about: "***plain rules left out of the prompts of the agents that write ***plain", kind: "list", options: rules, unset: "none", effect: "next-message", projectOnly: true, personOnly: true },
-    "agent-env.files": { about: "dotenv files whose variables the agents' commands get", kind: "list", unset: "none", effect: "next-pulse", projectOnly: true, personOnly: true },
-    "agent-env.vars": { about: "variables from turri's environment the agents' commands get, by name", kind: "list", unset: "none", effect: "next-pulse", projectOnly: true, personOnly: true },
-    toolchains: { about: "folders of this machine an agent's commands may read beside the usual ones", kind: "list", unset: "none", effect: "next-pulse", projectOnly: true, personOnly: true },
-    debug: { about: "whether turri keeps what it writes for debugging it - agents' logs and sessions, pulse logs, outputs", kind: "boolean", unset: "false", effect: "next-pulse", projectOnly: true },
-    "cache-keep": { about: "megabytes of package caches the project keeps; 0 keeps none", kind: "number", options: ["0", "1024", "4096", "16384"], min: 0, unset: "4096", effect: "next-start", projectOnly: true },
-    "ledger-keep": { about: "megabytes of the ledger - what turri did, as facts - the project keeps; 0 keeps none", kind: "number", options: ["0", "50", "100", "500"], min: 0, unset: "100", effect: "next-start", projectOnly: true, personOnly: true },
+    "launch-after-pulse": {
+      about: "whether every pulse that lands code is launched, in the background",
+      kind: "boolean",
+      unset: "false",
+      effect: "next-landing",
+    },
+    sentinel: {
+      about:
+        "whether a chat of its own checks every finished pulse, tests what is launched, and tells you what is wrong - ask: you are asked before it first opens",
+      kind: "choice",
+      options: ["ask", "true", "false"],
+      unset: "ask",
+      effect: "next-landing",
+      personOnly: true,
+    },
+    "conformance-tests": {
+      about: "whether functional specs' scenarios are written and conformance tested - false: none, and the chat's conform refused",
+      kind: "boolean",
+      unset: "false",
+      effect: "now",
+      personOnly: true,
+    },
+    "capture-conformance": {
+      about: "whether /capture writes test reqs, testing scenarios and a conformance testing script - false skips them",
+      kind: "boolean",
+      unset: "true",
+      effect: "now",
+      projectOnly: true,
+    },
+    "test-dir": {
+      about: "the folder of the test plain files, a folder per module in it, by path from the project root",
+      kind: "path",
+      unset: "tests",
+      effect: "now",
+    },
+    "base-folder": {
+      about: "a folder a codebase with no base module starts from, by path from the project root - code to build on, files to use, copied in once",
+      kind: "path",
+      unset: "none: it starts empty",
+      effect: "next-pulse",
+    },
+    "unittests-script": {
+      about: "the unit testing script, by path from the project root",
+      kind: "path",
+      unset: "the one run_unittests*.sh found",
+      effect: "next-test-run",
+    },
+    "conformance-tests-script": {
+      about: "the conformance testing script, by path from the project root",
+      kind: "path",
+      unset: "the one run_conformance_tests*.sh found",
+      effect: "next-test-run",
+    },
+    "prepare-environment-script": {
+      about: "run on the build before every conformance testing script run, by path from the project root - optional",
+      kind: "path",
+      unset: "the one prepare_environment*.sh found, else none",
+      effect: "next-test-run",
+    },
+    "testing-scripts-run-on": {
+      about: "what the testing scripts run on: the code itself, or a fresh copy",
+      kind: "choice",
+      options: ["in-place", "copy"],
+      unset: "in-place",
+      effect: "next-test-run",
+    },
+    "parallel-jobs": {
+      about: "how many pulses run at once, on modules that share nothing",
+      kind: "number",
+      options: ["1", "2", "3", "4", "6"],
+      min: 1,
+      unset: "half this machine's cores, one to four",
+      effect: "now",
+      projectOnly: true,
+    },
+    "pulse-mode": {
+      about: "how work is cut into pulses: auto (planner groups up to max-specs-per-pulse) or module (one whole pulse per module)",
+      kind: "choice",
+      options: ["auto", "module"],
+      unset: "auto",
+      effect: "next-plan",
+    },
+    "max-specs-per-pulse": {
+      about: "the most functional specs the planner groups into one pulse",
+      kind: "number",
+      options: ["1", "2", "3", "4", "5", "6"],
+      min: 1,
+      unset: "3",
+      effect: "next-plan",
+    },
+    "max-lines-per-pulse": {
+      about: "the most lines of ***plain in one pulse before a group is split",
+      kind: "number",
+      options: ["60", "120", "200", "300"],
+      min: 1,
+      unset: "120",
+      effect: "next-plan",
+    },
+    "turn-limit": {
+      about: "seconds each agent turn has, for every role without its own - 0 for none",
+      kind: "number",
+      options: SECONDS,
+      min: 0,
+      unset: "120",
+      effect: "next-pulse",
+    },
+    "command-timeout": {
+      about:
+        "seconds a command may run before it is stopped - an agent's own, and each test run, which counts as failed when stopped; TURRI_COMMAND_TIMEOUT wins over it",
+      kind: "number",
+      options: ["120", "300", "600", "1200"],
+      min: 1,
+      unset: "120",
+      effect: "next-pulse",
+    },
+    "compact-at": {
+      about: "tokens of work an agent holds before it is compacted between turns",
+      kind: "number",
+      options: ["50000", "100000", "150000", "200000"],
+      min: 1000,
+      unset: "100000",
+      effect: "next-pulse",
+      projectOnly: true,
+    },
+    "rules-off": {
+      about: "***plain rules left out of the prompts of the agents that write ***plain",
+      kind: "list",
+      options: rules,
+      unset: "none",
+      effect: "next-message",
+      projectOnly: true,
+      personOnly: true,
+    },
+    "agent-env.files": {
+      about: "dotenv files whose variables the agents' commands get",
+      kind: "list",
+      unset: "none",
+      effect: "next-pulse",
+      projectOnly: true,
+      personOnly: true,
+    },
+    "agent-env.vars": {
+      about: "variables from turri's environment the agents' commands get, by name",
+      kind: "list",
+      unset: "none",
+      effect: "next-pulse",
+      projectOnly: true,
+      personOnly: true,
+    },
+    toolchains: {
+      about: "folders of this machine an agent's commands may read beside the usual ones",
+      kind: "list",
+      unset: "none",
+      effect: "next-pulse",
+      projectOnly: true,
+      personOnly: true,
+    },
+    debug: {
+      about: "whether turri keeps what it writes for debugging it - agents' logs and sessions, pulse logs, outputs",
+      kind: "boolean",
+      unset: "false",
+      effect: "next-pulse",
+      projectOnly: true,
+    },
+    "cache-keep": {
+      about: "megabytes of package caches the project keeps; 0 keeps none",
+      kind: "number",
+      options: ["0", "1024", "4096", "16384"],
+      min: 0,
+      unset: "4096",
+      effect: "next-start",
+      projectOnly: true,
+    },
+    "ledger-keep": {
+      about: "megabytes of the ledger - what turri did, as facts - the project keeps; 0 keeps none",
+      kind: "number",
+      options: ["0", "50", "100", "500"],
+      min: 0,
+      unset: "100",
+      effect: "next-start",
+      projectOnly: true,
+      personOnly: true,
+    },
   };
 }
 
@@ -239,7 +431,10 @@ export function parseValue(setting: Setting, typed: string, known?: (model: stri
       return { value: text };
     }
     case "list": {
-      const items = text.split(",").map((item) => item.trim()).filter((item) => item !== "");
+      const items = text
+        .split(",")
+        .map((item) => item.trim())
+        .filter((item) => item !== "");
       if (setting.options !== undefined && setting.options.length > 0) {
         const unknown = items.filter((item) => !setting.options!.includes(item));
         if (unknown.length > 0) return { error: `Not one of ${setting.key}'s: ${unknown.join(", ")}. It takes ${setting.options.join(", ")}.` };
@@ -329,7 +524,15 @@ function writtenEntry(entry: Record<string, unknown>): unknown {
 /** The file with a top-level key set to a value as it is - a block, such as `models:`, written whole - in its line, or under its commented-out example. */
 export function withTopLevelValue(text: string, key: string, value: unknown): string {
   const block = value !== null && typeof value === "object" && !Array.isArray(value);
-  return withTopLevel(text, key, block ? dumpYaml({ [key]: value }, { flowLevel: 2, lineWidth: -1 }).trimEnd().split("\n") : [`${key}: ${inline(value)}`]);
+  return withTopLevel(
+    text,
+    key,
+    block
+      ? dumpYaml({ [key]: value }, { flowLevel: 2, lineWidth: -1 })
+          .trimEnd()
+          .split("\n")
+      : [`${key}: ${inline(value)}`],
+  );
 }
 
 /**
@@ -340,7 +543,8 @@ export function withSetting(text: string, key: string, value: unknown): string {
   const [top, ...path] = key.split(".");
   if (path.length === 0) return withTopLevel(text, top!, value === undefined ? undefined : [`${top}: ${inline(value)}`]);
   const current = loadMapping(text)[top!];
-  const block: Record<string, unknown> = current !== null && typeof current === "object" && !Array.isArray(current) ? { ...(current as Record<string, unknown>) } : {};
+  const block: Record<string, unknown> =
+    current !== null && typeof current === "object" && !Array.isArray(current) ? { ...(current as Record<string, unknown>) } : {};
   if (top === "models") {
     const [role, field] = path as [string, string | undefined];
     const entry = roleEntry(block[role]);
@@ -362,7 +566,9 @@ export function withSetting(text: string, key: string, value: unknown): string {
     else block[field] = value;
   }
   if (Object.keys(block).length === 0) return withTopLevel(text, top!, undefined);
-  const lines = dumpYaml({ [top!]: block }, { flowLevel: 2, lineWidth: -1 }).trimEnd().split("\n");
+  const lines = dumpYaml({ [top!]: block }, { flowLevel: 2, lineWidth: -1 })
+    .trimEnd()
+    .split("\n");
   return withTopLevel(text, top!, lines);
 }
 
@@ -453,12 +659,18 @@ export function settingTakes(setting: Setting): string {
  * provider/model-id[:thinking], its turn limit apart. A value its kind cannot take throws `config-invalid`, naming the
  * file and what it takes; a key there is no setting of, `not-found`.
  */
-export function readSetting<K extends SettingKey>(projectDir: string, key: K, options: { module?: string; global?: boolean } = {}): SettingValues[K] | undefined {
+export function readSetting<K extends SettingKey>(
+  projectDir: string,
+  key: K,
+  options: { module?: string; global?: boolean } = {},
+): SettingValues[K] | undefined {
   const setting = settingOf(key);
   if (setting === undefined) throw new TurriError("not-found", `There is no setting ${String(key)}.`);
   const { module, global } = options;
-  if (global === true && module !== undefined) throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
-  if (global === true && setting.key === "module") throw new TurriError("refused", `module is a project's alone: a global one in ${shownGlobalConfigFile()} is never read.`);
+  if (global === true && module !== undefined)
+    throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
+  if (global === true && setting.key === "module")
+    throw new TurriError("refused", `module is a project's alone: a global one in ${shownGlobalConfigFile()} is never read.`);
   const text = global === true ? readGlobalConfigText() : module !== undefined ? readModuleConfigText(projectDir, module) : readConfigText(projectDir);
   const raw = currentValue(text, setting.key);
   if (raw === undefined || raw === null) return undefined;
@@ -524,9 +736,13 @@ export function overriddenBy(dir: string, text: string, setting: Setting, module
     const projectText = readConfigText(dir);
     const projectFile = projectConfigFile(dir);
     if (currentValue(projectText, setting.key) !== undefined) {
-      notes.push(`${projectFile} sets ${setting.key} in this project, and wins over ${shownGlobalConfigFile()} here - unset it with /settings ${setting.key} unset to follow your global one.`);
+      notes.push(
+        `${projectFile} sets ${setting.key} in this project, and wins over ${shownGlobalConfigFile()} here - unset it with /settings ${setting.key} unset to follow your global one.`,
+      );
     } else if (over !== undefined && currentValue(projectText, over) !== undefined) {
-      notes.push(`${projectFile} sets ${over} in this project, and wins over ${setting.key} here - unset it with /settings ${over} unset to follow your global one.`);
+      notes.push(
+        `${projectFile} sets ${over} in this project, and wins over ${setting.key} here - unset it with /settings ${over} unset to follow your global one.`,
+      );
     }
   }
   if (setting.projectOnly === true || module !== undefined || (global && sameAsGlobal)) return notes;
@@ -587,14 +803,15 @@ export function pathOptions(dir: string, key: string): string[] {
   if (key === "test-dir" || key === "base-folder") {
     const own = key === "test-dir" ? ["tests"] : [];
     try {
-      const folders = readdirSync(dir).filter((name) => !name.startsWith(".") && name !== "plain_modules" && name !== "node_modules" && statSync(join(dir, name)).isDirectory());
+      const folders = readdirSync(dir).filter(
+        (name) => !name.startsWith(".") && name !== "plain_modules" && name !== "node_modules" && statSync(join(dir, name)).isDirectory(),
+      );
       return [...new Set([...own, ...folders])].sort();
     } catch {
       return own;
     }
   }
-  const prefix =
-    key === "unittests-script" ? "run_unittests" : key === "conformance-tests-script" ? "run_conformance_tests" : "prepare_environment";
+  const prefix = key === "unittests-script" ? "run_unittests" : key === "conformance-tests-script" ? "run_conformance_tests" : "prepare_environment";
   const script = (name: string) => name.startsWith(prefix) && /\.(sh|ps1)$/.test(name);
   return [...list("", script), ...list("test_scripts", script)].sort();
 }
@@ -602,7 +819,9 @@ export function pathOptions(dir: string, key: string): string[] {
 /** The dotenv files of the project root, for agent-env.files. */
 export function dotenvFiles(dir: string): string[] {
   try {
-    return readdirSync(dir).filter((name) => /^\.env(\..+)?$/.test(name)).sort();
+    return readdirSync(dir)
+      .filter((name) => /^\.env(\..+)?$/.test(name))
+      .sort();
   } catch {
     return [];
   }

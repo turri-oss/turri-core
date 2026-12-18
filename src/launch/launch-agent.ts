@@ -41,7 +41,6 @@ import type { Launch, LaunchOutcome } from "./launch-track.ts";
  * keeps running with activate, and says how it went with submit_launch. It asks no one.
  */
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTool = ToolDefinition<any, any, any>;
 
 /**
@@ -125,7 +124,8 @@ function text(value: string, details: Record<string, unknown> = {}) {
 function inside(root: string, dir: string | undefined): string {
   const target = resolve(root, dir ?? ".");
   const rel = relative(root, target);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${dir} is outside ${shortPath(root)}: what activate starts runs from there, or a folder inside it.`);
+  if (rel.startsWith("..") || isAbsolute(rel))
+    throw new Error(`${dir} is outside ${shortPath(root)}: what activate starts runs from there, or a folder inside it.`);
   return target;
 }
 
@@ -248,7 +248,10 @@ function portsIn(summary: string): number[] {
  * launch started with activate still runs. Something else answering there - an earlier build left running, another
  * program - is not this launch. Undefined when it holds.
  */
-export function notBacked(launch: Pick<Launch, "codebase" | "serversSince" | "plainFile">, outcome: { launched: boolean; summary: string; serves?: boolean }): string | undefined {
+export function notBacked(
+  launch: Pick<Launch, "codebase" | "serversSince" | "plainFile">,
+  outcome: { launched: boolean; summary: string; serves?: boolean },
+): string | undefined {
   if (!outcome.launched) return undefined;
   const ports = portsIn(outcome.summary);
   if (outcome.serves !== true && ports.length === 0) return undefined;
@@ -262,7 +265,10 @@ export function notBacked(launch: Pick<Launch, "codebase" | "serversSince" | "pl
 }
 
 /** submit_launch: how the launch went, once, last - the harness reads its arguments, never the agent's prose. */
-function submitLaunchTool(launch: Pick<Launch, "codebase" | "serversSince" | "plainFile">, submitted: { outcome?: LaunchOutcome & { serves?: boolean } }): AnyTool {
+function submitLaunchTool(
+  launch: Pick<Launch, "codebase" | "serversSince" | "plainFile">,
+  submitted: { outcome?: LaunchOutcome & { serves?: boolean } },
+): AnyTool {
   return defineTool({
     name: "submit_launch",
     label: "Submit launch",
@@ -275,8 +281,12 @@ function submitLaunchTool(launch: Pick<Launch, "codebase" | "serversSince" | "pl
     executionMode: "sequential",
     parameters: Type.Object({
       launched: Type.Boolean({ description: "true: it runs, or is in place to try; false: it did not come up" }),
-      serves: Type.Boolean({ description: "true: something keeps running for the person to open or call - a backend, a frontend; false: a CLI or a library, tried from its folder" }),
-      summary: Type.String({ description: "In a line or three: where it runs - the URL to open, the API's in a line - or the commands to try it; or why it did not come up" }),
+      serves: Type.Boolean({
+        description: "true: something keeps running for the person to open or call - a backend, a frontend; false: a CLI or a library, tried from its folder",
+      }),
+      summary: Type.String({
+        description: "In a line or three: where it runs - the URL to open, the API's in a line - or the commands to try it; or why it did not come up",
+      }),
     }),
     async execute(_id, params) {
       const why = notBacked(launch, params);
@@ -309,7 +319,10 @@ export interface LaunchAgentInput {
 function otherLaunches(codebase: string): string[] {
   return runningLaunched()
     .filter((item) => item.moduleName !== codebase)
-    .map((item) => `- ${item.name}: pid ${item.pid}, ${item.moduleName}'s launch${item.launch !== undefined ? ` ${item.launch}` : ""}${item.commit !== undefined ? ` at ${item.commit}` : ""} - ${item.url ?? item.command}, in ${shortPath(item.dir)}`);
+    .map(
+      (item) =>
+        `- ${item.name}: pid ${item.pid}, ${item.moduleName}'s launch${item.launch !== undefined ? ` ${item.launch}` : ""}${item.commit !== undefined ? ` at ${item.commit}` : ""} - ${item.url ?? item.command}, in ${shortPath(item.dir)}`,
+    );
 }
 
 /** Run the launch agent to its end: how it went, as it submitted it - or, never submitted, its last words as a failure. */
@@ -362,14 +375,18 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
   // What it said is checked again as it ends: a server it started may have exited since.
   const checked = (outcome: LaunchOutcome & { serves?: boolean }): LaunchOutcome => {
     const why = notBacked(launch, outcome);
-    return why !== undefined ? { launched: false, summary: `Not launched: the launch agent said it runs, but ${why}` } : { launched: outcome.launched, summary: outcome.summary };
+    return why !== undefined
+      ? { launched: false, summary: `Not launched: the launch agent said it runs, but ${why}` }
+      : { launched: outcome.launched, summary: outcome.summary };
   };
   try {
     const said = await ask(executor, BEGIN, input.onDelta);
     if (submitted.outcome !== undefined) return checked(submitted.outcome);
     // Ended without saying how it went: asked once more, then taken as not launched.
     const again = await ask(executor, renderPrompt("launch/launch-agent-submit"), input.onDelta);
-    return submitted.outcome !== undefined ? checked(submitted.outcome) : { launched: false, summary: (again.trim() || said.trim() || "The launch agent ended without saying how it went.") };
+    return submitted.outcome !== undefined
+      ? checked(submitted.outcome)
+      : { launched: false, summary: again.trim() || said.trim() || "The launch agent ended without saying how it went." };
   } finally {
     input.signal?.removeEventListener("abort", stop);
     executor.dispose();

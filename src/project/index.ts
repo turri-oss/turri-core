@@ -1,13 +1,5 @@
 export { baseFiles, baseFilesAsync, baseFolderOf, MissingBaseFolderError } from "./base-folder-config.ts";
-export {
-  adoptRun,
-  forgetChat,
-  forgetSessionFile,
-  lastRun,
-  recordRun,
-  type ChatRecord,
-  type RunRecord,
-} from "./chat-records.ts";
+export { adoptRun, forgetChat, forgetSessionFile, lastRun, recordRun, type ChatRecord, type RunRecord } from "./chat-records.ts";
 export {
   configSettings,
   currentValue,
@@ -108,13 +100,7 @@ export {
   type SentinelSetting,
   type ThinkingLevel,
 } from "./config.ts";
-export {
-  CONFORMANCE_OFF_REFUSAL,
-  conformanceBlock,
-  conformanceTestsOn,
-  conformanceTestsOnIn,
-  turnOnConformanceTests,
-} from "./conformance-switch.ts";
+export { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";
 export { isTurriError, TurriError, type MissingTestingSteps, type TurriErrorCode } from "./errors.ts";
 export { checkModule, checkModules } from "./module-check.ts";
 export {
@@ -183,13 +169,7 @@ export {
   type BuildInto,
   type History,
 } from "./place.ts";
-export {
-  checkPlainFile,
-  checkPlainTargets,
-  formatCheckResults,
-  type CheckedFunctionalSpec,
-  type CheckResult,
-} from "./plain-check.ts";
+export { checkPlainFile, checkPlainTargets, formatCheckResults, type CheckedFunctionalSpec, type CheckResult } from "./plain-check.ts";
 export {
   plainGraph,
   type PlainConceptNode,
@@ -201,30 +181,10 @@ export {
   type PlainSection,
   type PlainTestPlainFileNode,
 } from "./plain-graph.ts";
-export {
-  agentsFileIn,
-  projectAgentsBlock,
-  projectAgentsFiles,
-  subagentAgentsFiles,
-  type AgentsFile,
-} from "./project-agents.ts";
-export {
-  filesStamp,
-  projectFiles,
-  projectFilesStamp,
-  type ProjectFiles,
-  type ProjectTestPlainFile,
-} from "./project-files.ts";
+export { agentsFileIn, projectAgentsBlock, projectAgentsFiles, subagentAgentsFiles, type AgentsFile } from "./project-agents.ts";
+export { filesStamp, projectFiles, projectFilesStamp, type ProjectFiles, type ProjectTestPlainFile } from "./project-files.ts";
 export { projectImplementationReqs, stackOnMachine, stackOnMachineAsync } from "./project-toolchains.ts";
-export {
-  baseOrder,
-  importingModules,
-  isImportModule,
-  projectPlainFiles,
-  projectSources,
-  resolveBaseChain,
-  type ChainEntry,
-} from "./requires-chain.ts";
+export { baseOrder, importingModules, isImportModule, projectPlainFiles, projectSources, resolveBaseChain, type ChainEntry } from "./requires-chain.ts";
 export { moduleOfTestPlainFile, refuseTestPlainFile, testPlainFileRefusal, testPlainFilesOf } from "./test-plain-files.ts";
 export {
   findTestScripts,

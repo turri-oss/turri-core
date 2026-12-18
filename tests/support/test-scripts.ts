@@ -8,7 +8,7 @@ import { join } from "node:path";
 function unittest(command: string): string[] {
   return [
     `OUTPUT="$(${command} 2>&1)"; STATUS=$?`,
-    'printf \'%s\\n\' "$OUTPUT"',
+    "printf '%s\\n' \"$OUTPUT\"",
     'if [ "$STATUS" -eq 0 ] && printf \'%s\' "$OUTPUT" | grep -q "^Ran 0 tests"; then exit 5; fi',
     'exit "$STATUS"',
   ];

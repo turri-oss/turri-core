@@ -34,7 +34,11 @@ export interface ProjectTestPlainFile {
 export function projectFiles(projectDir: string): ProjectFiles {
   const { modules, imports } = projectSources(projectDir);
   const testPlainFiles = projectTestFiles(projectDir)
-    .map(({ path, module, problem }): ProjectTestPlainFile => ({ path, ...(module !== undefined ? { module } : {}), ...(problem !== undefined ? { problem } : {}) }))
+    .map(({ path, module, problem }): ProjectTestPlainFile => ({
+      path,
+      ...(module !== undefined ? { module } : {}),
+      ...(problem !== undefined ? { problem } : {}),
+    }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return { modules, imports, testPlainFiles, config: configFilesOf(projectDir) };
 }

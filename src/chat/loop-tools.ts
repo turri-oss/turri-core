@@ -33,7 +33,7 @@ export const WORKING_DIR_PARAM = Type.Optional(
   Type.String({
     description:
       "The folder the .plain files are in, relative to where turri was started - as if it had been started there " +
-      "(e.g. \"plain\"). plain_file is then relative to it - hubspot.plain, not plain/hubspot.plain. Default: where " +
+      '(e.g. "plain"). plain_file is then relative to it - hubspot.plain, not plain/hubspot.plain. Default: where ' +
       "turri was started.",
   }),
 );
@@ -59,10 +59,7 @@ export const WAIT_PARAM = Type.Optional(
  * A render tool's arguments as if turri had been started in `working_dir`: the .plain file
  * and the build folder made absolute from there, and that folder as `base`.
  */
-export function fromWorkingDir<T extends { working_dir?: string; plain_file?: string; build_dir?: string }>(
-  cwd: string,
-  params: T,
-): T & { base: string } {
+export function fromWorkingDir<T extends { working_dir?: string; plain_file?: string; build_dir?: string }>(cwd: string, params: T): T & { base: string } {
   const base = params.working_dir !== undefined && params.working_dir.trim() !== "" ? resolve(cwd, params.working_dir) : cwd;
   let plainFile = params.plain_file !== undefined ? resolve(base, params.plain_file) : undefined;
   if (params.plain_file !== undefined && plainFile !== undefined && !existsSync(plainFile)) {
@@ -147,13 +144,22 @@ export async function loopReply(loop: WorkLoop, statuses: ModuleStatus[], wait: 
   }
   const now = wait ? loop.status().filter((status) => statuses.some((asked) => asked.plainFile === status.plainFile)) : statuses;
   const jobIds = now.flatMap((status) => (status.running !== undefined ? [status.running.jobId] : []));
-  const pulses = wait && ran !== undefined ? ran.jobs.list().filter((job) => job.chat === ran.wait.chat && !ran.wait.before.has(job.id)).sort((a, b) => a.sequence - b.sequence) : [];
+  const pulses =
+    wait && ran !== undefined
+      ? ran.jobs
+          .list()
+          .filter((job) => job.chat === ran.wait.chat && !ran.wait.before.has(job.id))
+          .sort((a, b) => a.sequence - b.sequence)
+      : [];
   const cut = (text: string) => (text.length > RAN_CHARS ? `${text.slice(0, RAN_CHARS)}\n… cut short: pulses with its id tells the whole of it` : text);
   const text = [
     ...(pulses.length > 0
       ? [
           `What ran while you waited - ${pulses.length} pulse${pulses.length === 1 ? "" : "s"}:`,
-          ...pulses.map((job) => `\n<pulse id="${job.id}" landed="${didNotLand(job) ? "no" : "yes"}">\n${cut(didNotLand(job) ? whyFailed(job) : describeJob(job))}\n</pulse>`),
+          ...pulses.map(
+            (job) =>
+              `\n<pulse id="${job.id}" landed="${didNotLand(job) ? "no" : "yes"}">\n${cut(didNotLand(job) ? whyFailed(job) : describeJob(job))}\n</pulse>`,
+          ),
           "",
           "How each module stands now:",
         ]
@@ -237,7 +243,8 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       working_dir: WORKING_DIR_PARAM,
       funcIds: Type.Optional(
         Type.Array(Type.String(), {
-          description: "Functional specs already built, each as module:func-id (todo:add-task), to regenerate though their spec did not change. Omitted: what the spec now differs from the code in",
+          description:
+            "Functional specs already built, each as module:func-id (todo:add-task), to regenerate though their spec did not change. Omitted: what the spec now differs from the code in",
         }),
       ),
       from_scratch: Type.Optional(
@@ -255,9 +262,13 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       return whenBuildable(plainFile, async () => {
         const check = checkModule(plainFile);
         // The parser's message as it gives it, a test plain file out of place, and turri's next step for the old syntax.
-        if (!check.ok) throw new Error(`${relative(options.cwd, plainFile) || plainFile} does not parse, so nothing can be regenerated from it yet:\n${formatCheckResults([check])}`);
+        if (!check.ok)
+          throw new Error(
+            `${relative(options.cwd, plainFile) || plainFile} does not parse, so nothing can be regenerated from it yet:\n${formatCheckResults([check])}`,
+          );
         const again = given.funcIds ?? [];
-        if (again.length > 0 && given.from_scratch !== undefined) throw new Error("Name funcIds or set from_scratch, not both: from scratch regenerates every one of them.");
+        if (again.length > 0 && given.from_scratch !== undefined)
+          throw new Error("Name funcIds or set from_scratch, not both: from scratch regenerates every one of them.");
         const model = options.model !== undefined ? options.model(ctx, plainFile, given.model) : given.model;
         const loop = options.loop(ctx);
         const request = { ...(model !== undefined ? { model } : {}) };
@@ -311,9 +322,13 @@ export function driftTool(options: LoopToolsOptions & { loop: (ctx: ExtensionCon
 }
 
 const HALT_PARAMS = Type.Object({
-  job_id: Type.Optional(Type.String({ description: "The pulse's id, or the start of it; a planned row's id (planned-<module>-...), or a module's name, halts the module" })),
+  job_id: Type.Optional(
+    Type.String({ description: "The pulse's id, or the start of it; a planned row's id (planned-<module>-...), or a module's name, halts the module" }),
+  ),
   reason: Type.Optional(Type.String({ description: "Why it is halted, kept with it - what the spec now says that it did not, say" })),
-  launched: Type.Optional(Type.String({ description: 'What a launch started, by name; a module\'s name for its launch under way and what it started; or "all"' })),
+  launched: Type.Optional(
+    Type.String({ description: 'What a launch started, by name; a module\'s name for its launch under way and what it started; or "all"' }),
+  ),
 });
 
 /** halt: stop a pulse, a module's planned pulses, a launch under way, or what a launch started. */
@@ -359,5 +374,7 @@ export async function haltLaunched(which: string, launches: LaunchTrack | undefi
   const codebases = new Set(before.filter((item) => item.exited !== undefined).map((item) => item.moduleName));
   for (const codebase of codebases) launches?.halted(codebase);
   const halted = [...underWay.map((id) => `the launch ${id}`), ...stopped];
-  return halted.length > 0 ? `Halted ${halted.join(", ")}.` : `Nothing a launch started is running${all ? "" : ` as ${which}`}, and no launch of it is under way.`;
+  return halted.length > 0
+    ? `Halted ${halted.join(", ")}.`
+    : `Nothing a launch started is running${all ? "" : ` as ${which}`}, and no launch of it is under way.`;
 }

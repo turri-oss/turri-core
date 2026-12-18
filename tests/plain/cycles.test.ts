@@ -45,7 +45,15 @@ const complete = (names: string[]) => graphOf(names.map((n) => [n, names.filter(
 
 describe("cycle search", () => {
   it("finds no cycle in a graph without one", () => {
-    expect(cyclesOf(graphOf([["a", ["b"]], ["b", ["c"]], ["c", []]]))).toEqual([]);
+    expect(
+      cyclesOf(
+        graphOf([
+          ["a", ["b"]],
+          ["b", ["c"]],
+          ["c", []],
+        ]),
+      ),
+    ).toEqual([]);
   });
 
   it("finds no cycle in an empty graph", () => {
@@ -57,11 +65,29 @@ describe("cycle search", () => {
   });
 
   it("finds a two-node cycle", () => {
-    expect(canonical(cyclesOf(graphOf([["a", ["b"]], ["b", ["a"]]])))).toEqual(canonical([["a", "b"]]));
+    expect(
+      canonical(
+        cyclesOf(
+          graphOf([
+            ["a", ["b"]],
+            ["b", ["a"]],
+          ]),
+        ),
+      ),
+    ).toEqual(canonical([["a", "b"]]));
   });
 
   it("tolerates a node that is only ever a target", () => {
-    expect(canonical(cyclesOf(graphOf([["a", ["b", "ghost"]], ["b", ["a"]]])))).toEqual(canonical([["a", "b"]]));
+    expect(
+      canonical(
+        cyclesOf(
+          graphOf([
+            ["a", ["b", "ghost"]],
+            ["b", ["a"]],
+          ]),
+        ),
+      ),
+    ).toEqual(canonical([["a", "b"]]));
   });
 
   it("finds the five cycles of the complete graph on three nodes", () => {
@@ -73,18 +99,39 @@ describe("cycle search", () => {
   });
 
   it("finds two separate cycles", () => {
-    const graph = graphOf([["a", ["b"]], ["b", ["a"]], ["x", ["y"]], ["y", ["x"]], ["lone", []]]);
-    expect(canonical(cyclesOf(graph))).toEqual(canonical([["a", "b"], ["x", "y"]]));
+    const graph = graphOf([
+      ["a", ["b"]],
+      ["b", ["a"]],
+      ["x", ["y"]],
+      ["y", ["x"]],
+      ["lone", []],
+    ]);
+    expect(canonical(cyclesOf(graph))).toEqual(
+      canonical([
+        ["a", "b"],
+        ["x", "y"],
+      ]),
+    );
   });
 
   it("reports a cycle in edge order", () => {
-    const graph = graphOf([["a", ["b"]], ["b", ["c"]], ["c", ["a"]]]);
+    const graph = graphOf([
+      ["a", ["b"]],
+      ["b", ["c"]],
+      ["c", ["a"]],
+    ]);
     const [cycle] = cyclesOf(graph);
     cycle!.forEach((node, i) => expect(graph.get(node)).toContain(cycle![(i + 1) % cycle!.length]));
   });
 
   it("splits a graph into its strongly connected components", () => {
-    const graph = graphOf([["a", ["b"]], ["b", ["a", "c"]], ["c", ["d"]], ["d", ["c"]], ["e", []]]);
+    const graph = graphOf([
+      ["a", ["b"]],
+      ["b", ["a", "c"]],
+      ["c", ["d"]],
+      ["d", ["c"]],
+      ["e", []],
+    ]);
     const components = stronglyConnectedComponents(graph).map((component) => [...component].sort());
     expect(components.sort()).toEqual([["a", "b"], ["c", "d"], ["e"]]);
   });
@@ -96,7 +143,10 @@ describe("cycle search", () => {
 
   it("never enters an acyclic appendage", () => {
     // A 2-cycle with a chain of 40 diamonds hanging off it: exponentially many paths, one cycle.
-    const graph = graphOf<string>([["a", ["b", "d0"]], ["b", ["a"]]]);
+    const graph = graphOf<string>([
+      ["a", ["b", "d0"]],
+      ["b", ["a"]],
+    ]);
     for (let i = 0; i < 40; i += 1) {
       graph.set(`d${i}`, [`l${i}`, `r${i}`]);
       graph.set(`l${i}`, [`d${i + 1}`]);
@@ -107,7 +157,14 @@ describe("cycle search", () => {
   });
 
   it("yields a cycle through a repeated edge once", () => {
-    expect(cyclesOf(graphOf([["a", ["b", "b"]], ["b", ["a", "a"]]]))).toEqual([["a", "b"]]);
+    expect(
+      cyclesOf(
+        graphOf([
+          ["a", ["b", "b"]],
+          ["b", ["a", "a"]],
+        ]),
+      ),
+    ).toEqual([["a", "b"]]);
   });
 
   it("does not enumerate the cycles past the limit", () => {

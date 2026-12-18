@@ -43,13 +43,27 @@ export function failureEvidence(job: Job): string {
   const errors = transcript.filter((entry) => entry.kind === "result" && entry.error === true).slice(-SHOWN_ERRORS);
   const tail = (text: string, chars: number) => (text.length > chars ? `… ${text.slice(-chars)}` : text);
   return [
-    ...(stages.length > 0 ? ["", "<what went wrong, as it happened>", ...stages.map((entry) => `- ${entry.text.trim()}`), "</what went wrong, as it happened>"] : []),
-    ...(lastRun !== undefined
-      ? ["", `<last failing test run${lastRun.agent !== undefined ? ` by="${lastRun.agent.label}"` : ""}>`, tail(textOf(lastRun).trim(), LAST_RUN_CHARS), "</last failing test run>"]
+    ...(stages.length > 0
+      ? ["", "<what went wrong, as it happened>", ...stages.map((entry) => `- ${entry.text.trim()}`), "</what went wrong, as it happened>"]
       : []),
-    ...(lastReview !== undefined ? ["", "<last review that sent the work back>", tail(textOf(lastReview).trim(), LAST_REVIEW_CHARS), "</last review that sent the work back>"] : []),
+    ...(lastRun !== undefined
+      ? [
+          "",
+          `<last failing test run${lastRun.agent !== undefined ? ` by="${lastRun.agent.label}"` : ""}>`,
+          tail(textOf(lastRun).trim(), LAST_RUN_CHARS),
+          "</last failing test run>",
+        ]
+      : []),
+    ...(lastReview !== undefined
+      ? ["", "<last review that sent the work back>", tail(textOf(lastReview).trim(), LAST_REVIEW_CHARS), "</last review that sent the work back>"]
+      : []),
     ...(errors.length > 0
-      ? ["", "<tool calls that failed, last ones>", ...errors.map((entry) => `- ${entry.agent?.label ?? "an agent"}: ${textOf(entry).trim().slice(0, 400)}`), "</tool calls that failed, last ones>"]
+      ? [
+          "",
+          "<tool calls that failed, last ones>",
+          ...errors.map((entry) => `- ${entry.agent?.label ?? "an agent"}: ${textOf(entry).trim().slice(0, 400)}`),
+          "</tool calls that failed, last ones>",
+        ]
       : []),
     ...(job.logFile !== undefined ? ["", `The whole transcript: ${job.logFile}`] : []),
   ]

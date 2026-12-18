@@ -14,13 +14,17 @@ import type { TurriEvent } from "../../src/session/session.ts";
 /** pi's extension API as an extension is built into it: what it registers kept, its session_start handlers run on bind. */
 function piApi() {
   const started: Array<(event: unknown, ctx: unknown) => void> = [];
-  const api = new Proxy({}, {
-    get: (_target, key) => {
-      if (key === "on") return (event: string, handler: (event: unknown, ctx: unknown) => void) => (event === "session_start" ? started.push(handler) : undefined);
-      if (key === "getAllTools" || key === "getActiveTools") return () => [];
-      return () => undefined;
+  const api = new Proxy(
+    {},
+    {
+      get: (_target, key) => {
+        if (key === "on")
+          return (event: string, handler: (event: unknown, ctx: unknown) => void) => (event === "session_start" ? started.push(handler) : undefined);
+        if (key === "getAllTools" || key === "getActiveTools") return () => [];
+        return () => undefined;
+      },
     },
-  }) as ExtensionAPI;
+  ) as ExtensionAPI;
   return { api, started };
 }
 
@@ -169,7 +173,10 @@ describe("a front end with no chats", () => {
     const asked: Array<{ title: string; chat?: string }> = [];
     const events: TurriEvent[] = [];
     const turri = await createTurri({
-      frontend: { sessions: { kind: "none" }, ask: async (question, context) => (asked.push({ title: question.title, ...(context.chat !== undefined ? { chat: context.chat } : {}) }), "No") },
+      frontend: {
+        sessions: { kind: "none" },
+        ask: async (question, context) => (asked.push({ title: question.title, ...(context.chat !== undefined ? { chat: context.chat } : {}) }), "No"),
+      },
       onEvent: (event) => events.push(event),
     });
     try {
@@ -193,7 +200,12 @@ describe("the run a session is in the ledger", () => {
     const stop = onLedgerEvent((entry) => void (entry.kind === "run.started" && modes.push(entry.mode)));
     try {
       const none = { sessions: { kind: "none" } } as const;
-      for (const options of [{ frontend: none, client: { name: "turri", version: "0.2.0", mode: "chat" } }, { frontend: none }, {}, { client: { name: "turri", version: "0.2.0", mode: "print" } }]) {
+      for (const options of [
+        { frontend: none, client: { name: "turri", version: "0.2.0", mode: "chat" } },
+        { frontend: none },
+        {},
+        { client: { name: "turri", version: "0.2.0", mode: "print" } },
+      ]) {
         const turri = await createTurri(options);
         // A run is begun in the ledger with its first event.
         record({ kind: "model.turn" });
@@ -392,7 +404,16 @@ describe("a front end's chats, on sessions it makes itself", () => {
   });
 
   it("adopts a pi session the front end made with turri's extension, as a chat", async () => {
-    const turri = await createTurri({ frontend: { sessions: { kind: "external", create: async () => { throw new Error("not this way"); } } } });
+    const turri = await createTurri({
+      frontend: {
+        sessions: {
+          kind: "external",
+          create: async () => {
+            throw new Error("not this way");
+          },
+        },
+      },
+    });
     try {
       const { api } = piApi();
       await turri.extension(api);
@@ -457,7 +478,14 @@ describe("a session's settings", () => {
     const turri = await createTurri();
     try {
       expect(() => turri.settings.get("review")).toThrow(/config\.turri\.yaml's review is maybe: it takes true or false/);
-      expect(() => turri.settings.get("review")).toSatisfy((read: () => unknown) => { try { read(); return false; } catch (error) { return isTurriError(error, "config-invalid"); } });
+      expect(() => turri.settings.get("review")).toSatisfy((read: () => unknown) => {
+        try {
+          read();
+          return false;
+        } catch (error) {
+          return isTurriError(error, "config-invalid");
+        }
+      });
     } finally {
       await turri.dispose();
     }

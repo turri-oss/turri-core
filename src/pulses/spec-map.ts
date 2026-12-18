@@ -135,7 +135,13 @@ export interface MarkedPage extends MapPage {
   stuck: boolean;
 }
 
-type Item = { markdown: string; id?: string; module?: string; [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>; [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }> };
+type Item = {
+  markdown: string;
+  id?: string;
+  module?: string;
+  [CONFORMANCE_TESTS]?: Array<{ id?: string; text?: string }>;
+  [ACCEPTANCE_TESTS]?: Array<{ id?: string; text?: string }>;
+};
 
 const itemsOf = (tree: MarshalledPlainSource | null | undefined, heading: string): Item[] => ((tree?.[heading] as Item[] | undefined) ?? []).slice();
 
@@ -163,7 +169,8 @@ function changesOf(before: string, after: string): SpecChange[] {
 
 /** A functional spec's scenarios, as the map shows them. */
 function scenarioViews(item: Item): MapScenarios {
-  const views = (list: Array<{ id?: string; text?: string }> | undefined) => (list ?? []).map((scenario) => ({ id: scenario.id ?? "", text: scenario.text ?? "" }));
+  const views = (list: Array<{ id?: string; text?: string }> | undefined) =>
+    (list ?? []).map((scenario) => ({ id: scenario.id ?? "", text: scenario.text ?? "" }));
   return { conformance: views(item[CONFORMANCE_TESTS]), acceptance: views(item[ACCEPTANCE_TESTS]) };
 }
 
@@ -191,7 +198,13 @@ const markdownOf = (line: string | undefined): string => {
  * `spec` and `record` are the codebase's trees - the module's items untagged when `own`, tagged with it otherwise. `full`
  * is the spec with its acceptance tests and test reqs.
  */
-export function pageItems(input: { module: string; own: boolean; spec: MarshalledPlainSource; record: MarshalledPlainSource | null; tested?: MarshalledPlainSource | null }): MapItem[] {
+export function pageItems(input: {
+  module: string;
+  own: boolean;
+  spec: MarshalledPlainSource;
+  record: MarshalledPlainSource | null;
+  tested?: MarshalledPlainSource | null;
+}): MapItem[] {
   const now = moduleTree(input.spec, input.module, input.own);
   const before = serializeTree(moduleTree(input.record === null ? null : codeTree(input.record), input.module, input.own));
   const after = serializeTree(codeTree(now));
@@ -242,7 +255,14 @@ export function pageItems(input: { module: string; own: boolean; spec: Marshalle
   const testReqs = new Set(itemsOf(input.tested ?? null, TEST_REQUIREMENTS).map((item) => item.markdown.trim()));
   if (input.own) {
     for (const item of itemsOf(input.spec, TEST_REQUIREMENTS)) {
-      items.push({ key: "", section: TEST_REQUIREMENTS, state: "test", text: item.markdown, scenarios: NO_SCENARIOS, ...(testReqs.has(item.markdown.trim()) ? { tests: "now" as const } : {}) });
+      items.push({
+        key: "",
+        section: TEST_REQUIREMENTS,
+        state: "test",
+        text: item.markdown,
+        scenarios: NO_SCENARIOS,
+        ...(testReqs.has(item.markdown.trim()) ? { tests: "now" as const } : {}),
+      });
     }
   }
 
@@ -402,24 +422,45 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
         }
         const projectDir = projectDirOf(entry.plainFile);
         // A pure rename not made yet is no work: shown as built, under its new func-id, with the one it is renamed from.
-        const renamed = home <= furthest ? pureRenames(readRecord(codebase.buildDir), readRecord(conformanceDirOf(codebase)), spec, codebase.moduleName) : undefined;
+        const renamed =
+          home <= furthest ? pureRenames(readRecord(codebase.buildDir), readRecord(conformanceDirOf(codebase)), spec, codebase.moduleName) : undefined;
         const record = renamed?.code ?? null;
         // What the conformance tests are written for, in the codebase that holds its code: the tip's suite holds the chain's.
         const testsRecord = renamed?.tests ?? null;
-        const tested = testsRecord === null ? null : { ...testsRecord, [FUNCTIONAL_REQUIREMENTS]: moduleTree(testsRecord, entry.moduleName, home === at)[FUNCTIONAL_REQUIREMENTS] };
+        const tested =
+          testsRecord === null
+            ? null
+            : { ...testsRecord, [FUNCTIONAL_REQUIREMENTS]: moduleTree(testsRecord, entry.moduleName, home === at)[FUNCTIONAL_REQUIREMENTS] };
         const paths = specFilesOf(entry.plainFile);
         for (const path of [...paths, ...depsOf(entry, codebase, conformanceDirOf(codebase))]) deps.add(path);
         const texts = paths.map((path, index) => ({ ...(index > 0 ? { label: importLabel(path, projectDir) } : {}), text: readText(path) }));
-        const renamedFrom = new Map((renamed?.renames ?? []).flatMap((rename) => (rename.kind === "func-id" && rename.module === entry.moduleName ? [[rename.to, rename.from] as const] : [])));
-        const items = pageItems({ module: entry.moduleName, own: home === at, spec, record, tested }).map((item) =>
-          item.funcId !== undefined && renamedFrom.has(item.funcId) && item.state !== "removed" ? { ...item, renamedFrom: renamedFrom.get(item.funcId)! } : item,
+        const renamedFrom = new Map(
+          (renamed?.renames ?? []).flatMap((rename) =>
+            rename.kind === "func-id" && rename.module === entry.moduleName ? [[rename.to, rename.from] as const] : [],
+          ),
         );
-        const own = home === at ? ((spec[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? []) : ((spec[BASE_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? []).filter((item) => item.module === entry.moduleName);
+        const items = pageItems({ module: entry.moduleName, own: home === at, spec, record, tested }).map((item) =>
+          item.funcId !== undefined && renamedFrom.has(item.funcId) && item.state !== "removed"
+            ? { ...item, renamedFrom: renamedFrom.get(item.funcId)! }
+            : item,
+        );
+        const own =
+          home === at
+            ? ((spec[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? [])
+            : ((spec[BASE_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? []).filter((item) => item.module === entry.moduleName);
         // Its scenarios untested for a step of adding tests skipped in the codebase that writes their tests: said on its row.
         // Read again once a script is added to the project, or taken out.
         if (own.some(hasScenarios)) for (const path of [projectDir, join(projectDir, SCRIPTS_DIR)]) deps.add(path);
-        const gap = own.some(hasScenarios) ? testingGap({ moduleName: codebase.moduleName, plainFile: codebase.plainFile, tree: spec, buildDir: codebase.buildDir }) : undefined;
-        pages.push({ ...page, conformance: own.some(hasScenarios), ...(gap !== undefined ? { testingMissing: gap.short } : {}), imports: texts.slice(1).map((text) => text.label!), items: layOut(items, texts) });
+        const gap = own.some(hasScenarios)
+          ? testingGap({ moduleName: codebase.moduleName, plainFile: codebase.plainFile, tree: spec, buildDir: codebase.buildDir })
+          : undefined;
+        pages.push({
+          ...page,
+          conformance: own.some(hasScenarios),
+          ...(gap !== undefined ? { testingMissing: gap.short } : {}),
+          imports: texts.slice(1).map((text) => text.label!),
+          items: layOut(items, texts),
+        });
       });
     }
     return pages;
@@ -470,7 +511,11 @@ function linesOf(pulse: MapPulse) {
     // The test reqs it writes tests to follow: those new in it.
     const testReqs = () => {
       const before = new Set(specLines(pulse.before, TEST_REQUIREMENTS));
-      return new Set(specLines(pulse.after, TEST_REQUIREMENTS).filter((line) => !before.has(line)).map((line) => markdownOf(line).trim()));
+      return new Set(
+        specLines(pulse.after, TEST_REQUIREMENTS)
+          .filter((line) => !before.has(line))
+          .map((line) => markdownOf(line).trim()),
+      );
     };
     const testing = () => {
       // What it writes tests for: each functional spec whose line is new - its text or its scenarios changed - by its
@@ -480,7 +525,10 @@ function linesOf(pulse: MapPulse) {
       const changed = after.filter((line) => !before.has(line));
       return new Set((changed.length > 0 ? changed : after).map((line) => idOf(line) ?? ""));
     };
-    seen = pulse.track === "code" ? { before: set(pulse.before), after: set(pulse.after), testing: new Set(), testReqs: new Set() } : { before: new Set(), after: new Set(), testing: testing(), testReqs: testReqs() };
+    seen =
+      pulse.track === "code"
+        ? { before: set(pulse.before), after: set(pulse.after), testing: new Set(), testReqs: new Set() }
+        : { before: new Set(), after: new Set(), testing: testing(), testReqs: testReqs() };
     linesSeen.set(pulse, seen);
   }
   return seen;
@@ -510,7 +558,13 @@ function regenerates(pulse: MapPulse, item: MapItem): boolean {
  */
 function needsText(stuck: NonNullable<MapCodebase["stuck"]>): string {
   if (stuck.pulse !== undefined) {
-    const what = /was stopped/.test(stuck.why) ? "was stopped" : /did not start/.test(stuck.why) ? "didn't start" : /did not pass/.test(stuck.why) ? "didn't pass" : "didn't land";
+    const what = /was stopped/.test(stuck.why)
+      ? "was stopped"
+      : /did not start/.test(stuck.why)
+        ? "didn't start"
+        : /did not pass/.test(stuck.why)
+          ? "didn't pass"
+          : "didn't land";
     return `pulse ${stuck.pulse.number} ${what}${stuck.cause !== undefined ? ` - ${stuck.cause}` : ""}`;
   }
   if (/planner found no way/.test(stuck.why)) return "the planner couldn't cut it into pulses";
@@ -545,15 +599,30 @@ export function countOf(page: MapPage): { built: number; total: number } {
 export function markSpecMap(pages: MapPage[], plan: MapPlan): MarkedPage[] {
   return pages.map((page): MarkedPage => {
     const codebase = plan.codebases.find((entry) => entry.buildDir === page.buildDir);
-    if (page.error !== undefined) return { ...page, items: [], tracked: codebase !== undefined, ...(codebase !== undefined ? { codebase } : {}), status: `its spec does not parse: ${page.error.split("\n")[0]}`, stuck: true };
+    if (page.error !== undefined)
+      return {
+        ...page,
+        items: [],
+        tracked: codebase !== undefined,
+        ...(codebase !== undefined ? { codebase } : {}),
+        status: `its spec does not parse: ${page.error.split("\n")[0]}`,
+        stuck: true,
+      };
     const stuckPulse = codebase?.stuck?.pulse;
-    const failed: MapPulse | undefined = stuckPulse !== undefined ? { number: stuckPulse.number, title: "", track: "code", running: false, rowId: "", before: stuckPulse.before, after: stuckPulse.after } : undefined;
+    const failed: MapPulse | undefined =
+      stuckPulse !== undefined
+        ? { number: stuckPulse.number, title: "", track: "code", running: false, rowId: "", before: stuckPulse.before, after: stuckPulse.after }
+        : undefined;
     const conformance = codebase?.pulses.find((pulse) => pulse.running && pulse.track === "conformance");
     // Test reqs are always shown: where no functional spec has scenarios, as not used.
     const items = page.items.map((item): MarkedItem => {
-      const testing = conformance !== undefined && item.section === FUNCTIONAL_REQUIREMENTS && item.state !== "removed" && (() => {
-        return item.funcId !== undefined && linesOf(conformance).testing.has(item.funcId);
-      })();
+      const testing =
+        conformance !== undefined &&
+        item.section === FUNCTIONAL_REQUIREMENTS &&
+        item.state !== "removed" &&
+        (() => {
+          return item.funcId !== undefined && linesOf(conformance).testing.has(item.funcId);
+        })();
       // Not being tested now: the conformance pulse planned to - its tests written for it as it reads now, or not.
       const testsPulse =
         testing || item.section !== FUNCTIONAL_REQUIREMENTS || item.state === "removed"
@@ -597,7 +666,14 @@ export function markSpecMap(pages: MapPage[], plan: MapPlan): MarkedPage[] {
                     : (codebase.why ?? "waiting");
     // A step of adding tests skipped: said after whatever else is happening, on the module's row.
     const said = page.testingMissing !== undefined ? `${status} · ${page.testingMissing}` : status;
-    return { ...page, items, tracked: codebase !== undefined, ...(codebase !== undefined ? { codebase } : {}), status: said, stuck: codebase?.stuck !== undefined && running === undefined };
+    return {
+      ...page,
+      items,
+      tracked: codebase !== undefined,
+      ...(codebase !== undefined ? { codebase } : {}),
+      status: said,
+      stuck: codebase?.stuck !== undefined && running === undefined,
+    };
   });
 }
 
@@ -620,7 +696,9 @@ let keptDefaultFiles: { key: string; files: string[] } | undefined;
 /** The folder's .plain files and its config, by name, size and when each changed. */
 function folderPrint(cwd: string): string {
   try {
-    const names = readdirSync(cwd).filter((name) => name.endsWith(".plain") || /^config(\..+)?\.yaml$/.test(name)).sort();
+    const names = readdirSync(cwd)
+      .filter((name) => name.endsWith(".plain") || /^config(\..+)?\.yaml$/.test(name))
+      .sort();
     return fingerprint(names.map((name) => join(cwd, name)));
   } catch {
     return "";
@@ -681,7 +759,19 @@ export function createSpecMapSource(options: { files: () => string[]; plan: () =
         pages = markSpecMap(read.pages, plan);
       } catch (error) {
         pages = last?.pages ?? [];
-        if (pages.length === 0) pages = [{ module: "spec", plainFile: "", buildDir: "", imports: [], items: [], tracked: false, status: `the map could not be read: ${message(error)}`, stuck: true }];
+        if (pages.length === 0)
+          pages = [
+            {
+              module: "spec",
+              plainFile: "",
+              buildDir: "",
+              imports: [],
+              items: [],
+              tracked: false,
+              status: `the map could not be read: ${message(error)}`,
+              stuck: true,
+            },
+          ];
       }
       last = { at: now(), pages };
       return pages;
@@ -733,13 +823,15 @@ export function lineDiff(was: string, now: string): Array<{ was?: string; now?: 
   const a = was.split("\n");
   const b = now.split("\n");
   const best = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i -= 1) for (let j = b.length - 1; j >= 0; j -= 1) best[i]![j] = a[i] === b[j] ? best[i + 1]![j + 1]! + 1 : Math.max(best[i + 1]![j]!, best[i]![j + 1]!);
+  for (let i = a.length - 1; i >= 0; i -= 1)
+    for (let j = b.length - 1; j >= 0; j -= 1) best[i]![j] = a[i] === b[j] ? best[i + 1]![j + 1]! + 1 : Math.max(best[i + 1]![j]!, best[i]![j + 1]!);
   const out: Array<{ was?: string; now?: string }> = [];
   let gone: string[] = [];
   let come: string[] = [];
   // A run of lines gone and lines come: paired in order, the line each was, the rest on one side.
   const flush = () => {
-    for (let k = 0; k < Math.max(gone.length, come.length); k += 1) out.push({ ...(gone[k] !== undefined ? { was: gone[k]! } : {}), ...(come[k] !== undefined ? { now: come[k]! } : {}) });
+    for (let k = 0; k < Math.max(gone.length, come.length); k += 1)
+      out.push({ ...(gone[k] !== undefined ? { was: gone[k]! } : {}), ...(come[k] !== undefined ? { now: come[k]! } : {}) });
     gone = [];
     come = [];
   };

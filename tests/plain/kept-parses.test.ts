@@ -34,10 +34,16 @@ describe("a parse kept between calls", () => {
   });
 
   it("sees a definition a required module exports changed since - in a chain parsed inside one look, and again after it", () => {
-    write("base.plain", "---\nexported_concepts:\n  - :Thing:\n---\n\n***definitions***\n\n- :Thing: is a box.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# store\nStore the :Thing:.\n");
+    write(
+      "base.plain",
+      "---\nexported_concepts:\n  - :Thing:\n---\n\n***definitions***\n\n- :Thing: is a box.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# store\nStore the :Thing:.\n",
+    );
     write("app.plain", APP("base:\n  - base"));
     expect(withParseCache(() => definitions(parse("app")))).toContain("a box");
-    write("base.plain", "---\nexported_concepts:\n  - :Thing:\n---\n\n***definitions***\n\n- :Thing: is a crate.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# store\nStore the :Thing:.\n");
+    write(
+      "base.plain",
+      "---\nexported_concepts:\n  - :Thing:\n---\n\n***definitions***\n\n- :Thing: is a crate.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# store\nStore the :Thing:.\n",
+    );
     expect(withParseCache(() => definitions(parse("app")))).toContain("a crate");
     expect(definitions(parse("app"))).toContain("a crate");
   });
@@ -53,7 +59,10 @@ describe("a parse kept between calls", () => {
 
   it("sees a Liquid include changed since", () => {
     write("thing.md", "a box");
-    write("app.plain", "***definitions***\n\n- :Thing: is {% include 'thing.md' %}.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# serve\nServe the :Thing:.\n");
+    write(
+      "app.plain",
+      "***definitions***\n\n- :Thing: is {% include 'thing.md' %}.\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# serve\nServe the :Thing:.\n",
+    );
     expect(definitions(parse("app"))).toContain("a box");
     write("thing.md", "a crate");
     expect(definitions(parse("app"))).toContain("a crate");
@@ -68,7 +77,8 @@ describe("a parse kept between calls", () => {
   });
 
   it("of a file parsed on its own sees each file it read - itself, an import, an include - changed since, though no bigger", () => {
-    const own = () => (sectionOf(parsePlainFile("app", {}, [dir], [], []).plainSource, "definitions")?.children ?? []).map((node) => renderToMarkdown(node)).join("\n");
+    const own = () =>
+      (sectionOf(parsePlainFile("app", {}, [dir], [], []).plainSource, "definitions")?.children ?? []).map((node) => renderToMarkdown(node)).join("\n");
     write("lib.plain", "***definitions***\n\n- :Other: is a box.\n");
     write("thing.md", "a box");
     write("app.plain", "---\nimports:\n  - lib\n---\n\n***definitions***\n\n- :Thing: is {% include 'thing.md' %}.\n");

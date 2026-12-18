@@ -80,7 +80,8 @@ let project: string;
 let cwd: string;
 
 const PY = (name: string) => `def ${name}():\n    return 1\n`;
-const TEST = (name: string) => `import unittest\nfrom ${name} import ${name}\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(${name}(), 1)\n`;
+const TEST = (name: string) =>
+  `import unittest\nfrom ${name} import ${name}\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(${name}(), 1)\n`;
 const NAMES = ["one", "two", "three"];
 const plain = `***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# one\nOne.\n\n# two\nTwo.\n\n# three\nThree.\n`;
 
@@ -97,7 +98,10 @@ beforeEach(() => {
   mkdirSync(join(app, ".git"), { recursive: true });
   writeFileSync(join(app, ".git", "HEAD"), "ref: refs/heads/main\n");
   writeTestScripts(project);
-  writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\nreview: false\nmutation-testing: false\ntesting-scripts-run-on: in-place\nunittests-script: test_scripts/run_unittests_python.sh\n");
+  writeFileSync(
+    join(project, "config.turri.yaml"),
+    "build-into: ..\nreview: false\nmutation-testing: false\ntesting-scripts-run-on: in-place\nunittests-script: test_scripts/run_unittests_python.sh\n",
+  );
   writePlain(project, "a.plain", plain);
   cwd = process.cwd();
   process.chdir(project);
@@ -122,8 +126,8 @@ async function pulses(run: () => Promise<void>, what = (name: string) => `Adds $
   let pulse = 0;
   const { ask, BEGIN } = await import("../../src/agent/pi.ts");
   const original = vi.mocked(ask).getMockImplementation()!;
-  vi.mocked(ask).mockImplementation(async (session: never, prompt: string) => {
-    if (prompt === BEGIN && (session as StubSession).label?.includes("coding agent") === true) {
+  vi.mocked(ask).mockImplementation(async (session, prompt) => {
+    if (prompt === BEGIN && "label" in session && typeof session.label === "string" && session.label.includes("coding agent")) {
       const name = NAMES[pulse++]!;
       writes = { [`${name}.py`]: PY(name), [`test_${name}.py`]: TEST(name) };
       claims = [
@@ -164,7 +168,12 @@ describe("the code map", () => {
 
   it("replaces an older entry for a file with the newest, and drops a functional spec taken out and a file gone", () => {
     const first = mapPulse({}, { files: ["x.py", "y.py"], built: ["a:one"], taken: [], claims: [{ file: "x.py", funcIds: ["one"], what: "Adds x." }] });
-    const second = mapPulse(first, { files: ["x.py"], built: ["a:one", "a:two"], taken: [], claims: [{ file: "./x.py", funcIds: ["a:two"], what: "Adds two to x." }] });
+    const second = mapPulse(first, {
+      files: ["x.py"],
+      built: ["a:one", "a:two"],
+      taken: [],
+      claims: [{ file: "./x.py", funcIds: ["a:two"], what: "Adds two to x." }],
+    });
     expect(second).toEqual({ "a:one": { "x.py": "Adds x.", "y.py": "" }, "a:two": { "x.py": "Adds two to x." } });
     const third = mapPulse(second, { files: [], built: [], taken: ["a:two"], claims: [] });
     expect(third).toEqual({ "a:one": { "x.py": "Adds x.", "y.py": "" } });
@@ -189,14 +198,17 @@ describe("regenerating from scratch in a folder built into", () => {
     started.length = 0;
     reached.length = 0;
     markers.length = 0;
-    await pulses(async () => {
-      await loop.fromScratch("a.plain");
-      // Only the marker is written: the record as it was, read without the functional specs to build again.
-      expect(readTakeOut(app)).toEqual({ specs: ["a:one", "a:two", "a:three"], top: "a", takenOut: false });
-      expect(readFileSync(join(app, ".turri", "build-into", "code", RECORD_FILE), "utf8")).toBe(record);
-      expect(takeOutNote(loop.drift("a.plain"))).toBe("a: 3 functional specs taken out of 6 files, then built again; code no spec describes is kept.");
-      await loop.drain();
-    }, (name) => `Adds ${name}() anew.`);
+    await pulses(
+      async () => {
+        await loop.fromScratch("a.plain");
+        // Only the marker is written: the record as it was, read without the functional specs to build again.
+        expect(readTakeOut(app)).toEqual({ specs: ["a:one", "a:two", "a:three"], top: "a", takenOut: false });
+        expect(readFileSync(join(app, ".turri", "build-into", "code", RECORD_FILE), "utf8")).toBe(record);
+        expect(takeOutNote(loop.drift("a.plain"))).toBe("a: 3 functional specs taken out of 6 files, then built again; code no spec describes is kept.");
+        await loop.drain();
+      },
+      (name) => `Adds ${name}() anew.`,
+    );
 
     // The planner's pulses, one a functional spec here: three coding agents, one take-out, in the first.
     const agents = started.map((session) => session.label ?? "");
@@ -219,7 +231,8 @@ describe("regenerating from scratch in a folder built into", () => {
 
     // Every pulse sealed: the person's .git and the ignored bundle out of reach, in each of the three.
     expect(reached).toHaveLength(6);
-    for (const [index, line] of reached.entries()) expect(line).toMatch(new RegExp(`^${index % 2 === 0 ? "\\.git/HEAD" : "dist/bundle\\.js"}: .*holds the code this pulse replaces`));
+    for (const [index, line] of reached.entries())
+      expect(line).toMatch(new RegExp(`^${index % 2 === 0 ? "\\.git/HEAD" : "dist/bundle\\.js"}: .*holds the code this pulse replaces`));
     // The marker lost each functional spec as its pulse landed, and went with the last.
     expect(markers).toEqual([["a:one", "a:three", "a:two"], ["a:three", "a:two"], ["a:three"]]);
     expect(readTakeOut(app)).toBeUndefined();
@@ -330,17 +343,30 @@ describe("the sandbox while a folder is built again from scratch", () => {
   });
 
   // Seatbelt's and bubblewrap's rules: macOS's and Linux's sandboxes - Windows has none turri drives.
-  it.skipIf(process.platform === "win32")("closes the .git and the ignored outputs in the OS sandbox's rules - an ignored file covered by an empty one", async () => {
-    const { bubblewrapArgs, seatbeltProfile } = await import("../../src/sandbox/os-sandbox.ts");
-    writeFileSync(join(app, "app.min.js"), "old\n");
-    const fence = { cwd: app, read: [], write: [app], writable: [], machine: [], deny: [], closed: [join(app, ".git"), join(app, "dist"), join(app, "app.min.js")] };
-    const profile = seatbeltProfile(fence, {});
-    expect(profile).toContain(`(deny file-read-data file-read-xattr file-write* (subpath "${join(app, ".git")}") (subpath "${join(app, "dist")}") (subpath "${join(app, "app.min.js")}"))`);
-    const args = bubblewrapArgs(fence).join(" ");
-    expect(args).toContain(`--tmpfs ${join(app, ".git")}`);
-    expect(args).toContain(`--tmpfs ${join(app, "dist")}`);
-    expect(args).toContain(`--ro-bind /dev/null ${join(app, "app.min.js")}`);
-  });
+  it.skipIf(process.platform === "win32")(
+    "closes the .git and the ignored outputs in the OS sandbox's rules - an ignored file covered by an empty one",
+    async () => {
+      const { bubblewrapArgs, seatbeltProfile } = await import("../../src/sandbox/os-sandbox.ts");
+      writeFileSync(join(app, "app.min.js"), "old\n");
+      const fence = {
+        cwd: app,
+        read: [],
+        write: [app],
+        writable: [],
+        machine: [],
+        deny: [],
+        closed: [join(app, ".git"), join(app, "dist"), join(app, "app.min.js")],
+      };
+      const profile = seatbeltProfile(fence, {});
+      expect(profile).toContain(
+        `(deny file-read-data file-read-xattr file-write* (subpath "${join(app, ".git")}") (subpath "${join(app, "dist")}") (subpath "${join(app, "app.min.js")}"))`,
+      );
+      const args = bubblewrapArgs(fence).join(" ");
+      expect(args).toContain(`--tmpfs ${join(app, ".git")}`);
+      expect(args).toContain(`--tmpfs ${join(app, "dist")}`);
+      expect(args).toContain(`--ro-bind /dev/null ${join(app, "app.min.js")}`);
+    },
+  );
 
   it.runIf(process.platform !== "win32")("is kept from the old code by the OS sandbox, a path the check cannot read included", async () => {
     const { sandboxAvailable } = await import("../../src/sandbox/os-sandbox.ts");

@@ -10,9 +10,7 @@ import { parsePlainSource, plainFileParser, readPlainSourceMetadata } from "../.
 
 const CORE_BODY = "***implementation reqs***\n\n- Core is built in Python.\n\n***functional specs***\n\n# core\nCore works.\n";
 const SHARED_BODY = "***definitions***\n\n- :Widget: is a thing the top module uses.\n";
-const TOP_BODY =
-  "***implementation reqs***\n\n- Top is built in Python.\n\n" +
-  "***functional specs***\n\n# top\nTop shows a :Widget:.\n";
+const TOP_BODY = "***implementation reqs***\n\n- Top is built in Python.\n\n" + "***functional specs***\n\n# top\nTop shows a :Widget:.\n";
 
 const dirs: string[] = [];
 function tmp(): string {
@@ -28,11 +26,7 @@ function write(directory: string, moduleName: string, frontmatter: string, body:
   writeFileSync(join(directory, `${moduleName}.plain`), frontmatter ? `---\n${frontmatter}---\n\n${body}` : body);
 }
 
-function writeProject(
-  directory: string,
-  topFrontmatter: string,
-  opts: { coreFrontmatter?: string; sharedFrontmatter?: string } = {},
-): void {
+function writeProject(directory: string, topFrontmatter: string, opts: { coreFrontmatter?: string; sharedFrontmatter?: string } = {}): void {
   write(directory, "core", opts.coreFrontmatter ?? "", CORE_BODY);
   write(directory, "shared", opts.sharedFrontmatter ?? "", SHARED_BODY);
   write(directory, "top", topFrontmatter, TOP_BODY);
@@ -87,9 +81,7 @@ describe("directives (0.5 base and imports)", () => {
   it("gives mixed keys priority over a standalone outdated key", () => {
     const dir = tmp();
     writeProject(dir, "requires: core\nimport: first\nimports: second\n");
-    expect(() => plainFileParser("top.plain", [dir])).toThrow(
-      "Merge the entries into `imports:` and remove the outdated `import:`",
-    );
+    expect(() => plainFileParser("top.plain", [dir])).toThrow("Merge the entries into `imports:` and remove the outdated `import:`");
   });
 
   it("reports an outdated key without a module name when parsed from source", () => {
@@ -101,10 +93,7 @@ describe("directives (0.5 base and imports)", () => {
 
   it("does not treat similar keys or nested mappings as outdated directives", () => {
     const dir = tmp();
-    writeProject(
-      dir,
-      "base: [core]\nimports: [shared]\nrequired_concepts:\n  - :Widget:\ndescription:\n  requires: nothing\n",
-    );
+    writeProject(dir, "base: [core]\nimports: [shared]\nrequired_concepts:\n  - :Widget:\ndescription:\n  requires: nothing\n");
     expect(() => plainFileParser("top.plain", [dir])).not.toThrow();
   });
 });
@@ -134,9 +123,7 @@ describe("frontmatter list key normalization", () => {
   });
 
   it("formats a frontmatter error without a module name", () => {
-    expect(() => readPlainSourceMetadata("---\nimports: [1]\n---\n")).toThrow(
-      "Module lists an invalid entry under `imports:`",
-    );
+    expect(() => readPlainSourceMetadata("---\nimports: [1]\n---\n")).toThrow("Module lists an invalid entry under `imports:`");
   });
 
   it("treats an explicit empty list as no entries", () => {
@@ -157,12 +144,8 @@ describe("frontmatter list key normalization", () => {
 describe("imports", () => {
   it("rejects an imported module with functionalities, pointing to base instead of imports", () => {
     const text = readFileSync("tests/data/imports/imports_module_with_functionalities.plain", "utf8");
-    expect(() => parsePlainSource(text, {}, ["tests/data/imports"], [], [])).toThrow(
-      ImportedModuleWithFunctionalitiesError,
-    );
-    expect(() => parsePlainSource(text, {}, ["tests/data/imports"], [], [])).toThrow(
-      "use 'base' instead of 'imports'",
-    );
+    expect(() => parsePlainSource(text, {}, ["tests/data/imports"], [], [])).toThrow(ImportedModuleWithFunctionalitiesError);
+    expect(() => parsePlainSource(text, {}, ["tests/data/imports"], [], [])).toThrow("use 'base' instead of 'imports'");
   });
 
   it("treats a scalar imports value as a list of one", () => {
@@ -175,10 +158,7 @@ describe("imports", () => {
 
   it("requires a scalar required_concepts entry to be defined by the importer", () => {
     const dir = tmp();
-    writeFileSync(
-      join(dir, "lib.plain"),
-      '---\nrequired_concepts: ":Needed:"\n---\n\n***implementation reqs***\n\n- A req.\n',
-    );
+    writeFileSync(join(dir, "lib.plain"), '---\nrequired_concepts: ":Needed:"\n---\n\n***implementation reqs***\n\n- A req.\n');
     writeFileSync(join(dir, "top.plain"), "---\nimports: [lib]\n---\n\n***functional specs***\n\n# main\nDisplay text.\n");
     expect(() => plainFileParser("top.plain", [dir])).toThrow("Missing required concepts: :Needed:");
   });

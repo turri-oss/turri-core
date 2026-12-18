@@ -46,10 +46,7 @@ export interface TestRemoval {
 }
 
 /** Test files that disappeared, or lost cases, between two inventories. */
-export function findTestRemovals(
-  before: Map<string, number>,
-  after: Map<string, number>,
-): TestRemoval[] {
+export function findTestRemovals(before: Map<string, number>, after: Map<string, number>): TestRemoval[] {
   const removals: TestRemoval[] = [];
   for (const [file, count] of before) {
     const now = after.get(file);
@@ -77,7 +74,6 @@ export function removalChallengePrompt(removals: TestRemoval[], subject: string)
   return renderPrompt("regenerate/testing-removed-tests", { removals: describeRemovals(removals), subject });
 }
 
-
 /**
  * How many times a coding agent that ended its turn having written nothing is asked for a draft: once. Thinking a
  * problem through and ending the turn with nothing written leaves nothing to test or review; a best guess does. A
@@ -99,9 +95,7 @@ export function againPrompt(again: Array<{ funcId: string; module?: string }>): 
   return renderPrompt("regenerate/testing-again", { named, one: again.length === 1 });
 }
 
-export type UnitVerdict =
-  | { ok: true; command: string }
-  | { ok: false; command?: string; prompt: string; missing?: MissingToolchain; run?: ScriptRun };
+export type UnitVerdict = { ok: true; command: string } | { ok: false; command?: string; prompt: string; missing?: MissingToolchain; run?: ScriptRun };
 
 /** A toolchain the testing script needs and does not find on this machine: no change to the code can pass it. */
 export interface MissingToolchain {

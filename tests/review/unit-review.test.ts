@@ -75,14 +75,17 @@ function loop(sent: string[], passing = true, reflects = true, fixes?: () => voi
     what: "functionality 1 of module `app`",
     spec: reviewedSpec({
       moduleName: "app",
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never,
-      change: "<functional specs change=\"1 added\">\nAdded:\n  functionality 1:\n  - A visitor registers with an email; the user is stored with it.\n</functional specs>",
+      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [], conformance_tests: [], acceptance_tests: [] },
+      funcIds: [],
+      change:
+        '<functional specs change="1 added">\nAdded:\n  functionality 1:\n  - A visitor registers with an email; the user is stored with it.\n</functional specs>',
     }),
     label: "app 1",
     send: async (prompt) => {
       sent.push(prompt);
       if (prompt.includes("A review of the work found")) fixes?.();
-      if (reflects && prompt.includes("leave the lesson")) recordNote(dir, "pitfalls", `Tests assert what register stores, never only that it returned (${sent.length})`, "app 1");
+      if (reflects && prompt.includes("leave the lesson"))
+        recordNote(dir, "pitfalls", `Tests assert what register stores, never only that it returned (${sent.length})`, "app 1");
     },
     untilPassing: async () => passing,
     stage: () => {},
@@ -139,7 +142,12 @@ describe("the unit test review", () => {
 
   it("reviews the code too - code that does not do what the spec says goes back to the coding agent to fix", async () => {
     verdicts.push(
-      { pass: false, problems: [{ file: "app.py", test: "register", kind: "wrong_code", what: "stores nothing - the spec says the user is stored with the email", blocking: true }] },
+      {
+        pass: false,
+        problems: [
+          { file: "app.py", test: "register", kind: "wrong_code", what: "stores nothing - the spec says the user is stored with the email", blocking: true },
+        ],
+      },
       { pass: true, problems: [] },
     );
     const sent: string[] = [];
@@ -183,7 +191,9 @@ describe("the unit test review", () => {
     // The same spec and code the reviewer read.
     expect(arbiterPrompts[0]).toContain('<new in this work>\n<spec change>\n<functional specs change="1 added">');
     expect(arbiterPrompts[0]).toContain("+def register(email): return {'email': email}");
-    expect(readNotes(dir).pitfalls.join("\n")).toContain("the arbiter let go what the unit test review raised: test_app.py: could check the error message too - a nitpick");
+    expect(readNotes(dir).pitfalls.join("\n")).toContain(
+      "the arbiter let go what the unit test review raised: test_app.py: could check the error message too - a nitpick",
+    );
   });
 
   it("sends the coding agent only what the arbiter upholds of the last review - and then goes on without another", async () => {
@@ -225,7 +235,17 @@ describe("the unit test review", () => {
     const hand = (params: object) => (work.tool.execute as unknown as (id: string, params: object) => Promise<unknown>)("id", params);
     verdicts.push({ pass: false, problems: [weak] }, { pass: true, problems: [] });
     await hand({ summary: "Wrote register and its test." });
-    await loop([], true, true, () => void hand({ summary: "Made the test assert the stored user.", answers: [{ problem: 1, outcome: "fixed", why: "asserts the dict", files: ["test_app.py"] }] }), work);
+    await loop(
+      [],
+      true,
+      true,
+      () =>
+        void hand({
+          summary: "Made the test assert the stored user.",
+          answers: [{ problem: 1, outcome: "fixed", why: "asserts the dict", files: ["test_app.py"] }],
+        }),
+      work,
+    );
     expect(reviewPrompts[0]).toContain("<the coding agent's account>\nWrote register and its test.\n</the coding agent's account>");
     expect(reviewPrompts[1]).toContain("- problem 1 (only checks that register returns something");
     expect(reviewPrompts[1]).toContain("fixed - asserts the dict [test_app.py]");
@@ -265,7 +285,9 @@ describe("the unit test review", () => {
     expect(result.waived).toEqual([weak]);
     expect(sent).toHaveLength(UNIT_REVIEW_LIMIT);
     expect(reviewPrompts).toHaveLength(UNIT_REVIEW_LIMIT);
-    expect(readNotes(dir).pitfalls.join("\n")).toContain(`the unit tests went on after ${UNIT_REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again`);
+    expect(readNotes(dir).pitfalls.join("\n")).toContain(
+      `the unit tests went on after ${UNIT_REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again`,
+    );
   });
 
   it("does not go on when the unit tests fail after the last review's problems were worked on", async () => {
@@ -280,8 +302,8 @@ describe("the unit test review", () => {
       {
         pass: false,
         problems: [
-          { file: "test_app.py", kind: "weak_test" as never, what: "only checks something came back", blocking: true },
-          { file: "test_app.py", kind: "missing test coverage" as never, what: "no test for a duplicate email", blocking: true },
+          { file: "test_app.py", kind: "weak_test", what: "only checks something came back", blocking: true },
+          { file: "test_app.py", kind: "missing test coverage", what: "no test for a duplicate email", blocking: true },
         ],
       },
       { pass: true, problems: [] },

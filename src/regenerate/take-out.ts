@@ -34,8 +34,17 @@ export function takeOutTask(input: { folder: string; specs: string[]; map: CodeM
   });
 }
 
-export async function takeOut(input: { buildDir: string; moduleName: string; specs: string[]; map: CodeMap; model?: string; onDelta?: (delta: string) => void }): Promise<TakeOutResult> {
-  reportStage(`${unitOf(input.moduleName)}: taking out the code of ${input.specs.length} functional spec${input.specs.length === 1 ? "" : "s"}, to build ${input.specs.length === 1 ? "it" : "them"} again from scratch`);
+export async function takeOut(input: {
+  buildDir: string;
+  moduleName: string;
+  specs: string[];
+  map: CodeMap;
+  model?: string;
+  onDelta?: (delta: string) => void;
+}): Promise<TakeOutResult> {
+  reportStage(
+    `${unitOf(input.moduleName)}: taking out the code of ${input.specs.length} functional spec${input.specs.length === 1 ? "" : "s"}, to build ${input.specs.length === 1 ? "it" : "them"} again from scratch`,
+  );
   const fence = confinedTools({ workdir: input.buildDir, read: [input.buildDir], write: [input.buildDir], noBash: true });
   const remove = createDeleteTool(input.buildDir, [input.buildDir]);
   // Its own model's - the job's - thinking low, whatever the coding role is set to: it only decides what to delete.

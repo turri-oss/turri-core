@@ -85,15 +85,16 @@ export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMach
     return found.length > 0 ? [`- ${slashed(relative(cwd, script))} does not fit this machine: it ${found.join("; ")} - the person's to fix.`] : [];
   });
   const needs = [
-    ...needing.map(({ module, needs, missing, older }) =>
-      `- ${module}: its implementation reqs need ${needs.map((need) => `${need.toolchain}${need.version !== undefined ? ` ${need.version}` : ""} (${need.words.join(", ")})`).join(", ")}${
-        missing.length > 0 || older.length > 0
-          ? ` - this machine ${[
-              ...(missing.length > 0 ? [`LACKS ${missing.map((need) => need.toolchain).join(", ")}`] : []),
-              ...older.map((need) => `has ${need.toolchain} ${need.found}, OLDER than ${need.version}`),
-            ].join(", and ")}`
-          : " - this machine has them"
-      }.`,
+    ...needing.map(
+      ({ module, needs, missing, older }) =>
+        `- ${module}: its implementation reqs need ${needs.map((need) => `${need.toolchain}${need.version !== undefined ? ` ${need.version}` : ""} (${need.words.join(", ")})`).join(", ")}${
+          missing.length > 0 || older.length > 0
+            ? ` - this machine ${[
+                ...(missing.length > 0 ? [`LACKS ${missing.map((need) => need.toolchain).join(", ")}`] : []),
+                ...older.map((need) => `has ${need.toolchain} ${need.found}, OLDER than ${need.version}`),
+              ].join(", and ")}`
+            : " - this machine has them"
+        }.`,
     ),
     ...misfits,
   ];
@@ -169,7 +170,7 @@ export function projectConfigBlock(root: string): string {
       const named = roleModel(config, role);
       return named !== undefined && sets(own?.models?.[role] !== undefined) ? [`- models: ${role}: ${shown(named)}`] : [];
     });
-    const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role]!.turnLimit}s`] : []));
+    const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role].turnLimit}s`] : []));
     const all = config.models?.default?.turnLimit ?? config.turnLimit;
     return renderPrompt("chat/project-config-settings", {
       ofModule: of === "module",
@@ -190,7 +191,8 @@ export function projectConfigBlock(root: string): string {
       showReview: sets(own?.review !== undefined),
       review: config.review === true,
       reviewFalse: config.review === false,
-      showCoding: models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined),
+      showCoding:
+        models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined),
       coding: shown(models.coding),
       codingInherited: config.codingModel === undefined,
       showJudge: models.judge !== undefined && sets(own?.judgeModel !== undefined),
@@ -226,7 +228,13 @@ export function projectConfigBlock(root: string): string {
       settings(
         readProjectConfig(dir),
         withConfigModule(undefined, () => findTestScripts(dir)),
-        { file: at(projectConfigFile(dir)), projectFile: projectConfigFile(dir), here, folder, modulesDir: here ? "" : posix.join(slashed(relative(root, dir)), "plain_modules") },
+        {
+          file: at(projectConfigFile(dir)),
+          projectFile: projectConfigFile(dir),
+          here,
+          folder,
+          modulesDir: here ? "" : posix.join(slashed(relative(root, dir)), "plain_modules"),
+        },
         modules.length > 0 ? "project of module files" : "project",
       ),
       ...modules.map((module) =>

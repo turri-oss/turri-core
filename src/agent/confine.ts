@@ -2,7 +2,16 @@ import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { canonicalPath } from "../system/index.ts";
-import { credentialRefusal, isCredentialFile } from "../sandbox/index.ts";
+import {
+  agentShell,
+  anotherPulseIn,
+  COMMAND_TIMEOUT_MS,
+  credentialRefusal,
+  ENVIRONMENT_ERROR_TOOL,
+  isCredentialFile,
+  MAX_COMMAND_TIMEOUT_MS,
+  type AgentShell,
+} from "../sandbox/index.ts";
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -12,6 +21,7 @@ import {
   createReadToolDefinition,
   createWriteToolDefinition,
   defineTool,
+  type BashOperations,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -19,8 +29,6 @@ import { renderPrompt } from "../prompts/index.ts";
 import { CODE_MAP_FILE, commandTimeoutMs, NOTES_FILE, projectDirOf, RECORD_FILE, TAKE_OUT_FILE, walledOff } from "../project/index.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./outputs.ts";
 import { reportLogNote } from "../context/index.ts";
-import { agentShell, anotherPulseIn, COMMAND_TIMEOUT_MS, ENVIRONMENT_ERROR_TOOL, MAX_COMMAND_TIMEOUT_MS, type AgentShell } from "../sandbox/index.ts";
-import type { BashOperations } from "@earendil-works/pi-coding-agent";
 
 /**
  * Keeping a rendering agent inside its own directory.
@@ -106,9 +114,7 @@ function refuse(path: string, roots: string[], verb: string): never {
 /** The working notes are written through update_notes, a line at a time - never as a file. */
 function refuseNotes(path: string): void {
   if (basename(path) !== NOTES_FILE) return;
-  throw new ConfinementError(
-    `${NOTES_FILE} is not written as a file. Call update_notes to add, change or remove its lines.`,
-  );
+  throw new ConfinementError(`${NOTES_FILE} is not written as a file. Call update_notes to add, change or remove its lines.`);
 }
 
 /**
@@ -120,7 +126,10 @@ function refuseNotes(path: string): void {
 function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
   const name = basename(path);
   if (isCredentialFile(path)) throw new ConfinementError(credentialRefusal(path));
-  if (allowed.scripts !== true && (path.split(sep).includes("test_scripts") || /^(run_unittests|run_unit_tests|run_conformance_tests|prepare_environment)[^/]*\.sh$/.test(name))) {
+  if (
+    allowed.scripts !== true &&
+    (path.split(sep).includes("test_scripts") || /^(run_unittests|run_unit_tests|run_conformance_tests|prepare_environment)[^/]*\.sh$/.test(name))
+  ) {
     throw new ConfinementError(
       `${name} is a copy of the project's testing scripts, and those are not written here. They are not in your ` +
         "workspace, and are never copied, recreated or run by you: call run_unit_tests and run_conformance_tests, " +
@@ -129,8 +138,7 @@ function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
   }
   if (name.endsWith(".plain") && allowed.plain !== true) {
     throw new ConfinementError(
-      `${name} is a ***plain spec, and specs are not written here. What you build from is in your prompt; the code is ` +
-        "what you write.",
+      `${name} is a ***plain spec, and specs are not written here. What you build from is in your prompt; the code is ` + "what you write.",
     );
   }
 }
@@ -138,7 +146,9 @@ function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
 /** The record of what the code is built from is the harness's: no agent reads it either - nothing in it is theirs to go by. */
 function refuseRecord(path: string): void {
   if (basename(path) === CODE_MAP_FILE || basename(path) === TAKE_OUT_FILE) {
-    throw new ConfinementError(`${basename(path)} is turri's own record of where each functional spec's code is: no agent reads or writes it - hand your changes over with submit_work.`);
+    throw new ConfinementError(
+      `${basename(path)} is turri's own record of where each functional spec's code is: no agent reads or writes it - hand your changes over with submit_work.`,
+    );
   }
   if (basename(path) !== RECORD_FILE) return;
   throw new ConfinementError(`${RECORD_FILE} is the harness's record of what the code is built from: no agent reads or writes it.`);
@@ -160,7 +170,9 @@ function refuseWalledOff(path: string, verb: "read" | "write", roots: string[]):
   const { closed, readOnly, sealed } = walledOff(roots);
   if (insideAny(path, sealed)) throw new ConfinementError(sealedRefusal(path));
   if (insideAny(path, closed)) {
-    throw new ConfinementError(`${path} is in the ***plain project the code is built from, or turri's own records of it - turri's and the person's, not part of the code: no agent reads or writes them. What you build from is in your prompt.`);
+    throw new ConfinementError(
+      `${path} is in the ***plain project the code is built from, or turri's own records of it - turri's and the person's, not part of the code: no agent reads or writes them. What you build from is in your prompt.`,
+    );
   }
   if (verb === "write" && insideAny(path, readOnly)) {
     throw new ConfinementError(`${path} is the person's own git repository: it is read, never written. turri keeps the history of your work itself.`);
@@ -194,9 +206,7 @@ function checkPattern(pattern: string | undefined): void {
   if (pattern === undefined) return;
   const parts = pattern.split("/");
   if (isAbsolute(pattern) || pattern.startsWith("~") || parts.includes("..")) {
-    throw new ConfinementError(
-      `'${pattern}' reaches outside this agent's directory. Patterns must stay relative to it.`,
-    );
+    throw new ConfinementError(`'${pattern}' reaches outside this agent's directory. Patterns must stay relative to it.`);
   }
 }
 
@@ -209,7 +219,15 @@ function withoutRecord(def: AnyTool): AnyTool {
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const result = await def.execute(toolCallId, params, signal, onUpdate, ctx);
       const content = result.content.map((part) =>
-        part.type === "text" ? { ...part, text: part.text.split("\n").filter((line) => !line.includes(RECORD_FILE)).join("\n") } : part,
+        part.type === "text"
+          ? {
+              ...part,
+              text: part.text
+                .split("\n")
+                .filter((line) => !line.includes(RECORD_FILE))
+                .join("\n"),
+            }
+          : part,
       );
       return { ...result, content };
     },
@@ -387,7 +405,11 @@ export function confinedTools(c: Confinement): ConfinedTools {
 
   // Nothing to write to: no tool that writes.
   if (write.length === 0) {
-    for (const name of ["write", "edit"]) tools.splice(tools.findIndex((tool) => tool.name === name), 1);
+    for (const name of ["write", "edit"])
+      tools.splice(
+        tools.findIndex((tool) => tool.name === name),
+        1,
+      );
   }
 
   let description = `file tools fenced to ${read.join(", ")}${write.length === 0 ? ", read only" : ""}`;
@@ -415,7 +437,12 @@ export function confinedTools(c: Confinement): ConfinedTools {
     tools,
     names: tools.map((t) => t.name),
     description,
-    note: sandboxNote({ read, write, shell: c.noBash !== true, ...(c.noBash !== true && c.reportsEnvironment === true ? { environmentTool: ENVIRONMENT_ERROR_TOOL } : {}) }),
+    note: sandboxNote({
+      read,
+      write,
+      shell: c.noBash !== true,
+      ...(c.noBash !== true && c.reportsEnvironment === true ? { environmentTool: ENVIRONMENT_ERROR_TOOL } : {}),
+    }),
   };
 }
 
@@ -450,4 +477,3 @@ function timeLimitNote(limitMs: number): string {
     "asks for input its input (`--yes`, `-B`, `CI=1`, `< /dev/null`)."
   );
 }
-

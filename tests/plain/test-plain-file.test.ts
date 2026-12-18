@@ -3,13 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PlainSyntaxError } from "../../src/plain/errors.ts";
-import {
-  isTestPlainFile,
-  parseTestPlainFileSource,
-  scenarioItem,
-  scenariosOf,
-  validateScenarioConcepts,
-} from "../../src/plain/test-plain-file.ts";
+import { isTestPlainFile, parseTestPlainFileSource, scenarioItem, scenariosOf, validateScenarioConcepts } from "../../src/plain/test-plain-file.ts";
 
 /** Port of tests/test_test_plain_file.py. */
 
@@ -86,12 +80,18 @@ describe("test plain files", () => {
   });
 
   it.each([
-    ["no_sections.plain", "Plain syntax error: Test plain file 'no_sections.plain' has no scenarios. A functional spec with none has no test plain file: delete it."],
+    [
+      "no_sections.plain",
+      "Plain syntax error: Test plain file 'no_sections.plain' has no scenarios. A functional spec with none has no test plain file: delete it.",
+    ],
     [
       "sections_out_of_order.plain",
       "Plain syntax error: Syntax error at line 11 in test plain file 'sections_out_of_order.plain': The `***conformance tests***` section must come before `***acceptance tests***`.",
     ],
-    ["duplicate_section.plain", "Plain syntax error: Syntax error at line 11 in test plain file 'duplicate_section.plain': Duplicate section `***conformance tests***`."],
+    [
+      "duplicate_section.plain",
+      "Plain syntax error: Syntax error at line 11 in test plain file 'duplicate_section.plain': Duplicate section `***conformance tests***`.",
+    ],
     [
       "unknown_section.plain",
       "Plain syntax error: Syntax error at line 11 in test plain file 'unknown_section.plain': Invalid section (`***definitions***`). A test plain file has the sections `***conformance tests***` and `***acceptance tests***`, in this order.",
@@ -190,9 +190,7 @@ describe("test plain files", () => {
     const dir = mkdtempSync(join(tmpdir(), "turri-tpf-"));
     dirs.push(dir);
     writeFileSync(join(dir, "shape.plain"), "  - exit status is {{ status | code_variable }}");
-    const text =
-      "---\nmodule: m\nfunc_id: f\n---\n\n***conformance tests***\n\n# works\n" +
-      'It works.\n{% include "shape.plain", status: "0" %}\n';
+    const text = "---\nmodule: m\nfunc_id: f\n---\n\n***conformance tests***\n\n# works\n" + 'It works.\n{% include "shape.plain", status: "0" %}\n';
     const parsed = parseTestPlainFileSource(text, "f.plain", [dir], {});
     expect(scenarioItem(parsed.conformanceTests[0]!)).toEqual({
       id: "works",

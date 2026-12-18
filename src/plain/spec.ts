@@ -119,10 +119,7 @@ export interface MarshalledPlainSource {
   [heading: string]: unknown;
 }
 
-export function getSpecificationItems(
-  tree: MarshalledPlainSource,
-  heading: string,
-): SpecificationItem[] | undefined {
+export function getSpecificationItems(tree: MarshalledPlainSource, heading: string): SpecificationItem[] | undefined {
   const value = tree[heading];
   return Array.isArray(value) ? (value as SpecificationItem[]) : undefined;
 }
@@ -152,15 +149,11 @@ export function collectSpecificationLinkedResources(
     for (const resourceMap of linkedResourcesList) {
       if (resource.text === resourceMap.text) {
         if (resource.target !== resourceMap.target) {
-          throw new Error(
-            `The file ${resource.target} is linked to multiple linked resources with the same text: ${resource.text}`,
-          );
+          throw new Error(`The file ${resource.target} is linked to multiple linked resources with the same text: ${resource.text}`);
         }
       } else if (resource.target === resourceMap.target) {
         if (resource.text !== resourceMap.text) {
-          throw new Error(
-            `The linked resource ${resource.text} is linked to multiple files: ${resourceMap.target}`,
-          );
+          throw new Error(`The linked resource ${resource.text} is linked to multiple files: ${resourceMap.target}`);
         }
       } else {
         continue;
@@ -292,9 +285,7 @@ export function getSpecificationItemMarkdown(
   for (const codeVariable of specificationItem.code_variables ?? []) {
     if (codeVariable.name in codeVariables) {
       if (codeVariables[codeVariable.name] !== codeVariable.value) {
-        throw new Error(
-          `Code variable ${codeVariable.name} has multiple values: ${codeVariables[codeVariable.name]} and ${codeVariable.value}`,
-        );
+        throw new Error(`Code variable ${codeVariable.name} has multiple values: ${codeVariables[codeVariable.name]} and ${codeVariable.value}`);
       }
     } else {
       codeVariables[codeVariable.name] = codeVariable.value;
@@ -418,5 +409,7 @@ export function hasScenarios(item: unknown): boolean {
 /** The func-ids of a tree's own functional specs that have scenarios: those its conformance tests are written for. */
 export function testedFuncIds(tree: MarshalledPlainSource | null | undefined): string[] {
   if (tree === null || tree === undefined) return [];
-  return getFunctionalSpecs(tree).filter(hasScenarios).map((item) => item.id ?? "");
+  return getFunctionalSpecs(tree)
+    .filter(hasScenarios)
+    .map((item) => item.id ?? "");
 }

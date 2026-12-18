@@ -1,5 +1,4 @@
-import type { JobCases } from "../plan/index.ts";
-import type { SpecStep } from "../plan/index.ts";
+import type { JobCases, SpecStep } from "../plan/index.ts";
 import type { TestingStep } from "../project/index.ts";
 import type { JobSteering, SpecSnapshot } from "../regenerate/index.ts";
 import type { SpecGap } from "../workbench/index.ts";
@@ -155,7 +154,10 @@ export interface WorkLoop {
    * functional spec of the chain written anew. The code is untouched, and nothing else is. Destructive: asked for only
    * when the person asked for it. Not both: from scratch writes every one of them again.
    */
-  conformance(plainFile: string, options?: { funcIds?: string[]; model?: string; separately?: boolean; fromScratch?: "module" | "chain" }): Promise<ModuleStatus[]>;
+  conformance(
+    plainFile: string,
+    options?: { funcIds?: string[]; model?: string; separately?: boolean; fromScratch?: "module" | "chain" },
+  ): Promise<ModuleStatus[]>;
   /**
    * Start over the codebases of a spec's module that now require a module their code was not built on (see
    * `ModuleStatus.startOver`): their code and conformance tests taken out - committed, so their history keeps

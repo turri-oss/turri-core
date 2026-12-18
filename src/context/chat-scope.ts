@@ -16,7 +16,8 @@ export interface ChatScope {
  * than a factory - an older turri installed into every pi - and that copy of this module must find the same chat.
  */
 const STORE = Symbol.for("turri.chat-scope");
-const scope: AsyncLocalStorage<ChatScope> = ((globalThis as Record<symbol, unknown>)[STORE] ??= new AsyncLocalStorage<ChatScope>()) as AsyncLocalStorage<ChatScope>;
+const scope: AsyncLocalStorage<ChatScope> = ((globalThis as Record<symbol, unknown>)[STORE] ??=
+  new AsyncLocalStorage<ChatScope>()) as AsyncLocalStorage<ChatScope>;
 
 /** The chat this code runs for - undefined outside every chat: the command line, a test. */
 export function currentChat(): ChatScope | undefined {

@@ -1,5 +1,14 @@
-import { DEFAULT_CONCEPTS, extractConceptsFromDefinition, extractConceptsFromSpecText } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
+import {
+  ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
+  CONFORMANCE_TESTS,
+  DEFAULT_CONCEPTS,
+  DEFINITIONS,
+  extractConceptsFromDefinition,
+  extractConceptsFromSpecText,
+  FUNCTIONAL_REQUIREMENTS,
+  type MarshalledPlainSource,
+} from "../plain/index.ts";
 import { codeTree, conformanceTarget, marksConformAgain, marksRegenerateAgain } from "../codebase/index.ts";
 import { applyChanges, changesBetween, isMove, parseTree, resourcesChanged, serializeTree, type SpecChange } from "./spec-steps.ts";
 
@@ -100,7 +109,10 @@ export interface ScenarioCases extends TouchedSpec {
   codeChanged?: "text" | "again" | "concept";
 }
 
-type ScenarioCarrier = FunctionalItem & { [CONFORMANCE_TESTS]?: Array<{ id: string; text: string; linked_resources?: unknown }>; [ACCEPTANCE_TESTS]?: Array<{ id: string; text: string; linked_resources?: unknown }> };
+type ScenarioCarrier = FunctionalItem & {
+  [CONFORMANCE_TESTS]?: Array<{ id: string; text: string; linked_resources?: unknown }>;
+  [ACCEPTANCE_TESTS]?: Array<{ id: string; text: string; linked_resources?: unknown }>;
+};
 
 /** Whether an item of a tree carries scenarios - a tree of the conformance tests' - rather than being the code's. */
 const carriesScenarios = (item: FunctionalItem | undefined): boolean => item !== undefined && (CONFORMANCE_TESTS in item || ACCEPTANCE_TESTS in item);
@@ -109,8 +121,13 @@ const carriesScenarios = (item: FunctionalItem | undefined): boolean => item !==
 function scenariosIn(item: ScenarioCarrier | undefined): Map<string, ScenarioRef & { line: string }> {
   const found = new Map<string, ScenarioRef & { line: string }>();
   for (const kind of ["conformance", "acceptance"] as const) {
-    for (const scenario of (item?.[kind === "conformance" ? CONFORMANCE_TESTS : ACCEPTANCE_TESTS] ?? [])) {
-      found.set(`${kind} ${scenario.id}`, { kind, id: scenario.id, text: scenario.text, line: JSON.stringify([scenario.text.trim(), scenario.linked_resources ?? []]) });
+    for (const scenario of item?.[kind === "conformance" ? CONFORMANCE_TESTS : ACCEPTANCE_TESTS] ?? []) {
+      found.set(`${kind} ${scenario.id}`, {
+        kind,
+        id: scenario.id,
+        text: scenario.text,
+        line: JSON.stringify([scenario.text.trim(), scenario.linked_resources ?? []]),
+      });
     }
   }
   return found;
@@ -119,7 +136,13 @@ function scenariosIn(item: ScenarioCarrier | undefined): Map<string, ScenarioRef
 /** What of a functional spec the code is built from: everything but its scenarios. */
 function codeOf(item: FunctionalItem | undefined): string {
   if (item === undefined) return "";
-  const { [CONFORMANCE_TESTS]: _conformance, [ACCEPTANCE_TESTS]: _acceptance, regenerate_again: _again, conform_again: _conform, ...rest } = item as ScenarioCarrier & { regenerate_again?: unknown; conform_again?: unknown };
+  const {
+    [CONFORMANCE_TESTS]: _conformance,
+    [ACCEPTANCE_TESTS]: _acceptance,
+    regenerate_again: _again,
+    conform_again: _conform,
+    ...rest
+  } = item as ScenarioCarrier & { regenerate_again?: unknown; conform_again?: unknown };
   return JSON.stringify({ ...rest, markdown: rest.markdown.trim() });
 }
 
@@ -127,7 +150,13 @@ function codeOf(item: FunctionalItem | undefined): string {
  * A functional spec's scenarios by case, from the item its tests were written for to the one they are to be. `anew`: its
  * tests are written again, every scenario it has now rewritten.
  */
-function scenarioCasesOf(spec: TouchedSpec, was: FunctionalItem | undefined, is: FunctionalItem | undefined, code?: ScenarioCases["codeChanged"], anew = false): ScenarioCases {
+function scenarioCasesOf(
+  spec: TouchedSpec,
+  was: FunctionalItem | undefined,
+  is: FunctionalItem | undefined,
+  code?: ScenarioCases["codeChanged"],
+  anew = false,
+): ScenarioCases {
   const before = scenariosIn(was);
   const after = scenariosIn(is);
   const plain = ({ kind, id, text }: ScenarioRef & { line: string }): ScenarioRef => ({ kind, id, text });
@@ -262,7 +291,10 @@ export function casesOf(before: MarshalledPlainSource, changes: SpecChange[], op
   }
   // Every functional spec of the chain, as it is after the job and as it was: those of the modules below, then the
   // codebase's own - the order every case lists them in.
-  const chainOf = (tree: MarshalledPlainSource) => [...inheritedSpecs(tree).map((item) => ({ item, required: true })), ...functionalSpecs(tree).map((item) => ({ item, required: false }))];
+  const chainOf = (tree: MarshalledPlainSource) => [
+    ...inheritedSpecs(tree).map((item) => ({ item, required: true })),
+    ...functionalSpecs(tree).map((item) => ({ item, required: false })),
+  ];
   const chain = chainOf(after);
   if (redefined.size > 0) {
     const touched = new Set([...add, ...patch, ...again].map(keyOf));
@@ -276,8 +308,10 @@ export function casesOf(before: MarshalledPlainSource, changes: SpecChange[], op
     }
   }
   // In the chain's order: one taken out where it was.
-  const orderIn = (specs: Array<{ item: FunctionalItem; required: boolean }>) => new Map(specs.map(({ item, required }, index) => [keyOf(touchedOf(item, required)), index]));
-  const inOrder = (list: TouchedSpec[], order: Map<string, number>) => list.sort((a, b) => (order.get(keyOf(a)) ?? Number.MAX_SAFE_INTEGER) - (order.get(keyOf(b)) ?? Number.MAX_SAFE_INTEGER));
+  const orderIn = (specs: Array<{ item: FunctionalItem; required: boolean }>) =>
+    new Map(specs.map(({ item, required }, index) => [keyOf(touchedOf(item, required)), index]));
+  const inOrder = (list: TouchedSpec[], order: Map<string, number>) =>
+    list.sort((a, b) => (order.get(keyOf(a)) ?? Number.MAX_SAFE_INTEGER) - (order.get(keyOf(b)) ?? Number.MAX_SAFE_INTEGER));
   const order = orderIn(chain);
   for (const list of [add, patch, again]) inOrder(list, order);
   inOrder(removed, orderIn(chainOf(before)));

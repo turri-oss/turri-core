@@ -29,8 +29,9 @@ You need Node 22.19 or newer, git and bash; on Linux, bubblewrap for the OS sand
 Before you open the pull request:
 
 ```bash
-npm run typecheck  # src/ only, not tests/
-npm test           # the whole suite, about a minute - calls no model
+npm run check       # the pull request checks on source and tests, including lint and API reports
+npm run check:full  # use instead to also test the packed package
+npm run format      # apply Prettier if the formatting check fails
 npx vitest run tests/codebase/records.test.ts   # one file, while you work
 ```
 

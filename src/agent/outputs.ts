@@ -55,7 +55,10 @@ export function shownTestOutput(text: string, log?: string): string {
   if (left > 0) shown.push(`    ... [${left} lines left out] ...`);
   let body = shown.join("\n");
   if (body.length > TEST_OUTPUT_WHOLE) body = `... [the start cut] ...\n${body.slice(-TEST_OUTPUT_WHOLE)}`;
-  const where = log !== undefined ? `the whole is kept as \`${basename(log)}\`: call read_output with that id for the rest - it is not a file in your folder` : "the rest was not kept";
+  const where =
+    log !== undefined
+      ? `the whole is kept as \`${basename(log)}\`: call read_output with that id for the rest - it is not a file in your folder`
+      : "the rest was not kept";
   return `[turri: the run printed ${lines.length} lines; shown are its failures, its counts and its end - ${where}]\n${body}`;
 }
 
@@ -101,7 +104,10 @@ export function keptShellOutput(dir: string, text: string): string {
   } catch {
     kept = undefined;
   }
-  const pointer = kept !== undefined ? `The whole output is kept as \`${basename(kept)}\`: call read_output with that id - it is not a file in your folder]` : "The rest of the output was not kept]";
+  const pointer =
+    kept !== undefined
+      ? `The whole output is kept as \`${basename(kept)}\`: call read_output with that id - it is not a file in your folder]`
+      : "The rest of the output was not kept]";
   return text.slice(0, found.index) + pointer;
 }
 
@@ -136,7 +142,10 @@ export function readOutputTool(dir: string) {
         const matching = numbered.filter(({ line }) => pattern.test(line));
         const shown = matching.slice(0, READ_OUTPUT_LINES);
         const more = matching.length > shown.length ? `, the first ${shown.length} shown` : "";
-        text = [...shown.map(({ line, number }) => `${number}: ${line}`), `[${matching.length} line${matching.length === 1 ? "" : "s"} of ${lines.length} match${matching.length === 1 ? "es" : ""} ${params.pattern}${more}]`].join("\n");
+        text = [
+          ...shown.map(({ line, number }) => `${number}: ${line}`),
+          `[${matching.length} line${matching.length === 1 ? "" : "s"} of ${lines.length} match${matching.length === 1 ? "es" : ""} ${params.pattern}${more}]`,
+        ].join("\n");
       } else {
         const from = Math.max(1, Math.floor(params.offset ?? 1));
         const count = Math.min(READ_OUTPUT_LINES, Math.max(1, Math.floor(params.limit ?? READ_OUTPUT_LINES)));

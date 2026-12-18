@@ -26,7 +26,13 @@ export interface Diagnosis {
 export const DIAGNOSIS_CALLS = 40;
 
 export function describeDiagnosis(diagnosis: Diagnosis): string {
-  const whose = { spec: "the spec", environment: "the environment", code: "the code", "testing-script": "the project's testing scripts", harness: "turri itself" }[diagnosis.whose];
+  const whose = {
+    spec: "the spec",
+    environment: "the environment",
+    code: "the code",
+    "testing-script": "the project's testing scripts",
+    harness: "turri itself",
+  }[diagnosis.whose];
   return [
     `What happened: ${diagnosis.whatHappened.trim()}`,
     `Why: ${diagnosis.cause.trim()}`,
@@ -66,7 +72,7 @@ export async function diagnoseFailure(options: {
       todo: Type.Array(Type.String(), { description: "Exactly what to do, step by step - the file and the change, the command, the setting" }),
     }),
     async execute(_id, params) {
-      const given = params as { what_happened: string; cause: string; whose: Diagnosis["whose"]; todo: string[] };
+      const given = params;
       diagnosis = { whatHappened: given.what_happened, cause: given.cause, whose: given.whose, todo: given.todo };
       return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
     },
@@ -77,7 +83,8 @@ export async function diagnoseFailure(options: {
     customTools: [submit, ...fence.tools],
     tools: [...fence.names, "submit_diagnosis"],
     model: options.model,
-    label: `${options.job.summary} diagnosis`, role: "diagnosis",
+    label: `${options.job.summary} diagnosis`,
+    role: "diagnosis",
     system: fence.note,
     task: diagnosisPrompt(options),
     budget: { calls: DIAGNOSIS_CALLS, finish: ["submit_diagnosis"] },
@@ -112,6 +119,9 @@ export function diagnosisPrompt(options: {
     harnessDir: options.harnessDir,
     logsRemoved: !debugMode(options.projectDir),
     // Each attempt in its tag, after a blank line.
-    attempts: ["", ...options.failures.flatMap((failure, index) => [`<attempt ${index + 1}>`, failure.trim().slice(-12_000), `</attempt ${index + 1}>`, ""])].join("\n"),
+    attempts: [
+      "",
+      ...options.failures.flatMap((failure, index) => [`<attempt ${index + 1}>`, failure.trim().slice(-12_000), `</attempt ${index + 1}>`, ""]),
+    ].join("\n"),
   });
 }

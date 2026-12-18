@@ -9,10 +9,12 @@ function reviewer(judge: JudgePass, onPass?: (r: { scope: string; findings: numb
 
 const pass: JudgePass = async () => ({ verdict: "pass", violations: [] });
 
-const fail = (criterion: string): JudgePass => async () => ({
-  verdict: "fail",
-  violations: [{ criterion, evidence: "the text", fix: "do this" }],
-});
+const fail =
+  (criterion: string): JudgePass =>
+  async () => ({
+    verdict: "fail",
+    violations: [{ criterion, evidence: "the text", fix: "do this" }],
+  });
 
 /** A judge that does not resolve until released, so overlap can be observed. */
 function gatedJudge() {
@@ -47,9 +49,7 @@ describe("createLiveReviewer", () => {
     await live.settle();
 
     const findings = live.take();
-    expect(findings).toEqual([
-      { scope: "functionality 1", criterion: "≤200 LOC", evidence: "the text", fix: "do this" },
-    ]);
+    expect(findings).toEqual([{ scope: "functionality 1", criterion: "≤200 LOC", evidence: "the text", fix: "do this" }]);
     expect(live.take()).toEqual([]);
     expect(live.history()).toHaveLength(1);
   });

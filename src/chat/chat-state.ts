@@ -1,14 +1,22 @@
 import { dirname, resolve } from "node:path";
 import type { AgentSession, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { applyBedrockRegion } from "../models/index.ts";
+import { applyBedrockRegion, describeResolution, resolveModel } from "../models/index.ts";
 import { CAPTURE_MESSAGE, isChatEntryOf, type ChatMessageMap } from "./chat-entries.ts";
 import type { TurriCore, TurriHost } from "./chats.ts";
-import { CONFIG_FILE, configForSpec, configModuleOf, configOverrides, modelSpec, projectModels, readProjectConfig, splitModelSpec } from "../project/index.ts";
+import {
+  CONFIG_FILE,
+  configForSpec,
+  configModuleOf,
+  configOverrides,
+  isWithin,
+  modelSpec,
+  projectDirOf,
+  projectModels,
+  readProjectConfig,
+  splitModelSpec,
+} from "../project/index.ts";
 import type { SessionLaunches } from "../launch/index.ts";
-import type { Job, JobRegistry } from "../pulses/index.ts";
-import { createWorkLoop, type WorkLoop } from "../pulses/index.ts";
-import { describeResolution, resolveModel } from "../models/index.ts";
-import { isWithin, projectDirOf } from "../project/index.ts";
+import { createWorkLoop, type Job, type JobRegistry, type WorkLoop } from "../pulses/index.ts";
 
 /** The host each session's jobs report to. */
 export const hosts = new WeakMap<JobRegistry, TurriHost>();
@@ -104,7 +112,7 @@ export function workLoopFor(jobs: JobRegistry, cwd: string, ctx?: ExtensionConte
     const loop = createWorkLoop({
       registry: jobs,
       cwd,
-      modelFor: (plainFile) => (from.ctx !== undefined ? projectModel(from.ctx, plainFile) ?? chatModelOf(from.ctx) : codingModelDefault(plainFile)?.named),
+      modelFor: (plainFile) => (from.ctx !== undefined ? (projectModel(from.ctx, plainFile) ?? chatModelOf(from.ctx)) : codingModelDefault(plainFile)?.named),
       plannerModel: (plainFile) => (from.ctx !== undefined ? chatModelOf(from.ctx) : modelSpec(projectModels(configOf(plainFile)).harness)),
       landed: (input) => sessionLaunches.get(jobs)?.landed(input),
     });
@@ -118,7 +126,12 @@ export function workLoopFor(jobs: JobRegistry, cwd: string, ctx?: ExtensionConte
 export function sessionLoop(session: TurriCore): WorkLoop {
   const known = workLoops.get(session.jobs)?.loop;
   if (known !== undefined) return known;
-  const live: AgentSession | undefined = session.shownChat()?.session ?? session.chats().map((info) => session.session(info.id)).find((found) => found !== undefined);
+  const live: AgentSession | undefined =
+    session.shownChat()?.session ??
+    session
+      .chats()
+      .map((info) => session.session(info.id))
+      .find((found) => found !== undefined);
   return workLoopFor(session.jobs, session.cwd, live?.extensionRunner.createContext());
 }
 

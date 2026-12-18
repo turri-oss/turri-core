@@ -26,7 +26,22 @@ export function credentialRefusal(path: string): string {
 }
 
 /** Folders a credential file is never looked for in: dependencies, caches, histories. */
-const SKIPPED = new Set(["node_modules", ".venv", "venv", ".git", ".plaingit", "cache", "logs", "__pycache__", ".pytest_cache", "target", "build", "dist", ".gradle", ".m2"]);
+const SKIPPED = new Set([
+  "node_modules",
+  ".venv",
+  "venv",
+  ".git",
+  ".plaingit",
+  "cache",
+  "logs",
+  "__pycache__",
+  ".pytest_cache",
+  "target",
+  "build",
+  "dist",
+  ".gradle",
+  ".m2",
+]);
 const DEPTH = 5;
 
 /** The credential files under `roots`, with what each holds: what an agent's command is checked against. */

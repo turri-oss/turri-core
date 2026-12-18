@@ -1,3 +1,4 @@
+import { firstText, toolContext } from "../support/index.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,18 +42,17 @@ describe("insideAny", () => {
 describe("confinedTools", () => {
   it("replaces the built-in file tools", () => {
     const fence = confinedTools({ workdir: code });
-    expect(fence.names).toEqual(
-      expect.arrayContaining(["read", "write", "edit", "ls", "grep", "find"]),
-    );
+    expect(fence.names).toEqual(expect.arrayContaining(["read", "write", "edit", "ls", "grep", "find"]));
   });
 
-  const execute = (tool: any, params: unknown) =>
-    tool.execute("id", params, undefined, undefined, {} as never);
+  const execute = (tool: any, params: unknown) => tool.execute("id", params, undefined, undefined, {});
 
   it("refuses a copy of the project's testing scripts, and a spec, in the codebase - pointing at the tools", async () => {
     const fence = confinedTools({ workdir: code });
     const write = fence.tools.find((tool) => tool.name === "write")!;
-    await expect(execute(write, { path: "test_scripts/run_unittests_python.sh", content: "pytest\n" })).rejects.toThrow(/run_unit_tests and run_conformance_tests/);
+    await expect(execute(write, { path: "test_scripts/run_unittests_python.sh", content: "pytest\n" })).rejects.toThrow(
+      /run_unit_tests and run_conformance_tests/,
+    );
     await expect(execute(write, { path: "run_conformance_tests_python.sh", content: "pytest\n" })).rejects.toThrow(/never copied, recreated or run by you/);
     await expect(execute(write, { path: "cognio.plain", content: "***definitions***\n" })).rejects.toThrow(/specs are not written here/);
     expect(existsSync(join(code, "test_scripts"))).toBe(false);
@@ -64,7 +64,9 @@ describe("confinedTools", () => {
   it("refuses a credential file - the person's to provide - but writes a template of one", async () => {
     const fence = confinedTools({ workdir: code });
     const write = fence.tools.find((tool) => tool.name === "write")!;
-    await expect(execute(write, { path: ".env", content: "HUBSPOT_ACCESS_TOKEN=dummy\n" })).rejects.toThrow(/the person's to provide - never an agent's to write/);
+    await expect(execute(write, { path: ".env", content: "HUBSPOT_ACCESS_TOKEN=dummy\n" })).rejects.toThrow(
+      /the person's to provide - never an agent's to write/,
+    );
     await expect(execute(write, { path: "config/.env.test", content: "A=1\n" })).rejects.toThrow(/holds credentials/);
     expect(existsSync(join(code, ".env"))).toBe(false);
     await execute(write, { path: ".env.example", content: "HUBSPOT_ACCESS_TOKEN=\n" });
@@ -84,7 +86,8 @@ describe("confinedTools", () => {
     writeFileSync(join(code, "notes.txt"), "spec-text is mentioned here too\n");
     const fence = confinedTools({ workdir: code });
     const tool = (name: string) => fence.tools.find((t) => t.name === name)!;
-    const text = async (name: string, params: unknown) => ((await execute(tool(name), params)) as { content: Array<{ text: string }> }).content.map((part) => part.text).join("");
+    const text = async (name: string, params: unknown) =>
+      ((await execute(tool(name), params)) as { content: Array<{ text: string }> }).content.map((part) => part.text).join("");
     await expect(execute(tool("read"), { path: ".turri.json" })).rejects.toThrow(/the harness's record of what the code is built from/);
     expect(await text("ls", { path: "." })).not.toContain(".turri.json");
     expect(await text("ls", { path: "." })).toContain("app.py");
@@ -134,21 +137,15 @@ describe("confinedTools", () => {
     const fence = confinedTools({ workdir: code });
     const read = fence.tools.find((t) => t.name === "read")!;
 
-    await expect(execute(read, { path: join(outside, "secret.ts") })).rejects.toThrow(
-      /outside this agent's read directory/,
-    );
-    await expect(execute(read, { path: "../../../src/secret.ts" })).rejects.toThrow(
-      ConfinementError,
-    );
+    await expect(execute(read, { path: join(outside, "secret.ts") })).rejects.toThrow(/outside this agent's read directory/);
+    await expect(execute(read, { path: "../../../src/secret.ts" })).rejects.toThrow(ConfinementError);
     await expect(execute(read, { path: join(root, "app.plain") })).rejects.toThrow(ConfinementError);
   });
 
   it("refuses to write above plain_modules", async () => {
     const fence = confinedTools({ workdir: tests });
     const write = fence.tools.find((t) => t.name === "write")!;
-    await expect(execute(write, { path: join(outside, "secret.ts"), content: "x" })).rejects.toThrow(
-      /outside this agent's write directory/,
-    );
+    await expect(execute(write, { path: join(outside, "secret.ts"), content: "x" })).rejects.toThrow(/outside this agent's write directory/);
     expect(readFileSync(join(outside, "secret.ts"), "utf8")).toBe("const secret = 1;\n");
   });
 
@@ -165,7 +162,9 @@ describe("an agent's walls, in its system prompt", () => {
     expect(fence.note).toContain(`You work in one folder: \`${code}\`. Your file tools read and write it, and nothing else.`);
     expect(fence.note).toContain(`Your shell runs on this machine, in \`${code}\`, with this machine's toolchains.`);
     expect(fence.note).toContain("(`$HOME`, `$TMPDIR`)");
-    expect(fence.note).toContain("A command that names a path outside is refused before it runs. Anything a command changes outside is\n  put back, and you are told.");
+    expect(fence.note).toContain(
+      "A command that names a path outside is refused before it runs. Anything a command changes outside is\n  put back, and you are told.",
+    );
     expect(fence.note).toContain("If a port is taken by something else, use another port.");
     // What would otherwise cost it a command or two to find out.
     expect(fence.note).toContain("Temporary files go in `$TMPDIR`: `/tmp` is outside your walls.");
@@ -195,13 +194,15 @@ describe("an agent's walls, in its system prompt", () => {
 
   it("names the tool a missing piece of the machine is reported with, once there is one", () => {
     expect(sandboxNote({ read: [code], write: [code], shell: true })).toContain("say so plainly - what is missing and what needs it - and end your turn");
-    expect(sandboxNote({ read: [code], write: [code], shell: true, environmentTool: "report_environment_error" })).toContain("report it as an environment error with report_environment_error");
+    expect(sandboxNote({ read: [code], write: [code], shell: true, environmentTool: "report_environment_error" })).toContain(
+      "report it as an environment error with report_environment_error",
+    );
   });
 });
 
 describe("an agent's bash, on this machine", () => {
   const run = (bash: any, command: string, timeout?: number) =>
-    bash.execute("id", { command, ...(timeout !== undefined ? { timeout } : {}) }, undefined, undefined, {} as never).then(
+    bash.execute("id", { command, ...(timeout !== undefined ? { timeout } : {}) }, undefined, undefined, {}).then(
       (result: any) => result.content.map((part: any) => part.text).join(""),
       (error: Error) => error.message,
     );
@@ -247,8 +248,8 @@ describe("the walls, as an agent is told them", () => {
     const fence = confinedTools({ workdir: code });
     expect(fence.names).toContain("read_output");
     const bash = fence.tools.find((t) => t.name === "bash")!;
-    const result = await bash.execute("id", { command: "seq 1 5000" }, undefined, undefined, undefined);
-    const text = result.content[0].text as string;
+    const result = await bash.execute("id", { command: "seq 1 5000" }, undefined, undefined, toolContext(code));
+    const text = firstText(result);
     expect(text).toMatch(/The whole output is kept as `[^`]+`: call read_output with that id - it is not a file in your folder\]$/);
     expect(text).not.toMatch(/Full output: \//);
   });

@@ -134,7 +134,9 @@ export function forgetChat(project: string, run: string, chat: ChatRecord | unde
   if (chat === undefined) return;
   const file = read(project);
   write(project, {
-    runs: file.runs.map((other) => (other.run === run ? { ...other, chats: other.chats.filter((kept) => kept.id !== chat.id) } : other)).filter((other) => other.chats.length > 0),
+    runs: file.runs
+      .map((other) => (other.run === run ? { ...other, chats: other.chats.filter((kept) => kept.id !== chat.id) } : other))
+      .filter((other) => other.chats.length > 0),
   });
   if (options.keep !== true) deleteSession(chat.sessionFile);
 }

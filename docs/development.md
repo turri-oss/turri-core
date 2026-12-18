@@ -3,11 +3,23 @@
 This is turri's core, the package `@turri-dev/core`: turri without its terminal UI and its command line, which are turri's CLI's and build on it - see [the core](core.md).
 
 ```bash
-npm run typecheck   # types
+npm run check       # local equivalent of the main CI job
+npm run check:full  # includes the packed consumer check too
+npm run lint        # ESLint, with type-aware rules for source and Vitest
+npm run test:architecture # only the architecture checks
+npm run typecheck   # strict checks for source, tests and Vitest configuration
+npm run format      # apply the pinned Prettier version to TypeScript
+npm run format:check # check formatting without writing
 npm run api:check   # build and compare each public declaration report in api/
 npm run test:package # exercise the consumer contract
 npm test            # the whole suite, about a minute
 ```
+
+`npm run check` stops at the first failure: Prettier, TypeScript, ESLint, API reports, consumer import boundaries, then Vitest (including architecture). `npm run check:full` follows that with the packed consumer contract, reusing the build from `api:check`. Neither command calls a model or runs mutation testing.
+
+Prettier owns layout. ESLint checks for mistakes such as duplicate imports, unreachable code, unhandled promises and unnecessary type assertions. Run `npm run lint` from the repository root; warnings also fail the check. The scripts and packed consumer fixtures get syntax checks without loading the test TypeScript project.
+
+`npm run typecheck:src` checks the core alone. `npm run typecheck:tests` (also `npm run typecheck`) includes all of `src/` alongside the Vitest suites and configuration in one compiler pass. The `.mts` consumers in `tests/contracts/` are checked against the packed package by `npm run test:package`. The build still emits only `src/`.
 
 The suite runs the projects' testing scripts on this machine, as turri does. The fixture scripts stage each run in a folder of their own, as test files running side by side would otherwise share one.
 

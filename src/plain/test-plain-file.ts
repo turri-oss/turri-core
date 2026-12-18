@@ -171,15 +171,11 @@ export function readScenarios(renderedText: string, name: string): Record<string
       const scenarioId = line.slice(1).trim();
       if (currentSection === null) {
         throw error(
-          `${where}: Scenario \`${scenarioId}\` comes before the first section; a test plain file starts ` +
-            `with \`***${SECTION_HEADINGS[0]}***\`.`,
+          `${where}: Scenario \`${scenarioId}\` comes before the first section; a test plain file starts ` + `with \`***${SECTION_HEADINGS[0]}***\`.`,
         );
       }
       if (!isSemanticId(scenarioId)) {
-        throw error(
-          `${where}: Invalid scenario-id (\`${scenarioId}\`). A scenario-id is lowercase letters and digits, ` +
-            "with single hyphens between them.",
-        );
+        throw error(`${where}: Invalid scenario-id (\`${scenarioId}\`). A scenario-id is lowercase letters and digits, ` + "with single hyphens between them.");
       }
       if (headingLines.has(scenarioId)) {
         throw error(`${where}: Duplicate scenario-id \`${scenarioId}\`; it is first used at line ${headingLines.get(scenarioId)}.`);
@@ -195,10 +191,7 @@ export function readScenarios(renderedText: string, name: string): Record<string
       body.push(line);
     } else if (line.trim() !== "") {
       if (currentSection === null) {
-        throw error(
-          `${where}: Content before the first section (\`${line.trim()}\`); a test plain file starts with ` +
-            `\`***${SECTION_HEADINGS[0]}***\`.`,
-        );
+        throw error(`${where}: Content before the first section (\`${line.trim()}\`); a test plain file starts with ` + `\`***${SECTION_HEADINGS[0]}***\`.`);
       }
       throw error(`${where}: Content before the first \`# <scenario-id>\` heading in the \`${currentSection}\` section (\`${line.trim()}\`).`);
     }
@@ -264,9 +257,7 @@ export function validateScenarioConcepts(file: TestPlainFile, concepts: Set<stri
   for (const scenario of scenariosOf(file)) {
     for (const concept of new Set(extractConceptsFromSpecText(scenario.text))) {
       if (!concepts.has(concept) && !DEFAULT_CONCEPTS.has(concept)) {
-        errors.push(
-          `${at(scenario.lineNumber, file.name)}: Concept ${concept} used in scenario \`${scenario.id}\` is not defined in module '${file.module}'.`,
-        );
+        errors.push(`${at(scenario.lineNumber, file.name)}: Concept ${concept} used in scenario \`${scenario.id}\` is not defined in module '${file.module}'.`);
       }
     }
   }

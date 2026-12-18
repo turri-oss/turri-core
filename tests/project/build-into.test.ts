@@ -1,9 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { realpathSync } from "node:fs";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { createWorkLoop, type JobRunner } from "../../src/pulses/loop.ts";
 import { readRecord, writeCodeRecord } from "../../src/codebase/records.ts";
@@ -50,7 +49,12 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const slug = (text: string) => text.split("\n")[0]!.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (text: string) =>
+  text
+    .split("\n")[0]!
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 const module = (specs: string[], requires?: string) =>
   `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((spec) => `# ${slug(spec)}\n${spec}`).join("\n\n")}\n`;
 
@@ -58,7 +62,12 @@ const module = (specs: string[], requires?: string) =>
 function runner() {
   const ran: Array<{ module: string; buildDir: string; add: string[]; patch: string[] }> = [];
   const run: JobRunner = async (job) => {
-    ran.push({ module: job.moduleName, buildDir: job.buildDir, add: job.planned.cases.add.map((spec) => `${spec.module ?? job.moduleName}:${spec.funcId}`), patch: job.planned.cases.patch.map((spec) => `${spec.module ?? job.moduleName}:${spec.funcId}`) });
+    ran.push({
+      module: job.moduleName,
+      buildDir: job.buildDir,
+      add: job.planned.cases.add.map((spec) => `${spec.module ?? job.moduleName}:${spec.funcId}`),
+      patch: job.planned.cases.patch.map((spec) => `${spec.module ?? job.moduleName}:${spec.funcId}`),
+    });
     writeFileSync(join(job.buildDir, "src", "built.py"), `# ${job.planned.title}\n`, { flag: "a" });
     writeCodeRecord(job.buildDir, job.spec.tree);
     recordHistory(job.buildDir, job.planned.title);
@@ -77,7 +86,11 @@ describe("a project built into one folder", () => {
     await loop.bringUp("a.plain");
     await loop.drain();
     const source = createSpecMapSource({ files: () => [join(project, "a.plain")], plan: () => ({ files: [], codebases: [] }), every: 0 });
-    const states = () => source.read()[0]!.items.filter((item) => item.section === FUNCTIONAL_REQUIREMENTS).map((item) => item.state);
+    const states = () =>
+      source
+        .read()[0]!
+        .items.filter((item) => item.section === FUNCTIONAL_REQUIREMENTS)
+        .map((item) => item.state);
     expect(states()).toEqual(["built"]);
 
     startFromScratch(resolveBaseChain(join(project, "a.plain"), [])[0]!, "asked for");
@@ -180,7 +193,9 @@ describe("a project built into one folder", () => {
 
     writeFileSync(join(project, "config.turri.yaml"), "build-into: ..\n");
     mkdirSync(join(project, "plain_modules", "c", "code"), { recursive: true });
-    await expect(refused()).rejects.toThrow(/c is built in plain_modules\/, before build-into: was set - remove plain_modules\/ to build into \.\. from the start/);
+    await expect(refused()).rejects.toThrow(
+      /c is built in plain_modules\/, before build-into: was set - remove plain_modules\/ to build into \.\. from the start/,
+    );
     expect(ran).toHaveLength(0);
   });
 
@@ -265,7 +280,7 @@ describe("a unit of work in a folder built into", () => {
   it("keeps what the place records of itself, and that a unit is under way, when the records are put back", () => {
     const place = buildIntoOf(project)!;
     startWork([app], "c");
-    writeCodeRecord(app, { "functional specs": [] } as never);
+    writeCodeRecord(app, { "functional specs": [] });
     landWork(app, "pulse 1 landed");
     recordTop(place, "c");
     // turri killed under way, the notes half-written - the next unit's start puts them back.
@@ -281,7 +296,7 @@ describe("a unit of work in a folder built into", () => {
   it("starts from records and code a collaborator's turri landed and pulled - never putting them back to this machine's last commit", () => {
     startWork([app], "c");
     writeFileSync(join(app, "src", "main.py"), "print('mine')\n");
-    writeCodeRecord(app, { "functional specs": [] } as never);
+    writeCodeRecord(app, { "functional specs": [] });
     landWork(app, "pulse 1 landed");
     // A git pull: a pulse landed on another machine - the code, and its record and notes beside it.
     writeFileSync(join(app, "src", "main.py"), "print('theirs')\n");
@@ -328,7 +343,7 @@ describe("an agent in a folder built into", () => {
     buildIntoOf(project);
   });
 
-  const execute = (tool: any, params: unknown) => tool.execute("id", params, undefined, undefined, {} as never);
+  const execute = (tool: any, params: unknown) => tool.execute("id", params, undefined, undefined, {});
 
   it("has file tools that neither read nor write the ***plain project, nor write the folder's .git", async () => {
     const { tools } = confinedTools({ workdir: app });
@@ -377,20 +392,23 @@ describe("an agent in a folder built into", () => {
   });
 
   // Seatbelt's and bubblewrap's rules: macOS's and Linux's sandboxes - Windows has none turri drives.
-  it.skipIf(process.platform === "win32")("closes the project and turri's .turri in the OS sandbox's rules, the shell's own folders in it opened again, and the .git read only", () => {
-    const home = join(app, ".turri", "home", "app");
-    mkdirSync(home, { recursive: true });
-    const turri = join(app, ".turri");
-    const fence = { cwd: app, read: [], write: [app], writable: [home], machine: [], deny: [], closed: [project, turri], readOnly: [join(app, ".git")] };
-    const profile = seatbeltProfile(fence, {});
-    const real = (path: string) => realpathSync(path);
-    expect(profile).toContain(`(deny file-read-data file-read-xattr file-write* (subpath "${real(project)}") (subpath "${real(turri)}"))`);
-    expect(profile).toContain(`(allow file-read-data file-read-xattr file-write* (subpath "${real(home)}"))`);
-    expect(profile).toContain(`(deny file-write* (subpath "${real(join(app, ".git"))}"))`);
-    const args = bubblewrapArgs(fence).join(" ");
-    expect(args).toContain(`--tmpfs ${real(turri)} --bind ${real(home)} ${real(home)}`);
-    expect(args).toContain(`--ro-bind ${real(join(app, ".git"))} ${real(join(app, ".git"))}`);
-  });
+  it.skipIf(process.platform === "win32")(
+    "closes the project and turri's .turri in the OS sandbox's rules, the shell's own folders in it opened again, and the .git read only",
+    () => {
+      const home = join(app, ".turri", "home", "app");
+      mkdirSync(home, { recursive: true });
+      const turri = join(app, ".turri");
+      const fence = { cwd: app, read: [], write: [app], writable: [home], machine: [], deny: [], closed: [project, turri], readOnly: [join(app, ".git")] };
+      const profile = seatbeltProfile(fence, {});
+      const real = (path: string) => realpathSync(path);
+      expect(profile).toContain(`(deny file-read-data file-read-xattr file-write* (subpath "${real(project)}") (subpath "${real(turri)}"))`);
+      expect(profile).toContain(`(allow file-read-data file-read-xattr file-write* (subpath "${real(home)}"))`);
+      expect(profile).toContain(`(deny file-write* (subpath "${real(join(app, ".git"))}"))`);
+      const args = bubblewrapArgs(fence).join(" ");
+      expect(args).toContain(`--tmpfs ${real(turri)} --bind ${real(home)} ${real(home)}`);
+      expect(args).toContain(`--ro-bind ${real(join(app, ".git"))} ${real(join(app, ".git"))}`);
+    },
+  );
 
   it("does not count the ***plain project as the folder's code", () => {
     expect(listFiles(app)).toEqual([".gitignore", "NOTES.txt", "src/main.py"].filter((file) => existsSync(join(app, file))));
@@ -425,7 +443,10 @@ describe("the testing scripts of a folder built into", () => {
     expect(mutated.output).toContain("mutated");
     expect(readFileSync(join(app, "src", "main.py"), "utf8")).not.toBe("mutated\n");
 
-    const conformance = await runConformanceScript(app, [tests], { unit: join(project, "run_unittests_python.sh"), conformance: join(project, "run_conformance_tests_python.sh") });
+    const conformance = await runConformanceScript(app, [tests], {
+      unit: join(project, "run_unittests_python.sh"),
+      conformance: join(project, "run_conformance_tests_python.sh"),
+    });
     expect(conformance.exitCode).toBe(0);
     expect(conformance.output).toContain(`build=${slashed(app)}\n`);
     expect(conformance.output).toContain("tests: ./test_delete.py");
@@ -440,7 +461,10 @@ describe("the testing scripts of a folder built into", () => {
     expect(copiedUnit.output).not.toMatch(/\.\/plain\/|\.\/conformance\/|config\.turri\.yaml/);
     expect(copiedUnit.output).not.toContain(`build=${slashed(app)}\n`);
 
-    const copiedConformance = await runConformanceScript(app, [tests], { unit: join(project, "run_unittests_python.sh"), conformance: join(project, "run_conformance_tests_python.sh") });
+    const copiedConformance = await runConformanceScript(app, [tests], {
+      unit: join(project, "run_unittests_python.sh"),
+      conformance: join(project, "run_conformance_tests_python.sh"),
+    });
     expect(copiedConformance.exitCode).toBe(0);
     expect(copiedConformance.output).toContain("./src/main.py");
     expect(copiedConformance.output).toContain("tests: ./test_delete.py");
@@ -460,7 +484,10 @@ describe("the testing scripts of a folder built into", () => {
     const unitScript = join(project, "test_scripts", "run_unittests_typescript.sh");
     const confScript = join(project, "test_scripts", "run_conformance_tests_typescript.sh");
     copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-unit-testing-script", "assets", "run_unittests_existing_typescript.sh"), unitScript);
-    copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "run_conformance_tests_existing_typescript.sh"), confScript);
+    copyFileSync(
+      join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "run_conformance_tests_existing_typescript.sh"),
+      confScript,
+    );
 
     writeFileSync(join(app, "package.json"), '{"name":"demo","private":true}\n');
     writeFileSync(join(app, "package-lock.json"), '{"name":"demo","lockfileVersion":3}\n');
@@ -525,7 +552,10 @@ describe("the testing scripts of a folder built into", () => {
     const unitScript = join(project, "test_scripts", "run_unittests_python.sh");
     const confScript = join(project, "test_scripts", "run_conformance_tests_python.sh");
     copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-unit-testing-script", "assets", "run_unittests_existing_python.sh"), unitScript);
-    copyFileSync(join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "run_conformance_tests_existing_python.sh"), confScript);
+    copyFileSync(
+      join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "run_conformance_tests_existing_python.sh"),
+      confScript,
+    );
 
     writeFileSync(join(app, "pyproject.toml"), '[project]\nname = "demo"\nversion = "0.1.0"\n');
     const venvBin = join(app, ".venv", process.platform === "win32" ? "Scripts" : "bin");
@@ -588,7 +618,7 @@ describe("the project of a folder built into", () => {
     const place = buildIntoOf(project)!;
     startWork([app], "c");
     writeFileSync(join(app, "src", "built.py"), "built\n");
-    writeCodeRecord(app, { "functional specs": [] } as never);
+    writeCodeRecord(app, { "functional specs": [] });
     writeFileSync(join(app, ".turri", "build-into", "code", ".turri-notes.md"), "# Working notes\n");
     landWork(app, "pulse 1 landed");
     recordTop(place, "c");

@@ -15,9 +15,11 @@ type StubSession = { tools: Array<{ name: string; execute: (...args: unknown[]) 
 async function agentRunning(command: string, session: StubSession, prompt: string) {
   // Asked to leave notes, it does - and that is not a turn the test is about.
   if (prompt.includes("Before you finish: call update_notes")) {
-    await session.tools.find((candidate) => candidate.name === "update_notes")!.execute("id", {
-      changes: [{ section: "where", action: "add", text: "stub agent was here" }],
-    });
+    await session.tools
+      .find((candidate) => candidate.name === "update_notes")!
+      .execute("id", {
+        changes: [{ section: "where", action: "add", text: "stub agent was here" }],
+      });
     return "Done.";
   }
   // Asked to hand the work over once it passes, it does - not a turn the test is about either.
@@ -38,17 +40,26 @@ async function passingAgent(session: StubSession, prompt: string) {
   // A reviewer passes what it is shown.
   const own = (name: string) => session.tools.find((tool) => tool.name === name);
   if (own("submit_review")) return (await own("submit_review")!.execute("id", { pass: true, problems: [] }), "Done.");
-  await session.tools.find((tool) => tool.name === "write")!.execute("id", {
-    path: "test_app.py",
-    content: "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
-  });
+  await session.tools
+    .find((tool) => tool.name === "write")!
+    .execute("id", {
+      path: "test_app.py",
+      content: "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
+    });
   return agentRunning("python3 -m unittest discover", session, prompt);
 }
 vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
   return {
     ...actual,
-    createExecutor: async (opts: { customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>; task?: string; label?: string; images?: unknown[]; system?: string; model?: string }) => {
+    createExecutor: async (opts: {
+      customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>;
+      task?: string;
+      label?: string;
+      images?: unknown[];
+      system?: string;
+      model?: string;
+    }) => {
       imagesGiven.push({ label: opts.label, images: opts.images, system: opts.system, model: opts.model });
       return { tools: opts.customTools, task: opts.task, dispose() {} };
     },
@@ -69,8 +80,14 @@ const { resolveTemplateDirs } = await import("../../src/plain/files.ts");
 let dir: string;
 let cwd: string;
 /** A functional spec's func-id: the words of its first line, up to a comma. */
-const idOf = (text: string) => text.split(/[,\n]/)[0]!.toLowerCase().match(/[a-z0-9]+/g)!.join("-");
-const plain = (fs: string[]) => `***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${fs.map((text) => `# ${idOf(text)}\n${text}`).join("\n\n")}\n`;
+const idOf = (text: string) =>
+  text
+    .split(/[,\n]/)[0]!
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)!
+    .join("-");
+const plain = (fs: string[]) =>
+  `***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${fs.map((text) => `# ${idOf(text)}\n${text}`).join("\n\n")}\n`;
 /** The change to app.plain: a functional spec it adds has no scenarios, and so no test plain file. */
 const diffOf = (before: string, after: string) =>
   [
@@ -78,8 +95,14 @@ const diffOf = (before: string, after: string) =>
     "--- a/app.plain",
     "+++ b/app.plain",
     `@@ -1,${before.split("\n").length - 1} +1,${after.split("\n").length - 1} @@`,
-    ...before.split("\n").slice(0, -1).map((line) => `-${line}`),
-    ...after.split("\n").slice(0, -1).map((line) => `+${line}`),
+    ...before
+      .split("\n")
+      .slice(0, -1)
+      .map((line) => `-${line}`),
+    ...after
+      .split("\n")
+      .slice(0, -1)
+      .map((line) => `+${line}`),
     "",
   ].join("\n");
 
@@ -98,7 +121,6 @@ afterEach(() => {
   process.chdir(cwd);
   rmSync(dir, { recursive: true, force: true });
 });
-
 
 /**
  * A spec the person's git applied a diff to: as their git config writes it - with Git for Windows' core.autocrlf, CRLF,
@@ -127,7 +149,14 @@ describe("the change agent's prompt", () => {
     const prompt = buildSpecDiffPrompt({
       moduleName: "app",
       diff: "+Two.",
-      specifications: { definitions: [], "implementation reqs": ["- Python."], "test reqs": [], "functional specs": ["One.", "Two."] },
+      specifications: {
+        conformance_tests: [],
+        acceptance_tests: [],
+        definitions: [],
+        "implementation reqs": ["- Python."],
+        "test reqs": [],
+        "functional specs": ["One.", "Two."],
+      },
       funcIds: ["one", "two"],
       required: [{ module: "base", funcId: "base", spec: "Base." }],
       linkedResources: [],
@@ -142,8 +171,19 @@ describe("the change agent's prompt", () => {
 
   it("says so when there is nothing built to change", () => {
     const prompt = buildSpecDiffPrompt({
-      moduleName: "app", diff: "+One.", linkedResources: [], required: [], empty: true,
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": ["One."] },
+      moduleName: "app",
+      diff: "+One.",
+      linkedResources: [],
+      required: [],
+      empty: true,
+      specifications: {
+        conformance_tests: [],
+        acceptance_tests: [],
+        definitions: [],
+        "implementation reqs": [],
+        "test reqs": [],
+        "functional specs": ["One."],
+      },
       funcIds: ["one"],
     });
     expect(prompt).toContain("Nothing is built yet");
@@ -164,7 +204,10 @@ describe("rendering a spec diff", () => {
       const own = (name: string) => session.tools.find((tool) => tool.name === name);
       if (own("submit_diagnosis")) {
         debuggerSaw.push(session.task ?? "");
-        await own("submit_diagnosis")!.execute("id", { root_cause: "every connection opens its own in-memory database", fix: "use StaticPool in the test engine" });
+        await own("submit_diagnosis")!.execute("id", {
+          root_cause: "every connection opens its own in-memory database",
+          fix: "use StaticPool in the test engine",
+        });
         return "Done.";
       }
       if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
@@ -193,13 +236,18 @@ describe("rendering a spec diff", () => {
     expect(told).toContain("<fix>\nuse StaticPool in the test engine\n</fix>");
     expect(coderTurns).toBe(4);
     // What it found is kept for every agent after, whatever the coding agent writes down - and said in the pulse's story.
-    expect(readNotes(result.buildDir).pitfalls).toContainEqual(expect.stringContaining("the debugger, after 3 failing runs: every connection opens its own in-memory database - the fix: use StaticPool in the test engine"));
+    expect(readNotes(result.buildDir).pitfalls).toContainEqual(
+      expect.stringContaining(
+        "the debugger, after 3 failing runs: every connection opens its own in-memory database - the fix: use StaticPool in the test engine",
+      ),
+    );
     expect(result.diagnosed).toEqual(["every connection opens its own in-memory database"]);
   });
 
   describe("a unit run the time limit stopped", () => {
     /** The suite, slow or hanging: it gets on - two tests pass - then sleeps past the limit while the code says HANG. */
-    const SLOW_SCRIPT = "#!/bin/bash\ncd \"$1\" || exit 2\necho 'test_one ... ok'\necho 'test_two ... ok'\nif grep -q HANG test_app.py; then sleep 30; fi\npython3 -m unittest discover\n";
+    const SLOW_SCRIPT =
+      "#!/bin/bash\ncd \"$1\" || exit 2\necho 'test_one ... ok'\necho 'test_two ... ok'\nif grep -q HANG test_app.py; then sleep 30; fi\npython3 -m unittest discover\n";
     const hanging = "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)  # HANG\n";
     const setUp = async (diagnosis: Record<string, unknown>) => {
       writeFileSync(join(dir, "config.yaml"), "review: false\n");
@@ -219,7 +267,7 @@ describe("rendering a spec diff", () => {
           return "Done.";
         }
         if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
-      if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
+        if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
         // It hangs until it is told what hangs.
         const told = prompt.includes("drop the HANG marker");
         await own("write")!.execute("id", { path: "test_app.py", content: told ? hanging.replace("# HANG", "# no longer hangs") : hanging });
@@ -258,7 +306,7 @@ describe("rendering a spec diff", () => {
 
   describe("a unit testing script no code could pass", () => {
     /** A script that runs the tests, then throws their exit code away. */
-    const BROKEN_SCRIPT = "#!/bin/bash\ncd \"$1\" || exit 2\npython3 -m unittest discover\nTESTS=1\nexit $TESTS\n";
+    const BROKEN_SCRIPT = '#!/bin/bash\ncd "$1" || exit 2\npython3 -m unittest discover\nTESTS=1\nexit $TESTS\n';
     const passing = "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_two(self):\n        self.assertEqual(2, 1 + 1)\n";
     const setUp = async (diagnosis: Record<string, unknown>) => {
       writeFileSync(join(dir, "config.yaml"), "review: false\n");
@@ -275,7 +323,7 @@ describe("rendering a spec diff", () => {
           return "Done.";
         }
         if (prompt.includes("Before you finish: call update_notes")) return agentRunning("", session, prompt);
-      if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
+        if (prompt.startsWith("The work passes. Call submit_work")) return agentRunning("", session, prompt);
         seen.coderTurns += 1;
         await own("write")!.execute("id", { path: "test_app.py", content: passing });
         return agentRunning("python3 -m unittest discover", session, prompt);
@@ -289,7 +337,11 @@ describe("rendering a spec diff", () => {
       );
 
     it("stops the pulse at the debugger's first look, rolled back, when it finds the testing script itself is wrong - saying what to change in it", async () => {
-      const seen = await setUp({ root_cause: "the script sets TESTS=1 after the run, throwing the tests' exit code away", fix: "remove the line TESTS=1", at_fault: "script" });
+      const seen = await setUp({
+        root_cause: "the script sets TESTS=1 after the run, throwing the tests' exit code away",
+        fix: "remove the line TESTS=1",
+        at_fault: "script",
+      });
       const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
       const testFile = join(dir, "plain_modules", "app", "code", "test_app.py");
       const before = existsSync(testFile) ? readFileSync(testFile, "utf8") : undefined;
@@ -427,7 +479,8 @@ describe("rendering a spec diff", () => {
         await own("write")!.execute("id", { path: "app.py", content: "def add(a, b):\n    return a + b\n" });
         await own("write")!.execute("id", {
           path: "test_app.py",
-          content: "import unittest\nfrom app import add\n\nclass AddTest(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n",
+          content:
+            "import unittest\nfrom app import add\n\nclass AddTest(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n",
         });
         const result = (await own("can_it_fail")!.execute("id", { file: "app.py", find: "a + b", replace: "a - b" })) as { content: Array<{ text: string }> };
         checked = result.content[0]!.text;
@@ -448,7 +501,8 @@ describe("rendering a spec diff", () => {
     const { ask } = await import("../../src/agent/pi.ts");
     const coders: Array<{ tools: string[]; task: string }> = [];
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
-      if (prompt === BEGIN && session.tools.some((tool) => tool.name === "submit_work")) coders.push({ tools: session.tools.map((tool) => tool.name), task: session.task ?? "" });
+      if (prompt === BEGIN && session.tools.some((tool) => tool.name === "submit_work"))
+        coders.push({ tools: session.tools.map((tool) => tool.name), task: session.task ?? "" });
       return passingAgent(session, prompt);
     }) as never);
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
@@ -539,7 +593,7 @@ describe("rendering a spec diff", () => {
     let reviews = 0;
     let reviewerTask = "";
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
-      if (session.tools.some((tool) => tool.name === "submit_review")) (reviews += 1), (reviewerTask = session.task ?? "");
+      if (session.tools.some((tool) => tool.name === "submit_review")) ((reviews += 1), (reviewerTask = session.task ?? ""));
       return passingAgent(session, prompt);
     }) as never);
     writePlain(dir, "app.plain", plain(["One."]));
@@ -567,7 +621,7 @@ describe("rendering a spec diff", () => {
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(withTests(["One."]), withTests(["One.", "Two."])), cwd: dir });
 
     expect(prompts[0]).toContain('<script kind="unit tests"');
-    expect(prompts[0]).not.toContain("conformance tests\" path=");
+    expect(prompts[0]).not.toContain('conformance tests" path=');
     expect(result.passed).toBe(true);
   });
 
@@ -601,7 +655,10 @@ describe("rendering a spec diff", () => {
     expect(prompts[0]).toContain("<notes from earlier agents>");
     expect(prompts[0]).toContain("- [2026-09-24 09:00 · app 1] One means exactly one");
     expect(readNotes(code).where).toEqual([expect.stringMatching(/^\[[\d: -]+ · app spec change\] stub agent was here$/)]);
-    const asked = vi.mocked(ask).mock.calls.map(([, prompt]) => String(prompt)).find((prompt) => prompt.includes("Before you finish: call update_notes"));
+    const asked = vi
+      .mocked(ask)
+      .mock.calls.map(([, prompt]) => String(prompt))
+      .find((prompt) => prompt.includes("Before you finish: call update_notes"));
     expect(asked).toMatch(/^The harness ran the project's unit testing script on your work itself, and it passed: your work is done and accepted\./);
     expect(readNotes(code).assumptions).toEqual(["[2026-09-24 09:00 · app 1] One means exactly one"]);
   });
@@ -613,7 +670,8 @@ describe("rendering a spec diff", () => {
     vi.mocked(ask).mockClear();
     // It writes code, and its unit tests fail.
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
-      if (!prompt.includes("Before you finish: call update_notes")) await session.tools.find((tool) => tool.name === "write")!.execute("id", { path: "app.py", content: "print('uno')\n" });
+      if (!prompt.includes("Before you finish: call update_notes"))
+        await session.tools.find((tool) => tool.name === "write")!.execute("id", { path: "app.py", content: "print('uno')\n" });
       return agentRunning("false", session, prompt);
     }) as never);
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["Uno."])), cwd: dir });
@@ -735,7 +793,7 @@ describe("the work loop rendering spec diffs", () => {
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
     const { ask } = await import("../../src/agent/pi.ts");
     // An agent that writes nothing, so the unit tests never pass.
-    vi.mocked(ask).mockImplementation((async () => "Done.") as never);
+    vi.mocked(ask).mockImplementation(async () => "Done.");
     writePlain(dir, "app.plain", plain(["Say one number."]));
     const registry = createJobRegistry();
     const loop = createWorkLoop({ registry, cwd: dir, planner: false });
@@ -777,7 +835,11 @@ describe("the work loop rendering spec diffs", () => {
     const result = await renderSpecDiff({ plainFile: "app.plain", diff: second, cwd: dir });
 
     const { historyLog } = await import("../../src/codebase/lineage.ts");
-    expect(historyLog(result.buildDir).split("\n").filter((line) => line.includes("spec diff:"))).toHaveLength(2);
+    expect(
+      historyLog(result.buildDir)
+        .split("\n")
+        .filter((line) => line.includes("spec diff:")),
+    ).toHaveLength(2);
     expect(readRecord(result.buildDir)).toEqual(codeTree(parsed()));
   });
 });
@@ -795,7 +857,10 @@ describe("the history of a rendered spec change", () => {
 
     const log = historyLog(result.buildDir);
     expect(log).toMatch(/spec diff: app\.plain \+\d+ −\d+ · .+/);
-    const commit = log.split("\n").find((line) => line.includes("spec diff:"))!.split("  ")[0]!;
+    const commit = log
+      .split("\n")
+      .find((line) => line.includes("spec diff:"))!
+      .split("  ")[0]!;
     expect(historyShow(result.buildDir, commit)).toContain("+Two.");
     expect(head(result.buildDir)).toBeDefined();
   });
@@ -805,7 +870,12 @@ describe("a spec diff that only restructures the specs", () => {
   it("renders nothing - a definition moved to a common module - and records the spec as it is now laid out", async () => {
     const withUser = (fs: string[]) => `***definitions***\n\n- :User: is a person.\n\n${plain(fs)}`;
     writePlain(dir, "app.plain", withUser(["A :User: can register."]));
-    const first = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(withUser(["A :User: can register."]), withUser(["A :User: can register."])), cwd: dir, applied: "already applied" });
+    const first = await renderSpecDiff({
+      plainFile: "app.plain",
+      diff: diffOf(withUser(["A :User: can register."]), withUser(["A :User: can register."])),
+      cwd: dir,
+      applied: "already applied",
+    });
     expect(first.passed).toBe(true);
     const agentTurns = prompts.length;
 
@@ -813,7 +883,12 @@ describe("a spec diff that only restructures the specs", () => {
     writePlain(dir, "common.plain", "***definitions***\n\n- :User: is a person.\n");
     const moved = `---\nimports:\n  - common\n---\n\n${plain(["A :User: can register."])}`;
     writePlain(dir, "app.plain", moved);
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(withUser(["A :User: can register."]), moved), cwd: dir, applied: "already applied" });
+    const result = await renderSpecDiff({
+      plainFile: "app.plain",
+      diff: diffOf(withUser(["A :User: can register."]), moved),
+      cwd: dir,
+      applied: "already applied",
+    });
 
     expect(result).toMatchObject({ passed: true, restructured: true, attempts: 0 });
     expect(prompts).toHaveLength(agentTurns);

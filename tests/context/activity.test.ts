@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { clearOfStop, currentStopSignal, describeToolCall, describeToolResult, reportActivity, reportNow, reportStage, withStopSignal } from "../../src/context/activity.ts";
+import {
+  clearOfStop,
+  currentStopSignal,
+  describeToolCall,
+  describeToolResult,
+  reportActivity,
+  reportNow,
+  reportStage,
+  withStopSignal,
+} from "../../src/context/activity.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -102,7 +111,12 @@ describe("work stopped outside a job", () => {
 
   it("hands on what it is given clear of its signal", async () => {
     const stop = new AbortController();
-    const loop = { seen: undefined as AbortSignal | undefined, bringUp() { this.seen = currentStopSignal(); } };
+    const loop = {
+      seen: undefined as AbortSignal | undefined,
+      bringUp() {
+        this.seen = currentStopSignal();
+      },
+    };
     await withStopSignal(stop.signal, async () => clearOfStop(loop).bringUp());
     expect(loop.seen).toBeUndefined();
   });

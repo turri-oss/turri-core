@@ -37,11 +37,15 @@ export function toolingFileTools(cwd: string, fence: ToolingFence): ToolDefiniti
         if (!CONFIG_FILE_NAME.test(basename(path))) return (tool.execute as (...args: unknown[]) => unknown)(toolCallId, params, signal, onUpdate, ctx);
         const before = existsSync(path) ? readFileSync(path, "utf8") : undefined;
         const result = await (tool.execute as (...args: unknown[]) => Promise<unknown>)(toolCallId, params, signal, onUpdate, ctx);
-        const changed = changedKeys(before ?? "", existsSync(path) ? readFileSync(path, "utf8") : "").filter((key) => !TOOLING_CONFIG_KEYS.includes(key.replace(/_/g, "-")));
+        const changed = changedKeys(before ?? "", existsSync(path) ? readFileSync(path, "utf8") : "").filter(
+          (key) => !TOOLING_CONFIG_KEYS.includes(key.replace(/_/g, "-")),
+        );
         if (changed.length > 0) {
           if (before === undefined) rmSync(path, { force: true });
           else writeFileSync(path, before);
-          throw new Error(`Put back: in ${basename(path)} ${fence.who} changes only ${TOOLING_CONFIG_KEYS.join(", ")} - not ${changed.join(", ")}. ${fence.otherwise}`);
+          throw new Error(
+            `Put back: in ${basename(path)} ${fence.who} changes only ${TOOLING_CONFIG_KEYS.join(", ")} - not ${changed.join(", ")}. ${fence.otherwise}`,
+          );
         }
         return result;
       },

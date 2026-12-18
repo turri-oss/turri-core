@@ -13,10 +13,34 @@ describe("what a job's agents are told, case by case, and nothing more", () => {
   /** Each case alone, and the words that are its own in each block: a job holding only it gets those, and no other case's. */
   const only: Array<{ name: string; cases: JobCases; code: string; review?: string; conformance?: string }> = [
     { name: "fresh", cases: { ...none, fresh: true }, code: "Nothing is built yet", conformance: "There are no conformance tests yet" },
-    { name: "new", cases: { ...none, add: [one] }, code: "- New - build each", review: "- New:", conformance: "- New - write a test for each of its scenarios" },
-    { name: "changed", cases: { ...none, patch: [one] }, code: "- Changed - its text, or a concept it uses", review: "- Changed:", conformance: "- Changed - its text, its scenarios, or a concept it uses" },
-    { name: "regenerated again", cases: { ...none, again: [one] }, code: "- Regenerated again - its code and unit tests are built", review: "- Regenerated again:", conformance: "- Regenerated again - its code was built anew" },
-    { name: "taken out", cases: { ...none, delete: [one] }, code: "- Taken out - remove its code", review: "- Taken out:", conformance: "- Taken out, or its scenarios all taken out - remove its conformance tests" },
+    {
+      name: "new",
+      cases: { ...none, add: [one] },
+      code: "- New - build each",
+      review: "- New:",
+      conformance: "- New - write a test for each of its scenarios",
+    },
+    {
+      name: "changed",
+      cases: { ...none, patch: [one] },
+      code: "- Changed - its text, or a concept it uses",
+      review: "- Changed:",
+      conformance: "- Changed - its text, its scenarios, or a concept it uses",
+    },
+    {
+      name: "regenerated again",
+      cases: { ...none, again: [one] },
+      code: "- Regenerated again - its code and unit tests are built",
+      review: "- Regenerated again:",
+      conformance: "- Regenerated again - its code was built anew",
+    },
+    {
+      name: "taken out",
+      cases: { ...none, delete: [one] },
+      code: "- Taken out - remove its code",
+      review: "- Taken out:",
+      conformance: "- Taken out, or its scenarios all taken out - remove its conformance tests",
+    },
     { name: "mechanical", cases: { ...none, mechanical: true }, code: "- No functional spec is touched", conformance: "- No functional spec is touched" },
   ];
 
@@ -42,7 +66,14 @@ describe("what a job's agents are told, case by case, and nothing more", () => {
 
 describe("what a job's agents are told, by its cases", () => {
   it("tells the coding agent, for each case, what to do with its functional specs - a section for each case the job holds", () => {
-    const mixed = text(codeCasesBlock({ ...none, add: [{ funcId: "log-out", text: "Users log out." }], patch: [{ funcId: "sign-up", text: "Users sign up." }], delete: [{ funcId: "rate", text: "Users rate." }] }));
+    const mixed = text(
+      codeCasesBlock({
+        ...none,
+        add: [{ funcId: "log-out", text: "Users log out." }],
+        patch: [{ funcId: "sign-up", text: "Users sign up." }],
+        delete: [{ funcId: "rate", text: "Users rate." }],
+      }),
+    );
     expect(mixed).toContain("New - build each, and write its unit tests: `log-out` (Users log out.)");
     expect(mixed).toContain("Changed - its text, or a concept it uses: `sign-up` (Users sign up.)");
     expect(mixed).toContain("Do not build it again from scratch.");
@@ -72,7 +103,14 @@ describe("what a job's agents are told, by its cases", () => {
     const input = {
       moduleName: "app",
       diff: "",
-      specifications: { definitions: [], "implementation reqs": ["- :Implementation: is Python 3.13."], "test reqs": [], "functional specs": [], conformance_tests: [], acceptance_tests: [] },
+      specifications: {
+        definitions: [],
+        "implementation reqs": ["- :Implementation: is Python 3.13."],
+        "test reqs": [],
+        "functional specs": [],
+        conformance_tests: [],
+        acceptance_tests: [],
+      },
       funcIds: [],
       required: [],
       linkedResources: [],
@@ -96,7 +134,14 @@ describe("what a job's agents are told, by its cases", () => {
     const prompt = buildSpecDiffPrompt({
       moduleName: "app",
       diff: "",
-      specifications: { definitions: [], "implementation reqs": ["- :Implementation: is Python 3.13."], "test reqs": [], "functional specs": [], conformance_tests: [], acceptance_tests: [] },
+      specifications: {
+        definitions: [],
+        "implementation reqs": ["- :Implementation: is Python 3.13."],
+        "test reqs": [],
+        "functional specs": [],
+        conformance_tests: [],
+        acceptance_tests: [],
+      },
       funcIds: [],
       required: [],
       linkedResources: [],
@@ -118,7 +163,15 @@ describe("what a job's agents are told, by its cases", () => {
   });
 
   it("tells the conformance agent the same, for its tests - a fresh tests folder, new, changed and taken out, and mechanical", () => {
-    const all = text(conformanceCasesBlock({ ...none, fresh: true, add: [{ funcId: "one", text: "One." }], patch: [{ funcId: "two", text: "Two." }], delete: [{ funcId: "three", text: "Three." }] }));
+    const all = text(
+      conformanceCasesBlock({
+        ...none,
+        fresh: true,
+        add: [{ funcId: "one", text: "One." }],
+        patch: [{ funcId: "two", text: "Two." }],
+        delete: [{ funcId: "three", text: "Three." }],
+      }),
+    );
     expect(all).toContain("There are no conformance tests yet: set the tests folder up first");
     expect(all).toContain("New - write a test for each of its scenarios: `one` (One.)");
     expect(all).toContain("bring them in line with its scenarios as they are now");
@@ -136,21 +189,42 @@ describe("what a job's agents are told, by its cases", () => {
       add: [{ funcId: "log-in", text: "Users log in.", module: "base" }],
       patch: [{ funcId: "add-task", text: "Add a task.", module: "app" }],
       scenarios: [
-        { funcId: "log-in", text: "Users log in.", module: "base", added: [scenario("acceptance", "logs-in")], changed: [], removed: [], unchanged: [], rewritten: [] },
-        { funcId: "add-task", text: "Add a task.", module: "app", added: [], changed: [scenario("conformance", "titled")], removed: [scenario("acceptance", "old")], unchanged: [scenario("conformance", "empty")], rewritten: [], codeChanged: "text" },
+        {
+          funcId: "log-in",
+          text: "Users log in.",
+          module: "base",
+          added: [scenario("acceptance", "logs-in")],
+          changed: [],
+          removed: [],
+          unchanged: [],
+          rewritten: [],
+        },
+        {
+          funcId: "add-task",
+          text: "Add a task.",
+          module: "app",
+          added: [],
+          changed: [scenario("conformance", "titled")],
+          removed: [scenario("acceptance", "old")],
+          unchanged: [scenario("conformance", "empty")],
+          rewritten: [],
+          codeChanged: "text",
+        },
       ],
     };
     const agent = text(conformanceCasesBlock(cases, "app"));
-    expect(agent).toContain("- `base:log-in` (Users log in.):\n  - added - write a test for each: \"acceptance scenario logs-in of base:log-in\".");
-    expect(agent).toContain("  - changed - rewrite its tests to the scenario as it reads now: \"conformance scenario titled of app:add-task\".");
-    expect(agent).toContain("  - removed - delete every test labelled with it, and its label, and nothing else: \"acceptance scenario old of app:add-task\".");
-    expect(agent).toContain("  - unchanged, but its code changed - its text, or a file it links, changed - run their tests on the new code: \"conformance scenario empty of app:add-task\".");
+    expect(agent).toContain('- `base:log-in` (Users log in.):\n  - added - write a test for each: "acceptance scenario logs-in of base:log-in".');
+    expect(agent).toContain('  - changed - rewrite its tests to the scenario as it reads now: "conformance scenario titled of app:add-task".');
+    expect(agent).toContain('  - removed - delete every test labelled with it, and its label, and nothing else: "acceptance scenario old of app:add-task".');
+    expect(agent).toContain(
+      '  - unchanged, but its code changed - its text, or a file it links, changed - run their tests on the new code: "conformance scenario empty of app:add-task".',
+    );
     expect(agent).toContain("No test may hold the new code\n  to what only the old code did.");
     const review = text(conformanceReviewCasesBlock(cases, "app"));
     expect(review).toContain("- Unchanged, the code changed under them - a test changed only where it failed on the new code");
-    expect(review).toContain("- Removed - no test labelled with them is left: \"acceptance scenario old of app:add-task\".");
+    expect(review).toContain('- Removed - no test labelled with them is left: "acceptance scenario old of app:add-task".');
     const kept = text(conformanceReviewCasesBlock({ ...cases, scenarios: [{ ...cases.scenarios![1]!, codeChanged: undefined }] }, "app"));
-    expect(kept).toContain("- Unchanged - their tests come out exactly as they were, not rewritten or reworded: \"conformance scenario empty of app:add-task\".");
+    expect(kept).toContain('- Unchanged - their tests come out exactly as they were, not rewritten or reworded: "conformance scenario empty of app:add-task".');
   });
 
   it("tells the conformance agent, and its reviewer, to write anew the tests of a functional spec asked for again - deleted first, never copied back", () => {
@@ -158,16 +232,31 @@ describe("what a job's agents are told, by its cases", () => {
     const cases: JobCases = {
       ...none,
       again: [{ funcId: "add-task", text: "Add a task.", module: "app" }],
-      scenarios: [{ funcId: "add-task", text: "Add a task.", module: "app", added: [], changed: [], removed: [scenario("acceptance", "old")], unchanged: [], rewritten: [scenario("conformance", "titled")] }],
+      scenarios: [
+        {
+          funcId: "add-task",
+          text: "Add a task.",
+          module: "app",
+          added: [],
+          changed: [],
+          removed: [scenario("acceptance", "old")],
+          unchanged: [],
+          rewritten: [scenario("conformance", "titled")],
+        },
+      ],
     };
     const agent = text(conformanceCasesBlock(cases, "app"));
-    expect(agent).toContain("  - written anew - delete every test labelled with it, then write its tests again from the scenario: \"conformance scenario titled of app:add-task\".");
-    expect(agent).toContain("  - removed - delete every test labelled with it, and its label, and nothing else: \"acceptance scenario old of app:add-task\".");
+    expect(agent).toContain(
+      '  - written anew - delete every test labelled with it, then write its tests again from the scenario: "conformance scenario titled of app:add-task".',
+    );
+    expect(agent).toContain('  - removed - delete every test labelled with it, and its label, and nothing else: "acceptance scenario old of app:add-task".');
     expect(agent).toContain("never from the old tests, and never copying them back");
     // Nothing of the code moved under it: no run of old tests on new code.
     expect(agent).not.toContain("run their tests on the new code");
     const review = text(conformanceReviewCasesBlock(cases, "app"));
-    expect(review).toContain("- Written anew, as the person asked - their old tests deleted and written again from the scenario, none left as it was: \"conformance scenario titled of app:add-task\".");
+    expect(review).toContain(
+      '- Written anew, as the person asked - their old tests deleted and written again from the scenario, none left as it was: "conformance scenario titled of app:add-task".',
+    );
   });
 
   it("tells the conformance agent to run the tests of a functional spec regenerated again on its new code, and fix what fails against the spec", () => {
@@ -184,16 +273,30 @@ describe("what a job's agents are told, by its cases", () => {
     const prompt = buildConformancePrompt({
       moduleName: "app",
       funcId: "one",
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": ["- pytest."], "functional specs": ["One."], conformance_tests: [], acceptance_tests: [] },
+      specifications: {
+        definitions: [],
+        "implementation reqs": [],
+        "test reqs": ["- pytest."],
+        "functional specs": ["One."],
+        conformance_tests: [],
+        acceptance_tests: [],
+      },
       funcIds: ["one"],
       linkedResources: [],
       manifest: ["app.py"],
       codeDir: "/b",
       diff: "+One.",
       cases: { ...none, add: [{ funcId: "one", text: "One." }] },
-    } as never);
+    });
     expect(prompt).toContain("New - write a test for each of its scenarios: `one` (One.)");
-    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "<spec>" } as never, functionalities: [], forChange: true, cases: { ...none, mechanical: true } });
+    const review = testReviewTask({
+      buildDir: "/b",
+      conformanceDir: "/t",
+      spec: { moduleName: "app", text: "<spec>" },
+      functionalities: [],
+      forChange: true,
+      cases: { ...none, mechanical: true },
+    });
     expect(review).toContain("Raise no missing test");
     expect(review).toContain("And, of every test the run changed:");
   });

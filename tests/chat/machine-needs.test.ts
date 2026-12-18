@@ -13,16 +13,16 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("what a project's modules need of this machine", () => {
   it("is worked out once and then told from memory, turn after turn - a message never waits for the specs to be parsed again", () => {
-    const work = vi.fn(() => [{ module: "app", needs: [], missing: [] }]);
+    const work = vi.fn(() => [{ module: "app", needs: [], missing: [], older: [] }]);
     const machine = machineNeeds(dir, work);
-    expect(machine.now()).toEqual([{ module: "app", needs: [], missing: [] }]);
+    expect(machine.now()).toEqual([{ module: "app", needs: [], missing: [], older: [] }]);
     machine.now();
     machine.now();
     expect(work).toHaveBeenCalledTimes(1);
   });
 
   it("is not worked out until a turn asks - not when the chat starts, nor after a turn while nothing has asked", async () => {
-    const work = vi.fn(() => [{ module: "app", needs: [], missing: [] }]);
+    const work = vi.fn(() => [{ module: "app", needs: [], missing: [], older: [] }]);
     const machine = machineNeeds(dir, work);
     machine.refreshSoon();
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -33,7 +33,7 @@ describe("what a project's modules need of this machine", () => {
 
   it("is worked out again after a turn only when a spec changed, and the turn before is told what was known last", async () => {
     let calls = 0;
-    const work = vi.fn(() => [{ module: `app ${++calls}`, needs: [], missing: [] }]);
+    const work = vi.fn(() => [{ module: `app ${++calls}`, needs: [], missing: [], older: [] }]);
     const machine = machineNeeds(dir, work);
     expect(machine.now()[0]!.module).toBe("app 1");
     // Nothing changed: not again.

@@ -74,15 +74,11 @@ describe("base", () => {
   });
 
   it("rejects independent base modules", () => {
-    expect(() => plainFileParser("independent_base_main.plain", [data])).toThrow(
-      "There must be a fixed order how base modules are dependent",
-    );
+    expect(() => plainFileParser("independent_base_main.plain", [data])).toThrow("There must be a fixed order how base modules are dependent");
   });
 
   it("rejects diamond base modules", () => {
-    expect(() => plainFileParser("diamond_base_main.plain", [data])).toThrow(
-      "There must be a fixed order how base modules are dependent",
-    );
+    expect(() => plainFileParser("diamond_base_main.plain", [data])).toThrow("There must be a fixed order how base modules are dependent");
   });
 
   it("rejects circular base modules", () => {
@@ -169,10 +165,7 @@ describe("base", () => {
       // dependent.
       ["top also has base after middle", { Top: ["Middle", "Base"], Middle: ["Base"], Base: [] }],
       // Every module also has every module below it as base: only the last module walked is recognised as repeated.
-      [
-        "upper also has base and middle",
-        { Top: ["Base", "Middle", "Upper"], Upper: ["Base", "Middle"], Middle: ["Base"], Base: [] },
-      ],
+      ["upper also has base and middle", { Top: ["Base", "Middle", "Upper"], Upper: ["Base", "Middle"], Middle: ["Base"], Base: [] }],
       // Two branches that meet at a shared base.
       ["two branches share a base", { Top: ["Left", "Right"], Left: ["Base"], Right: ["Base"], Base: [] }],
       ["two branches share a base, right listed first", { Top: ["Right", "Left"], Left: ["Base"], Right: ["Base"], Base: [] }],
@@ -180,21 +173,15 @@ describe("base", () => {
         "two branches share a base two levels down",
         { Top: ["Left", "Right"], Left: ["LeftBase"], Right: ["RightBase"], LeftBase: ["Base"], RightBase: ["Base"], Base: [] },
       ],
-      [
-        "the branches below right share a base",
-        { Top: ["Left", "Right"], Left: ["Base"], Other: ["Base"], Right: ["Left", "Other"], Base: [] },
-      ],
-      [
-        "two branches share a base and top has it too",
-        { Top: ["Base", "Left", "Right"], Left: ["Base"], Right: ["Base"], Base: [] },
-      ],
+      ["the branches below right share a base", { Top: ["Left", "Right"], Left: ["Base"], Other: ["Base"], Right: ["Left", "Other"], Base: [] }],
+      ["two branches share a base and top has it too", { Top: ["Base", "Left", "Right"], Left: ["Base"], Right: ["Base"], Base: [] }],
       // Branches that share no base.
       ["two modules without base", { Top: ["Left", "Right"], Left: [], Right: [] }],
       ["branches without a shared base", { Top: ["Left", "Right"], Left: [], Right: ["Other"], Other: [] }],
       ["a module is listed twice around its dependent", { Top: ["Base", "Middle", "Base"], Middle: ["Base"], Base: [] }],
     ])("rejects the chain where %s with the fixed-order error", (_, basesByModule) => {
       const dir = tmp();
-      writeModulesUsingBaseExports(dir, basesByModule as Record<string, string[]>);
+      writeModulesUsingBaseExports(dir, basesByModule);
       expect(() => parseModuleChain("Top.plain", [dir])).toThrow("There must be a fixed order how base modules are dependent");
     });
   });

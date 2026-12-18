@@ -97,7 +97,15 @@ export function createSessionLaunches(options: {
     run: (launch, code, signal, freed) => {
       const model = options.model(launch.plainFile);
       const onOutput = options.onOutput;
-      return runLaunchAgent({ launch, code, cwd: options.cwd, signal, freed, ...(model !== undefined ? { model } : {}), ...(onOutput !== undefined ? { onDelta: (text: string) => onOutput(launch, text) } : {}) });
+      return runLaunchAgent({
+        launch,
+        code,
+        cwd: options.cwd,
+        signal,
+        freed,
+        ...(model !== undefined ? { model } : {}),
+        ...(onOutput !== undefined ? { onDelta: (text: string) => onOutput(launch, text) } : {}),
+      });
     },
     onChange: options.onChange,
   });
@@ -131,7 +139,8 @@ export function createSessionLaunches(options: {
   const short = (commit: string) => commit.slice(0, 7);
 
   /** The last launch that took the codebase's code on - its own, or one of a module built on it - none superseded. */
-  const lastFor = (codebase: string) => [...track.list()].reverse().find((launch) => launch.status !== "superseded" && track.replacing(launch).includes(codebase));
+  const lastFor = (codebase: string) =>
+    [...track.list()].reverse().find((launch) => launch.status !== "superseded" && track.replacing(launch).includes(codebase));
   /** The person stopped the last launch of the codebase's code: nothing of it runs. */
   const stoppedLast = (codebase: string) => lastFor(codebase)?.status === "stopped";
 
@@ -142,12 +151,18 @@ export function createSessionLaunches(options: {
       const last = lastFor(landing.codebase);
       const by = last?.replacedBy !== undefined ? track.list().find((launch) => launch.id === last.replacedBy) : undefined;
       if (last !== undefined && by !== undefined && by.codebase !== last.codebase) {
-        throw new Error(`what ${last.codebase}'s launch ${last.id} started was stopped for ${by.codebase}'s launch ${by.id}, which needed what it held - nothing of ${landing.codebase} runs to test pulse ${job.id} in.`);
+        throw new Error(
+          `what ${last.codebase}'s launch ${last.id} started was stopped for ${by.codebase}'s launch ${by.id}, which needed what it held - nothing of ${landing.codebase} runs to test pulse ${job.id} in.`,
+        );
       }
-      throw new Error(`nothing of ${landing.codebase} runs - no launch holds pulse ${job.id}'s commit ${short(landing.commit)}, and none that would is waiting.`);
+      throw new Error(
+        `nothing of ${landing.codebase} runs - no launch holds pulse ${job.id}'s commit ${short(landing.commit)}, and none that would is waiting.`,
+      );
     }
     if (!track.holds(landing.codebase, landing.commit)) {
-      throw new Error(`what runs of ${landing.codebase} is ${runs.codebase === landing.codebase ? "its" : `${runs.codebase}'s`} commit ${runs.short}, which does not hold pulse ${job.id}'s commit ${short(landing.commit)} - and no launch that would is waiting.`);
+      throw new Error(
+        `what runs of ${landing.codebase} is ${runs.codebase === landing.codebase ? "its" : `${runs.codebase}'s`} commit ${runs.short}, which does not hold pulse ${job.id}'s commit ${short(landing.commit)} - and no launch that would is waiting.`,
+      );
     }
     return runs;
   };
@@ -190,7 +205,12 @@ export function createSessionLaunches(options: {
       const landing = landedPulses.get(job.id);
       if (landing === undefined) return { later: [], laterSpecs: [], running: [], ...(landedJob(job) && !launchesAfter(job) ? { off: true } : {}) };
       const launch = track.runs(landing.codebase);
-      const base = { commit: landing.commit, running: runningLaunched(launch?.codebase ?? landing.codebase), later: [] as Job[], laterSpecs: [] as PulseSpec[] };
+      const base = {
+        commit: landing.commit,
+        running: runningLaunched(launch?.codebase ?? landing.codebase),
+        later: [] as Job[],
+        laterSpecs: [] as PulseSpec[],
+      };
       if (landing.notAsked !== undefined) return { ...base, notAsked: landing.notAsked };
       if (landing.launch === undefined) return { ...base, off: true };
       if (launch === undefined || !track.holds(landing.codebase, landing.commit)) return { ...base, stopped: true };
@@ -205,7 +225,10 @@ export function createSessionLaunches(options: {
             other.id !== job.id &&
             theirs !== undefined &&
             theirs.commit !== landing.commit &&
-            holdsAcross({ codebase: landing.codebase, commit: landing.commit }, { codebase: theirs.codebase, moduleDir: at(theirs.codebase), commit: theirs.commit }) &&
+            holdsAcross(
+              { codebase: landing.codebase, commit: landing.commit },
+              { codebase: theirs.codebase, moduleDir: at(theirs.codebase), commit: theirs.commit },
+            ) &&
             holdsAcross({ codebase: theirs.codebase, commit: theirs.commit }, { codebase: launch.codebase, moduleDir: launch.moduleDir, commit: launch.commit })
           );
         })

@@ -80,20 +80,20 @@ describe("gates", () => {
   });
 
   it("are rejected when they name a step that does not exist", () => {
-    expect(() =>
-      skill("Do it.\n", "metadata:\n  gates:\n    - after: nope\n      review:\n        rubric: ./r.md\n"),
-    ).toThrow(/gate references unknown step 'nope'/);
+    expect(() => skill("Do it.\n", "metadata:\n  gates:\n    - after: nope\n      review:\n        rubric: ./r.md\n")).toThrow(
+      /gate references unknown step 'nope'/,
+    );
   });
 });
 
 describe("what each step does", () => {
   it("comes from metadata.phases, a line a step by its name", () => {
-    const s = skill("## Steps\n\n### first\n\nDo it.\n\n### second\n\nThen this.\n", "metadata:\n  phases:\n    first: \"reads the spec\"\n");
+    const s = skill("## Steps\n\n### first\n\nDo it.\n\n### second\n\nThen this.\n", 'metadata:\n  phases:\n    first: "reads the spec"\n');
     expect(s.steps.map((step) => step.about)).toEqual(["reads the spec", undefined]);
   });
 
   it("is rejected when it describes a step that does not exist", () => {
-    expect(() => skill("## Steps\n\n### first\n\nDo it.\n", "metadata:\n  phases:\n    nope: \"does nothing\"\n")).toThrow(
+    expect(() => skill("## Steps\n\n### first\n\nDo it.\n", 'metadata:\n  phases:\n    nope: "does nothing"\n')).toThrow(
       /'metadata.phases' describes unknown step 'nope'/,
     );
   });

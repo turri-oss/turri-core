@@ -28,7 +28,10 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
     createAgentSession: async ({ resourceLoader }: { resourceLoader: DefaultResourceLoader }) => {
       const state = { isStreaming: false, did: [] as string[], tools: new Map<string, Tool>() };
       sessions.push(state);
-      const api = new Proxy({}, { get: (_target, key) => (key === "registerTool" ? (tool: Tool & { name: string }) => state.tools.set(tool.name, tool) : () => undefined) });
+      const api = new Proxy(
+        {},
+        { get: (_target, key) => (key === "registerTool" ? (tool: Tool & { name: string }) => state.tools.set(tool.name, tool) : () => undefined) },
+      );
       for (const factory of resourceLoader.factories) factory(api);
       const session = {
         get isStreaming() {
@@ -121,14 +124,18 @@ function silentDialogs() {
 /** The chat's ask_user, called as its agent calls it in a turn stopped by `turn`. */
 function askUser(chat: number, question: string, turn = new AbortController()): Promise<string> {
   const tool = sessions[chat]!.tools.get("ask_user")!;
-  return tool.execute("call", { question, options: ["Yes", "No"] }, turn.signal, undefined, { hasUI: false, signal: turn.signal }).then((result) => result.content[0]!.text);
+  return tool
+    .execute("call", { question, options: ["Yes", "No"] }, turn.signal, undefined, { hasUI: false, signal: turn.signal })
+    .then((result) => result.content[0]!.text);
 }
 
 /** A front end asking through those dialogs. */
 const asking = (dialogs: AskUserIO) => ({
   frontend: {
     ask: (question: import("../../src/session/session.ts").Question, { signal }: { signal: AbortSignal }) =>
-      question.kind === "select" ? dialogs.select(question.title, question.options, question.context, question.at, { signal }) : dialogs.input(question.title, question.context, { signal }),
+      question.kind === "select"
+        ? dialogs.select(question.title, question.options, question.context, question.at, { signal })
+        : dialogs.input(question.title, question.context, { signal }),
   },
 });
 

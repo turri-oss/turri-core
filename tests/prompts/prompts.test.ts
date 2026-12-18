@@ -145,11 +145,18 @@ function promptUses(): { calls: PromptCall[]; strings: Set<string> } {
         const where = `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
         const dynamic = nameArg === undefined || !(ts.isStringLiteral(nameArg) || ts.isNoSubstitutionTemplateLiteral(nameArg));
         const name =
-          nameArg === undefined ? "" : ts.isStringLiteral(nameArg) || ts.isNoSubstitutionTemplateLiteral(nameArg) ? nameArg.text : ts.isTemplateExpression(nameArg) ? nameArg.head.text : "";
+          nameArg === undefined
+            ? ""
+            : ts.isStringLiteral(nameArg) || ts.isNoSubstitutionTemplateLiteral(nameArg)
+              ? nameArg.text
+              : ts.isTemplateExpression(nameArg)
+                ? nameArg.head.text
+                : "";
         let values: string[] | null = [];
         if (valuesArg !== undefined) {
           values =
-            ts.isObjectLiteralExpression(valuesArg) && valuesArg.properties.every((p) => (ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name)) || ts.isShorthandPropertyAssignment(p))
+            ts.isObjectLiteralExpression(valuesArg) &&
+            valuesArg.properties.every((p) => (ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name)) || ts.isShorthandPropertyAssignment(p))
               ? valuesArg.properties.map((p) => (p.name as ts.Identifier | ts.StringLiteral).text)
               : null;
         }
@@ -181,7 +188,8 @@ describe("the prompts in genome/prompts", () => {
       // A name made as the code runs - `capture/${name}` - can be any prompt of its folder whose name in it the code
       // has as a string: each is held to the values given.
       const named = call.dynamic ? names.filter((name) => name.startsWith(call.name) && strings.has(name.slice(call.name.length))) : [call.name];
-      if (call.dynamic && (!call.name.endsWith("/") || named.length === 0)) wrong.push(`${call.where}: a name made as the code runs is \`<folder>/\${...}\`, its folder holding prompts`);
+      if (call.dynamic && (!call.name.endsWith("/") || named.length === 0))
+        wrong.push(`${call.where}: a name made as the code runs is \`<folder>/\${...}\`, its folder holding prompts`);
       for (const name of named) {
         if (!names.includes(name)) {
           wrong.push(`${call.where}: no prompt ${name} in genome/prompts`);

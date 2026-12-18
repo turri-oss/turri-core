@@ -18,9 +18,7 @@ export function createWriteArtifactTool(runDir: string) {
   return defineTool({
     name: "write_artifact",
     label: "Write artifact",
-    description:
-      "Write this step's deliverable. Path must be the artifact path given in the step instructions. " +
-      "Overwrites any previous attempt.",
+    description: "Write this step's deliverable. Path must be the artifact path given in the step instructions. " + "Overwrites any previous attempt.",
     promptSnippet: "write the current step's deliverable to its artifact path",
     executionMode: "sequential",
     parameters: Type.Object({
@@ -71,7 +69,7 @@ export function createVerdictTool(onVerdict: (v: Verdict) => void) {
     executionMode: "sequential",
     parameters: VerdictSchema,
     async execute(_id, params) {
-      onVerdict(params as Verdict);
+      onVerdict(params);
       return {
         content: [{ type: "text" as const, text: "Verdict recorded." }],
         details: params,
@@ -80,7 +78,6 @@ export function createVerdictTool(onVerdict: (v: Verdict) => void) {
     },
   });
 }
-
 
 import { isChat, type AskUser } from "../agent/index.ts";
 import { describeFindings, describeQuestions, type LiveReviewer } from "./live-review.ts";
@@ -128,13 +125,11 @@ export function createAskUserTool(
       options: Type.Optional(
         Type.Array(Type.String(), {
           description:
-            "Concrete choices to offer. The user can always pick \"Something else…\" and type instead, or " +
-            "\"Chat about this\" to talk the question over with you first, so offering options never traps them.",
+            'Concrete choices to offer. The user can always pick "Something else…" and type instead, or ' +
+            '"Chat about this" to talk the question over with you first, so offering options never traps them.',
         }),
       ),
-      multi_select: Type.Optional(
-        Type.Boolean({ description: "Let the user pick several of the options." }),
-      ),
+      multi_select: Type.Optional(Type.Boolean({ description: "Let the user pick several of the options." })),
       context: Type.Optional(
         Type.String({
           description:
@@ -143,16 +138,14 @@ export function createAskUserTool(
       ),
       free_form: Type.Optional(
         Type.Boolean({
-          description:
-            "Ask without options, for a genuinely open question. Required when options is omitted.",
+          description: "Ask without options, for a genuinely open question. Required when options is omitted.",
         }),
       ),
       ...(gate !== undefined
         ? {
             confirms_phase: Type.Optional(
               Type.Boolean({
-                description:
-                  "This asks the person to confirm the phase's summary before it ends. It is not counted among the phase's questions.",
+                description: "This asks the person to confirm the phase's summary before it ends. It is not counted among the phase's questions.",
               }),
             ),
           }
@@ -212,7 +205,6 @@ export function createEndQuestionsTool(questioning: Pick<Questioning, "end">) {
     },
   });
 }
-
 
 /**
  * Everything the reviewer has to say since the last tool call.

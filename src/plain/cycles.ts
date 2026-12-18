@@ -161,10 +161,18 @@ function* allCycles<T>(graph: Graph<T>): Generator<T[]> {
     const { component } = components.shift()!;
     const s = [...component].reduce((a, b) => (position.get(a)! <= position.get(b)! ? a : b));
     const adjacency = new Map<T, T[]>();
-    for (const node of component) adjacency.set(node, successors.get(node)!.filter((target) => component.has(target)));
+    for (const node of component)
+      adjacency.set(
+        node,
+        successors.get(node)!.filter((target) => component.has(target)),
+      );
     yield* cyclesThrough(adjacency, s);
     adjacency.delete(s);
-    for (const [node, targets] of adjacency) adjacency.set(node, targets.filter((target) => target !== s));
+    for (const [node, targets] of adjacency)
+      adjacency.set(
+        node,
+        targets.filter((target) => target !== s),
+      );
     pushComponents(adjacency);
   }
 }

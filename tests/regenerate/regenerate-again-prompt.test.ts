@@ -12,9 +12,18 @@ const tree = (definitions: string[], reqs: string[], specs: Array<[string, strin
 
 describe("a functional spec regenerated again, as the coding agent reads it", () => {
   it("is told apart from a change - to regenerate again, with its text as it is now", () => {
-    const marked = tree([], [], [["log-in", "Log in with a token."], ["show-feed", "Show the feed."]]) as Record<string, unknown>;
-    const specs = (marked["functional specs"] as Array<{ markdown: string }>).map((entry, index) => (index === 1 ? { ...entry, regenerate_again: true } : entry));
-    const text = describeSpecChange(changesBetween(serializeTree({ ...marked, "functional specs": specs } as never), serializeTree(marked as never)));
+    const marked = tree(
+      [],
+      [],
+      [
+        ["log-in", "Log in with a token."],
+        ["show-feed", "Show the feed."],
+      ],
+    ) as Record<string, unknown>;
+    const specs = (marked["functional specs"] as Array<{ markdown: string }>).map((entry, index) =>
+      index === 1 ? { ...entry, regenerate_again: true } : entry,
+    );
+    const text = describeSpecChange(changesBetween(serializeTree({ ...marked, "functional specs": specs }), serializeTree(marked)));
     expect(text).toContain('<functional specs change="1 to regenerate again">');
     expect(text).toContain("To regenerate again - built already, and regenerated again:\n  functional spec `show-feed`:\n    Show the feed.");
     expect(text).not.toContain("before:");
@@ -22,11 +31,18 @@ describe("a functional spec regenerated again, as the coding agent reads it", ()
 });
 
 describe("a spec change, as the coding agent reads it", () => {
-  const before = tree(["- :Api: is the API, described in `api.md`.", "- :Token: is a token."], ["- :Implementation: builds photo URLs from `photo_url`."], [["log-in", "Log in with :Token:."]]);
+  const before = tree(
+    ["- :Api: is the API, described in `api.md`.", "- :Token: is a token."],
+    ["- :Implementation: builds photo URLs from `photo_url`."],
+    [["log-in", "Log in with :Token:."]],
+  );
   const after = tree(
     ["- :Page: is a page.", "- :Api: is the API, defined by `api.yaml`.", "- :Token: is a token for 7 days.", "- :Feed: is the list on :Page:."],
     ["- :Implementation: builds photo URLs from the `photo_url` of :Page:."],
-    [["log-in", "Log in with :Token:."], ["show-feed", "Show :Feed: at `/`.\n  - Newest first."]],
+    [
+      ["log-in", "Log in with :Token:."],
+      ["show-feed", "Show :Feed: at `/`.\n  - Newest first."],
+    ],
   );
   const text = describeSpecChange(changesBetween(serializeTree(before), serializeTree(after)));
 
@@ -70,7 +86,12 @@ describe("a spec change, as the coding agent reads it", () => {
   });
 
   it("is what the unit test review is shown too, told that behaviour is what a functional spec or a req states", () => {
-    const spec = reviewedSpec({ moduleName: "app", specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never, funcIds: [], change: text });
+    const spec = reviewedSpec({
+      moduleName: "app",
+      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never,
+      funcIds: [],
+      change: text,
+    });
     const prompt = unitReviewTask({ buildDir: "/code", what: "the spec change to module `app`", spec, forChange: true });
     expect(prompt).toContain(`<new in this work>\n<spec change>\n${text}\n</spec change>\n</new in this work>`);
     expect(prompt).toContain("Behaviour is what a functional spec or an implementation req states.");
@@ -83,19 +104,36 @@ describe("a functional spec with acceptance scenarios, in a spec change", () => 
   const withTests = (specs: Array<{ id: string; markdown: string; tests: Array<[string, string]> }>) => ({
     "functional specs": specs.map(({ id, markdown, tests }) => ({ id, markdown, acceptance_tests: tests.map(([scenario, text]) => ({ id: scenario, text })) })),
   });
-  const before = withTests([{ id: "cube-ray", markdown: "A :Cube: is intersected by a :Ray:.", tests: [["through", "ray(point(5,0.5,0), vector(-1,0,0)) should give T 4 and 6."]] }]);
-  const after = withTests([
-    { id: "cube-ray", markdown: "A :Cube: is intersected by a :Ray:.", tests: [["through", "ray(point(5,0.5,0), vector(-1,0,0)) should give T 4 and 6."], ["misses", "ray(point(2,2,0), vector(0,0,-1)) should give no intersections."]] },
-    { id: "cube-normal", markdown: "A :Cube: has a normal on each face.", tests: [["faces", "The normal at (1,0.5,-0.8) should be (1,0,0)\nand at (-1,-0.2,0.9) should be (-1,0,0)."]] },
+  const before = withTests([
+    { id: "cube-ray", markdown: "A :Cube: is intersected by a :Ray:.", tests: [["through", "ray(point(5,0.5,0), vector(-1,0,0)) should give T 4 and 6."]] },
   ]);
-  const text = describeSpecChange(changesBetween(serializeTree(before as never), serializeTree(after as never)));
+  const after = withTests([
+    {
+      id: "cube-ray",
+      markdown: "A :Cube: is intersected by a :Ray:.",
+      tests: [
+        ["through", "ray(point(5,0.5,0), vector(-1,0,0)) should give T 4 and 6."],
+        ["misses", "ray(point(2,2,0), vector(0,0,-1)) should give no intersections."],
+      ],
+    },
+    {
+      id: "cube-normal",
+      markdown: "A :Cube: has a normal on each face.",
+      tests: [["faces", "The normal at (1,0.5,-0.8) should be (1,0,0)\nand at (-1,-0.2,0.9) should be (-1,0,0)."]],
+    },
+  ]);
+  const text = describeSpecChange(changesBetween(serializeTree(before), serializeTree(after)));
 
   it("shows each scenario's id and text, never the object it is parsed into", () => {
     expect(text).not.toContain("[object Object]");
-    expect(text).toContain("      <acceptance tests>\n        # through\n        ray(point(5,0.5,0), vector(-1,0,0)) should give T 4 and 6.\n        # misses\n        ray(point(2,2,0), vector(0,0,-1)) should give no intersections.");
+    expect(text).toContain(
+      "      <acceptance tests>\n        # through\n        ray(point(5,0.5,0), vector(-1,0,0)) should give T 4 and 6.\n        # misses\n        ray(point(2,2,0), vector(0,0,-1)) should give no intersections.",
+    );
   });
 
   it("keeps a scenario of several lines under its tag, each line indented", () => {
-    expect(text).toContain("  <acceptance tests>\n    # faces\n    The normal at (1,0.5,-0.8) should be (1,0,0)\n    and at (-1,-0.2,0.9) should be (-1,0,0).\n    </acceptance tests>");
+    expect(text).toContain(
+      "  <acceptance tests>\n    # faces\n    The normal at (1,0.5,-0.8) should be (1,0,0)\n    and at (-1,-0.2,0.9) should be (-1,0,0).\n    </acceptance tests>",
+    );
   });
 });

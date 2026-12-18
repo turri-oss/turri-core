@@ -164,7 +164,11 @@ describe("a host following a module that waits for its script", () => {
 
   it("is told as it starts and stops waiting for its conformance testing script, once its code is built", async () => {
     writeUnitScript();
-    writePlain(dir, "app.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: are written.\n\n***functional specs***\n\n# add-task\nAdd a task to the list.\n");
+    writePlain(
+      dir,
+      "app.plain",
+      "***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: are written.\n\n***functional specs***\n\n# add-task\nAdd a task to the list.\n",
+    );
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
     writeFileSync(join(dir, "tests", "app", "add-task.plain"), testPlainFile("app", "add-task", { conformance: ["# adds-one\nAdding Milk lists Milk."] }));
     const { run } = runner();

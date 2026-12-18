@@ -5,25 +5,30 @@ import {
   builtInto,
   captureBrief,
   captureCoverage,
+  capturedCodebase,
   capturedText,
   captureRefusal,
   captureReportFile,
   captureStartedText,
   captureTarget,
   captureUnfinished,
+  finishedProgress,
+  finishPiece,
+  keepProgress,
   prepareCapture,
+  progressText,
+  reportProgress,
+  startedProgress,
+  type CaptureProgress,
 } from "../capture/index.ts";
-import { capturedCodebase, finishPiece } from "../capture/index.ts";
-import { finishedProgress, keepProgress, progressText, reportProgress, startedProgress, type CaptureProgress } from "../capture/index.ts";
 import { echoCommand, shownAfterCommand } from "./chat-commands-work.ts";
 import { CAPTURE_MESSAGE, CAPTURE_REPORT_MESSAGE, sendChatMessage } from "./chat-entries.ts";
 import { captureOf, capturingInto, projectHooks } from "./chat-state.ts";
 import type { ChatLink, TurriCore } from "./chats.ts";
-import { configOverrides, modelSpec } from "../project/index.ts";
+import { configOverrides, modelSpec, testingScriptSkill } from "../project/index.ts";
 import { SENTINEL } from "../sentinel/index.ts";
 import { recordChatInto } from "../ledger/index.ts";
 import { scriptsBeingWrittenIn, scriptsWritten } from "../pulses/index.ts";
-import { testingScriptSkill } from "../project/index.ts";
 import { emitSessionEvent } from "./events.ts";
 
 export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: ChatLink) {
@@ -50,7 +55,12 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
     const told = hooks?.captured;
     if (told === undefined || link.role === SENTINEL) return;
     hooks!.captured = undefined;
-    sendChatMessage(pi, { customType: CAPTURE_REPORT_MESSAGE, content: capturedText(cwd, told.summary), display: true, details: { report: captureReportFile(cwd) } });
+    sendChatMessage(pi, {
+      customType: CAPTURE_REPORT_MESSAGE,
+      content: capturedText(cwd, told.summary),
+      display: true,
+      details: { report: captureReportFile(cwd) },
+    });
   });
   let finished: { root: string; plainDir: string; summary: string; what?: string } | undefined;
   pi.on("agent_settled", () => {
@@ -100,7 +110,13 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
           customType: CAPTURE_MESSAGE,
           content: captureBrief(prepared, { unattended, chatCwd: cwd }),
           display: false,
-          details: { root: prepared.root, plainDir: prepared.plainDir, started: Date.now(), piece: prepared.piece.number, ...(prepared.piece.what !== undefined ? { what: prepared.piece.what } : {}) },
+          details: {
+            root: prepared.root,
+            plainDir: prepared.plainDir,
+            started: Date.now(),
+            piece: prepared.piece.number,
+            ...(prepared.piece.what !== undefined ? { what: prepared.piece.what } : {}),
+          },
         },
         { triggerTurn: true, deliverAs: "followUp" },
       );
@@ -121,18 +137,21 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
       parameters: Type.Object({
         files: Type.Optional(
           Type.Array(Type.String(), {
-            description: "Only these working files or folders, by path in the working folder - a folder for every Markdown file in it: the writers' folders, to see what they captured rather than what was planned.",
+            description:
+              "Only these working files or folders, by path in the working folder - a folder for every Markdown file in it: the writers' folders, to see what they captured rather than what was planned.",
           }),
         ),
         code: Type.Optional(
           Type.Array(Type.String(), {
-            description: "Only this code: files or folders, by path in the codebase as the map names them - a piece's code, to see what of it is not named yet. By default all of it.",
+            description:
+              "Only this code: files or folders, by path in the codebase as the map names them - a piece's code, to see what of it is not named yet. By default all of it.",
           }),
         ),
       }),
       async execute(_id, params, _signal, _onUpdate, ctx) {
         const into = capturingInto(ctx);
-        if (into === undefined) return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
+        if (into === undefined)
+          return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
         return { content: [{ type: "text" as const, text: captureCoverage(into, params.files, params.code) }], details: {} };
       },
     }),
@@ -153,7 +172,9 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
           Type.Array(
             Type.Object({
               title: Type.String({ description: "The phase in a few words, as the person reads it: `Write the modules`." }),
-              share: Type.Optional(Type.Number({ description: "Its share of the whole work, against the other phases': the phase that takes longest the largest. Default 1." })),
+              share: Type.Optional(
+                Type.Number({ description: "Its share of the whole work, against the other phases': the phase that takes longest the largest. Default 1." }),
+              ),
             }),
             { description: "Your plan: the phases you will go through, in order. Given first, and again whole whenever it changes." },
           ),
@@ -165,7 +186,8 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
       }),
       async execute(_id, params, _signal, _onUpdate, ctx) {
         const capture = captureOf(ctx);
-        if (capture === undefined) return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
+        if (capture === undefined)
+          return { content: [{ type: "text" as const, text: "This chat is capturing no codebase: /capture starts one." }], details: { failed: true } };
         const from = progress !== undefined && progress.plainDir === capture.plainDir ? progress : startedProgress(capture.root, capture.plainDir);
         const result = reportProgress({ ...from, working: true }, params);
         if ("problem" in result) return { content: [{ type: "text" as const, text: `${result.problem} The bar is as it was.` }], details: { failed: true } };
@@ -176,7 +198,9 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
           content: [{ type: "text" as const, text: `Shown to the person: ${progressText(now)}.` }],
           details: {
             ...(params.phases !== undefined ? { plan: now.phases.map((phase) => phase.title) } : {}),
-            ...(now.current !== from.current && now.current >= 0 && now.current < now.phases.length ? { started: { phase: now.current + 1, of: now.phases.length, title: now.phases[now.current]!.title } } : {}),
+            ...(now.current !== from.current && now.current >= 0 && now.current < now.phases.length
+              ? { started: { phase: now.current + 1, of: now.phases.length, title: now.phases[now.current]!.title } }
+              : {}),
           },
         };
       },
@@ -220,7 +244,12 @@ export function registerCapture(pi: ExtensionAPI, session: TurriCore, link: Chat
         const left = captureUnfinished(into, capture?.started !== undefined ? { since: capture.started } : {});
         if (left.length > 0) {
           return {
-            content: [{ type: "text" as const, text: ["The capture is not done yet:", ...left.map((item) => `- ${item}`), "Put each right, then call submit_capture again."].join("\n") }],
+            content: [
+              {
+                type: "text" as const,
+                text: ["The capture is not done yet:", ...left.map((item) => `- ${item}`), "Put each right, then call submit_capture again."].join("\n"),
+              },
+            ],
             details: { failed: true, left },
           };
         }

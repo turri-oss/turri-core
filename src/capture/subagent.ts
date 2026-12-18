@@ -5,7 +5,16 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, confinedTools, createExecutor, DEFAULT_TURN_LIMIT_MS, timeTurns } from "../agent/index.ts";
-import { addAgentReport, currentChat, describeUsage, withActivity, type ActivitySink, type AgentTally, type TranscriptEntry, type UsageReport } from "../context/index.ts";
+import {
+  addAgentReport,
+  currentChat,
+  describeUsage,
+  withActivity,
+  type ActivitySink,
+  type AgentTally,
+  type TranscriptEntry,
+  type UsageReport,
+} from "../context/index.ts";
 import { projectAgentsBlock, projectRootOf, readProjectConfig, roleTurnLimitMs, slashed, subagentAgentsFiles } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { formatDuration } from "../pulses/index.ts";
@@ -302,10 +311,16 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
         Type.Array(Type.String(), { description: "The folders it may read, absolute or from this folder; it starts in the first. Default: this folder." }),
       ),
       writes: Type.Optional(
-        Type.String({ description: "A folder it writes in - made if missing, absolute or from this folder: where it writes ***plain or other files its task asks for. Default: none, it writes nothing." }),
+        Type.String({
+          description:
+            "A folder it writes in - made if missing, absolute or from this folder: where it writes ***plain or other files its task asks for. Default: none, it writes nothing.",
+        }),
       ),
       shell: Type.Optional(
-        Type.Boolean({ description: "Give it a shell in a copy of the first folder - made for it, removed when it ends - to install and run the code and its tests. Default: false." }),
+        Type.Boolean({
+          description:
+            "Give it a shell in a copy of the first folder - made for it, removed when it ends - to install and run the code and its tests. Default: false.",
+        }),
       ),
       result_file: Type.Optional(Type.String({ description: "A file its result is saved to as well, absolute or from this folder - its folder is made." })),
       name: Type.Optional(Type.String({ description: "A short name for it, shown as it works and in its log: its part." })),
@@ -357,7 +372,10 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
       update();
       // Outside every project, the original's above all: a tool that looks up the folders for its manifest - uv, npm - finds
       // the copy's own, never the original's, which its walls would refuse.
-      const runDir = params.shell === true ? join(tmpdir(), "turri-subagent", `${name.replace(/[^\w.-]+/g, "-").slice(0, 40)}-${randomBytes(4).toString("hex")}`) : undefined;
+      const runDir =
+        params.shell === true
+          ? join(tmpdir(), "turri-subagent", `${name.replace(/[^\w.-]+/g, "-").slice(0, 40)}-${randomBytes(4).toString("hex")}`)
+          : undefined;
       try {
         if (writes !== undefined) mkdirSync(writes, { recursive: true });
         let workdir = folders[0]!;
@@ -457,7 +475,12 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
         }
         if (tracked !== undefined) deps.registry?.finish(tracked.id, "succeeded");
         return {
-          content: [{ type: "text" as const, text: `${resultFile !== undefined ? `The result of sub-agent ${name}, saved to ${shown(resultFile)}:\n\n` : ""}${result}` }],
+          content: [
+            {
+              type: "text" as const,
+              text: `${resultFile !== undefined ? `The result of sub-agent ${name}, saved to ${shown(resultFile)}:\n\n` : ""}${result}`,
+            },
+          ],
           details: { name, ...(resultFile !== undefined ? { resultFile } : {}), ...(writes !== undefined ? { writes } : {}) },
         };
       } catch (error) {

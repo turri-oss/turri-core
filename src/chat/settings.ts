@@ -1,12 +1,19 @@
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { applyBedrockRegion } from "../models/index.ts";
-import { CONFIG_FILE, configOverrides, dropConfigOverride, globalConfigDir, LEGACY_CONFIG_FILE, modelSpec, moduleConfigFile, moduleConfigsOf, shownGlobalConfigFile, splitModelSpec, THINKING_LEVELS, usesLegacyConfig } from "../project/index.ts";
+import { applyBedrockRegion, describeResolution, resolveModel } from "../models/index.ts";
 import {
+  CONFIG_FILE,
+  configOverrides,
   currentValue,
   dotenvFiles,
+  dropConfigOverride,
   EFFECT_TEXT,
+  globalConfigDir,
+  LEGACY_CONFIG_FILE,
+  modelSpec,
+  moduleConfigFile,
+  moduleConfigsOf,
   overriddenBy,
   parseValue,
   pathOptions,
@@ -16,14 +23,17 @@ import {
   settingOf,
   settings,
   settingTakes,
+  shownGlobalConfigFile,
   shownValue,
+  splitModelSpec,
+  THINKING_LEVELS,
+  TurriError,
+  usesLegacyConfig,
   writeGlobalSetting,
   writeSetting,
   type Setting,
 } from "../project/index.ts";
-import { TurriError } from "../project/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
-import { describeResolution, resolveModel } from "../models/index.ts";
 import { loadRules } from "../prompts/index.ts";
 
 /**
@@ -118,10 +128,12 @@ export async function changeSetting(
     const said = hooks.parallelJobs(typeof value === "number" ? value : undefined);
     if (said !== undefined) notes.push(said);
   }
-  if (adopting) notes.push(`${LEGACY_CONFIG_FILE} was copied to ${CONFIG_FILE} first - turri reads its own file from now on, and leaves ${LEGACY_CONFIG_FILE} as it is.`);
+  if (adopting)
+    notes.push(`${LEGACY_CONFIG_FILE} was copied to ${CONFIG_FILE} first - turri reads its own file from now on, and leaves ${LEGACY_CONFIG_FILE} as it is.`);
   if (module !== undefined) notes.push(`It holds for ${module}.plain and every module built on it that has no file of its own, over ${CONFIG_FILE}.`);
   notes.push(...overriddenBy(cwd, text, setting, module, { global }));
-  const what = value === undefined ? `${setting.key} unset - ${module !== undefined ? `${CONFIG_FILE}'s holds` : setting.unset}` : `${setting.key}: ${shownValue(value)}`;
+  const what =
+    value === undefined ? `${setting.key} unset - ${module !== undefined ? `${CONFIG_FILE}'s holds` : setting.unset}` : `${setting.key}: ${shownValue(value)}`;
   return { file, said: [`${what} - written to ${file}, ${EFFECT_TEXT[setting.effect]}.`, ...notes].join("\n") };
 }
 
@@ -140,7 +152,8 @@ export function givenWay(cwd: string, which: "codingModel" | "harnessModel", wha
 export function givenValue(cwd: string, setting: Setting, value: unknown, known?: (model: string) => boolean): unknown {
   if (value === undefined || value === null) return undefined;
   if (setting.kind === "list") {
-    if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) throw new TurriError("refused", `${setting.key} takes ${settingTakes(setting)}.`);
+    if (!Array.isArray(value) || !value.every((item) => typeof item === "string"))
+      throw new TurriError("refused", `${setting.key} takes ${settingTakes(setting)}.`);
     const unknown = setting.options !== undefined && setting.options.length > 0 ? value.filter((item) => !setting.options!.includes(item)) : [];
     if (unknown.length > 0) throw new TurriError("refused", `Not one of ${setting.key}'s: ${unknown.join(", ")}. It takes ${setting.options!.join(", ")}.`);
     return [...value];
@@ -157,7 +170,9 @@ export function givenValue(cwd: string, setting: Setting, value: unknown, known?
 function outsideProject(cwd: string, setting: Setting, typed: string): string | undefined {
   if (setting.kind !== "path" || /^(unset|default|none|-)$/i.test(typed.trim())) return undefined;
   const inside = relative(cwd, resolve(cwd, typed.trim()));
-  return inside.startsWith("..") || isAbsolute(inside) ? `${setting.key} takes a path inside the project, from its root - ${typed.trim()} is outside it.` : undefined;
+  return inside.startsWith("..") || isAbsolute(inside)
+    ? `${setting.key} takes a path inside the project, from its root - ${typed.trim()} is outside it.`
+    : undefined;
 }
 
 export interface SettingsOptions {
@@ -357,7 +372,10 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
     }
     if (chosen === ROLES_ENTRY) {
       const roles = all.filter((setting) => setting.key.startsWith("models."));
-      const role = await ctx.ui.select("Which role's model or turn limit?", roles.map((setting) => listLine(setting, text)));
+      const role = await ctx.ui.select(
+        "Which role's model or turn limit?",
+        roles.map((setting) => listLine(setting, text)),
+      );
       return role === undefined ? undefined : roles.find((setting) => role.startsWith(`${setting.key}:`));
     }
     return top.find((setting) => chosen.startsWith(`${setting.key}:`));
@@ -408,22 +426,32 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         const setting = settingOf(rest.slice(0, space), options.rules());
         if (setting === undefined || setting.key === "module") return null;
         const typed = rest.slice(space + 1).trimStart();
-        const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(0, COMPLETIONS_SHOWN);
+        const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(
+          0,
+          COMPLETIONS_SHOWN,
+        );
         return items.length === 0 ? null : items.map((candidate) => ({ value: `--global ${setting.key} ${candidate}`, label: candidate }));
       }
       const space = prefix.indexOf(" ");
       if (space === -1) {
         const word = prefix.trim().toLowerCase();
         const items = [
-          ...all.filter((setting) => setting.key.startsWith(word)).map((setting) => ({ value: `${setting.key} `, label: setting.key, description: setting.about })),
-          ...("--global".startsWith(word) ? [{ value: "--global ", label: "--global", description: `your global ${shownGlobalConfigFile()}, read under every project's` }] : []),
+          ...all
+            .filter((setting) => setting.key.startsWith(word))
+            .map((setting) => ({ value: `${setting.key} `, label: setting.key, description: setting.about })),
+          ...("--global".startsWith(word)
+            ? [{ value: "--global ", label: "--global", description: `your global ${shownGlobalConfigFile()}, read under every project's` }]
+            : []),
         ];
         return items.length === 0 ? null : items;
       }
       const setting = settingOf(prefix.slice(0, space), options.rules());
       if (setting === undefined) return null;
       const typed = prefix.slice(space + 1).trimStart();
-      const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(0, COMPLETIONS_SHOWN);
+      const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(
+        0,
+        COMPLETIONS_SHOWN,
+      );
       return items.length === 0 ? null : items.map((candidate) => ({ value: `${setting.key} ${candidate}`, label: candidate }));
     },
     handler: async (args, ctx) => {
@@ -440,7 +468,10 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
           const near = settings(options.rules())
             .filter((entry) => (!global || entry.key !== "module") && entry.key.includes(key.toLowerCase()))
             .map((entry) => entry.key);
-          ctx.ui.notify(`No setting ${key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : ` /settings${global ? " --global" : ""} alone lists them.`}`, "error");
+          ctx.ui.notify(
+            `No setting ${key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : ` /settings${global ? " --global" : ""} alone lists them.`}`,
+            "error",
+          );
           return;
         }
       }
@@ -471,14 +502,16 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         "model, pass model to regenerate or conform instead.",
       promptSnippet: "read the project's settings, or change one when the user asks - the coding model among them",
       promptGuidelines: [
-        "Change a setting only when the user asks for it - \"regenerate with gpt 5.5 from now on\" is coding-model - and say what it is now and when it takes effect.",
+        'Change a setting only when the user asks for it - "regenerate with gpt 5.5 from now on" is coding-model - and say what it is now and when it takes effect.',
         "If settings returns several candidate models, ask the user which one, then call it again with the exact provider/model-id.",
         "A setting settings refuses is the user's to change: tell them why it matters and that /settings changes it - never edit the config files to get round it.",
       ],
       executionMode: "sequential",
       parameters: Type.Object({
         key: Type.Optional(
-          Type.String({ description: "The setting as the config file writes it - coding-model, models.coding, review, unittests-script. Omitted: every setting" }),
+          Type.String({
+            description: "The setting as the config file writes it - coding-model, models.coding, review, unittests-script. Omitted: every setting",
+          }),
         ),
         value: Type.Optional(
           Type.String({
@@ -501,8 +534,12 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         const setting = settingOf(params.key, options.rules());
         if (setting === undefined) {
           const key = params.key.trim().toLowerCase();
-          const near = settings(options.rules()).filter((entry) => entry.key.includes(key)).map((entry) => entry.key);
-          throw new Error(`No setting ${params.key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : " Call settings with no key for every one."}`);
+          const near = settings(options.rules())
+            .filter((entry) => entry.key.includes(key))
+            .map((entry) => entry.key);
+          throw new Error(
+            `No setting ${params.key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : " Call settings with no key for every one."}`,
+          );
         }
         if (params.value === undefined) return reply(describeSetting(cwd, setting));
         if (setting.personOnly === true) {
@@ -511,7 +548,8 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
               `and that /settings ${setting.key} changes it.`,
           );
         }
-        if (module !== undefined && setting.projectOnly === true) throw new Error(`${setting.key} is the whole project's: it is set in ${CONFIG_FILE} alone, never in a module's file. Nothing was written.`);
+        if (module !== undefined && setting.projectOnly === true)
+          throw new Error(`${setting.key} is the whole project's: it is set in ${CONFIG_FILE} alone, never in a module's file. Nothing was written.`);
         const value = writtenValue(setting, params.value, cwd, ctx);
         return reply(await change(setting, value, ctx, module));
       },
@@ -549,20 +587,31 @@ function describeSettings(cwd: string, rules: () => string[]): string {
     .map((setting) => `- ${listLine(setting, text)}${setting.personOnly === true ? " - the user's to change" : ""}`);
   const modules = moduleConfigsOf(cwd).map((module) => {
     const own = readModuleConfigText(cwd, module);
-    const set = all.filter((setting) => currentValue(own, setting.key) !== undefined).map((setting) => `${setting.key}: ${shownValue(currentValue(own, setting.key))}`);
+    const set = all
+      .filter((setting) => currentValue(own, setting.key) !== undefined)
+      .map((setting) => `${setting.key}: ${shownValue(currentValue(own, setting.key))}`);
     return `${moduleConfigFile(module)}, over it for ${module}.plain and the modules built on it: ${set.length > 0 ? set.join(", ") : "nothing"}`;
   });
-  return [`${CONFIG_FILE}:`, ...lines, ...(modules.length > 0 ? ["", ...modules] : []), "", "models.<role> not listed are unset: each role takes default's, then coding-model's."].join("\n");
+  return [
+    `${CONFIG_FILE}:`,
+    ...lines,
+    ...(modules.length > 0 ? ["", ...modules] : []),
+    "",
+    "models.<role> not listed are unset: each role takes default's, then coding-model's.",
+  ].join("\n");
 }
 
 /** One setting, as the chat is told it: what it does, what it takes, what it is in each file. */
 function describeSetting(cwd: string, setting: Setting): string {
   const now = currentValue(readConfigText(cwd), setting.key);
   const takes = settingTakes(setting);
-  const modules = setting.projectOnly === true ? [] : moduleConfigsOf(cwd).flatMap((module) => {
-    const own = currentValue(readModuleConfigText(cwd, module), setting.key);
-    return own !== undefined ? [`${moduleConfigFile(module)}: ${shownValue(own)}`] : [];
-  });
+  const modules =
+    setting.projectOnly === true
+      ? []
+      : moduleConfigsOf(cwd).flatMap((module) => {
+          const own = currentValue(readModuleConfigText(cwd, module), setting.key);
+          return own !== undefined ? [`${moduleConfigFile(module)}: ${shownValue(own)}`] : [];
+        });
   return [
     `${setting.key} - ${setting.about}.`,
     `Takes ${takes}; unset: ${setting.unset}.`,

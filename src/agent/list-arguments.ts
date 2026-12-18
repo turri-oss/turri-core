@@ -79,7 +79,8 @@ function shapeOf(item: Schema): { fields: string; example: string } {
   const required = new Set(item.required ?? []);
   const entries = Object.entries(item.properties ?? {});
   const fields = entries.map(([name, field]) => `"${name}"${required.has(name) ? "" : "?"}: ${field.type ?? "value"}`).join(", ");
-  const sample = (field: Schema) => (field.type === "number" || field.type === "integer" ? "1" : field.type === "boolean" ? "true" : field.type === "string" ? '"..."' : "...");
+  const sample = (field: Schema) =>
+    field.type === "number" || field.type === "integer" ? "1" : field.type === "boolean" ? "true" : field.type === "string" ? '"..."' : "...";
   const example = entries
     .filter(([name]) => required.has(name))
     .map(([name, field]) => `"${name}": ${sample(field)}`)

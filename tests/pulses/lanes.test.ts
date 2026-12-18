@@ -5,13 +5,15 @@ function gated() {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const order: string[] = [];
-  const run = (name: string, fail = false) => async () => {
-    order.push(`start ${name}`);
-    await gate;
-    order.push(`end ${name}`);
-    if (fail) throw new Error("boom");
-    return { report: name };
-  };
+  const run =
+    (name: string, fail = false) =>
+    async () => {
+      order.push(`start ${name}`);
+      await gate;
+      order.push(`end ${name}`);
+      if (fail) throw new Error("boom");
+      return { report: name };
+    };
   return { release, order, run };
 }
 
@@ -66,5 +68,4 @@ describe("jobs that write the same module", () => {
     const next = jobs.start({ kind: "render", summary: "b", lanes: ["m"], run: async () => ({ report: "" }) });
     expect(next.status).toBe("running");
   });
-
 });

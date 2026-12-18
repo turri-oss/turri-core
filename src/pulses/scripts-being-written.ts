@@ -54,7 +54,9 @@ export function testingScriptChanged(): void {
 /** Whether a script of this kind is being written for a module of this project built with this module's config file - one written for none is anyone's. */
 export function scriptBeingWritten(project: string, kind: ScriptKind, configModule?: string): boolean {
   const folder = resolve(project);
-  return [...writing().runs].some((run) => run.project === folder && run.kind === kind && (run.configModule === undefined || configModule === undefined || run.configModule === configModule));
+  return [...writing().runs].some(
+    (run) => run.project === folder && run.kind === kind && (run.configModule === undefined || configModule === undefined || run.configModule === configModule),
+  );
 }
 
 /** The kinds of testing script being written for a project now, for any of its modules. */

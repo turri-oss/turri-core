@@ -187,9 +187,7 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
 
   const names = customTools.map((tool) => tool.name);
   // Tools this harness provides are never pi built-ins, even when it did not provide them.
-  const builtins = skill.allowedTools.filter(
-    (t) => !names.includes(t) && !LOOP_TOOLS.includes(t),
-  );
+  const builtins = skill.allowedTools.filter((t) => !names.includes(t) && !LOOP_TOOLS.includes(t));
   const executor = await createExecutor({
     cwd: opts.cwd,
     customTools,
@@ -217,7 +215,15 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
   executor.subscribe((event) => {
     if (event.type === "message_start" && (event.message as { role?: string }).role === "user") {
       const content = (event.message as { content?: unknown }).content;
-      const text = typeof content === "string" ? content : Array.isArray(content) ? content.filter((part) => part?.type === "text").map((part) => part.text).join("") : "";
+      const text =
+        typeof content === "string"
+          ? content
+          : Array.isArray(content)
+            ? content
+                .filter((part) => part?.type === "text")
+                .map((part) => part.text)
+                .join("")
+            : "";
       const at = passed.indexOf(text);
       if (at !== -1) {
         passed.splice(at, 1);
@@ -307,10 +313,7 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     });
     const config = { configurable: { thread_id: `genome-${Date.now()}` }, recursionLimit: 50 };
 
-    let result = await app.invoke(
-      resumed !== undefined ? { artifacts: resumed.artifacts, attempts: resumed.attempts } : {},
-      config,
-    );
+    let result = await app.invoke(resumed !== undefined ? { artifacts: resumed.artifacts, attempts: resumed.attempts } : {}, config);
 
     // Escalation surfaces as a LangGraph interrupt: the graph is paused, not
     // finished, and nothing advances until the handler answers.
@@ -370,18 +373,14 @@ function writeManifest(runDir: string, manifest: RunManifest): void {
 /** Whether there is a run of this skill here that was interrupted, and could be resumed. */
 export function interruptedRun(runDir: string, skillName: string): { step?: string; updatedAt: string } | undefined {
   const manifest = readManifest(resolve(runDir));
-  return manifest?.skill === skillName && manifest.status === "running"
-    ? { step: manifest.step, updatedAt: manifest.updatedAt }
-    : undefined;
+  return manifest?.skill === skillName && manifest.status === "running" ? { step: manifest.step, updatedAt: manifest.updatedAt } : undefined;
 }
 
 /** Human-readable one-liner per step, for logs and tool output. */
 export function describeGates(skill: Skill): string[] {
   return skill.steps.map((s) => {
     if (!s.gate) return `${s.name} -> no gate`;
-    const live = s.gate.continuous
-      ? ` + continuous(${s.gate.continuous.rubric}, judges=${s.gate.continuous.judges})`
-      : "";
+    const live = s.gate.continuous ? ` + continuous(${s.gate.continuous.rubric}, judges=${s.gate.continuous.judges})` : "";
     const r = s.gate.review;
     return `${s.name} -> gate(${r.rubric}, judges=${r.judges}, quorum=${r.quorum}, on_fail=${r.onFail}, max_retries=${r.maxRetries})${live}`;
   });

@@ -35,23 +35,7 @@ export {
   type TranscriptEntry,
   type UsageReport,
 } from "./activity.ts";
-export {
-  currentChat,
-  inChat,
-  type ChatScope,
-} from "./chat-scope.ts";
-export {
-  clientIdentity,
-  setClient,
-  type ClientInfo,
-} from "./client.ts";
-export {
-  maskSecrets,
-  maskingStream,
-  maskToolResults,
-  registerSecrets,
-} from "./masking.ts";
-export {
-  pulseEnded,
-  pulseWrote,
-} from "./pulse-files.ts";
+export { currentChat, inChat, type ChatScope } from "./chat-scope.ts";
+export { clientIdentity, setClient, type ClientInfo } from "./client.ts";
+export { maskSecrets, maskingStream, maskToolResults, registerSecrets } from "./masking.ts";
+export { pulseEnded, pulseWrote } from "./pulse-files.ts";

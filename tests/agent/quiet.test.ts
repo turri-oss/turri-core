@@ -37,9 +37,11 @@ describe("captureConsole", () => {
 
   it("restores the console even when the work throws", async () => {
     const before = console.warn;
-    await expect(captureConsole(async () => {
-      throw new Error("boom");
-    })).rejects.toThrow("boom");
+    await expect(
+      captureConsole(async () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
     expect(console.warn).toBe(before);
   });
 

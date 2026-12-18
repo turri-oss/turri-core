@@ -116,9 +116,10 @@ describe("turri init-config", () => {
     // Commented out, the optional ones have no value.
     const config0 = readProjectConfig(dir);
     expect(config0.models).toBeUndefined();
-    for (const key of ["module", "judgeModel", "conformanceBudget", "unittestsScript", "conformanceTestsScript", "prepareEnvironmentScript"] as const) {
+    for (const key of ["module", "judgeModel", "unittestsScript", "conformanceTestsScript", "prepareEnvironmentScript"] as const) {
       expect(config0[key], key).toBeUndefined();
     }
+    expect(config0).not.toHaveProperty("conformanceBudget");
     // agent-env with nothing in it is no agent-env.
     expect(config0.agentEnv).toBeUndefined();
     expect(written).not.toContain("unset");
@@ -152,16 +153,28 @@ describe("turri init-config", () => {
     expect(text).not.toContain("old/one");
     const config = readProjectConfig(dir);
     expect(config.module).toBe("app.plain");
-    expect(projectModels(config)).toMatchObject({ harness: { model: "openai/gpt-6-astra", thinking: "medium" }, coding: { model: "openai/gpt-6-luna", thinking: "low" } });
+    expect(projectModels(config)).toMatchObject({
+      harness: { model: "openai/gpt-6-astra", thinking: "medium" },
+      coding: { model: "openai/gpt-6-luna", thinking: "low" },
+    });
     expect((await initConfig(dir, { force: true })).written).toBe(true);
     expect(readFileSync(join(dir, "config.turri.yaml"), "utf8")).toBe(QUICK_START_CONFIG);
   });
 
   it("switches the chat and coding models to the selected Bedrock geography and keeps turn limits and other roles", async () => {
-    writeFileSync(join(dir, "config.turri.yaml"), [
-      "models:", "  capture: { turn-limit: 280 }", "#   default: custom/default", "",
-      "  chat: custom/chat", "  coding: { model: custom/code, turn-limit: 180 }", "  reviewer: custom/reviewer:high", "",
-    ].join("\n"));
+    writeFileSync(
+      join(dir, "config.turri.yaml"),
+      [
+        "models:",
+        "  capture: { turn-limit: 280 }",
+        "#   default: custom/default",
+        "",
+        "  chat: custom/chat",
+        "  coding: { model: custom/code, turn-limit: 180 }",
+        "  reviewer: custom/reviewer:high",
+        "",
+      ].join("\n"),
+    );
     const { message } = await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { region: "eu", maker: "anthropic" } });
     expect(readProjectConfig(dir).models).toEqual({
       chat: { model: "amazon-bedrock/eu.anthropic.claude-opus-5-5", thinking: "medium" },
@@ -231,8 +244,14 @@ describe("turri init-config", () => {
   });
 
   it("fills in Amazon Bedrock's models for the maker and the region chosen - Opus and Haiku, or Astra and Luna - the coding one thinking low", async () => {
-    expect(bedrockModels({ maker: "anthropic", region: "eu" })).toMatchObject({ harness: "amazon-bedrock/eu.anthropic.claude-opus-5-5", coding: "amazon-bedrock/eu.anthropic.claude-haiku-5-5" });
-    expect(bedrockModels({ maker: "openai", region: "us" })).toMatchObject({ harness: "amazon-bedrock/us.openai.gpt-6-astra", coding: "amazon-bedrock/us.openai.gpt-6-luna" });
+    expect(bedrockModels({ maker: "anthropic", region: "eu" })).toMatchObject({
+      harness: "amazon-bedrock/eu.anthropic.claude-opus-5-5",
+      coding: "amazon-bedrock/eu.anthropic.claude-haiku-5-5",
+    });
+    expect(bedrockModels({ maker: "openai", region: "us" })).toMatchObject({
+      harness: "amazon-bedrock/us.openai.gpt-6-astra",
+      coding: "amazon-bedrock/us.openai.gpt-6-luna",
+    });
     const { message } = await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { maker: "anthropic", region: "eu" } });
     expect(message).toContain("with Anthropic's models on Amazon Bedrock (eu)");
     expect(message).toContain("AWS_PROFILE");
@@ -264,8 +283,10 @@ describe("turri init-config", () => {
       expect(models.coding?.model, vendor).toBe(VENDORS[vendor].coding);
       // Uncommented, every model named is the vendor's - but for other, a mix of two.
       writeFileSync(join(sub, "config.turri.yaml"), written.replace(/^# (?=[a-z-]+:|  [a-z-]+:)/gm, ""));
-      const named = Object.values(readProjectConfig(sub).models ?? {}).map((entry) => entry.model).filter((model) => model !== undefined);
-      if (vendor !== "other") for (const model of named) expect(model!.split("/")[0], `${vendor}: ${model}`).toBe(vendor);
+      const named = Object.values(readProjectConfig(sub).models ?? {})
+        .map((entry) => entry.model)
+        .filter((model) => model !== undefined);
+      if (vendor !== "other") for (const model of named) expect(model.split("/")[0], `${vendor}: ${model}`).toBe(vendor);
     }
     // Other is what turri wrote before it asked: a capable Anthropic model to talk to, a cheap Google one to code.
     expect(quickStartConfig("other")).toBe(QUICK_START_CONFIG);
@@ -326,14 +347,20 @@ describe("turri init-config", () => {
 
   it("writes a Claude subscription's models through Claude Code, and says to install its pi extension and sign in to Claude Code - no key", async () => {
     const { message } = await initConfig(dir, { vendor: "claude-code" });
-    expect(projectModels(readProjectConfig(dir))).toMatchObject({ harness: { model: "claude-code/claude-opus-5-5" }, coding: { model: "claude-code/claude-sonnet-5" } });
+    expect(projectModels(readProjectConfig(dir))).toMatchObject({
+      harness: { model: "claude-code/claude-opus-5-5" },
+      coding: { model: "claude-code/claude-sonnet-5" },
+    });
     expect(message).toContain("with your Claude subscription's models, through Claude Code");
     expect(message).toContain("turri install https://github.com/earendil-works/pi-claude-code");
     expect(message).toContain("claude auth login");
     expect(message).not.toContain("export ");
     expect(message).not.toContain("/login.");
     // Named without its extension installed: the catalogue has no claude-code, and how to install it is said.
-    const named = await initConfig(join(dir, "named"), { models: { harness: "claude-code/claude-opus-5-5", coding: "claude-code/claude-sonnet-5" }, catalogue: { models: () => [] } });
+    const named = await initConfig(join(dir, "named"), {
+      models: { harness: "claude-code/claude-opus-5-5", coding: "claude-code/claude-sonnet-5" },
+      catalogue: { models: () => [] },
+    });
     expect(named.written).toBe(false);
     expect(named.message).toContain("comes with a pi extension that is not installed: turri install https://github.com/earendil-works/pi-claude-code");
   });
@@ -343,7 +370,9 @@ describe("turri init-config with the two models given", () => {
   const written = () => readFileSync(join(dir, "config.turri.yaml"), "utf8");
 
   it("writes them everywhere the vendor's own would be - a pair the presets do not have, the vendor, maker and geography read from them", async () => {
-    const { written: wrote, message } = await initConfig(dir, { models: { harness: "amazon-bedrock/global.xai.grok-4.7", coding: "amazon-bedrock/global.xai.grok-4.6" } });
+    const { written: wrote, message } = await initConfig(dir, {
+      models: { harness: "amazon-bedrock/global.xai.grok-4.7", coding: "amazon-bedrock/global.xai.grok-4.6" },
+    });
     expect(wrote).toBe(true);
     const text = written();
     expect(text).toMatch(/^harness-model: amazon-bedrock\/global\.xai\.grok-4\.7:medium +#/m);
@@ -359,7 +388,10 @@ describe("turri init-config with the two models given", () => {
   });
 
   it("writes a pair the other way round from the preset - each where it belongs, never one for the other", async () => {
-    await initConfig(dir, { vendor: "amazon-bedrock", models: { harness: "amazon-bedrock/us.openai.gpt-6-luna", coding: "amazon-bedrock/us.openai.gpt-6-astra" } });
+    await initConfig(dir, {
+      vendor: "amazon-bedrock",
+      models: { harness: "amazon-bedrock/us.openai.gpt-6-luna", coding: "amazon-bedrock/us.openai.gpt-6-astra" },
+    });
     expect(projectModels(readProjectConfig(dir))).toMatchObject({
       harness: { model: "amazon-bedrock/us.openai.gpt-6-luna", thinking: "medium" },
       coding: { model: "amazon-bedrock/us.openai.gpt-6-astra", thinking: "low" },
@@ -391,17 +423,28 @@ describe("turri init-config with the two models given", () => {
     expect(unknown.message).toContain("amazon-bedrock/global.xai.grok-9 is not in pi's model catalogue - did you mean amazon-bedrock/global.xai.grok-4.");
     expect(existsSync(join(dir, "config.turri.yaml"))).toBe(false);
     expect((await initConfig(dir, { models: { harness: "nobody/model", coding: "nobody/model" } })).message).toContain("pi knows no provider nobody");
-    expect((await initConfig(dir, { models: { harness: "anthropic/claude-opus-5-5:high", coding: "anthropic/claude-haiku-5-5" } })).message).toContain("names a thinking level");
-    expect((await initConfig(dir, { models: { harness: "cloudflare-workers-ai/@cf/cloudflare/clef", coding: "anthropic/claude-haiku-5-5" } })).message).toContain("not a chat model");
-    expect((await initConfig(dir, { vendor: "openai", models: { harness: "anthropic/claude-opus-5-5", coding: "openai/gpt-6-luna" } })).message).toContain("is not OpenAI's");
+    expect((await initConfig(dir, { models: { harness: "anthropic/claude-opus-5-5:high", coding: "anthropic/claude-haiku-5-5" } })).message).toContain(
+      "names a thinking level",
+    );
+    expect(
+      (await initConfig(dir, { models: { harness: "cloudflare-workers-ai/@cf/cloudflare/clef", coding: "anthropic/claude-haiku-5-5" } })).message,
+    ).toContain("not a chat model");
+    expect((await initConfig(dir, { vendor: "openai", models: { harness: "anthropic/claude-opus-5-5", coding: "openai/gpt-6-luna" } })).message).toContain(
+      "is not OpenAI's",
+    );
     expect(existsSync(join(dir, "config.turri.yaml"))).toBe(false);
   });
 
   it("names the AWS region turri calls a geography in that pi does not call in us-east-1 - Japan's, Australia's - asking for none", async () => {
-    for (const [geography, region] of [["jp", "ap-northeast-1"], ["au", "ap-southeast-2"]] as const) {
+    for (const [geography, region] of [
+      ["jp", "ap-northeast-1"],
+      ["au", "ap-southeast-2"],
+    ] as const) {
       const sub = join(dir, geography);
       mkdirSync(sub);
-      const { message } = await initConfig(sub, { models: { harness: `amazon-bedrock/${geography}.anthropic.claude-opus-5-5`, coding: `amazon-bedrock/${geography}.anthropic.claude-haiku-5-5` } });
+      const { message } = await initConfig(sub, {
+        models: { harness: `amazon-bedrock/${geography}.anthropic.claude-opus-5-5`, coding: `amazon-bedrock/${geography}.anthropic.claude-haiku-5-5` },
+      });
       expect(message).toContain(`with Anthropic's models on Amazon Bedrock (${geography})`);
       expect(message).toContain(`turri calls ${geography}'s models in ${region}.`);
       expect(message).not.toContain("export AWS_REGION");
@@ -434,9 +477,13 @@ describe("turri init-config with the two models given", () => {
     });
     expect(bedrockDefaultModels(catalogue, { maker: "xai", region: "eu" })).toBeUndefined();
     // Asked for a maker turri has no pair for, with no models, it writes the catalogue's.
-    expect((await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { maker: "xai", region: "global" } })).message).toContain("with xAI's models on Amazon Bedrock (global)");
+    expect((await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { maker: "xai", region: "global" } })).message).toContain(
+      "with xAI's models on Amazon Bedrock (global)",
+    );
     expect(projectModels(readProjectConfig(dir)).harness?.model).toBe("amazon-bedrock/global.xai.grok-4.7");
-    expect((await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { maker: "xai", region: "jp" } })).message).toContain("Amazon Bedrock serves xAI's models in global, us and in-region, not jp.");
+    expect((await initConfig(dir, { vendor: "amazon-bedrock", bedrock: { maker: "xai", region: "jp" } })).message).toContain(
+      "Amazon Bedrock serves xAI's models in global, us and in-region, not jp.",
+    );
     // The makers and geographies to choose from are the catalogue's.
     expect(bedrockMakerOf("xai", catalogue)).toBe("xai");
     expect(bedrockRegionOf("openai", "us-gov", catalogue)).toBe("us-gov");

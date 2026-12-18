@@ -1,4 +1,5 @@
-import { createServer, request, ServerResponse, type AddressInfo } from "node:http";
+import { createServer, request, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { oauthErrorHtml, oauthSuccessHtml } from "@earendil-works/pi-ai/utils/oauth-page";
 import { describe, expect, it } from "vitest";
 import { showingTurriPage, turriSignInPage } from "../../src/models/sign-in.ts";

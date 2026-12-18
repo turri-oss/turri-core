@@ -127,7 +127,10 @@ function toolchainFolder(path: string): string {
  * this machine - outside the project and the system's folders, which the sandbox already lets it read - is not missing,
  * the sandbox hid it.
  */
-export function sandboxGapOf(text: string, options: { project?: string; exists?: (path: string) => boolean; platform?: NodeJS.Platform } = {}): SandboxGap | undefined {
+export function sandboxGapOf(
+  text: string,
+  options: { project?: string; exists?: (path: string) => boolean; platform?: NodeJS.Platform } = {},
+): SandboxGap | undefined {
   const platform = options.platform ?? process.platform;
   if (platform === "win32") return undefined;
   const exists = options.exists ?? existsSync;

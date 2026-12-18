@@ -30,7 +30,11 @@ describe("the skills turri can run", () => {
 
     const found = discoverSkills(harness, project);
     expect(found.skills.map((s) => s.name)).toEqual(["onboard", "release-notes", "changelog"]);
-    expect(found.skills.map((s) => s.origin)).toEqual(["turri", { project: join(".turri", "skills", "release-notes") }, { project: join(".agents", "skills", "changelog") }]);
+    expect(found.skills.map((s) => s.origin)).toEqual([
+      "turri",
+      { project: join(".turri", "skills", "release-notes") },
+      { project: join(".agents", "skills", "changelog") },
+    ]);
     expect(found.skills[2]!.dir).toBe(join(project, ".agents", "skills", "changelog"));
     expect(found.skills.map(catalogueLine)).toEqual([
       "- onboard: onboard, described.",
@@ -41,13 +45,11 @@ describe("the skills turri can run", () => {
 
   it("are run in the gated format: a project's skill keeps its steps and its gates", () => {
     const dir = join(project, ".turri", "skills", "intake");
-    skill(
-      dir,
-      "intake",
-      "Asks, then writes.",
-      "# Intake\n\n## Steps\n\n### ask\n\nAsk.\n\n### write\n\nWrite.\n",
+    skill(dir, "intake", "Asks, then writes.", "# Intake\n\n## Steps\n\n### ask\n\nAsk.\n\n### write\n\nWrite.\n");
+    const raw = readFileSync(join(dir, "SKILL.md"), "utf8").replace(
+      "allowed-tools: [read]\n",
+      "allowed-tools: [read]\nmetadata:\n  gates:\n    - after: write\n      review:\n        rubric: ./rubric.md\n",
     );
-    const raw = readFileSync(join(dir, "SKILL.md"), "utf8").replace("allowed-tools: [read]\n", "allowed-tools: [read]\nmetadata:\n  gates:\n    - after: write\n      review:\n        rubric: ./rubric.md\n");
     writeFileSync(join(dir, "SKILL.md"), raw);
 
     const [intake] = discoverSkills(harness, project).skills;
@@ -99,11 +101,12 @@ describe("the scratch folder", () => {
     writeFileSync(join(scratch, "skills", "notes", "references", "rubric.md"), "rubric");
 
     const status = execFileSync("git", ["status", "--porcelain", "-uall"], { cwd: project, encoding: "utf8" });
-    expect(status.split("\n").filter((line) => line !== "").sort()).toEqual([
-      "?? .turri/.gitignore",
-      "?? .turri/skills/notes/SKILL.md",
-      "?? .turri/skills/notes/references/rubric.md",
-    ]);
+    expect(
+      status
+        .split("\n")
+        .filter((line) => line !== "")
+        .sort(),
+    ).toEqual(["?? .turri/.gitignore", "?? .turri/skills/notes/SKILL.md", "?? .turri/skills/notes/references/rubric.md"]);
   });
 
   it("brings up to date a .gitignore an earlier turri wrote, and leaves one of the person's own", () => {
@@ -125,7 +128,10 @@ describe("the skills the person starts themselves", () => {
   it("are a project's marked command-only - none of turri's own - each marked in cultivate's list with its command", () => {
     const own = join(project, ".turri", "skills", "kickoff");
     mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, "SKILL.md"), "---\nname: kickoff\ndescription: kickoff, described.\nallowed-tools: [read]\nmetadata:\n  command-only: true\n---\n\nDo it.\n");
+    writeFileSync(
+      join(own, "SKILL.md"),
+      "---\nname: kickoff\ndescription: kickoff, described.\nallowed-tools: [read]\nmetadata:\n  command-only: true\n---\n\nDo it.\n",
+    );
     const { skills } = discoverSkills(process.cwd(), project);
     expect(skills.filter((skill) => skill.commandOnly).map((skill) => skill.name)).toEqual(["kickoff"]);
     expect(catalogueLine(skills.find((skill) => skill.name === "kickoff")!)).toContain("Started only by the person, with /kickoff");
@@ -184,7 +190,10 @@ describe("the skills that run in the background", () => {
   it("name no model but the coding one", () => {
     const own = join(project, ".turri", "skills", "tidy");
     mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, "SKILL.md"), "---\nname: tidy\ndescription: tidy, described.\nallowed-tools: [read]\nmetadata:\n  background: true\n  model: judge\n---\n\nDo it.\n");
+    writeFileSync(
+      join(own, "SKILL.md"),
+      "---\nname: tidy\ndescription: tidy, described.\nallowed-tools: [read]\nmetadata:\n  background: true\n  model: judge\n---\n\nDo it.\n",
+    );
     expect(discoverSkills(process.cwd(), project).pending).toEqual([expect.stringContaining("tidy")]);
   });
 });

@@ -1,11 +1,4 @@
-import {
-  DEFINITIONS,
-  NON_FUNCTIONAL_REQUIREMENTS,
-  sectionMarkdown,
-  TEST_REQUIREMENTS,
-  type MarshalledPlainSource,
-  type ScenarioText,
-} from "../plain/index.ts";
+import { DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, sectionMarkdown, TEST_REQUIREMENTS, type MarshalledPlainSource, type ScenarioText } from "../plain/index.ts";
 
 /**
  * A module's spec as the prompts read it: the sections every functional spec shares, and a

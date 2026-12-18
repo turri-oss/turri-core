@@ -30,15 +30,7 @@ import {
   stackOnMachineAsync,
 } from "../project/index.ts";
 import { sandboxAvailable, sandboxWithAsync, type Wall } from "../sandbox/index.ts";
-import {
-  checkNode,
-  onThisMachine,
-  readScript,
-  scriptAgainstMachine,
-  spawnAsync,
-  type Check,
-  type StackNeed,
-} from "../system/index.ts";
+import { checkNode, onThisMachine, readScript, scriptAgainstMachine, spawnAsync, type Check, type StackNeed } from "../system/index.ts";
 import { asksModels, modelChoices, specsOf, type DoctorModels, type DoctorOptions } from "./doctor-checks.ts";
 
 /**
@@ -55,9 +47,11 @@ import { asksModels, modelChoices, specsOf, type DoctorModels, type DoctorOption
 
 export { asksModels, type DoctorModels, type DoctorOptions } from "./doctor-checks.ts";
 
-
 /** bash: every agent command and every testing script runs with it, on every platform. */
-export function checkShell(found: boolean = spawnSync("bash", ["--version"], { stdio: "ignore", windowsHide: true }).status === 0, platform: NodeJS.Platform = process.platform): Check {
+export function checkShell(
+  found: boolean = spawnSync("bash", ["--version"], { stdio: "ignore", windowsHide: true }).status === 0,
+  platform: NodeJS.Platform = process.platform,
+): Check {
   if (found) return { level: "ok", name: "bash", detail: "on the PATH - agents' commands and the testing scripts run with it" };
   return {
     level: "missing",
@@ -82,7 +76,11 @@ export function checkGit(found: boolean = spawnSync("git", ["--version"], { stdi
 export function checkSandbox(wall: Wall = sandboxAvailable(), platform: NodeJS.Platform = process.platform): Check {
   if (wall.kind === "seatbelt") return { level: "ok", name: "OS sandbox", detail: "Seatbelt - under the command check and the audit" };
   if (wall.kind === "bubblewrap") {
-    return { level: "ok", name: "OS sandbox", detail: `bubblewrap${wall.proc === "bind" ? ", the host's /proc bound (this container masks its own)" : ""} - under the command check and the audit` };
+    return {
+      level: "ok",
+      name: "OS sandbox",
+      detail: `bubblewrap${wall.proc === "bind" ? ", the host's /proc bound (this container masks its own)" : ""} - under the command check and the audit`,
+    };
   }
   return {
     level: platform === "win32" ? "info" : "limited",
@@ -167,7 +165,14 @@ async function checkProvider(project: string = process.cwd()): Promise<Check> {
 export async function checkProjectModels(project: string, access?: ModelAccess, given: DoctorModels = {}): Promise<Check[]> {
   const used = modelsInUse({ ...readProjectConfig(project, configModuleOf(project)), ...modelChoices(given) });
   if (used.length === 0) {
-    return [{ level: "missing", name: "Models", detail: "config.turri.yaml names none", fix: "turri login writes the two models and signs in to them - or name them here: --harness-model, --coding-model" }];
+    return [
+      {
+        level: "missing",
+        name: "Models",
+        detail: "config.turri.yaml names none",
+        fix: "turri login writes the two models and signs in to them - or name them here: --harness-model, --coding-model",
+      },
+    ];
   }
   let verdicts;
   try {
@@ -203,16 +208,24 @@ export async function doctor(options: DoctorOptions = {}): Promise<Check[]> {
   const project = options.dir;
   if (project === undefined) return checks;
   // A config that does not parse is read as empty - every setting at its default, the models pi's own: said first.
-  checks.push(...configProblems(project).map((problem): Check => ({
-    level: "missing",
-    name: "Config",
-    detail: problem.text,
-    more: [`turri reads a config that does not parse as empty: none of ${problem.file} applies - not its models, not conformance tests, no other setting.`],
-    fix: `Set each key once in ${problem.file}, then run turri doctor again`,
-  })));
-  if (hasProjectConfig(project) || existsSync(join(project, "plain_modules"))) checks.push(...(await checkProject(project, { has: (command) => onThisMachine(command, env) !== undefined })));
+  checks.push(
+    ...configProblems(project).map((problem): Check => ({
+      level: "missing",
+      name: "Config",
+      detail: problem.text,
+      more: [`turri reads a config that does not parse as empty: none of ${problem.file} applies - not its models, not conformance tests, no other setting.`],
+      fix: `Set each key once in ${problem.file}, then run turri doctor again`,
+    })),
+  );
+  if (hasProjectConfig(project) || existsSync(join(project, "plain_modules")))
+    checks.push(...(await checkProject(project, { has: (command) => onThisMachine(command, env) !== undefined })));
   const given = options.overrides ?? {};
-  if (hasProjectConfig(project)) checks.push(...checkBedrockRegion(project, env, specsOf(given)), ...(await checkClaudeSubscription(project, env, undefined, specsOf(given))), ...(await checkBaseFolders(project)));
+  if (hasProjectConfig(project))
+    checks.push(
+      ...checkBedrockRegion(project, env, specsOf(given)),
+      ...(await checkClaudeSubscription(project, env, undefined, specsOf(given))),
+      ...(await checkBaseFolders(project)),
+    );
   if (asksModels(options)) checks.push(...(await checkProjectModels(project, undefined, given)));
   return checks;
 }
@@ -250,29 +263,75 @@ const claudeCodeProbe = (project: string): ClaudeCodeProbe => ({
  * pi-claude-code needs, in the order it needs it - its extension installed, Claude Code on the PATH, signed in to a Pro or
  * Max subscription, and nothing in the environment it refuses. Nothing when no model is a claude-code one.
  */
-export async function checkClaudeSubscription(project: string, env: NodeJS.ProcessEnv = process.env, probe: ClaudeCodeProbe = claudeCodeProbe(project), also: string[] = []): Promise<Check[]> {
+export async function checkClaudeSubscription(
+  project: string,
+  env: NodeJS.ProcessEnv = process.env,
+  probe: ClaudeCodeProbe = claudeCodeProbe(project),
+  also: string[] = [],
+): Promise<Check[]> {
   const configs = [readProjectConfig(project), ...moduleConfigsOf(project).map((module) => readProjectConfig(project, module))];
-  const named = [...new Set([...configs.flatMap((config) => modelsInUse(config)).map((used) => used.spec), ...also].filter((spec) => spec.startsWith("claude-code/")))];
+  const named = [
+    ...new Set([...configs.flatMap((config) => modelsInUse(config)).map((used) => used.spec), ...also].filter((spec) => spec.startsWith("claude-code/"))),
+  ];
   if (named.length === 0) return [];
   const name = "Claude subscription";
   const extension = EXTENSION_PROVIDERS["claude-code"]!;
   if (!(await probe.installed())) {
-    return [{ level: "missing", name, detail: `${named.join(", ")} need pi-claude-code, pi's extension for a Claude subscription, which is not installed`, fix: extension.install }];
+    return [
+      {
+        level: "missing",
+        name,
+        detail: `${named.join(", ")} need pi-claude-code, pi's extension for a Claude subscription, which is not installed`,
+        fix: extension.install,
+      },
+    ];
   }
   const command = env.PI_CLAUDE_CODE_COMMAND?.trim() || "claude";
   const found = probe.which(command, env);
   if (found === undefined) {
-    return [{ level: "missing", name, detail: `Claude Code (${command}) is not on the PATH - every claude-code request goes through it`, fix: "npm install -g @anthropic-ai/claude-code - or name it in PI_CLAUDE_CODE_COMMAND" }];
+    return [
+      {
+        level: "missing",
+        name,
+        detail: `Claude Code (${command}) is not on the PATH - every claude-code request goes through it`,
+        fix: "npm install -g @anthropic-ai/claude-code - or name it in PI_CLAUDE_CODE_COMMAND",
+      },
+    ];
   }
   const configDir = env.PI_CLAUDE_CODE_CONFIG_DIR?.trim();
   const status = await probe.status(found, configDir ? { ...env, CLAUDE_CONFIG_DIR: configDir } : env);
-  if (status?.loggedIn !== true) return [{ level: "missing", name, detail: `Claude Code (${found}) is not signed in`, fix: "claude auth login - with the Claude account that has the Pro or Max subscription" }];
+  if (status?.loggedIn !== true)
+    return [
+      {
+        level: "missing",
+        name,
+        detail: `Claude Code (${found}) is not signed in`,
+        fix: "claude auth login - with the Claude account that has the Pro or Max subscription",
+      },
+    ];
   if (status.subscriptionType === undefined || status.subscriptionType === "") {
-    return [{ level: "missing", name, detail: `Claude Code is signed in${status.authMethod !== undefined ? ` (${status.authMethod})` : ""}, but not to a Claude subscription`, fix: "claude auth logout, then claude auth login with the account that has the Pro or Max subscription" }];
+    return [
+      {
+        level: "missing",
+        name,
+        detail: `Claude Code is signed in${status.authMethod !== undefined ? ` (${status.authMethod})` : ""}, but not to a Claude subscription`,
+        fix: "claude auth logout, then claude auth login with the account that has the Pro or Max subscription",
+      },
+    ];
   }
-  const conflicts = [...CLAUDE_CODE_CONFLICTS.filter((key) => (env[key] ?? "") !== ""), ...CLAUDE_CODE_BACKENDS.filter((key) => /^(1|true|yes|on)$/i.test(env[key]?.trim() ?? ""))];
+  const conflicts = [
+    ...CLAUDE_CODE_CONFLICTS.filter((key) => (env[key] ?? "") !== ""),
+    ...CLAUDE_CODE_BACKENDS.filter((key) => /^(1|true|yes|on)$/i.test(env[key]?.trim() ?? "")),
+  ];
   if (conflicts.length > 0) {
-    return [{ level: "missing", name, detail: `${conflicts.join(", ")} ${conflicts.length === 1 ? "is" : "are"} set: pi-claude-code refuses to run with ${conflicts.length === 1 ? "it" : "them"}, as ${conflicts.length === 1 ? "it points" : "they point"} Claude Code away from the subscription`, fix: `unset ${conflicts.join(" ")} where turri starts - your shell's profile, say` }];
+    return [
+      {
+        level: "missing",
+        name,
+        detail: `${conflicts.join(", ")} ${conflicts.length === 1 ? "is" : "are"} set: pi-claude-code refuses to run with ${conflicts.length === 1 ? "it" : "them"}, as ${conflicts.length === 1 ? "it points" : "they point"} Claude Code away from the subscription`,
+        fix: `unset ${conflicts.join(" ")} where turri starts - your shell's profile, say`,
+      },
+    ];
   }
   return [{ level: "ok", name, detail: `pi-claude-code installed, Claude Code signed in to ${status.subscriptionType} - for ${named.join(", ")}` }];
 }
@@ -285,19 +344,29 @@ export async function checkBaseFolders(project: string): Promise<Check[]> {
   // Built into the codebase it is captured from, the project ignores its base folder: the code is there already.
   if (buildsIntoCapturedCodebase(project)) return [];
   const named = new Map<string, string[]>();
-  for (const [module, config] of [[undefined, readProjectConfig(project)] as const, ...moduleConfigsOf(project).map((module) => [module, readProjectConfig(project, module)] as const)]) {
+  for (const [module, config] of [
+    [undefined, readProjectConfig(project)] as const,
+    ...moduleConfigsOf(project).map((module) => [module, readProjectConfig(project, module)] as const),
+  ]) {
     if (config.baseFolder === undefined) continue;
     named.set(config.baseFolder, [...(named.get(config.baseFolder) ?? []), module === undefined ? CONFIG_FILE : moduleConfigFile(module)]);
   }
-  return Promise.all([...named].map(async ([folder, files]): Promise<Check> => {
-    const path = resolve(project, folder);
-    const name = `base folder ${folder}`;
-    if (!existsSync(path) || !statSync(path).isDirectory()) {
-      return { level: "missing", name, detail: `${existsSync(path) ? "not a folder" : "not there"} - named in ${files.join(", ")}`, fix: "make the folder, or name the right one in base-folder:, by path from the project's folder" };
-    }
-    const count = (await baseFilesAsync(path)).length;
-    return { level: "ok", name, detail: `${count} file${count === 1 ? "" : "s"} to start a codebase from - named in ${files.join(", ")}` };
-  }));
+  return Promise.all(
+    [...named].map(async ([folder, files]): Promise<Check> => {
+      const path = resolve(project, folder);
+      const name = `base folder ${folder}`;
+      if (!existsSync(path) || !statSync(path).isDirectory()) {
+        return {
+          level: "missing",
+          name,
+          detail: `${existsSync(path) ? "not a folder" : "not there"} - named in ${files.join(", ")}`,
+          fix: "make the folder, or name the right one in base-folder:, by path from the project's folder",
+        };
+      }
+      const count = (await baseFilesAsync(path)).length;
+      return { level: "ok", name, detail: `${count} file${count === 1 ? "" : "s"} to start a codebase from - named in ${files.join(", ")}` };
+    }),
+  );
 }
 
 /**
@@ -313,9 +382,10 @@ export function checkBedrockRegion(project: string, env: NodeJS.ProcessEnv = pro
   }
   const line = describeBedrockRegion(decided);
   if (decided.models.length === 0 || line === undefined) return [];
-  const outside = decided.source === "set" && decided.needs !== undefined && decided.region !== undefined && !regionInGeography(decided.region, decided.needs.geography);
+  const outside =
+    decided.source === "set" && decided.needs !== undefined && decided.region !== undefined && !regionInGeography(decided.region, decided.needs.geography);
   if (decided.conflict !== undefined) return [{ level: "missing", name: "AWS region", detail: "the Bedrock models need two regions", more: [line] }];
-  if (outside) return [{ level: "missing", name: "AWS region", detail: `${decided.region}, which does not serve ${decided.needs!.geography}'s models`, more: [line] }];
+  if (outside)
+    return [{ level: "missing", name: "AWS region", detail: `${decided.region}, which does not serve ${decided.needs!.geography}'s models`, more: [line] }];
   return [{ level: "ok", name: "AWS region", detail: line }];
 }
-

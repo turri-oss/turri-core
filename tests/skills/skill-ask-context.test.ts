@@ -14,7 +14,8 @@ vi.mock("../../src/agent/pi.ts", () => {
   // What the person said to it meanwhile, read as pi reads a steer: at its next step.
   let steered: string[] = [];
   const readSteered = () => {
-    for (const text of steered) for (const listener of listeners) listener({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+    for (const text of steered)
+      for (const listener of listeners) listener({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
     steered = [];
   };
   const say = (text: string) => {

@@ -62,8 +62,12 @@ export function signInState(source: SignInSource, provider: string, usingOAuth: 
   const inShell = kept ? shellKey(provider, env) : undefined;
   const others: SignInWay[] = [
     ...(oauth !== undefined && !usingOAuth ? [{ type: "oauth" as const, label: oauth.loginLabel ?? "Sign in with your account", detail: oauth.name }] : []),
-    ...(apiKey?.login !== undefined ? [{ type: "api_key" as const, label: kept && !usingOAuth ? "Paste another API key" : "Paste an API key", detail: apiKey.name }] : []),
-    ...(inShell !== undefined ? [{ type: "environment" as const, label: `Use ${inShell}`, detail: "the key set in your shell - the sign-in pi keeps is forgotten" }] : []),
+    ...(apiKey?.login !== undefined
+      ? [{ type: "api_key" as const, label: kept && !usingOAuth ? "Paste another API key" : "Paste an API key", detail: apiKey.name }]
+      : []),
+    ...(inShell !== undefined
+      ? [{ type: "environment" as const, label: `Use ${inShell}`, detail: "the key set in your shell - the sign-in pi keeps is forgotten" }]
+      : []),
   ];
   return { provider, name, ...(how !== undefined ? { how } : {}), others };
 }

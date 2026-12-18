@@ -10,8 +10,7 @@ describe("sub-agent sessions", () => {
   it("load no extensions, and no rules unless asked", async () => {
     const session = await createExecutor({ cwd: process.cwd(), customTools: [], tools: ["read"] });
     try {
-      const loader = (session as unknown as { resourceLoader: { getExtensions(): { extensions: unknown[] } } })
-        .resourceLoader;
+      const loader = (session as unknown as { resourceLoader: { getExtensions(): { extensions: unknown[] } } }).resourceLoader;
       expect(loader.getExtensions().extensions).toHaveLength(0);
       expect(session.systemPrompt).not.toContain("***plain");
     } finally {

@@ -239,7 +239,10 @@ describe("the reasoning effort turri sends itself", () => {
   const luna = { api: "bedrock-converse-stream", id: "global.openai.gpt-6-luna", reasoning: true };
   it("goes to OpenAI's models on Bedrock as the session's thinking level - pi sends them none", async () => {
     const { withReasoningEffort } = await import("../../src/agent/pi.ts");
-    expect(withReasoningEffort({ modelId: "x", additionalModelRequestFields: { a: 1 } }, luna, "high")).toEqual({ modelId: "x", additionalModelRequestFields: { a: 1, reasoning: { effort: "high" } } });
+    expect(withReasoningEffort({ modelId: "x", additionalModelRequestFields: { a: 1 } }, luna, "high")).toEqual({
+      modelId: "x",
+      additionalModelRequestFields: { a: 1, reasoning: { effort: "high" } },
+    });
     expect(withReasoningEffort({}, luna, "max")).toEqual({ additionalModelRequestFields: { reasoning: { effort: "xhigh" } } });
     expect(withReasoningEffort({}, luna, "off")).toEqual({ additionalModelRequestFields: { reasoning: { effort: "none" } } });
   });
@@ -272,7 +275,12 @@ describe("a turn turri stops itself", () => {
         emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Submitting." } });
         for (let call = 0; call < calls && aborted === 0; call += 1) {
           emit({ type: "tool_execution_start", toolName: "submit_exploration", args: {} });
-          emit({ type: "tool_execution_end", toolName: "submit_exploration", isError: true, result: { content: [{ type: "text", text: "interfaces.0: must be object" }] } });
+          emit({
+            type: "tool_execution_end",
+            toolName: "submit_exploration",
+            isError: true,
+            result: { content: [{ type: "text", text: "interfaces.0: must be object" }] },
+          });
         }
         if (aborted > 0) emit({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "This operation was aborted" } });
       },
@@ -306,7 +314,8 @@ describe("a turn turri stops itself", () => {
         return () => void listeners.splice(listeners.indexOf(listener), 1);
       },
       async prompt() {
-        for (const listener of [...listeners]) listener({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "This operation was aborted" } });
+        for (const listener of [...listeners])
+          listener({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "This operation was aborted" } });
       },
       async abort() {},
     } as unknown as AgentSession;
@@ -321,7 +330,8 @@ describe("a turn turri stops itself", () => {
     const [guarded] = guardRepeats([tool as never], () => session);
     (session as unknown as { abort: () => Promise<void> }).abort = async () => void (aborted = true);
     (session as unknown as { prompt: () => Promise<void> }).prompt = async () => {
-      for (let call = 0; call <= REPEATS_BEFORE_STOP && !aborted; call += 1) await guarded!.execute("id", { path: "a.ts" }, undefined, undefined, undefined as never).catch(() => {});
+      for (let call = 0; call <= REPEATS_BEFORE_STOP && !aborted; call += 1)
+        await guarded!.execute("id", { path: "a.ts" }, undefined, undefined, undefined as never).catch(() => {});
       emit({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "This operation was aborted" } });
     };
     expect(await ask(session, "Read it.")).toBe(`[the turn was stopped: the same read call ${REPEATS_BEFORE_STOP + 1} times with nothing changed]`);

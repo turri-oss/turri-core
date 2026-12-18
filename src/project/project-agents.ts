@@ -34,7 +34,9 @@ export function agentsFileIn(dir: string): AgentsFile | undefined {
     const candidate = join(root, name);
     try {
       if (!statSync(candidate).isFile()) continue;
-      const content = readFileSync(candidate, "utf8").replace(/^\uFEFF/, "").trim();
+      const content = readFileSync(candidate, "utf8")
+        .replace(/^\uFEFF/, "")
+        .trim();
       if (content !== "") return { path: candidate, content };
     } catch {
       /* not there, or unreadable */

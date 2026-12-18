@@ -31,7 +31,8 @@ vi.mock("@earendil-works/pi-coding-agent", async (actual) => {
         {},
         {
           get: (_target, key) => {
-            if (key === "on") return (event: string, handler: (event: unknown, ctx: unknown) => void) => (event === "session_start" ? started.push(handler) : undefined);
+            if (key === "on")
+              return (event: string, handler: (event: unknown, ctx: unknown) => void) => (event === "session_start" ? started.push(handler) : undefined);
             if (key === "registerTool") return (tool: { name: string }) => (tools.registered.push(tool.name), tools.active.push(tool.name));
             if (key === "getAllTools") return () => tools.registered.map((name) => ({ name }));
             if (key === "getActiveTools") return () => [...tools.active];
@@ -95,9 +96,14 @@ const offered = (chat: number) => ({
 
 describe("a host looking ahead", () => {
   it("shows the next prompt and holds the plan across chats without starting a pulse", async () => {
-    const planner = vi.spyOn(await import("../../src/plan/chunk-plan.ts"), "llmChunkAgents").mockReturnValue({ group: async () => undefined, place: async () => undefined });
+    const planner = vi
+      .spyOn(await import("../../src/plan/chunk-plan.ts"), "llmChunkAgents")
+      .mockReturnValue({ group: async () => undefined, place: async () => undefined });
     writeTestScripts(dir);
-    writeFileSync(join(dir, "config.turri.yaml"), `${readFileSync(join(dir, "config.turri.yaml"), "utf8")}harness-model: p/talk:medium\ncoding-model: p/code:low\n`);
+    writeFileSync(
+      join(dir, "config.turri.yaml"),
+      `${readFileSync(join(dir, "config.turri.yaml"), "utf8")}harness-model: p/talk:medium\ncoding-model: p/code:low\n`,
+    );
     const session = await createTurri({ frontend: {} });
     try {
       expect(session.work.standing()[0]?.module).toBe("app");
@@ -109,7 +115,11 @@ describe("a host looking ahead", () => {
       expect(next).toHaveLength(1);
       expect(next[0]?.task).toContain("Say hello.");
       await session.chats.open();
-      expect(session.work.status()).toMatchObject({ jobs: [], modules: [{ module: "app", lookedAhead: true }], planned: [{ module: "app", lookedAhead: true }] });
+      expect(session.work.status()).toMatchObject({
+        jobs: [],
+        modules: [{ module: "app", lookedAhead: true }],
+        planned: [{ module: "app", lookedAhead: true }],
+      });
       expect(session.work.jobs()).toEqual([]);
       expect(existsSync(join(dir, "plain_modules", "app", "code"))).toBe(false);
       writeFileSync(join(dir, "config.turri.yaml"), "models: [\n");

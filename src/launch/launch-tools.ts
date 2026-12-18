@@ -42,9 +42,17 @@ export function launchTool(options: {
     parameters: Type.Object({
       plain_file: Type.Optional(Type.String({ description: "A .plain file of the module. Default: the project's module from config.turri.yaml." })),
       in_module: Type.Optional(Type.String({ description: "The codebase to take, when modules built on this one branch" })),
-      again: Type.Optional(Type.Boolean({ description: "Launch even when its code is out already - only when the last launch did not leave it as the person needs it, or they want it launched some other way." })),
+      again: Type.Optional(
+        Type.Boolean({
+          description:
+            "Launch even when its code is out already - only when the last launch did not leave it as the person needs it, or they want it launched some other way.",
+        }),
+      ),
       guidance: Type.Optional(
-        Type.String({ description: "The guidance for launching this project, whole, from wherever it is - the person, AGENTS.md, a skill: the scripts to run and in which order, where the code goes. Omit when there is none." }),
+        Type.String({
+          description:
+            "The guidance for launching this project, whole, from wherever it is - the person, AGENTS.md, a skill: the scripts to run and in which order, where the code goes. Omit when there is none.",
+        }),
       ),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
@@ -63,24 +71,45 @@ export function launchTool(options: {
       const details = { launch: launch.id, module: launch.codebase, commit: launch.short, already };
       if (already) {
         return {
-          content: [{ type: "text" as const, text: `Out already: what runs of ${launch.codebase} is its code at ${launch.short} - nothing was done, and what runs is left running.${launchText(launch) !== "" ? `\n${launchText(launch)}` : ""}\nSay so in a line.` }],
+          content: [
+            {
+              type: "text" as const,
+              text: `Out already: what runs of ${launch.codebase} is its code at ${launch.short} - nothing was done, and what runs is left running.${launchText(launch) !== "" ? `\n${launchText(launch)}` : ""}\nSay so in a line.`,
+            },
+          ],
           details,
         };
       }
       // Where the process ends with the reply, the call waits: a launch left running would end with it.
       if (ctx !== undefined && options.wait?.(ctx) === true) {
         const ended = await options.track.done(launch.id);
-        const where = ended.status === "launched" ? `${ended.codebase} at ${ended.short} is launched` : ended.status === "stopped" ? `The launch of ${ended.codebase} was stopped` : `The launch of ${ended.codebase} at ${ended.short} did not come up`;
+        const where =
+          ended.status === "launched"
+            ? `${ended.codebase} at ${ended.short} is launched`
+            : ended.status === "stopped"
+              ? `The launch of ${ended.codebase} was stopped`
+              : `The launch of ${ended.codebase} at ${ended.short} did not come up`;
         return {
-          content: [{ type: "text" as const, text: `${where} (${ended.id}).\n${launchText(ended)}\nTell the person where it runs, or why it did not come up.` }],
+          content: [
+            { type: "text" as const, text: `${where} (${ended.id}).\n${launchText(ended)}\nTell the person where it runs, or why it did not come up.` },
+          ],
           details: { ...details, status: ended.status },
         };
       }
       void options.track.done(launch.id).then(options.ended, () => undefined);
-      if (options.replaced !== undefined) void options.track.replaced(launch.id).then((next) => options.replaced!(launch, next), () => undefined);
+      if (options.replaced !== undefined)
+        void options.track.replaced(launch.id).then(
+          (next) => options.replaced!(launch, next),
+          () => undefined,
+        );
       const behind = launch.status === "waiting" ? " - after the launch of it under way" : "";
       return {
-        content: [{ type: "text" as const, text: `Launching ${launch.codebase} at ${launch.short} in the background (${launch.id})${behind}. You are told where it runs, or why it did not come up, once it ends: say so in a line, and start nothing for it.` }],
+        content: [
+          {
+            type: "text" as const,
+            text: `Launching ${launch.codebase} at ${launch.short} in the background (${launch.id})${behind}. You are told where it runs, or why it did not come up, once it ends: say so in a line, and start nothing for it.`,
+          },
+        ],
         details,
       };
     },

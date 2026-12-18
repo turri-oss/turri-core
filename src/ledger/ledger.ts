@@ -2,15 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import {
-  clientIdentity,
-  currentChat,
-  currentPlace,
-  maskSecrets,
-  onModelEvent,
-  type ModelEvent,
-  type UsageReport,
-} from "../context/index.ts";
+import { clientIdentity, currentChat, currentPlace, maskSecrets, onModelEvent, type ModelEvent, type UsageReport } from "../context/index.ts";
 import { readProjectConfig, ensureInScratch, isProjectDir, turriDirOf } from "../project/index.ts";
 import type { DiffWhere } from "../plain/index.ts";
 
@@ -72,7 +64,17 @@ export interface AgentRef {
 /** Every event's own fields, by kind. */
 export type LedgerEvent =
   // A run: one turri process writing to the project.
-  | { kind: "run.started"; mode: string; client?: string; version: string | null; commit: string | null; dirty: boolean | null; pid: number; platform: string; node: string }
+  | {
+      kind: "run.started";
+      mode: string;
+      client?: string;
+      version: string | null;
+      commit: string | null;
+      dirty: boolean | null;
+      pid: number;
+      platform: string;
+      node: string;
+    }
   | { kind: "run.ended"; ms: number }
   // A chat of the run's, opened - fresh, or a saved one reopened - and closed: its id is the entry's chat.
   | { kind: "chat.opened"; reopened: boolean; role?: string }
@@ -101,7 +103,18 @@ export type LedgerEvent =
   | { kind: "sentinel.concluded"; verdict: string; module?: string; check?: string }
   | { kind: "chat.closed" }
   // A pulse, from queued to its end.
-  | { kind: "job.queued"; jobKind: string; summary: string; pulse?: number; title?: string; model?: string; configModule?: string; cases?: PulseCases; waitingOn: string[]; follows?: string }
+  | {
+      kind: "job.queued";
+      jobKind: string;
+      summary: string;
+      pulse?: number;
+      title?: string;
+      model?: string;
+      configModule?: string;
+      cases?: PulseCases;
+      waitingOn: string[];
+      follows?: string;
+    }
   | { kind: "job.started"; waitedMs: number; logFile?: string }
   // Its ***plain diff, whole, as its agent is given it - again each time steering moves it - and where its lines are written.
   | { kind: "job.diff"; diff: string; where?: DiffWhere }
@@ -269,7 +282,9 @@ export function startLedger(options: { mode: string; project?: string; warn?: (m
   current = run;
   run.unsubscribe = onModelEvent((event) => recordModelEvent(event));
   process.once("exit", endRun);
-  return () => { if (current === run) stopLedger(); };
+  return () => {
+    if (current === run) stopLedger();
+  };
 }
 
 /** Stop the ledger: each project this run wrote to is told it ended. */
@@ -335,7 +350,11 @@ export function firstLine(text: string, max = 200): string {
 }
 
 function recordModelEvent(event: ModelEvent): void {
-  const agent: AgentRef = { ...(event.role !== undefined ? { role: event.role } : {}), ...(event.label !== undefined ? { label: event.label } : {}), ...(event.model !== undefined ? { model: event.model } : {}) };
+  const agent: AgentRef = {
+    ...(event.role !== undefined ? { role: event.role } : {}),
+    ...(event.label !== undefined ? { label: event.label } : {}),
+    ...(event.model !== undefined ? { model: event.model } : {}),
+  };
   const place: LedgerPlace = { ...(event.job !== undefined ? { job: event.job } : {}), ...(Object.keys(agent).length > 0 ? { agent } : {}) };
   switch (event.kind) {
     case "call":
@@ -348,7 +367,10 @@ function recordModelEvent(event: ModelEvent): void {
       record({ kind: "model.compaction" }, place);
       break;
     case "provider_retry":
-      record({ kind: "provider.retry", error: firstLine(event.error ?? "", 300), attempt: event.attempt ?? 0, of: event.of ?? 0, waitMs: event.waitMs ?? 0 }, place);
+      record(
+        { kind: "provider.retry", error: firstLine(event.error ?? "", 300), attempt: event.attempt ?? 0, of: event.of ?? 0, waitMs: event.waitMs ?? 0 },
+        place,
+      );
       break;
     case "provider_stall":
       record({ kind: "provider.stall", waitMs: event.waitMs ?? 0 }, place);
@@ -464,7 +486,10 @@ function alive(pid: number): boolean {
  * the rest fit. A run still going - this one, or another turri's in the same project - is never touched.
  */
 export function tidy(dir: string, keepBytes: number): void {
-  const files = () => readdirSync(dir).filter((name) => /\.jsonl(?:\.gz)?$/.test(name)).sort();
+  const files = () =>
+    readdirSync(dir)
+      .filter((name) => /\.jsonl(?:\.gz)?$/.test(name))
+      .sort();
   const live = (name: string) => {
     const pid = pidOf(name);
     return name.endsWith(".jsonl") && (pid === undefined || alive(pid));
@@ -520,7 +545,9 @@ export function readLedger(project: string, query: LedgerQuery = {}): LedgerEntr
   if (!existsSync(dir)) return [];
   const since = query.since?.toISOString();
   const entries: LedgerEntry[] = [];
-  for (const name of readdirSync(dir).filter((file) => /\.jsonl(?:\.gz)?$/.test(file)).sort()) {
+  for (const name of readdirSync(dir)
+    .filter((file) => /\.jsonl(?:\.gz)?$/.test(file))
+    .sort()) {
     let text: string;
     try {
       const raw = readFileSync(join(dir, name));

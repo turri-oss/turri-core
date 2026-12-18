@@ -1,7 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { confinedTools } from "../agent/index.ts";
+import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { REVIEWER_CALLS } from "./conformance-review.ts";
 
@@ -80,7 +79,9 @@ export function arbiterPrompt<P extends ReviewedProblem>(options: Omit<ArbiterOp
     read: options.read.join(" and "),
     uphold: options.uphold,
     anyHistory: options.history.length > 0,
-    history: options.history.map((problems, index) => `review ${index + 1}:\n${problems.map((problem) => `  - ${problemLine(problem)}`).join("\n")}`).join("\n"),
+    history: options.history
+      .map((problems, index) => `review ${index + 1}:\n${problems.map((problem) => `  - ${problemLine(problem)}`).join("\n")}`)
+      .join("\n"),
     problems: options.problems.map((problem, index) => `${index + 1}. ${problemLine(problem)}`).join("\n"),
     anyChanged: options.changed.length > 0,
     changed: options.changed.join("\n"),
@@ -109,11 +110,14 @@ export async function arbitrateReview<P extends ReviewedProblem>(options: Arbite
       ),
     }),
     async execute(_id, params) {
-      const given = (params as { rulings: Array<{ problem: number; uphold: boolean; why: string }> }).rulings;
+      const given = params.rulings;
       const numbers = new Set(given.map((entry) => entry.problem));
       const missing = options.problems.map((_, index) => index + 1).filter((number) => !numbers.has(number));
       if (missing.length > 0) {
-        return { content: [{ type: "text" as const, text: `Rule on every problem: ${missing.join(", ")} ${missing.length === 1 ? "has" : "have"} no ruling.` }], details: {} };
+        return {
+          content: [{ type: "text" as const, text: `Rule on every problem: ${missing.join(", ")} ${missing.length === 1 ? "has" : "have"} no ruling.` }],
+          details: {},
+        };
       }
       const ruled = given
         .filter((entry) => options.problems[entry.problem - 1] !== undefined)
@@ -131,7 +135,8 @@ export async function arbitrateReview<P extends ReviewedProblem>(options: Arbite
     customTools: [submit, ...fence.tools],
     tools: [...fence.names, "submit_ruling"],
     model: options.model,
-    label: `${options.label} arbiter`, role: "arbiter",
+    label: `${options.label} arbiter`,
+    role: "arbiter",
     system: fence.note,
     task: arbiterPrompt(options),
     budget: { calls: REVIEWER_CALLS, finish: ["submit_ruling"] },

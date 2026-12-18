@@ -2,21 +2,27 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { IMPORTS_DIRECTIVE, loadFrontmatter, namesIn, plainFileParser, resolveTemplateDirs, withParseCache } from "../plain/index.ts";
-import { PACKAGE_ROOT } from "../system/index.ts";
-import { isStdlibModule } from "../plain/index.ts";
 import {
-  CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
   BASE_FUNCTIONAL_SPECS,
+  CONFORMANCE_TESTS,
   FUNCTIONAL_REQUIREMENTS,
   getFrids,
   getInheritedFunctionalSpecs,
   getSpecificationsForFrid,
+  IMPORTS_DIRECTIVE,
+  isStdlibModule,
+  loadFrontmatter,
+  namesIn,
+  plainFileParser,
+  resolveTemplateDirs,
+  resourceFile,
   TEST_REQUIREMENTS,
+  withParseCache,
   type MarshalledPlainSource,
   type Specifications,
 } from "../plain/index.ts";
+import { PACKAGE_ROOT } from "../system/index.ts";
 import { ask, BEGIN, confinedTools, createExecutor, createServiceTools, createWebTools, refuseIfModelIsBlind, WEB_TOOLS } from "../agent/index.ts";
 import {
   abandonWork,
@@ -110,7 +116,6 @@ import {
   type TestRemoval,
   type TestRun,
 } from "../workbench/index.ts";
-import { resourceFile } from "../plain/index.ts";
 import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
 import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
 import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
@@ -140,7 +145,6 @@ import { workspaceBlock } from "./workspace.ts";
 
 const MAX_FOLLOW_UPS = ATTEMPTS["unit tests"];
 
-
 /**
  * Bring the .plain files to the state the diff describes, with git. A diff that is already
  * applied is fine - the person may have made the edit themselves and sent its diff - but
@@ -163,9 +167,7 @@ export function applySpecDiff(diff: string, cwd: string): "applied" | "already a
       return "applied";
     }
     if (git("--reverse", "--check").status === 0) return "already applied";
-    throw new Error(
-      `The spec diff does not apply to the .plain files here, and is not already applied: ${forward.stderr.trim()}`,
-    );
+    throw new Error(`The spec diff does not apply to the .plain files here, and is not already applied: ${forward.stderr.trim()}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     written();
@@ -237,10 +239,7 @@ export interface SpecSnapshot {
 }
 
 /** Parse the spec as it stands now, for a change to `plainFile`'s module. */
-export function snapshotSpec(
-  plainFile: string,
-  options: { cwd?: string; templateDirs?: string[]; inModule?: string } = {},
-): SpecSnapshot {
+export function snapshotSpec(plainFile: string, options: { cwd?: string; templateDirs?: string[]; inModule?: string } = {}): SpecSnapshot {
   const cwd = resolve(options.cwd ?? process.cwd());
   const templateDirs = options.templateDirs ?? [];
   // The change lands in the chain's current codebase. A spec change is built whatever it
@@ -330,8 +329,10 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
 function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSource, moduleName: string): { built: string[]; taken: string[] } {
   const items = (tree: MarshalledPlainSource) => {
     const byKey = new Map<string, string>();
-    for (const item of (tree[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? []) byKey.set(specKey(moduleName, item.id ?? ""), JSON.stringify(item));
-    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? []) byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
+    for (const item of (tree[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? [])
+      byKey.set(specKey(moduleName, item.id ?? ""), JSON.stringify(item));
+    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? [])
+      byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
     return byKey;
   };
   const was = items(before);
@@ -408,7 +409,8 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   // A codebase with no base module starts from its base folder, when the config names one: code to build on, files to use.
   if (empty && tip.base === null && !dryRun) {
     const seeded = seedFromBaseFolder(buildDir, tip.plainFile, moduleName);
-    if (seeded !== undefined) stage(`no code here yet - starting from the base folder ${seeded.folder}, ${seeded.files.length} file${seeded.files.length === 1 ? "" : "s"}`);
+    if (seeded !== undefined)
+      stage(`no code here yet - starting from the base folder ${seeded.folder}, ${seeded.files.length} file${seeded.files.length === 1 ? "" : "s"}`);
   }
   // What the agent is shown it starts from: a dry run copies nothing, and reads the code it would start from where it is.
   const seen = dryRun && source !== undefined ? source.buildDir : buildDir;
@@ -420,7 +422,10 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   const rebuilding = place !== undefined ? readTakeOut(buildDir) : undefined;
   const takenOutMap: CodeMap | undefined = rebuilding !== undefined ? readCodeMap(buildDir) : undefined;
   /** The functional specs of the rebuild this pulse builds: where their code was, for its agent. */
-  const pulseSpecs = options.cases !== undefined ? [...options.cases.add, ...options.cases.patch, ...options.cases.again].map((spec) => specKey(spec.module ?? moduleName, spec.funcId)) : undefined;
+  const pulseSpecs =
+    options.cases !== undefined
+      ? [...options.cases.add, ...options.cases.patch, ...options.cases.again].map((spec) => specKey(spec.module ?? moduleName, spec.funcId))
+      : undefined;
   const rebuiltHere = rebuilding?.specs.filter((spec) => pulseSpecs === undefined || pulseSpecs.includes(spec));
   /** What the take-out said it took out: in the commit it lands in. */
   let tookOut: string | undefined;
@@ -428,7 +433,14 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     unseal.push(sealOldCode(buildDir, ignoredOutputs(buildDir)));
     if (!rebuilding.takenOut) {
       try {
-        const out = await takeOut({ buildDir, moduleName, specs: rebuilding.specs, map: takenOutMap!, ...(options.model !== undefined ? { model: options.model } : {}), onDelta: options.onDelta });
+        const out = await takeOut({
+          buildDir,
+          moduleName,
+          specs: rebuilding.specs,
+          map: takenOutMap!,
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          onDelta: options.onDelta,
+        });
         if (out.timedOut) stage("the take-out's time is up - the build goes on from what it left");
         // Their conformance tests go with them, to be written anew. Out of the agent's sight now when they are in the
         // folder - the history puts them back if the pulse does not land - and their record only as it lands.
@@ -446,10 +458,12 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   // before it, plus the diff, is the spec after it. Read from the codebase as it is now, code copied up from a
   // required module included; with nothing built, there is no spec before, and the change is all of it.
   const builtNow =
-    (seen === buildDir ? readRecord(buildDir, { onDisk: true }) : (() => {
-      const below = readRecord(seen);
-      return below !== null ? inheritedRecord(below, source!.moduleName) : null;
-    })()) ?? {};
+    (seen === buildDir
+      ? readRecord(buildDir, { onDisk: true })
+      : (() => {
+          const below = readRecord(seen);
+          return below !== null ? inheritedRecord(below, source!.moduleName) : null;
+        })()) ?? {};
   // The change as it is to the code - from what it is built from to the spec this job records - section by section:
   // what every agent of this change is shown, in place of the raw diff.
   const changes = changesBetween(serializeTree(builtNow), serializeTree(tree));
@@ -522,10 +536,7 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   const gate = createUnitGate(buildDir, scripts.unit);
   // can_it_fail, for the coding agent and its reviewer: on unless mutation-testing says otherwise.
   const mutationTesting = scripts.unit !== undefined && configForSpec(tip.plainFile).mutationTesting !== false;
-  const selfChecks = [
-    createMyDiffTool({ dir: buildDir, what: "code" }),
-    ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit! })] : []),
-  ];
+  const selfChecks = [createMyDiffTool({ dir: buildDir, what: "code" }), ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit })] : [])];
   // A server it built, it can start and try from outside - stopped when it is done.
   const services = createServiceTools({ dir: buildDir });
   // The script its work is judged by.
@@ -536,7 +547,19 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     ...SUBMIT_WORK_NOTE,
   ].join("\n");
   if (dryRun) {
-    return { moduleName, buildDir, diff: applied, response: "", runs: [], attempts: 0, testRemovals: [], files: { added: [], changed: [], removed: [] }, passed: false, stoppedAt: null, task };
+    return {
+      moduleName,
+      buildDir,
+      diff: applied,
+      response: "",
+      runs: [],
+      attempts: 0,
+      testRemovals: [],
+      files: { added: [], changed: [], removed: [] },
+      passed: false,
+      stoppedAt: null,
+      task,
+    };
   }
   // The spec's images need a model that reads them: refused before the agent starts.
   await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
@@ -549,21 +572,33 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
       notes.gapTool,
       work.tool,
       ...createWebTools(),
-      createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit!), runs, watch: loop }),
+      createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit), runs, watch: loop }),
       ...selfChecks,
       ...services.tools,
       ...fence.tools,
       createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
     ],
-    tools: [...fence.names, "run_unit_tests", ...selfChecks.map((tool) => tool.name), ...services.names, "update_notes", "report_spec_gap", "submit_work", "copy_resource", ...WEB_TOOLS],
+    tools: [
+      ...fence.names,
+      "run_unit_tests",
+      ...selfChecks.map((tool) => tool.name),
+      ...services.names,
+      "update_notes",
+      "report_spec_gap",
+      "submit_work",
+      "copy_resource",
+      ...WEB_TOOLS,
+    ],
     model: options.model,
     label: `${moduleName} spec change coding agent`,
     role: "coding",
-    system: [fence.note, workspaceBlock({ dir: buildDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
+    system: [fence.note, workspaceBlock({ dir: buildDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(buildDir), { code: true })]
+      .filter((part) => part !== "")
+      .join("\n\n"),
     task,
     compaction: { instructions: CODER_COMPACTION },
     images: resourceImages(linkedResources),
-    checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit!), script: scripts.unit!, kind: "unit" },
+    checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit), script: scripts.unit, kind: "unit" },
   });
 
   let response: string;
@@ -697,21 +732,29 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
                   ? `the unit testing script did not finish in ${Math.round(verdict.run.timeoutMs / 1000)}s - a debugger works out whether something hangs`
                   : `the same failure ${seen} times - a debugger looks at it with fresh eyes`,
             );
-            const found = await healing("debugger", () => debugFailure({
-              buildDir,
-              failure: verdict.run.output,
-              times,
-              task: steeredChange() ?? codingText ?? changeText ?? options.diff ?? "",
-              script: verdict.script,
-              run: verdict.run,
-              label: `${moduleName} spec change`,
-              ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
-              onDelta: options.onDelta,
-            }), (finding) => finding?.rootCause);
+            const found = await healing(
+              "debugger",
+              () =>
+                debugFailure({
+                  buildDir,
+                  failure: verdict.run.output,
+                  times,
+                  task: steeredChange() ?? codingText ?? changeText ?? options.diff ?? "",
+                  script: verdict.script,
+                  run: verdict.run,
+                  label: `${moduleName} spec change`,
+                  ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
+                  onDelta: options.onDelta,
+                }),
+              (finding) => finding?.rootCause,
+            );
             // Nothing hangs: the suite needs more time than a test run may take, and no agent can give it that.
             if (found?.tooSlow === true) {
               stage(`the unit testing script needs more than the ${Math.round(verdict.run.timeoutMs / 1000)}s a test run may take - stopping`);
-              blocked = { error: timeLimitError(verdict.run, { moduleName, script: verdict.script, kind: "unit", reason: found.rootCause }), why: "the unit testing script needs more time than a test run may take" };
+              blocked = {
+                error: timeLimitError(verdict.run, { moduleName, script: verdict.script, kind: "unit", reason: found.rootCause }),
+                why: "the unit testing script needs more time than a test run may take",
+              };
               return false;
             }
             // Not the code's: no round would pass the script, the coding agent may change neither it nor this machine.
@@ -723,7 +766,10 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
                   : "the debugger finds this machine lacks what the unit testing script runs - stopping",
               );
               const error = scriptFaultError(found.atFault, { moduleName, script: verdict.script, kind: "unit", reason: found.rootCause, fix: found.fix });
-              blocked = { error, why: found.atFault === "script" ? "the unit testing script itself is wrong" : "this machine lacks what the unit testing script runs" };
+              blocked = {
+                error,
+                why: found.atFault === "script" ? "the unit testing script itself is wrong" : "this machine lacks what the unit testing script runs",
+              };
               return false;
             }
             if (found !== undefined) {
@@ -731,7 +777,12 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
               reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
               diagnosed.push(cause);
               // A lesson that cost a debugger to learn is kept for every agent after - not left to the coding agent to write down.
-              recordNote(buildDir, "pitfalls", `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`, `${moduleName} spec change`);
+              recordNote(
+                buildDir,
+                "pitfalls",
+                `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`,
+                `${moduleName} spec change`,
+              );
               prompt = renderPrompt("regenerate/regenerate-debugged", {
                 failure: verdict.prompt,
                 circling,
@@ -741,7 +792,13 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
               });
             }
           }
-          record({ kind: "gate.round", gate: "unit tests", round: followUp + 1, of: MAX_FOLLOW_UPS, ...(key !== undefined ? { signature: signatureHash(key) } : {}) });
+          record({
+            kind: "gate.round",
+            gate: "unit tests",
+            round: followUp + 1,
+            of: MAX_FOLLOW_UPS,
+            ...(key !== undefined ? { signature: signatureHash(key) } : {}),
+          });
           stage(`${verdict.staticOnly ? "static checks" : "unit tests"} not passing - fixing (round ${followUp + 1} of ${MAX_FOLLOW_UPS})`);
           response = await ask(executor, prompt, options.onDelta);
           continue;
@@ -762,12 +819,22 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
         what: `the spec change to module \`${moduleName}\``,
         // As the coding agent had it: the spec the code was built from, and the change.
         // Steered before the review, the change as the agent has it now.
-        spec: reviewedSpec({ moduleName, specifications: specificationsBefore, funcIds: builtFuncIds, modules: sectionModules(builtNow, moduleName), required: getInheritedFunctionalSpecs(builtNow), change: steeredChange() ?? codingText ?? changeText ?? options.diff, ...(startedFrom !== undefined ? { base: startedFrom } : {}), future, scenarios }),
+        spec: reviewedSpec({
+          moduleName,
+          specifications: specificationsBefore,
+          funcIds: builtFuncIds,
+          modules: sectionModules(builtNow, moduleName),
+          required: getInheritedFunctionalSpecs(builtNow),
+          change: steeredChange() ?? codingText ?? changeText ?? options.diff,
+          ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+          future,
+          scenarios,
+        }),
         forChange: true,
         ...(options.cases !== undefined ? { cases: options.cases } : {}),
         label: `${moduleName} spec change`,
-        ...(mutationTesting ? { unitScript: scripts.unit! } : {}),
-        testingScript: { path: slashed(relative(root, scripts.unit!)), content: readFileSync(scripts.unit!, "utf8") },
+        ...(mutationTesting ? { unitScript: scripts.unit } : {}),
+        testingScript: { path: slashed(relative(root, scripts.unit)), content: readFileSync(scripts.unit, "utf8") },
         model: options.judgeModel ?? modelSpec(inheritModel(configForSpec(tip.plainFile).judgeModel, modelOnly(options.model))),
         send: async (next) => {
           response = await ask(executor, next, options.onDelta);
@@ -829,12 +896,18 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     writeCodeRecord(buildDir, steering?.target ?? tree);
     // Where each functional spec's code is: the files the diff changed, what the agent said each added.
     const key = (spec: { funcId: string; module?: string }) => specKey(spec.module ?? moduleName, spec.funcId);
-    const touched = options.cases !== undefined
-      ? { built: [...options.cases.add, ...options.cases.patch, ...options.cases.again].map(key), taken: options.cases.delete.map(key) }
-      : touchedSpecs(builtNow, steering?.target ?? tree, moduleName);
+    const touched =
+      options.cases !== undefined
+        ? { built: [...options.cases.add, ...options.cases.patch, ...options.cases.again].map(key), taken: options.cases.delete.map(key) }
+        : touchedSpecs(builtNow, steering?.target ?? tree, moduleName);
     // Built again: what the map said of their code before is the old code's, gone.
     const rebuilt = rebuilding?.specs.filter((spec) => touched.built.includes(spec)) ?? [];
-    const mapped = mapPulse(withoutSpecs(readCodeMap(buildDir), rebuilt), { files: [...files.added, ...files.changed], built: touched.built, taken: touched.taken, claims: work.changes() });
+    const mapped = mapPulse(withoutSpecs(readCodeMap(buildDir), rebuilt), {
+      files: [...files.added, ...files.changed],
+      built: touched.built,
+      taken: touched.taken,
+      claims: work.changes(),
+    });
     writeCodeMap(buildDir, withoutGone(mapped, buildDir));
     // The rebuild goes on without what this pulse built, taken out from now on - the last pulse of it takes it away.
     // The rebuild goes on without what this pulse built (writeCodeRecord took it off), taken out from now on - nor builds
@@ -844,12 +917,14 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     if (left !== undefined) writeTakeOut(buildDir, { ...left, specs: left.specs.filter((each) => wanted === undefined || wanted.has(each)), takenOut: true });
     if (tookOut !== undefined) takeOutTests(place!.tests);
     // The take-out and the build: one commit, the take-out's account in it.
-    if (tookOut !== undefined) landWork(buildDir, `take out and build again: ${moduleName}`, [tookOut !== "" ? `Taken out: ${tookOut}` : "", options.diff].filter(Boolean).join("\n\n"));
+    if (tookOut !== undefined)
+      landWork(buildDir, `take out and build again: ${moduleName}`, [tookOut !== "" ? `Taken out: ${tookOut}` : "", options.diff].filter(Boolean).join("\n\n"));
     else landWork(buildDir, `spec diff: ${summarizeDiff(options.diff)}`, options.diff);
   };
 
   if (!unitPassed) {
-    if (!unchanged) stage(unitReviewStopped ? "the unit tests pass but still leave the change untested - undoing the change" : "unit tests NOT passing - undoing the change");
+    if (!unchanged)
+      stage(unitReviewStopped ? "the unit tests pass but still leave the change untested - undoing the change" : "unit tests NOT passing - undoing the change");
     abandonWork(
       unit,
       moduleName,
@@ -858,10 +933,10 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
         : unchanged
           ? "regenerating again, the coding agent built nothing anew"
           : blocked !== undefined
-          ? blocked.why
-          : staticOnly
-          ? "the spec change did not pass its static checks"
-          : "the spec change did not pass its unit tests",
+            ? blocked.why
+            : staticOnly
+              ? "the spec change did not pass its static checks"
+              : "the spec change did not pass its unit tests",
     );
     // The environment lacks what the testing script needs: the pulse stops, rolled back, and the person is told.
     if (missing !== undefined) {
@@ -908,7 +983,9 @@ export function describeSpecDiff(result: RenderSpecDiffResult): string {
     result.diff === "applied" ? "The diff was applied to the .plain files." : "The diff was already applied.",
     `Files: ${added.length} added, ${changed.length} changed, ${removed.length} removed.`,
     result.testRemovals.length > 0 ? `Unit tests removed and justified: ${result.testRemovals.map((r) => r.file).join(", ")}.` : "",
-    ...(result.steered !== undefined ? [`Steered while it ran - the spec changed inside what it was regenerating, and its agent was told: ${result.steered.join("; ")}.`] : []),
+    ...(result.steered !== undefined
+      ? [`Steered while it ran - the spec changed inside what it was regenerating, and its agent was told: ${result.steered.join("; ")}.`]
+      : []),
     ...specGapsText(result.specGaps),
     "",
     result.response,

@@ -93,42 +93,103 @@ const JS_DEFS = {
 const JS_CALLS = { call_expression: ["function"], new_expression: ["constructor"] };
 const EXPLICIT = { explicit: true };
 const IMPLICIT = { explicit: false };
-const TS_DEFS = { ...JS_DEFS, abstract_class_declaration: "class", interface_declaration: "interface", enum_declaration: "enum", type_alias_declaration: "type", internal_module: "module" };
+const TS_DEFS = {
+  ...JS_DEFS,
+  abstract_class_declaration: "class",
+  interface_declaration: "interface",
+  enum_declaration: "enum",
+  type_alias_declaration: "type",
+  internal_module: "module",
+};
 
 const GRAMMARS: Record<string, Grammar> = {
   python: { wasm: "tree-sitter-python.wasm", defs: { function_definition: "function", class_definition: "class" }, calls: { call: ["function"] }, ...EXPLICIT },
   javascript: { wasm: "tree-sitter-javascript.wasm", defs: JS_DEFS, calls: JS_CALLS, ...EXPLICIT },
   typescript: { wasm: "tree-sitter-typescript.wasm", defs: TS_DEFS, calls: JS_CALLS, ...EXPLICIT },
   tsx: { wasm: "tree-sitter-tsx.wasm", defs: TS_DEFS, calls: JS_CALLS, ...EXPLICIT },
-  go: { wasm: "tree-sitter-go.wasm", defs: { function_declaration: "function", method_declaration: "method", type_spec: "type" }, calls: { call_expression: ["function"] }, ...IMPLICIT },
+  go: {
+    wasm: "tree-sitter-go.wasm",
+    defs: { function_declaration: "function", method_declaration: "method", type_spec: "type" },
+    calls: { call_expression: ["function"] },
+    ...IMPLICIT,
+  },
   java: {
     wasm: "tree-sitter-java.wasm",
-    defs: { class_declaration: "class", interface_declaration: "interface", enum_declaration: "enum", record_declaration: "record", annotation_type_declaration: "interface", method_declaration: "method", constructor_declaration: "constructor" },
+    defs: {
+      class_declaration: "class",
+      interface_declaration: "interface",
+      enum_declaration: "enum",
+      record_declaration: "record",
+      annotation_type_declaration: "interface",
+      method_declaration: "method",
+      constructor_declaration: "constructor",
+    },
     calls: { method_invocation: ["name"], object_creation_expression: ["type"] },
     ...IMPLICIT,
   },
   "c-sharp": {
     wasm: "tree-sitter-c-sharp.wasm",
-    defs: { class_declaration: "class", struct_declaration: "struct", interface_declaration: "interface", enum_declaration: "enum", record_declaration: "record", method_declaration: "method", constructor_declaration: "constructor", delegate_declaration: "type" },
+    defs: {
+      class_declaration: "class",
+      struct_declaration: "struct",
+      interface_declaration: "interface",
+      enum_declaration: "enum",
+      record_declaration: "record",
+      method_declaration: "method",
+      constructor_declaration: "constructor",
+      delegate_declaration: "type",
+    },
     calls: { invocation_expression: ["function"], object_creation_expression: ["type"] },
     ...IMPLICIT,
   },
   rust: {
     wasm: "tree-sitter-rust.wasm",
-    defs: { function_item: "function", struct_item: "struct", enum_item: "enum", union_item: "struct", trait_item: "trait", type_item: "type", mod_item: "module", macro_definition: "macro", impl_item: "impl" },
+    defs: {
+      function_item: "function",
+      struct_item: "struct",
+      enum_item: "enum",
+      union_item: "struct",
+      trait_item: "trait",
+      type_item: "type",
+      mod_item: "module",
+      macro_definition: "macro",
+      impl_item: "impl",
+    },
     calls: { call_expression: ["function"], macro_invocation: ["macro"] },
     ...IMPLICIT,
   },
-  ruby: { wasm: "tree-sitter-ruby.wasm", defs: { method: "method", singleton_method: "method", class: "class", module: "module" }, calls: { call: ["method"] }, ...IMPLICIT },
+  ruby: {
+    wasm: "tree-sitter-ruby.wasm",
+    defs: { method: "method", singleton_method: "method", class: "class", module: "module" },
+    calls: { call: ["method"] },
+    ...IMPLICIT,
+  },
   php: {
     wasm: "tree-sitter-php.wasm",
-    defs: { function_definition: "function", class_declaration: "class", interface_declaration: "interface", trait_declaration: "trait", enum_declaration: "enum", method_declaration: "method" },
+    defs: {
+      function_definition: "function",
+      class_declaration: "class",
+      interface_declaration: "interface",
+      trait_declaration: "trait",
+      enum_declaration: "enum",
+      method_declaration: "method",
+    },
     calls: { function_call_expression: ["function"], member_call_expression: ["name"], scoped_call_expression: ["name"], object_creation_expression: [] },
     ...IMPLICIT,
   },
-  cpp: { wasm: "tree-sitter-cpp.wasm", defs: { function_definition: "function", class_specifier: "class", struct_specifier: "struct", enum_specifier: "enum" }, calls: { call_expression: ["function"] }, ...IMPLICIT },
+  cpp: {
+    wasm: "tree-sitter-cpp.wasm",
+    defs: { function_definition: "function", class_specifier: "class", struct_specifier: "struct", enum_specifier: "enum" },
+    calls: { call_expression: ["function"] },
+    ...IMPLICIT,
+  },
   bash: { wasm: "tree-sitter-bash.wasm", defs: { function_definition: "function" }, calls: { command: ["name"] }, ...IMPLICIT },
-  powershell: { wasm: "tree-sitter-powershell.wasm", defs: { function_statement: "function", class_statement: "class", class_method_definition: "method" }, calls: { command: ["command_name"] }, ...IMPLICIT },
+  powershell: {
+    wasm: "tree-sitter-powershell.wasm",
+    defs: { function_statement: "function", class_statement: "class", class_method_definition: "method" },
+    calls: { command: ["command_name"] },
+    ...IMPLICIT,
+  },
 };
 
 /** The grammar each extension is parsed with. */
@@ -165,30 +226,68 @@ const LANGUAGE_OF: Record<string, string> = {
 
 /** Code in a language no grammar here reads: listed as code, with its lines, for the agent to read. */
 const OTHER_CODE = new Set(
-  ".kt .kts .swift .scala .sc .dart .ex .exs .erl .hrl .lua .pl .pm .r .m .mm .clj .cljs .hs .ml .fs .fsx .vb .cob .cbl .cpy .pas .f .f90 .groovy .jl .zig .nim .vue .svelte .sql .tcl .awk .bat .cmd .asm .s .elm .coffee .cr .sol .astro".split(" "),
+  ".kt .kts .swift .scala .sc .dart .ex .exs .erl .hrl .lua .pl .pm .r .m .mm .clj .cljs .hs .ml .fs .fsx .vb .cob .cbl .cpy .pas .f .f90 .groovy .jl .zig .nim .vue .svelte .sql .tcl .awk .bat .cmd .asm .s .elm .coffee .cr .sol .astro".split(
+    " ",
+  ),
 );
 
 /** What defines a container whose members are named after it; what defines code that runs, whose inner definitions are its own. */
 const CONTAINER_KINDS = new Set(["class", "interface", "struct", "trait", "module", "enum", "record", "impl"]);
 const FUNCTION_KINDS = new Set(["function", "method", "constructor"]);
 /** The node types that name something. */
-const NAME_TYPES = new Set(["identifier", "type_identifier", "field_identifier", "property_identifier", "constant", "name", "simple_name", "function_name", "command_name", "word", "qualified_identifier", "destructor_name", "operator_name", "scoped_identifier"]);
+const NAME_TYPES = new Set([
+  "identifier",
+  "type_identifier",
+  "field_identifier",
+  "property_identifier",
+  "constant",
+  "name",
+  "simple_name",
+  "function_name",
+  "command_name",
+  "word",
+  "qualified_identifier",
+  "destructor_name",
+  "operator_name",
+  "scoped_identifier",
+]);
 /** The node types that bring in what is defined elsewhere: what they name is resolved to the codebase's files, as the language would. */
-const IMPORTS = /^(import_statement|import_from_statement|future_import_statement|import_declaration|import_spec|use_declaration|namespace_use_clause|preproc_include|using_directive|export_statement)$/;
+const IMPORTS =
+  /^(import_statement|import_from_statement|future_import_statement|import_declaration|import_spec|use_declaration|namespace_use_clause|preproc_include|using_directive|export_statement)$/;
 /** The node types that extend or decorate with what is named elsewhere: every name in them is used. */
 const EXTENDS = /heritage|^superclass$|^super_interfaces$|^base_class_clause$|^base_list$|^decorator$/;
 /** Names too common to tell which definition they mean: a call of one links no files. */
 const COMMON_NAMES = new Set(
-  "get set add remove update append extend items keys values pop push map filter reduce join split format strip lower upper replace len str int float bool list dict tuple print open close read write then catch toString valueOf length has includes forEach apply call bind log error info warn debug exists isinstance super self this cls init new __init__ __call__ __str__ __repr__ __eq__ __hash__ constructor main run start stop next iter copy clear sort find index count send emit on off test setUp tearDown String Error Exception Object List Map Set Promise".split(" "),
+  "get set add remove update append extend items keys values pop push map filter reduce join split format strip lower upper replace len str int float bool list dict tuple print open close read write then catch toString valueOf length has includes forEach apply call bind log error info warn debug exists isinstance super self this cls init new __init__ __call__ __str__ __repr__ __eq__ __hash__ constructor main run start stop next iter copy clear sort find index count send emit on off test setUp tearDown String Error Exception Object List Map Set Promise".split(
+    " ",
+  ),
 );
 const TEST_PATH = /(^|\/)(tests?|__tests__|specs?|testing|e2e|[\w-]+_tests?)\//i;
 const TEST_FILE = /(^test_[^/]*\.\w+$|_test\.\w+$|\.(test|spec)\.\w+$|^conftest\.py$|Tests?\.(java|cs|kt)$|_spec\.rb$)/;
 /** What a test holds, whatever its language: a file named like one, without any, is code - `test_plain_file.py` may parse test plain files. */
-const TEST_MARKS = /^\s*def test_\w*\(|^\s*(import pytest|from pytest |import unittest|from unittest )|unittest\.TestCase|^\s*(describe|it|test)\s*\(|@Test\b|^func Test[A-Z_]|#\[test\]|\[(Fact|Test|TestMethod)\]/m;
+const TEST_MARKS =
+  /^\s*def test_\w*\(|^\s*(import pytest|from pytest |import unittest|from unittest )|unittest\.TestCase|^\s*(describe|it|test)\s*\(|@Test\b|^func Test[A-Z_]|#\[test\]|\[(Fact|Test|TestMethod)\]/m;
 /** A package's entry files: what naming its folder brings in. */
 const PACKAGE_ENTRIES = ["__init__", "index", "mod", "lib"];
 /** Names many files have, which say nothing of which file they mean. */
-const COMMON_STEMS = new Set(["__init__", "__main__", "index", "main", "mod", "lib", "init", "setup", "conftest", "types", "utils", "util", "helpers", "common", "constants", "config"]);
+const COMMON_STEMS = new Set([
+  "__init__",
+  "__main__",
+  "index",
+  "main",
+  "mod",
+  "lib",
+  "init",
+  "setup",
+  "conftest",
+  "types",
+  "utils",
+  "util",
+  "helpers",
+  "common",
+  "constants",
+  "config",
+]);
 
 /** Past it, or with longer lines on average, a file is not parsed: minified or generated. */
 const MAX_PARSED_BYTES = 1024 * 1024;
@@ -402,7 +501,12 @@ function importSpecs(node: Node): { specs: string[]; fallback?: string } {
   } else if (node.type === "use_declaration") {
     specs.push((node.childForFieldName("argument")?.text ?? "").replace(/::\{[\s\S]*$/, "").replace(/\s+as\s+\w+$/, ""));
   } else if (node.type === "import_declaration" && specs.length === 0) {
-    specs.push(node.text.replace(/^import\s+(static\s+)?/, "").replace(/[;\s]/g, "").replace(/\.\*$/, ""));
+    specs.push(
+      node.text
+        .replace(/^import\s+(static\s+)?/, "")
+        .replace(/[;\s]/g, "")
+        .replace(/\.\*$/, ""),
+    );
   } else if (node.type === "namespace_use_clause") {
     specs.push(node.text.split(/\s+as\s+/)[0]!.trim());
   }
@@ -444,9 +548,11 @@ function importResolver(code: string[]): (spec: string, from: string) => string[
     if (key === "") return [];
     const found = new Set<string>();
     for (const [base, paths] of byBase) {
-      if (base === key || base.endsWith(`/${key}`) || PACKAGE_ENTRIES.some((entry) => base === `${key}/${entry}` || base.endsWith(`/${key}/${entry}`))) for (const path of paths) found.add(path);
+      if (base === key || base.endsWith(`/${key}`) || PACKAGE_ENTRIES.some((entry) => base === `${key}/${entry}` || base.endsWith(`/${key}/${entry}`)))
+        for (const path of paths) found.add(path);
     }
-    for (const [folder, paths] of byFolder) if ((folder === key || folder.endsWith(`/${key}`)) && paths.every((file) => file.endsWith(".go"))) for (const path of paths) found.add(path);
+    for (const [folder, paths] of byFolder)
+      if ((folder === key || folder.endsWith(`/${key}`)) && paths.every((file) => file.endsWith(".go"))) for (const path of paths) found.add(path);
     return found.size <= 20 ? [...found] : [];
   };
   return (spec, from) => {
@@ -630,8 +736,15 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
  * The code in the order it is built: each file after the files it uses - files that use each other in a loop together -
  * reached from what nothing uses, the files under it kept near. A file no grammar read follows the last file of its folder.
  */
-function buildOrder(code: MapFile[], uses: Map<string, Set<string>>, linesOf: Map<string, number>): { order: string[]; loops: CodeMap["loops"]; knot?: CodeMap["knot"] } {
-  const readable = code.filter((file) => file.parsed !== "no").map((file) => file.path).sort();
+function buildOrder(
+  code: MapFile[],
+  uses: Map<string, Set<string>>,
+  linesOf: Map<string, number>,
+): { order: string[]; loops: CodeMap["loops"]; knot?: CodeMap["knot"] } {
+  const readable = code
+    .filter((file) => file.parsed !== "no")
+    .map((file) => file.path)
+    .sort();
   // Tarjan's strongly connected components: the loops.
   const index = new Map<string, number>();
   const low = new Map<string, number>();
@@ -768,15 +881,19 @@ export function mapSummary(map: CodeMap, full = false): string {
   const lines = [
     `Code: ${count(code.length, "file")}, ${count(map.lines.code, "line")}, ${count(definitions, "definition")}. Tests: ${count(tests.length, "file")}, ${count(map.lines.test, "line")}. Not code: ${count(map.files.length - code.length - tests.length, "file")}, ${count(map.lines.other, "line")}.`,
   ];
-  if (notParsed.length > 0) lines.push(`Not parsed - read these yourself or have a sub-agent read them: ${notParsed.map((file) => `${file.path} (${file.why})`).join(", ")}.`);
-  if (withErrors.length > 0) lines.push(`Parsed around errors, the lines it could not read listed in the map: ${withErrors.map((file) => file.path).join(", ")}.`);
+  if (notParsed.length > 0)
+    lines.push(`Not parsed - read these yourself or have a sub-agent read them: ${notParsed.map((file) => `${file.path} (${file.why})`).join(", ")}.`);
+  if (withErrors.length > 0)
+    lines.push(`Parsed around errors, the lines it could not read listed in the map: ${withErrors.map((file) => file.path).join(", ")}.`);
   if (map.knot !== undefined) {
     lines.push(
       `A knot: ${n(map.knot.files.length)} files, ${n(map.knot.lines)} lines - more than half the code - all use each other, so the order below cannot come from what uses what. Order those by the software's entry points instead: each command, route or export, and what it reaches.`,
     );
   } else if (map.loops.length > 0) {
     const shown = map.loops.slice(0, 5).map((loop) => loop.files.join(", "));
-    lines.push(`Files that use each other in a loop - ordered by how few of the others each uses; settle their order by what is built first: ${shown.join("; ")}${map.loops.length > 5 ? `; and ${map.loops.length - 5} more loops` : ""}.`);
+    lines.push(
+      `Files that use each other in a loop - ordered by how few of the others each uses; settle their order by what is built first: ${shown.join("; ")}${map.loops.length > 5 ? `; and ${map.loops.length - 5} more loops` : ""}.`,
+    );
   }
   lines.push("", "The build order - each file after the files it uses - cut into slices for writers, if you have them:", ...orderText(map, full));
   const others = map.files.filter((file) => file.kind === "other");
@@ -798,7 +915,11 @@ export function mapSummary(map: CodeMap, full = false): string {
     }
     inv.folders = [...folders.values()].sort((a, b) => a.path.localeCompare(b.path));
     // Where they go is the brief's to say: a base folder, or - in a project that builds into the codebase - where they are.
-    lines.push("", "The files that are not code nor tests - what the software reads as it runs among them:", inventoryText(inv).split("\n").slice(2).join("\n"));
+    lines.push(
+      "",
+      "The files that are not code nor tests - what the software reads as it runs among them:",
+      inventoryText(inv).split("\n").slice(2).join("\n"),
+    );
   }
   return lines.join("\n");
 }
@@ -818,7 +939,9 @@ export function mapText(map: CodeMap): string {
       `${n(file.lines)} lines`,
       file.language ?? "no grammar",
       file.parsed === "no" ? `not parsed: ${file.why}` : undefined,
-      file.errors !== undefined ? `could not parse lines ${file.errors.map(([start, end]) => (start === end ? `${start}` : `${start}-${end}`)).join(", ")}` : undefined,
+      file.errors !== undefined
+        ? `could not parse lines ${file.errors.map(([start, end]) => (start === end ? `${start}` : `${start}-${end}`)).join(", ")}`
+        : undefined,
     ].filter((fact) => fact !== undefined);
     lines.push(`### ${path} - ${facts.join(", ")}`);
     if ((file.uses ?? []).length > 0) lines.push(`uses: ${file.uses!.join(", ")}`);

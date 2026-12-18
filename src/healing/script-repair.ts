@@ -3,10 +3,9 @@ import { join, relative } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ask, BEGIN, createExecutor, toolingFileTools } from "../agent/index.ts";
-import { findTestScripts, MODULES_DIR, slashed, testingScriptSkill, type ScriptKind } from "../project/index.ts";
+import { findTestScripts, MODULES_DIR, projectAgentsBlock, projectAgentsFiles, slashed, testingScriptSkill, type ScriptKind } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
 
 /**
  * A pulse that failed, its testing scripts repaired where they are why - in a session with no front end, where no
@@ -79,7 +78,9 @@ function skillRules(harnessDir: string, kinds: ScriptKind[]): string {
   return kinds
     .map((kind) => {
       const { skill } = testingScriptSkill(kind);
-      const text = readFileSync(join(harnessDir, "genome", "skills", skill, "SKILL.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+      const text = readFileSync(join(harnessDir, "genome", "skills", skill, "SKILL.md"), "utf8")
+        .replace(/^---\n[\s\S]*?\n---\n/, "")
+        .trim();
       return `<skill name="${skill}" folder="${join(harnessDir, "genome", "skills", skill)}">\n${text}\n</skill>`;
     })
     .join("\n\n");
@@ -117,7 +118,7 @@ export async function repairTestingScript(options: {
       what_changed: Type.String({ description: "What you changed, file by file, and how you checked it; empty with fixed false" }),
     }),
     async execute(_id, params) {
-      const given = params as { fixed: boolean; what_was_wrong: string; what_changed: string };
+      const given = params;
       submitted = { fixed: given.fixed, wrong: given.what_was_wrong, change: given.what_changed };
       return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
     },
@@ -138,7 +139,9 @@ export async function repairTestingScript(options: {
     // An agent of its own on the main chat model - models: chat, else harness-model - not the coding agent's.
     role: "chat",
     // What a testing script must do: the skill that writes it, as its rules.
-    system: [skillRules(options.harnessDir, kinds), projectAgentsBlock(projectAgentsFiles(projectDir), { code: true })].filter((part) => part !== "").join("\n\n"),
+    system: [skillRules(options.harnessDir, kinds), projectAgentsBlock(projectAgentsFiles(projectDir), { code: true })]
+      .filter((part) => part !== "")
+      .join("\n\n"),
     task: repairPrompt({ ...options, kinds, skills, tooling }),
     budget: { calls: REPAIR_CALLS, finish: ["submit_script_repair"] },
   });
@@ -185,4 +188,3 @@ export function repairPrompt(options: {
     why: options.fault.why.trim().slice(-20_000),
   });
 }
-

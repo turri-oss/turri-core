@@ -67,7 +67,9 @@ export function createWorkLedger(): WorkLedger {
     promptSnippet: "hand the work over - what you did, the files you changed and what each added, and your answer to each problem raised",
     executionMode: "sequential",
     parameters: Type.Object({
-      summary: Type.String({ description: "What you did in this turn and why, in a few sentences - the pulse's report: what the code does now, a check you ran said as a check" }),
+      summary: Type.String({
+        description: "What you did in this turn and why, in a few sentences - the pulse's report: what the code does now, a check you ran said as a check",
+      }),
       answers: Type.Optional(
         Type.Array(
           Type.Object({
@@ -90,7 +92,15 @@ export function createWorkLedger(): WorkLedger {
     }),
     async execute(_id, params) {
       const given = ((params as { changes?: CodeChange[] }).changes ?? []).filter((change) => typeof change?.file === "string");
-      last = { summary: params.summary, answers: (params.answers ?? []) as WorkAnswer[], changes: given.map((change) => ({ file: change.file, funcIds: Array.isArray(change.funcIds) ? change.funcIds : [], what: typeof change.what === "string" ? change.what : "" })) };
+      last = {
+        summary: params.summary,
+        answers: params.answers ?? [],
+        changes: given.map((change) => ({
+          file: change.file,
+          funcIds: Array.isArray(change.funcIds) ? change.funcIds : [],
+          what: typeof change.what === "string" ? change.what : "",
+        })),
+      };
       changes.push(...last.changes);
       count += 1;
       accounts.push(last);

@@ -2,15 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { isFileAt } from "../system/index.ts";
-import {
-  BASE_RECORD_FILE,
-  baseFiles,
-  baseFolderOf,
-  CONFIG_KEYS,
-  MissingBaseFolderError,
-  projectDirOf,
-  recordDirOf,
-} from "../project/index.ts";
+import { BASE_RECORD_FILE, baseFiles, baseFolderOf, CONFIG_KEYS, MissingBaseFolderError, projectDirOf, recordDirOf } from "../project/index.ts";
 import { recordHistory } from "./lineage.ts";
 import { asCommitted } from "./records.ts";
 
@@ -89,11 +81,15 @@ export function baseFolderDrift(buildDir: string, plainFile: string): string | u
   if (record === undefined) {
     if (base === undefined) return undefined;
     if (existsSync(buildDir) && readdirSync(buildDir).length > 0) return `its base folder is ${base.named}, but its codebase did not start from one - ${again}`;
-    return existsSync(base.path) && statSync(base.path).isDirectory() ? undefined : `its base folder ${base.named} is not there - its first pulse stops until it is`;
+    return existsSync(base.path) && statSync(base.path).isDirectory()
+      ? undefined
+      : `its base folder ${base.named} is not there - its first pulse stops until it is`;
   }
-  if (base === undefined) return `its codebase started from the base folder ${record.folder}, which ${CONFIG_KEYS.baseFolder}: no longer names - it is built on what was copied`;
+  if (base === undefined)
+    return `its codebase started from the base folder ${record.folder}, which ${CONFIG_KEYS.baseFolder}: no longer names - it is built on what was copied`;
   if (base.named !== record.folder) return `its base folder is now ${base.named}, but its codebase started from ${record.folder} - ${again}`;
-  if (!existsSync(base.path) || !statSync(base.path).isDirectory()) return `its base folder ${base.named} is gone - its codebase is built on what was copied from it`;
+  if (!existsSync(base.path) || !statSync(base.path).isDirectory())
+    return `its base folder ${base.named} is gone - its codebase is built on what was copied from it`;
   return hashBase(base.path) !== record.hash ? `its base folder ${base.named} changed since its codebase started from it - ${again}` : undefined;
 }
 
@@ -116,6 +112,8 @@ export function baseOfCodebase(buildDir: string): { folder: string; files: strin
 export function inCodebaseOf(file: string, buildDir: string, plainFile: string): string | undefined {
   const base = baseOfCodebase(buildDir);
   if (base === undefined) return undefined;
-  const at = relative(resolve(projectDirOf(resolve(plainFile)), base.folder), resolve(file)).split(sep).join("/");
+  const at = relative(resolve(projectDirOf(resolve(plainFile)), base.folder), resolve(file))
+    .split(sep)
+    .join("/");
   return !at.startsWith("../") && at !== ".." && base.files.includes(at) ? at : undefined;
 }

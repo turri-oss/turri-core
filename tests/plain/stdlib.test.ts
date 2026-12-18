@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "../support/index.ts";
 import { checkPlainFile } from "../../src/project/plain-check.ts";
+import { getSpecificationItems } from "../../src/plain/spec.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
 import { resolveTemplateDirs } from "../../src/plain/files.ts";
 import { loadRules } from "../../src/prompts/rules.ts";
@@ -33,7 +34,8 @@ const parse = (file: string) => plainFileParser(file, resolveTemplateDirs(join(r
 
 describe("the standard library", () => {
   it("has a backend, a frontend, a command-line tool and a library, each on several stacks, all named under stdlib/ and described", () => {
-    for (const name of ["stdlib/backend/python-flask", "stdlib/cli/python-typer", "stdlib/cli/python-click"]) expect(stacks.map((template) => template.name)).toContain(name);
+    for (const name of ["stdlib/backend/python-flask", "stdlib/cli/python-typer", "stdlib/cli/python-click"])
+      expect(stacks.map((template) => template.name)).toContain(name);
     for (const kind of ["backend", "frontend", "cli", "library"]) {
       expect(templates.map((template) => template.name)).toEqual(expect.arrayContaining([`stdlib/${kind}/common`, `stdlib/${kind}/conformance/common`]));
       expect(stacks.filter((template) => kindOf(template.name) === kind).length).toBeGreaterThanOrEqual(2);
@@ -44,24 +46,27 @@ describe("the standard library", () => {
     }
   });
 
-  it.each(stacks.map((template) => template.name))("gives a spec importing %s its stack's, its language's and its kind's implementation reqs, no test reqs, and no concept of its own", (name) => {
-    writePlain(root, "app.plain", importing(name));
-    const result = checkPlainFile(join(root, "app.plain"));
-    expect(result.ok, result.ok ? "" : result.error).toBe(true);
-    const tree = parse("app.plain");
-    const reqs = (tree["implementation reqs"] ?? []).map((item) => item.markdown).join("\n");
-    expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(`stdlib/${kindOf(name)}/common`))![0]);
-    expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(name))![0]);
-    const language = /stdlib\/lang\/[\w-]+/.exec(text(name))?.[0];
-    expect(language, `${name} imports no stdlib/lang/ template`).toBeDefined();
-    expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(language!))![0]);
-    // Conformance tests are the module's choice: without the conformance template it has none.
-    expect(tree["test reqs"] ?? []).toEqual([]);
-    for (const template of [name, `stdlib/${kindOf(name)}/common`, language!]) {
-      expect(text(template)).not.toContain("***definitions***");
-      expect(text(template)).not.toContain("***test reqs***");
-    }
-  });
+  it.each(stacks.map((template) => template.name))(
+    "gives a spec importing %s its stack's, its language's and its kind's implementation reqs, no test reqs, and no concept of its own",
+    (name) => {
+      writePlain(root, "app.plain", importing(name));
+      const result = checkPlainFile(join(root, "app.plain"));
+      expect(result.ok, result.ok ? "" : result.error).toBe(true);
+      const tree = parse("app.plain");
+      const reqs = (getSpecificationItems(tree, "implementation reqs") ?? []).map((item) => item.markdown).join("\n");
+      expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(`stdlib/${kindOf(name)}/common`))![0]);
+      expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(name))![0]);
+      const language = /stdlib\/lang\/[\w-]+/.exec(text(name))?.[0];
+      expect(language, `${name} imports no stdlib/lang/ template`).toBeDefined();
+      expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(language!))![0]);
+      // Conformance tests are the module's choice: without the conformance template it has none.
+      expect(tree["test reqs"] ?? []).toEqual([]);
+      for (const template of [name, `stdlib/${kindOf(name)}/common`, language!]) {
+        expect(text(template)).not.toContain("***definitions***");
+        expect(text(template)).not.toContain("***test reqs***");
+      }
+    },
+  );
 
   it.each(stacks.map((template) => template.name))("has conformance tests for %s apart, as test reqs only - its own and its kind's", (name) => {
     const conformance = conformanceOf(name);
@@ -69,7 +74,7 @@ describe("the standard library", () => {
     writePlain(root, "app.plain", importing(name, conformance));
     const result = checkPlainFile(join(root, "app.plain"));
     expect(result.ok, result.ok ? "" : result.error).toBe(true);
-    const tests = (parse("app.plain")["test reqs"] ?? []).map((item) => item.markdown).join("\n");
+    const tests = (getSpecificationItems(parse("app.plain"), "test reqs") ?? []).map((item) => item.markdown).join("\n");
     expect(tests).toContain(/- :ConformanceTests: [^\n]+/.exec(text(`stdlib/${kindOf(name)}/conformance/common`))![0]);
     expect(text(conformance)).not.toContain("***implementation reqs***");
     expect(text(conformance)).not.toContain("***definitions***");
@@ -80,11 +85,16 @@ describe("the standard library", () => {
     ["in its template folder", "template"],
   ])("refuses a project module at a stdlib/ path %s - the name is reserved", (_where, folder) => {
     mkdirSync(join(root, folder, "stdlib", "backend"), { recursive: true });
-    writeFileSync(join(root, folder, "stdlib", "backend", "python-fastapi.plain"), "***implementation reqs***\n\n- :Implementation: is the project's own FastAPI stack.\n");
+    writeFileSync(
+      join(root, folder, "stdlib", "backend", "python-fastapi.plain"),
+      "***implementation reqs***\n\n- :Implementation: is the project's own FastAPI stack.\n",
+    );
     writePlain(root, "app.plain", importing("stdlib/backend/python-fastapi"));
     const result = checkPlainFile(join(root, "app.plain"));
     expect(result.ok).toBe(false);
-    expect(result.ok ? "" : result.error).toMatch(/'stdlib\/backend\/python-fastapi' is a reserved name .* but .*stdlib[\\/]backend[\\/]python-fastapi\.plain is a module of that name/);
+    expect(result.ok ? "" : result.error).toMatch(
+      /'stdlib\/backend\/python-fastapi' is a reserved name .* but .*stdlib[\\/]backend[\\/]python-fastapi\.plain is a module of that name/,
+    );
   });
 
   it("says a stdlib/ name it does not have is not in the standard library, whatever the project holds", () => {
@@ -95,15 +105,21 @@ describe("the standard library", () => {
 
   it("leaves every other import to the project's own folders", () => {
     mkdirSync(join(root, "template", "backend"), { recursive: true });
-    writeFileSync(join(root, "template", "backend", "python-fastapi.plain"), "***implementation reqs***\n\n- :Implementation: is the project's own FastAPI stack.\n");
+    writeFileSync(
+      join(root, "template", "backend", "python-fastapi.plain"),
+      "***implementation reqs***\n\n- :Implementation: is the project's own FastAPI stack.\n",
+    );
     writePlain(root, "app.plain", importing("backend/python-fastapi"));
-    expect(parse("app.plain")["implementation reqs"]!.map((item) => item.markdown)).toEqual(["- :Implementation: is the project's own FastAPI stack."]);
+    expect(getSpecificationItems(parse("app.plain"), "implementation reqs")?.map((item) => item.markdown)).toEqual([
+      "- :Implementation: is the project's own FastAPI stack.",
+    ]);
   });
 
   it("is in the spec-writing agents' rules - every stack with its conformance template, every template they import, and the folder to read them in", () => {
     const rule = loadRules(join(cwd, "genome", "rules")).find((entry) => entry.name === "stdlib")!;
     for (const template of stacks) expect(rule.content).toContain(`| \`${template.name}\` | \`${conformanceOf(template.name)}\` | ${template.description} |`);
-    for (const template of templates.filter((entry) => !isStack(entry) && !entry.name.includes("/conformance/"))) expect(rule.content).toContain(`| \`${template.name}\` | ${template.description} |`);
+    for (const template of templates.filter((entry) => !isStack(entry) && !entry.name.includes("/conformance/")))
+      expect(rule.content).toContain(`| \`${template.name}\` | ${template.description} |`);
     expect(rule.content).toContain(`Every template is a file in ${join(cwd, "stdlib")}`);
   });
 
@@ -136,7 +152,12 @@ describe("the standard library", () => {
       expect(text(name), name).toContain("anything but `app`, which is the package");
     }
     // Node.js runs what tsc emits only with NodeNext and .js imports; NestJS stays CommonJS.
-    for (const name of ["stdlib/backend/typescript-express", "stdlib/backend/typescript-fastify", "stdlib/cli/typescript-commander", "stdlib/library/typescript"]) {
+    for (const name of [
+      "stdlib/backend/typescript-express",
+      "stdlib/backend/typescript-fastify",
+      "stdlib/cli/typescript-commander",
+      "stdlib/library/typescript",
+    ]) {
       expect(text(name), name).toContain("`moduleResolution` `NodeNext`");
     }
     expect(text("stdlib/backend/typescript-nestjs")).toContain("compiles to CommonJS");

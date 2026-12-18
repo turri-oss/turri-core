@@ -1,10 +1,18 @@
 import { basename, relative } from "node:path";
-import { brokenConfig, CONFIG_FILE, configModuleFor, moduleConfigFile, moduleConfigsOf, withConfigModule } from "../project/index.ts";
+import {
+  brokenConfig,
+  CONFIG_FILE,
+  configModuleFor,
+  findTestScripts,
+  moduleConfigFile,
+  moduleConfigsOf,
+  projectDirOf,
+  slashed,
+  withConfigModule,
+} from "../project/index.ts";
 import { pulseName, type JobRegistry } from "./jobs.ts";
 import type { WorkLoop } from "./loop.ts";
-import { projectDirOf, slashed } from "../project/index.ts";
 import { scriptBeingWritten } from "./scripts-being-written.ts";
-import { findTestScripts } from "../project/index.ts";
 
 /**
  * Why a module cannot be built with the config it would be built with, and stopping a pulse on the work loop - shared

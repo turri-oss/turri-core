@@ -49,13 +49,7 @@ describe("the session's sub-agents registry", () => {
     });
     const tool = subagentTool({ cwd: root, model: () => "anthropic/claude-sonnet-4-6:high", registry });
 
-    await tool.execute(
-      "call-1",
-      { name: "slice-1", task: "Write slice 1.", folders: ["src"], writes: "drafts/slice-1" },
-      undefined,
-      undefined,
-      {} as never,
-    );
+    await tool.execute("call-1", { name: "slice-1", task: "Write slice 1.", folders: ["src"], writes: "drafts/slice-1" }, undefined, undefined, {} as never);
 
     expect(events[0]).toEqual({ status: "queued", final: false });
     expect(events.some((event) => event.status === "running" && !event.final)).toBe(true);

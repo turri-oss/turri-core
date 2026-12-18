@@ -53,7 +53,11 @@ export function versionIn(toolchain: string, output: string): string | undefined
 /** Words in implementation reqs, and the toolchain each means. */
 const STACKS: Array<{ toolchain: string; commands: string[]; words: RegExp }> = [
   { toolchain: "Python", commands: ["python3", "python"], words: /\b(python|fastapi|django|flask|pytest|pydantic|sqlalchemy|uvicorn)\b/gi },
-  { toolchain: "Node", commands: ["node"], words: /\b(node(\.js)?|typescript|javascript|react|vite|next\.js|express|vue|svelte|npm|vitest|jest|playwright)\b/gi },
+  {
+    toolchain: "Node",
+    commands: ["node"],
+    words: /\b(node(\.js)?|typescript|javascript|react|vite|next\.js|express|vue|svelte|npm|vitest|jest|playwright)\b/gi,
+  },
   { toolchain: "Java", commands: ["java"], words: /\b(java|spring( boot)?|maven|gradle|junit|kotlin)\b/gi },
   { toolchain: "Go", commands: ["go"], words: /\b(golang|go \d+\.\d+|go modules?|written in go)\b/gi },
   { toolchain: "Rust", commands: ["cargo"], words: /\b(rust|cargo|tokio|axum)\b/gi },
@@ -98,14 +102,20 @@ export async function versionHereAsync(toolchain: string): Promise<string | unde
   return versionIn(toolchain, `${run.stdout ?? ""}\n${run.stderr ?? ""}`);
 }
 
-export function needsAgainst(modules: Array<{ module: string; reqs: string[] }>, here: (command: string) => boolean, versions: Map<string, string | undefined>): MachineNeeds {
+export function needsAgainst(
+  modules: Array<{ module: string; reqs: string[] }>,
+  here: (command: string) => boolean,
+  versions: Map<string, string | undefined>,
+): MachineNeeds {
   return modules.map(({ module, reqs }) => {
     const needs = stackOf(reqs.join("\n"));
     const missing = needs.filter((need) => !need.commands.some(here));
     // A version the machine's command does not say is not held against it.
     const older = needs.flatMap((need) => {
       const found = versions.get(need.toolchain);
-      return need.version !== undefined && found !== undefined && !missing.includes(need) && olderThan(found, need.version) ? [{ ...need, version: need.version, found }] : [];
+      return need.version !== undefined && found !== undefined && !missing.includes(need) && olderThan(found, need.version)
+        ? [{ ...need, version: need.version, found }]
+        : [];
     });
     return { module, needs, missing, older };
   });
@@ -151,7 +161,15 @@ export function languagesOnMachine(has: (command: string) => boolean = toolchain
 }
 
 /** How each command is asked its version when probing its first output line. */
-const VERSION_ARGS: Record<string, string[]> = { java: ["-version"], go: ["version"], zig: ["version"], odin: ["version"], ruby: ["-v"], php: ["-v"], mvn: ["-v"] };
+const VERSION_ARGS: Record<string, string[]> = {
+  java: ["-version"],
+  go: ["version"],
+  zig: ["version"],
+  odin: ["version"],
+  ruby: ["-v"],
+  php: ["-v"],
+  mvn: ["-v"],
+};
 const probedVersions = new Map<string, string | undefined>();
 
 /** The first line a command gives for its version on this machine - asked once per process - or nothing when it is not here. */
@@ -172,9 +190,43 @@ export function probeCommandVersion(command: string): string | undefined {
 
 /** The toolchain commands a testing script is checked for. */
 const SCRIPT_COMMANDS = new Set([
-  "python3", "python", "pip", "pip3", "pytest", "uv", "poetry", "node", "npm", "npx", "yarn", "pnpm", "bun", "deno", "java", "javac",
-  "mvn", "gradle", "go", "cargo", "rustc", "cc", "gcc", "clang", "make", "cmake", "zig", "ruby", "bundle", "php", "composer", "elixir",
-  "mix", "dotnet", "flutter", "dart", "swift",
+  "python3",
+  "python",
+  "pip",
+  "pip3",
+  "pytest",
+  "uv",
+  "poetry",
+  "node",
+  "npm",
+  "npx",
+  "yarn",
+  "pnpm",
+  "bun",
+  "deno",
+  "java",
+  "javac",
+  "mvn",
+  "gradle",
+  "go",
+  "cargo",
+  "rustc",
+  "cc",
+  "gcc",
+  "clang",
+  "make",
+  "cmake",
+  "zig",
+  "ruby",
+  "bundle",
+  "php",
+  "composer",
+  "elixir",
+  "mix",
+  "dotnet",
+  "flutter",
+  "dart",
+  "swift",
 ]);
 
 /** Folders of the system a script names a program in by its whole path. */
@@ -185,10 +237,7 @@ const SYSTEM_PATH = /(?:^|[\s"'`$(=])(\/(?:usr|opt|Library|Applications|bin|sbin
  * macOS-only `/usr/libexec/java_home` on Linux - and a toolchain it runs that is not on the PATH. The script is the
  * person's: this is for them to fix, before an agent ever sees it fail.
  */
-export function scriptAgainstMachine(
-  text: string,
-  machine: { has?: (command: string) => boolean; exists?: (path: string) => boolean } = {},
-): string[] {
+export function scriptAgainstMachine(text: string, machine: { has?: (command: string) => boolean; exists?: (path: string) => boolean } = {}): string[] {
   const has = machine.has ?? onMachinePath;
   const exists = machine.exists ?? existsSync;
   const found: string[] = [];
@@ -199,7 +248,10 @@ export function scriptAgainstMachine(
       if (!exists(path) && !found.some((item) => item.includes(`\`${path}\``))) found.push(`names \`${path}\`, which this machine does not have`);
     }
     for (const part of line.split(/&&|\|\||[;|]|\$\(|`/)) {
-      const words = part.trim().split(/\s+/).filter((word) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(word) && word !== "exec" && word !== "export" && word !== "timeout" && !/^\d+[smh]?$/.test(word));
+      const words = part
+        .trim()
+        .split(/\s+/)
+        .filter((word) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(word) && word !== "exec" && word !== "export" && word !== "timeout" && !/^\d+[smh]?$/.test(word));
       const command = words[0];
       if (command === undefined || !SCRIPT_COMMANDS.has(command) || has(command)) continue;
       const said = `runs \`${command}\`, which is not on this machine's PATH`;

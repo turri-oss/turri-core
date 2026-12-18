@@ -4,7 +4,21 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EnvironmentError } from "../../src/sandbox/environment-error.ts";
-import { abandonWork, committedText, diffSinceSnapshot, head, historyLog, historyShow, landWork, markWork, recordHistory, resetToLastCommit, startWork, workDiff, workSnapshot } from "../../src/codebase/lineage.ts";
+import {
+  abandonWork,
+  committedText,
+  diffSinceSnapshot,
+  head,
+  historyLog,
+  historyShow,
+  landWork,
+  markWork,
+  recordHistory,
+  resetToLastCommit,
+  startWork,
+  workDiff,
+  workSnapshot,
+} from "../../src/codebase/lineage.ts";
 import { copyBaseCode } from "../../src/codebase/requires.ts";
 import * as project from "../../src/api/project.ts";
 
@@ -32,10 +46,11 @@ describe("a module's history", () => {
 
     writeFileSync(join(code, "app.py"), "print(2)\n");
     recordHistory(code, "render app fs 2: more (unit tests pass)");
-    expect(historyLog(code).split("\n").map((line) => line.split("  ").at(-1))).toEqual([
-      "render app fs 2: more (unit tests pass)",
-      "render app fs 1: hello (unit tests pass)",
-    ]);
+    expect(
+      historyLog(code)
+        .split("\n")
+        .map((line) => line.split("  ").at(-1)),
+    ).toEqual(["render app fs 2: more (unit tests pass)", "render app fs 1: hello (unit tests pass)"]);
     expect(historyShow(code, head(code)!)).toContain("+print(2)");
   });
 
@@ -105,7 +120,9 @@ describe("a file as the last commit has it", () => {
     writeFileSync(join(code, "record.json"), "one\n");
     recordHistory(code, "first");
     git("pack-refs", "--all");
-    const branch = readFileSync(join(moduleDir(), ".plaingit", "HEAD"), "utf8").trim().replace(/^ref: /, "");
+    const branch = readFileSync(join(moduleDir(), ".plaingit", "HEAD"), "utf8")
+      .trim()
+      .replace(/^ref: /, "");
     expect(existsSync(join(moduleDir(), ".plaingit", ...branch.split("/")))).toBe(false);
     expect(committedText(code, "record.json")).toBe("one\n");
     writeFileSync(join(code, "record.json"), "two\n");
@@ -380,7 +397,11 @@ describe("what changed since a review", () => {
     // The whole work is still what the work changed since the last commit.
     expect(workDiff(code)).toContain("print('two')");
     // Nothing was staged for the next commit.
-    const staged = spawnSync("git", ["--git-dir", join(root, "plain_modules", "app", ".plaingit"), "--work-tree", join(root, "plain_modules", "app"), "diff", "--cached", "--name-only"], { encoding: "utf8" }).stdout.trim();
+    const staged = spawnSync(
+      "git",
+      ["--git-dir", join(root, "plain_modules", "app", ".plaingit"), "--work-tree", join(root, "plain_modules", "app"), "diff", "--cached", "--name-only"],
+      { encoding: "utf8" },
+    ).stdout.trim();
     expect(staged).toBe("");
   });
 

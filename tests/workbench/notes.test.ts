@@ -2,7 +2,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyNotesChanges, createNotesTool, formatNotes, createSpecGapTool, gapMark, gapsSince, notesForSession, parseNotes, PULSES_KEPT, readNotes, recordPulse, sectionNamed, withNotes } from "../../src/workbench/notes.ts";
+import {
+  applyNotesChanges,
+  createNotesTool,
+  formatNotes,
+  createSpecGapTool,
+  gapMark,
+  gapsSince,
+  notesForSession,
+  parseNotes,
+  PULSES_KEPT,
+  readNotes,
+  recordPulse,
+  sectionNamed,
+  withNotes,
+} from "../../src/workbench/notes.ts";
 import { NOTES_FILE } from "../../src/project/paths.ts";
 import { confinedTools } from "../../src/agent/confine.ts";
 import { copyBaseCode } from "../../src/codebase/requires.ts";
@@ -38,7 +52,7 @@ describe("updating the notes", () => {
       where: ["Entry point: app/main.py", "Routes: app/routes/*.py"],
       run: [],
       assumptions: ["Dates are stored as Unix seconds"],
-          pitfalls: ["pytest needs PYTHONPATH=."],
+      pitfalls: ["pytest needs PYTHONPATH=."],
       pulses: [],
     });
   });
@@ -96,12 +110,20 @@ describe("updating the notes", () => {
 describe("naming a section", () => {
   it("takes its key or its heading in any wording - in any wording an agent writes it - and refuses the rest", async () => {
     expect(["where", "where things are", "Where things are", "Where Things Are:"].map(sectionNamed)).toEqual(["where", "where", "where", "where"]);
-    expect(["run", "How to build, run and test", "how to build", "assumption", "Pitfalls"].map(sectionNamed)).toEqual(["run", "run", "run", "assumptions", "pitfalls"]);
+    expect(["run", "How to build, run and test", "how to build", "assumption", "Pitfalls"].map(sectionNamed)).toEqual([
+      "run",
+      "run",
+      "run",
+      "assumptions",
+      "pitfalls",
+    ]);
     expect(sectionNamed("requirements")).toBeUndefined();
 
     const tool = createNotesTool(code, () => {});
     const run = (section: string) =>
-      (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", { changes: [{ section, action: "add", text: "Conformance tests live in src/test/java/com/example/restore" }] });
+      (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", {
+        changes: [{ section, action: "add", text: "Conformance tests live in src/test/java/com/example/restore" }],
+      });
     await run("where things are");
     expect(readNotes(code).where).toEqual([expect.stringContaining("Conformance tests live in src/test/java/com/example/restore")]);
     await expect(run("requirements")).rejects.toThrow(/"requirements" is not a section\. The sections are: where \(Where things are\), run/);
@@ -120,8 +142,7 @@ describe("a note about running the tests", () => {
 });
 
 describe("the update_notes tool", () => {
-  const call = (tool: ReturnType<typeof createNotesTool>, changes: unknown[]) =>
-    (tool as any).execute("id", { changes }, undefined, undefined, {} as never);
+  const call = (tool: ReturnType<typeof createNotesTool>, changes: unknown[]) => (tool as any).execute("id", { changes }, undefined, undefined, {});
 
   it("saves the notes beside the code, and says it was used", async () => {
     let used = false;
@@ -188,13 +209,10 @@ describe("the update_notes tool", () => {
 
   it("cannot be bypassed with the file tools", async () => {
     const fence = confinedTools({ workdir: code });
-    const run = (name: string, params: object) =>
-      (fence.tools.find((tool) => tool.name === name) as any).execute("id", params, undefined, undefined, {} as never);
+    const run = (name: string, params: object) => (fence.tools.find((tool) => tool.name === name) as any).execute("id", params, undefined, undefined, {});
     await expect(run("write", { path: NOTES_FILE, content: "- mine\n" })).rejects.toThrow(/Call update_notes/);
     writeFileSync(join(code, NOTES_FILE), formatNotes(start));
-    await expect(run("edit", { path: join(code, NOTES_FILE), edits: [{ oldText: "Entry", newText: "Exit" }] })).rejects.toThrow(
-      /Call update_notes/,
-    );
+    await expect(run("edit", { path: join(code, NOTES_FILE), edits: [{ oldText: "Entry", newText: "Exit" }] })).rejects.toThrow(/Call update_notes/);
     expect(readNotes(code)).toEqual(start);
   });
 });
@@ -239,19 +257,24 @@ describe("what turri itself keeps in the notes", () => {
     expect(pulses.at(-1)).toContain("app pulse 12] fs 12 - landed");
     expect(readFileSync(join(code, NOTES_FILE), "utf8")).toContain("## Pulses");
     const tool = createNotesTool(code, () => {});
-    const run = (section: string) => (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", { changes: [{ section, action: "add", text: "pulse 13 landed" }] });
+    const run = (section: string) =>
+      (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", { changes: [{ section, action: "add", text: "pulse 13 landed" }] });
     await expect(run("pulses")).rejects.toThrow(/Pulses is written by turri as each pulse ends, not by you/);
     expect(readNotes(code).pulses).toHaveLength(PULSES_KEPT);
   });
 
   it("tells the spec gaps reported in a codebase since a mark, and writes the assumption made meanwhile into the notes, once", async () => {
     const tool = createSpecGapTool(code, "app 1");
-    const report = (question: string, assumption: string) => (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", { question, assumption });
+    const report = (question: string, assumption: string) =>
+      (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", { question, assumption });
     await report("What happens to a contact archived in HubSpot after it was synced?", "An archived contact is left as synced");
     const mark = gapMark();
     await report("Is a contact with no email synced at all?", "A contact with no email is skipped - asserted in sync.test.ts, no email");
     await report("Is a contact with no email synced at all?", "A contact with no email is skipped - asserted in sync.test.ts, no email");
-    expect(gapsSince(mark, [code])[0]).toEqual({ question: "Is a contact with no email synced at all?", assumption: "A contact with no email is skipped - asserted in sync.test.ts, no email" });
+    expect(gapsSince(mark, [code])[0]).toEqual({
+      question: "Is a contact with no email synced at all?",
+      assumption: "A contact with no email is skipped - asserted in sync.test.ts, no email",
+    });
     expect(gapsSince(mark, [join(root, "elsewhere")])).toEqual([]);
     expect(readNotes(code).assumptions).toHaveLength(2);
     expect(readNotes(code).assumptions[1]).toMatch(/^\[[^\]]* · app 1\] A contact with no email is skipped/);

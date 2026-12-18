@@ -31,7 +31,9 @@ export function checkNode(): Check {
 export function verdictOf(checks: Check[]): { ready: boolean; limited: boolean; text: string } {
   const missing = checks.filter((check) => check.level === "missing").length;
   if (missing > 0) return { ready: false, limited: false, text: `Not ready: ${missing} thing${missing === 1 ? "" : "s"} to fix (✗ above).` };
-  return checks.some((check) => check.level === "limited") ? { ready: true, limited: true, text: "Ready, with limits (! above)." } : { ready: true, limited: false, text: "Ready." };
+  return checks.some((check) => check.level === "limited")
+    ? { ready: true, limited: true, text: "Ready, with limits (! above)." }
+    : { ready: true, limited: false, text: "Ready." };
 }
 
 /** The checks as plain text, a line each and what to do under it, and the verdict - for a reader that is not a terminal. */

@@ -42,7 +42,10 @@ let reviewSays: () => Record<string, unknown> = () => ({ pass: true, problems: [
 /** What the stand-in arbiter rules on each review it weighs; nothing: it gives no ruling, and the review stands. */
 let arbiterRules: (() => Array<{ problem: number; uphold: boolean; why: string }>) | undefined;
 /** What the stubbed debugger finds. */
-let debuggerSays: (prompt: string) => Record<string, unknown> = () => ({ root_cause: "The test runner does not put the build on its path.", fix: "Run the app from the build folder." });
+let debuggerSays: (prompt: string) => Record<string, unknown> = () => ({
+  root_cause: "The test runner does not put the build on its path.",
+  fix: "Run the app from the build folder.",
+});
 /** The tests' notes as they were when the debugger was asked: the journal of the attempts. */
 let notesAtDebug = "";
 let pingPong = 0;
@@ -73,7 +76,8 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
       // Its task is its instructions: an agent's first turn reads as it and what it is asked, and a reviewer's every review too.
       const first = session.asked !== true;
       session.asked = true;
-      const prompt = session.task !== undefined && (first || session.role === "reviewer") ? (given === actual.BEGIN ? session.task : `${session.task}\n\n${given}`) : given;
+      const prompt =
+        session.task !== undefined && (first || session.role === "reviewer") ? (given === actual.BEGIN ? session.task : `${session.task}\n\n${given}`) : given;
       const tool = (name: string) => session.tools.find((candidate) => candidate.name === name)!;
       // Asked to leave notes, it does - and that is not a turn the test is about.
       if (prompt.includes("Before you finish: call update_notes")) {
@@ -115,7 +119,11 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
           const missed = coderMisses > 0;
           if (missed) coderMisses -= 1;
           await write(join(codeDir, "app.py"), missed ? "print('hell')\n" : "print('hello')\n");
-          if (breaksUnitOnce && !fixed.unit) await write(join(codeDir, "test_app.py"), "import unittest\n\nclass Unit(unittest.TestCase):\n    def test_runs(self):\n        self.fail('broken by the fix')\n");
+          if (breaksUnitOnce && !fixed.unit)
+            await write(
+              join(codeDir, "test_app.py"),
+              "import unittest\n\nclass Unit(unittest.TestCase):\n    def test_runs(self):\n        self.fail('broken by the fix')\n",
+            );
           await tool("run_unit_tests").execute("id", {});
         } else if (onFailure === "fix test") {
           fixed.test = true;
@@ -133,7 +141,10 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
       }
       if (prompt.includes("the code's unit tests do not")) {
         fixed.unit = true;
-        await write(join(codeDir, "test_app.py"), "import unittest\n\nclass Unit(unittest.TestCase):\n    def test_runs(self):\n        self.assertTrue(True)\n");
+        await write(
+          join(codeDir, "test_app.py"),
+          "import unittest\n\nclass Unit(unittest.TestCase):\n    def test_runs(self):\n        self.assertTrue(True)\n",
+        );
         await tool("run_unit_tests").execute("id", {});
         return "Done.";
       }
@@ -175,7 +186,8 @@ const { withActivity } = await import("../../src/context/activity.ts");
 const { recordNote } = await import("../../src/workbench/notes.ts");
 
 /** app.plain up to its functional specs. */
-const APP = "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- :ConformanceTests: use unittest and run the app as a subprocess.\n\n***functional specs***\n\n";
+const APP =
+  "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- :ConformanceTests: use unittest and run the app as a subprocess.\n\n***functional specs***\n\n";
 
 /** A functional spec of app's test plain file, with the acceptance scenarios given. */
 function acceptanceTests(funcId: string, ...scenarios: string[]): void {
@@ -187,7 +199,11 @@ function acceptanceTests(funcId: string, ...scenarios: string[]): void {
 const run = (extra: Record<string, unknown> = {}) =>
   renderConformanceTests({ plainFile: join(root, "app.plain"), funcId: "print-hello", buildDir: codeDir, conformanceDir: testsDir, ...extra });
 /** The same, for what it throws. */
-const stopped = (extra: Record<string, unknown> = {}) => run(extra).then(() => undefined, (error: unknown) => error);
+const stopped = (extra: Record<string, unknown> = {}) =>
+  run(extra).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
 
 let root: string;
 beforeEach(() => {
@@ -246,14 +262,18 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(agents.filter((label) => label.endsWith("conformance agent"))).toHaveLength(1);
     expect(agents.some((label) => /coding agent|explorer|judge/.test(label))).toBe(false);
     const [writer, , failing] = asked;
-    expect(writer!.prompt).toContain("You are the conformance agent of the `app` specification: you write its conformance tests, and you\nmake its code pass them.");
+    expect(writer!.prompt).toContain(
+      "You are the conformance agent of the `app` specification: you write its conformance tests, and you\nmake its code pass them.",
+    );
     expect(writer!.prompt).toContain(`So is the code, in ${codeDir}: your\nfile tools and your shell read and write both.`);
     expect(writer!.prompt).toContain("acceptance scenario prints-hello of app:print-hello:\nRunning the app prints hello and exits 0.");
     // The failing run as it is, with how to work out whether the test or the code is wrong.
     expect(failing!.prompt).toContain("The harness ran the project's conformance testing script");
     expect(failing!.prompt).toContain("goodbye");
     expect(failing!.prompt).toContain("4. Fix the cause where it is: correct a test to what the specification says, or make the code do it");
-    expect(stages).toContain("functional spec app:print-hello: conformance tests failing - the conformance agent works out whether the code or the tests are wrong (round 1 of 20)");
+    expect(stages).toContain(
+      "functional spec app:print-hello: conformance tests failing - the conformance agent works out whether the code or the tests are wrong (round 1 of 20)",
+    );
     const review = asked.at(-1)!.prompt;
     expect(review).toContain("<the tests this run wrote - a diff of the tests folder from where the run started>");
     expect(review).toContain("test_acceptance_hello.py");
@@ -265,7 +285,9 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(new Set(result.runs.map((each) => each.command))).toEqual(new Set(["test_scripts/run_conformance_tests_python.sh"]));
     expect(readFileSync(join(testsDir, "test_acceptance_hello.py"), "utf8")).toContain("# acceptance scenario prints-hello of app:print-hello");
     // Each attempt journalled in the tests' notes - which the coding agents never read.
-    expect(readFileSync(join(testsDir, ".turri-notes.md"), "utf8")).toMatch(/attempt 1: failed with "AssertionError[^→]*" → the conformance agent changed code\/app\.py/);
+    expect(readFileSync(join(testsDir, ".turri-notes.md"), "utf8")).toMatch(
+      /attempt 1: failed with "AssertionError[^→]*" → the conformance agent changed code\/app\.py/,
+    );
   });
 
   it("stops at the harness's first run when the conformance testing script cannot find its toolchain - no turn back to the conformance agent", async () => {
@@ -305,7 +327,17 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     );
     expect(opts.system!.replaceAll(specFolder, "")).not.toContain(".turri");
     const names = opts.customTools.map((candidate) => candidate.name);
-    for (const name of ["read_output", "run_conformance_tests", "run_unit_tests", "my_diff", "start_service", "report_spec_conflict", "report_spec_gap", "update_notes", "submit_work"]) {
+    for (const name of [
+      "read_output",
+      "run_conformance_tests",
+      "run_unit_tests",
+      "my_diff",
+      "start_service",
+      "report_spec_conflict",
+      "report_spec_gap",
+      "update_notes",
+      "submit_work",
+    ]) {
       expect(names, name).toContain(name);
     }
     expect(names).not.toContain("ask_explorer");
@@ -344,7 +376,10 @@ describe("the conformance step", { timeout: 180_000 }, () => {
 
     expect(result.passed).toBe(false);
     expect(result.specConflict).toEqual({
-      functionalities: [{ module: "app", funcId: "print-hello" }, { module: "app", funcId: "say-goodbye" }],
+      functionalities: [
+        { module: "app", funcId: "print-hello" },
+        { module: "app", funcId: "say-goodbye" },
+      ],
       reason: "One says it prints goodbye, the other hello.",
     });
     // Reported, sent back once to check the tests and the code of both, reported again: the run stops - no run of the suite between.
@@ -379,7 +414,9 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     // Looked at once, after three runs alike; stopped after three more - never all 20 attempts.
     const debuggers = asked.filter((turn) => turn.role === "debugger");
     expect(debuggers).toHaveLength(1);
-    expect(debuggers[0]!.prompt).toContain(`The conformance tests of the codebase in ${codeDir} have failed the same way 3 times in a row. The conformance agent`);
+    expect(debuggers[0]!.prompt).toContain(
+      `The conformance tests of the codebase in ${codeDir} have failed the same way 3 times in a row. The conformance agent`,
+    );
     expect(debuggers[0]!.prompt).toContain(`The conformance tests are in ${testsDir}`);
     expect(debuggers[0]!.prompt).toContain("<specification>");
     expect(debuggers[0]!.prompt).toContain("- environment: what the run is given, which only the person can provide");
@@ -437,7 +474,9 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(result.stuck).toMatchObject({ changedNothing: true, times: 2 });
     expect(result.rounds).toBe(2);
     const { describeStop } = await import("../../src/regenerate/stop-report.ts");
-    expect(describeStop({ moduleName: "app", funcId: "print-hello", at: "conformance", conformance: result })).toMatch(/the last 2 fixes - in 2 attempts - changed nothing/);
+    expect(describeStop({ moduleName: "app", funcId: "print-hello", at: "conformance", conformance: result })).toMatch(
+      /the last 2 fixes - in 2 attempts - changed nothing/,
+    );
   });
 
   it("stops the pulse, rolled back and not retried, when the debugger finds the run lacks what only the person can provide - and says what", async () => {
@@ -461,7 +500,11 @@ describe("the conformance step", { timeout: 180_000 }, () => {
 
   it("stops the pulse, rolled back, when the debugger finds the conformance testing script itself is wrong - saying what to change in it", async () => {
     onFailure = "touch tests";
-    debuggerSays = () => ({ root_cause: "The script sets TESTS=1 after the run, so it fails whatever the tests do.", fix: "Drop the line that sets TESTS=1.", at_fault: "script" });
+    debuggerSays = () => ({
+      root_cause: "The script sets TESTS=1 after the run, so it fails whatever the tests do.",
+      fix: "Drop the line that sets TESTS=1.",
+      at_fault: "script",
+    });
     const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
     const error = await stopped();
     expect(error).toBeInstanceOf(EnvironmentError);
@@ -476,7 +519,9 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     breaksUnitOnce = true;
     const result = await run();
     expect(result.passed).toBe(true);
-    expect(asked.filter((turn) => turn.role === "conformance agent" && turn.prompt.includes("The conformance tests pass, but the code's unit tests do not"))).toHaveLength(1);
+    expect(
+      asked.filter((turn) => turn.role === "conformance agent" && turn.prompt.includes("The conformance tests pass, but the code's unit tests do not")),
+    ).toHaveLength(1);
     expect(readFileSync(join(codeDir, "test_app.py"), "utf8")).not.toContain("broken by the fix");
   });
 
@@ -510,7 +555,17 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     let reviews = 0;
     reviewSays = () =>
       (reviews += 1) === 1
-        ? { pass: false, problems: [{ file: "test_acceptance_hello.py", test: "test_prints_hello_and_exits_0", kind: "bad", what: "It asserts nothing: assertTrue(true) is a placeholder, not the acceptance test." }] }
+        ? {
+            pass: false,
+            problems: [
+              {
+                file: "test_acceptance_hello.py",
+                test: "test_prints_hello_and_exits_0",
+                kind: "bad",
+                what: "It asserts nothing: assertTrue(true) is a placeholder, not the acceptance test.",
+              },
+            ],
+          }
         : { pass: true, problems: [] };
     const result = await run();
     expect(result.passed).toBe(true);
@@ -520,12 +575,16 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(reviewTurns[0]!.prompt).toContain("The first review finds every problem, in that one review");
     expect(reviewTurns[0]!.prompt).toContain("The conformance suite and the unit tests pass. Review the tests the run added or changed.");
     expect(reviewTurns[0]!.prompt).toContain("never mocks, stubs or replaces any part of the software under test");
-    expect(reviewTurns[0]!.prompt).toContain("<scenario>\nacceptance scenario prints-hello of app:print-hello:\nRunning the app prints hello and exits 0.\n</scenario>");
+    expect(reviewTurns[0]!.prompt).toContain(
+      "<scenario>\nacceptance scenario prints-hello of app:print-hello:\nRunning the app prints hello and exits 0.\n</scenario>",
+    );
     expect(reviewTurns[1]!.prompt).toContain("The problems of your last review the conformance agent was given:");
     expect(reviewTurns[1]!.prompt).toContain("1. BAD · test_acceptance_hello.py · test_prints_hello_and_exits_0: It asserts nothing");
     expect(reviewTurns[1]!.prompt).toContain("<what changed since your last review - a diff of the tests folder>");
     const feedback = asked.find((turn) => turn.role === "conformance agent" && turn.prompt.includes("found how to make them better"))!;
-    expect(feedback.prompt).toContain("1. BAD · test_acceptance_hello.py · test_prints_hello_and_exits_0: It asserts nothing: assertTrue(true) is a placeholder");
+    expect(feedback.prompt).toContain(
+      "1. BAD · test_acceptance_hello.py · test_prints_hello_and_exits_0: It asserts nothing: assertTrue(true) is a placeholder",
+    );
     expect(feedback.prompt).toContain("call submit_work, last: an answer for each problem");
     // One reviewer for the run: its task once, its reviews as turns of the same session.
     expect(made.filter(([opts]) => opts.label?.endsWith("test reviewer")).length - reviewersBefore).toBe(1);
@@ -548,7 +607,13 @@ describe("the conformance step", { timeout: 180_000 }, () => {
 
   it("for a spec change, sends back a label that names nothing the tests are written for, and leaves the tests of an unchanged scenario as they are", async () => {
     mkdirSync(join(root, "tests", "app"), { recursive: true });
-    writeFileSync(join(root, "tests", "app", "print-hello.plain"), testPlainFile("app", "print-hello", { conformance: ["# checks\nThe app prints hello."], acceptance: ["# prints-hello\nRunning the app prints hello and exits 0."] }));
+    writeFileSync(
+      join(root, "tests", "app", "print-hello.plain"),
+      testPlainFile("app", "print-hello", {
+        conformance: ["# checks\nThe app prints hello."],
+        acceptance: ["# prints-hello\nRunning the app prints hello and exits 0."],
+      }),
+    );
     acceptanceTests("take-no-arguments", "# no-arguments\nRunning the app with no arguments exits 0.");
     writePlain(root, "app.plain", APP + "# print-hello\nThe app prints hello.\n\n# take-no-arguments\nThe app takes no arguments.\n");
     // The tests already there: an unchanged scenario's, and one of a scenario taken out.
@@ -558,12 +623,27 @@ describe("the conformance step", { timeout: 180_000 }, () => {
       "    # acceptance scenario no-arguments of app:take-no-arguments\n    def test_no_arguments(self):\n" +
       "        self.assertEqual(subprocess.run([sys.executable, 'app.py']).returncode, 0)\n";
     writeFileSync(join(testsDir, "test_arguments.py"), unchanged);
-    writeFileSync(join(testsDir, "test_gone.py"), "import unittest\n\nclass Gone(unittest.TestCase):\n    # acceptance scenario waves of app:print-hello\n    def test_waves(self):\n        pass\n");
+    writeFileSync(
+      join(testsDir, "test_gone.py"),
+      "import unittest\n\nclass Gone(unittest.TestCase):\n    # acceptance scenario waves of app:print-hello\n    def test_waves(self):\n        pass\n",
+    );
     const scenario = (id: string, text: string) => ({ id, text, linked_resources: [] });
     const recorded = {
       "functional specs": [
-        { id: "print-hello", markdown: "The app prints hello.", linked_resources: [], conformance_tests: [scenario("checks", "The app prints hello.")], acceptance_tests: [scenario("prints-hello", "Running the app prints hello and exits 0.")] },
-        { id: "take-no-arguments", markdown: "The app takes no arguments.", linked_resources: [], conformance_tests: [], acceptance_tests: [scenario("no-arguments", "Running the app with no arguments exits 0.")] },
+        {
+          id: "print-hello",
+          markdown: "The app prints hello.",
+          linked_resources: [],
+          conformance_tests: [scenario("checks", "The app prints hello.")],
+          acceptance_tests: [scenario("prints-hello", "Running the app prints hello and exits 0.")],
+        },
+        {
+          id: "take-no-arguments",
+          markdown: "The app takes no arguments.",
+          linked_resources: [],
+          conformance_tests: [],
+          acceptance_tests: [scenario("no-arguments", "Running the app with no arguments exits 0.")],
+        },
       ],
     };
     const diff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n";
@@ -578,8 +658,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
   it("for a spec change, shows the agent and the debugger the scenarios of every functionality it touches, labelled - not only the last one's", async () => {
     acceptanceTests("take-no-arguments", "# no-arguments\nRunning the app with no arguments exits 0.");
     writePlain(root, "app.plain", APP + "# print-hello\nThe app prints hello.\n\n# take-no-arguments\nThe app takes no arguments.\n");
-    const diff =
-      "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n+The app takes no arguments.\n";
+    const diff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n+The app takes no arguments.\n";
     onFailure = "touch tests";
     extraLabels = ["# conformance tests of app:take-no-arguments", "# acceptance scenario no-arguments of app:take-no-arguments"];
     await renderConformanceTests({ plainFile: join(root, "app.plain"), buildDir: codeDir, conformanceDir: testsDir, diff, maxRounds: 5 });
@@ -602,7 +681,14 @@ describe("the conformance step", { timeout: 180_000 }, () => {
   });
 
   describe("a functional spec regenerated again", () => {
-    const again = { fresh: false, add: [], patch: [], again: [{ funcId: "print-hello", text: "The app prints hello.", module: "app" }], delete: [], mechanical: false };
+    const again = {
+      fresh: false,
+      add: [],
+      patch: [],
+      again: [{ funcId: "print-hello", text: "The app prints hello.", module: "app" }],
+      delete: [],
+      mechanical: false,
+    };
     /** Its tests as the code it replaced left them: labelled, and passing on the new code too. */
     const oldTests = () => {
       writeFileSync(join(codeDir, "app.py"), "print('hello')\n");
@@ -648,8 +734,12 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(feedback).toHaveLength(2);
     expect(feedback.at(-1)!.prompt).toContain("1. BLOCKING · MISSING · test_acceptance_hello.py: The acceptance test skips the backup it checks.");
     // The tests' notes, beside them - never the code's, which the coding agents read.
-    expect(readFileSync(join(testsDir, ".turri-notes.md"), "utf8")).toContain("the conformance tests went on after 2 reviews, the last one's problems worked on but not reviewed again");
-    expect(existsSync(join(codeDir, ".turri-notes.md")) ? readFileSync(join(codeDir, ".turri-notes.md"), "utf8") : "").not.toContain("the conformance tests went on after 2 reviews");
+    expect(readFileSync(join(testsDir, ".turri-notes.md"), "utf8")).toContain(
+      "the conformance tests went on after 2 reviews, the last one's problems worked on but not reviewed again",
+    );
+    expect(existsSync(join(codeDir, ".turri-notes.md")) ? readFileSync(join(codeDir, ".turri-notes.md"), "utf8") : "").not.toContain(
+      "the conformance tests went on after 2 reviews",
+    );
   });
 
   it("approves the tests at the second failed review when the arbiter finds the reviewer picky - what it let go is kept in the notes", async () => {
@@ -663,11 +753,16 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(result.reviewWaived).toEqual([{ file: "test_acceptance_hello.py", kind: "bad", what: "It could log more.", blocking: false }]);
     // The tests' notes, beside them - never the code's, which the coding agents read.
     expect(readFileSync(join(testsDir, ".turri-notes.md"), "utf8")).toContain("the arbiter let go what the conformance test review raised");
-    expect(existsSync(join(codeDir, ".turri-notes.md")) ? readFileSync(join(codeDir, ".turri-notes.md"), "utf8") : "").not.toContain("the arbiter let go what the conformance test review raised");
+    expect(existsSync(join(codeDir, ".turri-notes.md")) ? readFileSync(join(codeDir, ".turri-notes.md"), "utf8") : "").not.toContain(
+      "the arbiter let go what the conformance test review raised",
+    );
   });
 
   it("stops with what the review last found when the tests never pass it", async () => {
-    reviewSays = () => ({ pass: false, problems: [{ file: "test_acceptance_hello.py", kind: "missing", what: "The acceptance test's exit code check is missing." }] });
+    reviewSays = () => ({
+      pass: false,
+      problems: [{ file: "test_acceptance_hello.py", kind: "missing", what: "The acceptance test's exit code check is missing." }],
+    });
     const result = await run({ maxRounds: 3 });
     expect(result.passed).toBe(false);
     expect(result.review).toEqual([{ file: "test_acceptance_hello.py", kind: "missing", what: "The acceptance test's exit code check is missing." }]);
@@ -681,7 +776,11 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     const { setScriptTimeoutForTests } = await import("../../src/workbench/test-scripts.ts");
     setScriptTimeoutForTests(2000);
     onTestFinished(() => setScriptTimeoutForTests(undefined));
-    debuggerSays = () => ({ root_cause: "It installed and built, and was still going: the suite needs more than 2s.", fix: "Give it more time.", too_slow: true });
+    debuggerSays = () => ({
+      root_cause: "It installed and built, and was still going: the suite needs more than 2s.",
+      fix: "Give it more time.",
+      too_slow: true,
+    });
     const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
     const error = await stopped();
 
@@ -705,7 +804,8 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     // A test that waits forever until it is fixed: the stub's first tests are the hanging kind.
     writeFileSync(join(codeDir, "app.py"), "print('hello')\n");
     writeTestScripts(root, {
-      conformance: "#!/bin/bash\nWORK=\"$(mktemp -d)\" && cp -R \"$1\"/. \"$WORK\" && cd \"$WORK\" || exit 2\ngrep -rq WAIT_FOREVER --include=*.py \"$2\" && { echo 'test_prints_hello ...'; sleep 30; }\npython3 -m unittest discover -s \"$2\" -t \"$2\"\n",
+      conformance:
+        '#!/bin/bash\nWORK="$(mktemp -d)" && cp -R "$1"/. "$WORK" && cd "$WORK" || exit 2\ngrep -rq WAIT_FOREVER --include=*.py "$2" && { echo \'test_prints_hello ...\'; sleep 30; }\npython3 -m unittest discover -s "$2" -t "$2"\n',
     });
     const { setScriptTimeoutForTests } = await import("../../src/workbench/test-scripts.ts");
     setScriptTimeoutForTests(2000);

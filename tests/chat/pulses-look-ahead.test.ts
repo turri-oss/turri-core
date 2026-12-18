@@ -11,7 +11,14 @@ vi.mock("../../src/plan/chunk-plan.ts", async (original) => ({
   llmChunkAgents: () => ({
     group: async (specs: Array<{ number: number }>) => {
       planned.calls += 1;
-      return specs.length === 3 ? { groups: [{ specs: [1, 2], title: "Greetings" }, { specs: [3], title: "Counting" }] } : undefined;
+      return specs.length === 3
+        ? {
+            groups: [
+              { specs: [1, 2], title: "Greetings" },
+              { specs: [3], title: "Counting" },
+            ],
+          }
+        : undefined;
     },
     place: async () => undefined,
   }),
@@ -22,14 +29,18 @@ const { createTurriCore } = await import("../../src/chat/extension.ts");
 type Tool = { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> };
 
 /** turri's extension built into a pi that keeps the tools it registers. */
-function chatTools() {
+async function chatTools() {
   const tools = new Map<string, Tool>();
-  const pi = new Proxy({}, {
-    get: (_target, key) => (key === "registerTool" ? (tool: Tool & { name: string }) => tools.set(tool.name, tool) : () => undefined),
-  }) as never;
+  const pi = new Proxy(
+    {},
+    {
+      get: (_target, key) => (key === "registerTool" ? (tool: Tool & { name: string }) => tools.set(tool.name, tool) : () => undefined),
+    },
+  ) as never;
   const core = createTurriCore();
-  core.extension(pi);
-  const pulses = async (params: Record<string, unknown>) => (await tools.get("pulses")!.execute("call", params, undefined, undefined, { hasUI: false })).content[0]!.text;
+  await core.extension(pi);
+  const pulses = async (params: Record<string, unknown>) =>
+    (await tools.get("pulses")!.execute("call", params, undefined, undefined, { hasUI: false })).content[0]!.text;
   return { core, tools, pulses };
 }
 
@@ -47,8 +58,8 @@ afterEach(() => {
 });
 
 describe("the pulses tool's look ahead", () => {
-  it("is the chat's one tool for what runs next - there is no glimpse", () => {
-    const { tools } = chatTools();
+  it("is the chat's one tool for what runs next - there is no glimpse", async () => {
+    const { tools } = await chatTools();
     expect(tools.has("pulses")).toBe(true);
     expect(tools.has("glimpse")).toBe(false);
   });
@@ -59,7 +70,7 @@ describe("the pulses tool's look ahead", () => {
       join(dir, "app.plain"),
       "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n\n# say-goodbye\nSay goodbye.\n\n# count-to-ten\nCount to ten.\n",
     );
-    const { core, pulses } = chatTools();
+    const { core, pulses } = await chatTools();
     const looked = await pulses({ plain_file: "app.plain" });
     expect(looked).toContain("planned-app-1  app.plain Greetings");
     expect(looked).toContain("planned-app-2  app.plain Counting");
@@ -83,7 +94,7 @@ describe("the pulses tool's look ahead", () => {
   });
 
   it("refuses plain_file and job_id together", async () => {
-    const { pulses } = chatTools();
+    const { pulses } = await chatTools();
     expect(await pulses({ plain_file: "app.plain", job_id: "planned-app-1" })).toContain("Pass job_id or plain_file, not both");
   });
 });

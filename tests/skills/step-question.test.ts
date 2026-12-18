@@ -38,7 +38,10 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 async function run() {
   const app = compileSkill({
-    skill: skillOf(), cwd: dir, runDir: dir, executor: {} as never,
+    skill: skillOf(),
+    cwd: dir,
+    runDir: dir,
+    executor: {} as never,
     report: { step() {}, artifact() {}, gate() {}, judge() {}, outcome() {} },
   }).compile({ checkpointer: new MemorySaver() });
   return (await app.invoke({}, { configurable: { thread_id: "t" } })) as { artifacts: Record<string, string> };

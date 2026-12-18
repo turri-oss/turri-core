@@ -57,7 +57,10 @@ describe("plain spec", () => {
 
   it("finds acceptance scenarios", () => {
     const tree = {
-      [FUNCTIONAL_REQUIREMENTS]: [functionality("first", "First functionality."), functionality("second", "Second functionality.", { acceptance: [scenario("works", "It works.")] })],
+      [FUNCTIONAL_REQUIREMENTS]: [
+        functionality("first", "First functionality."),
+        functionality("second", "Second functionality.", { acceptance: [scenario("works", "It works.")] }),
+      ],
     };
     expect(hasAcceptanceTests(tree)).toBe(true);
   });

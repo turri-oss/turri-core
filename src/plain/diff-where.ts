@@ -57,7 +57,10 @@ export function locateDiffLines(diff: string, files: Array<{ name: string; text:
     .forEach((line, index) => {
       const named = /^\+\+\+ (?:b\/)?(.+)$/.exec(line);
       if (named !== null) {
-        const file = texts.findIndex((candidate, at) => testPlainFile[at] === true && (candidate.name === named[1] || candidate.name.endsWith(`/${named[1]}`) || named[1]!.endsWith(`/${candidate.name}`)));
+        const file = texts.findIndex(
+          (candidate, at) =>
+            testPlainFile[at] === true && (candidate.name === named[1] || candidate.name.endsWith(`/${named[1]}`) || named[1]!.endsWith(`/${candidate.name}`)),
+        );
         only = file === -1 ? undefined : file;
         return;
       }
@@ -79,14 +82,28 @@ export function locateDiffLines(diff: string, files: Array<{ name: string; text:
       const text = (line.startsWith("+") || line.startsWith(" ") ? line.slice(1) : line).trimEnd();
       if (text === "") {
         // A blank line: the one right after the line before it, when that is blank.
-        if (last !== undefined && (only === undefined || last.file === only) && texts[last.file]!.lines[last.line + 1] === "" && !used.has(`${last.file}:${last.line + 1}`)) take(last.file, last.line + 1, index);
+        if (
+          last !== undefined &&
+          (only === undefined || last.file === only) &&
+          texts[last.file]!.lines[last.line + 1] === "" &&
+          !used.has(`${last.file}:${last.line + 1}`)
+        )
+          take(last.file, last.line + 1, index);
         return;
       }
-      const order = only !== undefined ? [only] : last === undefined ? texts.map((_, file) => file) : [last.file, ...texts.map((_, file) => file).filter((file) => file !== last!.file)];
+      const order =
+        only !== undefined
+          ? [only]
+          : last === undefined
+            ? texts.map((_, file) => file)
+            : [last.file, ...texts.map((_, file) => file).filter((file) => file !== last!.file)];
       for (const file of order) {
         const lines = texts[file]!.lines;
         const from = last !== undefined && file === last.file ? last.line + 1 : 0;
-        const found = [...lines.keys()].slice(from).concat([...lines.keys()].slice(0, from)).find((at) => lines[at] === text && !used.has(`${file}:${at}`));
+        const found = [...lines.keys()]
+          .slice(from)
+          .concat([...lines.keys()].slice(0, from))
+          .find((at) => lines[at] === text && !used.has(`${file}:${at}`));
         if (found !== undefined) return take(file, found, index);
       }
     });

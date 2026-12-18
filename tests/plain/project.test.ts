@@ -52,11 +52,16 @@ describe("binding test plain files", () => {
   it("merges the scenarios into the functionality they bind to", () => {
     const root = tmp();
     write(join(root, "todo.plain"), MODULE);
-    write(join(root, "tests/todo/add-task.plain"), scenarioFile("todo", "add-task", "# add-one\nAdding one :Task: shows it.\n", "# add-then-list\nAdd, then list.\n"));
+    write(
+      join(root, "tests/todo/add-task.plain"),
+      scenarioFile("todo", "add-task", "# add-one\nAdding one :Task: shows it.\n", "# add-then-list\nAdd, then list.\n"),
+    );
 
     const result = parse(root);
 
-    expect(result.testPlainFiles.map((bound) => [bound.name, bound.parsed.module, bound.parsed.funcId])).toEqual([["tests/todo/add-task.plain", "todo", "add-task"]]);
+    expect(result.testPlainFiles.map((bound) => [bound.name, bound.parsed.module, bound.parsed.funcId])).toEqual([
+      ["tests/todo/add-task.plain", "todo", "add-task"],
+    ]);
     expect(functionalities(result)["add-task"]![CONFORMANCE_TESTS]).toEqual([{ id: "add-one", text: "Adding one :Task: shows it.", linked_resources: [] }]);
     expect(functionalities(result)["add-task"]![ACCEPTANCE_TESTS]).toEqual([{ id: "add-then-list", text: "Add, then list.", linked_resources: [] }]);
     expect(functionalities(result)["list-tasks"]![CONFORMANCE_TESTS]).toEqual([]);

@@ -1,3 +1,4 @@
+import { firstText } from "../support/index.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,10 @@ describe("the doctor tool", () => {
     project = mkdtempSync(join(tmpdir(), "turri-doctor-tool-"));
     asked.models = [];
     writeFileSync(join(project, "config.turri.yaml"), "harness-model: anthropic/claude-test\ncoding-model: anthropic/claude-test\n");
-    writeFileSync(join(project, "game.plain"), "***implementation reqs***\n\n- :Implementation: is written in Zig.\n\n***functional specs***\n\n# draw\nDraw.\n");
+    writeFileSync(
+      join(project, "game.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Zig.\n\n***functional specs***\n\n# draw\nDraw.\n",
+    );
   });
   afterEach(() => rmSync(project, { recursive: true, force: true }));
 
@@ -31,7 +35,7 @@ describe("the doctor tool", () => {
 
   it("checks the machine and the conversation's project, and says what to fix, uncoloured", async () => {
     const result = await run(project);
-    const text = result.content[0].text as string;
+    const text = firstText(result);
     expect(text).toMatch(/^✓ Node: /);
     expect(text).toContain("✗ game: its implementation reqs need Zig (zig), which this machine lacks");
     expect(text).toContain("    → install Zig on this machine");
@@ -43,19 +47,19 @@ describe("the doctor tool", () => {
   it("finds the project from a folder inside it", async () => {
     const inside = join(project, "docs");
     mkdirSync(inside);
-    expect((await run(inside)).content[0].text).toContain("✗ game:");
+    expect(firstText(await run(inside))).toContain("✗ game:");
   });
 
   it("asks the models only when told to", async () => {
     await run(project);
     expect(asked.models).toEqual([]);
-    const text = (await run(project, { models: true })).content[0].text as string;
+    const text = firstText(await run(project, { models: true }));
     expect(asked.models).toEqual(["anthropic/claude-test"]);
     expect(text).toContain("✓ harness-model, coding-model: anthropic/claude-test answered");
   });
 
   it("leaves out what matters only in a terminal", async () => {
-    const text = (await run(project)).content[0].text as string;
+    const text = firstText(await run(project));
     expect(text).not.toContain("turri on PATH");
     expect(text).not.toContain("turri in every pi");
   });

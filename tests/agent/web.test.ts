@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkPublicUrl,
-  createWebTools,
-  htmlToText,
-  isPrivateAddress,
-  PAGE_CHARS,
-  pageWindow,
-  parseSearchResults,
-  webFetch,
-} from "../../src/agent/web.ts";
+import { checkPublicUrl, createWebTools, htmlToText, isPrivateAddress, PAGE_CHARS, pageWindow, parseSearchResults, webFetch } from "../../src/agent/web.ts";
 
 // Two rows as DuckDuckGo Lite serves them, and an ad pointing at its own redirect.
 const LITE = `
@@ -42,7 +33,19 @@ describe("web_search", () => {
 
 describe("what web_fetch will reach", () => {
   it("knows the addresses on this machine and its network from the public ones", () => {
-    for (const ip of ["127.0.0.1", "10.0.0.8", "172.20.1.1", "192.168.1.10", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1"]) {
+    for (const ip of [
+      "127.0.0.1",
+      "10.0.0.8",
+      "172.20.1.1",
+      "192.168.1.10",
+      "169.254.169.254",
+      "100.100.1.1",
+      "0.0.0.0",
+      "::1",
+      "fd00::1",
+      "fe80::1",
+      "::ffff:127.0.0.1",
+    ]) {
       expect(isPrivateAddress(ip), ip).toBe(true);
     }
     for (const ip of ["140.82.112.3", "8.8.8.8", "172.32.0.1", "2606:4700::1111"]) expect(isPrivateAddress(ip), ip).toBe(false);
@@ -50,7 +53,14 @@ describe("what web_fetch will reach", () => {
 
   it("refuses localhost, private addresses, names that resolve to them, and other schemes", async () => {
     const resolve = async (host: string) => (host === "sneaky.example" ? ["93.184.216.34", "127.0.0.1"] : ["93.184.216.34"]);
-    for (const url of ["http://localhost:3000/", "http://127.0.0.1/", "http://[::1]/", "http://169.254.169.254/latest/meta-data", "http://sneaky.example/", "http://printer.local/"]) {
+    for (const url of [
+      "http://localhost:3000/",
+      "http://127.0.0.1/",
+      "http://[::1]/",
+      "http://169.254.169.254/latest/meta-data",
+      "http://sneaky.example/",
+      "http://printer.local/",
+    ]) {
       await expect(checkPublicUrl(url, resolve), url).rejects.toThrow(/not on the public web/);
     }
     await expect(checkPublicUrl("file:///etc/passwd", resolve)).rejects.toThrow(/Only http and https/);
@@ -75,9 +85,7 @@ describe("what web_fetch returns", () => {
       "<ul><li>pip</li><li>uv</li></ul><style>p{}</style></body></html>";
     const fetchImpl = (async () => new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } })) as typeof fetch;
     const page = await webFetch("https://site.example/docs", { resolve, fetchImpl });
-    expect(page.text).toBe(
-      "# Fixtures & plugins\n\n## Setup\nAdd the `-p` flag:\n\n```\n<addopts>\n  -p fixtures\n</addopts>\n```\n\n- pip\n- uv",
-    );
+    expect(page.text).toBe("# Fixtures & plugins\n\n## Setup\nAdd the `-p` flag:\n\n```\n<addopts>\n  -p fixtures\n</addopts>\n```\n\n- pip\n- uv");
   });
 
   it("text, JSON and the like as they are, and refuses what is not text", async () => {

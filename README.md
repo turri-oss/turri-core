@@ -46,8 +46,8 @@ The package is ESM only, with TypeScript declarations, for Node 22.19 or newer. 
 ```bash
 git clone <this repository> && cd turri-core
 npm install
-npm run typecheck   # src/ only, not tests/
-npm test            # the whole suite, about a minute - calls no model
+npm run check       # formatting, types, lint, API and the full test suite - calls no model
+npm run check:full  # all of the above plus the packed consumer contract
 ```
 
 The TypeScript runs unbuilt, through Node's own type stripping. To try a change in the chat, link this clone into a clone of the CLI and start it with `NODE_OPTIONS=--conditions=turri-source`, so the core runs from `src/` - see [importing the core](docs/core.md#importing-the-core).

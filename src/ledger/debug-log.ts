@@ -69,10 +69,7 @@ export function debugLogOf(session: object): DebugLog | undefined {
  * Start streaming a session to a log of its own. `label` says what the agent is - `app 3 coding
  * agent` - and names the file.
  */
-export function startDebugLog(
-  session: DebuggedSession,
-  options: { cwd: string; label: string; tools?: string[] },
-): DebugLog | undefined {
+export function startDebugLog(session: DebuggedSession, options: { cwd: string; label: string; tools?: string[] }): DebugLog | undefined {
   let file: string;
   const dir = debugDirFor(options.cwd);
   // Outside a pulse nothing reads it - no diagnosis, no person but one debugging turri.
@@ -80,7 +77,11 @@ export function startDebugLog(
   try {
     ensureInScratch(dirname(dir), dir);
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const name = options.label.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "agent";
+    const name =
+      options.label
+        .replace(/[^\w.-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 80) || "agent";
     file = join(dir, `${stamp}-${name}.log`);
     for (let n = 2; existsSync(file); n += 1) file = join(dir, `${stamp}-${name}-${n}.log`);
     appendFileSync(file, maskSecrets(header(session, options)), { flag: "wx" });
@@ -174,9 +175,7 @@ export function startDebugLog(
         write(`\n${logStamp()} compacting the context (${event.reason})\n`);
         break;
       case "compaction_end":
-        write(
-          `${logStamp()} compaction ${event.aborted ? "aborted" : event.errorMessage ? `failed: ${event.errorMessage}` : "done"}\n`,
-        );
+        write(`${logStamp()} compaction ${event.aborted ? "aborted" : event.errorMessage ? `failed: ${event.errorMessage}` : "done"}\n`);
         break;
     }
   };
@@ -241,7 +240,11 @@ function indent(text: string): string {
   let end = text.length;
   while (end > 0 && text.charCodeAt(end - 1) === 10) end -= 1;
   if (end === 0) return "";
-  return `${text.slice(0, end).split("\n").map((line) => `    ${line}`).join("\n")}\n`;
+  return `${text
+    .slice(0, end)
+    .split("\n")
+    .map((line) => `    ${line}`)
+    .join("\n")}\n`;
 }
 
 /** A tool call's arguments, one per line, whole: a file's content is shown as the file, not as JSON. */

@@ -73,7 +73,16 @@ describe("the run report's usage", () => {
     };
     const jobTokens = registry.list().reduce((sum, job) => sum + job.usage.input, 0);
     expect(built.usage.in_pulses.input_tokens).toBe(jobTokens);
-    expect(built.usage.in_pulses).toMatchObject({ input_tokens: 350, output_tokens: 55, cache_read_tokens: 3500, cache_write_tokens: 700, cost_usd: 0.875, llm_calls: 3, agent_turns: 2, model_seconds: 4.5 });
+    expect(built.usage.in_pulses).toMatchObject({
+      input_tokens: 350,
+      output_tokens: 55,
+      cache_read_tokens: 3500,
+      cache_write_tokens: 700,
+      cost_usd: 0.875,
+      llm_calls: 3,
+      agent_turns: 2,
+      model_seconds: 4.5,
+    });
     expect(built.usage.outside_pulses).toMatchObject({ input_tokens: 1000, output_tokens: 100, cost_usd: 2, llm_calls: 1, agent_turns: 1, model_seconds: 4 });
     expect(built.usage.total).toMatchObject({ input_tokens: 1350, output_tokens: 155, cost_usd: 2.875, llm_calls: 4, agent_turns: 3 });
     expect(built.usage.by_model["p/small:low"]).toMatchObject({ input_tokens: 350, llm_calls: 3 });
@@ -96,7 +105,12 @@ describe("the run report's time to first regeneration", () => {
     const before = reporter.build() as { pulses: Record<string, unknown> };
     expect(before.pulses).toMatchObject({ first_started_seconds: null, first_landed_seconds: null });
 
-    const code = registry.start({ kind: "regenerate", summary: "the first spec", module: "app", run: async () => ({ report: "done", details: { landed: true } }) });
+    const code = registry.start({
+      kind: "regenerate",
+      summary: "the first spec",
+      module: "app",
+      run: async () => ({ report: "done", details: { landed: true } }),
+    });
     await registry.wait(code.id);
     const after = reporter.build() as { duration_seconds: number; pulses: { first_started_seconds: number; first_landed_seconds: number } };
     expect(after.pulses.first_started_seconds).toBeGreaterThanOrEqual(0);
@@ -111,7 +125,13 @@ describe("the run report's spec gaps", () => {
     const registry = createJobRegistry();
     reporter.attach({ jobs: () => registry.list() });
     const pulse = (pulse: number, landed: boolean, specGaps?: Array<{ question: string; assumption: string }>) =>
-      registry.start({ kind: "regenerate", summary: "app", module: "app", pulse, run: async () => ({ report: "done", details: { landed, ...(specGaps !== undefined ? { specGaps } : {}) } }) });
+      registry.start({
+        kind: "regenerate",
+        summary: "app",
+        module: "app",
+        pulse,
+        run: async () => ({ report: "done", details: { landed, ...(specGaps !== undefined ? { specGaps } : {}) } }),
+      });
     const first = pulse(1, true, [{ question: "Are names case-sensitive?", assumption: "Names are case-sensitive" }]);
     const quiet = pulse(2, true);
     const second = pulse(3, false, [{ question: "What happens to an archived contact?", assumption: "It is left as synced" }]);
@@ -194,15 +214,21 @@ describe("how the run report says the run ended", () => {
 describe("writing the run report", () => {
   it("replaces the file whole, leaving nothing beside it", () => {
     const file = join(dir, "deep", "report.json");
-    writeAtomically(file, "{\"a\":1}\n");
-    writeAtomically(file, "{\"a\":2}\n");
+    writeAtomically(file, '{"a":1}\n');
+    writeAtomically(file, '{"a":2}\n');
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ a: 2 });
     expect(readdirSync(join(dir, "deep"))).toEqual(["report.json"]);
   });
 });
 
 /** A functional spec's func-id: its first two words - "App one, changed." is still `app-one`. */
-const idOf = (text: string) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "").split(" ").slice(0, 2).join("-");
+const idOf = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, "")
+    .split(" ")
+    .slice(0, 2)
+    .join("-");
 
 /** A spec of its own functional specs, requiring another or not. */
 function spec(name: string, specs: string[], requires?: string): string {
@@ -231,7 +257,9 @@ describe("the functional specs completed", () => {
     writeCodeRecord(chain[1]!.buildDir, { ...tree, "functional specs": own.slice(0, 2) });
     mkdirSync(join(chain[1]!.buildDir, "src"), { recursive: true });
     // Conformance tests written for app's first.
-    writeTestsRecord(join(dir, "plain_modules", "app", "tests"), { "functional specs": [item("App one.", { acceptance_tests: [{ id: "works", text: "It works." }] })] });
+    writeTestsRecord(join(dir, "plain_modules", "app", "tests"), {
+      "functional specs": [item("App one.", { acceptance_tests: [{ id: "works", text: "It works." }] })],
+    });
 
     const [counted] = functionalityCompletion(app);
     expect(counted!.codebase).toBe(chain[1]!.buildDir);
@@ -250,13 +278,22 @@ describe("the functional specs completed", () => {
 
   it("counts nothing completed where nothing is built", () => {
     const app = spec("app", ["App one."]);
-    expect(functionalityCompletion(app)[0]!.modules).toEqual([{ module: "app", specified: 1, withScenarios: 0, completed: 0, conformanceTested: 0, tested: [], incomplete: ["app-one"] }]);
+    expect(functionalityCompletion(app)[0]!.modules).toEqual([
+      { module: "app", specified: 1, withScenarios: 0, completed: 0, conformanceTested: 0, tested: [], incomplete: ["app-one"] },
+    ]);
   });
 });
 
 /** The conformance tests recorded as written for these of a module's functional specs, where the loop keeps them. */
-function testsFor(module: string, specs: Array<{ id: string; markdown: string }>, required: Array<{ id: string; markdown: string; module: string }> = []): void {
-  writeTestsRecord(conformanceDirFor(module, modulesRoot(dir)), { "functional specs": specs, ...(required.length > 0 ? { "base functional specs": required } : {}) });
+function testsFor(
+  module: string,
+  specs: Array<{ id: string; markdown: string }>,
+  required: Array<{ id: string; markdown: string; module: string }> = [],
+): void {
+  writeTestsRecord(conformanceDirFor(module, modulesRoot(dir)), {
+    "functional specs": specs,
+    ...(required.length > 0 ? { "base functional specs": required } : {}),
+  });
 }
 
 /** Each module's conformance-tested functional specs, by func-id - checked against its count on the way. */
@@ -272,10 +309,7 @@ describe("the functional specs conformance tested", () => {
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
     // Recorded out of order: the spec's order is what is listed.
-    testsFor("app", [
-      item("App three."),
-      item("App one."),
-    ]);
+    testsFor("app", [item("App three."), item("App one.")]);
     expect(testedOf(app)).toEqual({ app: ["app-one", "app-three"] });
   });
 
@@ -286,20 +320,12 @@ describe("the functional specs conformance tested", () => {
     const own = tree["functional specs"] as Array<{ markdown: string }>;
     // The first built, the second marked to regenerate again, the third not built.
     writeCodeRecord(entry!.buildDir, { ...tree, "functional specs": [own[0]!, { ...own[1]!, regenerate_again: true }] });
-    testsFor("app", [
-      item("App one."),
-      item("App two."),
-      item("App three."),
-    ]);
+    testsFor("app", [item("App one."), item("App two."), item("App three.")]);
     expect(testedOf(app)).toEqual({ app: ["app-one"] });
 
     // The first changed since it was built, its conformance tests already written for the new text.
     spec("app", ["App one, changed.", "App two.", "App three."]);
-    testsFor("app", [
-      item("App one, changed."),
-      item("App two."),
-      item("App three."),
-    ]);
+    testsFor("app", [item("App one, changed."), item("App two."), item("App three.")]);
     expect(testedOf(app)).toEqual({ app: [] });
   });
 
@@ -307,10 +333,7 @@ describe("the functional specs conformance tested", () => {
     const app = spec("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
-    testsFor("app", [
-      item("App one."),
-      item("App two, as it was."),
-    ]);
+    testsFor("app", [item("App one."), item("App two, as it was.")]);
     expect(testedOf(app)).toEqual({ app: ["app-one"] });
   });
 
@@ -326,10 +349,7 @@ describe("the functional specs conformance tested", () => {
     const app = spec("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
-    testsFor("app", [
-      item("App one."),
-      item("App two.", { regenerate_again: true }),
-    ]);
+    testsFor("app", [item("App one."), item("App two.", { regenerate_again: true })]);
     expect(testedOf(app)).toEqual({ app: ["app-one"] });
   });
 
@@ -341,7 +361,7 @@ describe("the functional specs conformance tested", () => {
     // base's own codebase, left behind: what its tests record says no longer counts.
     testsFor("base", [item("Base one.")]);
     // app's suite holds base's second too: it is base's, not app's.
-    testsFor("app", [item("App two.")], [item("Base two.", { module: "base" })]);
+    testsFor("app", [item("App two.")], [{ ...item("Base two."), module: "base" }]);
     expect(testedOf(app)).toEqual({ base: ["base-two"], app: ["app-two"] });
   });
 
@@ -356,9 +376,17 @@ describe("the functional specs conformance tested", () => {
 
 describe("a headless run's options", () => {
   it("lets an override of harness-model, coding-model, judge-model and review win over the config file, the config's order kept", () => {
-    writeFileSync(join(dir, "config.yaml"), "review: true\njudge-model: p/old\nmodels:\n  test-reviewer: { model: p/own-review, thinking: high }\nunittests-script: run_unittests.sh\n");
+    writeFileSync(
+      join(dir, "config.yaml"),
+      "review: true\njudge-model: p/old\nmodels:\n  test-reviewer: { model: p/own-review, thinking: high }\nunittests-script: run_unittests.sh\n",
+    );
     // A session's own models and review, as an unattended run is opened with them.
-    setConfigOverrides(dir, { harnessModel: splitModelSpec("p/harness"), codingModel: splitModelSpec("p/coding:low"), judgeModel: splitModelSpec("p/judge"), review: false });
+    setConfigOverrides(dir, {
+      harnessModel: splitModelSpec("p/harness"),
+      codingModel: splitModelSpec("p/coding:low"),
+      judgeModel: splitModelSpec("p/judge"),
+      review: false,
+    });
     const config = readProjectConfig(dir);
     expect(config).toMatchObject({
       harnessModel: { model: "p/harness" },

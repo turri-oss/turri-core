@@ -57,7 +57,13 @@ export function buildsIntoCapturedCodebase(projectDir: string): boolean {
     return false;
   }
   const { buildInto, captureFrom } = config;
-  return buildInto !== undefined && buildInto !== "" && captureFrom !== undefined && captureFrom !== "" && resolve(projectDir, buildInto) === resolve(projectDir, captureFrom);
+  return (
+    buildInto !== undefined &&
+    buildInto !== "" &&
+    captureFrom !== undefined &&
+    captureFrom !== "" &&
+    resolve(projectDir, buildInto) === resolve(projectDir, captureFrom)
+  );
 }
 
 /** The `build-into:` folder of a project, as its config names it, and remembered as such; none when it names none. */
@@ -109,7 +115,10 @@ interface PlaceFile {
 function readPlaceFile(state: string): PlaceFile {
   try {
     const raw = JSON.parse(readFileSync(join(state, PLACE_FILE), "utf8")) as Record<string, unknown>;
-    return { ...(typeof raw.tests === "string" && raw.tests.trim() !== "" ? { tests: raw.tests } : {}), ...(typeof raw.top === "string" && raw.top !== "" ? { top: raw.top } : {}) };
+    return {
+      ...(typeof raw.tests === "string" && raw.tests.trim() !== "" ? { tests: raw.tests } : {}),
+      ...(typeof raw.top === "string" && raw.top !== "" ? { top: raw.top } : {}),
+    };
   } catch {
     return {};
   }
@@ -211,7 +220,12 @@ export function historyOf(dir: string): History {
   // A place's records are kept in the state folder, beside what is not theirs: the code's own history, what the place
   // records of itself and whether a unit of work is under way - put back with the records, those would undo the code's.
   const records = [...known.values()].some((known) => known.state === moduleDir);
-  return { gitDir: join(moduleDir, HISTORY_DIR), workTree: moduleDir, path: basename(dir), excludes: records ? ["/history/", `/${PLACE_FILE}`, `/${EARLIER_UNDER_WAY_FILE}`] : [] };
+  return {
+    gitDir: join(moduleDir, HISTORY_DIR),
+    workTree: moduleDir,
+    path: basename(dir),
+    excludes: records ? ["/history/", `/${PLACE_FILE}`, `/${EARLIER_UNDER_WAY_FILE}`] : [],
+  };
 }
 
 /** What a `build-into:` folder's history keeps out: the project's folder, when it is inside, and the folder's own `.git`. */
@@ -397,12 +411,14 @@ export function buildIntoProblem(projectDir: string): string | undefined {
     return undefined;
   }
   const named = config.buildInto ?? "";
-  if (!existsSync(place.code) || !statSync(place.code).isDirectory()) return `the folder it builds into, ${named} (build-into:), is ${existsSync(place.code) ? "not a folder" : "not there"} - nothing is built until it is`;
+  if (!existsSync(place.code) || !statSync(place.code).isDirectory())
+    return `the folder it builds into, ${named} (build-into:), is ${existsSync(place.code) ? "not a folder" : "not there"} - nothing is built until it is`;
   if (config.baseFolder !== undefined && !buildsIntoCapturedCodebase(place.project)) {
     return `build-into: and base-folder: are both set - the folder built into is what the code starts from, so take base-folder: out (it is ignored only when build-into: names the codebase capture-from: does)`;
   }
   const modules = join(place.project, MODULES_DIR);
   const built = existsSync(modules) ? readdirSync(modules).filter((name) => !name.startsWith(".") && existsSync(join(modules, name, "code"))) : [];
-  if (built.length > 0) return `${built.join(", ")} ${built.length === 1 ? "is" : "are"} built in ${MODULES_DIR}/, before build-into: was set - remove ${MODULES_DIR}/ to build into ${named} from the start`;
+  if (built.length > 0)
+    return `${built.join(", ")} ${built.length === 1 ? "is" : "are"} built in ${MODULES_DIR}/, before build-into: was set - remove ${MODULES_DIR}/ to build into ${named} from the start`;
   return undefined;
 }

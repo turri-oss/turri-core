@@ -61,7 +61,10 @@ describe("a tree written out", () => {
       definitions: [item("- :User: is a person.")],
       "functional specs": [item("- One.\n  - With detail.", { linked_resources: [{ text: "api", target: "api.yaml" }] })],
     };
-    const reordered = { "functional specs": [{ linked_resources: [{ target: "api.yaml", text: "api" }], markdown: "- One.\n  - With detail." }], definitions: original.definitions };
+    const reordered = {
+      "functional specs": [{ linked_resources: [{ target: "api.yaml", text: "api" }], markdown: "- One.\n  - With detail." }],
+      definitions: original.definitions,
+    };
     expect(parseTree(serializeTree(original))).toEqual(original);
     expect(serializeTree(reordered)).toBe(serializeTree(original));
   });
@@ -70,9 +73,7 @@ describe("a tree written out", () => {
 describe("the changes between two trees", () => {
   it("adding a spec at the end changes nothing before it", () => {
     const changes = changesOf(tree({ "functional specs": ["- One.", "- Two."] }), tree({ "functional specs": ["- One.", "- Two.", "- Three."] }));
-    expect(changes.map(({ kind, section, position }) => ({ kind, section, position }))).toEqual([
-      { kind: "add", section: "functional specs", position: 3 },
-    ]);
+    expect(changes.map(({ kind, section, position }) => ({ kind, section, position }))).toEqual([{ kind: "add", section: "functional specs", position: 3 }]);
   });
 
   it("a spec inserted in the middle is one addition, and the specs after it are untouched", () => {
@@ -87,7 +88,7 @@ describe("the changes between two trees", () => {
   it("names a functional spec by its func-id, one of a module below by its module too, never by its place", () => {
     const before = { "functional specs": [item("One.", { id: "one" })], "base functional specs": [item("Base.", { id: "base-one", module: "base" })] };
     const after = { "functional specs": [item("One, loudly.", { id: "one" }), item("Two.", { id: "two" })], "base functional specs": [] };
-    const described = changesOf(before as never, after as never).map(describeChange);
+    const described = changesOf(before, after).map(describeChange);
     expect(described.find((text) => text.includes("functional spec `one`"))).toContain("change the text of functional spec `one`");
     expect(described.find((text) => text.includes("`two`"))).toContain("add functional spec `two` to functional specs");
     expect(described.find((text) => text.includes("base:base-one"))).toContain("remove functional spec `base:base-one` from base functional specs");
@@ -97,16 +98,28 @@ describe("the changes between two trees", () => {
 
   it("shows a functional spec's scenarios under it, each under its scenario-id, in its kind's tag", () => {
     const before = { "functional specs": [item("One.", { id: "one", conformance_tests: [], acceptance_tests: [] })] };
-    const after = { "functional specs": [item("One.", { id: "one", conformance_tests: [{ id: "loud", text: "It is loud." }], acceptance_tests: [{ id: "quiet", text: "It is not\nquiet." }] })] };
-    const [change] = changesOf(before as never, after as never);
+    const after = {
+      "functional specs": [
+        item("One.", { id: "one", conformance_tests: [{ id: "loud", text: "It is loud." }], acceptance_tests: [{ id: "quiet", text: "It is not\nquiet." }] }),
+      ],
+    };
+    const [change] = changesOf(before, after);
     expect(describeChange(change!)).toContain("change the acceptance scenarios and the conformance scenarios of functional spec `one`");
-    expect(describeChange(change!)).toContain("  <conformance tests>\n      # loud\n      It is loud.\n      </conformance tests>\n      <acceptance tests>\n      # quiet\n      It is not\n      quiet.\n      </acceptance tests>");
+    expect(describeChange(change!)).toContain(
+      "  <conformance tests>\n      # loud\n      It is loud.\n      </conformance tests>\n      <acceptance tests>\n      # quiet\n      It is not\n      quiet.\n      </acceptance tests>",
+    );
   });
 
   it("a spec changed in place is a change, with what it was and what it becomes", () => {
     const changes = changesOf(tree({ "functional specs": ["- One.", "- Two."] }), tree({ "functional specs": ["- One.", "- Two, reworded."] }));
     expect(changes).toEqual([
-      expect.objectContaining({ kind: "change", section: "functional specs", position: 2, before: '{"markdown":"- Two."}', after: '{"markdown":"- Two, reworded."}' }),
+      expect.objectContaining({
+        kind: "change",
+        section: "functional specs",
+        position: 2,
+        before: '{"markdown":"- Two."}',
+        after: '{"markdown":"- Two, reworded."}',
+      }),
     ]);
   });
 
@@ -132,14 +145,20 @@ describe("the changes between two trees", () => {
   });
 
   it("a spec taken out and a different one put where it was are two changes, not one", () => {
-    const from = serializeTree(tree({ "functional specs": ["- A user can sign up.", "- A user can search for other users by handle.", "- A user can log out."] }));
+    const from = serializeTree(
+      tree({ "functional specs": ["- A user can sign up.", "- A user can search for other users by handle.", "- A user can log out."] }),
+    );
     const to = serializeTree(tree({ "functional specs": ["- A user can sign up.", "- A user can see their study streak.", "- A user can log out."] }));
     const changes = changesBetween(from, to);
-    expect(changes.map(({ kind, position }) => [kind, position])).toEqual([["remove", 2], ["add", 2]]);
+    expect(changes.map(({ kind, position }) => [kind, position])).toEqual([
+      ["remove", 2],
+      ["add", 2],
+    ]);
     // Either one on its own leaves the rest where it was: the new spec lands in front of log out.
     const [removal, addition] = changes;
     expect(parseTree(applyChanges(from, [addition!]))["functional specs"]).toEqual(
-      tree({ x: ["- A user can sign up.", "- A user can search for other users by handle.", "- A user can see their study streak.", "- A user can log out."] }).x,
+      tree({ x: ["- A user can sign up.", "- A user can search for other users by handle.", "- A user can see their study streak.", "- A user can log out."] })
+        .x,
     );
     expect(parseTree(applyChanges(from, [removal!]))["functional specs"]).toEqual(tree({ x: ["- A user can sign up.", "- A user can log out."] }).x);
   });
@@ -147,10 +166,16 @@ describe("the changes between two trees", () => {
   it("an addition between two changed items lands between them", () => {
     const from = serializeTree(tree({ "functional specs": ["- A user can sign up with an email.", "- A user can log in with a password."] }));
     const to = serializeTree(
-      tree({ "functional specs": ["- A user can sign up with an email or a phone.", "- An admin can ban a user.", "- A user can log in with a password or a key."] }),
+      tree({
+        "functional specs": ["- A user can sign up with an email or a phone.", "- An admin can ban a user.", "- A user can log in with a password or a key."],
+      }),
     );
     const changes = changesBetween(from, to);
-    expect(changes.map(({ kind, position }) => [kind, position])).toEqual([["change", 1], ["change", 2], ["add", 2]]);
+    expect(changes.map(({ kind, position }) => [kind, position])).toEqual([
+      ["change", 1],
+      ["change", 2],
+      ["add", 2],
+    ]);
     const addition = changes.find((change) => change.kind === "add")!;
     expect(parseTree(applyChanges(from, [addition]))["functional specs"]).toEqual(
       tree({ x: ["- A user can sign up with an email.", "- An admin can ban a user.", "- A user can log in with a password."] }).x,
@@ -250,12 +275,12 @@ describe("a spec change as ***plain text", () => {
     const before = serializeTree({
       "functional specs": [{ markdown: "- A :User: can sign up." }],
       "base functional specs": [{ markdown: "- The base can boot." }],
-    } as never);
+    });
     const after = serializeTree({
       "implementation reqs": [{ markdown: "- Python." }],
       "functional specs": [{ markdown: "- A :User: can sign up." }],
       "base functional specs": [{ markdown: "- The base can boot, fast." }],
-    } as never);
+    });
     expect(plainText(before)).toBe("***functional specs***\n\n- A :User: can sign up.");
     const diff = diffSpecText(before, after, "app.plain");
     expect(diff).toContain("+***implementation reqs***");
@@ -309,11 +334,19 @@ describe("a spec change laid out as the module's file", () => {
 
   it("writes functional specs a blank line apart whatever the file's reqs do: only definitions and reqs are written tight", async () => {
     const { layoutOf, plainText, serializeTree } = await import("../../src/plan/spec-steps.ts");
-    const file = ["***implementation reqs***", "", "- Python.", "- FastAPI.", "", "***functional specs***", "", "# one", "One.", "", "# two", "Two.", ""].join("\n");
+    const file = ["***implementation reqs***", "", "- Python.", "- FastAPI.", "", "***functional specs***", "", "# one", "One.", "", "# two", "Two.", ""].join(
+      "\n",
+    );
     const layout = layoutOf(file);
     expect([...layout.tight]).toEqual(["implementation reqs"]);
-    const tree = { "implementation reqs": [{ markdown: "- Python." }, { markdown: "- FastAPI." }], "functional specs": [{ id: "one", markdown: "One." }, { id: "two", markdown: "Two." }] };
-    expect(plainText(serializeTree(tree as never), layout)).toBe(file.trimEnd());
+    const tree = {
+      "implementation reqs": [{ markdown: "- Python." }, { markdown: "- FastAPI." }],
+      "functional specs": [
+        { id: "one", markdown: "One." },
+        { id: "two", markdown: "Two." },
+      ],
+    };
+    expect(plainText(serializeTree(tree), layout)).toBe(file.trimEnd());
   });
 
   it("numbers a step's lines as the file's, so its hunks point where the change is in the file", async () => {
@@ -322,13 +355,20 @@ describe("a spec change laid out as the module's file", () => {
       definitions: [{ markdown: "- :User: is a person." }, { markdown: "- :Profile: is what others see of a :User:." }],
       "implementation reqs": [{ markdown: "- :Implementation: is in Python." }, { markdown: "- :Implementation: uses FastAPI." }],
       "functional specs": [{ id: "sign-up", markdown: "A :User: can sign up." }],
-    } as never);
+    });
     const after = serializeTree({
       // The parser's order - by what uses what - not the file's.
-      definitions: [{ markdown: "- :User: is a person." }, { markdown: "- :Token: is a bearer token." }, { markdown: "- :Profile: is what others see of a :User:." }],
+      definitions: [
+        { markdown: "- :User: is a person." },
+        { markdown: "- :Token: is a bearer token." },
+        { markdown: "- :Profile: is what others see of a :User:." },
+      ],
       "implementation reqs": [{ markdown: "- :Implementation: is in Python." }, { markdown: "- :Implementation: uses FastAPI." }],
-      "functional specs": [{ id: "sign-up", markdown: "A :User: can sign up." }, { id: "log-in", markdown: "A :User: can log in and gets a :Token:." }],
-    } as never);
+      "functional specs": [
+        { id: "sign-up", markdown: "A :User: can sign up." },
+        { id: "log-in", markdown: "A :User: can log in and gets a :Token:." },
+      ],
+    });
     const diff = diffSpecText(before, after, "app.plain", layoutOf(FILE));
     // :Token: after :Profile:, as in the file, on the file's line 11.
     expect(diff).toContain(" - :Profile: is what others see of a :User:.\n \n+- :Token: is a bearer token.\n");
@@ -356,25 +396,43 @@ describe("a restructuring of the specs", () => {
 
   it("is the same spec when functional specs move to the module the code already holds them from", () => {
     const own = { ...built, "base functional specs": [item("Say hello.", { module: "base", id: "say-hello" })] } as MarshalledPlainSource;
-    const movedDown = { ...built, "functional specs": [item("A :User: can log in.", { id: "log-in" })], "base functional specs": [item("Say hello.", { module: "base", id: "say-hello" }), item("A :User: can register.", { module: "base", id: "register" })] } as MarshalledPlainSource;
+    const movedDown = {
+      ...built,
+      "functional specs": [item("A :User: can log in.", { id: "log-in" })],
+      "base functional specs": [item("Say hello.", { module: "base", id: "say-hello" }), item("A :User: can register.", { module: "base", id: "register" })],
+    } as MarshalledPlainSource;
     expect(sameSpec(own, movedDown)).toBe(true);
   });
 
   it("is not the same spec when a module is required that the code was not built on, or anything reads differently - but is in another order", () => {
-    const onNew = { ...built, "functional specs": [item("A :User: can log in.", { id: "log-in" })], "base functional specs": [item("A :User: can register.", { module: "accounts", id: "register" })] } as MarshalledPlainSource;
+    const onNew = {
+      ...built,
+      "functional specs": [item("A :User: can log in.", { id: "log-in" })],
+      "base functional specs": [item("A :User: can register.", { module: "accounts", id: "register" })],
+    } as MarshalledPlainSource;
     expect(sameSpec(built, onNew)).toBe(false);
-    expect(sameSpec(built, { ...built, definitions: [item("- :User: is a student."), item("- :Session: is a sign-in.")] } as MarshalledPlainSource)).toBe(false);
-    expect(sameSpec(built, { ...built, "functional specs": [item("A :User: can log in.", { id: "log-in" }), item("A :User: can register, twice.", { id: "register" })] } as MarshalledPlainSource)).toBe(false);
+    expect(sameSpec(built, { ...built, definitions: [item("- :User: is a student."), item("- :Session: is a sign-in.")] })).toBe(false);
+    expect(
+      sameSpec(built, {
+        ...built,
+        "functional specs": [item("A :User: can log in.", { id: "log-in" }), item("A :User: can register, twice.", { id: "register" })],
+      }),
+    ).toBe(false);
     // Functional specs in another order are the same spec: each is known by its func-id, wherever it is written.
-    expect(sameSpec(built, { ...built, "functional specs": [item("A :User: can log in.", { id: "log-in" }), item("A :User: can register.", { id: "register" })] } as MarshalledPlainSource)).toBe(true);
+    expect(
+      sameSpec(built, {
+        ...built,
+        "functional specs": [item("A :User: can log in.", { id: "log-in" }), item("A :User: can register.", { id: "register" })],
+      }),
+    ).toBe(true);
   });
 });
 
 describe("a spec diff of a spec in a folder of the project", () => {
   it("is taken by the path it has from where turri runs - plain/hubspot.plain - folders and all", async () => {
     const { diffSpecText, serializeTree } = await import("../../src/plan/spec-steps.ts");
-    const before = serializeTree({ "functional specs": [{ markdown: "- One." }] } as never);
-    const after = serializeTree({ "functional specs": [{ markdown: "- One." }, { markdown: "- Two." }] } as never);
+    const before = serializeTree({ "functional specs": [{ markdown: "- One." }] });
+    const after = serializeTree({ "functional specs": [{ markdown: "- One." }, { markdown: "- Two." }] });
     const diff = diffSpecText(before, after, "plain/hubspot.plain");
     expect(diff).toContain("--- a/plain/hubspot.plain\n+++ b/plain/hubspot.plain");
     expect(diff).toContain("+- Two.");
@@ -387,7 +445,9 @@ describe("a linked resource that changed", () => {
 
   it("is one the item linked before and whose content is different now - with both its hashes", async () => {
     const { resourcesChanged } = await import("../../src/plan/spec-steps.ts");
-    expect(resourcesChanged(linking("- :Api: is the API.", "aaa"), linking("- :Api: is the API.", "bbb"))).toEqual([{ target: "api.yaml", was: "aaa", now: "bbb" }]);
+    expect(resourcesChanged(linking("- :Api: is the API.", "aaa"), linking("- :Api: is the API.", "bbb"))).toEqual([
+      { target: "api.yaml", was: "aaa", now: "bbb" },
+    ]);
     expect(resourcesChanged(linking("- :Api: is the API.", undefined), linking("- :Api: is the API.", "bbb"))).toEqual([{ target: "api.yaml", now: "bbb" }]);
   });
 
@@ -402,8 +462,22 @@ describe("a linked resource that changed", () => {
     const { resourceDiff } = await import("../../src/plan/spec-steps.ts");
     const diff = resourceDiff(
       [
-        { id: "1", section: "definitions", kind: "change", before: linking("- :Api: is the API.", "aaa"), after: linking("- :Api: is the API.", "bbb"), position: 1 },
-        { id: "2", section: "functional specs", kind: "change", before: linking("- Call the API.", "aaa", { module: "base" }), after: linking("- Call the API.", "bbb", { module: "base" }), position: 2 },
+        {
+          id: "1",
+          section: "definitions",
+          kind: "change",
+          before: linking("- :Api: is the API.", "aaa"),
+          after: linking("- :Api: is the API.", "bbb"),
+          position: 1,
+        },
+        {
+          id: "2",
+          section: "functional specs",
+          kind: "change",
+          before: linking("- Call the API.", "aaa", { module: "base" }),
+          after: linking("- Call the API.", "bbb", { module: "base" }),
+          position: 2,
+        },
         { id: "3", section: "functional specs", kind: "add", after: linking("- Call it again.", "ccc"), position: 3 },
       ],
       "app.plain",
@@ -416,12 +490,21 @@ describe("a linked resource that changed", () => {
 });
 
 describe("a conformance step's ***plain diff", () => {
-  const before = { "functional specs": [item("One.", { id: "one", conformance_tests: [{ id: "runs", text: "It runs." }], acceptance_tests: [] })] } as MarshalledPlainSource;
-  const after = { "functional specs": [item("One.", { id: "one", conformance_tests: [{ id: "runs", text: "It runs and exits 0." }], acceptance_tests: [{ id: "greets", text: "It greets." }] })] } as MarshalledPlainSource;
+  const before = {
+    "functional specs": [item("One.", { id: "one", conformance_tests: [{ id: "runs", text: "It runs." }], acceptance_tests: [] })],
+  } as MarshalledPlainSource;
+  const after = {
+    "functional specs": [
+      item("One.", { id: "one", conformance_tests: [{ id: "runs", text: "It runs and exits 0." }], acceptance_tests: [{ id: "greets", text: "It greets." }] }),
+    ],
+  } as MarshalledPlainSource;
 
   it("has the test plain file of each functional spec whose scenarios changed, rebuilt from the trees, under the file's path", () => {
     const changes = changesOf(before, after);
-    const step = makeStep("one", "", changes, serializeTree(before), serializeTree(after), "app.plain", undefined, { module: "app", pathOf: (funcId) => `tests/app/${funcId}.plain` });
+    const step = makeStep("one", "", changes, serializeTree(before), serializeTree(after), "app.plain", undefined, {
+      module: "app",
+      pathOf: (funcId) => `tests/app/${funcId}.plain`,
+    });
     expect(step.textDiff).toContain("--- a/tests/app/one.plain\n+++ b/tests/app/one.plain");
     expect(step.textDiff).toContain("-It runs.\n+It runs and exits 0.");
     // A section that had no scenarios was not in the file: it is added whole.
@@ -460,17 +543,29 @@ describe("a step's ***plain diff of the modules below", () => {
 
 describe("a step's diff of the test plain files", () => {
   it("shows a test plain file as added whole when the tree before lists its functional spec's scenarios empty", () => {
-    const before = serializeTree({ "functional specs": [{ id: "create-link", markdown: "Creates a link.", conformance_tests: [], acceptance_tests: [] }] } as MarshalledPlainSource);
-    const after = serializeTree({ "functional specs": [{ id: "create-link", markdown: "Creates a link.", conformance_tests: [{ id: "creates", text: "It works." }], acceptance_tests: [] }] } as MarshalledPlainSource);
-    const step = makeStep("conformance", "", changesBetween(before, after), before, after, "shorty.plain", undefined, { module: "shorty", pathOf: (funcId) => `tests/shorty/${funcId}.plain` });
+    const before = serializeTree({
+      "functional specs": [{ id: "create-link", markdown: "Creates a link.", conformance_tests: [], acceptance_tests: [] }],
+    });
+    const after = serializeTree({
+      "functional specs": [{ id: "create-link", markdown: "Creates a link.", conformance_tests: [{ id: "creates", text: "It works." }], acceptance_tests: [] }],
+    });
+    const step = makeStep("conformance", "", changesBetween(before, after), before, after, "shorty.plain", undefined, {
+      module: "shorty",
+      pathOf: (funcId) => `tests/shorty/${funcId}.plain`,
+    });
     expect(step.textDiff).toContain("@@ -0,0 +1,");
     expect(step.textDiff).not.toMatch(/^-(?!-- )/m);
   });
 
   it("shows the test plain file of a functional spec that had no scenarios as added whole, never a stub taken out", () => {
-    const before = serializeTree({ "functional specs": [{ id: "create-link", markdown: "Creates a link." }] } as MarshalledPlainSource);
-    const after = serializeTree({ "functional specs": [{ id: "create-link", markdown: "Creates a link.", conformance_tests: [{ id: "creates", text: "It works." }] }] } as MarshalledPlainSource);
-    const step = makeStep("conformance", "", changesBetween(before, after), before, after, "shorty.plain", undefined, { module: "shorty", pathOf: (funcId) => `tests/shorty/${funcId}.plain` });
+    const before = serializeTree({ "functional specs": [{ id: "create-link", markdown: "Creates a link." }] });
+    const after = serializeTree({
+      "functional specs": [{ id: "create-link", markdown: "Creates a link.", conformance_tests: [{ id: "creates", text: "It works." }] }],
+    });
+    const step = makeStep("conformance", "", changesBetween(before, after), before, after, "shorty.plain", undefined, {
+      module: "shorty",
+      pathOf: (funcId) => `tests/shorty/${funcId}.plain`,
+    });
     expect(step.textDiff).toContain("+++ b/tests/shorty/create-link.plain");
     expect(step.textDiff).toContain("@@ -0,0 +1,");
     expect(step.textDiff).not.toMatch(/^-(?!-- )/m);
@@ -482,7 +577,13 @@ describe("the hunks between two trees", () => {
   const tree = (specs: number): MarshalledPlainSource => ({
     definitions: [{ markdown: "- :Task: is a thing to do." }],
     "implementation reqs": [{ markdown: "- Python 3.12." }],
-    "functional specs": Array.from({ length: specs }, (_, at) => ({ id: `spec-${at}`, markdown: `Spec ${at}.`, linked_resources: [], conformance_tests: [], acceptance_tests: [] })),
+    "functional specs": Array.from({ length: specs }, (_, at) => ({
+      id: `spec-${at}`,
+      markdown: `Spec ${at}.`,
+      linked_resources: [],
+      conformance_tests: [],
+      acceptance_tests: [],
+    })),
   });
 
   it("are git's for a module not built yet - from nothing, or from its sections alone - written without git", () => {

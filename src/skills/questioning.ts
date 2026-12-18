@@ -50,7 +50,11 @@ const BEST_JUDGEMENT = QUESTIONING_LEVELS.at(-1)!;
 /** The level an answer picks: by its name, wherever it is in the answer; anything else is best judgement. */
 export function levelOf(answer: string): QuestioningLevel {
   const said = answer.toLowerCase();
-  return QUESTIONING_LEVELS.find((level) => said.startsWith(level.name)) ?? QUESTIONING_LEVELS.find((level) => said.includes(level.name.split(" ")[0]!)) ?? BEST_JUDGEMENT;
+  return (
+    QUESTIONING_LEVELS.find((level) => said.startsWith(level.name)) ??
+    QUESTIONING_LEVELS.find((level) => said.includes(level.name.split(" ")[0]!)) ??
+    BEST_JUDGEMENT
+  );
 }
 
 /** The question the harness puts first, and what the person reads above it. */

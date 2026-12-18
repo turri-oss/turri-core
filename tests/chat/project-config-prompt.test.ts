@@ -35,10 +35,15 @@ describe("what the chat's agent is told about the project's config.yaml", () => 
     for (const script of ["run_unittests_python.sh", "run_unittests_typescript.sh"]) writeFileSync(join(root, "test_scripts", script), "#!/bin/bash\n");
     writeFileSync(join(root, "config.turri.yaml"), "harness-model: google/gemini-3.1-pro\ncoding-model: google/gemini-3.1-flash\n");
     writeFileSync(join(root, "config.turri.backend.yaml"), "unittests-script: test_scripts/run_unittests_python.sh\n");
-    writeFileSync(join(root, "config.turri.frontend.yaml"), "unittests-script: test_scripts/run_unittests_typescript.sh\ncoding-model: amazon-bedrock/eu.anthropic.claude-sonnet-5\n");
+    writeFileSync(
+      join(root, "config.turri.frontend.yaml"),
+      "unittests-script: test_scripts/run_unittests_typescript.sh\ncoding-model: amazon-bedrock/eu.anthropic.claude-sonnet-5\n",
+    );
     const block = projectConfigBlock(root);
     expect(block).toContain("unit testing script: none for the whole project - each module's file below names its own");
-    expect(block).toContain("config.turri.backend.yaml, over config.turri.yaml, for backend.plain and every module built on it that has no file of its own - what it sets itself, and the testing scripts it builds with; the rest is config.turri.yaml's:");
+    expect(block).toContain(
+      "config.turri.backend.yaml, over config.turri.yaml, for backend.plain and every module built on it that has no file of its own - what it sets itself, and the testing scripts it builds with; the rest is config.turri.yaml's:",
+    );
     expect(block).toContain("Change a setting with the settings tool");
     const backend = block.slice(block.indexOf("config.turri.backend.yaml, over config.turri.yaml"), block.indexOf("config.turri.frontend.yaml, over"));
     expect(backend).toContain("unit testing script: test_scripts/run_unittests_python.sh");
@@ -58,21 +63,36 @@ describe("what the chat's agent is told about the project's config.yaml", () => 
 
 describe("what the chat's agent is told about this machine", () => {
   it("says which wall is up, the toolchains each module's implementation reqs need and which this machine lacks, and what its testing scripts lack", async () => {
-    writeFileSync(join(root, "game.plain"), "***implementation reqs***\n\n- :Implementation: is written in Odin.\n\n***functional specs***\n\n# draw-a-square\nDraw a square.\n");
+    writeFileSync(
+      join(root, "game.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Odin.\n\n***functional specs***\n\n# draw-a-square\nDraw a square.\n",
+    );
     mkdirSync(join(root, "test_scripts"), { recursive: true });
     writeFileSync(join(root, "test_scripts", "run_unittests_odin.sh"), "#!/bin/bash\nexport ODIN_ROOT=$(/usr/libexec/no_such_odin_home)\nodin test .\n");
     const block = machineBlock(root);
     expect(block).toContain("<this machine>");
     expect(block).toContain("The agents' commands run on this machine, with its toolchains, behind the command check");
     if (!onPath("odin")) expect(block).toMatch(/game: its implementation reqs need Odin \(odin\) - this machine LACKS Odin/);
-    expect(block).toContain("test_scripts/run_unittests_odin.sh does not fit this machine: it names `/usr/libexec/no_such_odin_home`, which this machine does not have");
+    expect(block).toContain(
+      "test_scripts/run_unittests_odin.sh does not fit this machine: it names `/usr/libexec/no_such_odin_home`, which this machine does not have",
+    );
     expect(block).not.toMatch(/VM|vm-image|managing-vms/);
   });
 
   it("says a toolchain this machine has older than the version the reqs pin", async () => {
     const { stackOnMachine } = await import("../../src/project/project-toolchains.ts");
-    writeFileSync(join(root, "tidy.plain"), "***implementation reqs***\n\n- :Implementation: is written in Go 1.25.\n\n***functional specs***\n\n# plan\nPlan.\n");
-    const modules = stackOnMachine(root, (command) => command === "go", () => true, (toolchain) => (toolchain === "Go" ? "1.24.3" : undefined));
-    expect(machineBlock(root, modules)).toContain("- tidy: its implementation reqs need Go 1.25 (written in go) - this machine has Go 1.24.3, OLDER than 1.25.");
+    writeFileSync(
+      join(root, "tidy.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Go 1.25.\n\n***functional specs***\n\n# plan\nPlan.\n",
+    );
+    const modules = stackOnMachine(
+      root,
+      (command) => command === "go",
+      () => true,
+      (toolchain) => (toolchain === "Go" ? "1.24.3" : undefined),
+    );
+    expect(machineBlock(root, modules)).toContain(
+      "- tidy: its implementation reqs need Go 1.25 (written in go) - this machine has Go 1.24.3, OLDER than 1.25.",
+    );
   });
 });

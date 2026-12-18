@@ -70,13 +70,4 @@ export {
   type ModelCatalogue,
 } from "./model-check.ts";
 export { describeResolution, resolveModel } from "./model-names.ts";
-export {
-  showingTurriPage,
-  SIGN_IN_NAME,
-  signInOptions,
-  signInState,
-  turriSignInPage,
-  type SignInSource,
-  type SignInState,
-  type SignInWay,
-} from "./sign-in.ts";
+export { showingTurriPage, SIGN_IN_NAME, signInOptions, signInState, turriSignInPage, type SignInSource, type SignInState, type SignInWay } from "./sign-in.ts";

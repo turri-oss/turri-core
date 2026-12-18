@@ -1,28 +1,42 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { locateModule } from "./requires-chain.ts";
-import { resolveTemplateDirs, DEFAULT_CONCEPT_DEFINITIONS, DEFAULT_CONCEPTS, definitionText, extractConceptsFromDefinition, findConcepts } from "../plain/index.ts";
-import { resourceFile } from "../plain/index.ts";
-import { lineNumber, renderToMarkdown, renderTokens, type AnyNode } from "../plain/index.ts";
-import { attempt, namesIn, readModule } from "../plain/index.ts";
 import {
+  attempt,
   BASE_DIRECTIVE,
+  DEFAULT_CONCEPT_DEFINITIONS,
+  DEFAULT_CONCEPTS,
+  DEFINITIONS,
+  definitionText,
+  extractConceptsFromDefinition,
+  findConcepts,
+  FUNCTIONAL_REQUIREMENTS,
+  functionalitiesOf,
   IMPORTS_DIRECTIVE,
+  isStdlibModule,
+  lineNumber,
   linksIn,
   loadFrontmatter,
   modulePlainFile,
-  sharedPlainFileParse,
+  namesIn,
+  NON_FUNCTIONAL_REQUIREMENTS,
+  parseTestPlainFileSource,
   PLAIN_SOURCE_FILE_EXTENSION,
   plainFileParser,
+  readModule,
   readPlainSourceMetadata,
-  functionalitiesOf,
+  readTestPlainFileText,
+  renderTokens,
+  renderToMarkdown,
+  resolveTemplateDirs,
+  resourceFile,
   sectionOf,
+  sharedPlainFileParse,
+  TEST_REQUIREMENTS,
   withParseCache,
+  type AnyNode,
+  type Scenario,
 } from "../plain/index.ts";
-import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS } from "../plain/index.ts";
-import { isStdlibModule } from "../plain/index.ts";
-import { readTestPlainFileText } from "../plain/index.ts";
-import { parseTestPlainFileSource, type Scenario } from "../plain/index.ts";
 import { projectTestFiles } from "./test-plain-files.ts";
 
 /**
@@ -142,7 +156,12 @@ export function plainGraph(projectDir: string): PlainGraph {
     queue.push(node);
   };
   for (const dir of [root, join(root, "template")]) {
-    const names = attempt(() => readdirSync(dir).filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION)).sort()) ?? [];
+    const names =
+      attempt(() =>
+        readdirSync(dir)
+          .filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
+          .sort(),
+      ) ?? [];
     for (const name of names) visit(join(dir, name), basename(name, PLAIN_SOURCE_FILE_EXTENSION));
   }
 
@@ -169,7 +188,8 @@ export function plainGraph(projectDir: string): PlainGraph {
   return withParseCache(() => {
     const items: PlainItemNode[] = [];
     const concepts = new Map<string, PlainConceptNode>();
-    for (const [concept, text] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS)) concepts.set(`${concept}\0`, { concept, definition: null, module: null, text, usedBy: [] });
+    for (const [concept, text] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS))
+      concepts.set(`${concept}\0`, { concept, definition: null, module: null, text, usedBy: [] });
 
     const lines = new Map<string, string[]>();
     const idOf = (node: AnyNode, file: string) => `${file}:${lineOf(node, file, lines)}`;
@@ -187,7 +207,8 @@ export function plainGraph(projectDir: string): PlainGraph {
         const text = renderToMarkdown(definition);
         for (const concept of extractConceptsFromDefinition(text)[0]) {
           if (!visible.has(concept)) visible.set(concept, id);
-          if (!concepts.has(`${concept}\0${id}`)) concepts.set(`${concept}\0${id}`, { concept, definition: id, module, text: definitionText(text), usedBy: [] });
+          if (!concepts.has(`${concept}\0${id}`))
+            concepts.set(`${concept}\0${id}`, { concept, definition: id, module, text: definitionText(text), usedBy: [] });
         }
       }
 
@@ -196,11 +217,24 @@ export function plainGraph(projectDir: string): PlainGraph {
         const own: Array<{ nodes: AnyNode[]; line: number; parsedLine: number; text: string; funcId?: string }> = [];
         if (read.parsed !== undefined && section === FUNCTIONAL_REQUIREMENTS) {
           for (const functionality of functionalitiesOf(read.parsed.plainSource)) {
-            const at = lineOf({ type: "heading", position: { start: { line: functionality.lineNumber, column: 1 }, end: { line: functionality.lineNumber, column: 1 } } }, node.file, lines, { needle: `# ${functionality.id}` });
-            own.push({ nodes: functionality.body, line: at, parsedLine: functionality.lineNumber, text: renderTokens(functionality.body), funcId: functionality.id });
+            const at = lineOf(
+              { type: "heading", position: { start: { line: functionality.lineNumber, column: 1 }, end: { line: functionality.lineNumber, column: 1 } } },
+              node.file,
+              lines,
+              { needle: `# ${functionality.id}` },
+            );
+            own.push({
+              nodes: functionality.body,
+              line: at,
+              parsedLine: functionality.lineNumber,
+              text: renderTokens(functionality.body),
+              funcId: functionality.id,
+            });
           }
         } else {
-          for (const item of ((read.parsed && sectionOf(read.parsed.plainSource, section)?.children) ?? []).filter((item) => !read.parsed!.importedFrom.has(item))) {
+          for (const item of ((read.parsed && sectionOf(read.parsed.plainSource, section)?.children) ?? []).filter(
+            (item) => !read.parsed!.importedFrom.has(item),
+          )) {
             own.push({ nodes: [item], line: lineOf(item, node.file, lines), parsedLine: lineNumber(item), text: renderToMarkdown(item).trim() });
           }
         }
@@ -209,12 +243,14 @@ export function plainGraph(projectDir: string): PlainGraph {
           const named = [...new Set(findConcepts(text).map((found) => found.concept))].filter((concept) => !defines.includes(concept));
           const id = `${node.file}:${line}`;
           // A link is on the line the parser has it on, moved as Liquid moved its item.
-          const resources = nodes.flatMap((item) => linksIn(item)).map(({ text, target, node: link }) => ({
-            text,
-            target,
-            file: resourceFile(target, dirs),
-            line: lineOf(link, node.file, lines, { at: lineNumber(link) + line - parsedLine, needle: `](${target})`, from: line }),
-          }));
+          const resources = nodes
+            .flatMap((item) => linksIn(item))
+            .map(({ text, target, node: link }) => ({
+              text,
+              target,
+              file: resourceFile(target, dirs),
+              line: lineOf(link, node.file, lines, { at: lineNumber(link) + line - parsedLine, needle: `](${target})`, from: line }),
+            }));
           const uses = named.map((concept) => ({ concept, definition: DEFAULT_CONCEPTS.has(concept) ? null : (visible.get(concept) ?? null) }));
           for (const use of uses) concepts.get(`${use.concept}\0${use.definition ?? ""}`)?.usedBy.push(id);
           items.push({ id, file: node.file, module: node.module, section, line, text, ...(funcId !== undefined ? { funcId } : {}), defines, uses, resources });
@@ -243,8 +279,22 @@ function testPlainFileNodes(root: string, dirs: string[], items: PlainItemNode[]
       return { ...node, error: messageOf(error) };
     }
     const scenarios = (list: Scenario[]) =>
-      list.map((scenario) => ({ id: scenario.id, text: scenario.text, line: lineOf({ type: "heading", position: { start: { line: scenario.lineNumber, column: 1 }, end: { line: scenario.lineNumber, column: 1 } } } as AnyNode, path, lines, { needle: `# ${scenario.id}` }) }));
-    Object.assign(node, { module: parsed.module, funcId: parsed.funcId, conformance: scenarios(parsed.conformanceTests), acceptance: scenarios(parsed.acceptanceTests) });
+      list.map((scenario) => ({
+        id: scenario.id,
+        text: scenario.text,
+        line: lineOf(
+          { type: "heading", position: { start: { line: scenario.lineNumber, column: 1 }, end: { line: scenario.lineNumber, column: 1 } } },
+          path,
+          lines,
+          { needle: `# ${scenario.id}` },
+        ),
+      }));
+    Object.assign(node, {
+      module: parsed.module,
+      funcId: parsed.funcId,
+      conformance: scenarios(parsed.conformanceTests),
+      acceptance: scenarios(parsed.acceptanceTests),
+    });
     if (problem !== undefined) return { ...node, error: problem };
     const bound = items.find((item) => item.module === parsed.module && item.funcId === parsed.funcId && item.section === FUNCTIONAL_REQUIREMENTS);
     if (bound === undefined) return { ...node, error: `${name} binds to ${parsed.module}:${parsed.funcId}, and there is no such functional spec` };
@@ -278,7 +328,13 @@ function lineOf(node: AnyNode, file: string, cache: Map<string, string[]>, look:
     cache.set(file, lines);
   }
   const at = look.at ?? lineNumber(node);
-  const needle = look.needle ?? renderToMarkdown(node).trim().split("\n")[0]!.replace(/^[-*+]\s+/, "").trim();
+  const needle =
+    look.needle ??
+    renderToMarkdown(node)
+      .trim()
+      .split("\n")[0]!
+      .replace(/^[-*+]\s+/, "")
+      .trim();
   if (needle === "" || lines[at - 1]?.includes(needle)) return at;
   const from = Math.max(0, (look.from ?? 1) - 1);
   const found = lines.findIndex((line, index) => index >= from && line.includes(needle));

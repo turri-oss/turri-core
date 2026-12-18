@@ -115,7 +115,7 @@ describe("finding the testing scripts", () => {
 describe("the testing scripts, in an agent's prompt", () => {
   it("are there whole, and only the kinds that judge its work", () => {
     put("test_scripts/run_unittests_python.sh", "#!/bin/bash\npython3 -m unittest discover\n");
-    put("test_scripts/run_conformance_tests_python.sh", "#!/bin/bash\npytest \"$2\"\n");
+    put("test_scripts/run_conformance_tests_python.sh", '#!/bin/bash\npytest "$2"\n');
     const scripts = findTestScripts(root);
     const both = withTestingScripts("Build it.", scripts, ["unit", "conformance"], root);
     expect(both).toContain('<script kind="unit tests" path="test_scripts/run_unittests_python.sh">\n#!/bin/bash\npython3 -m unittest discover\n</script>');
@@ -133,7 +133,9 @@ describe("the testing scripts, in an agent's prompt", () => {
     put("test_scripts/prepare_environment_java.sh", "mvn clean install -DskipTests\n");
     const scripts = findTestScripts(root);
     const prompt = withTestingScripts("Write the tests.", scripts, ["conformance"], root);
-    expect(prompt.indexOf('<script kind="prepare environment" path="test_scripts/prepare_environment_java.sh">')).toBeLessThan(prompt.indexOf('<script kind="conformance tests"'));
+    expect(prompt.indexOf('<script kind="prepare environment" path="test_scripts/prepare_environment_java.sh">')).toBeLessThan(
+      prompt.indexOf('<script kind="conformance tests"'),
+    );
     expect(prompt).toContain("the prepare script as `<script> <build folder>` and, once it passes, the conformance testing script");
     // Not the coding agent's: its work is judged by the unit tests alone.
     expect(withTestingScripts("Write the code.", { ...scripts, unit: scripts.conformance }, ["unit"], root)).not.toContain("prepare environment");
@@ -148,11 +150,16 @@ describe("the testing scripts, in an agent's prompt", () => {
       "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- Run with [the runner](test_scripts/run_conformance_tests_python.sh).\n\n***functional specs***\n\n# it-prints-hello\nIt prints hello.\n",
     );
     mkdirSync(join(root, "tests", "app"), { recursive: true });
-    writeFileSync(join(root, "tests", "app", "it-prints-hello.plain"), testPlainFile("app", "it-prints-hello", { conformance: ["# says-hello\nIt prints hello."] }));
+    writeFileSync(
+      join(root, "tests", "app", "it-prints-hello.plain"),
+      testPlainFile("app", "it-prints-hello", { conformance: ["# says-hello\nIt prints hello."] }),
+    );
     process.chdir(root);
     const buildDir = join(root, "plain_modules", "app", "code");
 
-    const coding = (await renderSpecDiff({ plainFile: join(root, "app.plain"), diff: "+It prints hello.", applied: "already applied", cwd: root, dryRun: true })).task!;
+    const coding = (
+      await renderSpecDiff({ plainFile: join(root, "app.plain"), diff: "+It prints hello.", applied: "already applied", cwd: root, dryRun: true })
+    ).task!;
     expect(coding).toContain("echo unit-script");
     expect(coding).not.toContain("conformance-script");
 
@@ -177,7 +184,10 @@ describe("the testing scripts, run", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
     const script = join(root, "run_unittests.sh");
     // Git Bash writes a Windows path its own way (/tmp/...): cygpath gives it back as Windows names it.
-    writeFileSync(script, 'echo "cwd=$(cygpath -w "$(pwd)" 2>/dev/null || echo "$(pwd)")"; echo "build=$1"; ls "$1"; echo "key=${ANTHROPIC_API_KEY:-none}"; echo "host=$(uname -s)"\n');
+    writeFileSync(
+      script,
+      'echo "cwd=$(cygpath -w "$(pwd)" 2>/dev/null || echo "$(pwd)")"; echo "build=$1"; ls "$1"; echo "key=${ANTHROPIC_API_KEY:-none}"; echo "host=$(uname -s)"\n',
+    );
     const before = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = "sk-secret";
     try {
@@ -218,13 +228,18 @@ describe("the testing scripts, run on a copy", () => {
     writeFileSync(join(root, "config.yaml"), "testing-scripts-run-on: copy\n");
     const script = join(root, "test_scripts", "run_unittests.sh");
     mkdirSync(join(root, "test_scripts"));
-    writeFileSync(script, 'echo "build=$1"; ls "$1"; echo "me=$0"; echo "home=$(cygpath -w "$HOME" 2>/dev/null || echo "$HOME")"; echo "key=${ANTHROPIC_API_KEY:-none}"; touch "$1/made-by-the-run"\n');
+    writeFileSync(
+      script,
+      'echo "build=$1"; ls "$1"; echo "me=$0"; echo "home=$(cygpath -w "$HOME" 2>/dev/null || echo "$HOME")"; echo "key=${ANTHROPIC_API_KEY:-none}"; touch "$1/made-by-the-run"\n',
+    );
     const before = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = "sk-secret";
     try {
       const run = await runUnitScript(code, script);
       expect(run.exitCode, run.output).toBe(0);
-      expect(run.output).toMatch(new RegExp(`build=${slashed(join(root, "plain_modules", ".turri", "scripts")).replace(/[/.]/g, "\\$&")}/[\\w-]+/app-[\\w-]+\n`));
+      expect(run.output).toMatch(
+        new RegExp(`build=${slashed(join(root, "plain_modules", ".turri", "scripts")).replace(/[/.]/g, "\\$&")}/[\\w-]+/app-[\\w-]+\n`),
+      );
       expect(run.output).toContain("app.py");
       // The copy names itself as the project's script.
       expect(run.output).toContain("me=test_scripts/run_unittests.sh");

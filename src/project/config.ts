@@ -176,10 +176,7 @@ export function hasProjectConfig(root: string): boolean {
 export function configFilesOf(root: string): string[] {
   const folder = resolve(root);
   const project = projectConfigFile(folder);
-  const names = [
-    ...(namesIn(folder).includes(project) ? [project] : []),
-    ...moduleConfigsOf(folder).map((module) => moduleConfigFileIn(folder, module)),
-  ];
+  const names = [...(namesIn(folder).includes(project) ? [project] : []), ...moduleConfigsOf(folder).map((module) => moduleConfigFileIn(folder, module))];
   return names.map((name) => join(folder, name)).sort();
 }
 
@@ -374,7 +371,19 @@ export interface ModelChoice {
  * one, is an earlier turri's and is ignored - as are the capture tiers (`capture`, `capture-analysis`,
  * `capture-exploration`): capture's sub-agents are coding agents.
  */
-export const AGENT_ROLES = ["chat", "sentinel", "planner", "diagnosis", "launch", "coding", "conformance", "reviewer", "test-reviewer", "arbiter", "debugger"] as const;
+export const AGENT_ROLES = [
+  "chat",
+  "sentinel",
+  "planner",
+  "diagnosis",
+  "launch",
+  "coding",
+  "conformance",
+  "reviewer",
+  "test-reviewer",
+  "arbiter",
+  "debugger",
+] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
 /**
@@ -777,11 +786,29 @@ function readLayeredConfig(root: string, module?: string): ProjectConfig {
   // The project's alone: one conversation, one module built when none is named.
   const merged: ProjectConfig = { ...project };
   for (const key of Object.keys(CONFIG_KEYS) as Array<keyof ProjectConfig>) {
-    if (key === "module" || key === "buildInto" || key === "captureFrom" || key === "harnessModel" || key === "parallelJobs" || key === "rulesOff" || key === "compactAt" || key === "ledgerKeep" || key === "debug" || key === "cacheKeep" || key === "toolchains" || key === "agentEnv" || own[key] === undefined) continue;
+    if (
+      key === "module" ||
+      key === "buildInto" ||
+      key === "captureFrom" ||
+      key === "harnessModel" ||
+      key === "parallelJobs" ||
+      key === "rulesOff" ||
+      key === "compactAt" ||
+      key === "ledgerKeep" ||
+      key === "debug" ||
+      key === "cacheKeep" ||
+      key === "toolchains" ||
+      key === "agentEnv" ||
+      own[key] === undefined
+    )
+      continue;
     (merged as Record<string, unknown>)[key] = own[key];
   }
   merged.agentEnv = joinAgentEnv(project.agentEnv, own.agentEnv);
-  merged.toolchains = project.toolchains !== undefined && own.toolchains !== undefined ? [...new Set([...project.toolchains, ...own.toolchains])] : (own.toolchains ?? project.toolchains);
+  merged.toolchains =
+    project.toolchains !== undefined && own.toolchains !== undefined
+      ? [...new Set([...project.toolchains, ...own.toolchains])]
+      : (own.toolchains ?? project.toolchains);
   merged.codingModel = inheritModel(own.codingModel, project.codingModel);
   merged.judgeModel = inheritModel(own.judgeModel, project.judgeModel);
   merged.models = joinModels(project.models, own.models);
@@ -801,7 +828,10 @@ function overGlobal(project: ProjectConfig): ProjectConfig {
   if (Object.keys(withoutUndefined(global)).length === 0) return project;
   const merged: ProjectConfig = { ...withoutUndefined(global), ...withoutUndefined(project) };
   merged.agentEnv = joinAgentEnv(global.agentEnv, project.agentEnv);
-  merged.toolchains = global.toolchains !== undefined && project.toolchains !== undefined ? [...new Set([...global.toolchains, ...project.toolchains])] : (project.toolchains ?? global.toolchains);
+  merged.toolchains =
+    global.toolchains !== undefined && project.toolchains !== undefined
+      ? [...new Set([...global.toolchains, ...project.toolchains])]
+      : (project.toolchains ?? global.toolchains);
   merged.codingModel = inheritModel(project.codingModel, global.codingModel);
   merged.judgeModel = inheritModel(project.judgeModel, global.judgeModel);
   merged.models = joinModels(global.models, project.models, { chat: true });
@@ -830,7 +860,9 @@ export function commandTimeoutMs(root?: string): number {
  * No config file is edited. Set by the session as it opens and cleared as it closes; a key the person sets with
  * /settings drops the session's value for it.
  */
-export type ConfigOverrides = Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode">>;
+export type ConfigOverrides = Partial<
+  Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode">
+>;
 
 /** The open sessions' overrides, by their project's folder. */
 const sessionOverrides = new Map<string, ConfigOverrides>();
@@ -921,14 +953,16 @@ function joinAgentEnv(project: ProjectConfig["agentEnv"], own: ProjectConfig["ag
 function agentEnvSetting(value: unknown): ProjectConfig["agentEnv"] {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const list = (items: unknown) =>
-    (Array.isArray(items) ? items : typeof items === "string" ? [items] : []).filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim());
+    (Array.isArray(items) ? items : typeof items === "string" ? [items] : [])
+      .filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      .map((item) => item.trim());
   const raw = value as { files?: unknown; vars?: unknown };
   const setting = { files: list(raw.files), vars: list(raw.vars) };
   return setting.files.length > 0 || setting.vars.length > 0 ? setting : undefined;
 }
 
 function withoutUndefined(config: ProjectConfig): ProjectConfig {
-  return Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined)) as ProjectConfig;
+  return Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined));
 }
 
 /** Where the test plain files are when `test-dir:` does not say. */
@@ -1002,7 +1036,8 @@ function readConfigFileNow(path: string): ProjectConfig {
     mutationTesting: booleanSetting(raw[CONFIG_KEYS.mutationTesting]),
     allowToStopJobs: booleanSetting(raw[CONFIG_KEYS.allowToStopJobs]),
     launchAfterPulse: booleanSetting(raw[CONFIG_KEYS.launchAfterPulse]),
-    sentinel: typeof raw[CONFIG_KEYS.sentinel] === "boolean" || raw[CONFIG_KEYS.sentinel] === "ask" ? (raw[CONFIG_KEYS.sentinel] as SentinelSetting) : undefined,
+    sentinel:
+      typeof raw[CONFIG_KEYS.sentinel] === "boolean" || raw[CONFIG_KEYS.sentinel] === "ask" ? (raw[CONFIG_KEYS.sentinel] as SentinelSetting) : undefined,
     testDir: text(raw[CONFIG_KEYS.testDir]),
     conformanceTests: booleanSetting(raw[CONFIG_KEYS.conformanceTests]),
     captureConformance: booleanSetting(raw[CONFIG_KEYS.captureConformance]),
@@ -1017,7 +1052,9 @@ function readConfigFileNow(path: string): ProjectConfig {
     toolchains: Array.isArray(raw[CONFIG_KEYS.toolchains])
       ? (raw[CONFIG_KEYS.toolchains] as unknown[]).filter((path): path is string => typeof path === "string" && path.trim() !== "").map((path) => path.trim())
       : undefined,
-    rulesOff: Array.isArray(raw[CONFIG_KEYS.rulesOff]) ? (raw[CONFIG_KEYS.rulesOff] as unknown[]).filter((name): name is string => typeof name === "string") : undefined,
+    rulesOff: Array.isArray(raw[CONFIG_KEYS.rulesOff])
+      ? (raw[CONFIG_KEYS.rulesOff] as unknown[]).filter((name): name is string => typeof name === "string")
+      : undefined,
     compactAt: integerAtLeast(raw[CONFIG_KEYS.compactAt], 1000),
     parallelJobs: integerAtLeast(raw[CONFIG_KEYS.parallelJobs], 1),
     pulseMode: raw[CONFIG_KEYS.pulseMode] === "auto" || raw[CONFIG_KEYS.pulseMode] === "module" ? (raw[CONFIG_KEYS.pulseMode] as PulseMode) : undefined,
@@ -1027,7 +1064,10 @@ function readConfigFileNow(path: string): ProjectConfig {
     debug: booleanSetting(raw[CONFIG_KEYS.debug]),
     cacheKeep: integerAtLeast(raw[CONFIG_KEYS.cacheKeep], 0),
     models: modelsSetting(raw[CONFIG_KEYS.models]),
-    commandTimeout: typeof raw[CONFIG_KEYS.commandTimeout] === "number" && Number.isFinite(raw[CONFIG_KEYS.commandTimeout]) && (raw[CONFIG_KEYS.commandTimeout] as number) > 0 ? (raw[CONFIG_KEYS.commandTimeout] as number) : undefined,
+    commandTimeout:
+      typeof raw[CONFIG_KEYS.commandTimeout] === "number" && Number.isFinite(raw[CONFIG_KEYS.commandTimeout]) && (raw[CONFIG_KEYS.commandTimeout] as number) > 0
+        ? (raw[CONFIG_KEYS.commandTimeout] as number)
+        : undefined,
     turnLimit: turnLimitSetting(raw[CONFIG_KEYS.turnLimit]),
   };
 }
@@ -1043,7 +1083,9 @@ export function readsConfigKey(key: string): boolean {
 /** Read each project-owned YAML mapping once for both kinds of key warnings. Broken files are reported separately. */
 function projectConfigMappings(root: string) {
   const files: Array<{ file: string; parsed: object }> = [];
-  for (const file of namesIn(root).filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name)).sort()) {
+  for (const file of namesIn(root)
+    .filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name))
+    .sort()) {
     let parsed: unknown;
     try {
       parsed = loadYaml(readFileSync(join(root, file), "utf8"));
@@ -1107,25 +1149,30 @@ export function configLines(root: string): ConfigLine[] {
       const spec = chatHarnessModel(root).spec;
       then =
         "nothing is regenerated, every other setting is at its default, and the chat " +
-        (spec !== undefined ? `talks to ${spec}, the harness-model the file still names for certain, so it can put the file right` : "sends nothing, as the file names no harness-model for certain - put it right by hand");
+        (spec !== undefined
+          ? `talks to ${spec}, the harness-model the file still names for certain, so it can put the file right`
+          : "sends nothing, as the file names no harness-model for certain - put it right by hand");
     }
     return { kind: "broken", file: problem.file, text: `${problem.text} - so none of ${problem.file} applies: ${then}. Set each key once.` };
   });
-  const renamed = renameOldKeys(root).map(({ file, from, to }): ConfigLine => ({ kind: "renamed", file, text: `${file}: ${from} is called ${to} now - turri renamed it there, its value kept.` }));
+  const renamed = renameOldKeys(root).map(({ file, from, to }): ConfigLine => ({
+    kind: "renamed",
+    file,
+    text: `${file}: ${from} is called ${to} now - turri renamed it there, its value kept.`,
+  }));
   const left: ConfigLine[] = [];
   const files = projectConfigMappings(root);
   for (const { file, parsed } of files) {
     for (const [from, to] of Object.entries(RENAMED_KEYS)) {
-      if (from in parsed && to in parsed) left.push({ kind: "old-beside-new", file, text: `${file} has ${from}, the old name of ${to}, which it sets too: ${from} does nothing - take it out.` });
+      if (from in parsed && to in parsed)
+        left.push({ kind: "old-beside-new", file, text: `${file} has ${from}, the old name of ${to}, which it sets too: ${from} does nothing - take it out.` });
     }
   }
-  const unknown = unknownKeysIn(files).map(
-    ({ file, keys }): ConfigLine => ({
-      kind: "unknown",
-      file,
-      text: `${file} has ${keys.length === 1 ? "a key" : "keys"} turri does not read - ${keys.join(", ")}: no setting turri has, so ${keys.length === 1 ? "it does" : "they do"} nothing. Take ${keys.length === 1 ? "it" : "them"} out, or see docs/config.md for the spelling.`,
-    }),
-  );
+  const unknown = unknownKeysIn(files).map(({ file, keys }): ConfigLine => ({
+    kind: "unknown",
+    file,
+    text: `${file} has ${keys.length === 1 ? "a key" : "keys"} turri does not read - ${keys.join(", ")}: no setting turri has, so ${keys.length === 1 ? "it does" : "they do"} nothing. Take ${keys.length === 1 ? "it" : "them"} out, or see docs/config.md for the spelling.`,
+  }));
   return [...broken, ...renamed, ...left, ...unknown];
 }
 
@@ -1267,7 +1314,8 @@ function textIfThere(path: string): string | undefined {
 export function configTextProblem(file: string, text: string): string | undefined {
   try {
     const parsed = loadYaml(text);
-    if (parsed !== null && parsed !== undefined && (typeof parsed !== "object" || Array.isArray(parsed))) return `${file} is not a list of settings, a key and its value a line`;
+    if (parsed !== null && parsed !== undefined && (typeof parsed !== "object" || Array.isArray(parsed)))
+      return `${file} is not a list of settings, a key and its value a line`;
     return undefined;
   } catch (error) {
     const reason = (error as { reason?: unknown }).reason;

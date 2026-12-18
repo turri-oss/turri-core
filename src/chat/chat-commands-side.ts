@@ -34,7 +34,9 @@ export async function askOnTheSide(pi: ExtensionAPI, ctx: ExtensionContext, cwd:
     {
       question,
       conversation: transcriptOf(entries, 24_000),
-      ...(skill !== undefined ? { skill: { name: skill.skill, dir: skill.dir, step: skill.step(), trace: skill.trace(), session: skillSessionText(skill.runDir) } } : {}),
+      ...(skill !== undefined
+        ? { skill: { name: skill.skill, dir: skill.dir, step: skill.step(), trace: skill.trace(), session: skillSessionText(skill.runDir) } }
+        : {}),
       pulses: jobs.list().map((job) => `${job.id} ${job.status}: ${pulseName(job)}`),
       projectDir: cwd,
       harnessDir: PACKAGE_ROOT,
@@ -61,7 +63,12 @@ export function tellReplaced(pi: ExtensionAPI, jobs: JobRegistry, launch: Launch
   const job = "pulse" in next.cause ? jobs.get(next.cause.pulse) : undefined;
   sendChatMessage(
     pi,
-    { customType: LAUNCH_MESSAGE, content: replacedNote(launch, next, job), display: false, details: { launch: launch.id, status: launch.status, replacedBy: next.id } },
+    {
+      customType: LAUNCH_MESSAGE,
+      content: replacedNote(launch, next, job),
+      display: false,
+      details: { launch: launch.id, status: launch.status, replacedBy: next.id },
+    },
     { triggerTurn: true, deliverAs: "followUp" },
   );
 }

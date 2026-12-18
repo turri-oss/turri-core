@@ -4,18 +4,15 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writePlain } from "../support/index.ts";
+import { firstText, writePlain } from "../support/index.ts";
 import { lastCommit, recordHistory } from "../../src/codebase/lineage.ts";
-import { exportModule, holdsCommit } from "../../src/codebase/export.ts";
+import { exportModule, holdsCommit, type ExportedCode } from "../../src/codebase/export.ts";
 import { runningLaunched, startLaunched, stopLaunched, stopLeftBehind, type Freed, type LaunchRecord } from "../../src/launch/launch.ts";
 import { activateTool, projectNotes, stopLaunchedTool } from "../../src/launch/launch-agent.ts";
 import { createLaunchTrack, launchText, type Launch, type LaunchOutcome } from "../../src/launch/launch-track.ts";
 import { haltLaunched } from "../../src/chat/loop-tools.ts";
 import { launchedNote, replacedNote } from "../../src/launch/launch-session.ts";
-import type { ExportedCode } from "../../src/codebase/export.ts";
-import { NOTES_FILE } from "../../src/project/paths.ts";
-import { RECORD_FILE } from "../../src/project/paths.ts";
-import { BASE_RECORD_FILE } from "../../src/project/paths.ts";
+import { BASE_RECORD_FILE, NOTES_FILE, RECORD_FILE } from "../../src/project/paths.ts";
 
 /** A process turri did not start, in a process group of its own: sleep, through bash - Git Bash's on Windows. */
 const sleeper = () => spawn("bash", ["-c", "exec sleep 30"], { detached: true, stdio: "ignore" });
@@ -47,7 +44,11 @@ function built(moduleName: string, files: Record<string, string>): string {
 
 function spec(name: string, requires?: string): string {
   const file = join(dir, `${name}.plain`);
-  writePlain(dir, `${name}.plain`, `${requires !== undefined ? `---\nbase:\n    - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# greet\n${name} greets.\n`);
+  writePlain(
+    dir,
+    `${name}.plain`,
+    `${requires !== undefined ? `---\nbase:\n    - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# greet\n${name} greets.\n`,
+  );
   return file;
 }
 
@@ -213,7 +214,14 @@ describe("what a launch starts", () => {
   it("waits for a server to answer at its URL, and stops it when asked", async () => {
     const port = await freePort();
     mkdirSync(join(dir, "site"));
-    const started = await startLaunched({ name: "web", command: `exec python3 -m http.server ${port} --bind 127.0.0.1`, dir: join(dir, "site"), moduleName: "app", logDir: join(dir, "logs"), url: `http://127.0.0.1:${port}/` });
+    const started = await startLaunched({
+      name: "web",
+      command: `exec python3 -m http.server ${port} --bind 127.0.0.1`,
+      dir: join(dir, "site"),
+      moduleName: "app",
+      logDir: join(dir, "logs"),
+      url: `http://127.0.0.1:${port}/`,
+    });
     expect(started.ok).toBe(true);
     expect(started.text).toContain(`is up at http://127.0.0.1:${port}/`);
     // Its log said whole: the agent reads it from dist or the host codebase, not the project.
@@ -232,7 +240,14 @@ describe("what a launch starts", () => {
     const port = (holder.address() as { port: number }).port;
     try {
       mkdirSync(join(dir, "site"));
-      const started = await startLaunched({ name: "web", command: serve(port), dir: join(dir, "site"), moduleName: "app", logDir: join(dir, "logs"), url: `http://127.0.0.1:${port}/` });
+      const started = await startLaunched({
+        name: "web",
+        command: serve(port),
+        dir: join(dir, "site"),
+        moduleName: "app",
+        logDir: join(dir, "logs"),
+        url: `http://127.0.0.1:${port}/`,
+      });
       expect(started.ok).toBe(false);
       expect(started.text).toContain(`Port ${port} is held by:\n- pid ${process.pid} (`);
       expect(started.text).toContain("which turri did not start");
@@ -248,12 +263,31 @@ describe("what a launch starts", () => {
     const port = await freePort();
     mkdirSync(join(dir, "site"));
     const url = `http://127.0.0.1:${port}/`;
-    const first = await startLaunched({ name: "one", command: serve(port), dir: join(dir, "site"), moduleName: "base", logDir: join(dir, "logs"), url, launch: { id: "launch-1", commit: "abc1234" } });
+    const first = await startLaunched({
+      name: "one",
+      command: serve(port),
+      dir: join(dir, "site"),
+      moduleName: "base",
+      logDir: join(dir, "logs"),
+      url,
+      launch: { id: "launch-1", commit: "abc1234" },
+    });
     expect(first.ok).toBe(true);
     const freed: Freed[] = [];
-    const second = await startLaunched({ name: "two", command: serve(port), dir: join(dir, "site"), moduleName: "app", logDir: join(dir, "logs"), url, launch: { id: "launch-2", commit: "def5678" }, freed: (each) => freed.push(...each) });
+    const second = await startLaunched({
+      name: "two",
+      command: serve(port),
+      dir: join(dir, "site"),
+      moduleName: "app",
+      logDir: join(dir, "logs"),
+      url,
+      launch: { id: "launch-2", commit: "def5678" },
+      freed: (each) => freed.push(...each),
+    });
     expect(second.ok).toBe(true);
-    expect(second.text).toContain(`Stopped one (pid ${first.process!.pid}, ${url}), from base's launch launch-1 at abc1234: it held port ${port}, which two needs.`);
+    expect(second.text).toContain(
+      `Stopped one (pid ${first.process!.pid}, ${url}), from base's launch launch-1 at abc1234: it held port ${port}, which two needs.`,
+    );
     expect(second.text).toContain(`two is up at ${url}`);
     expect(freed.map((each) => [each.moduleName, each.launch, each.held])).toEqual([["base", "launch-1", `port ${port}`]]);
     expect(runningLaunched().map((item) => item.name)).toEqual(["two"]);
@@ -264,9 +298,25 @@ describe("what a launch starts", () => {
     mkdirSync(join(dir, "site"));
     const url = `http://127.0.0.1:${port}/`;
     const logDir = join(dir, ".turri", "launch");
-    const first = await startLaunched({ name: "one", command: serve(port), dir: join(dir, "site"), moduleName: "app", logDir, url, launch: { id: "launch-1", commit: "abc1234" } });
+    const first = await startLaunched({
+      name: "one",
+      command: serve(port),
+      dir: join(dir, "site"),
+      moduleName: "app",
+      logDir,
+      url,
+      launch: { id: "launch-1", commit: "abc1234" },
+    });
     expect(first.ok).toBe(true);
-    const own = await startLaunched({ name: "two", command: serve(port), dir: join(dir, "site"), moduleName: "app", logDir, url, launch: { id: "launch-1", commit: "abc1234" } });
+    const own = await startLaunched({
+      name: "two",
+      command: serve(port),
+      dir: join(dir, "site"),
+      moduleName: "app",
+      logDir,
+      url,
+      launch: { id: "launch-1", commit: "abc1234" },
+    });
     expect(own.ok).toBe(false);
     expect(own.text).toContain("This launch started it itself");
     await stopLaunched();
@@ -275,16 +325,43 @@ describe("what a launch starts", () => {
     const theirs = spawn("python3", ["-m", "http.server", String(port), "--bind", "127.0.0.1"], { cwd: join(dir, "site"), detached: true, stdio: "ignore" });
     theirs.unref();
     try {
-      const record: LaunchRecord = { pid: theirs.pid!, pgid: theirs.pid!, name: "web", moduleName: "base", command: "python3 -m http.server", dir: join(dir, "site"), url, startedAt: Date.now(), commit: "fed4321", turri: process.ppid };
+      const record: LaunchRecord = {
+        pid: theirs.pid!,
+        pgid: theirs.pid!,
+        name: "web",
+        moduleName: "base",
+        command: "python3 -m http.server",
+        dir: join(dir, "site"),
+        url,
+        startedAt: Date.now(),
+        commit: "fed4321",
+        turri: process.ppid,
+      };
       mkdirSync(join(logDir, "running"), { recursive: true });
       writeFileSync(join(logDir, "running", `${theirs.pid}.json`), JSON.stringify(record));
       for (let tries = 0; tries < 50; tries++) {
-        if ((await fetch(url).then(() => true, () => false)) === true) break;
+        if (
+          (await fetch(url).then(
+            () => true,
+            () => false,
+          )) === true
+        )
+          break;
         await new Promise((done) => setTimeout(done, 100));
       }
-      const blocked = await startLaunched({ name: "two", command: serve(port), dir: join(dir, "site"), moduleName: "app", logDir, url, launch: { id: "launch-2", commit: "def5678" } });
+      const blocked = await startLaunched({
+        name: "two",
+        command: serve(port),
+        dir: join(dir, "site"),
+        moduleName: "app",
+        logDir,
+        url,
+        launch: { id: "launch-2", commit: "def5678" },
+      });
       expect(blocked.ok).toBe(false);
-      expect(blocked.text).toContain(`web (pid ${theirs.pid}, ${url}), which another turri still running (pid ${process.ppid}) started for its launch of base at fed4321`);
+      expect(blocked.text).toContain(
+        `web (pid ${theirs.pid}, ${url}), which another turri still running (pid ${process.ppid}) started for its launch of base at fed4321`,
+      );
       expect(blocked.text).toContain("`/halt launched base` in that turri's chat");
       expect(blocked.text).not.toContain("did not start");
     } finally {
@@ -296,7 +373,11 @@ describe("what a launch starts", () => {
     mkdirSync(join(dir, "site"));
     await startLaunched({ name: "frontend", command: "sleep 30", dir: join(dir, "site"), moduleName: "base", logDir: join(dir, "logs") });
     await startLaunched({ name: "frontend", command: "sleep 30", dir: join(dir, "site"), moduleName: "app", logDir: join(dir, "logs") });
-    expect(runningLaunched().map((item) => item.moduleName).sort()).toEqual(["app", "base"]);
+    expect(
+      runningLaunched()
+        .map((item) => item.moduleName)
+        .sort(),
+    ).toEqual(["app", "base"]);
     expect(await stopLaunched({ moduleName: "app" })).toEqual(["frontend"]);
     expect(runningLaunched().map((item) => item.moduleName)).toEqual(["base"]);
   }, 30_000);
@@ -304,18 +385,31 @@ describe("what a launch starts", () => {
   it("stops what another module's launch started when the agent says it holds what this launch needs - and never a process turri did not start", async () => {
     mkdirSync(join(dir, "site"));
     const logDir = launchLogDirOf();
-    const theirs = await startLaunched({ name: "db", command: "sleep 30", dir: join(dir, "site"), moduleName: "base", logDir, launch: { id: "launch-1", commit: "abc1234" } });
+    const theirs = await startLaunched({
+      name: "db",
+      command: "sleep 30",
+      dir: join(dir, "site"),
+      moduleName: "base",
+      logDir,
+      launch: { id: "launch-1", commit: "abc1234" },
+    });
     const freed: Freed[] = [];
-    const tool = stopLaunchedTool({ codebase: "app", plainFile: join(dir, "app.plain"), hostDir: dir, id: "launch-2", short: "def5678" }, (each) => freed.push(...each));
+    const tool = stopLaunchedTool({ codebase: "app", plainFile: join(dir, "app.plain"), hostDir: dir, id: "launch-2", short: "def5678" }, (each) =>
+      freed.push(...each),
+    );
     const result = await tool.execute("t", { pid: theirs.process!.pid, holds: "the lock on data/app.db" }, undefined, undefined, undefined as never);
-    expect(result.content[0]!.text).toContain(`Stopped db (pid ${theirs.process!.pid}), from base's launch launch-1 at abc1234: it held the lock on data/app.db, which app needs.`);
+    expect(firstText(result)).toContain(
+      `Stopped db (pid ${theirs.process!.pid}), from base's launch launch-1 at abc1234: it held the lock on data/app.db, which app needs.`,
+    );
     expect(freed.map((each) => each.moduleName)).toEqual(["base"]);
     expect(runningLaunched()).toEqual([]);
 
     const stranger = sleeper();
     stranger.unref();
     try {
-      await expect(tool.execute("t", { pid: stranger.pid!, holds: "the socket" }, undefined, undefined, undefined as never)).rejects.toThrow(/Not stopped: pid \d+ \([^)]*sleep 30[^)]*\), which turri did not start/);
+      await expect(tool.execute("t", { pid: stranger.pid!, holds: "the socket" }, undefined, undefined, undefined as never)).rejects.toThrow(
+        /Not stopped: pid \d+ \([^)]*sleep 30[^)]*\), which turri did not start/,
+      );
       expect(() => process.kill(stranger.pid!, 0)).not.toThrow();
     } finally {
       killTree(stranger.pid!);
@@ -329,7 +423,14 @@ describe("what a launch starts", () => {
     const onCrash = (error: unknown) => crashes.push(error);
     process.on("uncaughtException", onCrash);
     try {
-      const started = await startLaunched({ name: "web", command: "sleep 30", dir: join(dir, "site", "frontend"), root: join(dir, "site"), moduleName: "app", logDir: join(dir, "logs") });
+      const started = await startLaunched({
+        name: "web",
+        command: "sleep 30",
+        dir: join(dir, "site", "frontend"),
+        root: join(dir, "site"),
+        moduleName: "app",
+        logDir: join(dir, "logs"),
+      });
       await new Promise((done) => setTimeout(done, 200));
       expect(started.ok).toBe(false);
       expect(started.text).toContain("web was not started:");
@@ -345,7 +446,13 @@ describe("what a launch starts", () => {
 
   it("shows the end of its output when it exits before it is ready", async () => {
     mkdirSync(join(dir, "site"));
-    const started = await startLaunched({ name: "broken", command: "echo 'ModuleNotFoundError: flask'; exit 3", dir: join(dir, "site"), moduleName: "app", logDir: join(dir, "logs") });
+    const started = await startLaunched({
+      name: "broken",
+      command: "echo 'ModuleNotFoundError: flask'; exit 3",
+      dir: join(dir, "site"),
+      moduleName: "app",
+      logDir: join(dir, "logs"),
+    });
     expect(started.ok).toBe(false);
     expect(started.text).toContain("exited with 3");
     expect(started.text).toContain("ModuleNotFoundError: flask");
@@ -354,7 +461,10 @@ describe("what a launch starts", () => {
 
 /** A launch track whose agent is scripted: what each launch was given, and what it does. */
 function track(
-  agent: (launch: Launch, code: ExportedCode, freed: (freed: Freed[]) => void) => Promise<LaunchOutcome> = async (launch) => ({ launched: true, summary: `${launch.codebase} runs.` }),
+  agent: (launch: Launch, code: ExportedCode, freed: (freed: Freed[]) => void) => Promise<LaunchOutcome> = async (launch) => ({
+    launched: true,
+    summary: `${launch.codebase} runs.`,
+  }),
 ) {
   const runs: Array<{ id: string; commit: string; app: string }> = [];
   /** What the track told, as onChange was called: each launch as it stood then. */
@@ -418,7 +528,8 @@ describe("the launch track", () => {
       writeFileSync(join(code, "app.py"), text);
       recordHistory(code, `spec diff: ${text.trim()}`);
       commits.push(lastCommit(code)!);
-      return launches.request({ plainFile: join(dir, "app.plain"), commit: lastCommit(code)!, cause: { pulse: `p${commits.length}`, title: text.trim() } }).launch;
+      return launches.request({ plainFile: join(dir, "app.plain"), commit: lastCommit(code)!, cause: { pulse: `p${commits.length}`, title: text.trim() } })
+        .launch;
     };
     const first = land("two\n");
     expect(first.status).toBe("running");
@@ -470,7 +581,15 @@ describe("the launch track", () => {
     expect(asked.already).toBe(true);
     expect(runs).toHaveLength(1);
     expect(told).toEqual([
-      expect.objectContaining({ id: asked.launch.id, status: "launched", already: true, commit: tests, short: tests.slice(0, 7), cause: { pulse: "p2", title: "conformance" }, summary: "app runs." }),
+      expect.objectContaining({
+        id: asked.launch.id,
+        status: "launched",
+        already: true,
+        commit: tests,
+        short: tests.slice(0, 7),
+        cause: { pulse: "p2", title: "conformance" },
+        summary: "app runs.",
+      }),
     ]);
     expect(asked.launch.id).not.toBe(first.id);
     expect(first).toMatchObject({ commit: ran, cause: { chat: "c1" } });
@@ -524,7 +643,11 @@ describe("the launch track", () => {
     built("app", { "app.py": "one\n" });
     spec("app");
     const { launches, told } = track(async (launch, exported) => {
-      await Promise.all(["backend", "frontend"].map((name) => startLaunched({ name, command: "sleep 30", dir: exported.dir, moduleName: launch.codebase, logDir: join(dir, "logs") })));
+      await Promise.all(
+        ["backend", "frontend"].map((name) =>
+          startLaunched({ name, command: "sleep 30", dir: exported.dir, moduleName: launch.codebase, logDir: join(dir, "logs") }),
+        ),
+      );
       return { launched: true, summary: "both run." };
     });
     const first = launches.request({ plainFile: join(dir, "app.plain"), cause: {} }).launch;
@@ -632,7 +755,9 @@ describe("launches across a requires chain", () => {
     expect(ended.status).toBe("launched");
     // The agent's words alone in its summary; what turri stopped, apart, field by field - and the two together as the person reads them.
     expect(ended.summary).toBe(`Open http://127.0.0.1:${port}/`);
-    expect(ended.stopped).toEqual([{ why: "below", module: "base", launch: first.id, commit: first.short, name: "base", pid: basePid, url: `http://127.0.0.1:${port}/` }]);
+    expect(ended.stopped).toEqual([
+      { why: "below", module: "base", launch: first.id, commit: first.short, name: "base", pid: basePid, url: `http://127.0.0.1:${port}/` },
+    ]);
     expect(launchText(ended)).toBe(
       `Stopped what base's launch ${first.id} at ${first.short} started - base (pid ${basePid}, http://127.0.0.1:${port}/): app is built on base and holds its code, so this launch takes its place.\nOpen http://127.0.0.1:${port}/`,
     );
@@ -703,8 +828,12 @@ describe("launches across a requires chain", () => {
     const ended = await launches.done(cli.id);
     expect(ended.status).toBe("launched");
     expect(ended.summary).toBe(`Open http://127.0.0.1:${port}/`);
-    expect(ended.stopped).toEqual([{ why: "held", module: "web", launch: web.id, commit: web.short, name: "server", pid: webPid, url: `http://127.0.0.1:${port}/`, held: `port ${port}` }]);
-    expect(launchText(ended)).toBe(`Stopped server (pid ${webPid}, http://127.0.0.1:${port}/), from web's launch ${web.id} at ${web.short}: it held port ${port}, which cli needs.\nOpen http://127.0.0.1:${port}/`);
+    expect(ended.stopped).toEqual([
+      { why: "held", module: "web", launch: web.id, commit: web.short, name: "server", pid: webPid, url: `http://127.0.0.1:${port}/`, held: `port ${port}` },
+    ]);
+    expect(launchText(ended)).toBe(
+      `Stopped server (pid ${webPid}, http://127.0.0.1:${port}/), from web's launch ${web.id} at ${web.short}: it held port ${port}, which cli needs.\nOpen http://127.0.0.1:${port}/`,
+    );
     expect(told.filter((each) => each.id === web.id).at(-1)?.replacedBy).toBe(cli.id);
     expect(launches.current("web")).toBeUndefined();
     expect(launches.runs("web")).toBeUndefined();
@@ -713,7 +842,8 @@ describe("launches across a requires chain", () => {
 
 describe("activate", () => {
   const call = async (tool: { execute: (...args: never[]) => Promise<unknown> }, params: object) =>
-    ((await (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }>)("id", params, undefined, undefined, undefined)).content[0]!.text);
+    (await (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }>)("id", params, undefined, undefined, undefined)).content[0]!
+      .text;
 
   it("starts a command that fetches as it starts without asking anyone first", async () => {
     built("app", { "app.py": "print('hello')\n" });
@@ -768,12 +898,26 @@ describe("what the launch agent finds guidance in", () => {
 });
 
 describe("what the chat is told of a launch", () => {
-  const launch = (over: Partial<Launch>): Launch => ({ id: "launch-2", codebase: "greet", moduleDir: "", plainFile: "", commit: "abcdef0123", short: "abcdef0", hostDir: "", cause: { chat: "c1" }, status: "launched", queuedAt: 0, ...over });
+  const launch = (over: Partial<Launch>): Launch => ({
+    id: "launch-2",
+    codebase: "greet",
+    moduleDir: "",
+    plainFile: "",
+    commit: "abcdef0123",
+    short: "abcdef0",
+    hostDir: "",
+    cause: { chat: "c1" },
+    status: "launched",
+    queuedAt: 0,
+    ...over,
+  });
 
   it("says a launch it asked for that a newer one replaced came up only to be stopped, which one takes its place, and that it is told that one's end", () => {
     const next = launch({ id: "launch-3", commit: "1234567890", short: "1234567", cause: { pulse: "p4", title: "wave" } });
     const text = replacedNote(launch({ replacedBy: "launch-3" }), next);
-    expect(text).toContain("The launch of greet at abcdef0 you asked for (launch-2) came up, but not for long: a newer launch of it, launch-3 at 1234567 after pulse p4 landed, takes its place and stops what it started.");
+    expect(text).toContain(
+      "The launch of greet at abcdef0 you asked for (launch-2) came up, but not for long: a newer launch of it, launch-3 at 1234567 after pulse p4 landed, takes its place and stops what it started.",
+    );
     expect(text).toContain("You are told where that one runs, or why it did not come up, once it ends.");
     expect(text).not.toContain("is launched");
   });
@@ -805,7 +949,18 @@ describe("what an earlier session left running", () => {
     child.unref();
     // A turri that ended: a process that has exited.
     const ended = spawnSync(process.execPath, ["-e", ""]);
-    const record: LaunchRecord = { pid: child.pid!, pgid: child.pid!, name: "backend", moduleName: "app", command: "sleep 30", dir: join(dir, "dist", "app"), url: "http://127.0.0.1:8000", startedAt: Date.now(), turri: ended.pid!, ...over };
+    const record: LaunchRecord = {
+      pid: child.pid!,
+      pgid: child.pid!,
+      name: "backend",
+      moduleName: "app",
+      command: "sleep 30",
+      dir: join(dir, "dist", "app"),
+      url: "http://127.0.0.1:8000",
+      startedAt: Date.now(),
+      turri: ended.pid,
+      ...over,
+    };
     const file = join(dir, ".turri", "launch", "running", `${child.pid}.json`);
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, JSON.stringify(record));
@@ -860,7 +1015,13 @@ describe("what an earlier session left running", () => {
     left.push(pid);
     let recorded: string[] = [];
     const { launches } = track(async (launch, exported) => {
-      const started = await startLaunched({ name: "backend", command: "sleep 30", dir: exported.dir, moduleName: launch.codebase, logDir: join(dir, ".turri", "launch") });
+      const started = await startLaunched({
+        name: "backend",
+        command: "sleep 30",
+        dir: exported.dir,
+        moduleName: launch.codebase,
+        logDir: join(dir, ".turri", "launch"),
+      });
       recorded = readdirSync(join(dir, ".turri", "launch", "running"));
       return { launched: started.ok, summary: "backend runs." };
     });

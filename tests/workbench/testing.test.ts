@@ -2,12 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  describeRemovals,
-  findTestRemovals,
-  inventoryTests,
-  removalChallengePrompt,
-} from "../../src/workbench/testing.ts";
+import { describeRemovals, findTestRemovals, inventoryTests, removalChallengePrompt } from "../../src/workbench/testing.ts";
 
 let dir: string;
 
@@ -60,9 +55,7 @@ describe("findTestRemovals", () => {
     const before = inventoryTests(dir);
     writeFileSync(join(dir, "test_app.py"), "def test_one():\n  pass\n");
 
-    expect(findTestRemovals(before, inventoryTests(dir))).toEqual([
-      { file: "test_app.py", before: 2, after: 1, deleted: false },
-    ]);
+    expect(findTestRemovals(before, inventoryTests(dir))).toEqual([{ file: "test_app.py", before: 2, after: 1, deleted: false }]);
   });
 
   it("does not report added or unchanged tests", () => {
@@ -93,13 +86,18 @@ describe("the challenge the harness sends", () => {
 describe("long output, as an agent is shown it", () => {
   it("is shown whole up to 60,000 characters - every failing test's whole trace - and past that, its last 60,000", async () => {
     const { truncateOutput } = await import("../../src/agent/outputs.ts");
-    const traces = Array.from({ length: 30 }, (_, n) => `FAILED test_${n}\nTraceback (most recent call last):\n${"  frame\n".repeat(150)}AssertionError: ${n}`).join("\n");
+    const traces = Array.from(
+      { length: 30 },
+      (_, n) => `FAILED test_${n}\nTraceback (most recent call last):\n${"  frame\n".repeat(150)}AssertionError: ${n}`,
+    ).join("\n");
     expect(traces.length).toBeGreaterThan(20_000);
     expect(truncateOutput(traces, "/p/log")).toBe(traces);
     const output = `toolchain: python 3.12\n${"installing a dependency\n".repeat(4000)}FAILED test_login - AssertionError: 401 != 200\n`;
     const shown = truncateOutput(output, "/p/plain_modules/.turri/logs/2026-run.log");
     // The whole output is reached through a tool, by its id - never by a path outside the agent's walls.
-    expect(shown).toMatch(/^\.\.\. \[\d+ characters cut from the start - the whole output is kept as `2026-run\.log`: call read_output with that id - it is not a file in your folder\] \.\.\.\n\n/);
+    expect(shown).toMatch(
+      /^\.\.\. \[\d+ characters cut from the start - the whole output is kept as `2026-run\.log`: call read_output with that id - it is not a file in your folder\] \.\.\.\n\n/,
+    );
     expect(shown).not.toContain("/p/plain_modules");
     expect(shown.endsWith(output.slice(-60_000))).toBe(true);
     expect(shown).not.toContain("toolchain: python 3.12");
@@ -121,7 +119,8 @@ describe("long output, as an agent is shown it", () => {
 });
 
 describe("read_output: the whole of an output that was cut", () => {
-  const execute = (tool: any, params: Record<string, unknown>) => tool.execute("id", params, undefined, undefined, undefined).then((r: any) => r.content[0].text as string);
+  const execute = (tool: any, params: Record<string, unknown>) =>
+    tool.execute("id", params, undefined, undefined, undefined).then((r: any) => r.content[0].text as string);
 
   it("reads a kept output by its id, a range of lines or the lines matching a pattern, each with its number", async () => {
     const { keepFullOutput, readOutputTool } = await import("../../src/agent/outputs.ts");
@@ -155,7 +154,9 @@ describe("read_output: the whole of an output that was cut", () => {
     const temp = join(root, "pi-bash-abc.log");
     writeFileSync(temp, "all of it\n");
     const text = keptShellOutput(code, `tail\n\n[Showing lines 10-12 of 12. Full output: ${temp}]`);
-    expect(text).toMatch(/^tail\n\n\[Showing lines 10-12 of 12\. The whole output is kept as `[^`]+-bash\.log`: call read_output with that id - it is not a file in your folder\]$/);
+    expect(text).toMatch(
+      /^tail\n\n\[Showing lines 10-12 of 12\. The whole output is kept as `[^`]+-bash\.log`: call read_output with that id - it is not a file in your folder\]$/,
+    );
     const id = /`([^`]+)`/.exec(text)![1]!;
     expect(readFileSync(join(root, "plain_modules", ".turri", "logs", id), "utf8")).toBe("all of it\n");
     expect(keptShellOutput(code, "nothing cut")).toBe("nothing cut");
@@ -166,14 +167,20 @@ describe("read_output: the whole of an output that was cut", () => {
 describe("a test run's output, as an agent is shown it", () => {
   const maven = [
     "[INFO] Scanning for projects...",
-    ...Array.from({ length: 1500 }, (_, n) => `2026-10-06T10:18:29.${String(n).padStart(3, "0")}+02:00 DEBUG 42179 --- [main] o.h.v.i.e.ValidatorFactory : HV000234: Using provider ${n}`),
+    ...Array.from(
+      { length: 1500 },
+      (_, n) => `2026-10-06T10:18:29.${String(n).padStart(3, "0")}+02:00 DEBUG 42179 --- [main] o.h.v.i.e.ValidatorFactory : HV000234: Using provider ${n}`,
+    ),
     "[INFO] Running com.shop.OrderServiceTest",
     "[ERROR] Tests run: 4, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.2 s <<< FAILURE! -- in com.shop.OrderServiceTest",
     "[ERROR] com.shop.OrderServiceTest.rejectsAnEmptyOrder -- Time elapsed: 0.01 s <<< FAILURE!",
     "org.opentest4j.AssertionFailedError: expected: <400> but was: <200>",
     "\tat org.junit.jupiter.api.AssertionUtils.fail(AssertionUtils.java:151)",
     "\tat com.shop.OrderServiceTest.rejectsAnEmptyOrder(OrderServiceTest.java:42)",
-    ...Array.from({ length: 1500 }, (_, n) => `2026-10-06T10:18:30.${String(n).padStart(3, "0")}+02:00 DEBUG 42179 --- [main] _.s.web.servlet.HandlerMapping : mapping ${n}`),
+    ...Array.from(
+      { length: 1500 },
+      (_, n) => `2026-10-06T10:18:30.${String(n).padStart(3, "0")}+02:00 DEBUG 42179 --- [main] _.s.web.servlet.HandlerMapping : mapping ${n}`,
+    ),
     "[INFO] Results:",
     "[ERROR] Failures:",
     "[ERROR]   OrderServiceTest.rejectsAnEmptyOrder:42 expected: <400> but was: <200>",
@@ -190,14 +197,17 @@ describe("a test run's output, as an agent is shown it", () => {
     const { shownTestOutput } = await import("../../src/agent/outputs.ts");
     const shown = shownTestOutput(maven, "/p/plain_modules/.turri/logs/2026-run_unittests.sh.log");
     expect(shown.length).toBeLessThan(16_000);
-    expect(shown).toMatch(/^\[turri: the run printed 3012 lines; shown are its failures, its counts and its end - the whole is kept as `2026-run_unittests\.sh\.log`: call read_output with that id for the rest - it is not a file in your folder\]\n/);
+    expect(shown).toMatch(
+      /^\[turri: the run printed 3012 lines; shown are its failures, its counts and its end - the whole is kept as `2026-run_unittests\.sh\.log`: call read_output with that id for the rest - it is not a file in your folder\]\n/,
+    );
     for (const line of [
       "[ERROR] com.shop.OrderServiceTest.rejectsAnEmptyOrder -- Time elapsed: 0.01 s <<< FAILURE!",
       "org.opentest4j.AssertionFailedError: expected: <400> but was: <200>",
       "\tat com.shop.OrderServiceTest.rejectsAnEmptyOrder(OrderServiceTest.java:42)",
       "[ERROR] Tests run: 79, Failures: 1, Errors: 0, Skipped: 0",
       "[INFO] BUILD FAILURE",
-    ]) expect(shown).toContain(line);
+    ])
+      expect(shown).toContain(line);
     expect(shown).not.toContain("HV000234");
     expect(shown).toMatch(/\.\.\. \[\d+ lines left out\] \.\.\./);
   });

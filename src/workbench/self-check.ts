@@ -31,7 +31,8 @@ export function createMyDiffTool(...folders: Array<{ dir: string; what: "code" |
     parameters: Type.Object({}),
     async execute() {
       const diffs = folders.map((folder) => ({ folder: name(folder.what), diff: workDiff(folder.dir) }));
-      if (diffs.every((each) => each.diff === "")) return { content: [{ type: "text" as const, text: `Nothing in the ${named} has changed yet.` }], details: {} };
+      if (diffs.every((each) => each.diff === ""))
+        return { content: [{ type: "text" as const, text: `Nothing in the ${named} has changed yet.` }], details: {} };
       // One folder: its diff as it is. Several: each under its name, one that did not change said so.
       const text =
         diffs.length === 1
@@ -87,7 +88,7 @@ export function createCanItFailTool(options: { buildDir: string; script: string;
       replace: Type.String({ description: "What it becomes: the bug" }),
     }),
     async execute(_id, params) {
-      const { file, find, replace } = params as { file: string; find: string; replace: string };
+      const { file, find, replace } = params;
       const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
       if (left <= 0) return say("can_it_fail has no runs left in this session: decide with what it showed.");
       const path = resolve(options.buildDir, file);
@@ -119,11 +120,17 @@ export function createCanItFailTool(options: { buildDir: string; script: string;
         run.timedOut === true
           ? `The unit tests did not finish in ${Math.round(run.timeoutMs / 1000)}s with ${file} changed: the bug makes the code hang - a loop that never ends, a wait for something that never comes. That shows the code breaks, not that a test catches it: the tests hang too. Put in a bug that makes a result wrong instead - a value, a status, a field - and check again.`
           : run.exitCode === 0
-          ? `Every unit test passes with ${file} changed: no test catches this bug. A test that should - one for the behaviour this code is for - does not check what it says.`
-          : `The unit tests fail with ${file} changed: something catches it. Check in the output below that a test's assertion caught it - a failure only because the copy no longer builds or imports says nothing about the tests.`;
+            ? `Every unit test passes with ${file} changed: no test catches this bug. A test that should - one for the behaviour this code is for - does not check what it says.`
+            : `The unit tests fail with ${file} changed: something catches it. Check in the output below that a test's assertion caught it - a failure only because the copy no longer builds or imports says nothing about the tests.`;
       // A hang prints the same thing over and over: its last lines are enough.
-      const shown = run.timedOut === true ? `${run.command} was stopped after ${Math.round(run.timeoutMs / 1000)}s. Its last output:\n\n${run.output.trimEnd().slice(-2_000)}` : outputOf(run);
-      return { content: [{ type: "text" as const, text: `${verdict} (${left} run${left === 1 ? "" : "s"} left)\n\n${shown}` }], details: { exitCode: run.exitCode } };
+      const shown =
+        run.timedOut === true
+          ? `${run.command} was stopped after ${Math.round(run.timeoutMs / 1000)}s. Its last output:\n\n${run.output.trimEnd().slice(-2_000)}`
+          : outputOf(run);
+      return {
+        content: [{ type: "text" as const, text: `${verdict} (${left} run${left === 1 ? "" : "s"} left)\n\n${shown}` }],
+        details: { exitCode: run.exitCode },
+      };
     },
   }) as ToolDefinition;
 }

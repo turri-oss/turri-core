@@ -60,7 +60,8 @@ const CHECKING_UNIT_SCRIPT = [
   "",
 ].join("\n");
 
-const PASSING_TEST = "import unittest\nfrom app import value\n\nclass AppTest(unittest.TestCase):\n    def test_value(self):\n        self.assertEqual(value(), 1)\n";
+const PASSING_TEST =
+  "import unittest\nfrom app import value\n\nclass AppTest(unittest.TestCase):\n    def test_value(self):\n        self.assertEqual(value(), 1)\n";
 
 let dir: string;
 let cwd: string;
@@ -100,7 +101,7 @@ describe("the static checks a unit testing script runs", () => {
   });
 
   it("send the agent back saying the tests pass and only the checks do not, with the findings", async () => {
-    turn = (prompt) => {
+    turn = (prompt): Record<string, string> => {
       if (prompt === BEGIN) return { "app.py": "def value():\n    return 1  # BAD\n", "test_app.py": PASSING_TEST };
       return { "app.py": "def value():\n    return 1\n" };
     };
@@ -123,7 +124,7 @@ describe("the static checks a unit testing script runs", () => {
 
   it("are not mistaken for the checks when the tests themselves fail", async () => {
     const failing = PASSING_TEST.replace("assertEqual(value(), 1)", "assertEqual(value(), 2)");
-    turn = (prompt) => {
+    turn = (prompt): Record<string, string> => {
       if (prompt === BEGIN) return { "app.py": "def value():\n    return 1  # BAD\n", "test_app.py": failing };
       return { "app.py": "def value():\n    return 1\n", "test_app.py": PASSING_TEST };
     };

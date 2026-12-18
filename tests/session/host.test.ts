@@ -5,12 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import { askUserVia, chatAskUserTool, createTurriCore, NO_USER_ANSWER, type TurriHost } from "../../src/chat/extension.ts";
 import { globalAgentsFile } from "../../src/project/config.ts";
 import { sideQuestionPrompt } from "../../src/chat/btw.ts";
-import { TURRI_IDENTITY } from "../../src/chat/chat-context.ts";
+import { NEW_PROJECT, TURRI_IDENTITY } from "../../src/chat/chat-context.ts";
 import { stopJob } from "../../src/pulses/buildable.ts";
 import { CONFORMANCE_OFF_REFUSAL } from "../../src/project/conformance-switch.ts";
 import { record, startLedger, stopLedger } from "../../src/ledger/ledger.ts";
 import { refusal, TOOLS_NOT_CLI } from "../../src/agent/self-invocation.ts";
-import { NEW_PROJECT } from "../../src/chat/chat-context.ts";
 import type { AskUserIO } from "../../src/agent/ask.ts";
 import type { Job, JobRegistry } from "../../src/pulses/jobs.ts";
 
@@ -42,17 +41,22 @@ const quietPi = () => new Proxy({}, { get: () => () => undefined }) as never;
 /** pi keeping the extension's handlers, so a turn's start can be run through them as pi runs it. */
 function handlersPi() {
   const handlers = new Map<string, Array<(event: unknown, ctx: unknown) => unknown>>();
-  const pi = new Proxy({}, {
-    get: (_target, key) =>
-      key === "on" ? (event: string, handler: (event: unknown, ctx: unknown) => unknown) => handlers.set(event, [...(handlers.get(event) ?? []), handler]) : () => undefined,
-  }) as never;
+  const pi = new Proxy(
+    {},
+    {
+      get: (_target, key) =>
+        key === "on"
+          ? (event: string, handler: (event: unknown, ctx: unknown) => unknown) => handlers.set(event, [...(handlers.get(event) ?? []), handler])
+          : () => undefined,
+    },
+  ) as never;
   return { pi, handlers };
 }
 
 /** The system prompt a turn starts with, turri's before_agent_start handlers run over pi's own, in order, as pi chains them. */
 async function systemPromptFor(host?: TurriHost, base = "pi's own prompt"): Promise<string> {
   const { pi, handlers } = handlersPi();
-  createTurriCore(host).extension(pi);
+  await createTurriCore(host).extension(pi);
   let prompt = base;
   for (const handler of handlers.get("before_agent_start") ?? []) {
     const result = (await handler({ systemPrompt: prompt, systemPromptOptions: { skills: [] } }, { hasUI: false })) as { systemPrompt?: string } | undefined;
@@ -67,7 +71,12 @@ describe("turri for a host that runs it itself", () => {
   it("puts ask_user's question in the host's own dialogs, with no terminal to draw one", async () => {
     const { dialogs, asked } = hostDialogs((options) => options[1]);
     const kept: string[] = [];
-    const answer = await askUserVia({ hasUI: false } as never, (question, answered) => kept.push(`${question} ${answered}`), undefined, dialogs)({
+    const answer = await askUserVia(
+      { hasUI: false } as never,
+      (question, answered) => kept.push(`${question} ${answered}`),
+      undefined,
+      dialogs,
+    )({
       question: "Which CRM first?",
       options: ["HubSpot", "Salesforce"],
       context: "Both have an API.",
@@ -101,7 +110,7 @@ describe("turri for a host that runs it itself", () => {
   it("hands the host the session's jobs, and tells it of each job as it changes and ends", async () => {
     const changes: Array<Pick<Job, "id" | "status">> = [];
     const session = createTurriCore({ onJobChange: (job) => changes.push({ id: job.id, status: job.status }) });
-    session.extension(quietPi());
+    await session.extension(quietPi());
     const registry: JobRegistry = session.jobs;
     const job = registry.start({ kind: "test", summary: "a job the host sees", run: async () => ({ report: "done" }) });
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -121,7 +130,17 @@ describe("turri for a host that runs it itself", () => {
 
   it("gives a front end the ledger to read back earlier sessions' pulses - a session's events tell it live", async () => {
     const host = await import("../../src/api/project.ts");
-    for (const name of ["readLedger", "ledgerDir", "runViews", "pulseView", "describePulseView", "describeRuns", "ledgerProjects", "earlierPulses", "asJob"] as const) {
+    for (const name of [
+      "readLedger",
+      "ledgerDir",
+      "runViews",
+      "pulseView",
+      "describePulseView",
+      "describeRuns",
+      "ledgerProjects",
+      "earlierPulses",
+      "asJob",
+    ] as const) {
       expect(typeof host[name], name).toBe("function");
     }
   });
@@ -129,7 +148,13 @@ describe("turri for a host that runs it itself", () => {
   it("publishes five entries by domain, each compiled, ESM alone, and a linked clone's source under turri-source", () => {
     const manifest = JSON.parse(readFileSync("package.json", "utf8")) as { exports: Record<string, unknown> };
     expect(Object.keys(manifest.exports)).toEqual([".", "./plain", "./project", "./models", "./system", "./package.json"]);
-    for (const [entry, name] of [[".", "session"], ["./plain", "plain"], ["./project", "project"], ["./models", "models"], ["./system", "system"]] as const) {
+    for (const [entry, name] of [
+      [".", "session"],
+      ["./plain", "plain"],
+      ["./project", "project"],
+      ["./models", "models"],
+      ["./system", "system"],
+    ] as const) {
       expect(manifest.exports[entry]).toEqual({ "turri-source": `./src/api/${name}.ts`, types: `./dist/api/${name}.d.ts`, import: `./dist/api/${name}.js` });
     }
   });
@@ -192,16 +217,19 @@ describe("the skills the person starts with a command", () => {
     const commands = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
     const tools = new Map<string, { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }>();
     const sent: string[] = [];
-    const pi = new Proxy({}, {
-      get: (_target, key) =>
-        key === "registerCommand"
-          ? (name: string, command: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, command)
-          : key === "registerTool"
-            ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool)
-            : key === "sendUserMessage"
-              ? (text: string) => sent.push(text)
-              : () => undefined,
-    }) as never;
+    const pi = new Proxy(
+      {},
+      {
+        get: (_target, key) =>
+          key === "registerCommand"
+            ? (name: string, command: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, command)
+            : key === "registerTool"
+              ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool)
+              : key === "sendUserMessage"
+                ? (text: string) => sent.push(text)
+                : () => undefined,
+      },
+    ) as never;
     return { pi, commands, tools, sent };
   }
 
@@ -210,7 +238,10 @@ describe("the skills the person starts with a command", () => {
     const project = mkdtempSync(join(tmpdir(), "turri-picked-"));
     const own = join(project, ".turri", "skills", "kickoff");
     mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, "SKILL.md"), "---\nname: kickoff\ndescription: start a project.\nallowed-tools: [read]\nmetadata:\n  command-only: true\n---\n\nStart it.\n");
+    writeFileSync(
+      join(own, "SKILL.md"),
+      "---\nname: kickoff\ndescription: start a project.\nallowed-tools: [read]\nmetadata:\n  command-only: true\n---\n\nStart it.\n",
+    );
     const before = process.cwd();
     process.chdir(project);
     return work(project).finally(() => process.chdir(before));
@@ -219,7 +250,7 @@ describe("the skills the person starts with a command", () => {
   it("have a command each, which puts what was typed in the chat as the person's message", () =>
     inProject(async () => {
       const { pi, commands, sent } = registeringPi();
-      createTurriCore().extension(pi);
+      await createTurriCore().extension(pi);
       expect(commands.has("kickoff")).toBe(true);
       expect(commands.has("analyze-func-specs")).toBe(false);
       await commands.get("kickoff")!.handler("  a small server ", {});
@@ -229,7 +260,7 @@ describe("the skills the person starts with a command", () => {
   it("are refused when the model starts one without the person's command", () =>
     inProject(async () => {
       const { pi, tools } = registeringPi();
-      createTurriCore().extension(pi);
+      await createTurriCore().extension(pi);
       const result = await tools.get("cultivate")!.execute("id", { skill: "kickoff" }, undefined, undefined, { hasUI: false });
       expect(result.content[0]!.text).toContain("Not started: kickoff is started only by the person, with /kickoff");
     }));
@@ -241,10 +272,18 @@ describe("the skills the person starts with a command", () => {
       writeFileSync(join(project, ".turri", "runs", "kickoff", "run.json"), JSON.stringify({ skill: "kickoff", status: "running", updatedAt: "now" }));
       const { pi, tools } = registeringPi();
       const { dialogs } = hostDialogs((options) => options.find((option) => option.startsWith("/kickoff")));
-      createTurriCore({ dialogs }).extension(pi);
+      await createTurriCore({ dialogs }).extension(pi);
       const cultivate = () => tools.get("cultivate")!.execute("id", { skill: "kickoff" }, undefined, undefined, { hasUI: false });
       expect((await cultivate()).content[0]!.text).toContain("Not started");
-      const picked = await tools.get("ask_user")!.execute("q", { question: "How shall I start it?", options: ["/kickoff - something running in minutes", "Just do it - no skill"] }, undefined, undefined, { hasUI: false });
+      const picked = await tools
+        .get("ask_user")!
+        .execute(
+          "q",
+          { question: "How shall I start it?", options: ["/kickoff - something running in minutes", "Just do it - no skill"] },
+          undefined,
+          undefined,
+          { hasUI: false },
+        );
       expect(picked.content.map((part) => part.text).join("\n")).toContain('call cultivate with skill "kickoff" at once');
       expect((await cultivate()).content[0]!.text).toContain("There is an interrupted run of kickoff here");
     }));
@@ -252,20 +291,25 @@ describe("the skills the person starts with a command", () => {
 
 describe("the pulses tool", () => {
   /** turri's extension built into a pi that keeps the tools it registers, in a folder of its own. */
-  function chatTools() {
+  async function chatTools() {
     const tools = new Map<string, { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }>();
-    const pi = new Proxy({}, {
-      get: (_target, key) =>
-        key === "registerTool" ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool) : () => undefined,
-    }) as never;
+    const pi = new Proxy(
+      {},
+      {
+        get: (_target, key) =>
+          key === "registerTool"
+            ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool)
+            : () => undefined,
+      },
+    ) as never;
     const core = createTurriCore();
-    core.extension(pi);
+    await core.extension(pi);
     const pulse = async (id: string) => (await tools.get("pulses")!.execute("call", { job_id: id }, undefined, undefined, { hasUI: false })).content[0]!.text;
     return { core, tools, pulse };
   }
 
-  it("is the one tool for a pulse and the runs before - no diagnose or ledger beside it", () => {
-    const { tools } = chatTools();
+  it("is the one tool for a pulse and the runs before - no diagnose or ledger beside it", async () => {
+    const { tools } = await chatTools();
     expect(tools.has("pulses")).toBe(true);
     expect(tools.has("diagnose")).toBe(false);
     expect(tools.has("ledger")).toBe(false);
@@ -277,8 +321,13 @@ describe("the pulses tool", () => {
     // A turri project: the ledger keeps nothing in a folder that is not one.
     writeFileSync("config.turri.yaml", "# a turri project\n");
     try {
-      const { core, pulse } = chatTools();
-      const failed = core.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "", details: { passed: false, landed: false } }) });
+      const { core, pulse } = await chatTools();
+      const failed = core.jobs.start({
+        kind: "regenerate",
+        summary: "app pulse 1",
+        module: "app",
+        run: async () => ({ report: "", details: { passed: false, landed: false } }),
+      });
       await core.jobs.wait(failed.id);
       core.jobs.get(failed.id)!.diagnosis = "The tests import a module the code never wrote.";
       const told = await pulse(failed.id);
@@ -315,11 +364,16 @@ describe("the conform tool while conformance tests are off", () => {
     try {
       writeFileSync("app.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n");
       const tools = new Map<string, { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }>();
-      const pi = new Proxy({}, {
-        get: (_target, key) =>
-          key === "registerTool" ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool) : () => undefined,
-      }) as never;
-      createTurriCore().extension(pi);
+      const pi = new Proxy(
+        {},
+        {
+          get: (_target, key) =>
+            key === "registerTool"
+              ? (tool: { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }> }) => tools.set(tool.name, tool)
+              : () => undefined,
+        },
+      ) as never;
+      await createTurriCore().extension(pi);
       expect(tools.has("turn_on_conformance_tests")).toBe(false);
       const result = await tools.get("conform")!.execute("call", { plain_file: "app.plain" }, undefined, undefined, { hasUI: false });
       expect(result.content[0]!.text).toBe(CONFORMANCE_OFF_REFUSAL);
@@ -340,7 +394,10 @@ describe("config settings for a host", () => {
     expect(host.EFFECT_TEXT[review.effect]).toMatch(/next pulse/);
     expect(host.configSettings().find((setting) => setting.key === "rules-off")!.options).toContain("turri-regeneration");
     const project = mkdtempSync(join(tmpdir(), "turri-read-setting-"));
-    writeFileSync(join(project, "config.turri.yaml"), "review: false\nmodels:\n  coding: { model: anthropic/claude-opus-5-5, thinking: low, turn-limit: 200 }\nagent-env:\n  files: [.env]\n");
+    writeFileSync(
+      join(project, "config.turri.yaml"),
+      "review: false\nmodels:\n  coding: { model: anthropic/claude-opus-5-5, thinking: low, turn-limit: 200 }\nagent-env:\n  files: [.env]\n",
+    );
     expect(host.readSetting(project, "models.coding")).toBe("anthropic/claude-opus-5-5:low");
     expect(host.readSetting(project, "models.coding.turn-limit")).toBe(200);
     expect(host.readSetting(project, "review")).toBe(false);
@@ -353,12 +410,20 @@ describe("the person's own AGENTS.md in ~/.turri", () => {
   /** A turn's start as pi runs it: its context files rendered into the prompt each time a handler reads it. */
   async function turn(contextFiles: Array<{ path: string; content: string }>) {
     const { pi, handlers } = handlersPi();
-    createTurriCore().extension(pi);
+    await createTurriCore().extension(pi);
     const options = { skills: [], contextFiles };
     const render = () => ["pi's own prompt", ...options.contextFiles.map((file) => `## ${file.path}\n${file.content}`)].join("\n\n");
     let forced: string | undefined;
     for (const handler of handlers.get("before_agent_start") ?? []) {
-      const result = (await handler({ get systemPrompt() { return forced ?? render(); }, systemPromptOptions: options }, { hasUI: false })) as { systemPrompt?: string } | undefined;
+      const result = (await handler(
+        {
+          get systemPrompt() {
+            return forced ?? render();
+          },
+          systemPromptOptions: options,
+        },
+        { hasUI: false },
+      )) as { systemPrompt?: string } | undefined;
       if (result?.systemPrompt !== undefined) forced = result.systemPrompt;
     }
     return { files: options.contextFiles, prompt: forced ?? render() };

@@ -35,12 +35,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   };
 });
 
-const {
-  checkpointDelivery,
-  createPulseCheckpoints,
-  runPulseCheckpoint,
-  SUBMIT_PULSE_CHECKPOINT,
-} = await import("../../src/chat/pulse-checkpoint.ts");
+const { checkpointDelivery, createPulseCheckpoints, runPulseCheckpoint, SUBMIT_PULSE_CHECKPOINT } = await import("../../src/chat/pulse-checkpoint.ts");
 const { PULSE_CHECKPOINT_MESSAGE } = await import("../../src/chat/chat-entries.ts");
 import type { Job } from "../../src/pulses/jobs.ts";
 import type { ChatLink } from "../../src/chat/chats.ts";

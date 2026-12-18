@@ -133,7 +133,11 @@ function windowsProcesses(): WindowsProcess[] | undefined {
     "Get-CimInstance Win32_Process | ForEach-Object { " +
     "$started = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }; " +
     "\"$($_.ProcessId)`t$($_.ParentProcessId)`t$started`t$($_.CommandLine -replace '[\r\n\t]', ' ')\" }";
-  const found = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  const found = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    encoding: "utf8",
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (found.status !== 0) return undefined;
   const rows: WindowsProcess[] = [];
   for (const line of found.stdout.split(/\r?\n/)) {
@@ -148,7 +152,7 @@ function windowsProcesses(): WindowsProcess[] | undefined {
 function treeUnder(rows: WindowsProcess[], root: number, since: number): number[] {
   const tree: number[] = [];
   const started = new Map<number, number>([[root, since]]);
-  for (let at = [root]; at.length > 0; ) {
+  for (let at = [root]; at.length > 0;) {
     const next: number[] = [];
     for (const row of rows) {
       const parent = started.get(row.ppid);
@@ -166,7 +170,7 @@ function treeUnder(rows: WindowsProcess[], root: number, since: number): number[
 function ancestry(rows: WindowsProcess[], pid: number): number[] {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const chain = [pid];
-  for (let row = byPid.get(pid); row !== undefined && !chain.includes(row.ppid); ) {
+  for (let row = byPid.get(pid); row !== undefined && !chain.includes(row.ppid);) {
     const parent = byPid.get(row.ppid);
     // Its parent ended: its id may still be the launch's. A parent started after it is another process, given the id since.
     if (parent === undefined) chain.push(row.ppid);
@@ -295,10 +299,14 @@ export function followLaunchedLogs(onLine: (name: string, line: string) => void,
   const offsets = new Map<string, number>();
   return new Promise((done) => {
     // Stopped from outside: followed no further.
-    options.signal?.addEventListener("abort", () => {
-      clearInterval(timer);
-      done();
-    }, { once: true });
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        clearInterval(timer);
+        done();
+      },
+      { once: true },
+    );
     const tick = () => {
       const running = runningLaunched();
       for (const item of listLaunched()) {
@@ -315,7 +323,11 @@ export function followLaunchedLogs(onLine: (name: string, line: string) => void,
         readSync(fd, buffer, 0, buffer.length, from);
         closeSync(fd);
         offsets.set(item.log, size);
-        for (const line of buffer.toString("utf8").split("\n").filter((l) => l !== "")) onLine(item.name, line);
+        for (const line of buffer
+          .toString("utf8")
+          .split("\n")
+          .filter((l) => l !== ""))
+          onLine(item.name, line);
       }
       if (running.length === 0) {
         clearInterval(timer);
@@ -496,7 +508,14 @@ export function listenersOf(port: number): number[] | undefined {
   }
   const found = spawnSync("lsof", ["-t", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" });
   if (found.error !== undefined) return undefined;
-  return [...new Set(found.stdout.split("\n").map((line) => Number(line.trim())).filter((pid) => Number.isInteger(pid) && pid > 0))];
+  return [
+    ...new Set(
+      found.stdout
+        .split("\n")
+        .map((line) => Number(line.trim()))
+        .filter((pid) => Number.isInteger(pid) && pid > 0),
+    ),
+  ];
 }
 
 /** A holder in a line: what it is, and whose - the launch and module a turri started it for. */
@@ -550,7 +569,15 @@ export async function freeHeld(holders: Holder[], held: string): Promise<Freed[]
       seen.add(holder.process.pid);
       const stopped = await stopLaunchedProcesses({ moduleName: holder.process.moduleName, name: holder.process.name, pid: holder.process.pid });
       for (const item of stopped) {
-        freed.push({ name: item.name, moduleName: item.moduleName, pid: item.pid, held, ...(item.url !== undefined ? { url: item.url } : {}), ...(item.launch !== undefined ? { launch: item.launch } : {}), ...(item.commit !== undefined ? { commit: item.commit } : {}) });
+        freed.push({
+          name: item.name,
+          moduleName: item.moduleName,
+          pid: item.pid,
+          held,
+          ...(item.url !== undefined ? { url: item.url } : {}),
+          ...(item.launch !== undefined ? { launch: item.launch } : {}),
+          ...(item.commit !== undefined ? { commit: item.commit } : {}),
+        });
       }
     } else if (holder.kind === "left") {
       const record = holder.record;
@@ -562,7 +589,15 @@ export async function freeHeld(holders: Holder[], held: string): Promise<Freed[]
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline && groupAlive(record.pgid)) await sleep(100);
       if (groupAlive(record.pgid)) signalGroup(record.pgid, "SIGKILL", WINDOWS ? groupOf(record) : undefined);
-      freed.push({ name: record.name, moduleName: record.moduleName, pid: record.pid, held, earlier: true, ...(record.url !== undefined ? { url: record.url } : {}), ...(record.commit !== undefined ? { commit: record.commit } : {}) });
+      freed.push({
+        name: record.name,
+        moduleName: record.moduleName,
+        pid: record.pid,
+        held,
+        earlier: true,
+        ...(record.url !== undefined ? { url: record.url } : {}),
+        ...(record.commit !== undefined ? { commit: record.commit } : {}),
+      });
     }
   }
   return freed;
@@ -570,7 +605,10 @@ export async function freeHeld(holders: Holder[], held: string): Promise<Freed[]
 
 /** What was freed for a launch, in a line - for its summary. */
 export function describeFreed(freed: Freed, forName: string): string {
-  const whose = freed.earlier === true ? `an earlier turri session's launch of ${freed.moduleName}` : `${freed.moduleName}'s launch${freed.launch !== undefined ? ` ${freed.launch}` : ""}`;
+  const whose =
+    freed.earlier === true
+      ? `an earlier turri session's launch of ${freed.moduleName}`
+      : `${freed.moduleName}'s launch${freed.launch !== undefined ? ` ${freed.launch}` : ""}`;
   return `Stopped ${freed.name} (pid ${freed.pid}${freed.url !== undefined ? `, ${freed.url}` : ""}), from ${whose}${freed.commit !== undefined ? ` at ${freed.commit}` : ""}: it held ${freed.held}, which ${forName} needs.`;
 }
 
@@ -639,18 +677,28 @@ export interface StartResult {
  * turri's - it is stopped, said, and the port taken; by anything else - another turri still running, a program turri did
  * not start - nothing is stopped and nothing started, and what holds it is said, whose it is, and how the person frees it.
  */
-async function takePort(port: number, host: string, input: { name: string; moduleName: string; logDir: string; launch?: { id: string; commit: string }; freed?: (freed: Freed[]) => void }): Promise<{ ok: boolean; text: string }> {
+async function takePort(
+  port: number,
+  host: string,
+  input: { name: string; moduleName: string; logDir: string; launch?: { id: string; commit: string }; freed?: (freed: Freed[]) => void },
+): Promise<{ ok: boolean; text: string }> {
   const notStarted = `so ${input.name} was not started. Do not move the app to another port: tell the person what holds it, whose it is and how to free it, as said here.`;
   const pids = listenersOf(port);
   if (pids === undefined || pids.length === 0) {
-    return { ok: false, text: `Port ${port} is in use already, and turri cannot tell what holds it here${pids === undefined ? " (there is no lsof)" : ""} - ${notStarted}` };
+    return {
+      ok: false,
+      text: `Port ${port} is in use already, and turri cannot tell what holds it here${pids === undefined ? " (there is no lsof)" : ""} - ${notStarted}`,
+    };
   }
   const holders = pids.map((pid) => whoHolds(pid, input.logDir));
   // This launch's own: two of its servers on one port is the agent's to sort out, not turri's to stop.
   const own = holders.filter((holder) => holder.kind === "this" && holder.process.launch !== undefined && holder.process.launch === input.launch?.id);
   const others = holders.filter((holder) => !own.includes(holder) && !turriFrees(holder));
   if (own.length > 0 || others.length > 0) {
-    const lines = [...own, ...others].map((holder) => `- ${describeHolder(holder)}.${own.includes(holder) ? " This launch started it itself: activate it again under the same name to restart it." : ` ${howToFree(holder)}`}`);
+    const lines = [...own, ...others].map(
+      (holder) =>
+        `- ${describeHolder(holder)}.${own.includes(holder) ? " This launch started it itself: activate it again under the same name to restart it." : ` ${howToFree(holder)}`}`,
+    );
     return { ok: false, text: [`Port ${port} is held by:`, ...lines, notStarted].join("\n") };
   }
   const freed = await freeHeld(holders, `port ${port}`);
@@ -661,7 +709,11 @@ async function takePort(port: number, host: string, input: { name: string; modul
     const still = (listenersOf(port) ?? []).map((pid) => whoHolds(pid, input.logDir));
     return {
       ok: false,
-      text: [`Port ${port} is still held, after turri stopped what its own launches had there:`, ...still.map((holder) => `- ${describeHolder(holder)}. ${howToFree(holder)}`), notStarted].join("\n"),
+      text: [
+        `Port ${port} is still held, after turri stopped what its own launches had there:`,
+        ...still.map((holder) => `- ${describeHolder(holder)}. ${howToFree(holder)}`),
+        notStarted,
+      ].join("\n"),
     };
   }
   return { ok: true, text: freed.map((each) => describeFreed(each, input.name)).join("\n") };
@@ -670,7 +722,9 @@ async function takePort(port: number, host: string, input: { name: string; modul
 /** A folder's entries as a listing says them - folders with a slash - or that it is empty. */
 function listing(dir: string): string {
   try {
-    const entries = readdirSync(dir, { withFileTypes: true }).map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name)).sort();
+    const entries = readdirSync(dir, { withFileTypes: true })
+      .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+      .sort();
     if (entries.length === 0) return "nothing";
     return entries.length > 40 ? `${entries.slice(0, 40).join(", ")} and ${entries.length - 40} more` : entries.join(", ");
   } catch {
@@ -797,7 +851,8 @@ export async function startLaunched(input: {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (started.exited !== undefined) return failed(ended());
-    if (await answers(url.href)) return { ok: true, text: said(`${input.name} is up at ${url.href} (pid ${started.pid}); its output is in ${log}.`), process: started };
+    if (await answers(url.href))
+      return { ok: true, text: said(`${input.name} is up at ${url.href} (pid ${started.pid}); its output is in ${log}.`), process: started };
     await sleep(1000);
   }
   return failed(`is running, but nothing answered at ${url.href} in ${Math.round(READY_TIMEOUT_MS / 1000)}s`);

@@ -63,7 +63,12 @@ export const QUESTION_NUDGES = 2;
 
 /** Whether a reply ends on a question: its last line, its markdown left aside, ends with a question mark. */
 export function endsOnQuestion(reply: string): boolean {
-  const last = reply.trim().split("\n").filter((line) => line.trim() !== "").at(-1) ?? "";
+  const last =
+    reply
+      .trim()
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .at(-1) ?? "";
   return /\?$/.test(last.replace(/[*_`)\]"'\s]+$/, ""));
 }
 
@@ -133,10 +138,7 @@ export function compileSkill(opts: {
       const context = index === 0 ? opts.context : undefined;
       await opts.beforeStep?.(step.name);
       const note = state.critique ? undefined : opts.stepNote?.(step.name);
-      const prompt = [
-        resuming === step.name && !state.critique ? resumePrompt(step) : stepPrompt(skill, step, state.critique, context),
-        note,
-      ]
+      const prompt = [resuming === step.name && !state.critique ? resumePrompt(step) : stepPrompt(skill, step, state.critique, context), note]
         .filter((part) => part !== undefined && part !== "")
         .join("\n\n");
       resuming = undefined;
@@ -184,12 +186,7 @@ export function compileSkill(opts: {
         report.liveReview?.(step.name, live.passes(), settled.findings.length);
         if (!settled.clean) {
           const attempts = state.attempts[step.name] ?? 1;
-          const decision: Decision =
-            review.onFail === "abort"
-              ? "abort"
-              : review.onFail === "retry" && attempts <= review.maxRetries
-                ? "retry"
-                : "escalate";
+          const decision: Decision = review.onFail === "abort" ? "abort" : review.onFail === "retry" && attempts <= review.maxRetries ? "retry" : "escalate";
           const critique = describeFindings(settled.findings);
           report.outcome(step.name, decision, critique);
           return { decision, critique };
@@ -237,12 +234,12 @@ export function compileSkill(opts: {
     });
 
     graph.addNode(escalateNode(step.name), async (state: GenomeStateType) => {
-      const answer = interrupt({
+      const answer = interrupt<unknown, { approved?: boolean } | boolean | undefined>({
         step: step.name,
         artifact: state.artifacts[step.name] ?? "",
         critique: state.critique,
         question: `Review gate on '${step.name}' could not be satisfied. Accept the artifact anyway?`,
-      }) as { approved?: boolean } | boolean | undefined;
+      });
 
       const approved = typeof answer === "boolean" ? answer : Boolean(answer?.approved);
       // Accepted, the rejection stays with this step - the next one must not take it for its own.
@@ -258,22 +255,17 @@ export function compileSkill(opts: {
       return END;
     };
 
-    graph.addConditionalEdges(gateNode(step.name), route, [
-      nextNode,
-      stepNode(step.name),
-      escalateNode(step.name),
-      END,
-    ]);
-    graph.addConditionalEdges(
-      escalateNode(step.name),
-      (state: GenomeStateType) => (state.decision === "advance" ? nextNode : END),
-      [nextNode, END],
-    );
+    graph.addConditionalEdges(gateNode(step.name), route, [nextNode, stepNode(step.name), escalateNode(step.name), END]);
+    graph.addConditionalEdges(escalateNode(step.name), (state: GenomeStateType) => (state.decision === "advance" ? nextNode : END), [nextNode, END]);
   });
 
   // Every step is a possible entry point, so none is unreachable when a resumed run starts
   // part-way through; which one is taken is decided here.
   const first = opts.startAt !== undefined && skill.steps.some((s) => s.name === opts.startAt) ? opts.startAt : skill.steps[0]!.name;
-  graph.addConditionalEdges(START, () => stepNode(first), skill.steps.map((s) => stepNode(s.name)));
+  graph.addConditionalEdges(
+    START,
+    () => stepNode(first),
+    skill.steps.map((s) => stepNode(s.name)),
+  );
   return graph;
 }

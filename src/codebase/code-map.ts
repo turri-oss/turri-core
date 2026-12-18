@@ -56,7 +56,9 @@ export function readCodeMap(codeDir: string): CodeMap {
 
 /** Write a code map, sorted so its diffs read: none left, the file goes. */
 export function writeCodeMap(codeDir: string, map: CodeMap): void {
-  const specs = Object.keys(map).filter((spec) => Object.keys(map[spec]!).length > 0).sort();
+  const specs = Object.keys(map)
+    .filter((spec) => Object.keys(map[spec]!).length > 0)
+    .sort();
   if (specs.length === 0) {
     rmSync(mapFile(codeDir), { force: true });
     return;
@@ -67,7 +69,8 @@ export function writeCodeMap(codeDir: string, map: CodeMap): void {
 }
 
 /** Kept out of the map: the harness's own files and lockfiles - long, generated, and no functional spec's. */
-const NOT_MAPPED = /(^|\/)(\.turri[^/]*|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
+const NOT_MAPPED =
+  /(^|\/)(\.turri[^/]*|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
 
 /**
  * The code map once a pulse lands: `files` the ones its diff changed or added, `built` the functional specs it built

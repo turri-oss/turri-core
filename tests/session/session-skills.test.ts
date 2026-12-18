@@ -76,7 +76,14 @@ describe("what a skill run says", () => {
     try {
       const said: SkillReport[] = [];
       await turri.skills.run({ dir: "own/drafting" }, { onReport: (report) => said.push(report) });
-      const gate = { rubric: "rubrics/draft.md", judges: 2, quorum: "all", onFail: "retry", maxRetries: 2, continuous: { rubric: "rubrics/live.md", judges: 1 } };
+      const gate = {
+        rubric: "rubrics/draft.md",
+        judges: 2,
+        quorum: "all",
+        onFail: "retry",
+        maxRetries: 2,
+        continuous: { rubric: "rubrics/live.md", judges: 1 },
+      };
       expect(said).toEqual([
         { kind: "start", skill: "drafting", steps: [{ name: "draft", gate }] },
         { kind: "step", step: "draft", attempt: 1 },
@@ -103,7 +110,14 @@ describe("what a skill run says", () => {
     process.on("warning", warn);
     const turri = await createTurri();
     try {
-      const result = await turri.skills.run({ dir: "own/drafting" }, { onReport: () => { throw new Error("drawn badly"); } });
+      const result = await turri.skills.run(
+        { dir: "own/drafting" },
+        {
+          onReport: () => {
+            throw new Error("drawn badly");
+          },
+        },
+      );
       expect(result.output).toBe("the draft");
       await new Promise((resolve) => setImmediate(resolve));
       expect(warned).toContain("drawn badly");
@@ -149,7 +163,9 @@ describe("a skill run outside any chat", () => {
     const turri = await createTurri();
     try {
       await expect(turri.skills.run({ dir: "own/missing" })).rejects.toSatisfy(code("not-found"));
-      await expect(turri.skills.run({ dir: "own/nameless" })).rejects.toSatisfy((error: unknown) => isTurriError(error, "refused") && /name/.test((error as Error).message));
+      await expect(turri.skills.run({ dir: "own/nameless" })).rejects.toSatisfy(
+        (error: unknown) => isTurriError(error, "refused") && /name/.test((error as Error).message),
+      );
       expect(runs).toEqual([]);
     } finally {
       await turri.dispose();

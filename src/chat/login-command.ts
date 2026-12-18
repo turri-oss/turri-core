@@ -1,12 +1,21 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { applyBedrockRegion } from "../models/index.ts";
-import { projectModels, readProjectConfig } from "../project/index.ts";
-import { initConfig, makerLabel, signInHelp } from "../models/index.ts";
-import type { ModelPair } from "../project/index.ts";
-import { askLogin, loginContext, providersOf, type LoginQuestions } from "../models/index.ts";
-import { installedModelRuntime } from "../models/index.ts";
-import { piModelCatalogue, signIn as signInHint, type ModelCatalogue } from "../models/index.ts";
-import { signInState, type SignInSource, type SignInState } from "../models/index.ts";
+import {
+  applyBedrockRegion,
+  askLogin,
+  initConfig,
+  installedModelRuntime,
+  loginContext,
+  makerLabel,
+  piModelCatalogue,
+  providersOf,
+  signInHelp,
+  signIn as signInHint,
+  signInState,
+  type LoginQuestions,
+  type ModelCatalogue,
+  type SignInState,
+} from "../models/index.ts";
+import { projectModels, readProjectConfig, type ModelPair } from "../project/index.ts";
 
 /**
  * `/login` in the chat: `turri login`'s questions (login.ts) - which models the project runs on, the file's own kept or
@@ -42,7 +51,7 @@ function stateOf(ctx: ExtensionContext, provider: string): SignInState {
   } catch {
     /* a registry let go: as if signed in with no account */
   }
-  return signInState(registry as unknown as SignInSource, provider, usingOAuth);
+  return signInState(registry, provider, usingOAuth);
 }
 
 /** Whether pi has credentials for a provider here: a key, a sign-in, an AWS profile. */
@@ -90,7 +99,9 @@ export function registerLogin(pi: ExtensionAPI, options: LoginCommandOptions): v
     const shell = state.others.find((way) => way.type === "environment");
     const choices = [
       { label: "Keep it", detail: state.how! },
-      ...(options.signIn !== undefined && signIn.length > 0 ? [{ label: "Sign in another way", detail: signIn.map((way) => way.label.charAt(0).toLowerCase() + way.label.slice(1)).join(", or ") }] : []),
+      ...(options.signIn !== undefined && signIn.length > 0
+        ? [{ label: "Sign in another way", detail: signIn.map((way) => way.label.charAt(0).toLowerCase() + way.label.slice(1)).join(", or ") }]
+        : []),
       ...(shell !== undefined ? [shell] : []),
     ];
     if (choices.length === 1) return;
@@ -146,7 +157,8 @@ export function registerLogin(pi: ExtensionAPI, options: LoginCommandOptions): v
       if (missing.length > 0) {
         // One dialog at a time: the first now, the rest named - each /login <provider> once this one is done.
         const [first, ...rest] = missing;
-        if (rest.length > 0) ctx.ui.notify(`Then sign in to ${rest.map(makerLabel).join(" and ")} too: ${rest.map((entry) => `/login ${entry}`).join(", ")}.`, "info");
+        if (rest.length > 0)
+          ctx.ui.notify(`Then sign in to ${rest.map(makerLabel).join(" and ")} too: ${rest.map((entry) => `/login ${entry}`).join(", ")}.`, "info");
         await signInTo(first!, ctx, options.signIn === undefined ? signInHelp(models) : undefined);
       }
       // The chats on the models written - once signed in, so they can be reached; still signed out, the chat says so itself.

@@ -184,21 +184,33 @@ const anything: unknown = new Proxy(() => undefined, {
 async function systemPrompt(session: Session): Promise<string> {
   let prompt = "pi's own";
   for (const handler of session.handlers.get("before_agent_start") ?? []) {
-    const result = (await handler({ type: "before_agent_start", prompt: "BEGIN", systemPrompt: prompt, systemPromptOptions: { skills: [] } }, anything)) as { systemPrompt?: string } | undefined;
+    const result = (await handler({ type: "before_agent_start", prompt: "BEGIN", systemPrompt: prompt, systemPromptOptions: { skills: [] } }, anything)) as
+      { systemPrompt?: string } | undefined;
     if (result?.systemPrompt !== undefined) prompt = result.systemPrompt;
   }
   return prompt;
 }
 
 /** A host's browser tool, as pi defines one. */
-const browser = { name: "browser_open", label: "Open", description: "Opens a page in the preview pane.", parameters: {}, execute: async () => ({ content: [] }) };
+const browser = {
+  name: "browser_open",
+  label: "Open",
+  description: "Opens a page in the preview pane.",
+  parameters: {},
+  execute: async () => ({ content: [] }),
+};
 
 /** A host's chats, the sentinel opened by a pulse that landed: the sentinel's session. */
 async function sentinelOf(options: Parameters<typeof createTurri>[0]): Promise<Session> {
   const turri = await createTurri(options);
   const mine = await turri.openChat();
   turri.focus(mine.id);
-  const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+  const job = turri.jobs.start({
+    kind: "regenerate",
+    summary: "app pulse 1",
+    module: "app",
+    run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+  });
   await turri.jobs.wait(job.id);
   await settled();
   return sessions[1]!;
@@ -226,7 +238,12 @@ describe("the sentinel in a host", () => {
     const turri = await createTurri();
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
     const sentinel = turri.chats().find((chat) => chat.role === SENTINEL);
@@ -241,7 +258,14 @@ describe("the sentinel in a host", () => {
     const turri = await createTurri({ pulseEndsShown: true });
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => { throw new Error("unit tests exited 1"); } });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => {
+        throw new Error("unit tests exited 1");
+      },
+    });
     await turri.jobs.wait(job.id);
     await settled();
     expect(sessions[0]!.delivered).toMatchObject([{ customType: "turri_job", turn: true }]);
@@ -253,7 +277,12 @@ describe("the sentinel in a host", () => {
     const turri = await createTurri();
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
     await start(sessions[1]!);
@@ -263,7 +292,7 @@ describe("the sentinel in a host", () => {
 
   it("tries what is launched with the host's tools where the person watches, given the host's surface, its shell kept for what they cannot show", async () => {
     const surface = "The preview pane beside the chat shows the page you open with browser_open.";
-    const prompt = await systemPrompt(await sentinelOf({ sentinel: { tools: [browser as never], surface } }));
+    const prompt = await systemPrompt(await sentinelOf({ sentinel: { tools: [browser], surface } }));
     expect(prompt).toContain(`<surface>\n${surface}\n</surface>`);
     expect(prompt).toContain("Try what is launched with browser_open, where the person can watch");
     expect(prompt).not.toContain("The person does not watch you");
@@ -271,14 +300,16 @@ describe("the sentinel in a host", () => {
   });
 
   it("is not watched, the host's tools only to test with as well, when the host gives no surface", async () => {
-    const prompt = await systemPrompt(await sentinelOf({ sentinel: { tools: [browser as never] } }));
+    const prompt = await systemPrompt(await sentinelOf({ sentinel: { tools: [browser] } }));
     expect(prompt).not.toContain("<surface>");
     expect(prompt).toContain("The person does not watch you");
     expect(prompt).toContain("The host gives you browser_open to test with as well.");
   });
 
   it("leaves the last word on its prompt to the host's systemPrompt", async () => {
-    const prompt = await systemPrompt(await sentinelOf({ sentinel: { surface: "The preview pane." }, systemPrompt: (built) => built.replace("The preview pane.", "The host's pane.") }));
+    const prompt = await systemPrompt(
+      await sentinelOf({ sentinel: { surface: "The preview pane." }, systemPrompt: (built) => built.replace("The preview pane.", "The host's pane.") }),
+    );
     expect(prompt).toContain("<surface>\nThe host's pane.\n</surface>");
   });
 
@@ -287,18 +318,32 @@ describe("the sentinel in a host", () => {
     const turri = await createTurri({ onNotice: (notice) => heard.push({ id: notice.id, chat: notice.chat }) });
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
     const tools = sessions[1]!.tools;
-    for (const name of ["read", "bash", "grep", "write", "edit", "resume", "notify_person", "conclude", "keep_guidance", "who_holds"]) expect(tools.has(name), name).toBe(true);
+    for (const name of ["read", "bash", "grep", "write", "edit", "resume", "notify_person", "conclude", "keep_guidance", "who_holds"])
+      expect(tools.has(name), name).toBe(true);
     // A tool of the chat's that is not its own is refused when it calls it.
     const guard = sessions[1]!.handlers.get("tool_call")!;
-    const refused = (await Promise.all(guard.map((handler) => handler({ type: "tool_call", toolName: "regenerate", toolCallId: "c", input: {} }, {})))).find((result) => result !== undefined) as { block?: boolean; reason?: string } | undefined;
+    const refused = (await Promise.all(guard.map((handler) => handler({ type: "tool_call", toolName: "regenerate", toolCallId: "c", input: {} }, {})))).find(
+      (result) => result !== undefined,
+    ) as { block?: boolean; reason?: string } | undefined;
     expect(refused).toMatchObject({ block: true, reason: expect.stringContaining("not one of the sentinel's tools") });
     const result = await tools.get("notify_person")!.execute(
       "call",
-      { severity: "error", summary: "the home page answers 500", evidence: ["GET / → 500"], actions: [{ label: "Regenerate fs 1 again", task: "regenerate app.plain fs 1 again" }], pulse: job.id },
+      {
+        severity: "error",
+        summary: "the home page answers 500",
+        evidence: ["GET / → 500"],
+        actions: [{ label: "Regenerate fs 1 again", task: "regenerate app.plain fs 1 again" }],
+        pulse: job.id,
+      },
       undefined,
       undefined,
       {},
@@ -315,16 +360,36 @@ describe("the sentinel in a host", () => {
   });
 
   it("never writes ***plain through a host's command either - the person's chat may", async () => {
-    const terminal = { name: "terminal_run", label: "Run", description: "Runs a command in the preview's terminal.", parameters: {}, execute: async () => ({ content: [] }) };
-    const turri = await createTurri({ sentinel: { tools: [terminal as never] } });
+    const terminal = {
+      name: "terminal_run",
+      label: "Run",
+      description: "Runs a command in the preview's terminal.",
+      parameters: {},
+      execute: async () => ({ content: [] }),
+    };
+    const turri = await createTurri({ sentinel: { tools: [terminal] } });
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
     const call = async (session: Session, command: string) =>
-      (await Promise.all((session.handlers.get("tool_call") ?? []).map((handler) => handler({ type: "tool_call", toolName: "terminal_run", toolCallId: "c", input: { command } }, {})))).find((result) => result !== undefined) as { block?: boolean; reason?: string } | undefined;
-    expect(await call(sessions[1]!, "sed -i 's/hello/hi/' app.plain")).toMatchObject({ block: true, reason: expect.stringContaining("app.plain is ***plain: the sentinel never changes it") });
+      (
+        await Promise.all(
+          (session.handlers.get("tool_call") ?? []).map((handler) =>
+            handler({ type: "tool_call", toolName: "terminal_run", toolCallId: "c", input: { command } }, {}),
+          ),
+        )
+      ).find((result) => result !== undefined) as { block?: boolean; reason?: string } | undefined;
+    expect(await call(sessions[1]!, "sed -i 's/hello/hi/' app.plain")).toMatchObject({
+      block: true,
+      reason: expect.stringContaining("app.plain is ***plain: the sentinel never changes it"),
+    });
     expect(await call(sessions[1]!, "./dist/app/todo add milk")).toBeUndefined();
     expect(await call(sessions[0]!, "sed -i 's/hello/hi/' app.plain")).toBeUndefined();
     // Nor starts the code in plain_modules - what nobody launched - though it reads it.
@@ -342,7 +407,12 @@ describe("the sentinel in a host", () => {
     const mine = await turri.openChat();
     turri.focus(mine.id);
     const pulse = async (summary: string) => {
-      const job = turri.jobs.start({ kind: "regenerate", summary, module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+      const job = turri.jobs.start({
+        kind: "regenerate",
+        summary,
+        module: "app",
+        run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+      });
       await turri.jobs.wait(job.id);
       await settled();
       return job;
@@ -372,7 +442,9 @@ describe("the sentinel in a host", () => {
     expect(over).toEqual(["ignored"]);
     expect(sessions[0]!.sent).toEqual(["turri_job_landed"]);
     const guidance = readFileSync(join(".turri", "sentinel.md"), "utf8");
-    expect(guidance).toContain("The person chose to leave this in app as the build has it - do not raise it again unless the build no longer does what they accepted");
+    expect(guidance).toContain(
+      "The person chose to leave this in app as the build has it - do not raise it again unless the build no longer does what they accepted",
+    );
     expect(guidance).toContain("passwords over 72 bytes (the build refuses them with 422)");
     // A later pulse, in a conversation of its own, is told it.
     await pulse("app pulse 2");
@@ -387,7 +459,12 @@ describe("the sentinel in a host", () => {
     const mine = await turri.openChat();
     turri.focus(mine.id);
     for (const summary of ["app pulse 1", "app pulse 2"]) {
-      const job = turri.jobs.start({ kind: "regenerate", summary, module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+      const job = turri.jobs.start({
+        kind: "regenerate",
+        summary,
+        module: "app",
+        run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+      });
       await turri.jobs.wait(job.id);
       await settled();
     }
@@ -412,19 +489,26 @@ describe("the sentinel in a host", () => {
       await turri.closeChat(mine.id);
       reportModelEvent({ kind: "call", role: "planner", usage: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0.25 } });
       for (const cost of [2, 4]) {
-        const pulse = turri.jobs.start({ kind: "regenerate", summary: "app pulse", module: "app", run: async () => {
-          const usage = { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, cost };
-          reportUsage(usage);
-          reportModelEvent({ kind: "call", role: "coding", usage });
-          return { report: "done", details: { passed: true, landed: true } };
-        } });
+        const pulse = turri.jobs.start({
+          kind: "regenerate",
+          summary: "app pulse",
+          module: "app",
+          run: async () => {
+            const usage = { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, cost };
+            reportUsage(usage);
+            reportModelEvent({ kind: "call", role: "coding", usage });
+            return { report: "done", details: { passed: true, landed: true } };
+          },
+        });
         await turri.jobs.wait(pulse.id);
         await settled();
         sessions.at(-1)!.cost = cost;
       }
       expect(sessions).toHaveLength(4);
       expect(turri.spending()).toEqual({ chat: 1, sentinel: 6, regeneration: 6, other: [{ role: "planner", cost: 0.25 }] });
-    } finally { await turri.dispose(); }
+    } finally {
+      await turri.dispose();
+    }
   });
 });
 
@@ -442,7 +526,12 @@ describe("asking to start the sentinel in a host", () => {
     const turri = await createTurri({ onNotice: (notice) => heard.push(notice) });
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
     return { turri, mine, heard };
@@ -450,7 +539,19 @@ describe("asking to start the sentinel in a host", () => {
 
   it("puts the question to the person before it first opens - what it does said in it - and holds the pulse until they answer", async () => {
     const { turri, mine, heard } = await asked();
-    expect(heard).toMatchObject([{ kind: "sentinel-start", chat: mine.id, severity: "info", actions: [{ label: "Start the sentinel" }, { label: "Start it, and don't ask again" }, { label: "Not this session" }, { label: "Turn it off for this project" }] }]);
+    expect(heard).toMatchObject([
+      {
+        kind: "sentinel-start",
+        chat: mine.id,
+        severity: "info",
+        actions: [
+          { label: "Start the sentinel" },
+          { label: "Start it, and don't ask again" },
+          { label: "Not this session" },
+          { label: "Turn it off for this project" },
+        ],
+      },
+    ]);
     expect(heard[0]!.summary).toBe("app regenerate finished - start the sentinel, a background tab that reviews each finished pulse?");
     expect(turri.chats().find((chat) => chat.role === SENTINEL)).toBeUndefined();
     expect(sessions[0]!.sent).toEqual([]);
@@ -472,7 +573,12 @@ describe("asking to start the sentinel in a host", () => {
     expect(await turri.answer(heard[0]!.id, { dismiss: true })).toBe("dismissed");
     await settled();
     expect(sessions[0]!.sent).toEqual(["turri_job"]);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 2", module: "app", run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 2",
+      module: "app",
+      run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
     expect(heard).toHaveLength(1);
@@ -500,7 +606,8 @@ describe("a check a host asks of the sentinel", () => {
   });
   afterEach(() => process.chdir(cwd));
 
-  const APP = (specs: string[]) => `***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${specs.map((id) => `# ${id}\n${id.replace("-", " ")} as said.`).join("\n\n")}\n`;
+  const APP = (specs: string[]) =>
+    `***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n${specs.map((id) => `# ${id}\n${id.replace("-", " ")} as said.`).join("\n\n")}\n`;
 
   /** app built from its ***plain as it is, its code landed: committed in its history. */
   async function built(specs: string[], code = "print(1)\n") {
@@ -531,8 +638,12 @@ describe("a check a host asks of the sentinel", () => {
     writeFileSync("app.plain", APP(["add-task", "remove-task"]));
     const { turri } = await host();
     expect(turri.check({ module: "web", funcIds: ["add-task"] })).toEqual({ refused: expect.stringContaining("There is no module web in the project") });
-    expect(turri.check({ module: "app", funcIds: ["app:add-task", "app:rename-task"] })).toEqual({ refused: "No such functional spec: app has no rename-task." });
-    expect(turri.check({ module: "app", funcIds: ["app:remove-task"] })).toEqual({ refused: "Not built in app's codebase as its ***plain has it now: app:remove-task." });
+    expect(turri.check({ module: "app", funcIds: ["app:add-task", "app:rename-task"] })).toEqual({
+      refused: "No such functional spec: app has no rename-task.",
+    });
+    expect(turri.check({ module: "app", funcIds: ["app:remove-task"] })).toEqual({
+      refused: "Not built in app's codebase as its ***plain has it now: app:remove-task.",
+    });
     expect(turri.check({ module: "app", funcIds: [] })).toEqual({ refused: expect.stringContaining("Name at least one") });
     writeFileSync("broken.plain", "***functional specs***\n\nno heading\n");
     expect(turri.check({ module: "broken", funcIds: ["x"] })).toEqual({ refused: expect.stringContaining("broken does not parse") });
@@ -576,7 +687,15 @@ describe("a check a host asks of the sentinel", () => {
     const { turri, heard } = await host();
     const asked = turri.check({ module: "app", funcIds: ["add-task"] }) as { check: string };
     await settled();
-    expect(heard).toEqual([{ check: asked.check, job: undefined, module: "app", verdict: "unchecked", summary: "Not checked: nothing of app is launched to test it in - ask the chat to try it first, which launches it." }]);
+    expect(heard).toEqual([
+      {
+        check: asked.check,
+        job: undefined,
+        module: "app",
+        verdict: "unchecked",
+        summary: "Not checked: nothing of app is launched to test it in - ask the chat to try it first, which launches it.",
+      },
+    ]);
     expect(launches).toEqual([]);
     expect(sessions[1]?.sent ?? []).toEqual([]);
   });
@@ -635,7 +754,12 @@ describe("a chat's shell", () => {
   it("installs nothing and changes no setting of the machine's, asked or not - and says what to do instead", async () => {
     const turri = await createTurri();
     await turri.openChat();
-    for (const command of ["brew install openjdk@21", "mise use -g java@21", "echo 'export PATH=/opt/x:$PATH' >> ~/.zshrc", "git config --global init.defaultBranch main"]) {
+    for (const command of [
+      "brew install openjdk@21",
+      "mise use -g java@21",
+      "echo 'export PATH=/opt/x:$PATH' >> ~/.zshrc",
+      "git config --global init.defaultBranch main",
+    ]) {
       expect(await guarded(command), command).toMatchObject({ block: true, reason: expect.stringContaining("turri changes nothing of this machine's") });
     }
     expect((await guarded("brew install node"))!.reason).toContain("give the person the exact command to run themselves");
@@ -648,7 +772,9 @@ describe("a chat's shell", () => {
     const turri = await createTurri();
     await turri.openChat();
     const handlers = sessions[0]!.handlers.get("tool_call") ?? [];
-    const results = await Promise.all(handlers.map((handler) => handler({ type: "tool_call", toolName: "terminal_run", toolCallId: "c", input: { command: "brew install node" } }, {})));
+    const results = await Promise.all(
+      handlers.map((handler) => handler({ type: "tool_call", toolName: "terminal_run", toolCallId: "c", input: { command: "brew install node" } }, {})),
+    );
     expect(results.find((result) => result !== undefined)).toMatchObject({ block: true, reason: expect.stringContaining("brew installs into the system") });
   });
 });
@@ -667,10 +793,17 @@ describe("a host that shows each pulse's end itself (pulseEndsShown)", () => {
     const turri = await createTurri(options);
     const mine = await turri.openChat();
     turri.focus(mine.id);
-    const job = turri.jobs.start({ kind: "regenerate", summary: "app pulse 1", module: "app", run: async () => ({ report: "Authentication configuration landed.", details: { passed: true, landed: true } }) });
+    const job = turri.jobs.start({
+      kind: "regenerate",
+      summary: "app pulse 1",
+      module: "app",
+      run: async () => ({ report: "Authentication configuration landed.", details: { passed: true, landed: true } }),
+    });
     await turri.jobs.wait(job.id);
     await settled();
-    await sessions[1]!.tools.get("conclude")!.execute("call", { pulse: job.id, verdict: "holds", summary: "POST /login answers 200 with a token" }, undefined, undefined, {});
+    await sessions[1]!.tools
+      .get("conclude")!
+      .execute("call", { pulse: job.id, verdict: "holds", summary: "POST /login answers 200 with a token" }, undefined, undefined, {});
     return sessions[0]!.delivered;
   }
 

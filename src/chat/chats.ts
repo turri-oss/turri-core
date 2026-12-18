@@ -1,14 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { SessionManager, type AgentSession, type ExtensionAPI, type ExtensionContext, type ExtensionFactory, type ExtensionUIContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import {
+  SessionManager,
+  type AgentSession,
+  type ExtensionAPI,
+  type ExtensionContext,
+  type ExtensionFactory,
+  type ExtensionUIContext,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import type { AskUserIO } from "../agent/index.ts";
 import type { SubagentRegistry, SubagentRun } from "../capture/index.ts";
 import { currentChat, inChat, type ChatScope } from "../context/index.ts";
-import type { Launch } from "../launch/index.ts";
+import type { Launch, SentinelLaunches } from "../launch/index.ts";
 import { firstLine, record } from "../ledger/index.ts";
 import { adoptRun, debugMode, forgetChat, forgetSessionFile, recordRun, type ChatRecord, type RunRecord, type SentinelSetting } from "../project/index.ts";
 import { pulseModule, type Job, type JobRegistry } from "../pulses/index.ts";
-import { newNotice, noticeTask, SENTINEL, sentinelStartChoice, wentWrong, type ChatRole, type Conclusion, type Notice, type NoticeAnswer, type NoticeInput, type SentinelCheck } from "../sentinel/index.ts";
+import {
+  newNotice,
+  noticeTask,
+  SENTINEL,
+  sentinelStartChoice,
+  wentWrong,
+  type ChatRole,
+  type Conclusion,
+  type Notice,
+  type NoticeAnswer,
+  type NoticeInput,
+  type SentinelCheck,
+} from "../sentinel/index.ts";
 import type { ModelOutOfReach } from "./chat-model.ts";
 import { emitSessionEvent, type SessionEvent } from "./events.ts";
 import type { PulseCheckpointFinding } from "./pulse-checkpoint.ts";
@@ -319,7 +339,6 @@ export interface CoreOptions {
   launches?: SentinelLaunches;
 }
 
-import type { SentinelLaunches } from "../launch/index.ts";
 /** A chat's session, as stopping what it does reaches it. */
 export type Stoppable = Pick<AgentSession, "isStreaming" | "isCompacting" | "isRetrying" | "isBashRunning" | "abort" | "abortBash">;
 
@@ -332,7 +351,10 @@ export const INTERRUPT_SETTLE_MS = 500;
  * terminal. A chat doing nothing gets `idle`'s answer - the session ended - unless the last interrupt, at `lastStop`,
  * stopped something a moment ago: then it is `ignored`.
  */
-export function interruptChat<R>(session: Stoppable, asked: { lastStop: number; now?: number; stopTurn?: () => void; idle: () => R }): "stopped" | "ignored" | R {
+export function interruptChat<R>(
+  session: Stoppable,
+  asked: { lastStop: number; now?: number; stopTurn?: () => void; idle: () => R },
+): "stopped" | "ignored" | R {
   if (session.isBashRunning || session.isStreaming || session.isCompacting || session.isRetrying) {
     if (session.isBashRunning) session.abortBash();
     if (session.isStreaming) (asked.stopTurn ?? (() => void session.abort()))();
@@ -352,7 +374,8 @@ function titleOf(session: AgentSession | undefined): string | undefined {
     for (const message of session.messages) {
       if (message.role !== "user") continue;
       const content = (message as { content?: unknown }).content;
-      const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? "").join(" ") : "";
+      const text =
+        typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? "").join(" ") : "";
       const words = text.replace(/\s+/g, " ").trim();
       if (words !== "") return words.length > TITLE_CHARS ? `${words.slice(0, TITLE_CHARS - 1)}…` : words;
     }
@@ -468,8 +491,7 @@ export function createChats(options: CoreOptions): TurriCore {
   };
 
   // A question turri asks in it waits for the person - whatever front end shows it.
-  const statusOf = (chat: ChatState): ChatStatus =>
-    chat.scope.asking.size > 0 ? "question" : chat.working ? "working" : chat.unread ? "unread" : "idle";
+  const statusOf = (chat: ChatState): ChatStatus => (chat.scope.asking.size > 0 ? "question" : chat.working ? "working" : chat.unread ? "unread" : "idle");
 
   /** What the session keeps of its chats on disk: those with something said in them, in order. */
   const persist = () => {
@@ -477,7 +499,9 @@ export function createChats(options: CoreOptions): TurriCore {
     // The sentinel last: `--continue` opens the first as pi's own chat, and that is the person's.
     run.chats = [...people(), ...chats.filter((chat) => chat.role === SENTINEL)].flatMap((chat): ChatRecord[] => {
       const file = chat.session?.sessionFile;
-      return file !== undefined && existsSync(file) ? [{ id: chat.id, title: titleFor(chat), sessionFile: file, ...(chat.role !== undefined ? { role: chat.role } : {}) }] : [];
+      return file !== undefined && existsSync(file)
+        ? [{ id: chat.id, title: titleFor(chat), sessionFile: file, ...(chat.role !== undefined ? { role: chat.role } : {}) }]
+        : [];
     });
     recordRun(cwd, run, { keep: debugMode(cwd) });
   };
@@ -537,7 +561,14 @@ export function createChats(options: CoreOptions): TurriCore {
     get canOpen() {
       return driver !== undefined;
     },
-    chats: () => chats.map((chat) => ({ id: chat.id, title: titleFor(chat), status: statusOf(chat), shown: chat.id === shownId, ...(chat.role !== undefined ? { role: chat.role } : {}) })),
+    chats: () =>
+      chats.map((chat) => ({
+        id: chat.id,
+        title: titleFor(chat),
+        status: statusOf(chat),
+        shown: chat.id === shownId,
+        ...(chat.role !== undefined ? { role: chat.role } : {}),
+      })),
     session: (id) => chats.find((chat) => chat.id === id)?.session,
     decline(id) {
       const chat = chats.find((candidate) => candidate.id === id);
@@ -564,7 +595,11 @@ export function createChats(options: CoreOptions): TurriCore {
       if (driver === undefined) throw new Error("This turri has one chat: there is nowhere to open another.");
       const done = opening.then(async () => {
         const already =
-          asked.sessionFile !== undefined ? chats.find((chat) => chat.session?.sessionFile === asked.sessionFile) : asked.role === SENTINEL ? sentinelChat() : undefined;
+          asked.sessionFile !== undefined
+            ? chats.find((chat) => chat.session?.sessionFile === asked.sessionFile)
+            : asked.role === SENTINEL
+              ? sentinelChat()
+              : undefined;
         if (already !== undefined) return already;
         // The sentinel has a slot of its own: with it on, the person's chats are one fewer.
         const room = asked.role === SENTINEL ? MAX_CHATS - people().length : (wantsSentinel() ? MAX_CHATS - 1 : MAX_CHATS) - people().length;
@@ -583,7 +618,9 @@ export function createChats(options: CoreOptions): TurriCore {
           attaching = undefined;
         }
         follow(chat);
-        inChat(chat.scope, () => record({ kind: "chat.opened", reopened: asked.sessionFile !== undefined, ...(chat.role !== undefined ? { role: chat.role } : {}) }, { project: cwd }));
+        inChat(chat.scope, () =>
+          record({ kind: "chat.opened", reopened: asked.sessionFile !== undefined, ...(chat.role !== undefined ? { role: chat.role } : {}) }, { project: cwd }),
+        );
         persist();
         changed();
         return chat;
@@ -600,7 +637,8 @@ export function createChats(options: CoreOptions): TurriCore {
       const chat = chats[index]!;
       if (shownId === id) {
         const others = chats.filter((other) => other !== chat);
-        const next = others.find((other, at) => other.role !== SENTINEL && at >= index) ?? [...others].reverse().find((other) => other.role !== SENTINEL) ?? others[0];
+        const next =
+          others.find((other, at) => other.role !== SENTINEL && at >= index) ?? [...others].reverse().find((other) => other.role !== SENTINEL) ?? others[0];
         if (next !== undefined) await core.show(next.id);
         else shownId = undefined;
       }
@@ -655,7 +693,8 @@ export function createChats(options: CoreOptions): TurriCore {
     notify(message, level, options = {}) {
       const chat = core.shownChat();
       // Heard by every front end as it is said, and said in the chat shown as pi says what an extension says.
-      if (options.notification !== false) emitSessionEvent(host, { type: "notification", ...(chat !== undefined ? { chat: chat.id } : {}), text: message, level });
+      if (options.notification !== false)
+        emitSessionEvent(host, { type: "notification", ...(chat !== undefined ? { chat: chat.id } : {}), text: message, level });
       say(message, level);
     },
 
@@ -746,7 +785,8 @@ export function createChats(options: CoreOptions): TurriCore {
       if (launch.replacedBy !== undefined && launch.status === "launched") pauseFor(launch, [launch.codebase]);
       // One after a pulse, ended, with the sentinel off: its chat is told - the sentinel, on, tests it with the pulse. One a
       // newer launch replaced as it ended is not: what it started is stopped the next moment, and the newer one is told.
-      if (!("pulse" in launch.cause) || (launch.status !== "launched" && launch.status !== "failed") || launch.replacedBy !== undefined || core.sentinelOn()) return;
+      if (!("pulse" in launch.cause) || (launch.status !== "launched" && launch.status !== "failed") || launch.replacedBy !== undefined || core.sentinelOn())
+        return;
       const job = jobs.get(launch.cause.pulse);
       const asked = chats.find((chat) => chat.id === job?.chat && chat.role !== SENTINEL && chat.instance !== undefined);
       const where = asked ?? personFacing();
@@ -765,8 +805,16 @@ export function createChats(options: CoreOptions): TurriCore {
       // The question was settled in config.turri.yaml while it was open: what it held goes as the file now says.
       if (consent === "asking" && setting() !== "ask") settleStart(setting() === true ? "given" : "declined", "superseded");
       const now = setting();
-      if (now === false) return { refused: "The sentinel is off for this project (sentinel: false): nothing checks the functional specs. Turn it on with sentinel: true in config.turri.yaml." };
-      if (!wantsSentinel()) return { refused: "The sentinel was not started this session - the person said not now when asked: nothing checks the functional specs until turri starts again, or sentinel: true is set." };
+      if (now === false)
+        return {
+          refused:
+            "The sentinel is off for this project (sentinel: false): nothing checks the functional specs. Turn it on with sentinel: true in config.turri.yaml.",
+        };
+      if (!wantsSentinel())
+        return {
+          refused:
+            "The sentinel was not started this session - the person said not now when asked: nothing checks the functional specs until turri starts again, or sentinel: true is set.",
+        };
       const check = prepare();
       if ("refused" in check) return check;
       checks.set(check.id, check);
@@ -795,11 +843,21 @@ export function createChats(options: CoreOptions): TurriCore {
       const { ignorable, ...rest } = input;
       // notify_person may leave out what it is about: the sentinel checks one pulse, or one check, at a time - the notice says which.
       const work = checking?.work;
-      const checkingNow = input.job === undefined && input.check === undefined && work !== undefined && currentChat()?.id === sentinelChat()?.id ? ("pulse" in work ? { job: work.pulse.id } : { check: work.check.id }) : {};
+      const checkingNow =
+        input.job === undefined && input.check === undefined && work !== undefined && currentChat()?.id === sentinelChat()?.id
+          ? "pulse" in work
+            ? { job: work.pulse.id }
+            : { check: work.check.id }
+          : {};
       const notice = newNotice({ ...(ignorable === true && input.kind === undefined ? input : rest), ...checkingNow }, target.id);
       open.push(notice);
       if (target.id !== shownId) target.unread = true;
-      inChat(target.scope, () => record({ kind: "notice.put", notice: notice.id, severity: notice.severity, ...(notice.module !== undefined ? { module: notice.module } : {}) }, { project: cwd }));
+      inChat(target.scope, () =>
+        record(
+          { kind: "notice.put", notice: notice.id, severity: notice.severity, ...(notice.module !== undefined ? { module: notice.module } : {}) },
+          { project: cwd },
+        ),
+      );
       try {
         target.instance?.notice(notice);
       } catch {
@@ -819,7 +877,8 @@ export function createChats(options: CoreOptions): TurriCore {
     concluded(conclusion) {
       // The sentinel's work concluded: a launch from now on does not pause it - it is only saying so.
       const work = checking?.work;
-      if (work !== undefined && ("pulse" in work ? conclusion.job === work.pulse.id : conclusion.check === work.check.id)) checking = { ...checking!, concluded: true };
+      if (work !== undefined && ("pulse" in work ? conclusion.job === work.pulse.id : conclusion.check === work.check.id))
+        checking = { ...checking!, concluded: true };
       const job = conclusion.job !== undefined ? jobs.get(conclusion.job) : undefined;
       const check = conclusion.check !== undefined ? checks.get(conclusion.check) : undefined;
       const target = personFacing(chats.find((chat) => chat.id === job?.chat));
@@ -835,11 +894,21 @@ export function createChats(options: CoreOptions): TurriCore {
           /* what runs no longer holds it: nothing to say of it */
         }
       }
-      const told = { ...conclusion, ...(module !== undefined ? { module } : {}), ...(pulse !== undefined ? { pulse } : {}), ...(tryIt !== undefined ? { tryIt } : {}) };
+      const told = {
+        ...conclusion,
+        ...(module !== undefined ? { module } : {}),
+        ...(pulse !== undefined ? { pulse } : {}),
+        ...(tryIt !== undefined ? { tryIt } : {}),
+      };
       if (target.id !== shownId) target.unread = true;
       inChat(target.scope, () =>
         record(
-          { kind: "sentinel.concluded", verdict: told.verdict, ...(module !== undefined ? { module } : {}), ...(told.check !== undefined ? { check: told.check } : {}) },
+          {
+            kind: "sentinel.concluded",
+            verdict: told.verdict,
+            ...(module !== undefined ? { module } : {}),
+            ...(told.check !== undefined ? { check: told.check } : {}),
+          },
           { project: cwd, ...(told.job !== undefined ? { job: told.job } : {}) },
         ),
       );
@@ -978,7 +1047,10 @@ export function createChats(options: CoreOptions): TurriCore {
     } catch (error) {
       core.notify(`config.turri.yaml could not be written: ${error instanceof Error ? error.message : String(error)}`, "warning");
     }
-    settleStart(choice === "start" || choice === "always" ? "given" : "declined", "dismiss" in answer ? "dismissed" : "steer" in answer ? "steered" : "accepted");
+    settleStart(
+      choice === "start" || choice === "always" ? "given" : "declined",
+      "dismiss" in answer ? "dismissed" : "steer" in answer ? "steered" : "accepted",
+    );
     // Their own words are the chat's to act on: the sentinel is not started.
     if ("steer" in answer) {
       const task = noticeTask(notice, answer);
@@ -1110,7 +1182,15 @@ export function createChats(options: CoreOptions): TurriCore {
   async function refuse(sentinel: ChatState, work: SentinelWork, why: string): Promise<void> {
     const module = codebaseOf(work);
     inChat(sentinel.scope, () =>
-      record({ kind: "sentinel.refused", ...(module !== undefined ? { module } : {}), ...("check" in work ? { check: work.check.id } : {}), why: firstLine(why, 300) }, { project: cwd, ...("pulse" in work ? { job: work.pulse.id } : {}) }),
+      record(
+        {
+          kind: "sentinel.refused",
+          ...(module !== undefined ? { module } : {}),
+          ...("check" in work ? { check: work.check.id } : {}),
+          why: firstLine(why, 300),
+        },
+        { project: cwd, ...("pulse" in work ? { job: work.pulse.id } : {}) },
+      ),
     );
     if ("pulse" in work) core.notify(`The sentinel cannot check pulse ${work.pulse.id}: ${why}`, "error");
     core.concluded({
@@ -1189,9 +1269,22 @@ export function createChats(options: CoreOptions): TurriCore {
     const now = checking;
     const codebase = now !== undefined ? codebaseOf(now.work) : undefined;
     // Concluded, it is only saying so: nothing to carry on.
-    if (sentinel === undefined || now === undefined || now.concluded === true || paused !== undefined || codebase === undefined || !codebases.includes(codebase)) return;
+    if (
+      sentinel === undefined ||
+      now === undefined ||
+      now.concluded === true ||
+      paused !== undefined ||
+      codebase === undefined ||
+      !codebases.includes(codebase)
+    )
+      return;
     paused = now;
-    inChat(sentinel.scope, () => record({ kind: "sentinel.paused", module: launch.codebase, launch: launch.id }, { project: cwd, ...("pulse" in now.work ? { job: now.work.pulse.id } : {}) }));
+    inChat(sentinel.scope, () =>
+      record(
+        { kind: "sentinel.paused", module: launch.codebase, launch: launch.id },
+        { project: cwd, ...("pulse" in now.work ? { job: now.work.pulse.id } : {}) },
+      ),
+    );
     void sentinel.session?.abort().catch(() => undefined);
     changed();
     void (async () => {
@@ -1205,7 +1298,12 @@ export function createChats(options: CoreOptions): TurriCore {
       const resumed = "pulse" in now.work ? { job: now.work.pulse } : { check: now.work.check };
       try {
         await sentinel.instance.resume(resumed);
-        inChat(sentinel.scope, () => record({ kind: "sentinel.resumed", module: launch.codebase, launch: launch.id }, { project: cwd, ...("pulse" in now.work ? { job: now.work.pulse.id } : {}) }));
+        inChat(sentinel.scope, () =>
+          record(
+            { kind: "sentinel.resumed", module: launch.codebase, launch: launch.id },
+            { project: cwd, ...("pulse" in now.work ? { job: now.work.pulse.id } : {}) },
+          ),
+        );
       } catch (error) {
         toSentinel(() => refuse(sentinel, now.work, error instanceof Error ? error.message : String(error)));
       }
@@ -1246,7 +1344,10 @@ export function createChats(options: CoreOptions): TurriCore {
     } catch (error) {
       Object.assign(chat, old);
       follow(chat);
-      sentinelMessage(`The sentinel goes on in the conversation it had - a new one could not be started: ${error instanceof Error ? error.message : String(error)}`, "warning");
+      sentinelMessage(
+        `The sentinel goes on in the conversation it had - a new one could not be started: ${error instanceof Error ? error.message : String(error)}`,
+        "warning",
+      );
       return;
     }
     const fresh = chat.session!;
@@ -1264,7 +1365,8 @@ export function createChats(options: CoreOptions): TurriCore {
     } catch {
       /* let go already */
     }
-    if (old.session.sessionFile !== undefined && old.session.sessionFile !== fresh.sessionFile) forgetSessionFile(old.session.sessionFile, { keep: debugMode(cwd) });
+    if (old.session.sessionFile !== undefined && old.session.sessionFile !== fresh.sessionFile)
+      forgetSessionFile(old.session.sessionFile, { keep: debugMode(cwd) });
     try {
       host.onChatSession?.(chat.id, fresh);
     } catch {
@@ -1282,21 +1384,22 @@ export function createChats(options: CoreOptions): TurriCore {
  * chat's scope - its id on what it starts.
  */
 export function scopedToChat(pi: ExtensionAPI, scope: ChatScope): ExtensionAPI {
-  const within =
-    <A extends unknown[], R>(work: ((...args: A) => R) | undefined) =>
+  const within = <A extends unknown[], R>(work: ((...args: A) => R) | undefined) =>
     work === undefined ? undefined : (...args: A): R => inChat(scope, () => work(...args));
   return new Proxy(pi, {
     get(target, key, receiver) {
       if (key === "registerTool")
         return (tool: { execute: (...args: unknown[]) => unknown }) => target.registerTool({ ...tool, execute: within(tool.execute)! } as never);
       if (key === "registerCommand")
-        return (name: string, command: { handler: (...args: unknown[]) => unknown }) => target.registerCommand(name, { ...command, handler: within(command.handler)! } as never);
+        return (name: string, command: { handler: (...args: unknown[]) => unknown }) =>
+          target.registerCommand(name, { ...command, handler: within(command.handler)! } as never);
       if (key === "registerShortcut")
-        return (shortcut: string, options: { handler: (...args: unknown[]) => unknown }) => target.registerShortcut(shortcut as never, { ...options, handler: within(options.handler)! } as never);
-      if (key === "on") return (event: string, handler: (...args: unknown[]) => unknown) => (target.on as (event: string, handler: unknown) => void)(event, within(handler));
+        return (shortcut: string, options: { handler: (...args: unknown[]) => unknown }) =>
+          target.registerShortcut(shortcut as never, { ...options, handler: within(options.handler)! } as never);
+      if (key === "on")
+        return (event: string, handler: (...args: unknown[]) => unknown) => (target.on as (event: string, handler: unknown) => void)(event, within(handler));
       const value = Reflect.get(target, key, receiver) as unknown;
       return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
     },
   });
 }
-

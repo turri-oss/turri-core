@@ -30,10 +30,13 @@ export function testsFolderRefusal(place: BuildInto, folder: string, unitScript?
   const at = resolve(place.code, given);
   if (!isWithin(at, place.code) || at === place.code) return `${given} is not a folder inside the codebase: give one in it.`;
   const { closed, readOnly } = walledOff([place.code]);
-  if ([...closed, ...readOnly].some((dir) => isWithin(at, dir) || isWithin(dir, at))) return `${given} holds, or is in, the ***plain project, turri's .turri or the codebase's own .git: choose a folder of the code's.`;
-  if (existsSync(at) && (!statSync(at).isDirectory() || listFiles(at).length > 0 || readdirSync(at).length > 0)) return `${given} is not empty: the conformance tests get a folder of their own, new or empty.`;
+  if ([...closed, ...readOnly].some((dir) => isWithin(at, dir) || isWithin(dir, at)))
+    return `${given} holds, or is in, the ***plain project, turri's .turri or the codebase's own .git: choose a folder of the code's.`;
+  if (existsSync(at) && (!statSync(at).isDirectory() || listFiles(at).length > 0 || readdirSync(at).length > 0))
+    return `${given} is not empty: the conformance tests get a folder of their own, new or empty.`;
   const name = slashed(given).replace(/^\.\//, "").replace(/\/$/, "");
-  if (unitScript !== undefined && unitScript.includes(name)) return `The unit testing script names ${name}: its tests would be run as unit tests. Choose one it does not run.`;
+  if (unitScript !== undefined && unitScript.includes(name))
+    return `The unit testing script names ${name}: its tests would be run as unit tests. Choose one it does not run.`;
   return undefined;
 }
 
@@ -62,14 +65,15 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
   const submit = defineTool({
     name: "submit_tests_folder",
     label: "Submit the conformance tests' folder",
-    description: "Say where the codebase's conformance tests go: a folder by path from the codebase, and why. Call this once; a folder that cannot hold them is refused with why, and you choose again.",
+    description:
+      "Say where the codebase's conformance tests go: a folder by path from the codebase, and why. Call this once; a folder that cannot hold them is refused with why, and you choose again.",
     executionMode: "sequential",
     parameters: Type.Object({
       folder: Type.String({ description: "The folder, by path from the codebase - `tests/conformance`" }),
       why: Type.String({ description: "In one line, why there" }),
     }),
     async execute(_id, params) {
-      const given = params as { folder: string; why: string };
+      const given = params;
       const refused = testsFolderRefusal(place, given.folder, script);
       if (refused !== undefined) return { content: [{ type: "text" as const, text: refused }], details: {} };
       chosen = given;
@@ -90,7 +94,10 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
       system: fence.note,
       task: renderPrompt("regenerate/tests-folder", {
         code: place.code,
-        files: files.length === 0 ? "(none)" : `${files.slice(0, FILES_SHOWN).join("\n")}${files.length > FILES_SHOWN ? `\n… and ${files.length - FILES_SHOWN} more` : ""}`,
+        files:
+          files.length === 0
+            ? "(none)"
+            : `${files.slice(0, FILES_SHOWN).join("\n")}${files.length > FILES_SHOWN ? `\n… and ${files.length - FILES_SHOWN} more` : ""}`,
         hasScript: script !== undefined,
         script: script ?? "",
       }),
@@ -104,11 +111,16 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
     }
   } catch (error) {
     // Choosing is a help, not a gate: with no choice, the tests get a folder of their own.
-    reportActivity(`  the conformance tests' folder could not be chosen (${error instanceof Error ? error.message : String(error)}) - ${FALLBACK_TESTS_FOLDER} instead`);
+    reportActivity(
+      `  the conformance tests' folder could not be chosen (${error instanceof Error ? error.message : String(error)}) - ${FALLBACK_TESTS_FOLDER} instead`,
+    );
   }
   const folder = chosen?.folder.trim().replace(/[\\/]+$/, "") ?? fallbackFolder(place, script);
   const at = chooseTests(place, folder);
-  record({ kind: "tests.folderChosen", folder: slashed(folder), ...(chosen !== undefined ? { why: chosen.why.slice(0, 300) } : {}) }, { project: place.project, module: place.code.split(sep).pop() ?? "" });
+  record(
+    { kind: "tests.folderChosen", folder: slashed(folder), ...(chosen !== undefined ? { why: chosen.why.slice(0, 300) } : {}) },
+    { project: place.project, module: place.code.split(sep).pop() ?? "" },
+  );
   reportActivity(`  the conformance tests go in ${slashed(folder)}${chosen !== undefined ? ` - ${chosen.why.trim()}` : ""}`);
   return at;
 }

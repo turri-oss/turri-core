@@ -233,11 +233,12 @@ export function inheritedRecord(source: MarshalledPlainSource, sourceModule: str
  * only whose it is changes. `tests`: a tests record, whose test reqs are the codebase's own either way.
  */
 export function rerootedRecord(source: MarshalledPlainSource, oldTop: string, newTop: string, options: { tests?: boolean } = {}): MarshalledPlainSource {
-  const lowered = options.tests === true ? inheritedTestsRecord(source, oldTop) : { ...source, ...inheritedRecord(source, oldTop), [FUNCTIONAL_REQUIREMENTS]: [] };
+  const lowered =
+    options.tests === true ? inheritedTestsRecord(source, oldTop) : { ...source, ...inheritedRecord(source, oldTop), [FUNCTIONAL_REQUIREMENTS]: [] };
   const mine = (item: Item) => item.module === newTop;
   const untagged = (item: Item): Item => {
     const { module: _module, ...rest } = item;
-    return rest as Item;
+    return rest;
   };
   const required = itemsOf(lowered, BASE_FUNCTIONAL_SPECS);
   return withoutEmpty({
@@ -309,7 +310,8 @@ export interface SpecRef {
  */
 export function notBuilt(code: MarshalledPlainSource | null, tree: MarshalledPlainSource, specs: SpecRef[], module?: string): SpecRef[] {
   const keyed = (items: Item[], own: boolean) => items.map((item): [string, Item] => [`${own ? (module ?? "") : (item.module ?? "")}:${item.id ?? ""}`, item]);
-  const all = (from: MarshalledPlainSource | null) => new Map([...keyed(itemsOf(from, FUNCTIONAL_REQUIREMENTS), true), ...keyed(itemsOf(from, BASE_FUNCTIONAL_SPECS), false)]);
+  const all = (from: MarshalledPlainSource | null) =>
+    new Map([...keyed(itemsOf(from, FUNCTIONAL_REQUIREMENTS), true), ...keyed(itemsOf(from, BASE_FUNCTIONAL_SPECS), false)]);
   const built = all(code);
   const wanted = all(tree);
   return specs.filter((spec) => {
@@ -330,7 +332,10 @@ export function inheritedTestsRecord(source: MarshalledPlainSource, sourceModule
     [DEFINITIONS]: taggedWith(itemsOf(source, DEFINITIONS), sourceModule),
     [NON_FUNCTIONAL_REQUIREMENTS]: taggedWith(itemsOf(source, NON_FUNCTIONAL_REQUIREMENTS), sourceModule),
     [TEST_REQUIREMENTS]: itemsOf(source, TEST_REQUIREMENTS),
-    [BASE_FUNCTIONAL_SPECS]: [...itemsOf(source, BASE_FUNCTIONAL_SPECS), ...itemsOf(source, FUNCTIONAL_REQUIREMENTS).map((item) => ({ ...item, module: sourceModule }))],
+    [BASE_FUNCTIONAL_SPECS]: [
+      ...itemsOf(source, BASE_FUNCTIONAL_SPECS),
+      ...itemsOf(source, FUNCTIONAL_REQUIREMENTS).map((item) => ({ ...item, module: sourceModule })),
+    ],
   });
 }
 

@@ -57,7 +57,10 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
 
   it("sends back why the tests failed however much a verbose script printed first, and keeps all of it", async () => {
     writeFileSync(join(code, "test_app.py"), failingTest);
-    const noisy = UNIT_SCRIPT.replace("python3 -m unittest discover", "for i in $(seq 3000); do echo \"Downloading dependency $i of 3000\"; done\npython3 -m unittest discover");
+    const noisy = UNIT_SCRIPT.replace(
+      "python3 -m unittest discover",
+      'for i in $(seq 3000); do echo "Downloading dependency $i of 3000"; done\npython3 -m unittest discover',
+    );
     writeTestScripts(root, { unit: noisy });
     const verdict = await verifyUnitSuite(code, [], script());
     expect(verdict.ok).toBe(false);
@@ -89,7 +92,7 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
 
   it("stages every run somewhere new, so no run sees a copy an earlier run removed", async () => {
     writeFileSync(join(code, "test_app.py"), passingTest);
-    writeTestScripts(root, { unit: "#!/bin/bash\necho \"staged in $1\"\nls \"$1\"\n" });
+    writeTestScripts(root, { unit: '#!/bin/bash\necho "staged in $1"\nls "$1"\n' });
     writeFileSync(join(root, "config.yaml"), "testing-scripts-run-on: copy\n");
     const places = new Set<string>();
     for (let i = 0; i < 3; i += 1) {
@@ -135,7 +138,9 @@ describe("when a build stops", () => {
       at: "conformance",
       conformance: { runs: [], rounds: 9, stuck: { failure: "", rounds: 9, error: '"ConnectionRefused: :8080"', times: 3 } },
     });
-    expect(stuck).toContain('kept failing with "ConnectionRefused: :8080" - 3 times more after a debugger looked at the failure with fresh eyes, in 9 attempts');
+    expect(stuck).toContain(
+      'kept failing with "ConnectionRefused: :8080" - 3 times more after a debugger looked at the failure with fresh eyes, in 9 attempts',
+    );
   });
 
   it("says how many attempts there really were, not the most there could have been", () => {

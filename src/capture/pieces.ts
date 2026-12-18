@@ -118,7 +118,7 @@ export function capturePieces(plainDir: string): CapturePiece[] {
     const each = kept as Partial<CapturePiece> | null;
     if (typeof each !== "object" || each === null || typeof each.started !== "number") return [];
     const guide = each.guide;
-      return [
+    return [
       {
         number: at + 1,
         ...(typeof each.what === "string" && each.what.trim() !== "" ? { what: each.what } : {}),
@@ -191,7 +191,11 @@ function pieceRequest(piece: CapturePiece): string {
 export function finishPiece(plainDir: string, number: number, now = Date.now()): void {
   const pieces = capturePieces(plainDir);
   if (pieces[number - 1] === undefined) return;
-  keepPieces(plainDir, pieces.map((piece) => (piece.number === number ? { ...piece, done: now } : piece)), readRecord(plainDir)?.codebase);
+  keepPieces(
+    plainDir,
+    pieces.map((piece) => (piece.number === number ? { ...piece, done: now } : piece)),
+    readRecord(plainDir)?.codebase,
+  );
 }
 
 /** What a piece is, in a few words: its words, or the whole codebase - the rest of it, after other pieces. */

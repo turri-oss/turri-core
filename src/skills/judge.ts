@@ -67,12 +67,7 @@ export async function runGate(opts: {
 
   // A judge that returned no verdict counts as a fail. Silence is not consent.
   const passes = results.filter((r) => r.verdict?.verdict === "pass").length;
-  const passed =
-    review.quorum === "all"
-      ? passes === results.length
-      : review.quorum === "majority"
-        ? passes * 2 > results.length
-        : passes > 0;
+  const passed = review.quorum === "all" ? passes === results.length : review.quorum === "majority" ? passes * 2 > results.length : passes > 0;
 
   const critique = passed
     ? ""

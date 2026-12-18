@@ -37,7 +37,19 @@ const SKIPPED_DIRS = new Set([
 ]);
 
 /** Lock files: copied with the code a sub-agent runs, so it installs what the original pins - never counted as its lines. */
-const LOCK_FILES = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "poetry.lock", "uv.lock", "Pipfile.lock", "go.sum", "Cargo.lock", "composer.lock", "Gemfile.lock"]);
+const LOCK_FILES = new Set([
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lockb",
+  "poetry.lock",
+  "uv.lock",
+  "Pipfile.lock",
+  "go.sum",
+  "Cargo.lock",
+  "composer.lock",
+  "Gemfile.lock",
+]);
 
 export interface InventoryFile {
   /** Its path in the codebase, with `/` on every OS. */
@@ -74,7 +86,11 @@ export function listFiles(root: string, exclude: string[] = []): string[] {
     if (parts.slice(0, -1).some((part) => SKIPPED_DIRS.has(part)) || parts.at(-1) === ".DS_Store") return false;
     return !excluded.some((dir) => isWithin(join(base, ...parts), dir));
   };
-  const fromGit = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: base, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const fromGit = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    cwd: base,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
   let paths: string[];
   if (fromGit.status === 0) {
     paths = [...new Set(fromGit.stdout.split("\0").filter((path) => path !== ""))].filter((path) => {
@@ -179,10 +195,7 @@ const SHOWN_FOLDERS = 120;
  */
 export function inventoryText(inv: Inventory, full = false): string {
   const binary = inv.files.filter((file) => file.binary).length;
-  const lines = [
-    `${inv.root}: ${inv.files.length} files, ${inv.lines} lines of text${binary > 0 ? ` (and ${binary} binary files)` : ""}.`,
-    "",
-  ];
+  const lines = [`${inv.root}: ${inv.files.length} files, ${inv.lines} lines of text${binary > 0 ? ` (and ${binary} binary files)` : ""}.`, ""];
   let depth = 1;
   if (!full) {
     const maxDepth = Math.max(0, ...inv.folders.map((folder) => folder.path.split("/").length));

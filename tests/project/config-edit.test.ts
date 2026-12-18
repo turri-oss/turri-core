@@ -36,14 +36,18 @@ function sample(key: string): string {
 
 describe("a config with only what turri reads", () => {
   it("renames an old key - its comment kept - drops it beside its new name, and takes out every key turri does not read", () => {
-    expect(withKeysTurriReads("# Try each pulse.\nrelease-after-pulse: true # on\nreview: true\n")).toBe("# Try each pulse.\nlaunch-after-pulse: true # on\nreview: true\n");
+    expect(withKeysTurriReads("# Try each pulse.\nrelease-after-pulse: true # on\nreview: true\n")).toBe(
+      "# Try each pulse.\nlaunch-after-pulse: true # on\nreview: true\n",
+    );
     expect(withKeysTurriReads("release-after-pulse: true\nlaunch-after-pulse: false\n")).toBe("launch-after-pulse: false\n");
     expect(withKeysTurriReads("test-advisor:\n  on: true\nreview: true\nmodel: p/m\n")).toBe("review: true\nmodel: p/m\n");
     expect(withKeysTurriReads("review: [\n")).toBe("review: [\n");
     // A key taken out goes with the comment written for it, and the blank line before them.
-    expect(withKeysTurriReads("# Review it.\nreview: true\n\n# Try each pulse.\nrelease-after-pulse: true\n\n# Advise.\ntest-advisor: true\n\n# Launch.\nlaunch-after-pulse: true\n")).toBe(
-      "# Review it.\nreview: true\n\n# Launch.\nlaunch-after-pulse: true\n",
-    );
+    expect(
+      withKeysTurriReads(
+        "# Review it.\nreview: true\n\n# Try each pulse.\nrelease-after-pulse: true\n\n# Advise.\ntest-advisor: true\n\n# Launch.\nlaunch-after-pulse: true\n",
+      ),
+    ).toBe("# Review it.\nreview: true\n\n# Launch.\nlaunch-after-pulse: true\n");
   });
 });
 
@@ -61,12 +65,36 @@ describe("/settings's settings", () => {
         continue;
       }
       const name = Object.entries({
-        module: "module", "harness-model": "harnessModel", "coding-model": "codingModel", "judge-model": "judgeModel",
-        review: "review", "mutation-testing": "mutationTesting", "allow-to-stop-jobs": "allowToStopJobs", "launch-after-pulse": "launchAfterPulse", sentinel: "sentinel",
-        "conformance-tests": "conformanceTests", "capture-conformance": "captureConformance", "test-dir": "testDir", "base-folder": "baseFolder", "unittests-script": "unittestsScript", "conformance-tests-script": "conformanceTestsScript", "prepare-environment-script": "prepareEnvironmentScript",
-        "testing-scripts-run-on": "testingScriptsRunOn", "parallel-jobs": "parallelJobs", "pulse-mode": "pulseMode", "max-specs-per-pulse": "maxSpecsPerPulse",
-        "max-lines-per-pulse": "maxLinesPerPulse", "turn-limit": "turnLimit", "compact-at": "compactAt", "rules-off": "rulesOff",
-        "agent-env": "agentEnv", toolchains: "toolchains", "ledger-keep": "ledgerKeep", debug: "debug", "cache-keep": "cacheKeep", "command-timeout": "commandTimeout",
+        module: "module",
+        "harness-model": "harnessModel",
+        "coding-model": "codingModel",
+        "judge-model": "judgeModel",
+        review: "review",
+        "mutation-testing": "mutationTesting",
+        "allow-to-stop-jobs": "allowToStopJobs",
+        "launch-after-pulse": "launchAfterPulse",
+        sentinel: "sentinel",
+        "conformance-tests": "conformanceTests",
+        "capture-conformance": "captureConformance",
+        "test-dir": "testDir",
+        "base-folder": "baseFolder",
+        "unittests-script": "unittestsScript",
+        "conformance-tests-script": "conformanceTestsScript",
+        "prepare-environment-script": "prepareEnvironmentScript",
+        "testing-scripts-run-on": "testingScriptsRunOn",
+        "parallel-jobs": "parallelJobs",
+        "pulse-mode": "pulseMode",
+        "max-specs-per-pulse": "maxSpecsPerPulse",
+        "max-lines-per-pulse": "maxLinesPerPulse",
+        "turn-limit": "turnLimit",
+        "compact-at": "compactAt",
+        "rules-off": "rulesOff",
+        "agent-env": "agentEnv",
+        toolchains: "toolchains",
+        "ledger-keep": "ledgerKeep",
+        debug: "debug",
+        "cache-keep": "cacheKeep",
+        "command-timeout": "commandTimeout",
       }).find(([written]) => written === top)?.[1];
       expect(name, setting.key).toBeDefined();
       expect((config as Record<string, unknown>)[name!], setting.key).toBeDefined();
@@ -111,7 +139,9 @@ describe("/settings's settings", () => {
     expect(settingOf("conformance-budget")).toBeUndefined();
     expect(parseValue(settingOf("harness-model")!, "opus")).toMatchObject({ error: expect.stringContaining("provider/id") });
     expect(parseValue(settingOf("harness-model")!, "anthropic/claude-opus-5-5:loud")).toMatchObject({ error: expect.stringContaining("thinks") });
-    expect(parseValue(settingOf("harness-model")!, "acme/x", (model) => model !== "acme/x")).toMatchObject({ error: expect.stringContaining("can reach here") });
+    expect(parseValue(settingOf("harness-model")!, "acme/x", (model) => model !== "acme/x")).toMatchObject({
+      error: expect.stringContaining("can reach here"),
+    });
     expect(parseValue(settingOf("rules-off", ["concise-specs"])!, "concise-specs, nope")).toMatchObject({ error: expect.stringContaining("nope") });
     expect(parseValue(settingOf("review")!, "unset")).toEqual({ unset: true });
   });
@@ -119,7 +149,9 @@ describe("/settings's settings", () => {
   it("say what wins over a change: models: over the model keys, a module's own file over the project's", () => {
     writeFileSync(join(dir, "config.turri.backend.yaml"), "review: true\n");
     const text = writeSetting(dir, "review", false);
-    expect(overriddenBy(dir, text, settingOf("review")!)).toEqual(["config.turri.backend.yaml sets review too, and wins for backend.plain and the modules built on it."]);
+    expect(overriddenBy(dir, text, settingOf("review")!)).toEqual([
+      "config.turri.backend.yaml sets review too, and wins for backend.plain and the modules built on it.",
+    ]);
     // Written into the module's own file, nothing wins over it.
     expect(overriddenBy(dir, writeSetting(dir, "review", false, "backend"), settingOf("review")!, "backend")).toEqual([]);
     expect(readFileSync(join(dir, "config.turri.backend.yaml"), "utf8")).toBe("review: false\n");

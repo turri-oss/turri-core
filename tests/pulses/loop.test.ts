@@ -30,7 +30,12 @@ afterEach(() => {
 });
 
 /** A functional spec's func-id, from its text: "Say hello." is say-hello. */
-const slug = (text: string) => text.split("\n")[0]!.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (text: string) =>
+  text
+    .split("\n")[0]!
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 /** A functional spec: its text, its func-id from it - or, for one whose text changes, its func-id given. */
 type Spec = string | [string, string];
 const specOf = (spec: Spec): [string, string] => (typeof spec === "string" ? [slug(spec), spec] : spec);
@@ -38,7 +43,8 @@ const block = (spec: Spec) => {
   const [id, text] = specOf(spec);
   return `# ${id}\n${text}`;
 };
-const app = (specs: Spec[], reqs = "is Python.") => `***implementation reqs***\n\n- :Implementation: ${reqs}\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n${specs.map(block).join("\n\n")}\n`;
+const app = (specs: Spec[], reqs = "is Python.") =>
+  `***implementation reqs***\n\n- :Implementation: ${reqs}\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n${specs.map(block).join("\n\n")}\n`;
 const codeDir = (module = "app") => join(dir, "plain_modules", module, "code");
 /** A functional spec's test plain file with a scenario - an acceptance one unless given: what makes it tested. */
 const scenariosIn = (funcId: string, module = "app", scenario = "# works\nIt works.") => {
@@ -56,7 +62,13 @@ function runner() {
   const run: JobRunner = async (job) => {
     // Its agent is in its turn: a steer reaches it at once.
     if (job.steering !== undefined) job.steering.deliver = () => true;
-    ran.push({ module: job.moduleName, title: job.planned.title, add: job.planned.cases.add.map((spec) => spec.funcId), patch: job.planned.cases.patch.map((spec) => spec.funcId), fresh: job.planned.cases.fresh });
+    ran.push({
+      module: job.moduleName,
+      title: job.planned.title,
+      add: job.planned.cases.add.map((spec) => spec.funcId),
+      patch: job.planned.cases.patch.map((spec) => spec.funcId),
+      fresh: job.planned.cases.fresh,
+    });
     const hold = gate.hold;
     gate.hold = undefined;
     if (hold !== undefined) await hold;
@@ -98,10 +110,26 @@ describe("a pulse that lands", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     expect(ran).toHaveLength(3);
-    expect(events).toEqual(["build Say hello.", "landed Say hello.", "build Say goodbye.", "landed Say goodbye.", "build Count to ten.", "landed Count to ten."]);
+    expect(events).toEqual([
+      "build Say hello.",
+      "landed Say hello.",
+      "build Say goodbye.",
+      "landed Say goodbye.",
+      "build Count to ten.",
+      "landed Count to ten.",
+    ]);
     expect(told.map((each) => each.moduleName)).toEqual(["app", "app", "app"]);
     // Each pulse's commit is in the history of the next's, and on its job.
-    expect(execFileSync("git", ["--git-dir", join(dir, "plain_modules", "app", ".plaingit"), "merge-base", "--is-ancestor", told[0]!.commit, told[2]!.commit]).toString()).toBe("");
+    expect(
+      execFileSync("git", [
+        "--git-dir",
+        join(dir, "plain_modules", "app", ".plaingit"),
+        "merge-base",
+        "--is-ancestor",
+        told[0]!.commit,
+        told[2]!.commit,
+      ]).toString(),
+    ).toBe("");
     for (const each of told) expect((registry.get(each.job)?.details as { commit?: string }).commit).toBe(each.commit);
   });
 
@@ -149,7 +177,9 @@ describe("the work loop", () => {
     expect(ran.map((job) => job.fresh)).toEqual([true, false, false]);
     expect(readRecord(codeDir())).toEqual(codeTree(snapshotSpec(join(dir, "app.plain"), { cwd: dir }).tree));
     expect(loop.status()[0]).toMatchObject({ module: "app", planned: [], why: "built from the ***plain as it is" });
-    expect(describeModules(loop.status())).toBe("app is up to date: its code is built from the ***plain as it is now in app.plain, so there is nothing to regenerate.");
+    expect(describeModules(loop.status())).toBe(
+      "app is up to date: its code is built from the ***plain as it is now in app.plain, so there is nothing to regenerate.",
+    );
   });
 
   it("is not fully regenerated while a pulse that ended without passing has its work undone - and is, once it lands", async () => {
@@ -165,7 +195,9 @@ describe("the work loop", () => {
     expect(readRecord(codeDir())).toBeNull();
     const drift = describeDrift(loop.drift("app.plain"));
     expect(drift).toContain("code: drifted from the spec - to regenerate: sets the project up, adds app:say-hello");
-    expect(drift).toMatch(/pulse \w+ \("Say hello\."\) did not land - it runs again once the spec or its testing scripts change, or the module is asked for again/);
+    expect(drift).toMatch(
+      /pulse \w+ \("Say hello\."\) did not land - it runs again once the spec or its testing scripts change, or the module is asked for again/,
+    );
     expect(drift).not.toContain("Fully regenerated");
     // Asked again, it lands: then, and only then, the module is fully regenerated.
     gate.land = true;
@@ -193,7 +225,7 @@ describe("the work loop", () => {
     expect(registry.list()).toHaveLength(1);
     // The script fixed: it runs again, and lands.
     gate.land = true;
-    writeFileSync(script, "#!/bin/bash\npytest \"$1\"\n");
+    writeFileSync(script, '#!/bin/bash\npytest "$1"\n');
     testingScriptChanged();
     await vi.waitFor(() => expect(registry.list()).toHaveLength(2));
     await loop.drain();
@@ -208,7 +240,10 @@ describe("the work loop", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     const { readNotes } = await import("../../src/workbench/notes.ts");
-    const git = (...args: string[]) => execFileSync("git", ["--git-dir", join(dir, "plain_modules", "app", ".plaingit"), "--work-tree", join(dir, "plain_modules", "app"), ...args], { encoding: "utf8" });
+    const git = (...args: string[]) =>
+      execFileSync("git", ["--git-dir", join(dir, "plain_modules", "app", ".plaingit"), "--work-tree", join(dir, "plain_modules", "app"), ...args], {
+        encoding: "utf8",
+      });
     const pulses = readNotes(codeDir()).pulses;
     expect(pulses).toHaveLength(2);
     expect(pulses[0]).toMatch(/^\[[^\]]* · app pulse 1\] Say hello\. - landed; 2 rounds of the unit tests, 5 test runs · \d+s/);
@@ -448,7 +483,11 @@ describe("the work loop", () => {
 
   it("builds a module built on another only once that one is built, from what it inherits", async () => {
     writePlain(dir, "base.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nUsers register.\n");
-    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n");
+    writePlain(
+      dir,
+      "top.plain",
+      "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n",
+    );
     const { ran, holdNext, gate, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     holdNext();
@@ -474,7 +513,11 @@ describe("the work loop", () => {
 
   it("shows a module asked for that waits for one below it as waiting from the start - never as being planned meanwhile", async () => {
     writePlain(dir, "base.plain", "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nUsers register.\n");
-    writePlain(dir, "top.plain", "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n");
+    writePlain(
+      dir,
+      "top.plain",
+      "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n",
+    );
     const registry = createJobRegistry();
     const frames: string[][] = [];
     let loop: ReturnType<typeof createWorkLoop> | undefined;
@@ -511,7 +554,8 @@ describe("the work loop", () => {
   describe("in a requires chain", () => {
     const base = (definition = "a person with an account") =>
       `***definitions***\n\n- :User: is ${definition}.\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nA :User: registers.\n`;
-    const onBase = (spec: string) => `---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
+    const onBase = (spec: string) =>
+      `---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
 
     async function builtChain() {
       writePlain(dir, "base.plain", base());
@@ -565,7 +609,11 @@ describe("the work loop", () => {
       const ran: Array<{ add: string[]; patch: string[]; delete: string[] }> = [];
       const gate = { pass: true };
       const runConformance: JobRunner = async (job) => {
-        ran.push({ add: job.planned.cases.add.map((spec) => spec.funcId), patch: job.planned.cases.patch.map((spec) => spec.funcId), delete: job.planned.cases.delete.map((spec) => spec.funcId) });
+        ran.push({
+          add: job.planned.cases.add.map((spec) => spec.funcId),
+          patch: job.planned.cases.patch.map((spec) => spec.funcId),
+          delete: job.planned.cases.delete.map((spec) => spec.funcId),
+        });
         if (!gate.pass) return { landed: false, report: "the tests do not pass" };
         mkdirSync(testsDir(job.moduleName), { recursive: true });
         writeFileSync(join(testsDir(job.moduleName), "test_app.py"), "# conformance\n", { flag: "a" });
@@ -644,7 +692,10 @@ describe("the work loop", () => {
         cwd: dir,
         planner: false,
         run: async (job, onDelta) => (order.push(`code ${job.planned.cases.add.map((spec) => spec.funcId).join(",")}`), code.run(job, onDelta)),
-        runConformance: async (job, onDelta) => (order.push(`tests ${job.planned.cases.add.map((spec) => spec.funcId).join(",")}`), tests.runConformance(job, onDelta)),
+        runConformance: async (job, onDelta) => (
+          order.push(`tests ${job.planned.cases.add.map((spec) => spec.funcId).join(",")}`),
+          tests.runConformance(job, onDelta)
+        ),
       });
       await loop.bringUp("app.plain");
       await loop.drain();
@@ -669,7 +720,9 @@ describe("the work loop", () => {
       const [status] = await loop.conformance("app.plain");
       await loop.drain();
       expect(tests.ran).toHaveLength(1);
-      expect(status!.conformanceNote).toBe("the conformance tests of app are written for every functional spec with scenarios, as built: there is nothing to write");
+      expect(status!.conformanceNote).toBe(
+        "the conformance tests of app are written for every functional spec with scenarios, as built: there is nothing to write",
+      );
       // Named, they are written again - and the one with no test plain file still has none.
       await loop.conformance("app.plain", { funcIds: ["app:say-goodbye"] });
       await loop.drain();
@@ -705,7 +758,8 @@ describe("the work loop", () => {
     });
 
     describe("asked for again", () => {
-      const top = "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+      const top =
+        "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
       /** Each conformance pulse, by its module and what it adds and writes anew - each functional spec with its module. */
       function recordingTests() {
         const tests = conformanceRunner();
@@ -852,7 +906,7 @@ describe("the work loop", () => {
         expect(conformanceRefusal(join(dir, "app.plain"))).toEqual({
           stepsMissing: true,
           text:
-          "No functional spec of app has scenarios - none has a test plain file - so there is nothing to test. " +
+            "No functional spec of app has scenarios - none has a test plain file - so there is nothing to test. " +
             "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " +
             "Next step: write the module's own ***test reqs***; then write the conformance testing script with the implement-conformance-testing-script skill; " +
             "then write the scenarios, each functional spec's in tests/app/<func-id>.plain, then regenerate. " +
@@ -982,7 +1036,8 @@ describe("the work loop", () => {
 
     it("bring one edit that adds, changes and removes scenarios across functional specs into one pulse, with every case", async () => {
       writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
-      const scenarios = (funcId: string, ...acceptance: string[]) => writeFileSync(join(dir, "tests", "app", `${funcId}.plain`), testPlainFile("app", funcId, { acceptance }));
+      const scenarios = (funcId: string, ...acceptance: string[]) =>
+        writeFileSync(join(dir, "tests", "app", `${funcId}.plain`), testPlainFile("app", funcId, { acceptance }));
       mkdirSync(join(dir, "tests", "app"), { recursive: true });
       scenarios("say-hello", "# works\nIt works.");
       scenarios("say-goodbye", "# works\nIt works.", "# waves\nIt waves.");
@@ -997,7 +1052,8 @@ describe("the work loop", () => {
         runConformance: async (job, onDelta) => {
           pulses.push(
             (job.planned.cases.scenarios ?? []).map(
-              (spec) => `${spec.funcId}: +${spec.added.map((entry) => entry.id)} ~${spec.changed.map((entry) => entry.id)} -${spec.removed.map((entry) => entry.id)} =${spec.unchanged.map((entry) => entry.id)}`,
+              (spec) =>
+                `${spec.funcId}: +${spec.added.map((entry) => entry.id)} ~${spec.changed.map((entry) => entry.id)} -${spec.removed.map((entry) => entry.id)} =${spec.unchanged.map((entry) => entry.id)}`,
             ),
           );
           return tests.runConformance(job, onDelta);
@@ -1045,7 +1101,9 @@ describe("the work loop", () => {
         const before = pulses();
         const codeFile = readFileSync(join(codeDir(), "app.py"), "utf8");
         renamedTo("say-hello", "greet");
-        expect(describeDrift(loop.drift("app.plain"))).toContain("  renames app:say-hello to app:greet - the records and the tests' labels only, nothing regenerated");
+        expect(describeDrift(loop.drift("app.plain"))).toContain(
+          "  renames app:say-hello to app:greet - the records and the tests' labels only, nothing regenerated",
+        );
         await loop.bringUp("app.plain");
         await loop.drain();
         expect(pulses()).toBe(before);
@@ -1057,7 +1115,9 @@ describe("the work loop", () => {
           "# conformance tests of app:greet\n# acceptance scenario works of app:greet\n# conformance tests of app:say-hello-loudly\n" +
             "# conformance tests of app:say-goodbye\n# acceptance scenario works of app:say-goodbye\n",
         );
-        expect(execFileSync("git", ["--git-dir", join(dir, "plain_modules", "app", ".plaingit"), "log", "-1", "--format=%s"], { encoding: "utf8" })).toContain("renamed app:say-hello to app:greet");
+        expect(execFileSync("git", ["--git-dir", join(dir, "plain_modules", "app", ".plaingit"), "log", "-1", "--format=%s"], { encoding: "utf8" })).toContain(
+          "renamed app:say-hello to app:greet",
+        );
         expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated");
       });
 
@@ -1107,7 +1167,10 @@ describe("the work loop", () => {
       await loop.bringUp("app.plain");
       await loop.drain();
       expect(describeDrift(loop.drift("app.plain"))).toContain("conformance tests: written for what is built - no drift");
-      writeFileSync(join(dir, "tests", "app", "say-hello.plain"), testPlainFile("app", "say-hello", { acceptance: ["# works\nIt works, and says so.", "# loud\nIt says hello loudly."] }));
+      writeFileSync(
+        join(dir, "tests", "app", "say-hello.plain"),
+        testPlainFile("app", "say-hello", { acceptance: ["# works\nIt works, and says so.", "# loud\nIt says hello loudly."] }),
+      );
       // Its scenarios all taken out: its test plain file is deleted - an empty one is a syntax error.
       rmSync(join(dir, "tests", "app", "say-goodbye.plain"));
       const text = describeDrift(loop.drift("app.plain"));
@@ -1116,7 +1179,8 @@ describe("the work loop", () => {
       expect(text).toContain("    app:say-goodbye   taken out - its tests go (1 removed)");
     });
 
-    const base = (spec: string) => `***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
+    const base = (spec: string) =>
+      `***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# ${slug(spec)}\n${spec}\n`;
     const top = (spec: string) => `---\nbase:\n  - base\n---\n\n${base(spec)}`;
 
     it("are written and pass for a module before one built on it starts - which starts from its code and its conformance tests", async () => {
@@ -1164,10 +1228,16 @@ describe("the work loop", () => {
     it("refuse a functional spec with no scenarios, one the spec does not have, and a module none of whose has scenarios - and start nothing", async () => {
       writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
       const { loop, code, tests } = conformanceLoop();
-      await expect(loop.conformance("app.plain")).rejects.toThrow(/^No functional spec of app has scenarios - none has a test plain file - so there is nothing to test\. Next step: write the scenarios, each functional spec's in tests\/app\/<func-id>\.plain, then regenerate\./);
+      await expect(loop.conformance("app.plain")).rejects.toThrow(
+        /^No functional spec of app has scenarios - none has a test plain file - so there is nothing to test\. Next step: write the scenarios, each functional spec's in tests\/app\/<func-id>\.plain, then regenerate\./,
+      );
       scenariosIn("say-hello");
-      await expect(loop.conformance("app.plain", { funcIds: ["app:say-goodbye"] })).rejects.toThrow(/^app:say-goodbye has no scenarios - no test plain file - so there is nothing to test\. Next step: write the scenarios.*Nothing was started\.$/);
-      await expect(loop.conformance("app.plain", { funcIds: ["app:say-hello", "app:say-thanks"] })).rejects.toThrow("app has no functional spec app:say-thanks. Nothing was started.");
+      await expect(loop.conformance("app.plain", { funcIds: ["app:say-goodbye"] })).rejects.toThrow(
+        /^app:say-goodbye has no scenarios - no test plain file - so there is nothing to test\. Next step: write the scenarios.*Nothing was started\.$/,
+      );
+      await expect(loop.conformance("app.plain", { funcIds: ["app:say-hello", "app:say-thanks"] })).rejects.toThrow(
+        "app has no functional spec app:say-thanks. Nothing was started.",
+      );
       expect(code.ran).toEqual([]);
       expect(tests.ran).toEqual([]);
     });
@@ -1176,14 +1246,32 @@ describe("the work loop", () => {
       writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
       const file = join(dir, "app.plain");
       // A step of adding tests still to take - guidance for the chat; anything else, a refusal for the person.
-      expect(conformanceRefusal(file)).toEqual({ stepsMissing: true, text: expect.stringMatching(/^No functional spec of app has scenarios - none has a test plain file - so there is nothing to test/) });
+      expect(conformanceRefusal(file)).toEqual({
+        stepsMissing: true,
+        text: expect.stringMatching(/^No functional spec of app has scenarios - none has a test plain file - so there is nothing to test/),
+      });
       scenariosIn("say-hello");
-      expect(conformanceRefusal(file, ["app:say-goodbye"])).toEqual({ stepsMissing: true, text: expect.stringMatching(/^app:say-goodbye has no scenarios - no test plain file.*Nothing was started\.$/) });
-      expect(conformanceRefusal(file, ["app:say-thanks"])).toEqual({ stepsMissing: false, text: "app has no functional spec app:say-thanks. Nothing was started." });
-      expect(conformanceRefusal(file, ["say-hello"])).toEqual({ stepsMissing: false, text: expect.stringMatching(/^Name the functional spec as app:say-hello/) });
+      expect(conformanceRefusal(file, ["app:say-goodbye"])).toEqual({
+        stepsMissing: true,
+        text: expect.stringMatching(/^app:say-goodbye has no scenarios - no test plain file.*Nothing was started\.$/),
+      });
+      expect(conformanceRefusal(file, ["app:say-thanks"])).toEqual({
+        stepsMissing: false,
+        text: "app has no functional spec app:say-thanks. Nothing was started.",
+      });
+      expect(conformanceRefusal(file, ["say-hello"])).toEqual({
+        stepsMissing: false,
+        text: expect.stringMatching(/^Name the functional spec as app:say-hello/),
+      });
       // A number - as functional specs were once named - is told the func-id it stands for; a name of none, the module's.
-      expect(conformanceRefusal(file, ["2"])).toEqual({ stepsMissing: false, text: "Name the functional spec as app:say-goodbye - a func-id with its module, never a number: functional spec 2 of app is say-goodbye. Nothing was done." });
-      expect(conformanceRefusal(file, ["3"])).toEqual({ stepsMissing: false, text: "3 names no functional spec: name one as <module>:<func-id>. app's are app:say-hello, app:say-goodbye. Nothing was done." });
+      expect(conformanceRefusal(file, ["2"])).toEqual({
+        stepsMissing: false,
+        text: "Name the functional spec as app:say-goodbye - a func-id with its module, never a number: functional spec 2 of app is say-goodbye. Nothing was done.",
+      });
+      expect(conformanceRefusal(file, ["3"])).toEqual({
+        stepsMissing: false,
+        text: "3 names no functional spec: name one as <module>:<func-id>. app's are app:say-hello, app:say-goodbye. Nothing was done.",
+      });
       expect(conformanceRefusal(file)).toBeUndefined();
       expect(conformanceRefusal(file, ["app:say-hello"])).toBeUndefined();
     });
@@ -1222,7 +1310,9 @@ describe("the work loop", () => {
       expect(tests.ran.map((job) => job.add)).toEqual([["say-hello", "say-goodbye", "say-thanks"]]);
       expect(loop.status()[0]!.planned).toEqual([]);
       const [again] = await loop.conformance("app.plain");
-      expect(again!.conformanceNote).toBe("the conformance tests of app are written for every functional spec with scenarios, as built: there is nothing to write");
+      expect(again!.conformanceNote).toBe(
+        "the conformance tests of app are written for every functional spec with scenarios, as built: there is nothing to write",
+      );
     });
 
     it("listed as planned once the code is built, are only of the functional specs whose tests are not written for them as they read now", async () => {
@@ -1233,7 +1323,9 @@ describe("the work loop", () => {
       await loop.bringUp("app.plain");
       await loop.drain();
       // The tests record as a conformance pulse writes it: its keys are not in the order the parser gives them.
-      expect(Object.keys((readRecord(testsDir())!["functional specs"] as object[])[0]!)).not.toEqual(Object.keys((snapshotSpec(join(dir, "app.plain"), { cwd: dir }).tree["functional specs"] as object[])[0]!));
+      expect(Object.keys((readRecord(testsDir())!["functional specs"] as object[])[0]!)).not.toEqual(
+        Object.keys((snapshotSpec(join(dir, "app.plain"), { cwd: dir }).tree["functional specs"] as object[])[0]!),
+      );
 
       writePlain(dir, "app.plain", app([["say-hello", "Say hello loudly."], "Say goodbye."]));
       code.holdNext();
@@ -1251,7 +1343,15 @@ describe("the work loop", () => {
       await loop.drain();
       expect(tests.ran.map((job) => job.add)).toEqual([["say-hello", "say-goodbye", "say-thanks"]]);
 
-      writePlain(dir, "app.plain", app([["say-hello", "Say hello loudly."], ["say-goodbye", "Say goodbye loudly."], ["say-thanks", "Say thanks loudly."]]));
+      writePlain(
+        dir,
+        "app.plain",
+        app([
+          ["say-hello", "Say hello loudly."],
+          ["say-goodbye", "Say goodbye loudly."],
+          ["say-thanks", "Say thanks loudly."],
+        ]),
+      );
       await loop.bringUp("app.plain");
       await loop.conformance("app.plain", { separately: true });
       await loop.drain();
@@ -1265,7 +1365,10 @@ describe("the work loop", () => {
       const code = runner();
       const tests = conformanceRunner();
       const asked: number[][] = [];
-      const planner = { group: async (specs: Array<{ number: number }>) => (asked.push(specs.map((spec) => spec.number)), undefined), place: async () => undefined };
+      const planner = {
+        group: async (specs: Array<{ number: number }>) => (asked.push(specs.map((spec) => spec.number)), undefined),
+        place: async () => undefined,
+      };
       const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner, run: code.run, runConformance: tests.runConformance });
       await loop.bringUp("app.plain");
       await loop.drain();
@@ -1353,7 +1456,7 @@ describe("the work loop", () => {
         await loop.drain();
         expect(pulses).toEqual([]);
         expect(testedIds()).toEqual(["say-goodbye"]);
-        expect(describeDrift(await loop.drift("app.plain"))).not.toContain("to write or change");
+        expect(describeDrift(loop.drift("app.plain"))).not.toContain("to write or change");
       });
 
       it("brings a conformance pulse for the tested functional spec of a code pulse alone - none for the untested one beside it", async () => {
@@ -1393,7 +1496,7 @@ describe("the work loop", () => {
         await loop.drain();
         expect(pulses).toEqual([{ add: [], patch: [], again: ["say-hello"], delete: [] }]);
         expect(marked()).toBe(true);
-        expect(describeDrift(await loop.drift("app.plain"))).toContain("conformance tests: to write or change");
+        expect(describeDrift(loop.drift("app.plain"))).toContain("conformance tests: to write or change");
       });
     });
 
@@ -1411,7 +1514,9 @@ describe("the work loop", () => {
         planner: false,
         run: async (job, onDelta) => (order.push(`code ${job.planned.cases.again.map((spec) => spec.funcId).join(",")}`), code.run(job, onDelta)),
         runConformance: async (job, onDelta) => (
-          order.push(`tests -${job.planned.cases.delete.map((spec) => spec.funcId).join(",")} again ${job.planned.cases.again.map((spec) => spec.funcId).join(",")}`),
+          order.push(
+            `tests -${job.planned.cases.delete.map((spec) => spec.funcId).join(",")} again ${job.planned.cases.again.map((spec) => spec.funcId).join(",")}`,
+          ),
           tests.runConformance(job, onDelta)
         ),
       });
@@ -1425,7 +1530,10 @@ describe("the work loop", () => {
       await loop.drain();
       expect(order).toEqual(["code say-hello", "tests - again say-hello"]);
       // A host is told which functional specs each pulse covers, and how: both pulses regenerate say-hello again.
-      const pulses = registry.list().filter((job) => job.cases?.again.length).sort((a, b) => a.sequence - b.sequence);
+      const pulses = registry
+        .list()
+        .filter((job) => job.cases?.again.length)
+        .sort((a, b) => a.sequence - b.sequence);
       expect(pulses.map((job) => [job.kind, job.cases])).toEqual([
         ["regenerate", { add: [], patch: [], again: [{ module: "app", funcId: "say-hello" }], delete: [] }],
         ["conformance", { add: [], patch: [], again: [{ module: "app", funcId: "say-hello" }], delete: [] }],
@@ -1453,7 +1561,7 @@ describe("the work loop", () => {
       await loop.conformance("app.plain", { funcIds: ["app:say-hello"] });
       // Built from other text since - committed, as a regenerate leaves it - and the code job that would catch it up does not land.
       const record = readRecord(codeDir())!;
-      writeCodeRecord(codeDir(), { ...record, "functional specs": [{ id: "say-hello", markdown: "Say hi." }] } as typeof record);
+      writeCodeRecord(codeDir(), { ...record, "functional specs": [{ id: "say-hello", markdown: "Say hi." }] });
       recordHistory(codeDir(), "built from other text");
       code.gate.land = false;
       release();
@@ -1486,7 +1594,8 @@ describe("the work loop", () => {
     });
 
     describe("of the functional specs of a module below, in the tip", () => {
-      const tip = "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+      const tip =
+        "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***test reqs***\n\n- :ConformanceTests: use pytest.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
 
       it("are written and kept up to date in the tip's suite: a scenario of one changed, or one regenerated again, is a conformance pulse there", async () => {
         writePlain(dir, "base.plain", app(["Say hello."]));
@@ -1530,7 +1639,8 @@ describe("the work loop", () => {
     });
 
     describe("of a module another is built on", () => {
-      const top = "---\nbase:\n  - app\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+      const top =
+        "---\nbase:\n  - app\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
 
       /** app built with no scenarios, and so no conformance tests - written later, once scenarios are. */
       async function builtBelow() {
@@ -1538,8 +1648,7 @@ describe("the work loop", () => {
         writePlain(dir, "top.plain", top);
         const code = runner();
         const tests = conformanceRunner();
-        const loop = () =>
-          createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: code.run, runConformance: tests.runConformance });
+        const loop = () => createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: code.run, runConformance: tests.runConformance });
         const first = loop();
         await first.bringUp("app.plain");
         await first.drain();
@@ -1751,7 +1860,9 @@ describe("a module being planned", () => {
     expect(seen).toEqual([{ rows: ["planned-app-1"], built: true }]);
     expect(loop.planned()[0]!.planning).toEqual({ since: expect.any(Number) });
     // A host draws the plan from status(): its code being planned, the same from the moment it was asked for.
-    expect(loop.status()).toEqual([expect.objectContaining({ module: "app", planned: [expect.objectContaining({ title: "the work", track: "code", planning: true })] })]);
+    expect(loop.status()).toEqual([
+      expect.objectContaining({ module: "app", planned: [expect.objectContaining({ title: "the work", track: "code", planning: true })] }),
+    ]);
     expect(existsSync(join(codeDir(), "app.py"))).toBe(true);
     await asked;
     await loop.drain();
@@ -1761,19 +1872,23 @@ describe("a module being planned", () => {
   it("is said up to date once looked at when there is nothing to build - not as being planned, nor its conformance tests as to follow", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     scenariosIn("say-hello");
-    const tests = { runConformance: (async (job) => {
-      mkdirSync(join(dir, "plain_modules", "app", "tests"), { recursive: true });
-      writeTestsRecord(join(dir, "plain_modules", "app", "tests"), job.planned.step.tree);
-      recordHistory(job.buildDir, `conformance: ${job.planned.title}`);
-      return { landed: true, report: "passed" };
-    }) as JobRunner };
+    const tests = {
+      runConformance: (async (job) => {
+        mkdirSync(join(dir, "plain_modules", "app", "tests"), { recursive: true });
+        writeTestsRecord(join(dir, "plain_modules", "app", "tests"), job.planned.step.tree);
+        recordHistory(job.buildDir, `conformance: ${job.planned.title}`);
+        return { landed: true, report: "passed" };
+      }) as JobRunner,
+    };
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run, runConformance: tests.runConformance });
     await loop.bringUp("app.plain");
     await loop.drain();
     // Asked for again, nothing changed - as /regenerate and the chat's regenerate ask: told so, with nothing to wait for.
     const [status] = await loop.bringUp("app.plain");
     expect(status).toMatchObject({ module: "app", planned: [], why: UP_TO_DATE });
-    expect(describeModules([status!])).toBe("app is up to date: its code is built from the ***plain as it is now in app.plain, so there is nothing to regenerate.");
+    expect(describeModules([status!])).toBe(
+      "app is up to date: its code is built from the ***plain as it is now in app.plain, so there is nothing to regenerate.",
+    );
   });
 
   it("is in status() from the moment it is asked for though the loop holds nothing of it yet - turri just opened", async () => {
@@ -1783,13 +1898,14 @@ describe("a module being planned", () => {
     const statuses: unknown[] = [];
     registry.notify = () => statuses.push(loop.status());
     const asked = loop.bringUp("app.plain");
-    expect(statuses[0]).toEqual([{ module: "app", plainFile: join(dir, "app.plain"), planned: [{ title: "the work", cases: expect.any(Object), track: "code", planning: true }] }]);
+    expect(statuses[0]).toEqual([
+      { module: "app", plainFile: join(dir, "app.plain"), planned: [{ title: "the work", cases: expect.any(Object), track: "code", planning: true }] },
+    ]);
     expect(loop.planned().map((job) => job.id)).toEqual(["planned-app-preparing"]);
     await asked;
     await loop.drain();
     expect(loop.status().filter((status) => status.module === "app")).toHaveLength(1);
   });
-
 });
 
 describe("the person's /regenerate with nothing named", () => {
@@ -1884,7 +2000,8 @@ describe("a module regenerated from scratch", () => {
     await loop.fromScratch("app.plain", { chain: true });
     await loop.drain();
     expect(ran.slice(2).map((job) => job.module)).toEqual(["greeting", "app"]);
-    for (const module of ["greeting", "app"]) expect(historyLog(codeDir(module))).toContain("start from scratch: asked to be regenerated from scratch, with its whole chain");
+    for (const module of ["greeting", "app"])
+      expect(historyLog(codeDir(module))).toContain("start from scratch: asked to be regenerated from scratch, with its whole chain");
     expect(loop.status().find((entry) => entry.module === "app")).toMatchObject({ planned: [], why: "built from the ***plain as it is" });
   });
 
@@ -1905,7 +2022,14 @@ describe("a look ahead", () => {
     const planner = {
       group: async (specs: Array<{ number: number }>) => {
         calls.group += 1;
-        return specs.length === 3 ? { groups: [{ specs: [1, 2], title: "Greetings" }, { specs: [3], title: "Counting" }] } : undefined;
+        return specs.length === 3
+          ? {
+              groups: [
+                { specs: [1, 2], title: "Greetings" },
+                { specs: [3], title: "Counting" },
+              ],
+            }
+          : undefined;
       },
       place: async () => undefined,
     };
@@ -1925,7 +2049,9 @@ describe("a look ahead", () => {
     expect(looked!.planned.map((job) => job.title)).toEqual(["Greetings", "Counting"]);
     expect(looked!.why).toContain("looked ahead");
     // The command line keeps no plan past its run: it names the command that starts it, not the chat's tools.
-    expect(describeModules([looked!], { for: "command line" })).toContain("looked ahead - planned, nothing started: turri regenerate app.plain runs it, planning it again as it starts");
+    expect(describeModules([looked!], { for: "command line" })).toContain(
+      "looked ahead - planned, nothing started: turri regenerate app.plain runs it, planning it again as it starts",
+    );
     expect(describeModules([looked!], { for: "command line" })).not.toContain("/regenerate");
     // other's pulse ends: the loop looks at every codebase again, and app's still waits for regenerate.
     gate.release!();
@@ -1990,7 +2116,9 @@ describe("a look ahead", () => {
     expect(now).not.toContain("Count to ten.");
     expect(afterIt).toContain('<functionality module="app" id="count-to-ten" status="future">\nCount to ten.\n</functionality>');
     expect(afterIt).not.toContain("Say hello.");
-    expect(task).toContain('<functionality module="app" id="count-to-ten" status="future">\n<acceptance tests>\n# counts\nIt prints 1 to 10.\n</acceptance tests>');
+    expect(task).toContain(
+      '<functionality module="app" id="count-to-ten" status="future">\n<acceptance tests>\n# counts\nIt prints 1 to 10.\n</acceptance tests>',
+    );
     const later = await loop.plannedPulse("planned-app-2");
     expect(later!.task).toBeUndefined();
     expect(later!.why).toContain("depends on what that one lands");
@@ -2005,7 +2133,11 @@ describe("a look ahead", () => {
   it("shows the modules to be built on this one in the future of its pulse - every branch, none of them planned", async () => {
     writeTestScripts(dir);
     writePlain(dir, "app.plain", app(["Say hello."]));
-    writePlain(dir, "greet.plain", `---\nbase:\n  - app\n---\n\n***definitions***\n\n- :Greeting: is a line said to a person.\n\n${app(["Say a :Greeting:."])}`);
+    writePlain(
+      dir,
+      "greet.plain",
+      `---\nbase:\n  - app\n---\n\n***definitions***\n\n- :Greeting: is a line said to a person.\n\n${app(["Say a :Greeting:."])}`,
+    );
     writePlain(dir, "farewell.plain", `---\nbase:\n  - app\n---\n\n${app(["Say farewell."])}`);
     writePlain(dir, "loud.plain", `---\nbase:\n  - greet\n---\n\n${app(["Shout it."])}`);
     scenariosIn("say-a-greeting", "greet", "# greets\nIt greets.");
@@ -2016,7 +2148,11 @@ describe("a look ahead", () => {
     const task = (await loop.plannedPulse("planned-app-1"))!.task!;
     const future = task.slice(task.indexOf("\n<future>\n"), task.indexOf("</future>"));
     expect(future).toContain('<module name="greet">\n- :Greeting: is a line said to a person.\n</module>');
-    for (const [module, id, text] of [["greet", "say-a-greeting", "Say a :Greeting:."], ["loud", "shout-it", "Shout it."], ["farewell", "say-farewell", "Say farewell."]]) {
+    for (const [module, id, text] of [
+      ["greet", "say-a-greeting", "Say a :Greeting:."],
+      ["loud", "shout-it", "Shout it."],
+      ["farewell", "say-farewell", "Say farewell."],
+    ]) {
       expect(future).toContain(`<functionality module="${module}" id="${id}" status="future">\n${text}\n</functionality>`);
     }
     expect(future).not.toContain("say-hello");
@@ -2052,7 +2188,9 @@ describe("a look ahead", () => {
     mkdirSync(join(dir, "tests", "ui"), { recursive: true });
     writeFileSync(join(dir, "tests", "ui", "show-it.plain"), "---\nmodule: ui\nfunc_id: show-it\n---\n\n***acceptance tests***\n");
     const scenarios = (await loop.bringUp("admin.plain")).find((status) => status.module === "base")!;
-    expect(scenarios.why).toMatch(/^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its spec does not parse: .*show-it\.plain/);
+    expect(scenarios.why).toMatch(
+      /^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its spec does not parse: .*show-it\.plain/,
+    );
     expect(ran).toEqual([]);
 
     scenariosIn("show-it", "ui");
@@ -2155,7 +2293,10 @@ describe("a linked resource", () => {
       registry: createJobRegistry(),
       cwd: dir,
       planner: false,
-      run: async (job, onDelta) => (jobs.push({ textDiff: job.planned.step.textDiff, changes: describeSpecChange(job.planned.step.changes) }), code.run(job, onDelta)),
+      run: async (job, onDelta) => (
+        jobs.push({ textDiff: job.planned.step.textDiff, changes: describeSpecChange(job.planned.step.changes) }),
+        code.run(job, onDelta)
+      ),
     });
     await loop.bringUp("app.plain");
     await loop.drain();
@@ -2183,7 +2324,10 @@ describe("a linked resource", () => {
     await loop.drain();
     // As an earlier turri wrote it: the links without their hashes.
     const record = readRecord(codeDir())!;
-    writeCodeRecord(codeDir(), JSON.parse(JSON.stringify(record), (key, value) => (key === "digest" ? undefined : value)));
+    writeCodeRecord(
+      codeDir(),
+      JSON.parse(JSON.stringify(record), (key, value) => (key === "digest" ? undefined : value)),
+    );
     recordHistory(codeDir(), "an older record");
     expect(JSON.stringify(readRecord(codeDir()))).not.toContain("digest");
     const built = code.ran.length;
@@ -2219,7 +2363,8 @@ describe("drift", () => {
 });
 
 const base = "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# register\nUsers register.\n";
-const top = "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
+const top =
+  "---\nbase:\n  - base\n---\n\n***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# home-page\nThe home page says hello.\n";
 
 describe("modules no longer brought up", () => {
   it("forgets a module whose .plain file is gone while it waits, rather than showing it waiting for good", async () => {
@@ -2346,7 +2491,9 @@ describe("halting a module's planned work", () => {
     holdNext();
     await loop.bringUp("top.plain");
     rmSync(join(dir, "top.plain"));
-    expect(loop.halt("planned-top-waiting")).toBe("top is no longer in the project - top.plain is gone - so nothing was to be built there: it is dropped from the regeneration.");
+    expect(loop.halt("planned-top-waiting")).toBe(
+      "top is no longer in the project - top.plain is gone - so nothing was to be built there: it is dropped from the regeneration.",
+    );
     expect(loop.planned()).toEqual([]);
     gate.release!();
     await loop.drain();

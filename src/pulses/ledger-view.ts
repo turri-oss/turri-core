@@ -25,7 +25,9 @@ export function ledgerProjects(cwd: string, depth = 3): string[] {
     if (left === 0) return;
     let names: string[];
     try {
-      names = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+      names = readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name);
     } catch {
       return;
     }
@@ -189,9 +191,12 @@ function outcomeOf(view: PulseView): string {
 export function describePulseView(view: PulseView, options: { diff?: boolean } = {}): string {
   const lines = [`${view.id} · ${nameOf(view)}${view.queued?.title !== undefined ? ` - ${view.queued.title}` : ""}`];
   lines.push(`  run ${view.run}${view.runMode !== undefined ? ` (${view.runMode})` : ""}`);
-  lines.push(`  ${outcomeOf(view)}${view.usage !== undefined && describeUsage(view.usage) !== "" ? ` · ${describeUsage(view.usage)}` : ""}${view.queued?.model !== undefined ? ` · ${view.queued.model}` : ""}`);
+  lines.push(
+    `  ${outcomeOf(view)}${view.usage !== undefined && describeUsage(view.usage) !== "" ? ` · ${describeUsage(view.usage)}` : ""}${view.queued?.model !== undefined ? ` · ${view.queued.model}` : ""}`,
+  );
   if (view.finished?.error !== undefined) lines.push(`  ended with: ${view.finished.error}`);
-  if (view.environment !== undefined) lines.push(`  the environment lacks ${view.environment.missing} (found by ${view.environment.source === "harness" ? "turri" : "an agent"})`);
+  if (view.environment !== undefined)
+    lines.push(`  the environment lacks ${view.environment.missing} (found by ${view.environment.source === "harness" ? "turri" : "an agent"})`);
   for (const retry of [...view.retried].reverse()) lines.push(`  tried again (${retry.attempt} of ${retry.of}) after: ${retry.failure}`);
   if (view.rounds.size > 0) lines.push(`  rounds: ${[...view.rounds].map(([gate, { round, of }]) => `${gate} ${round} of ${of}`).join("; ")}`);
   // can_it_fail's runs, on code changed to break it, apart: one failing is a test that caught the bug.
@@ -214,17 +219,25 @@ export function describePulseView(view: PulseView, options: { diff?: boolean } =
     lines.push(`  can_it_fail: ${mutations.length} run${mutations.length === 1 ? "" : "s"} on code broken on purpose, ${caught} caught by the tests`);
   }
   if (view.judge.size > 0) lines.push(`  the judge blamed: ${[...view.judge].map(([culprit, times]) => `${culprit} ${times}x`).join(", ")}`);
-  if (view.reviews.length > 0) lines.push(`  reviews: ${view.reviews.map((review) => (review.pass ? "passed" : `${review.problems} problem${review.problems === 1 ? "" : "s"}`)).join(", ")}`);
+  if (view.reviews.length > 0)
+    lines.push(
+      `  reviews: ${view.reviews.map((review) => (review.pass ? "passed" : `${review.problems} problem${review.problems === 1 ? "" : "s"}`)).join(", ")}`,
+    );
   // The same outcome again is counted, not said again: a debugger failing for want of a key fails every time.
   const healed = new Map<string, number>();
   for (const healer of view.healers) {
-    const line = healer.kind === "healer.failed" ? `the ${healer.healer} FAILED: ${healer.error}` : `the ${healer.healer}${healer.found !== undefined ? `: ${healer.found}` : " found nothing"}`;
+    const line =
+      healer.kind === "healer.failed"
+        ? `the ${healer.healer} FAILED: ${healer.error}`
+        : `the ${healer.healer}${healer.found !== undefined ? `: ${healer.found}` : " found nothing"}`;
     healed.set(line, (healed.get(line) ?? 0) + 1);
   }
   for (const [line, times] of healed) lines.push(`  ${times > 1 ? line.replace(/^(the \S+( FAILED)?)/, `$1 ${times}x`) : line}`);
   const provider = view.provider;
   if (provider.retries + provider.stalls + provider.errors.length > 0) {
-    lines.push(`  the model provider: ${provider.retries} retries, ${provider.stalls} stalls${provider.errors.length > 0 ? `, ${provider.errors.length} errors - last: ${provider.errors.at(-1)}` : ""}`);
+    lines.push(
+      `  the model provider: ${provider.retries} retries, ${provider.stalls} stalls${provider.errors.length > 0 ? `, ${provider.errors.length} errors - last: ${provider.errors.at(-1)}` : ""}`,
+    );
   }
   if (view.refused.size > 0) lines.push(`  turri refused calls: ${[...view.refused].map(([rule, times]) => `${rule} ${times}x`).join(", ")}`);
   if (view.stopped.length > 0) lines.push(`  turri stopped ${view.stopped.length} turn${view.stopped.length === 1 ? "" : "s"} - last: ${view.stopped.at(-1)}`);
@@ -235,10 +248,24 @@ export function describePulseView(view: PulseView, options: { diff?: boolean } =
     else lines.push(`  rolled back: ${event.why}`);
   }
   if (view.steered > 0) lines.push(`  steered ${view.steered} time${view.steered === 1 ? "" : "s"}: its ***plain diff moved with ***plain`);
-  if (view.stages.length > 0) lines.push("  last stages, newest first:", ...view.stages.slice(-8).reverse().map((stage) => `    ${stage}`));
+  if (view.stages.length > 0)
+    lines.push(
+      "  last stages, newest first:",
+      ...view.stages
+        .slice(-8)
+        .reverse()
+        .map((stage) => `    ${stage}`),
+    );
   const log = view.finished?.logFile ?? view.started?.logFile;
   if (log !== undefined) lines.push(`  log: ${log}`);
-  if (options.diff !== false && view.diff !== undefined) lines.push(`  its ***plain diff${view.steered > 0 ? ", as last steered" : ""}:`, ...view.diff.diff.trimEnd().split("\n").map((line) => `    ${line}`));
+  if (options.diff !== false && view.diff !== undefined)
+    lines.push(
+      `  its ***plain diff${view.steered > 0 ? ", as last steered" : ""}:`,
+      ...view.diff.diff
+        .trimEnd()
+        .split("\n")
+        .map((line) => `    ${line}`),
+    );
   return lines.join("\n");
 }
 
@@ -277,7 +304,15 @@ export function runViews(project: string): RunView[] {
       const started = own.find((entry): entry is LedgerEntryOf<"run.started"> & LedgerEntry => entry.kind === "run.started");
       const ended = own.find((entry): entry is LedgerEntryOf<"run.ended"> & LedgerEntry => entry.kind === "run.ended");
       // Its pulses the most recent first, as its runs are.
-      return { run, ...(started !== undefined ? { started } : {}), ...(ended !== undefined ? { ended } : {}), pulses: ids.map((id) => pulseView(id, own)!).filter(Boolean).reverse() };
+      return {
+        run,
+        ...(started !== undefined ? { started } : {}),
+        ...(ended !== undefined ? { ended } : {}),
+        pulses: ids
+          .map((id) => pulseView(id, own)!)
+          .filter(Boolean)
+          .reverse(),
+      };
     })
     .reverse();
 }
@@ -287,11 +322,17 @@ export function describeRuns(runs: RunView[]): string {
   if (runs.length === 0) return "The ledger is empty: nothing has run here since it began.";
   return runs
     .map((view) => {
-      const started = view.started as (LedgerEntryOf<"run.started"> & { ts?: string }) | undefined;
+      const started = view.started;
       const when = started?.ts !== undefined ? started.ts.slice(0, 19).replace("T", " ") : "";
-      const version = started?.version !== undefined && started.version !== null ? ` · turri ${started.version}${started.commit !== null && started.commit !== undefined ? ` (${started.commit.slice(0, 7)}${started.dirty === true ? ", changed" : ""})` : ""}` : "";
+      const version =
+        started?.version !== undefined && started.version !== null
+          ? ` · turri ${started.version}${started.commit !== null && started.commit !== undefined ? ` (${started.commit.slice(0, 7)}${started.dirty === true ? ", changed" : ""})` : ""}`
+          : "";
       const head = `run ${view.run} · ${started?.mode ?? "?"} · ${when}${view.ended !== undefined ? ` · ${formatElapsed(view.ended.ms)}` : view.run === ledgerRun() ? " · this run, still running" : " · still running, or killed"}${version}`;
-      const pulses = view.pulses.map((pulse) => `  ${pulse.id} ${nameOf(pulse).padEnd(32)} ${outcomeOf(pulse)}${pulse.usage !== undefined && describeUsage(pulse.usage) !== "" ? ` · ${describeUsage(pulse.usage)}` : ""}`);
+      const pulses = view.pulses.map(
+        (pulse) =>
+          `  ${pulse.id} ${nameOf(pulse).padEnd(32)} ${outcomeOf(pulse)}${pulse.usage !== undefined && describeUsage(pulse.usage) !== "" ? ` · ${describeUsage(pulse.usage)}` : ""}`,
+      );
       return [head, ...(pulses.length > 0 ? pulses : ["  no pulses"])].join("\n");
     })
     .join("\n\n");
@@ -315,8 +356,8 @@ export function earlierPulses(projects: string[], known: Set<string>, runs = 3):
 /** A pulse of the ledger's, as the lists show a job: finished as it ended, its time and cost - and nothing to run. */
 export function asJob(view: PulseView): Job {
   const at = (entry: { ts?: string } | undefined) => (entry?.ts !== undefined ? Date.parse(entry.ts) : undefined);
-  const queuedAt = at(view.queued as { ts?: string } | undefined) ?? 0;
-  const startedAt = at(view.started as { ts?: string } | undefined) ?? queuedAt;
+  const queuedAt = at(view.queued) ?? 0;
+  const startedAt = at(view.started) ?? queuedAt;
   const finished = view.finished;
   // A pulse whose run ended before it did never finished: it was stopped with its run.
   const status: JobStatus = finished !== undefined && ["succeeded", "failed", "stopped"].includes(finished.status) ? (finished.status as JobStatus) : "stopped";
@@ -346,6 +387,13 @@ export function asJob(view: PulseView): Job {
     ...(logFile !== undefined ? { logFile } : {}),
     ...(finished?.error !== undefined ? { error: finished.error } : {}),
     details: { ...(finished?.landed !== undefined ? { landed: finished.landed } : {}), ...(finished?.passed !== undefined ? { passed: finished.passed } : {}) },
-    earlier: { run: view.run, ...(view.runMode !== undefined ? { runMode: view.runMode } : {}), lines: describePulseView(view, { diff: false }).split("\n").slice(1).map((line) => line.replace(/^  /, "")) },
+    earlier: {
+      run: view.run,
+      ...(view.runMode !== undefined ? { runMode: view.runMode } : {}),
+      lines: describePulseView(view, { diff: false })
+        .split("\n")
+        .slice(1)
+        .map((line) => line.replace(/^  /, "")),
+    },
   };
 }

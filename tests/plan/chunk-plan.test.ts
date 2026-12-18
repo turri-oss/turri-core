@@ -1,22 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { groupProblems, planChunks, placeProblems, shortTitle, titlePrompt, titleProblems, MAX_LINES_PER_JOB, type ChunkAgents, type GroupAnswer, type PlaceAnswer, type TitleAnswer, type TitleGroup } from "../../src/plan/chunk-plan.ts";
-import { checkDraft, netChanges, stepsOf, type PlanInput } from "../../src/plan/chunk-plan.ts";
+import {
+  checkDraft,
+  groupProblems,
+  MAX_LINES_PER_JOB,
+  netChanges,
+  placeProblems,
+  planChunks,
+  shortTitle,
+  stepsOf,
+  titleProblems,
+  titlePrompt,
+  type ChunkAgents,
+  type GroupAnswer,
+  type PlaceAnswer,
+  type PlanInput,
+  type TitleAnswer,
+  type TitleGroup,
+} from "../../src/plan/chunk-plan.ts";
 
 const item = (markdown: string) => ({ markdown });
 /** A func-id for a functional spec's text: its first words, as a person would name it. */
-const idOf = (text: string) => text.toLowerCase().match(/[a-z0-9]+/g)!.slice(0, 5).join("-");
+const idOf = (text: string) =>
+  text
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)!
+    .slice(0, 5)
+    .join("-");
 /** A functional spec: its func-id, from its text unless given, and its body. */
 const fspec = (markdown: string, id = idOf(markdown)) => ({ id, markdown });
-const tree = (sections: { definitions?: string[]; impl?: string[]; tests?: string[]; specs?: string[] }) =>
-  ({
-    ...(sections.definitions ? { definitions: sections.definitions.map(item) } : {}),
-    ...(sections.impl ? { "implementation reqs": sections.impl.map(item) } : {}),
-    ...(sections.tests ? { "test reqs": sections.tests.map(item) } : {}),
-    ...(sections.specs ? { "functional specs": sections.specs.map((markdown) => fspec(markdown)) } : {}),
-  }) as never;
+const tree = (sections: { definitions?: string[]; impl?: string[]; tests?: string[]; specs?: string[] }) => ({
+  ...(sections.definitions ? { definitions: sections.definitions.map(item) } : {}),
+  ...(sections.impl ? { "implementation reqs": sections.impl.map(item) } : {}),
+  ...(sections.tests ? { "test reqs": sections.tests.map(item) } : {}),
+  ...(sections.specs ? { "functional specs": sections.specs.map((markdown) => fspec(markdown)) } : {}),
+});
 
-function input(base: object, current: object): PlanInput {
-  return { base: base as never, current: current as never, specFile: "app.plain", specText: "" };
+function input(base: PlanInput["base"], current: PlanInput["current"]): PlanInput {
+  return { base, current, specFile: "app.plain", specText: "" };
 }
 
 /** Stand-in agents: they answer as told, and record what they were shown. */
@@ -40,14 +60,26 @@ const DEFS = [
   "- :Comment: is a text a :User: writes.",
   "- :Kudos: is a like a :User: gives.",
 ];
-const SPECS = ["A visitor registers a :User:.", "A :User: signs in.", "A :User: writes a :Comment:.", "A :User: deletes their :Comment:.", "A :User: gives :Kudos:."];
+const SPECS = [
+  "A visitor registers a :User:.",
+  "A :User: signs in.",
+  "A :User: writes a :Comment:.",
+  "A :User: deletes their :Comment:.",
+  "A :User: gives :Kudos:.",
+];
 const IDS = SPECS.map(idOf);
 
 describe("cutting the queue's work into jobs", () => {
   it("groups the functional specs the agent groups, each with the definitions it uses - through the definitions they use - once", async () => {
     const from = input({}, tree({ definitions: DEFS, impl: ["- :Implementation: is Python."], specs: SPECS }));
     const chosen = agents(
-      { groups: [{ specs: [1, 2], title: "Accounts" }, { specs: [3, 4], title: "Comments" }, { specs: [5], title: "Kudos" }] },
+      {
+        groups: [
+          { specs: [1, 2], title: "Accounts" },
+          { specs: [3, 4], title: "Comments" },
+          { specs: [5], title: "Kudos" },
+        ],
+      },
       { implementationReqs: [{ req: 1, to: "all" }], testReqs: [] },
     );
     const plan = await planChunks(from, chosen);
@@ -67,10 +99,31 @@ describe("cutting the queue's work into jobs", () => {
   });
 
   it("places each req where the agent says - with a group, with the first when it is about everything - and test reqs for that group's conformance", async () => {
-    const from = input({}, tree({ definitions: DEFS, impl: ["- :Implementation: is Python.", "- Passwords are hashed with bcrypt.", "- Comments are stored in SQLite."], tests: ["- Comments are tested through the API."], specs: SPECS }));
+    const from = input(
+      {},
+      tree({
+        definitions: DEFS,
+        impl: ["- :Implementation: is Python.", "- Passwords are hashed with bcrypt.", "- Comments are stored in SQLite."],
+        tests: ["- Comments are tested through the API."],
+        specs: SPECS,
+      }),
+    );
     const chosen = agents(
-      { groups: [{ specs: [1, 2], title: "Accounts" }, { specs: [3, 4], title: "Comments" }, { specs: [5], title: "Kudos" }] },
-      { implementationReqs: [{ req: 1, to: "all" }, { req: 2, to: 1 }, { req: 3, to: 2 }], testReqs: [{ req: 1, to: 2 }] },
+      {
+        groups: [
+          { specs: [1, 2], title: "Accounts" },
+          { specs: [3, 4], title: "Comments" },
+          { specs: [5], title: "Kudos" },
+        ],
+      },
+      {
+        implementationReqs: [
+          { req: 1, to: "all" },
+          { req: 2, to: 1 },
+          { req: 3, to: 2 },
+        ],
+        testReqs: [{ req: 1, to: 2 }],
+      },
     );
     const plan = await planChunks(from, chosen);
     const [accounts, comments] = jobs(plan, from);
@@ -79,13 +132,25 @@ describe("cutting the queue's work into jobs", () => {
     expect(comments!.diff).toContain("SQLite");
     expect(comments!.diff).toContain("tested through the API");
     // The placement agent was shown each group with its specs and definitions.
-    expect((chosen.shown.place as { groups: Array<{ title: string; definitions: string[] }> }).groups[1]).toMatchObject({ title: "Comments", definitions: ["- :Comment: is a text a :User: writes."] });
+    expect((chosen.shown.place as { groups: Array<{ title: string; definitions: string[] }> }).groups[1]).toMatchObject({
+      title: "Comments",
+      definitions: ["- :Comment: is a text a :User: writes."],
+    });
   });
 
   it("falls back to a functional spec a job - every req with the first - when an answer does not hold", async () => {
     const from = input({}, tree({ definitions: DEFS, impl: ["- :Implementation: is Python."], specs: SPECS }));
     // 1 and 3 together skip 2: not next to each other.
-    const plan = await planChunks(from, agents({ groups: [{ specs: [1, 3], title: "Bad" }, { specs: [2], title: "x" }, { specs: [4, 5], title: "y" }] }));
+    const plan = await planChunks(
+      from,
+      agents({
+        groups: [
+          { specs: [1, 3], title: "Bad" },
+          { specs: [2], title: "x" },
+          { specs: [4, 5], title: "y" },
+        ],
+      }),
+    );
     expect(plan).toHaveLength(5);
     expect(checkDraft(from, plan)).toEqual([]);
     expect(jobs(plan, from)[0]!.diff).toContain("+- :Implementation: is Python.");
@@ -95,7 +160,10 @@ describe("cutting the queue's work into jobs", () => {
 
   it("puts what is built already, changed, first - then the new work", async () => {
     const base = tree({ definitions: DEFS.slice(0, 2), impl: ["- :Implementation: is Python."], specs: SPECS.slice(0, 2) });
-    const current = { ...(tree({ definitions: DEFS.slice(0, 3), impl: ["- :Implementation: is Python 3.12."] }) as object), "functional specs": [fspec(SPECS[0]!), fspec("A :User: signs in with their :Handle:.", IDS[1]), fspec(SPECS[2]!)] } as never;
+    const current = {
+      ...(tree({ definitions: DEFS.slice(0, 3), impl: ["- :Implementation: is Python 3.12."] }) as object),
+      "functional specs": [fspec(SPECS[0]!), fspec("A :User: signs in with their :Handle:.", IDS[1]), fspec(SPECS[2]!)],
+    } as never;
     const from = input(base, current);
     const plan = await planChunks(from);
     const [built, comments] = jobs(plan, from);
@@ -109,21 +177,38 @@ describe("cutting the queue's work into jobs", () => {
 
   it("titles the pulse of changes to what is built by what it changes - its func-ids, or the kinds of item", async () => {
     const { builtTitle } = await import("../../src/plan/chunk-plan.ts");
-    const change = (section: string, after: object) => ({ kind: "change", section, after: JSON.stringify(after), before: JSON.stringify(after), position: 0 }) as never;
+    const change = (section: string, after: object) =>
+      ({ kind: "change", section, after: JSON.stringify(after), before: JSON.stringify(after), position: 0 }) as never;
     expect(builtTitle([change("functional specs", { id: "top-words", markdown: "x" })])).toBe("Changes to top-words");
-    expect(builtTitle([change("functional specs", { id: "a" }), change("functional specs", { id: "b" }), change("functional specs", { id: "c" }), change("definitions", { markdown: "- :X: is y." })])).toBe(
-      "Changes to a, b, and 2 more",
+    expect(
+      builtTitle([
+        change("functional specs", { id: "a" }),
+        change("functional specs", { id: "b" }),
+        change("functional specs", { id: "c" }),
+        change("definitions", { markdown: "- :X: is y." }),
+      ]),
+    ).toBe("Changes to a, b, and 2 more");
+    expect(builtTitle([change("definitions", { markdown: "- :X: is y." }), change("implementation reqs", { markdown: "- Python." })])).toBe(
+      "Changes to the definitions and implementation reqs",
     );
-    expect(builtTitle([change("definitions", { markdown: "- :X: is y." }), change("implementation reqs", { markdown: "- Python." })])).toBe("Changes to the definitions and implementation reqs");
   });
 
   describe("what is built already, changed, with the new work", () => {
     // A functional spec changed, one taken out and one added - one edit, as a person makes it.
     const base = tree({ definitions: DEFS.slice(0, 3), specs: SPECS.slice(0, 3) });
-    const current = { ...(tree({ definitions: DEFS.slice(0, 3) }) as object), "functional specs": [fspec(SPECS[0]!), fspec("A :User: signs in with their :Handle:.", IDS[1]), fspec(SPECS[3]!)] } as never;
+    const current = {
+      ...(tree({ definitions: DEFS.slice(0, 3) }) as object),
+      "functional specs": [fspec(SPECS[0]!), fspec("A :User: signs in with their :Handle:.", IDS[1]), fspec(SPECS[3]!)],
+    } as never;
 
     it("shows the grouping agent each change to what is built - what it is, and whether it is changed or taken out", async () => {
-      const chosen = agents({ groups: [{ specs: [1], title: "Comments" }], built: [{ change: 1, to: "first" }, { change: 2, to: "first" }] });
+      const chosen = agents({
+        groups: [{ specs: [1], title: "Comments" }],
+        built: [
+          { change: 1, to: "first" },
+          { change: 2, to: "first" },
+        ],
+      });
       await planChunks(input(base, current), chosen);
       expect(chosen.shown.built).toEqual([
         expect.objectContaining({ number: 1, kind: "changed", what: "functional spec", id: IDS[1], text: "A :User: signs in with their :Handle:." }),
@@ -133,7 +218,16 @@ describe("cutting the queue's work into jobs", () => {
 
     it("builds an add, a patch and a removal in one pulse when the agent puts the changes with the new work", async () => {
       const from = input(base, current);
-      const plan = await planChunks(from, agents({ groups: [{ specs: [1], title: "Comments" }], built: [{ change: 1, to: 1 }, { change: 2, to: 1 }] }));
+      const plan = await planChunks(
+        from,
+        agents({
+          groups: [{ specs: [1], title: "Comments" }],
+          built: [
+            { change: 1, to: 1 },
+            { change: 2, to: 1 },
+          ],
+        }),
+      );
       expect(checkDraft(from, plan)).toEqual([]);
       expect(plan.map((job) => job.title)).toEqual(["Comments"]);
       const [comments] = jobs(plan, from);
@@ -144,7 +238,16 @@ describe("cutting the queue's work into jobs", () => {
 
     it("builds a change the agent puts first in a pulse of its own, before the new work", async () => {
       const from = input(base, current);
-      const plan = await planChunks(from, agents({ groups: [{ specs: [1], title: "Comments" }], built: [{ change: 1, to: "first" }, { change: 2, to: 1 }] }));
+      const plan = await planChunks(
+        from,
+        agents({
+          groups: [{ specs: [1], title: "Comments" }],
+          built: [
+            { change: 1, to: "first" },
+            { change: 2, to: 1 },
+          ],
+        }),
+      );
       expect(checkDraft(from, plan)).toEqual([]);
       expect(plan.map((job) => job.title)).toEqual([`Changes to ${IDS[1]}`, "Comments"]);
       const [built, comments] = jobs(plan, from);
@@ -161,7 +264,10 @@ describe("cutting the queue's work into jobs", () => {
 
   it("groups functional specs regenerated again as it groups new ones - those next to each other in one job - apart from the changes to what is built", async () => {
     const built = tree({ definitions: DEFS, specs: SPECS });
-    const marked = { ...built, "functional specs": SPECS.map((markdown, index) => (index === 1 || index === 2 ? { ...fspec(markdown), regenerate_again: true } : fspec(markdown))) } as never;
+    const marked = {
+      ...built,
+      "functional specs": SPECS.map((markdown, index) => (index === 1 || index === 2 ? { ...fspec(markdown), regenerate_again: true } : fspec(markdown))),
+    };
     const from = input(marked, built);
     const chosen = agents({ groups: [{ specs: [1, 2], title: "Signing in and comments, again" }] });
     const plan = await planChunks({ ...from, moduleName: "app" }, chosen);
@@ -176,13 +282,24 @@ describe("cutting the queue's work into jobs", () => {
 
   it("groups the functional specs of a module below regenerated again here too - next to each other only within their module", async () => {
     const below = (id: string, markdown: string) => ({ id, markdown, module: "base" });
-    const built = { "base functional specs": [below("base-one", "Base one."), below("base-two", "Base two.")], "functional specs": [fspec("App one.", "app-one")] } as never;
+    const built = {
+      "base functional specs": [below("base-one", "Base one."), below("base-two", "Base two.")],
+      "functional specs": [fspec("App one.", "app-one")],
+    } as never;
     const marked = {
-      "base functional specs": [{ ...below("base-one", "Base one."), regenerate_again: true }, { ...below("base-two", "Base two."), regenerate_again: true }],
+      "base functional specs": [
+        { ...below("base-one", "Base one."), regenerate_again: true },
+        { ...below("base-two", "Base two."), regenerate_again: true },
+      ],
       "functional specs": [{ ...fspec("App one.", "app-one"), regenerate_again: true }],
     } as never;
     const from = { ...input(marked, built), moduleName: "app" };
-    const chosen = agents({ groups: [{ specs: [1, 2], title: "Base, again" }, { specs: [3], title: "App, again" }] });
+    const chosen = agents({
+      groups: [
+        { specs: [1, 2], title: "Base, again" },
+        { specs: [3], title: "App, again" },
+      ],
+    });
     const plan = await planChunks(from, chosen);
     expect(checkDraft(from, plan)).toEqual([]);
     expect(plan.map((job) => job.title)).toEqual(["Base, again", "App, again"]);
@@ -192,7 +309,14 @@ describe("cutting the queue's work into jobs", () => {
       { number: 3, text: "App one.", id: "app-one", place: 1, module: "app", again: true },
     ]);
     // Base 2 and app 1 are numbered one after the other, but are of two modules: never together.
-    expect(groupProblems(chosen.shown.specs as never, { groups: [{ specs: [1], title: "a" }, { specs: [2, 3], title: "b" }] }).join("\n")).toContain("in the same module");
+    expect(
+      groupProblems(chosen.shown.specs as never, {
+        groups: [
+          { specs: [1], title: "a" },
+          { specs: [2, 3], title: "b" },
+        ],
+      }).join("\n"),
+    ).toContain("in the same module");
   });
 
   it("splits a group too big to render well, a functional spec a job", async () => {
@@ -254,7 +378,12 @@ describe("cutting the queue's work into jobs", () => {
     await planChunks(
       from,
       agents(
-        { groups: [{ specs: [1, 2, 3, 4], title: "Everything" }, { specs: [5], title: "Kudos" }] },
+        {
+          groups: [
+            { specs: [1, 2, 3, 4], title: "Everything" },
+            { specs: [5], title: "Kudos" },
+          ],
+        },
         { implementationReqs: [{ req: 1, to: "all" }], testReqs: [] },
       ),
       notes,
@@ -262,14 +391,31 @@ describe("cutting the queue's work into jobs", () => {
     expect(notes).toEqual(['the grouping did not hold ("Everything" has 4 functional specs - at most 3.) - a functional spec a pulse']);
     // A plan that holds has nothing to say.
     const quiet: string[] = [];
-    await planChunks(from, agents({ groups: SPECS.map((_, index) => ({ specs: [index + 1], title: `${index + 1}` })) }, { implementationReqs: [{ req: 1, to: "all" }], testReqs: [] }), quiet);
+    await planChunks(
+      from,
+      agents(
+        { groups: SPECS.map((_, index) => ({ specs: [index + 1], title: `${index + 1}` })) },
+        { implementationReqs: [{ req: 1, to: "all" }], testReqs: [] },
+      ),
+      quiet,
+    );
     expect(quiet).toEqual([]);
   });
 
   it("puts what is about everything in a job of its own for the code when the first job is too big - never for the conformance tests, whose every job tests a functional spec", async () => {
     const long = `A :User: does a big thing.\n${Array.from({ length: 130 }, (_, line) => `  - detail ${line}`).join("\n")}`;
-    const current = tree({ definitions: DEFS.slice(0, 2), impl: ["- :Implementation: is Python 3.12.", "- :Implementation: uses FastAPI."], specs: [long, "A :User: signs in."] });
-    const place: PlaceAnswer = { implementationReqs: [{ req: 1, to: "all" }, { req: 2, to: "all" }], testReqs: [] };
+    const current = tree({
+      definitions: DEFS.slice(0, 2),
+      impl: ["- :Implementation: is Python 3.12.", "- :Implementation: uses FastAPI."],
+      specs: [long, "A :User: signs in."],
+    });
+    const place: PlaceAnswer = {
+      implementationReqs: [
+        { req: 1, to: "all" },
+        { req: 2, to: "all" },
+      ],
+      testReqs: [],
+    };
     const code = await planChunks(input({}, current), agents(undefined, place));
     expect(code[0]!.title).toBe("What the whole of it is built with");
 
@@ -293,10 +439,15 @@ describe("cutting the queue's work into jobs", () => {
     };
     return { asked, given };
   };
-  const manyReqs = (count: number, what: string) => Array.from({ length: count }, (_, n) => `- :Implementation: ${what} rule ${n + 1}, which runs on\n  over a second line.`);
+  const manyReqs = (count: number, what: string) =>
+    Array.from({ length: count }, (_, n) => `- :Implementation: ${what} rule ${n + 1}, which runs on\n  over a second line.`);
 
   it("shows a conformance step's scenarios as a diff of each functional spec's test plain file, after the module's - never in the module's file", async () => {
-    const withScenario = (markdown: string) => ({ ...fspec(markdown), conformance_tests: [], acceptance_tests: [{ id: "works", text: `${markdown} It works.` }] });
+    const withScenario = (markdown: string) => ({
+      ...fspec(markdown),
+      conformance_tests: [],
+      acceptance_tests: [{ id: "works", text: `${markdown} It works.` }],
+    });
     const current = { definitions: DEFS.map(item), "functional specs": SPECS.slice(0, 2).map(withScenario) } as never;
     const from = { ...input({}, current), track: "conformance" as const, moduleName: "app", testPlainPath: (funcId: string) => `tests/app/${funcId}.plain` };
     const plan = await planChunks(from, counted().given);
@@ -305,14 +456,21 @@ describe("cutting the queue's work into jobs", () => {
     const [moduleFile, ...testPlainFiles] = diff.split(/^(?=diff --git )/m);
     expect(moduleFile).toContain(`+# ${IDS[0]}\n+A visitor registers a :User:.`);
     expect(moduleFile).not.toContain("It works.");
-    expect(testPlainFiles.map((file) => file.split("\n")[0])).toEqual([`diff --git a/tests/app/${IDS[0]}.plain b/tests/app/${IDS[0]}.plain`, `diff --git a/tests/app/${IDS[1]}.plain b/tests/app/${IDS[1]}.plain`]);
+    expect(testPlainFiles.map((file) => file.split("\n")[0])).toEqual([
+      `diff --git a/tests/app/${IDS[0]}.plain b/tests/app/${IDS[0]}.plain`,
+      `diff --git a/tests/app/${IDS[1]}.plain b/tests/app/${IDS[1]}.plain`,
+    ]);
     // New to the tests: it had no test plain file, so the file is added whole.
     expect(testPlainFiles[0]).toContain("@@ -0,0 +1,");
     expect(testPlainFiles[0]).toContain("+***acceptance tests***\n+\n+# works\n+A visitor registers a :User:. It works.");
     expect(testPlainFiles[0]).not.toMatch(/^-(?!-- )/m);
     // A code step has no test plain file: its trees carry no scenarios.
     const code = await planChunks({ ...from, track: "code" as const, current: tree({ definitions: DEFS, specs: SPECS.slice(0, 2) }) }, counted().given);
-    expect(stepsOf({ ...from, track: "code" as const, current: tree({ definitions: DEFS, specs: SPECS.slice(0, 2) }) }, code).map((job) => job.step.textDiff).join("")).not.toContain("tests/app/");
+    expect(
+      stepsOf({ ...from, track: "code" as const, current: tree({ definitions: DEFS, specs: SPECS.slice(0, 2) }) }, code)
+        .map((job) => job.step.textDiff)
+        .join(""),
+    ).not.toContain("tests/app/");
   });
 
   it("writes the conformance tests of every functional spec in one job, asking no agent - however many reqs come with them, as the test reqs a module imports once cut five functional specs into five", async () => {
@@ -329,7 +487,10 @@ describe("cutting the queue's work into jobs", () => {
 
   it("rewrites the tests of functional specs that changed in the same job as it writes those of new ones", async () => {
     const base = tree({ definitions: DEFS, specs: SPECS.slice(0, 3) });
-    const current = { definitions: DEFS.map(item), "functional specs": [fspec("A visitor registers a :User: with a :Handle:.", IDS[0]), ...SPECS.slice(1).map((markdown) => fspec(markdown))] } as never;
+    const current = {
+      definitions: DEFS.map(item),
+      "functional specs": [fspec("A visitor registers a :User: with a :Handle:.", IDS[0]), ...SPECS.slice(1).map((markdown) => fspec(markdown))],
+    } as never;
     const from = { ...input(base, current), track: "conformance" as const };
     const plan = await planChunks(from, counted().given);
     expect(plan).toHaveLength(1);
@@ -358,24 +519,37 @@ describe("cutting the queue's work into jobs", () => {
   });
 
   /** A functional spec of `lines` lines, using `concept`. */
-  const sized = (lines: number, concept: string, id: string) => fspec([`A :User: does ${concept}.`, ...Array.from({ length: lines - 1 }, (_, line) => `  - detail ${line}`)].join("\n"), id);
+  const sized = (lines: number, concept: string, id: string) =>
+    fspec([`A :User: does ${concept}.`, ...Array.from({ length: lines - 1 }, (_, line) => `  - detail ${line}`)].join("\n"), id);
 
   it("counts the definitions a conformance job's functional specs bring against the guardrail", async () => {
     // Two functional specs of 59 lines: 118 alone - but each brings a definition of two lines, and 122 is past it.
     const definitions = ["- :A: is a letter.\n  - It is the first.", "- :B: is a letter.\n  - It is the second.", "- :User: is a person."];
-    const from = { ...input({}, { definitions: definitions.map(item), "functional specs": [sized(59, ":A:", "a"), sized(59, ":B:", "b")] }), track: "conformance" as const };
+    const from = {
+      ...input({}, { definitions: definitions.map(item), "functional specs": [sized(59, ":A:", "a"), sized(59, ":B:", "b")] }),
+      track: "conformance" as const,
+    };
     expect(await planChunks(from, counted().given)).toHaveLength(2);
   });
 
   it("keeps a conformance job of exactly as many lines as the guardrail allows in one", async () => {
     // 59 + 59 lines of functional specs and two one-line definitions: 120.
-    const from = { ...input({}, { definitions: ["- :A: is a letter.", "- :User: is a person."].map(item), "functional specs": [sized(59, ":A:", "a-one"), sized(59, ":A:", "a-two")] }), track: "conformance" as const };
+    const from = {
+      ...input(
+        {},
+        { definitions: ["- :A: is a letter.", "- :User: is a person."].map(item), "functional specs": [sized(59, ":A:", "a-one"), sized(59, ":A:", "a-two")] },
+      ),
+      track: "conformance" as const,
+    };
     expect(await planChunks(from, counted().given)).toHaveLength(1);
   });
 
   it("leaves conformance work that touches no functional spec as it is - the test reqs changed, say", async () => {
     const base = tree({ tests: ["- :ConformanceTests: use pytest."], specs: ["A :User: signs in."] });
-    const from = { ...input(base, tree({ tests: ["- :ConformanceTests: use pytest, one file each."], specs: ["A :User: signs in."] })), track: "conformance" as const };
+    const from = {
+      ...input(base, tree({ tests: ["- :ConformanceTests: use pytest, one file each."], specs: ["A :User: signs in."] })),
+      track: "conformance" as const,
+    };
     const plan = await planChunks(from, agents());
     expect(plan).toHaveLength(1);
     expect(checkDraft(from, plan)).toEqual([]);
@@ -385,9 +559,23 @@ describe("cutting the queue's work into jobs", () => {
 describe("the checks a plan is held to", () => {
   const specs = [1, 2, 3, 4].map((number) => ({ number, text: `- spec ${number}` }));
   it("hold every new functional spec once, in order, next to each other, at most three a job", () => {
-    expect(groupProblems(specs, { groups: [{ specs: [1, 2], title: "a" }, { specs: [3, 4], title: "b" }] })).toEqual([]);
+    expect(
+      groupProblems(specs, {
+        groups: [
+          { specs: [1, 2], title: "a" },
+          { specs: [3, 4], title: "b" },
+        ],
+      }),
+    ).toEqual([]);
     expect(groupProblems(specs, { groups: [{ specs: [1, 2, 3, 4], title: "all" }] }).join("\n")).toContain("at most 3");
-    expect(groupProblems(specs, { groups: [{ specs: [2, 1], title: "a" }, { specs: [3, 4], title: "b" }] }).join("\n")).toContain("in the order");
+    expect(
+      groupProblems(specs, {
+        groups: [
+          { specs: [2, 1], title: "a" },
+          { specs: [3, 4], title: "b" },
+        ],
+      }).join("\n"),
+    ).toContain("in the order");
     expect(groupProblems(specs, { groups: [{ specs: [1, 2], title: "a" }] }).join("\n")).toContain("every new functional spec once");
     expect(groupProblems(specs, { groups: [] }).join("\n")).toContain("They hold none.");
   });
@@ -397,34 +585,134 @@ describe("the checks a plan is held to", () => {
       { number: 1, kind: "changed" as const, what: "functional spec", text: "changed" },
       { number: 2, kind: "taken out" as const, what: "functional spec", text: "gone" },
     ];
-    const two = [{ specs: [1, 2], title: "a" }, { specs: [3, 4], title: "b" }];
-    expect(groupProblems(specs, { groups: two, built: [{ change: 1, to: 1 }, { change: 2, to: "first" }] }, 3, built)).toEqual([]);
+    const two = [
+      { specs: [1, 2], title: "a" },
+      { specs: [3, 4], title: "b" },
+    ];
+    expect(
+      groupProblems(
+        specs,
+        {
+          groups: two,
+          built: [
+            { change: 1, to: 1 },
+            { change: 2, to: "first" },
+          ],
+        },
+        3,
+        built,
+      ),
+    ).toEqual([]);
     expect(groupProblems(specs, { groups: two }, 3, built).join("\n")).toContain("change 1 to what is built is not placed");
-    expect(groupProblems(specs, { groups: two, built: [{ change: 1, to: 3 }, { change: 2, to: 1 }] }, 3, built).join("\n")).toContain("goes to 3, which is no group");
-    expect(groupProblems(specs, { groups: two, built: [{ change: 1, to: 1 }, { change: 1, to: 2 }, { change: 2, to: 1 }] }, 3, built).join("\n")).toContain("placed 2 times");
+    expect(
+      groupProblems(
+        specs,
+        {
+          groups: two,
+          built: [
+            { change: 1, to: 3 },
+            { change: 2, to: 1 },
+          ],
+        },
+        3,
+        built,
+      ).join("\n"),
+    ).toContain("goes to 3, which is no group");
+    expect(
+      groupProblems(
+        specs,
+        {
+          groups: two,
+          built: [
+            { change: 1, to: 1 },
+            { change: 1, to: 2 },
+            { change: 2, to: 1 },
+          ],
+        },
+        3,
+        built,
+      ).join("\n"),
+    ).toContain("placed 2 times");
     // Three to build with the changed one: past two. The one taken out builds nothing, and is not counted.
-    expect(groupProblems(specs, { groups: two, built: [{ change: 1, to: 1 }, { change: 2, to: 2 }] }, 2, built).join("\n")).toContain('"a" has 3 functional specs to build - 2 new, 1 changed - at most 2');
-    expect(groupProblems(specs, { groups: two, built: [{ change: 1, to: "first" }, { change: 2, to: 2 }] }, 2, built)).toEqual([]);
+    expect(
+      groupProblems(
+        specs,
+        {
+          groups: two,
+          built: [
+            { change: 1, to: 1 },
+            { change: 2, to: 2 },
+          ],
+        },
+        2,
+        built,
+      ).join("\n"),
+    ).toContain('"a" has 3 functional specs to build - 2 new, 1 changed - at most 2');
+    expect(
+      groupProblems(
+        specs,
+        {
+          groups: two,
+          built: [
+            { change: 1, to: "first" },
+            { change: 2, to: 2 },
+          ],
+        },
+        2,
+        built,
+      ),
+    ).toEqual([]);
   });
 
   it("hold a group's title to ten words and 70 characters", () => {
-    const groups = (title: string) => ({ groups: [{ specs: [1, 2], title }, { specs: [3, 4], title: "b" }] });
+    const groups = (title: string) => ({
+      groups: [
+        { specs: [1, 2], title },
+        { specs: [3, 4], title: "b" },
+      ],
+    });
     expect(groupProblems(specs, groups("The ping and name endpoints"))).toEqual([]);
     expect(groupProblems(specs, groups("one two three four five six seven eight nine ten eleven")).join("\n")).toContain("at most 10 words and 70 characters");
     expect(groupProblems(specs, groups("x".repeat(71))).join("\n")).toContain("too long for a title");
   });
 
   it("refuse a group titled by the act of regenerating rather than what it builds", () => {
-    const groups = (title: string) => ({ groups: [{ specs: [1, 2], title }, { specs: [3, 4], title: "b" }] });
+    const groups = (title: string) => ({
+      groups: [
+        { specs: [1, 2], title },
+        { specs: [3, 4], title: "b" },
+      ],
+    });
     expect(groupProblems(specs, groups("regenerate")).join("\n")).toContain("names the act of regenerating");
     expect(groupProblems(specs, groups("Regenerate scenery")).join("\n")).toContain("names the act of regenerating");
     expect(groupProblems(specs, groups("Regeneration name-entry screen"))).toEqual([]);
   });
 
   it("take three functional specs in a job, and want every group to have one and a title", () => {
-    expect(groupProblems(specs, { groups: [{ specs: [1, 2, 3], title: "a" }, { specs: [4], title: "b" }] })).toEqual([]);
-    expect(groupProblems(specs, { groups: [{ specs: [1, 2, 3, 4], title: "a" }, { specs: [], title: "empty" }] }).join("\n")).toContain('"empty" has no functional spec.');
-    expect(groupProblems(specs, { groups: [{ specs: [1, 2], title: " " }, { specs: [3, 4], title: "b" }] }).join("\n")).toContain("Every group needs a title.");
+    expect(
+      groupProblems(specs, {
+        groups: [
+          { specs: [1, 2, 3], title: "a" },
+          { specs: [4], title: "b" },
+        ],
+      }),
+    ).toEqual([]);
+    expect(
+      groupProblems(specs, {
+        groups: [
+          { specs: [1, 2, 3, 4], title: "a" },
+          { specs: [], title: "empty" },
+        ],
+      }).join("\n"),
+    ).toContain('"empty" has no functional spec.');
+    expect(
+      groupProblems(specs, {
+        groups: [
+          { specs: [1, 2], title: " " },
+          { specs: [3, 4], title: "b" },
+        ],
+      }).join("\n"),
+    ).toContain("Every group needs a title.");
   });
 
   it("never put functional specs of two modules in one job, numbered one after the other as they are", () => {
@@ -432,7 +720,9 @@ describe("the checks a plan is held to", () => {
       { number: 1, text: "base one", id: "base-one", module: "base" },
       { number: 2, text: "app two", id: "app-two", module: "app" },
     ];
-    expect(groupProblems(across, { groups: [{ specs: [1, 2], title: "a" }] }).join("\n")).toContain("only functional specs next to each other in the same module");
+    expect(groupProblems(across, { groups: [{ specs: [1, 2], title: "a" }] }).join("\n")).toContain(
+      "only functional specs next to each other in the same module",
+    );
     const together = [
       { number: 1, text: "app one", id: "app-one", module: "app" },
       { number: 2, text: "app two", id: "app-two", module: "app" },
@@ -441,25 +731,70 @@ describe("the checks a plan is held to", () => {
   });
 
   it("place every req once, where there is such a job", () => {
-    const given = { groups: [{ number: 1, title: "a", specs: [], definitions: [] }], built: false, implementationReqs: [{ number: 1, text: "x" }, { number: 2, text: "y" }], testReqs: [] };
-    expect(placeProblems(given, { implementationReqs: [{ req: 1, to: 1 }, { req: 2, to: "all" }], testReqs: [] })).toEqual([]);
+    const given = {
+      groups: [{ number: 1, title: "a", specs: [], definitions: [] }],
+      built: false,
+      implementationReqs: [
+        { number: 1, text: "x" },
+        { number: 2, text: "y" },
+      ],
+      testReqs: [],
+    };
+    expect(
+      placeProblems(given, {
+        implementationReqs: [
+          { req: 1, to: 1 },
+          { req: 2, to: "all" },
+        ],
+        testReqs: [],
+      }),
+    ).toEqual([]);
     expect(placeProblems(given, { implementationReqs: [{ req: 1, to: 1 }], testReqs: [] }).join("\n")).toContain("implementation req 2 is not placed");
-    expect(placeProblems(given, { implementationReqs: [{ req: 1, to: 2 }, { req: 2, to: "built" }], testReqs: [] })).toHaveLength(2);
+    expect(
+      placeProblems(given, {
+        implementationReqs: [
+          { req: 1, to: 2 },
+          { req: 2, to: "built" },
+        ],
+        testReqs: [],
+      }),
+    ).toHaveLength(2);
   });
 
   it("refuse a req there is not, one placed twice, and a place that is no job", () => {
-    const given = { groups: [{ number: 1, title: "a", specs: [], definitions: [] }, { number: 2, title: "b", specs: [], definitions: [] }], built: true, implementationReqs: [{ number: 1, text: "x" }], testReqs: [{ number: 1, text: "t" }] };
+    const given = {
+      groups: [
+        { number: 1, title: "a", specs: [], definitions: [] },
+        { number: 2, title: "b", specs: [], definitions: [] },
+      ],
+      built: true,
+      implementationReqs: [{ number: 1, text: "x" }],
+      testReqs: [{ number: 1, text: "t" }],
+    };
     const placed = (implementationReqs: PlaceAnswer["implementationReqs"]) => placeProblems(given, { implementationReqs, testReqs: [{ req: 1, to: 2 }] });
     expect(placed([{ req: 1, to: "built" }])).toEqual([]);
-    expect(placed([{ req: 1, to: 1 }, { req: 3, to: 1 }]).join("\n")).toContain("There is no implementation req 3.");
-    expect(placed([{ req: 1, to: 1 }, { req: 1, to: 2 }]).join("\n")).toContain("implementation req 1 is placed 2 times: once.");
+    expect(
+      placed([
+        { req: 1, to: 1 },
+        { req: 3, to: 1 },
+      ]).join("\n"),
+    ).toContain("There is no implementation req 3.");
+    expect(
+      placed([
+        { req: 1, to: 1 },
+        { req: 1, to: 2 },
+      ]).join("\n"),
+    ).toContain("implementation req 1 is placed 2 times: once.");
     for (const to of [0, 3, 1.5]) expect(placed([{ req: 1, to }]).join("\n"), String(to)).toContain(`implementation req 1 goes to ${to}, which is no job`);
   });
 });
 
 describe("the check on a plan", () => {
   // Two concepts, the second used by the second functional spec only.
-  const from = input({}, tree({ definitions: ["- :User: is a person.", "- :Comment: is a text a :User: writes."], specs: ["A :User: signs in.", "A :User: writes a :Comment:."] }));
+  const from = input(
+    {},
+    tree({ definitions: ["- :User: is a person.", "- :Comment: is a text a :User: writes."], specs: ["A :User: signs in.", "A :User: writes a :Comment:."] }),
+  );
   const ids = netChanges(from.base, from.current).map((change) => change.id);
   const [user, comment, signIn, write] = ids;
   const job = (title: string, changes: string[]) => ({ title, reason: "r", changes });
@@ -490,7 +825,11 @@ describe("a plan and the work", () => {
   it("covers every change from what is built to the spec now", async () => {
     const from = input({}, tree({ definitions: DEFS, impl: ["- :Implementation: is Python."], specs: SPECS }));
     const plan = await planChunks(from);
-    expect(plan.flatMap((job) => job.changes).sort()).toEqual(netChanges(from.base, from.current).map((change) => change.id).sort());
+    expect(plan.flatMap((job) => job.changes).sort()).toEqual(
+      netChanges(from.base, from.current)
+        .map((change) => change.id)
+        .sort(),
+    );
   });
 });
 
@@ -529,7 +868,13 @@ describe("titling the pulses no agent titled", () => {
     expect(plan.map((job) => job.title)).toEqual(["Builds 1", "Builds 2", "Builds 3", "Builds 4", "Builds 5"]);
     expect(asked[0]!.track).toBe("code");
     const grouping = titling(() => "never");
-    grouping.given.group = async () => ({ groups: [{ specs: [1, 2], title: "Accounts" }, { specs: [3, 4], title: "Comments" }, { specs: [5], title: "Kudos" }] });
+    grouping.given.group = async () => ({
+      groups: [
+        { specs: [1, 2], title: "Accounts" },
+        { specs: [3, 4], title: "Comments" },
+        { specs: [5], title: "Kudos" },
+      ],
+    });
     expect((await planChunks(from, grouping.given)).map((job) => job.title)).toEqual(["Accounts", "Comments", "Kudos"]);
     expect(grouping.asked).toEqual([]);
   });
@@ -564,8 +909,16 @@ describe("titling a pulse that makes the whole of an edit", () => {
   const LINK_IDS = ["follow-link", "list-links", "delete-link"];
   /** A module's tree: its functional specs by func-id, so a reworded one is the same functional spec. */
   const built = (specs: string[], impl = ["- Links are kept for 7 days."]) =>
-    ({ definitions: ["- :User: is a person with an account."].map(item), "implementation reqs": impl.map(item), "functional specs": specs.map((markdown, index) => fspec(markdown, LINK_IDS[index])) }) as never;
-  const reworded = ["A visitor follows a short link to its URL, or gets 410 when it expired.", "A :User: lists their links, newest first.", "A :User: deletes a link."];
+    ({
+      definitions: ["- :User: is a person with an account."].map(item),
+      "implementation reqs": impl.map(item),
+      "functional specs": specs.map((markdown, index) => fspec(markdown, LINK_IDS[index])),
+    }) as never;
+  const reworded = [
+    "A visitor follows a short link to its URL, or gets 410 when it expired.",
+    "A :User: lists their links, newest first.",
+    "A :User: deletes a link.",
+  ];
 
   /** Stand-in agents whose only step is the title: answered as given, and what it was asked kept. */
   function titler(answer: (groups: TitleGroup[]) => TitleAnswer | undefined) {
@@ -599,21 +952,28 @@ describe("titling a pulse that makes the whole of an edit", () => {
     const from = input(built(BUILT), built(BUILT, ["- Links are kept for 30 days."]));
     const { asked, given } = titler(() => ({ titles: [{ group: 1, title: "Links are kept for 30 days" }] }));
     expect((await planChunks(from, given)).map((job) => job.title)).toEqual(["Links are kept for 30 days"]);
-    expect(asked[0]!.groups[0]!.changes).toEqual([{ kind: "changed", what: "implementation req", text: "- Links are kept for 30 days.", before: "- Links are kept for 7 days." }]);
+    expect(asked[0]!.groups[0]!.changes).toEqual([
+      { kind: "changed", what: "implementation req", text: "- Links are kept for 30 days.", before: "- Links are kept for 7 days." },
+    ]);
     expect(titlePrompt(asked[0]!.groups, "code")).toContain("never by the section it is in");
   });
 
   it("titles the one pulse a plan falls back to when no plan of the work holds together", async () => {
     // :X: renamed :Z: and redefined in one edit: after the change to what is built alone, :X: is undefined - so the work is one pulse.
     const base = { definitions: ["- :X: is a thing."].map(item), "functional specs": [fspec("A :X: is listed.", "list-x")] } as never;
-    const current = { definitions: ["- :Z: is a thing.", "- :X: is a new kind of thing."].map(item), "functional specs": [fspec("A :X: is listed.", "list-x"), fspec("A :Z: is shown.", "show-z")] } as never;
+    const current = {
+      definitions: ["- :Z: is a thing.", "- :X: is a new kind of thing."].map(item),
+      "functional specs": [fspec("A :X: is listed.", "list-x"), fspec("A :Z: is shown.", "show-z")],
+    } as never;
     const from = input(base, current);
     const { asked, given } = titler(() => ({ titles: [{ group: 1, title: "Things are shown and redefined" }] }));
     const plan = await planChunks(from, given);
     expect(plan).toHaveLength(1);
     expect(plan[0]!.changes).toHaveLength(3);
     expect(plan[0]!.title).toBe("Things are shown and redefined");
-    expect(asked.at(-1)!.groups).toEqual([{ number: 1, specs: [], changes: expect.arrayContaining([expect.objectContaining({ kind: "added", what: "functional spec", text: "A :Z: is shown." })]) }]);
+    expect(asked.at(-1)!.groups).toEqual([
+      { number: 1, specs: [], changes: expect.arrayContaining([expect.objectContaining({ kind: "added", what: "functional spec", text: "A :Z: is shown." })]) },
+    ]);
     expect((await planChunks(from)).map((job) => job.title)).toEqual(["A :Z: is shown, and 2 more"]);
   });
 
@@ -628,7 +988,9 @@ describe("titling a pulse that makes the whole of an edit", () => {
     const bare = titler(() => ({ titles: [{ group: 1, title: "regenerate" }] }));
     expect((await planChunks(from, bare.given)).map((job) => job.title)).toEqual([fallback]);
     // An implementation req alone: its own first line.
-    expect((await planChunks(input(built(BUILT), built(BUILT, ["- Links are kept for 30 days."])))).map((job) => job.title)).toEqual(["Links are kept for 30 days."]);
+    expect((await planChunks(input(built(BUILT), built(BUILT, ["- Links are kept for 30 days."])))).map((job) => job.title)).toEqual([
+      "Links are kept for 30 days.",
+    ]);
     for (const title of [fallback, "Links are kept for 30 days."]) {
       expect(title.length).toBeLessThanOrEqual(70);
       expect(title.split(/\s+/).length).toBeLessThanOrEqual(10);

@@ -44,13 +44,15 @@ describe("ask_user in the conversation", () => {
   it("puts the question to the person as a dialog to pick from, and returns what they picked", async () => {
     const { ctx, shown, dialogs, within } = fakeUi((asked) => asked.options?.[1]);
     const tool = chatAskUserTool(dialogs);
-    const result = await within(() => (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }>)(
-      "id",
-      { question: "Which CRM first?", options: ["HubSpot", "Salesforce"] },
-      undefined,
-      undefined,
-      ctx,
-    ));
+    const result = await within(() =>
+      (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }>)(
+        "id",
+        { question: "Which CRM first?", options: ["HubSpot", "Salesforce"] },
+        undefined,
+        undefined,
+        ctx,
+      ),
+    );
     expect(shown[0]!.title).toBe("Which CRM first?");
     expect(shown[0]!.options).toEqual(expect.arrayContaining(["HubSpot", "Salesforce"]));
     expect(result.content[0]!.text).toContain("Salesforce");
@@ -61,11 +63,18 @@ describe("ask_user in the conversation", () => {
     const { ctx, shown, dialogs, within } = fakeUi();
     const kept: Array<string | undefined> = [];
     const said = "The configured token returned **200**; the invalid token returned **401**.";
-    const answer = await within(() => askUserVia(ctx as never, (_question, _answer, context) => kept.push(context), undefined, dialogs)({
-      question: "Which authentication setup should HubSpot contact sync use?",
-      options: ["Private app token"],
-      said,
-    }));
+    const answer = await within(() =>
+      askUserVia(
+        ctx as never,
+        (_question, _answer, context) => kept.push(context),
+        undefined,
+        dialogs,
+      )({
+        question: "Which authentication setup should HubSpot contact sync use?",
+        options: ["Private app token"],
+        said,
+      }),
+    );
     expect(answer).toBe("Private app token");
     expect(shown[0]!.title).toBe("Which authentication setup should HubSpot contact sync use?");
     expect(shown[0]!.context).toBeUndefined();
@@ -77,12 +86,19 @@ describe("ask_user in the conversation", () => {
     const { ctx, shown, dialogs, within } = fakeUi();
     const kept: Array<string | undefined> = [];
     const brief = "- Problem: invoices get lost.\n- Primary user: a freelancer.";
-    await within(() => askUserVia(ctx as never, (_question, _answer, context) => kept.push(context), undefined, dialogs)({
-      question: "Is this the right brief?",
-      options: ["Yes"],
-      context: brief,
-      said: "Here is what I have.",
-    }));
+    await within(() =>
+      askUserVia(
+        ctx as never,
+        (_question, _answer, context) => kept.push(context),
+        undefined,
+        dialogs,
+      )({
+        question: "Is this the right brief?",
+        options: ["Yes"],
+        context: brief,
+        said: "Here is what I have.",
+      }),
+    );
     expect(shown[0]).toMatchObject({ title: "Is this the right brief?", context: brief });
     expect(kept).toEqual([`${brief}\n\nHere is what I have.`]);
   });
@@ -101,7 +117,14 @@ describe("ctrl+c at a question", () => {
   it("declines the question - no other dialog for it - and leaves the turn running", async () => {
     const { ctx, shown, dialogs, within, stopped } = inTurn(() => CTRL_C);
     const kept: string[] = [];
-    const answer = await within(() => askUserVia(ctx as never, (_question, answered) => kept.push(answered), undefined, dialogs)({ question: "Which stack?", options: ["Flask", "Django"], multiSelect: true }));
+    const answer = await within(() =>
+      askUserVia(
+        ctx as never,
+        (_question, answered) => kept.push(answered),
+        undefined,
+        dialogs,
+      )({ question: "Which stack?", options: ["Flask", "Django"], multiSelect: true }),
+    );
     expect(answer).toBe(DECLINED);
     expect(shown).toHaveLength(1);
     expect(kept).toEqual([DECLINED]);
@@ -141,7 +164,14 @@ describe("ctrl+c at a question", () => {
           return typed === 1 ? "/btw what is a stack?" : undefined;
         },
       };
-      const answer = await chat.within(() => askUserVia(fakeUi().ctx as never, () => {}, async () => "What the code is built on.", dialogs)(request));
+      const answer = await chat.within(() =>
+        askUserVia(
+          fakeUi().ctx as never,
+          () => {},
+          async () => "What the code is built on.",
+          dialogs,
+        )(request),
+      );
       return { answer, opened };
     };
     // Typed with no options: put again, the question would open the dialog for typing.
@@ -170,7 +200,10 @@ describe("ctrl+c at a question", () => {
   it("ends a question in a host's dialog when its turn is stopped", async () => {
     const turn = new AbortController();
     const never = () => new Promise<undefined>(() => {});
-    const asked = askUserVia({ hasUI: false, signal: turn.signal } as never, () => {}, undefined, { select: never, input: never })({ question: "Ship it?", options: ["Yes"] });
+    const asked = askUserVia({ hasUI: false, signal: turn.signal } as never, () => {}, undefined, { select: never, input: never })({
+      question: "Ship it?",
+      options: ["Yes"],
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     turn.abort();
     expect(await asked).toBe(DECLINED);

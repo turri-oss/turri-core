@@ -3,8 +3,17 @@ import { basename } from "node:path";
 import { configModuleFor, testDirOf } from "./config.ts";
 import { conformanceTestsOn } from "./conformance-switch.ts";
 import { checkParsed, checkTargets, failedCheck, type CheckResult } from "./plain-check.ts";
-import { resolveTemplateDirs, BASE_DIRECTIVE, keptForParse, loadFrontmatter, namesIn, plainFileParser, PLAIN_SOURCE_FILE_EXTENSION, testedFuncIds } from "../plain/index.ts";
-import type { MarshalledPlainSource } from "../plain/index.ts";
+import {
+  BASE_DIRECTIVE,
+  keptForParse,
+  loadFrontmatter,
+  namesIn,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  plainFileParser,
+  resolveTemplateDirs,
+  testedFuncIds,
+  type MarshalledPlainSource,
+} from "../plain/index.ts";
 import { missingBaseFolder } from "./base-folder-config.ts";
 import { buildIntoProblem } from "./place.ts";
 import { projectDirOf } from "./paths.ts";
@@ -96,7 +105,9 @@ function testingGapsOf(moduleName: string, path: string, tree: MarshalledPlainSo
   if (!conformanceTestsOn(path)) {
     const tested = testedFuncIds(tree);
     return tested.length > 0
-      ? [`its scenarios are not tested - ${tested.map((funcId) => `${moduleName}:${funcId}`).join(", ")}: conformance tests are off (conformance-tests: false, or unset). /conform in the chat turns them on, or conformance-tests: true in config.turri.yaml.`]
+      ? [
+          `its scenarios are not tested - ${tested.map((funcId) => `${moduleName}:${funcId}`).join(", ")}: conformance tests are off (conformance-tests: false, or unset). /conform in the chat turns them on, or conformance-tests: true in config.turri.yaml.`,
+        ]
       : [];
   }
   const tips = tipsAbove(moduleName, projectDir);

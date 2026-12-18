@@ -1,24 +1,7 @@
 export { codeCasesBlock, codeReviewCasesBlock, conformanceCasesBlock, conformanceReviewCasesBlock } from "./cases.ts";
 export { agentChanges, changeDiffInFiles } from "./change-view.ts";
-export {
-  llmChunkAgents,
-  MAX_LINES_PER_JOB,
-  MAX_SPECS_PER_JOB,
-  planChunks,
-  stepsOf,
-  type ChunkAgents,
-  type PlanInput,
-} from "./chunk-plan.ts";
-export {
-  casesOf,
-  codeWork,
-  stillWanted,
-  whyNotWanted,
-  type JobCases,
-  type ScenarioCases,
-  type ScenarioRef,
-  type TouchedSpec,
-} from "./drift.ts";
+export { llmChunkAgents, MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB, planChunks, stepsOf, type ChunkAgents, type PlanInput } from "./chunk-plan.ts";
+export { casesOf, codeWork, stillWanted, whyNotWanted, type JobCases, type ScenarioCases, type ScenarioRef, type TouchedSpec } from "./drift.ts";
 export { makeRenames, pureRenames, renameText } from "./renames.ts";
 export {
   applyChanges,

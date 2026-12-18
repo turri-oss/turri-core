@@ -100,18 +100,7 @@ describe("a pulse's module name in a requires chain", () => {
         planner: { group: async () => undefined, place: async () => undefined },
         run: async () => {
           await firstGate;
-          return {
-            moduleName: "multiplayer",
-            buildDir: root,
-            diff: "",
-            response: "done",
-            runs: [],
-            attempts: 1,
-            testRemovals: [],
-            files: { added: [], changed: [], removed: [] },
-            passed: true,
-            stoppedAt: null,
-          };
+          return { landed: false, report: "stopped" };
         },
       });
 
@@ -120,11 +109,7 @@ describe("a pulse's module name in a requires chain", () => {
       expect(pulseName(running!)).toBe("sp-engine · regenerate pulse 1");
 
       const queuedNames = loop.planned().map(pulseName);
-      expect(queuedNames).toEqual([
-        "sp-engine · regenerate pulse 2",
-        "sp-ui · regenerate pulse 3",
-        "multiplayer · regenerate pulse 4",
-      ]);
+      expect(queuedNames).toEqual(["sp-engine · regenerate pulse 2", "sp-ui · regenerate pulse 3", "multiplayer · regenerate pulse 4"]);
 
       releaseFirst?.();
       loop.halt("multiplayer");
@@ -178,58 +163,58 @@ describe("a pulse's module name in a requires chain", () => {
         "",
       ].join("\n"),
     );
-      writeFileSync(
-        join(plainDir, "sp-ui.plain"),
-        [
-          "---",
-          "base:",
-          "  - sp-engine",
-          "---",
-          "",
-          "***definitions***",
-          "",
-          "- :SlopeCanvasSurface: renders the slope viewport.",
-          "",
-          "***implementation reqs***",
-          "",
-          "- :SlopeCanvasSurface: resides under src/sp_ui/.",
-          "",
-          "***functional specs***",
-          "",
-          "# slope-canvas",
-          ":SlopeCanvasSurface: renders the slope onto a 2D canvas.",
-          "",
-          "# keyboard-and-touch",
-          "Steer and jump from keyboard and half-screen touch controls.",
-          "",
-        ].join("\n"),
-      );
-      writeFileSync(
-        join(plainDir, "multiplayer.plain"),
-        [
-          "---",
-          "base:",
-          "  - sp-ui",
-          "---",
-          "",
-          "***definitions***",
-          "",
-          "- :MultiplayerEngineApi: coordinates multiplayer rooms.",
-          "",
-          "***implementation reqs***",
-          "",
-          "- :MultiplayerEngineApi: resides under src/mp_engine/.",
-          "",
-          "***functional specs***",
-          "",
-          "# room-sync",
-          ":MultiplayerEngineApi: broadcasts skier state to room peers.",
-          "",
-          "# remote-interpolation",
-          "Smooth remote skiers between 15 Hz snapshots.",
-          "",
-        ].join("\n"),
-      );
+    writeFileSync(
+      join(plainDir, "sp-ui.plain"),
+      [
+        "---",
+        "base:",
+        "  - sp-engine",
+        "---",
+        "",
+        "***definitions***",
+        "",
+        "- :SlopeCanvasSurface: renders the slope viewport.",
+        "",
+        "***implementation reqs***",
+        "",
+        "- :SlopeCanvasSurface: resides under src/sp_ui/.",
+        "",
+        "***functional specs***",
+        "",
+        "# slope-canvas",
+        ":SlopeCanvasSurface: renders the slope onto a 2D canvas.",
+        "",
+        "# keyboard-and-touch",
+        "Steer and jump from keyboard and half-screen touch controls.",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(plainDir, "multiplayer.plain"),
+      [
+        "---",
+        "base:",
+        "  - sp-ui",
+        "---",
+        "",
+        "***definitions***",
+        "",
+        "- :MultiplayerEngineApi: coordinates multiplayer rooms.",
+        "",
+        "***implementation reqs***",
+        "",
+        "- :MultiplayerEngineApi: resides under src/mp_engine/.",
+        "",
+        "***functional specs***",
+        "",
+        "# room-sync",
+        ":MultiplayerEngineApi: broadcasts skier state to room peers.",
+        "",
+        "# remote-interpolation",
+        "Smooth remote skiers between 15 Hz snapshots.",
+        "",
+      ].join("\n"),
+    );
 
     let plannerCalls = 0;
     let releaseFirst: (() => void) | undefined;
@@ -258,18 +243,7 @@ describe("a pulse's module name in a requires chain", () => {
         },
         run: async () => {
           await firstGate;
-          return {
-            moduleName: "multiplayer",
-            buildDir: root,
-            diff: "",
-            response: "done",
-            runs: [],
-            attempts: 1,
-            testRemovals: [],
-            files: { added: [], changed: [], removed: [] },
-            passed: true,
-            stoppedAt: null,
-          };
+          return { landed: false, report: "stopped" };
         },
       });
 
@@ -297,24 +271,13 @@ describe("a pulse's module name in a requires chain", () => {
         files: () => [join(plainDir, "multiplayer.plain")],
         plan: () => loop.mapPlan(),
       }).read();
-      const regeneratingModules = mapPages
-        .filter((page) => page.items.some((item) => item.mark === "regenerating"))
-        .map((page) => page.module);
+      const regeneratingModules = mapPages.filter((page) => page.items.some((item) => item.mark === "regenerating")).map((page) => page.module);
       expect(regeneratingModules).toEqual(["sp-engine"]);
 
       const queued = loop.planned();
-      expect(queued.map(pulseName)).toEqual([
-        "sp-ui · regenerate pulse 2",
-        "multiplayer · regenerate pulse 3",
-      ]);
-      expect(queued[0]!.cases?.add.map((spec) => `${spec.module}:${spec.funcId}`)).toEqual([
-        "sp-ui:slope-canvas",
-        "sp-ui:keyboard-and-touch",
-      ]);
-      expect(queued[1]!.cases?.add.map((spec) => `${spec.module}:${spec.funcId}`)).toEqual([
-        "multiplayer:room-sync",
-        "multiplayer:remote-interpolation",
-      ]);
+      expect(queued.map(pulseName)).toEqual(["sp-ui · regenerate pulse 2", "multiplayer · regenerate pulse 3"]);
+      expect(queued[0]!.cases?.add.map((spec) => `${spec.module}:${spec.funcId}`)).toEqual(["sp-ui:slope-canvas", "sp-ui:keyboard-and-touch"]);
+      expect(queued[1]!.cases?.add.map((spec) => `${spec.module}:${spec.funcId}`)).toEqual(["multiplayer:room-sync", "multiplayer:remote-interpolation"]);
 
       releaseFirst?.();
       loop.halt("multiplayer");

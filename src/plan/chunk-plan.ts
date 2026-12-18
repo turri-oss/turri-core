@@ -1,13 +1,35 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { DEFAULT_CONCEPTS, extractConceptsFromDefinition, extractConceptsFromSpecText } from "../plain/index.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
+import {
+  ACCEPTANCE_TESTS,
+  BASE_FUNCTIONAL_SPECS,
+  CONFORMANCE_TESTS,
+  DEFAULT_CONCEPTS,
+  DEFINITIONS,
+  extractConceptsFromDefinition,
+  extractConceptsFromSpecText,
+  FUNCTIONAL_REQUIREMENTS,
+  NON_FUNCTIONAL_REQUIREMENTS,
+  TEST_REQUIREMENTS,
+  validateConcepts,
+  type MarshalledPlainSource,
+} from "../plain/index.ts";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
 import { marksRegenerateAgain } from "../codebase/index.ts";
 import { reportActivity, reportStage } from "../context/index.ts";
 import { firstLine, record } from "../ledger/index.ts";
-import { validateConcepts } from "../plain/index.ts";
-import { applyChanges, changesBetween, inconsistencies, layoutOf, makeStep, parseTree, serializeTree, type SpecChange, type SpecStep, type TestPlainPath } from "./spec-steps.ts";
+import {
+  applyChanges,
+  changesBetween,
+  inconsistencies,
+  layoutOf,
+  makeStep,
+  parseTree,
+  serializeTree,
+  type SpecChange,
+  type SpecStep,
+  type TestPlainPath,
+} from "./spec-steps.ts";
 import { renderPrompt } from "../prompts/index.ts";
 
 /**
@@ -33,7 +55,6 @@ import { renderPrompt } from "../prompts/index.ts";
  * the plan falls back to a functional spec a job. A job past `max-lines-per-pulse` (MAX_LINES_PER_JOB unset) is split. The plan is the queue
  * master's proposal: it reviews it, and may change it, held to the same checks.
  */
-
 
 /** What the planner cuts: the work from `base` to `current`, and the module's .plain file for how the diffs read. */
 export interface PlanInput {
@@ -102,7 +123,8 @@ export function checkDraft(input: PlanInput, draft: DraftJob[]): string[] {
     }
   }
   const missing = net.filter((change) => !seen.has(change.id)).map((change) => change.id);
-  if (missing.length > 0) problems.push(`No job makes ${missing.join(", ")} - every change has to be made, or the queue does not end on the spec as it is now.`);
+  if (missing.length > 0)
+    problems.push(`No job makes ${missing.join(", ")} - every change has to be made, or the queue does not end on the spec as it is now.`);
   if (problems.length > 0) return problems;
 
   const base = serializeTree(input.base);
@@ -112,7 +134,9 @@ export function checkDraft(input: PlanInput, draft: DraftJob[]): string[] {
     sofar.push(...job.changes.map((id) => byId.get(id)!));
     const wrong = inconsistencies(parseTree(applyChanges(base, sofar)), endpoints);
     if (wrong.length > 0) {
-      problems.push(`After "${job.title}" the spec does not hold together - a later job defines what it uses:\n${wrong.map((error) => `  - ${error}`).join("\n")}`);
+      problems.push(
+        `After "${job.title}" the spec does not hold together - a later job defines what it uses:\n${wrong.map((error) => `  - ${error}`).join("\n")}`,
+      );
       return problems;
     }
   }
@@ -132,13 +156,15 @@ export function stepsOf(input: PlanInput, draft: DraftJob[]): Array<DraftJob & {
     const changes = job.changes.map((id) => byId.get(id)!);
     sofar.push(...changes);
     const after = applyChanges(serializeTree(input.base), sofar);
-    const testPlain = input.track === "conformance" && input.testPlainPath !== undefined && input.moduleName !== undefined ? { module: input.moduleName, pathOf: input.testPlainPath } : undefined;
+    const testPlain =
+      input.track === "conformance" && input.testPlainPath !== undefined && input.moduleName !== undefined
+        ? { module: input.moduleName, pathOf: input.testPlainPath }
+        : undefined;
     const step = makeStep(job.title, job.reason, changes, before, after, input.specFile, layout, testPlain);
     before = after;
     return { ...job, step };
   });
 }
-
 
 export const MAX_SPECS_PER_JOB = 3;
 
@@ -169,7 +195,10 @@ function titleProblem(title: string, empty: string): string | undefined {
  * cut already is cut again without stacking a second: several first lines joined, each cut, end on one ellipsis.
  */
 export function shortTitle(text: string, chars = TITLE_CHARS, words = TITLE_WORDS): string {
-  const all = text.trim().split(/\s+/).filter((word) => word !== "");
+  const all = text
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== "");
   let cut = all.slice(0, words).join(" ");
   if (all.length <= words && cut.length <= chars) return cut;
   cut = cut.replace(/[\s,.;:…-]+$/, "");
@@ -279,7 +308,9 @@ function textOfLine(line: string): string {
   try {
     type Scenario = { id?: string; text?: string };
     const item = JSON.parse(line) as { markdown?: string; [CONFORMANCE_TESTS]?: Scenario[]; [ACCEPTANCE_TESTS]?: Scenario[] };
-    const scenarios = [...(item[CONFORMANCE_TESTS] ?? []), ...(item[ACCEPTANCE_TESTS] ?? [])].map((scenario) => `# ${scenario.id ?? ""}\n${scenario.text ?? ""}`);
+    const scenarios = [...(item[CONFORMANCE_TESTS] ?? []), ...(item[ACCEPTANCE_TESTS] ?? [])].map(
+      (scenario) => `# ${scenario.id ?? ""}\n${scenario.text ?? ""}`,
+    );
     return [item.markdown ?? "", ...scenarios].filter(Boolean).join("\n");
   } catch {
     return line;
@@ -333,7 +364,10 @@ function newSpecProblems(specs: NewSpec[], answer: GroupAnswer, maxSpecs: number
   const problems: string[] = [];
   const numbers = specs.map((spec) => spec.number);
   const given = answer.groups.flatMap((group) => group.specs);
-  if (given.join(",") !== numbers.join(",")) problems.push(`The groups must hold every new functional spec once, in the order the spec has them: ${numbers.join(", ")}. They hold ${given.join(", ") || "none"}.`);
+  if (given.join(",") !== numbers.join(","))
+    problems.push(
+      `The groups must hold every new functional spec once, in the order the spec has them: ${numbers.join(", ")}. They hold ${given.join(", ") || "none"}.`,
+    );
   // Next to each other: in the same module, one in the place after the other there.
   const byNumber = new Map(specs.map((spec) => [spec.number, spec]));
   const nextTo = (a: number, b: number) => {
@@ -353,7 +387,8 @@ function newSpecProblems(specs: NewSpec[], answer: GroupAnswer, maxSpecs: number
       );
     }
     for (let i = 1; i < group.specs.length; i += 1) {
-      if (!nextTo(group.specs[i - 1]!, group.specs[i]!)) problems.push(`"${group.title}" groups ${group.specs.join(", ")}: only functional specs next to each other in the same module go together.`);
+      if (!nextTo(group.specs[i - 1]!, group.specs[i]!))
+        problems.push(`"${group.title}" groups ${group.specs.join(", ")}: only functional specs next to each other in the same module go together.`);
     }
     const wrong = titleProblem(group.title, "Every group needs a title.");
     if (wrong !== undefined) problems.push(wrong);
@@ -393,7 +428,8 @@ export function placeProblems(input: PlaceInput, answer: PlaceAnswer): string[] 
     for (const entry of placed) {
       if (!numbers.includes(entry.req)) problems.push(`There is no ${kind} ${entry.req}.`);
       seen.set(entry.req, (seen.get(entry.req) ?? 0) + 1);
-      if (!valid(entry.to)) problems.push(`${kind} ${entry.req} goes to ${entry.to}, which is no job: a group's number, "all"${input.built ? ', or "built"' : ""}.`);
+      if (!valid(entry.to))
+        problems.push(`${kind} ${entry.req} goes to ${entry.to}, which is no job: a group's number, "all"${input.built ? ', or "built"' : ""}.`);
     }
     for (const number of numbers) {
       const times = seen.get(number) ?? 0;
@@ -406,7 +442,8 @@ export function placeProblems(input: PlaceInput, answer: PlaceAnswer): string[] 
 
 /** Whether a change is to a functional spec marked to regenerate again: built, and regenerated again - cut into jobs as new work is. */
 function regeneratesAgain(change: SpecChange): boolean {
-  if ((change.section !== FUNCTIONAL_REQUIREMENTS && change.section !== BASE_FUNCTIONAL_SPECS) || change.kind !== "change" || change.before === undefined) return false;
+  if ((change.section !== FUNCTIONAL_REQUIREMENTS && change.section !== BASE_FUNCTIONAL_SPECS) || change.kind !== "change" || change.before === undefined)
+    return false;
   try {
     return marksRegenerateAgain(JSON.parse(change.before));
   } catch {
@@ -512,7 +549,10 @@ function movableSize(chunk: Chunk): number {
 }
 
 function sizeOf(chunk: Chunk): number {
-  return [...chunk.specs, ...chunk.definitions, ...chunk.reqs, ...(chunk.built ?? []), ...(chunk.joined ?? [])].reduce((total, change) => total + linesOf(change), 0);
+  return [...chunk.specs, ...chunk.definitions, ...chunk.reqs, ...(chunk.built ?? []), ...(chunk.joined ?? [])].reduce(
+    (total, change) => total + linesOf(change),
+    0,
+  );
 }
 
 /**
@@ -569,7 +609,14 @@ export function editTitle(changes: SpecChange[]): string {
  * else the kinds of item - so the person reads which, not "changes to what is built".
  */
 export function builtTitle(changes: SpecChange[]): string {
-  const ids = [...new Set(changes.filter(isFunctionalSpec).map(funcIdOf).filter((id): id is string => id !== undefined))];
+  const ids = [
+    ...new Set(
+      changes
+        .filter(isFunctionalSpec)
+        .map(funcIdOf)
+        .filter((id): id is string => id !== undefined),
+    ),
+  ];
   if (ids.length > 0) {
     const named = ids.slice(0, 2).join(", ");
     const others = changes.length - changes.filter(isFunctionalSpec).length;
@@ -715,11 +762,15 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const below =
     input.track === "conformance"
       ? testedIn(BASE_FUNCTIONAL_SPECS)
-      : [...net.filter((change) => regeneratesAgain(change) && change.section === BASE_FUNCTIONAL_SPECS), ...newRequiredSpecsOf(net, input.current)].sort((a, b) => a.position - b.position);
+      : [...net.filter((change) => regeneratesAgain(change) && change.section === BASE_FUNCTIONAL_SPECS), ...newRequiredSpecsOf(net, input.current)].sort(
+          (a, b) => a.position - b.position,
+        );
   const own =
     input.track === "conformance"
       ? testedIn(FUNCTIONAL_REQUIREMENTS)
-      : [...net.filter((change) => regeneratesAgain(change) && change.section === FUNCTIONAL_REQUIREMENTS), ...newSpecsOf(net, input.current)].sort((a, b) => a.position - b.position);
+      : [...net.filter((change) => regeneratesAgain(change) && change.section === FUNCTIONAL_REQUIREMENTS), ...newSpecsOf(net, input.current)].sort(
+          (a, b) => a.position - b.position,
+        );
   const specs = [...below, ...own];
   const inSpecs = new Set(specs);
   const isNew = (change: SpecChange, section: string) => change.section === section && change.kind === "add";
@@ -728,7 +779,9 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const testReqs = net.filter((change) => isNew(change, TEST_REQUIREMENTS));
   const placedByKind = new Set([...definitions, ...implementationReqs, ...testReqs]);
   // Added in another section - the required modules' functional specs of a first build: with the first job of the new work.
-  const otherAdds = net.filter((change) => change.kind === "add" && !inSpecs.has(change) && !placedByKind.has(change) && change.section !== FUNCTIONAL_REQUIREMENTS);
+  const otherAdds = net.filter(
+    (change) => change.kind === "add" && !inSpecs.has(change) && !placedByKind.has(change) && change.section !== FUNCTIONAL_REQUIREMENTS,
+  );
   // Anything else changes what is built on - an edit, a removal, a functional spec built changed or put in among them.
   const builtChanges = net.filter((change) => !inSpecs.has(change) && !placedByKind.has(change) && !otherAdds.includes(change));
   // Shown to the grouping agent, which puts each with the new work it belongs with or first; unplaced, each goes first.
@@ -746,11 +799,18 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
     if (agents?.title === undefined) return [{ ...whole, title: fallback }];
     reportStage("planning the queue: a title for the pulse");
     const toTitle: TitleGroup[] = [{ number: 1, specs: [], changes: net.map(titleChangeOf) }];
-    const answer = (await agents.title(toTitle, (given) => titleProblems(toTitle, given), input.track === "conformance" ? "conformance" : "code").catch((error: unknown) => plannerFailed("title", error))) ?? undefined;
+    const answer =
+      (await agents
+        .title(toTitle, (given) => titleProblems(toTitle, given), input.track === "conformance" ? "conformance" : "code")
+        .catch((error: unknown) => plannerFailed("title", error))) ?? undefined;
     const problems = answer === undefined ? [] : titleProblems(toTitle, answer);
     if (answer !== undefined && problems.length === 0) return [{ ...whole, title: answer.titles[0]!.title.trim() }];
     record({ kind: "planner.fellBack", step: "title", why: answer === undefined ? "no title was given" : firstLine(problems.join(" "), 300) });
-    say(answer === undefined ? `the title was not given - the pulse titled by what it changes first: "${fallback}"` : `the title did not hold (${problems.join(" ")}) - the pulse titled by what it changes first: "${fallback}"`);
+    say(
+      answer === undefined
+        ? `the title was not given - the pulse titled by what it changes first: "${fallback}"`
+        : `the title did not hold (${problems.join(" ")}) - the pulse titled by what it changes first: "${fallback}"`,
+    );
     return [{ ...whole, title: fallback }];
   };
   if (specs.length === 0) return wholeJob();
@@ -803,8 +863,7 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
       const change = builtChanges[index]!;
       const mod = builtShown[index]?.module;
       const target =
-        (mod !== undefined ? moduleGroups.find((group) => group.module === mod) : undefined) ??
-        (moduleGroups.length === 1 ? moduleGroups[0] : undefined);
+        (mod !== undefined ? moduleGroups.find((group) => group.module === mod) : undefined) ?? (moduleGroups.length === 1 ? moduleGroups[0] : undefined);
       if (target !== undefined) builtTo.set(change, target.specs[0]!);
     }
     const buildModuleDraft = (): DraftJob[] => {
@@ -840,14 +899,24 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
     const track = conformance ? "conformance" : "code";
     reportStage(`planning the queue: a title for each of the ${list.length} pulse${list.length === 1 ? "" : "s"}`);
     const toTitle: TitleGroup[] = list.map((group, index) => ({ number: index + 1, specs: group.specs.map((number) => textOf(bySpec.get(number)!)) }));
-    const answer = (await agents.title(toTitle, (given) => titleProblems(toTitle, given), track).catch((error: unknown) => plannerFailed("title", error))) ?? undefined;
+    const answer =
+      (await agents.title(toTitle, (given) => titleProblems(toTitle, given), track).catch((error: unknown) => plannerFailed("title", error))) ?? undefined;
     const problems = answer === undefined ? [] : titleProblems(toTitle, answer);
-    if (answer !== undefined && problems.length === 0) return list.map((group, index) => ({ ...group, title: answer.titles.find((entry) => entry.group === index + 1)!.title.trim() }));
+    if (answer !== undefined && problems.length === 0)
+      return list.map((group, index) => ({ ...group, title: answer.titles.find((entry) => entry.group === index + 1)!.title.trim() }));
     record({ kind: "planner.fellBack", step: "title", why: answer === undefined ? "no titles were given" : firstLine(problems.join(" "), 300) });
-    say(answer === undefined ? "the titles were not given - each pulse titled by its functional specs' first lines" : `the titles did not hold (${problems.join(" ")}) - each pulse titled by its functional specs' first lines`);
+    say(
+      answer === undefined
+        ? "the titles were not given - each pulse titled by its functional specs' first lines"
+        : `the titles did not hold (${problems.join(" ")}) - each pulse titled by its functional specs' first lines`,
+    );
     return list;
   };
-  const grouped = conformance ? undefined : ((await agents?.group(numbered, (answer) => groupProblems(numbered, answer, maxSpecs, builtShown), maxSpecs, builtShown.length > 0 ? builtShown : undefined).catch((error: unknown) => plannerFailed("group", error))) ?? undefined);
+  const grouped = conformance
+    ? undefined
+    : ((await agents
+        ?.group(numbered, (answer) => groupProblems(numbered, answer, maxSpecs, builtShown), maxSpecs, builtShown.length > 0 ? builtShown : undefined)
+        .catch((error: unknown) => plannerFailed("group", error))) ?? undefined);
   const holds = grouped !== undefined && groupProblems(numbered, grouped, maxSpecs, builtShown).length === 0;
   // The grouping holds: each change to what is built goes where it was placed.
   if (holds) {
@@ -892,17 +961,31 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const builtChunk = () => chunks.find((chunk) => chunk.built !== undefined);
   let placement: PlaceAnswer | undefined;
   if (implementationReqs.length + testReqs.length > 0) {
-    reportStage(`planning the queue: where each of ${implementationReqs.length + testReqs.length} new req${implementationReqs.length + testReqs.length === 1 ? "" : "s"} goes`);
+    reportStage(
+      `planning the queue: where each of ${implementationReqs.length + testReqs.length} new req${implementationReqs.length + testReqs.length === 1 ? "" : "s"} goes`,
+    );
     const placeInput: PlaceInput = {
-      groups: newChunks().map((chunk, index) => ({ number: index + 1, title: chunk.title, specs: chunk.specs.map(textOf), definitions: chunk.definitions.map(textOf) })),
+      groups: newChunks().map((chunk, index) => ({
+        number: index + 1,
+        title: chunk.title,
+        specs: chunk.specs.map(textOf),
+        definitions: chunk.definitions.map(textOf),
+      })),
       built: chunks.some((chunk) => chunk.built !== undefined),
       implementationReqs: implementationReqs.map((change, index) => ({ number: index + 1, text: textOf(change) })),
       testReqs: testReqs.map((change, index) => ({ number: index + 1, text: textOf(change) })),
     };
-    const answer = (await planners?.place(placeInput, (given) => placeProblems(placeInput, given)).catch((error: unknown) => plannerFailed("place", error))) ?? undefined;
+    const answer =
+      (await planners?.place(placeInput, (given) => placeProblems(placeInput, given)).catch((error: unknown) => plannerFailed("place", error))) ?? undefined;
     placement = answer !== undefined && placeProblems(placeInput, answer).length === 0 ? answer : undefined;
-    if (placement === undefined && planners !== undefined) record({ kind: "planner.fellBack", step: "place", why: answer === undefined ? "no placement was given" : firstLine(placeProblems(placeInput, answer).join(" "), 300) });
-    if (placement === undefined && planners !== undefined) say("the placement did not hold - every implementation req with the first pulse, every test req with the first conformance pulse");
+    if (placement === undefined && planners !== undefined)
+      record({
+        kind: "planner.fellBack",
+        step: "place",
+        why: answer === undefined ? "no placement was given" : firstLine(placeProblems(placeInput, answer).join(" "), 300),
+      });
+    if (placement === undefined && planners !== undefined)
+      say("the placement did not hold - every implementation req with the first pulse, every test req with the first conformance pulse");
   }
   /** A req's chunk: its group, the built job, or - for "all" - the first job of its own module's new work (else the first). */
   const firstChunkFor = (change: SpecChange): Chunk => {
@@ -912,7 +995,9 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const chunkOf = (to: Target, change: SpecChange): Chunk => (to === "built" ? builtChunk()! : to === "all" ? firstChunkFor(change) : newChunks()[to - 1]!);
   const place = () => {
     for (const chunk of chunks) chunk.reqs = [];
-    implementationReqs.forEach((change, index) => chunkOf(placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all", change).reqs.push(change));
+    implementationReqs.forEach((change, index) =>
+      chunkOf(placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all", change).reqs.push(change),
+    );
     testReqs.forEach((change, index) => chunkOf(placement?.testReqs.find((entry) => entry.req === index + 1)?.to ?? "all", change).reqs.push(change));
     for (const change of otherAdds) firstChunkFor(change)?.reqs.push(change);
     // What the reqs name is defined with them, or before.
@@ -962,7 +1047,13 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
     // A req placed with a group that split goes with the first functional spec of it.
     const groupOfSpec = new Map(split.map((group, index) => [group.specs[0]!, index + 1]));
     const remap = (to: Target): Target => (typeof to === "number" ? (groupOfSpec.get(groups[to - 1]!.specs[0]!) ?? to) : to);
-    placement = before !== undefined ? { implementationReqs: before.implementationReqs.map((entry) => ({ ...entry, to: remap(entry.to) })), testReqs: before.testReqs.map((entry) => ({ ...entry, to: remap(entry.to) })) } : undefined;
+    placement =
+      before !== undefined
+        ? {
+            implementationReqs: before.implementationReqs.map((entry) => ({ ...entry, to: remap(entry.to) })),
+            testReqs: before.testReqs.map((entry) => ({ ...entry, to: remap(entry.to) })),
+          }
+        : undefined;
     groups.splice(0, groups.length, ...split);
     chunks = chunksFor(groups);
     place();
@@ -971,7 +1062,9 @@ async function cut(input: PlanInput, agents?: ChunkAgents, notes?: string[]): Pr
   const first = newChunks()[0];
   if (first !== undefined && sizeOf(first) > maxLines) {
     const everything = implementationReqs.filter((_, index) => (placement?.implementationReqs.find((entry) => entry.req === index + 1)?.to ?? "all") === "all");
-    const standalone = everything.filter((change) => namedIn(textOf(change)).every((concept) => definitions.every((definition) => !definedBy(textOf(definition)).includes(concept))));
+    const standalone = everything.filter((change) =>
+      namedIn(textOf(change)).every((concept) => definitions.every((definition) => !definedBy(textOf(definition)).includes(concept))),
+    );
     if (standalone.length > 0) {
       first.reqs = first.reqs.filter((change) => !standalone.includes(change));
       chunks.splice(chunks.indexOf(first), 0, { title: "What the whole of it is built with", specs: [], definitions: [], reqs: standalone });
@@ -1025,7 +1118,9 @@ export function placePrompt(input: PlaceInput): string {
       .map((group) =>
         [
           // A title that is only its first spec's first line is not said twice.
-          group.specs[0] !== undefined && group.specs[0].includes(group.title.trim().replace(/\.$/, "")) ? `<group number="${group.number}">` : `<group number="${group.number}" title="${group.title}">`,
+          group.specs[0] !== undefined && group.specs[0].includes(group.title.trim().replace(/\.$/, ""))
+            ? `<group number="${group.number}">`
+            : `<group number="${group.number}" title="${group.title}">`,
           ...group.specs.map((spec) => `<functional spec>\n${spec.trim()}\n</functional spec>`),
           ...group.definitions.map((definition) => `<definition>\n${definition.trim()}\n</definition>`),
           "</group>",
@@ -1033,7 +1128,9 @@ export function placePrompt(input: PlaceInput): string {
       )
       .join("\n"),
     anyImplementationReqs: input.implementationReqs.length > 0,
-    implementationReqs: input.implementationReqs.map((req) => `<implementation req number="${req.number}">\n${req.text.trim()}\n</implementation req>`).join("\n"),
+    implementationReqs: input.implementationReqs
+      .map((req) => `<implementation req number="${req.number}">\n${req.text.trim()}\n</implementation req>`)
+      .join("\n"),
     anyTestReqs: input.testReqs.length > 0,
     testReqs: input.testReqs.map((req) => `<test req number="${req.number}">\n${req.text.trim()}\n</test req>`).join("\n"),
   });
@@ -1065,10 +1162,26 @@ export function titlePrompt(groups: TitleGroup[], track: "code" | "conformance")
 const TargetSchema = Type.Union([Type.Number(), Type.Literal("all"), Type.Literal("built")]);
 
 /** Ask one step of an agent, and ask again with what was wrong, until it holds or the retries are spent. */
-async function askStep<A>(options: { cwd: string; model?: string; label: string; task: string; tool: (take: (answer: A) => void) => ToolDefinition; check: (answer: A) => string[] }): Promise<A | undefined> {
+async function askStep<A>(options: {
+  cwd: string;
+  model?: string;
+  label: string;
+  task: string;
+  tool: (take: (answer: A) => void) => ToolDefinition;
+  check: (answer: A) => string[];
+}): Promise<A | undefined> {
   let answer: A | undefined;
   const tool = options.tool((given) => (answer = given));
-  const session = await createExecutor({ cwd: options.cwd, customTools: [tool], tools: [tool.name], model: options.model, label: options.label, role: "planner", task: options.task, budget: { calls: 4, finish: [tool.name] } });
+  const session = await createExecutor({
+    cwd: options.cwd,
+    customTools: [tool],
+    tools: [tool.name],
+    model: options.model,
+    label: options.label,
+    role: "planner",
+    task: options.task,
+    budget: { calls: 4, finish: [tool.name] },
+  });
   try {
     await ask(session, BEGIN);
     for (let again = 0; again < RETRIES; again += 1) {
@@ -1101,7 +1214,12 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
             description: `The new functional specs in groups, in order: each group's spec numbers and a title of at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.`,
             executionMode: "sequential",
             parameters: Type.Object({
-              groups: Type.Array(Type.Object({ specs: Type.Array(Type.Number()), title: Type.String({ description: `What the group builds: at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.` }) })),
+              groups: Type.Array(
+                Type.Object({
+                  specs: Type.Array(Type.Number()),
+                  title: Type.String({ description: `What the group builds: at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.` }),
+                }),
+              ),
               built: Type.Optional(
                 Type.Array(Type.Object({ change: Type.Number(), to: Type.Union([Type.Number(), Type.Literal("first")]) }), {
                   description: 'Where each change to what is built goes: with a group, by its number, or "first" - a pulse of its own, before the new work.',
@@ -1109,7 +1227,7 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
               ),
             }),
             async execute(_id, params) {
-              take(params as GroupAnswer);
+              take(params);
               return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
             },
           }) as ToolDefinition,
@@ -1132,7 +1250,7 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
               test_reqs: Type.Array(Type.Object({ req: Type.Number(), to: TargetSchema })),
             }),
             async execute(_id, params) {
-              const given = params as { implementation_reqs: PlaceAnswer["implementationReqs"]; test_reqs: PlaceAnswer["testReqs"] };
+              const given = params;
               take({ implementationReqs: given.implementation_reqs, testReqs: given.test_reqs });
               return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
             },
@@ -1155,12 +1273,14 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
               titles: Type.Array(
                 Type.Object({
                   group: Type.Number(),
-                  title: Type.String({ description: `What the group's pulse ${track === "conformance" ? "tests" : "builds"}: at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.` }),
+                  title: Type.String({
+                    description: `What the group's pulse ${track === "conformance" ? "tests" : "builds"}: at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.`,
+                  }),
                 }),
               ),
             }),
             async execute(_id, params) {
-              take(params as TitleAnswer);
+              take(params);
               return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
             },
           }) as ToolDefinition,

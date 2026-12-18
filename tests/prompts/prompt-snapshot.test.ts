@@ -48,17 +48,26 @@ type Tool = { name: string; label?: string; description?: string; promptSnippet?
 function recordingPi() {
   const tools = new Map<string, Tool>();
   const handlers = new Map<string, Handler[]>();
-  const pi = new Proxy({}, {
-    get: (_target, key) => {
-      if (key === "registerTool") return (tool: Tool) => void tools.set(tool.name, tool);
-      if (key === "on") return (event: string, handler: Handler) => handlers.set(event, [...(handlers.get(event) ?? []), handler]);
-      return () => undefined;
+  const pi = new Proxy(
+    {},
+    {
+      get: (_target, key) => {
+        if (key === "registerTool") return (tool: Tool) => void tools.set(tool.name, tool);
+        if (key === "on") return (event: string, handler: Handler) => handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+        return () => undefined;
+      },
     },
-  }) as never;
+  ) as never;
   return { pi, tools, handlers };
 }
 
-const contextOf = () => ({ hasUI: true, cwd: project, model: undefined, sessionManager: { getBranch: () => [], getEntries: () => [] }, ui: { notify: () => {}, setWorkingMessage: () => {} } });
+const contextOf = () => ({
+  hasUI: true,
+  cwd: project,
+  model: undefined,
+  sessionManager: { getBranch: () => [], getEntries: () => [] },
+  ui: { notify: () => {}, setWorkingMessage: () => {} },
+});
 
 /** The text with what differs between machines and runs put as names: the project, turri's folder, the home folder. */
 function normalised(text: string): string {
@@ -81,7 +90,20 @@ async function systemPromptOf(handlers: Map<string, Handler[]>): Promise<string>
 
 function toolsText(tools: Map<string, Tool>): string {
   return [...tools.values()]
-    .map((tool) => JSON.stringify({ name: tool.name, label: tool.label, description: tool.description, promptSnippet: tool.promptSnippet, promptGuidelines: tool.promptGuidelines, parameters: tool.parameters }, null, 2))
+    .map((tool) =>
+      JSON.stringify(
+        {
+          name: tool.name,
+          label: tool.label,
+          description: tool.description,
+          promptSnippet: tool.promptSnippet,
+          promptGuidelines: tool.promptGuidelines,
+          parameters: tool.parameters,
+        },
+        null,
+        2,
+      ),
+    )
     .join("\n");
 }
 
@@ -116,7 +138,10 @@ describe("what the model reads", () => {
         await session.open();
         await session.open({ hidden: true, role: "sentinel" });
         const [person, sentinel] = chats;
-        for (const [role, chat] of [["chat", person!], ["sentinel", sentinel!]] as const) {
+        for (const [role, chat] of [
+          ["chat", person!],
+          ["sentinel", sentinel!],
+        ] as const) {
           await expect(normalised(await systemPromptOf(chat.handlers))).toMatchFileSnapshot(`./__snapshots__/prompts/${shape}-${role}.prompt.txt`);
           await expect(normalised(toolsText(chat.tools))).toMatchFileSnapshot(`./__snapshots__/prompts/${shape}-${role}.tools.txt`);
         }

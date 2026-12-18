@@ -3,7 +3,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { builtInto, captureRefusal, captureTarget, type CaptureTarget } from "../../src/capture/capture.ts";
-import { capturedCodebase, capturePieces, choosePiece, finishPiece, keepPiece, pieceName, pieceRequestFile, type CapturePiece } from "../../src/capture/pieces.ts";
+import {
+  capturedCodebase,
+  capturePieces,
+  choosePiece,
+  finishPiece,
+  keepPiece,
+  pieceName,
+  pieceRequestFile,
+  type CapturePiece,
+} from "../../src/capture/pieces.ts";
 import { captureProgressFile } from "../../src/capture/progress.ts";
 
 let dir: string;
@@ -48,7 +57,11 @@ describe("/capture's words", () => {
   });
 
   it("goes on capturing the codebase a captured project is of when run in that project with no path or a path inside that codebase", () => {
-    expect(captureTarget("the authoring functionality", at("app", "plain"), at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain"), what: "the authoring functionality" });
+    expect(captureTarget("the authoring functionality", at("app", "plain"), at("app"))).toEqual({
+      root: at("app"),
+      plainDir: at("app", "plain"),
+      what: "the authoring functionality",
+    });
     expect(captureTarget("", at("app", "plain"), at("app"))).toEqual({ root: at("app"), plainDir: at("app", "plain") });
     // A path inside the project's own codebase is a piece of that codebase captured into the project, never a new <subfolder>/plain.
     expect(captureTarget("../src/sp_ui/sandworm", at("app", "plain"), at("app"))).toEqual({
@@ -101,7 +114,9 @@ describe("a capture into a project that builds into a codebase", () => {
     const root = existingCodebase();
     const plainDir = join(root, "plain");
     mkdirSync(join(dir, "other"));
-    expect(captureRefusal(captureTarget(".", plainDir) as CaptureTarget, plainDir)).toBe(`${plainDir} is a project that builds into ${root} (build-into:), not a codebase: /capture there, with no path, captures ${root} into it. Nothing was started.`);
+    expect(captureRefusal(captureTarget(".", plainDir) as CaptureTarget, plainDir)).toBe(
+      `${plainDir} is a project that builds into ${root} (build-into:), not a codebase: /capture there, with no path, captures ${root} into it. Nothing was started.`,
+    );
     expect(captureRefusal(captureTarget("../../other --into .", plainDir) as CaptureTarget, plainDir)).toBe(
       `${plainDir} builds into ${root} (build-into:), so a capture into it is of that codebase: /capture there with no path - or name another folder with --into. Nothing was started.`,
     );
@@ -173,7 +188,11 @@ describe("a capture's pieces", () => {
     keepPiece(plainDir(), dir, choosePiece([], { what: "the billing functionality" }, 1000));
     finishPiece(plainDir(), 1, 1500);
     const authoring = choosePiece(kept(), { what: "the authoring functionality" }, 2000);
-    expect(authoring).toEqual({ piece: { number: 2, what: "the authoring functionality", started: 2000 }, earlier: [{ number: 1, what: "the billing functionality", started: 1000, done: 1500 }], goesOn: false });
+    expect(authoring).toEqual({
+      piece: { number: 2, what: "the authoring functionality", started: 2000 },
+      earlier: [{ number: 1, what: "the billing functionality", started: 1000, done: 1500 }],
+      goesOn: false,
+    });
     keepPiece(plainDir(), dir, authoring);
     const exports = choosePiece(kept(), { what: "exports" }, 3000);
     expect(exports).toMatchObject({ piece: { number: 3, what: "exports" }, goesOn: false });
@@ -184,7 +203,11 @@ describe("a capture's pieces", () => {
     const rest = choosePiece(kept(), {}, 4000);
     expect(rest).toMatchObject({ piece: { number: 4, started: 4000 }, goesOn: false });
     expect(pieceName(rest.piece, rest.earlier)).toBe("the rest of the codebase");
-    expect(kept().map((piece: CapturePiece) => [piece.number, piece.done])).toEqual([[1, 1500], [2, undefined], [3, 3500]]);
+    expect(kept().map((piece: CapturePiece) => [piece.number, piece.done])).toEqual([
+      [1, 1500],
+      [2, undefined],
+      [3, 3500],
+    ]);
     expect(capturedCodebase(plainDir())).toBe(dir);
   });
 

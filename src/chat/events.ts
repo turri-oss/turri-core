@@ -28,5 +28,9 @@ export type SessionEvent =
 
 /** An observer that has lost its window must not interrupt a skill or prevent a chat from opening. */
 export function emitSessionEvent(host: { onEvent?(event: SessionEvent): void }, event: SessionEvent): void {
-  try { host.onEvent?.(event); } catch { /* observation only */ }
+  try {
+    host.onEvent?.(event);
+  } catch {
+    /* observation only */
+  }
 }

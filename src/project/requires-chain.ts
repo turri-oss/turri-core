@@ -1,10 +1,21 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { resolveTemplateDirs, BASE_DIRECTIVE, IMPORTS_DIRECTIVE, keptForParse, namesIn, PLAIN_SOURCE_FILE_EXTENSION, plainFileParser, withParseCache, type ParseOptions } from "../plain/index.ts";
-import { getFrids } from "../plain/index.ts";
+import {
+  BASE_DIRECTIVE,
+  FUNC_ID_KEY,
+  getFrids,
+  IMPORTS_DIRECTIVE,
+  isStdlibModule,
+  keptForParse,
+  loadFrontmatter,
+  namesIn,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  plainFileParser,
+  resolveTemplateDirs,
+  withParseCache,
+  type ParseOptions,
+} from "../plain/index.ts";
 import { readProjectConfig } from "./config.ts";
-import { isStdlibModule } from "../plain/index.ts";
-import { FUNC_ID_KEY, loadFrontmatter } from "../plain/index.ts";
 import { buildDirUnder, isWithin, modulesRoot, projectDirOf } from "./paths.ts";
 import { buildIntoOf } from "./place.ts";
 
@@ -211,7 +222,9 @@ function sourcesOf(root: string, named: string | undefined, files: string[]): Pr
     for (const name of frontOf(file).imports) {
       if (isStdlibModule(name)) continue;
       const bare = name.replace(/^\.\//, "");
-      const at = [dirname(file), ...resolveTemplateDirs(file)].map((dir) => resolve(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`)).find((candidate) => existsSync(candidate));
+      const at = [dirname(file), ...resolveTemplateDirs(file)]
+        .map((dir) => resolve(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`))
+        .find((candidate) => existsSync(candidate));
       if (at === undefined || imports.has(at) || !isWithin(at, root)) continue;
       imports.add(at);
       importsFrom(at);

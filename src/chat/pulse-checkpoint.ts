@@ -79,10 +79,7 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
   if (model === undefined || model.trim() === "" || signal?.aborted === true || job.status !== "running") return undefined;
   const at = options.now ?? Date.now();
   const elapsed = formatDuration({ ...job, finishedAt: at });
-  const nowText =
-    job.now !== undefined
-      ? `${job.now.label} (for ${formatDuration({ ...job, startedAt: job.now.since, finishedAt: at })})`
-      : "";
+  const nowText = job.now !== undefined ? `${job.now.label} (for ${formatDuration({ ...job, startedAt: job.now.since, finishedAt: at })})` : "";
   const agents = describeAgents(job.agents).join("\n");
   const scripts = scriptsSummary(projectDir, job.module);
   const view = (() => {
@@ -109,15 +106,17 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
     name: SUBMIT_PULSE_CHECKPOINT,
     label: "Submit pulse checkpoint",
     description:
-      "Report how the running pulse is going. Use `status: \"progressing\"` when it is making normal headway (nothing is shown to the person), " +
-      "or `status: \"problem\"` when something in `***plain` or the testing scripts looks stuck or broken and should be brought up to the person in the chat.",
+      'Report how the running pulse is going. Use `status: "progressing"` when it is making normal headway (nothing is shown to the person), ' +
+      'or `status: "problem"` when something in `***plain` or the testing scripts looks stuck or broken and should be brought up to the person in the chat.',
     executionMode: "sequential",
     parameters: Type.Object({
       status: Type.Union([Type.Literal("progressing"), Type.Literal("problem")], {
         description: "progressing: making normal headway, stay silent; problem: stuck or broken, bring up in the chat.",
       }),
       summary: Type.Optional(Type.String({ description: "Required when status is problem: what is wrong, in one clear line." })),
-      evidence: Type.Optional(Type.Array(Type.String(), { description: "Concrete lines from the test runs, testing scripts or ***plain that show the problem." })),
+      evidence: Type.Optional(
+        Type.Array(Type.String(), { description: "Concrete lines from the test runs, testing scripts or ***plain that show the problem." }),
+      ),
       suggestion: Type.Optional(Type.String({ description: "What the chat and the person could check or update in ***plain or the testing scripts." })),
     }),
     async execute(_id, given) {

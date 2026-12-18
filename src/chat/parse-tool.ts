@@ -1,8 +1,7 @@
 import { resolve } from "node:path";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { checkModules } from "../project/index.ts";
-import { formatCheckResults } from "../project/index.ts";
+import { checkModules, formatCheckResults } from "../project/index.ts";
 
 /** parse, for the conversation and for the skills that write specs alike: it checks the ***plain, never the code. */
 export function checkPlainTool(cwd: string) {
@@ -17,15 +16,11 @@ export function checkPlainTool(cwd: string) {
       "check every .plain module in it; a test plain file or test folder is refused - name its module. Fast, free, and offline. " +
       "It reads the ***plain alone: it runs no code and no test - whether the code does what the ***plain says is the conformance tests', with conform.",
     promptSnippet: "parse ***plain - its syntax and structure, never its code or tests - regenerating nothing",
-    promptGuidelines: [
-      "Run parse after editing a .plain file, and before telling the user it is ready. Never shell out to another renderer to check one.",
-    ],
+    promptGuidelines: ["Run parse after editing a .plain file, and before telling the user it is ready. Never shell out to another renderer to check one."],
     executionMode: "sequential",
     parameters: Type.Object({
       target: Type.String({ description: "A .plain file, or a directory holding .plain files" }),
-      template_dir: Type.Optional(
-        Type.Array(Type.String(), { description: "Extra template directories" }),
-      ),
+      template_dir: Type.Optional(Type.Array(Type.String(), { description: "Extra template directories" })),
     }),
     async execute(_id, params) {
       const results = checkModules(

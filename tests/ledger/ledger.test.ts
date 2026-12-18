@@ -5,7 +5,18 @@ import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { reportModelEvent, reportStage, withPlace } from "../../src/context/activity.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
-import { healing, ledgerDir, onLedgerEvent, readLedger, record, recordChatInto, startLedger, stopLedger, tidy, type LedgerEntry } from "../../src/ledger/ledger.ts";
+import {
+  healing,
+  ledgerDir,
+  onLedgerEvent,
+  readLedger,
+  record,
+  recordChatInto,
+  startLedger,
+  stopLedger,
+  tidy,
+  type LedgerEntry,
+} from "../../src/ledger/ledger.ts";
 import { inChat } from "../../src/context/chat-scope.ts";
 import { asJob, describePulseView, describeRuns, earlierPulses, pulseView, runViews } from "../../src/pulses/ledger-view.ts";
 import { landWork, startWork } from "../../src/codebase/lineage.ts";
@@ -52,7 +63,9 @@ describe("the ledger", () => {
       });
       reportModelEvent({ kind: "call", label: "the chat" });
       stopLedger();
-      expect(readLedger(project, { kinds: ["model.call"] })).toMatchObject([{ kind: "model.call", module: "tally", agent: { label: "tally.plain planner grouping" } }]);
+      expect(readLedger(project, { kinds: ["model.call"] })).toMatchObject([
+        { kind: "model.call", module: "tally", agent: { label: "tally.plain planner grouping" } },
+      ]);
       expect(readLedger(started, { kinds: ["model.call"] })).toMatchObject([{ kind: "model.call", agent: { label: "the chat" } }]);
     } finally {
       rmSync(started, { recursive: true, force: true });
@@ -219,7 +232,9 @@ describe("the ledger", () => {
     registerSecrets({ SERVICE_TOKEN: "s3cr3t-value-123" });
     startLedger({ mode: "test", project });
     record({ kind: "provider.error", error: "401 for token s3cr3t-value-123", transient: false });
-    const text = readdirSync(ledgerDir(project)).map((name) => readFileSync(join(ledgerDir(project), name), "utf8")).join("");
+    const text = readdirSync(ledgerDir(project))
+      .map((name) => readFileSync(join(ledgerDir(project), name), "utf8"))
+      .join("");
     expect(text).not.toContain("s3cr3t-value-123");
     expect(text).toContain("[SERVICE_TOKEN]");
   });
@@ -244,7 +259,10 @@ describe("the ledger", () => {
     record({ kind: "job.stage", label: "writing code" });
     stop();
     record({ kind: "job.stage", label: "not heard" });
-    expect(heard).toEqual([{ kind: "run.started", project }, { kind: "job.stage", project }]);
+    expect(heard).toEqual([
+      { kind: "run.started", project },
+      { kind: "job.stage", project },
+    ]);
     expect(kinds(readLedger(project))).toEqual(["run.started", "job.stage", "job.stage"]);
   });
 
@@ -272,7 +290,10 @@ describe("the ledger", () => {
   it("reads back gzipped runs and skips what it cannot read", () => {
     mkdirSync(ledgerDir(project), { recursive: true });
     const line = (entry: object) => `${JSON.stringify({ v: 1, ts: "2026-10-01T00:00:00.000Z", seq: 1, run: "old", ...entry })}\n`;
-    writeFileSync(join(ledgerDir(project), "2026-10-01T00-00-00-000Z-old-p999999.jsonl.gz"), gzipSync(line({ kind: "job.stage", label: "earlier" }) + "not json\n" + line({ v: 9, kind: "future.kind" })));
+    writeFileSync(
+      join(ledgerDir(project), "2026-10-01T00-00-00-000Z-old-p999999.jsonl.gz"),
+      gzipSync(line({ kind: "job.stage", label: "earlier" }) + "not json\n" + line({ v: 9, kind: "future.kind" })),
+    );
     expect(readLedger(project)).toMatchObject([{ kind: "job.stage", label: "earlier", run: "old" }]);
   });
 });
@@ -298,9 +319,23 @@ describe("keeping the ledger within its size", () => {
 
 describe("a pulse read back from the ledger", () => {
   it("says how it ended, its rounds, its runs, its healers and what turri refused", () => {
-    const at = (seq: number, entry: object) => ({ v: 1, ts: "2026-10-19T22:00:00.000Z", seq, run: "r1", job: "a1b2c3d4", module: "backend", ...entry }) as LedgerEntry;
+    const at = (seq: number, entry: object) =>
+      ({ v: 1, ts: "2026-10-19T22:00:00.000Z", seq, run: "r1", job: "a1b2c3d4", module: "backend", ...entry }) as LedgerEntry;
     const entries: LedgerEntry[] = [
-      { v: 1, ts: "2026-10-19T22:00:00.000Z", seq: 0, run: "r1", kind: "run.started", mode: "regenerate", version: "0.1.1", commit: null, dirty: null, pid: 1, platform: "darwin", node: "22" },
+      {
+        v: 1,
+        ts: "2026-10-19T22:00:00.000Z",
+        seq: 0,
+        run: "r1",
+        kind: "run.started",
+        mode: "regenerate",
+        version: "0.1.1",
+        commit: null,
+        dirty: null,
+        pid: 1,
+        platform: "darwin",
+        node: "22",
+      },
       at(1, { kind: "job.queued", jobKind: "regenerate", summary: "backend.plain", pulse: 4, waitingOn: [] }),
       at(2, { kind: "job.started", waitedMs: 0, logFile: "/p/.turri/jobs/x.log" }),
       at(3, { kind: "script.run", script: "run_unittests.sh", exit: 1, ms: 1000, timedOut: false, inPlace: true, signature: "s1" }),
@@ -310,7 +345,15 @@ describe("a pulse read back from the ledger", () => {
       at(6, { kind: "healer.failed", healer: "debugger", ms: 10, error: "No API key" }),
       at(7, { kind: "guard.refused", rule: "repeat", tool: "read", times: 4 }),
       at(8, { kind: "provider.error", error: "ExpiredTokenException", transient: false }),
-      at(9, { kind: "job.finished", status: "failed", ms: 65_000, usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, cost: 0.12 }, failedForGood: true, error: "Failed 2 times", logFile: "/p/.turri/jobs/x.log" }),
+      at(9, {
+        kind: "job.finished",
+        status: "failed",
+        ms: 65_000,
+        usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, cost: 0.12 },
+        failedForGood: true,
+        error: "Failed 2 times",
+        logFile: "/p/.turri/jobs/x.log",
+      }),
     ];
     const view = pulseView("a1b2", entries)!;
     const text = describePulseView(view);
@@ -326,7 +369,8 @@ describe("a pulse read back from the ledger", () => {
   });
 
   it("says the ***plain diff it regenerated, as last steered - and gives it to an earlier session's pulse to show a file at a time", () => {
-    const at = (seq: number, entry: object) => ({ v: 1, ts: "2026-10-19T22:00:00.000Z", seq, run: "r1", job: "a1b2c3d4", module: "backend", ...entry }) as LedgerEntry;
+    const at = (seq: number, entry: object) =>
+      ({ v: 1, ts: "2026-10-19T22:00:00.000Z", seq, run: "r1", job: "a1b2c3d4", module: "backend", ...entry }) as LedgerEntry;
     const entries: LedgerEntry[] = [
       at(1, { kind: "job.queued", jobKind: "regenerate", summary: "backend.plain", pulse: 4, waitingOn: [] }),
       at(2, { kind: "job.diff", diff: "+- :User: can sign in." }),
@@ -347,9 +391,17 @@ describe("a pulse read back from the ledger", () => {
 
   it("records the functional specs a pulse covers, by case, and gives them back with an earlier session's pulse", async () => {
     startLedger({ mode: "chat", project });
-    const cases = { add: [{ module: "app", frid: "2" }], patch: [], again: [{ module: "app", frid: "1" }], delete: [] };
+    const cases = { add: [{ module: "app", funcId: "two" }], patch: [], again: [{ module: "app", funcId: "one" }], delete: [] };
     const registry = createJobRegistry();
-    const job = registry.start({ kind: "conformance", summary: "app.plain", module: "app", pulse: 2, cases, lanes: [join(project, "plain_modules", "app", "code")], run: async () => ({ report: "done" }) });
+    const job = registry.start({
+      kind: "conformance",
+      summary: "app.plain",
+      module: "app",
+      pulse: 2,
+      cases,
+      lanes: [join(project, "plain_modules", "app", "code")],
+      run: async () => ({ report: "done" }),
+    });
     await registry.wait(job.id);
     stopLedger();
     expect(job.cases).toEqual(cases);
@@ -360,13 +412,27 @@ describe("a pulse read back from the ledger", () => {
   it("tells a pulse still running in this run from one whose run stopped while it ran", async () => {
     // A run that stopped mid-pulse: started, never finished.
     startLedger({ mode: "chat", project });
-    const earlier = createJobRegistry().start({ kind: "regenerate", summary: "app.plain", module: "app", pulse: 1, lanes: [join(project, "plain_modules", "app", "code")], run: () => new Promise(() => {}) });
+    const earlier = createJobRegistry().start({
+      kind: "regenerate",
+      summary: "app.plain",
+      module: "app",
+      pulse: 1,
+      lanes: [join(project, "plain_modules", "app", "code")],
+      run: () => new Promise(() => {}),
+    });
     stopLedger();
 
     startLedger({ mode: "chat", project });
     let finish!: () => void;
     const registry = createJobRegistry();
-    const live = registry.start({ kind: "regenerate", summary: "app.plain", module: "app", pulse: 2, lanes: [join(project, "plain_modules", "app", "code")], run: () => new Promise((done) => (finish = () => done({ report: "done" }))) });
+    const live = registry.start({
+      kind: "regenerate",
+      summary: "app.plain",
+      module: "app",
+      pulse: 2,
+      lanes: [join(project, "plain_modules", "app", "code")],
+      run: () => new Promise((done) => (finish = () => done({ report: "done" }))),
+    });
     await new Promise((settle) => setTimeout(settle, 10));
     const entries = readLedger(project);
 
@@ -380,7 +446,14 @@ describe("a pulse read back from the ledger", () => {
   it("lists the project's runs the most recent first, each with its pulses", async () => {
     startLedger({ mode: "test", project });
     const registry = createJobRegistry();
-    const job = registry.start({ kind: "regenerate", summary: "app.plain", module: "app", pulse: 1, lanes: [join(project, "plain_modules", "app", "code")], run: async () => ({ report: "done" }) });
+    const job = registry.start({
+      kind: "regenerate",
+      summary: "app.plain",
+      module: "app",
+      pulse: 1,
+      lanes: [join(project, "plain_modules", "app", "code")],
+      run: async () => ({ report: "done" }),
+    });
     await registry.wait(job.id);
     stopLedger();
     startLedger({ mode: "test", project });
@@ -396,7 +469,14 @@ describe("a pulse read back from the ledger", () => {
   it("gives earlier sessions' pulses as jobs - not this run's, not one this session knows - the last runs, and how many more", async () => {
     const pulseIn = async (summary: string) => {
       const registry = createJobRegistry();
-      const job = registry.start({ kind: "regenerate", summary, module: "app", pulse: 1, lanes: [join(project, "plain_modules", "app", "code")], run: async () => ({ report: "done", details: { passed: true, landed: true } }) });
+      const job = registry.start({
+        kind: "regenerate",
+        summary,
+        module: "app",
+        pulse: 1,
+        lanes: [join(project, "plain_modules", "app", "code")],
+        run: async () => ({ report: "done", details: { passed: true, landed: true } }),
+      });
       await registry.wait(job.id);
       return job.id;
     };

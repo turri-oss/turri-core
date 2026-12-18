@@ -21,9 +21,7 @@ export interface CatalogModel {
   name?: string;
 }
 
-export type ModelResolution =
-  | { ok: true; model: string; name: string }
-  | { ok: false; message: string; candidates: string[] };
+export type ModelResolution = { ok: true; model: string; name: string } | { ok: false; message: string; candidates: string[] };
 
 const MAX_CANDIDATES = 8;
 
@@ -47,9 +45,7 @@ function words(text: string): string[] {
 function noCredentials(model: CatalogModel): ModelResolution {
   return {
     ok: false,
-    message:
-      `${label(model)} is known, but ${model.provider} has no credentials here. ` +
-      "Log in with /login, or set the provider's API key, and try again.",
+    message: `${label(model)} is known, but ${model.provider} has no credentials here. ` + "Log in with /login, or set the provider's API key, and try again.",
     candidates: [],
   };
 }

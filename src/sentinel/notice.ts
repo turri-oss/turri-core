@@ -93,10 +93,18 @@ export function sentinelStartChoice(notice: Notice, answer: NoticeAnswer): Senti
 export function noticeTask(notice: Notice, answer: NoticeAnswer): string | undefined {
   if ("dismiss" in answer || "ignore" in answer) return undefined;
   const about = notice.module !== undefined ? `${notice.module}${notice.pulse !== undefined ? ` pulse ${notice.pulse}` : ""}` : "the work";
-  if ("steer" in answer) return renderPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: true, steer: answer.steer.trim(), label: "", task: "" });
+  if ("steer" in answer)
+    return renderPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: true, steer: answer.steer.trim(), label: "", task: "" });
   const action = typeof answer.action === "number" ? notice.actions[answer.action] : notice.actions.find((candidate) => candidate.label === answer.action);
   if (action === undefined) return undefined;
-  return renderPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: false, steer: "", label: action.label, task: action.task.trim() });
+  return renderPrompt("chat/notice-answer", {
+    about,
+    notice: describeNotice(notice),
+    steered: false,
+    steer: "",
+    label: action.label,
+    task: action.task.trim(),
+  });
 }
 
 /**

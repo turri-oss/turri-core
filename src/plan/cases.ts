@@ -11,7 +11,8 @@ import { renderPrompt } from "../prompts/index.ts";
  */
 
 /** Functional specs, each by its func-id - with the module it belongs to, a func-id being unique in its module only - and its first line. */
-const named = (specs: TouchedSpec[]) => specs.map((spec) => `${spec.module !== undefined ? `\`${spec.module}:${spec.funcId}\`` : `\`${spec.funcId}\``} (${spec.text})`).join("; ");
+const named = (specs: TouchedSpec[]) =>
+  specs.map((spec) => `${spec.module !== undefined ? `\`${spec.module}:${spec.funcId}\`` : `\`${spec.funcId}\``} (${spec.text})`).join("; ");
 
 /** A rendered block as the lines it is: none when it is empty. */
 const lines = (text: string): string[] => (text === "" ? [] : text.split("\n"));
@@ -56,7 +57,19 @@ export function codeCasesBlock(cases: JobCases, fromBase = false, inPlace = fals
 /** What the unit reviewer holds the work to, case by case - in place of its checks, when the job is mechanical. */
 export function codeReviewCasesBlock(cases: JobCases): string[] {
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
-  return lines(renderPrompt("regenerate/code-review-cases", { mechanical: cases.mechanical === true, adds, added, patches, patched, again, regenerated, deletes, deleted }));
+  return lines(
+    renderPrompt("regenerate/code-review-cases", {
+      mechanical: cases.mechanical === true,
+      adds,
+      added,
+      patches,
+      patched,
+      again,
+      regenerated,
+      deletes,
+      deleted,
+    }),
+  );
 }
 
 /** Scenarios, each by the label its tests carry. */
@@ -120,7 +133,8 @@ export function conformanceCasesBlock(cases: JobCases, module = ""): string[] {
 
 /** What the conformance test reviewer holds the tests to: scenario by scenario - or, when the job is mechanical, in place of its checks. */
 export function conformanceReviewCasesBlock(cases: JobCases, module = ""): string[] {
-  const all = (pick: (spec: ScenarioCases) => ScenarioRef[]) => (cases.scenarios ?? []).flatMap((spec) => (pick(spec).length > 0 ? [labelled(spec, pick(spec), module)] : [])).join("; ");
+  const all = (pick: (spec: ScenarioCases) => ScenarioRef[]) =>
+    (cases.scenarios ?? []).flatMap((spec) => (pick(spec).length > 0 ? [labelled(spec, pick(spec), module)] : [])).join("; ");
   const kept = all((spec) => (spec.codeChanged === undefined ? spec.unchanged : []));
   const rerun = all((spec) => (spec.codeChanged !== undefined ? spec.unchanged : []));
   const removed = all((spec) => spec.removed);

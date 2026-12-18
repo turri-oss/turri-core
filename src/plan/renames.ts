@@ -1,7 +1,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
-import { abandonWork, landWork, listFiles, marksRegenerateAgain, marksTestsAgain, sameHistories, startWork, writeCodeRecord, writeTestsRecord } from "../codebase/index.ts";
+import {
+  abandonWork,
+  landWork,
+  listFiles,
+  marksRegenerateAgain,
+  marksTestsAgain,
+  sameHistories,
+  startWork,
+  writeCodeRecord,
+  writeTestsRecord,
+} from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { record, type LedgerPlace } from "../ledger/index.ts";
 
@@ -43,7 +53,12 @@ const KINDS = [
 function stable(value: unknown): string {
   const sorted = (entry: unknown): unknown => {
     if (Array.isArray(entry)) return entry.map(sorted);
-    if (entry !== null && typeof entry === "object") return Object.fromEntries(Object.keys(entry).sort().map((key) => [key, sorted((entry as Record<string, unknown>)[key])]));
+    if (entry !== null && typeof entry === "object")
+      return Object.fromEntries(
+        Object.keys(entry)
+          .sort()
+          .map((key) => [key, sorted((entry as Record<string, unknown>)[key])]),
+      );
     return entry;
   };
   return JSON.stringify(sorted(value));
@@ -62,7 +77,13 @@ const readsAs = (scenario: Scenario) => stable({ text: scenario.text.trim(), lin
 
 /** Every scenario of a functional spec, by kind and scenario-id, as it reads. */
 function scenarioKeys(item: Item | undefined): string {
-  return stable(KINDS.map(([kind, key]) => scenariosOf(item, key).map((scenario) => `${kind} ${scenario.id} ${readsAs(scenario)}`).sort()));
+  return stable(
+    KINDS.map(([kind, key]) =>
+      scenariosOf(item, key)
+        .map((scenario) => `${kind} ${scenario.id} ${readsAs(scenario)}`)
+        .sort(),
+    ),
+  );
 }
 
 const sectionOf = (tree: MarshalledPlainSource | null, heading: string): Item[] => ((tree?.[heading] as Item[] | undefined) ?? []).slice();
@@ -210,7 +231,17 @@ export function makeRenames(options: { buildDir: string; testsDir: string; modul
     abandonWork(unit, moduleName, `renaming ${said} failed: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   }
-  for (const rename of renamed.renames) record({ kind: "loop.renamed", what: rename.kind, from: rename.from, to: rename.to, spec: rename.kind === "func-id" ? `${rename.module}:${rename.to}` : `${rename.module}:${rename.funcId}` }, options.place);
+  for (const rename of renamed.renames)
+    record(
+      {
+        kind: "loop.renamed",
+        what: rename.kind,
+        from: rename.from,
+        to: rename.to,
+        spec: rename.kind === "func-id" ? `${rename.module}:${rename.to}` : `${rename.module}:${rename.funcId}`,
+      },
+      options.place,
+    );
   reportActivity(`  ${moduleName}: renamed ${said} - the records and the tests' labels, nothing regenerated`);
   return true;
 }

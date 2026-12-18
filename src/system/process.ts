@@ -51,7 +51,10 @@ const NOT_FOUND = /^(?:[^:]*: )?(?:line \d+: )?([\w.+-]+): command not found$/;
 /** Whether a failed command failed because a command or toolchain on this machine could not be found. */
 export function missingToolchain(run: { exitCode: number; output: string }): { command?: string } | undefined {
   if (run.exitCode === 0) return undefined;
-  const lines = run.output.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const lines = run.output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
   const named = (line: string): string | undefined => COULD_NOT_RUN.exec(line)?.[1] ?? NOT_FOUND.exec(line)?.[1];
   if (run.exitCode === 69 || run.exitCode === 127) {
     for (let at = lines.length - 1; at >= 0; at -= 1) {
@@ -69,7 +72,12 @@ export function missingToolchain(run: { exitCode: number; output: string }): { c
 export function onThisMachine(command: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
   const windows = platform === "win32";
   const read = (name: string) => (windows ? env[Object.keys(env).find((key) => key.toUpperCase() === name) ?? name] : env[name]);
-  const extensions = windows ? (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((ext) => ext.toLowerCase()) : [];
+  const extensions = windows
+    ? (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD")
+        .split(";")
+        .filter(Boolean)
+        .map((ext) => ext.toLowerCase())
+    : [];
   const names = [...extensions.map((ext) => `${command}${ext}`), command];
   for (const dir of (read("PATH") ?? "").split(windows ? ";" : ":")) {
     if (dir === "") continue;

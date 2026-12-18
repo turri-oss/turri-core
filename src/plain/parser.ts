@@ -2,13 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { extname, isAbsolute, basename, join, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import {
-  extractConceptsFromDefinition,
-  findConceptDefinitionsInPlainSource,
-  sortDefinitions,
-  validateConcepts,
-  DEFAULT_CONCEPTS,
-} from "./concepts.ts";
+import { extractConceptsFromDefinition, findConceptDefinitionsInPlainSource, sortDefinitions, validateConcepts, DEFAULT_CONCEPTS } from "./concepts.ts";
 import {
   ImportedModuleWithFunctionalitiesError,
   MissingFunctionalitiesError,
@@ -67,8 +61,7 @@ export const OUTDATED_DIRECTIVES: Readonly<Record<string, string>> = {
   import: IMPORTS_DIRECTIVE,
 };
 
-export const OUTDATED_FUNCTIONALITY_SYNTAX_HINT =
-  "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.";
+export const OUTDATED_FUNCTIONALITY_SYNTAX_HINT = "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.";
 
 export const PLAIN_SOURCE_FILE_EXTENSION = ".plain";
 
@@ -203,9 +196,7 @@ export function findLinkedResources(nodes: AnyNode[], dirs: string[] = [], where
     const children = link.children ?? [];
 
     if (hasScheme(target) || isAbsolute(target)) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: Only relative links are allowed${where} (text: ${text}, target: ${target}).`,
-      );
+      throw new PlainSyntaxError(`Plain syntax error: Only relative links are allowed${where} (text: ${text}, target: ${target}).`);
     }
 
     const file = resolveLinkedResource(dirs, target);
@@ -274,10 +265,7 @@ export function processSectionCodeVariables(
   if (codeVariablesArray.length > 0) section.code_variables = codeVariablesArray;
 }
 
-export function processCodeVariables(
-  marshalled: MarshalledPlainSource,
-  codeVariables: Record<string, Record<string, string>>,
-): void {
+export function processCodeVariables(marshalled: MarshalledPlainSource, codeVariables: Record<string, Record<string, string>>): void {
   for (const heading of ALLOWED_SPECIFICATION_HEADINGS) {
     for (const requirement of getSpecificationItems(marshalled, heading) ?? []) {
       processSectionCodeVariables(requirement as unknown as Record<string, unknown>, codeVariables);
@@ -295,11 +283,7 @@ export function countFunctionalities(plainSource: ParsedPlainSource): number {
   return functionalitiesOf(plainSource).length;
 }
 
-export function validateFunctionalitiesHaveImplementationReqs(
-  plainSource: ParsedPlainSource,
-  moduleName: string,
-  hasBase = false,
-): void {
+export function validateFunctionalitiesHaveImplementationReqs(plainSource: ParsedPlainSource, moduleName: string, hasBase = false): void {
   const implementationReqs = sectionOf(plainSource, NON_FUNCTIONAL_REQUIREMENTS);
   const hasImplementationReqs = Boolean(implementationReqs && implementationReqs.children.length > 0);
 
@@ -309,9 +293,7 @@ export function validateFunctionalitiesHaveImplementationReqs(
     `Plain syntax error: Module '${moduleName}' defines functionalities but specifies no ` +
     `${NON_FUNCTIONAL_REQUIREMENTS}. At least one implementation req is required.`;
   if (hasBase) {
-    message +=
-      " Implementation reqs are not inherited from base modules — " +
-      "add them to this module, or list a module that provides them under 'imports'.";
+    message += " Implementation reqs are not inherited from base modules — " + "add them to this module, or list a module that provides them under 'imports'.";
   }
   throw new PlainSyntaxError(message);
 }
@@ -399,16 +381,13 @@ function normalizeListKeys(metadata: Record<string, unknown>, subject: string): 
     const isModuleKey = directive === IMPORTS_DIRECTIVE || directive === BASE_DIRECTIVE;
     if (isBlank(metadata[directive])) {
       const what = isModuleKey ? "module" : "concept";
-      throw new PlainSyntaxError(
-        `Plain syntax error: ${subject} has an empty \`${directive}:\`. List at least one ${what}, or remove the key.`,
-      );
+      throw new PlainSyntaxError(`Plain syntax error: ${subject} has an empty \`${directive}:\`. List at least one ${what}, or remove the key.`);
     }
     if (isPlainMapping(metadata[directive])) {
       // A mapping is only valid as an entry of the list: YAML reads an unquoted `- :A:` as one.
       const example = isModuleKey ? "[module_name]" : '[":ConceptName:"]';
       throw new PlainSyntaxError(
-        `Plain syntax error: ${subject} has a mapping under \`${directive}:\`. ` +
-          `Expected a list, e.g. \`${directive}: ${example}\`.`,
+        `Plain syntax error: ${subject} has a mapping under \`${directive}:\`. ` + `Expected a list, e.g. \`${directive}: ${example}\`.`,
       );
     }
     if (!Array.isArray(metadata[directive])) {
@@ -416,17 +395,14 @@ function normalizeListKeys(metadata: Record<string, unknown>, subject: string): 
     }
     for (const entry of metadata[directive] as unknown[]) {
       if (isBlank(entry)) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`,
-        );
+        throw new PlainSyntaxError(`Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`);
       }
       // YAML reads an unquoted `- :A:` as a one-key mapping; an empty mapping names no concept.
       const isValid = typeof entry === "string" || (!isModuleKey && isPlainMapping(entry) && Object.keys(entry).length > 0);
       if (!isValid) {
         const expected = isModuleKey ? "a module name" : "a concept, e.g. :ConceptName:";
         throw new PlainSyntaxError(
-          `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(entry)}\`). ` +
-            `Expected ${expected}.`,
+          `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(entry)}\`). ` + `Expected ${expected}.`,
         );
       }
     }
@@ -447,14 +423,9 @@ export function readPlainSourceMetadata(plainSourceText: string, moduleName?: st
       // so a malformed directive block is ignored rather than fatal.
       const block = match[1] ?? "";
       const loaded = block.trim() === "" ? {} : loadYaml(block);
-      metadata =
-        loaded !== null && typeof loaded === "object" && !Array.isArray(loaded)
-          ? (loaded as Record<string, unknown>)
-          : {};
+      metadata = loaded !== null && typeof loaded === "object" && !Array.isArray(loaded) ? (loaded as Record<string, unknown>) : {};
     } catch (error) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: Invalid frontmatter: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      throw new PlainSyntaxError(`Plain syntax error: Invalid frontmatter: ${error instanceof Error ? error.message : String(error)}`);
     }
     content = plainSourceText.slice(match[0].length);
   }
@@ -471,10 +442,7 @@ export function readPlainSourceMetadata(plainSourceText: string, moduleName?: st
   }
   for (const [outdatedDirective, directive] of Object.entries(OUTDATED_DIRECTIVES)) {
     if (outdatedDirective in metadata) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: ${subject} uses \`${outdatedDirective}:\`, an outdated format. ` +
-          `Rename it to \`${directive}:\`.`,
-      );
+      throw new PlainSyntaxError(`Plain syntax error: ${subject} uses \`${outdatedDirective}:\`, an outdated format. ` + `Rename it to \`${directive}:\`.`);
     }
   }
   normalizeListKeys(metadata, subject);
@@ -552,8 +520,7 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
   const closeFunctionality = () => {
     if (currentFunctionality !== null && currentFunctionality.body.length === 0) {
       throw new PlainSyntaxError(
-        `Plain syntax error: ${syntaxErrorAt(currentFunctionality.lineNumber, moduleName)}: ` +
-          `Functionality \`${currentFunctionality.id}\` has no body.`,
+        `Plain syntax error: ${syntaxErrorAt(currentFunctionality.lineNumber, moduleName)}: ` + `Functionality \`${currentFunctionality.id}\` has no body.`,
       );
     }
   };
@@ -565,26 +532,22 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
     if (isAtxHeading(token)) {
       if (!inFunctionalSpecs) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: A \`# <func-id>\` heading is allowed only in the ` +
-            `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`).`,
+          `Plain syntax error: ${where}: A \`# <func-id>\` heading is allowed only in the ` + `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`).`,
         );
       }
       if (token.depth !== 1) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Invalid heading level ${token.depth as number} (\`${tokenText}\`). ` +
-            "A functionality heading is `# <func-id>`.",
+          `Plain syntax error: ${where}: Invalid heading level ${token.depth as number} (\`${tokenText}\`). ` + "A functionality heading is `# <func-id>`.",
         );
       }
       if (!isSemanticId(tokenText)) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Invalid func-id (\`${tokenText}\`). A func-id is lowercase letters ` +
-            "and digits, with single hyphens between them.",
+          `Plain syntax error: ${where}: Invalid func-id (\`${tokenText}\`). A func-id is lowercase letters ` + "and digits, with single hyphens between them.",
         );
       }
       if (functionalityLines.has(tokenText)) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Duplicate func-id \`${tokenText}\`; it is first used at line ` +
-            `${functionalityLines.get(tokenText)}.`,
+          `Plain syntax error: ${where}: Duplicate func-id \`${tokenText}\`; it is first used at line ` + `${functionalityLines.get(tokenText)}.`,
         );
       }
       closeFunctionality();
@@ -615,15 +578,12 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
       }
 
       if (processedSpecificationHeadings.has(specificationHeading)) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Duplicate specification heading (\`${specificationHeading}\`)`,
-        );
+        throw new PlainSyntaxError(`Plain syntax error: ${where}: Duplicate specification heading (\`${specificationHeading}\`)`);
       }
 
       if (specificationHeading === DEFINITIONS && currentSpecificationHeading !== null) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Definitions specification must be the first specification in ` +
-            `the section (\`${tokenText}\`)`,
+          `Plain syntax error: ${where}: Definitions specification must be the first specification in ` + `the section (\`${tokenText}\`)`,
         );
       }
 
@@ -693,8 +653,7 @@ function processImports(
     for (const heading of Object.keys(result.plainSource)) {
       if (!ALLOWED_IMPORT_SPECIFICATION_HEADINGS.includes(heading)) {
         throw new PlainSyntaxError(
-          `Plain syntax error: Invalid specification heading (\`${heading}\`). ` +
-            `Allowed headings: ${ALLOWED_IMPORT_SPECIFICATION_HEADINGS.join(", ")}`,
+          `Plain syntax error: Invalid specification heading (\`${heading}\`). ` + `Allowed headings: ${ALLOWED_IMPORT_SPECIFICATION_HEADINGS.join(", ")}`,
         );
       }
 
@@ -779,16 +738,14 @@ export function parsePlainSource(
       const [exportedConcepts, errors] = extractConceptsFromDefinition(entry);
       if (errors.length > 0) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${subject} exports an invalid concept (\`${entry}\`). ` +
-            "Expected a concept token, e.g. :ConceptName:.",
+          `Plain syntax error: ${subject} exports an invalid concept (\`${entry}\`). ` + "Expected a concept token, e.g. :ConceptName:.",
         );
       }
 
       for (const exportedConcept of exportedConcepts) {
         if (DEFAULT_CONCEPTS.has(exportedConcept)) {
           throw new PlainSyntaxError(
-            `Plain syntax error: ${subject} cannot export default concept ${exportedConcept}. ` +
-              "Only user-defined concepts can be exported.",
+            `Plain syntax error: ${subject} cannot export default concept ${exportedConcept}. ` + "Only user-defined concepts can be exported.",
           );
         }
 
@@ -820,7 +777,9 @@ export function modulePlainFile(moduleName: string, templateDirs: string[]): str
 
 export function readModulePlainSource(moduleName: string, templateDirs: string[]): string {
   // `stdlib/...` is turri's standard library, and only that - see stdlib.ts.
-  const plainSourceText = isStdlibModule(moduleName) ? readStdlibModule(moduleName, templateDirs) : openFrom(templateDirs, moduleName + PLAIN_SOURCE_FILE_EXTENSION);
+  const plainSourceText = isStdlibModule(moduleName)
+    ? readStdlibModule(moduleName, templateDirs)
+    : openFrom(templateDirs, moduleName + PLAIN_SOURCE_FILE_EXTENSION);
   if (plainSourceText === null) {
     throw new ModuleDoesNotExistError(`Module does not exist (${moduleName}).`);
   }
@@ -897,14 +856,7 @@ function parsePlainFileNow(
   modulesTrace: string[],
 ): PlainFileParseResult {
   const plainSourceText = readModulePlainSource(moduleName, templateDirs);
-  return parsePlainSource(
-    plainSourceText,
-    codeVariables,
-    templateDirs,
-    importedModules,
-    [...modulesTrace, moduleName],
-    moduleName,
-  );
+  return parsePlainSource(plainSourceText, codeVariables, templateDirs, importedModules, [...modulesTrace, moduleName], moduleName);
 }
 
 /**
@@ -940,9 +892,7 @@ export function processBaseModules(
     if (result.baseModules.length === 0) {
       if (processedBaseModules.length > 0) {
         // Base modules must form one chain; independent modules cannot yet be merged.
-        throw new PlainSyntaxError(
-          `Plain syntax error: There must be a fixed order how base modules are dependent (${moduleName}).`,
-        );
+        throw new PlainSyntaxError(`Plain syntax error: There must be a fixed order how base modules are dependent (${moduleName}).`);
       }
     } else {
       processBaseModules(result.baseModules, templateDirs, processedBaseModules, [...modulesTrace, moduleName], exports);
@@ -973,10 +923,7 @@ export function exportedDefinitionsOf(result: PlainFileParseResult): AnyNode[] {
   );
 }
 
-export function processExportedDefinitions(
-  plainSource: ParsedPlainSource,
-  exportedDefinitions: AnyNode[],
-): void {
+export function processExportedDefinitions(plainSource: ParsedPlainSource, exportedDefinitions: AnyNode[]): void {
   if (exportedDefinitions.length === 0) return;
 
   if (!plainSource[DEFINITIONS]) plainSource[DEFINITIONS] = { children: [] };
@@ -984,9 +931,7 @@ export function processExportedDefinitions(
 
   for (const exportedDefinition of exportedDefinitions) {
     const exportedRendered = renderToMarkdown(exportedDefinition).trim();
-    const alreadyPresent = definitions.children.some(
-      (definition) => renderToMarkdown(definition).trim() === exportedRendered,
-    );
+    const alreadyPresent = definitions.children.some((definition) => renderToMarkdown(definition).trim() === exportedRendered);
     if (!alreadyPresent) definitions.children.push(exportedDefinition);
   }
 }
@@ -1018,11 +963,7 @@ export interface ParseOptions {
   requireTestPlainFiles?: boolean;
 }
 
-export function plainFileParser(
-  plainSourceFileName: string,
-  templateDirs: string[],
-  options: ParseOptions = {},
-): [string, MarshalledPlainSource, string[]] {
+export function plainFileParser(plainSourceFileName: string, templateDirs: string[], options: ParseOptions = {}): [string, MarshalledPlainSource, string[]] {
   const tests = options.testDir === undefined ? "" : `${resolve(options.testDir)}${options.requireTestPlainFiles === true ? "!" : ""}`;
   const key = `${options.allowNoFunctionalities ? "any" : "renderable"}\0${process.cwd()}\0${templateDirs.join("\0")}\0${plainSourceFileName}\0${tests}`;
   if (activeCache === undefined) {
@@ -1035,7 +976,13 @@ export function plainFileParser(
     }
     const result = parseNoting(() => parseWithTestPlainFiles(plainSourceFileName, templateDirs, new Map(), options));
     // A spec that does not parse does not parse again until it, or a file it links, changes: it is not parsed again to say so.
-    if (fingerprint !== undefined) remember(key, { fingerprint, linked: result.linked, linkedStamp: linkedStamp(result.linked), ...(result.error !== undefined ? { error: result.error } : { parsed: structuredClone(result.parsed!) }) });
+    if (fingerprint !== undefined)
+      remember(key, {
+        fingerprint,
+        linked: result.linked,
+        linkedStamp: linkedStamp(result.linked),
+        ...(result.error !== undefined ? { error: result.error } : { parsed: structuredClone(result.parsed!) }),
+      });
     if (result.error !== undefined) throw result.error;
     return result.parsed!;
   }
@@ -1055,7 +1002,13 @@ export function plainFileParser(
     } else {
       const modules = activeCache.modules;
       const result = parseNoting(() => parseWithTestPlainFiles(plainSourceFileName, templateDirs, modules, options));
-      if (fingerprint !== undefined) remember(key, { fingerprint, linked: result.linked, linkedStamp: linkedStamp(result.linked), ...(result.error !== undefined ? { error: result.error } : { parsed: structuredClone(result.parsed!) }) });
+      if (fingerprint !== undefined)
+        remember(key, {
+          fingerprint,
+          linked: result.linked,
+          linkedStamp: linkedStamp(result.linked),
+          ...(result.error !== undefined ? { error: result.error } : { parsed: structuredClone(result.parsed!) }),
+        });
       if (result.error !== undefined) throw result.error;
       parsed = result.parsed!;
     }
@@ -1069,11 +1022,7 @@ export function plainFileParser(
  * tree - every base module first, deepest ancestors first, then the module itself. A module reached through more
  * than one `base` path appears once, at its first (deepest) position.
  */
-export function parseModuleChain(
-  plainSourceFileName: string,
-  templateDirs: string[],
-  options: ParseOptions = {},
-): Array<[string, MarshalledPlainSource]> {
+export function parseModuleChain(plainSourceFileName: string, templateDirs: string[], options: ParseOptions = {}): Array<[string, MarshalledPlainSource]> {
   return withParseCache(() => {
     const [moduleName, tree, baseModules] = plainFileParser(plainSourceFileName, templateDirs, options);
     const chain: Array<[string, MarshalledPlainSource]> = [];
@@ -1081,10 +1030,7 @@ export function parseModuleChain(
     const walk = (names: string[]) => {
       for (const name of names) {
         if (walked.has(name)) continue;
-        const [baseName, baseTree, itsBase] = plainFileParser(
-          `${name}${PLAIN_SOURCE_FILE_EXTENSION}`,
-          templateDirs,
-        );
+        const [baseName, baseTree, itsBase] = plainFileParser(`${name}${PLAIN_SOURCE_FILE_EXTENSION}`, templateDirs);
         walk(itsBase);
         if (walked.has(baseName)) continue;
         walked.add(baseName);
@@ -1121,8 +1067,7 @@ export function withParseCache<T>(run: () => T): T {
 }
 
 let activeCache:
-  | (Map<string, ParsedModule> & { modules: Map<string, ParsedModule>; fingerprints: Map<string, string | undefined>; kept: Map<string, unknown> })
-  | undefined;
+  (Map<string, ParsedModule> & { modules: Map<string, ParsedModule>; fingerprints: Map<string, string | undefined>; kept: Map<string, unknown> }) | undefined;
 
 /**
  * What `compute` gives, once for the length of `withParseCache`'s run, by `key` - shared, not copied: for what only
@@ -1210,12 +1155,7 @@ function plainFilesUnder(dir: string): string[] {
  * A module parsed, and - with `options.testDir` - its chain's test plain files bound to it: the scenarios on its
  * functional specs and on the ones it inherits, `TEST_PLAIN_FILES` naming each file and what it binds to.
  */
-function parseWithTestPlainFiles(
-  plainSourceFileName: string,
-  templateDirs: string[],
-  cache: Map<string, ParsedModule>,
-  options: ParseOptions,
-): ParsedModule {
+function parseWithTestPlainFiles(plainSourceFileName: string, templateDirs: string[], cache: Map<string, ParsedModule>, options: ParseOptions): ParsedModule {
   const [moduleName, tree, baseModules] = parseModule(plainSourceFileName, templateDirs, cache, options);
   if (options.testDir === undefined) return [moduleName, tree, baseModules];
 
@@ -1269,11 +1209,7 @@ function parseWithTestPlainFiles(
  * so taking that and then its own specs walks the whole chain; a module reached twice, as
  * when `base` lists ancestors for their exported concepts, is counted once.
  */
-function inheritFunctionalSpecs(
-  baseModules: string[],
-  templateDirs: string[],
-  cache: Map<string, ParsedModule>,
-): InheritedSpecificationItem[] {
+function inheritFunctionalSpecs(baseModules: string[], templateDirs: string[], cache: Map<string, ParsedModule>): InheritedSpecificationItem[] {
   const inherited: InheritedSpecificationItem[] = [];
   const seen = new Set<string>();
   const add = (item: InheritedSpecificationItem) => {
@@ -1305,23 +1241,14 @@ function forBinding(tree: MarshalledPlainSource): MarshalledPlainSource {
   const specs = tree[FUNCTIONAL_REQUIREMENTS];
   if (!Array.isArray(specs)) return { ...tree };
   const lists = (item: FunctionalSpecItem) =>
-    Object.fromEntries(
-      ([CONFORMANCE_TESTS, ACCEPTANCE_TESTS] as const).flatMap((key) => (Array.isArray(item[key]) ? [[key, [...item[key]]]] : [])),
-    );
+    Object.fromEntries(([CONFORMANCE_TESTS, ACCEPTANCE_TESTS] as const).flatMap((key) => (Array.isArray(item[key]) ? [[key, [...item[key]]]] : [])));
   return { ...tree, [FUNCTIONAL_REQUIREMENTS]: (specs as FunctionalSpecItem[]).map((item) => ({ ...item, ...lists(item) })) };
 }
 
-function parseModule(
-  plainSourceFileName: string,
-  templateDirs: string[],
-  cache: Map<string, ParsedModule>,
-  options: ParseOptions = {},
-): ParsedModule {
+function parseModule(plainSourceFileName: string, templateDirs: string[], cache: Map<string, ParsedModule>, options: ParseOptions = {}): ParsedModule {
   const suffix = extname(plainSourceFileName);
   if (suffix !== PLAIN_SOURCE_FILE_EXTENSION) {
-    throw new PlainSyntaxError(
-      `Plain syntax error: Invalid plain file extension: ${suffix}. Expected: ${PLAIN_SOURCE_FILE_EXTENSION}.`,
-    );
+    throw new PlainSyntaxError(`Plain syntax error: Invalid plain file extension: ${suffix}. Expected: ${PLAIN_SOURCE_FILE_EXTENSION}.`);
   }
 
   const moduleName = isAbsolute(plainSourceFileName)
@@ -1340,16 +1267,14 @@ function parseModule(
 
   if (result.requiredConcepts.length > 0) {
     throw new PlainSyntaxError(
-      "Plain syntax error: Not all required concepts were defined. Missing required concepts: " +
-        `${result.requiredConcepts.join(", ")}.`,
+      "Plain syntax error: Not all required concepts were defined. Missing required concepts: " + `${result.requiredConcepts.join(", ")}.`,
     );
   }
 
   if (!options.allowNoFunctionalities && !hasFunctionalSpecsSection(result.plainSource)) {
     // Valid as an imported module, but not renderable.
     throw new MissingFunctionalitiesError(
-      `Module '${moduleName}' does not have any functionality specified. ` +
-        "At least one functionality is required for rendering.",
+      `Module '${moduleName}' does not have any functionality specified. ` + "At least one functionality is required for rendering.",
     );
   }
 
@@ -1360,11 +1285,7 @@ function parseModule(
     );
   }
 
-  validateFunctionalitiesHaveImplementationReqs(
-    result.plainSource,
-    moduleName,
-    result.baseModules.length > 0,
-  );
+  validateFunctionalitiesHaveImplementationReqs(result.plainSource, moduleName, result.baseModules.length > 0);
 
   const exportedDefinitions = processBaseModules(result.baseModules, templateDirs, [], []);
   processExportedDefinitions(result.plainSource, exportedDefinitions);

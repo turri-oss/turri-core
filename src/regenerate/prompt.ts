@@ -10,7 +10,23 @@ import {
   type Specifications,
 } from "../plain/index.ts";
 import { byFileText, marksRegenerateAgain, specKey, type BaseSpec, type CodeMap } from "../codebase/index.ts";
-import { codeCasesBlock, conformanceCasesBlock, conformanceLabel, isMove, resourcesChanged, scenarioLabel, scenarioLines, scenariosOf, scenarioText, sectionTag, testedSpecsOf, type JobCases, type Scenario, type SpecChange, type TestedSpec } from "../plan/index.ts";
+import {
+  codeCasesBlock,
+  conformanceCasesBlock,
+  conformanceLabel,
+  isMove,
+  resourcesChanged,
+  scenarioLabel,
+  scenarioLines,
+  scenariosOf,
+  scenarioText,
+  sectionTag,
+  testedSpecsOf,
+  type JobCases,
+  type Scenario,
+  type SpecChange,
+  type TestedSpec,
+} from "../plan/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { codeCopyOf, isCodeResource, type LoadedResource } from "./resources.ts";
 
@@ -274,11 +290,18 @@ export function futureOf(ends: ChainEnd[], step: MarshalledPlainSource, moduleNa
 export function futureBlock(future: FutureSpec | undefined, moduleName: string): string | null {
   if (future === undefined) return null;
   const grouped = (key: string, items: Array<{ module: string; text: string }>) =>
-    moduleSection(key, items.map((item) => item.text), moduleName, { [key]: items.map((item) => item.module) });
+    moduleSection(
+      key,
+      items.map((item) => item.text),
+      moduleName,
+      { [key]: items.map((item) => item.module) },
+    );
   const parts = [
     grouped(DEFINITIONS, future.definitions),
     grouped(NON_FUNCTIONAL_REQUIREMENTS, future.reqs),
-    future.functionalities.length > 0 ? `<functional specs>\n${functionalitiesByModule(future.functionalities, moduleName, "future")}\n</functional specs>` : null,
+    future.functionalities.length > 0
+      ? `<functional specs>\n${functionalitiesByModule(future.functionalities, moduleName, "future")}\n</functional specs>`
+      : null,
   ].filter((part): part is string => part !== null);
   return parts.length > 0 ? `<future>\n${parts.join("\n")}\n</future>` : null;
 }
@@ -333,7 +356,8 @@ export function scenarioContext(ends: ChainEnd[], moduleName: string, now: SpecC
 export function scenariosSection(scenarios: ScenarioContext[] | undefined, moduleName: string): string | null {
   const shown = (scenarios ?? []).filter((spec) => spec.conformance.length + spec.acceptance.length > 0);
   if (shown.length === 0) return null;
-  const kind = (tag: string, list: Scenario[]) => (list.length > 0 ? [`<${tag}>\n${list.map((scenario) => `# ${scenario.id}\n${scenario.text.trim()}`).join("\n\n")}\n</${tag}>`] : []);
+  const kind = (tag: string, list: Scenario[]) =>
+    list.length > 0 ? [`<${tag}>\n${list.map((scenario) => `# ${scenario.id}\n${scenario.text.trim()}`).join("\n\n")}\n</${tag}>`] : [];
   const entries = shown.map((spec) => ({
     module: spec.module,
     funcId: spec.funcId,
@@ -382,12 +406,7 @@ export function reviewedSpec(input: {
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS] ?? [], input.moduleName, input.modules),
     alreadyImplemented(input.moduleName, functionalities, input.funcIds, required),
     // What came from the base folder is the codebase's start, not this work: kept, it is neither scope crept in nor left over.
-    ...(input.base !== undefined
-      ? [
-          baseFolderBlock(input.base),
-          renderPrompt("regenerate/reviewed-base-folder"),
-        ]
-      : []),
+    ...(input.base !== undefined ? [baseFolderBlock(input.base), renderPrompt("regenerate/reviewed-base-folder")] : []),
     "<new in this work>",
     specChangeBlock(input.change ?? "(the change is not known)"),
     "</new in this work>",
@@ -437,10 +456,18 @@ function itemText(serialized: string | undefined): string {
   if (typeof item === "string") return item;
   const { markdown, [CONFORMANCE_TESTS]: conformance, [ACCEPTANCE_TESTS]: acceptance } = (item ?? {}) as { markdown?: string; [key: string]: unknown };
   type Scenario = { id?: string; text?: string };
-  return [markdown ?? JSON.stringify(item), ...scenarioLines("conformance tests", conformance as Scenario[] | undefined), ...scenarioLines("acceptance tests", acceptance as Scenario[] | undefined)].join("\n");
+  return [
+    markdown ?? JSON.stringify(item),
+    ...scenarioLines("conformance tests", conformance as Scenario[] | undefined),
+    ...scenarioLines("acceptance tests", acceptance as Scenario[] | undefined),
+  ].join("\n");
 }
 
-const indent = (text: string, by: string) => text.split("\n").map((line) => `${by}${line}`).join("\n");
+const indent = (text: string, by: string) =>
+  text
+    .split("\n")
+    .map((line) => `${by}${line}`)
+    .join("\n");
 
 /** A changed item, read back: undefined when its line is not one. */
 const parsed = (serialized: string | undefined): unknown => {
@@ -461,7 +488,12 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
   const conceptOf = (text: string) => /^-\s+(:[^:\s]+:)/.exec(text)?.[1];
   const blocks: string[] = [];
   const known = new Set(CHANGE_SECTIONS.map((section) => section.key));
-  const sections = [...CHANGE_SECTIONS, ...[...new Set(changes.map((change) => change.section))].filter((key) => !known.has(key) && key !== TEST_REQUIREMENTS).map((key) => ({ key, title: sectionTag(key) }))];
+  const sections = [
+    ...CHANGE_SECTIONS,
+    ...[...new Set(changes.map((change) => change.section))]
+      .filter((key) => !known.has(key) && key !== TEST_REQUIREMENTS)
+      .map((key) => ({ key, title: sectionTag(key) })),
+  ];
   for (const { key, title } of sections) {
     const here = changes.filter((change) => change.section === key);
     if (here.length === 0) continue;
@@ -469,14 +501,18 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
     const labelOf = (change: SpecChange, line: string | undefined): string => {
       const item = parsed(line) as { module?: string; id?: string } | undefined;
       const below = item?.module !== undefined && item.module !== moduleName ? ` of module \`${item.module}\`` : "";
-      if (key === FUNCTIONAL_REQUIREMENTS) return moduleName !== undefined ? functionalityOf(item?.id ?? "", moduleName) : `functional spec \`${item?.id ?? ""}\``;
-      if (key === BASE_FUNCTIONAL_SPECS) return item?.module !== undefined && item.id !== undefined ? functionalityOf(item.id, item.module) : `functional spec \`${item?.id ?? ""}\`${below}`;
+      if (key === FUNCTIONAL_REQUIREMENTS)
+        return moduleName !== undefined ? functionalityOf(item?.id ?? "", moduleName) : `functional spec \`${item?.id ?? ""}\``;
+      if (key === BASE_FUNCTIONAL_SPECS)
+        return item?.module !== undefined && item.id !== undefined ? functionalityOf(item.id, item.module) : `functional spec \`${item?.id ?? ""}\`${below}`;
       if (key === DEFINITIONS) return `${conceptOf(itemText(line)) ?? `item ${change.position}`}${below}`;
       return `item ${change.position}${below}`;
     };
     /** Whether an added or removed item is named above its text: a functional spec always, anything else of a module below. */
     const named = (line: string | undefined) =>
-      key === FUNCTIONAL_REQUIREMENTS || key === BASE_FUNCTIONAL_SPECS || (() => {
+      key === FUNCTIONAL_REQUIREMENTS ||
+      key === BASE_FUNCTIONAL_SPECS ||
+      (() => {
         const item = parsed(line) as { module?: string } | undefined;
         return item?.module !== undefined && item.module !== moduleName;
       })();
@@ -484,7 +520,10 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
     // A definition "changed" into another concept is one removed and another added: a definition is itself by its concept.
     const split = here.flatMap((change): SpecChange[] =>
       key === DEFINITIONS && change.kind === "change" && conceptOf(itemText(change.before)) !== conceptOf(itemText(change.after))
-        ? [{ ...change, kind: "remove", after: undefined }, { ...change, kind: "add", before: undefined }]
+        ? [
+            { ...change, kind: "remove", after: undefined },
+            { ...change, kind: "add", before: undefined },
+          ]
         : [change],
     );
     let added = split.filter((change) => change.kind === "add");
@@ -504,7 +543,8 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
         if (back === undefined) continue;
         removed = removed.filter((change) => change !== out);
         added = added.filter((change) => change !== back);
-        if (itemText(out.before) !== itemText(back.after)) changed.push({ label: labelOf(back, back.after), before: itemText(out.before), after: itemText(back.after) });
+        if (itemText(out.before) !== itemText(back.after))
+          changed.push({ label: labelOf(back, back.after), before: itemText(out.before), after: itemText(back.after) });
       }
     }
     const counts = [
@@ -520,7 +560,8 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
       for (const change of changed) {
         // What a file it links holds changed: said, since its text may read as it did.
         const held = change.resources?.map((target) => `    ${renderPrompt("regenerate/resource-changed", { target })}`) ?? [];
-        if (change.before === change.after && held.length > 0) lines.push(`  ${change.label}`, "    its text is as it was:", indent(change.after, "      "), ...held);
+        if (change.before === change.after && held.length > 0)
+          lines.push(`  ${change.label}`, "    its text is as it was:", indent(change.after, "      "), ...held);
         else lines.push(`  ${change.label}`, "    before:", indent(change.before, "      "), "    now:", indent(change.after, "      "), ...held);
       }
     }
@@ -671,7 +712,10 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     baseFolderBlock(input.base),
     // Where the code is: what the tests reach, and what a failing test may show wrong.
     input.codeMap !== undefined
-      ? codeMapBlock(input.codeMap, forChange ? touchedKeys(input.cases, input.moduleName, ["add", "patch", "again", "delete"]) : [specKey(input.moduleName, input.funcId ?? "")])
+      ? codeMapBlock(
+          input.codeMap,
+          forChange ? touchedKeys(input.cases, input.moduleName, ["add", "patch", "again", "delete"]) : [specKey(input.moduleName, input.funcId ?? "")],
+        )
       : null,
     linkedResourcesSection(input.linkedResources),
     input.diff !== undefined
@@ -679,7 +723,9 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
       : `<functionality module="${input.moduleName}" id="${input.funcId}">\n${target}\n</functionality>`,
     input.diff !== undefined
       ? touchedScenarios(input.moduleName, input.touched ?? [])
-      : scenariosBlock(input.moduleName, [{ funcId: input.funcId!, conformance: specifications[CONFORMANCE_TESTS] ?? [], acceptance: specifications[ACCEPTANCE_TESTS] ?? [] }]),
+      : scenariosBlock(input.moduleName, [
+          { funcId: input.funcId!, conformance: specifications[CONFORMANCE_TESTS] ?? [], acceptance: specifications[ACCEPTANCE_TESTS] ?? [] },
+        ]),
     `<files in the build>\n${input.manifest.join("\n")}\n</files in the build>`,
     input.existingTests && input.existingTests.length > 0 ? renderPrompt("regenerate/conformance-tests-here", { tests: input.existingTests.join("\n") }) : null,
   ];
@@ -703,14 +749,17 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
   });
 }
 
-
 /**
  * Functional specs' scenarios as the conformance agent carries them out: each under its label, the conformance
  * scenarios and then the acceptance ones, in the tag of each kind.
  */
 export function scenariosBlock(module: string, specs: TestedSpec[]): string | null {
   const kind = (name: "conformance" | "acceptance") =>
-    specs.flatMap((spec) => scenariosOf(spec).filter((scenario) => scenario.kind === name).map((scenario) => scenarioText(spec.module ?? module, spec.funcId, scenario)));
+    specs.flatMap((spec) =>
+      scenariosOf(spec)
+        .filter((scenario) => scenario.kind === name)
+        .map((scenario) => scenarioText(spec.module ?? module, spec.funcId, scenario)),
+    );
   const conformance = kind("conformance");
   const acceptance = kind("acceptance");
   const blocks = [

@@ -24,7 +24,10 @@ describe("doctor for a host", () => {
     project = mkdtempSync(join(tmpdir(), "turri-doctor-host-"));
     asked.models = [];
     writeFileSync(join(project, "config.turri.yaml"), "harness-model: anthropic/claude-test\ncoding-model: anthropic/claude-test\n");
-    writeFileSync(join(project, "game.plain"), "***implementation reqs***\n\n- :Implementation: is written in Zig.\n\n***functional specs***\n\n# draw\nDraw.\n");
+    writeFileSync(
+      join(project, "game.plain"),
+      "***implementation reqs***\n\n- :Implementation: is written in Zig.\n\n***functional specs***\n\n# draw\nDraw.\n",
+    );
   });
   afterEach(() => {
     rmSync(project, { recursive: true, force: true });
@@ -51,7 +54,10 @@ describe("doctor for a host", () => {
   });
 
   it("calls Bedrock models in the region they need, set as a session sets it - none being open", async () => {
-    writeFileSync(join(project, "config.turri.yaml"), "harness-model: amazon-bedrock/eu.anthropic.claude-opus-5-5\ncoding-model: amazon-bedrock/eu.anthropic.claude-haiku-5-5\n");
+    writeFileSync(
+      join(project, "config.turri.yaml"),
+      "harness-model: amazon-bedrock/eu.anthropic.claude-opus-5-5\ncoding-model: amazon-bedrock/eu.anthropic.claude-haiku-5-5\n",
+    );
     const aws = ["AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE", "AWS_CONFIG_FILE", "TURRI_AWS_REGION"];
     const kept = Object.fromEntries(aws.map((name) => [name, process.env[name]]));
     for (const name of aws) delete process.env[name];

@@ -249,7 +249,8 @@ export const VENDORS: Record<Vendor, VendorPreset> = {
 function modelsOf(vendor: Vendor, bedrock?: BedrockChoice): ModelSet {
   if (vendor !== "amazon-bedrock") return VENDORS[vendor];
   const choice = bedrock ?? BEDROCK_DEFAULT;
-  if (!hasPreset(choice)) throw new Error(`turri has no pair of its own for ${choice.maker ?? BEDROCK_DEFAULT.maker}'s models on Bedrock (${choice.region}): name the two models`);
+  if (!hasPreset(choice))
+    throw new Error(`turri has no pair of its own for ${choice.maker ?? BEDROCK_DEFAULT.maker}'s models on Bedrock (${choice.region}): name the two models`);
   return bedrockModels(choice);
 }
 
@@ -266,7 +267,9 @@ export const QUICK_START_CONFIG = quickStartConfig("other");
 export async function quickStartForCapture(harness?: string, coding?: string): Promise<string> {
   if (harness && coding) return quickStartConfig("other", undefined, { harness, coding, strong: harness });
   const spec = harness ?? coding;
-  const provider = spec?.split("/")[0] ?? (process.env.AWS_BEARER_TOKEN_BEDROCK || process.env.AWS_PROFILE || process.env.CLAUDE_CODE_USE_BEDROCK === "1" ? "amazon-bedrock" : "other");
+  const provider =
+    spec?.split("/")[0] ??
+    (process.env.AWS_BEARER_TOKEN_BEDROCK || process.env.AWS_PROFILE || process.env.CLAUDE_CODE_USE_BEDROCK === "1" ? "amazon-bedrock" : "other");
   // A custom provider has no default pair. Stay on its named model rather than switching providers.
   if (!Object.hasOwn(VENDORS, provider) && spec) return quickStartConfig("other", undefined, { harness: spec, coding: spec, strong: spec });
   const vendor = provider as Vendor;
@@ -322,7 +325,9 @@ function signInText(vendor: Vendor, bedrock?: BedrockChoice, models?: ModelSet, 
   // Models given on another vendor's terms - other's, a provider of their own: the keys of the providers they name.
   const providers = models !== undefined && vendor === "other" ? [...new Set([models.harness, models.coding].map((model) => model.split("/")[0]!))] : [];
   // A provider a pi extension brings - a Claude subscription through Claude Code: no key, its extension and its own sign-in.
-  const extensions = (vendor === "other" ? providers : [vendor]).flatMap((provider) => (EXTENSION_PROVIDERS[provider] !== undefined ? [EXTENSION_PROVIDERS[provider]!] : []));
+  const extensions = (vendor === "other" ? providers : [vendor]).flatMap((provider) =>
+    EXTENSION_PROVIDERS[provider] !== undefined ? [EXTENSION_PROVIDERS[provider]] : [],
+  );
   if (extensions.length > 0 && (vendor !== "other" || extensions.length === providers.length)) {
     return extensions.flatMap((extension) => [
       paint.bold(`Set up ${extension.label}`),
@@ -332,7 +337,11 @@ function signInText(vendor: Vendor, bedrock?: BedrockChoice, models?: ModelSet, 
   }
   const keys =
     providers.length > 0
-      ? providers.flatMap((provider) => (provider in VENDORS && provider !== "other" && provider !== "amazon-bedrock" ? VENDORS[provider as Vendor].keys : [{ vendor: makerLabel(provider), variable: "" }]))
+      ? providers.flatMap((provider) =>
+          provider in VENDORS && provider !== "other" && provider !== "amazon-bedrock"
+            ? VENDORS[provider as Vendor].keys
+            : [{ vendor: makerLabel(provider), variable: "" }],
+        )
       : VENDORS[vendor].keys;
   const windows = process.platform === "win32";
   const set = (variable: string, value = "...") => paint.accent(windows ? `setx ${variable} "${value}"` : `export ${variable}=${value}`);
@@ -352,7 +361,11 @@ function signInText(vendor: Vendor, bedrock?: BedrockChoice, models?: ModelSet, 
       paint.muted(keep),
       // The region is turri's to set (bedrock-region.ts): said, not asked for.
       ...(bedrockNeedsAwsRegion(geography)
-        ? [paint.muted(`turri calls ${geography}'s models in ${region}. AWS_REGION, set, overrides it - and so does your AWS profile's region, when it is in ${geography}.`)]
+        ? [
+            paint.muted(
+              `turri calls ${geography}'s models in ${region}. AWS_REGION, set, overrides it - and so does your AWS profile's region, when it is in ${geography}.`,
+            ),
+          ]
         : []),
       paint.muted("Your AWS account needs access to the models: Bedrock console, model access."),
     ];
@@ -362,7 +375,9 @@ function signInText(vendor: Vendor, bedrock?: BedrockChoice, models?: ModelSet, 
     ...keys.map((key) => (key.variable !== "" ? `  ${set(key.variable)}` : `  ${paint.muted(`the key pi reads for ${key.vendor} - https://pi.dev`)}`)),
     "",
     paint.muted(`${keep} Or sign in with turri login - /login in the chat.`),
-    ...(vendor === "other" && models === undefined ? [paint.muted("Another provider: change the two models to any pi supports, and set its key - https://pi.dev.")] : []),
+    ...(vendor === "other" && models === undefined
+      ? [paint.muted("Another provider: change the two models to any pi supports, and set its key - https://pi.dev.")]
+      : []),
   ];
 }
 
@@ -374,7 +389,12 @@ export function signInHelp(models: ModelPair, paint: Paint = PLAIN_PAINT): strin
   const providers = [...new Set([models.harness, models.coding].map((spec) => spec.split("/")[0]!))];
   const vendor: Vendor = providers.length === 1 && Object.hasOwn(VENDORS, providers[0]!) ? (providers[0] as Vendor) : "other";
   const place = vendor === "amazon-bedrock" ? bedrockPlaceOf(models.harness) : undefined;
-  return signInText(vendor, place !== undefined ? { maker: place.maker, region: place.geography } : undefined, { ...models, strong: models.strong ?? models.harness }, paint).join("\n");
+  return signInText(
+    vendor,
+    place !== undefined ? { maker: place.maker, region: place.geography } : undefined,
+    { ...models, strong: models.strong ?? models.harness },
+    paint,
+  ).join("\n");
 }
 
 /** Names joined as a sentence says them: "a", "a and b", "a, b and c". */
@@ -408,14 +428,18 @@ function notInCatalogue(spec: string, catalogue: ModelCatalogue): string | undef
   const known = catalogue.models(provider);
   const model = known.find((entry) => entry.id === id);
   if (model === undefined) {
-    if (THINKING.test(id) && known.some((entry) => entry.id === id.replace(THINKING, ""))) return `${spec} names a thinking level: give the model alone, ${spec.replace(THINKING, "")} - turri writes how hard each thinks.`;
+    if (THINKING.test(id) && known.some((entry) => entry.id === id.replace(THINKING, "")))
+      return `${spec} names a thinking level: give the model alone, ${spec.replace(THINKING, "")} - turri writes how hard each thinks.`;
     if (known.length === 0) {
       const extension = EXTENSION_PROVIDERS[provider];
       return extension !== undefined
         ? `${spec} is not in pi's model catalogue: ${provider} - ${extension.label} - comes with a pi extension that is not installed: ${extension.install}`
         : `${spec} is not in pi's model catalogue: pi knows no provider ${provider}.`;
     }
-    const close = closestModels(id, known.filter((entry) => entry.type === "chat").map((entry) => entry.id));
+    const close = closestModels(
+      id,
+      known.filter((entry) => entry.type === "chat").map((entry) => entry.id),
+    );
     return `${spec} is not in pi's model catalogue${close.length > 0 ? ` - did you mean ${close.map((other) => `${provider}/${other}`).join(", ")}?` : "."}`;
   }
   if (model.type !== "chat") return `${spec} is pi's ${model.type} model, not a chat model: turri's agents need one to talk to.`;
@@ -430,29 +454,43 @@ const providerOf = (vendor: Vendor) => (vendor === "other" ? undefined : vendor)
  * models given, checked against pi's catalogue; a Bedrock maker or geography turri has no pair of its own for, the
  * catalogue's default pair; otherwise the vendor's own, as before, no catalogue read.
  */
-async function chosenModels(options: InitConfigOptions): Promise<{ vendor: Vendor; bedrock?: BedrockChoice; models: ModelSet; given: boolean } | { problem: string }> {
+async function chosenModels(
+  options: InitConfigOptions,
+): Promise<{ vendor: Vendor; bedrock?: BedrockChoice; models: ModelSet; given: boolean } | { problem: string }> {
   const catalogue = async () => options.catalogue ?? (await piModelCatalogue());
   if (options.models !== undefined) {
     const { harness, coding } = options.models;
     const models: ModelSet = { harness, coding, strong: options.models.strong ?? harness };
     const known = await catalogue();
-    const problems = [...new Set([models.harness, models.coding, models.strong])].map((spec) => notInCatalogue(spec, known)).filter((problem) => problem !== undefined);
+    const problems = [...new Set([models.harness, models.coding, models.strong])]
+      .map((spec) => notInCatalogue(spec, known))
+      .filter((problem) => problem !== undefined);
     if (problems.length > 0) return { problem: problems.join("\n") };
     const providers = [...new Set(Object.values(models).map((spec) => spec.split("/")[0]!))];
-    const vendor = options.vendor ?? (providers.length === 1 && providers[0]! in VENDORS ? (providers[0] as Vendor) : "other");
+    const provider = providers.length === 1 ? providers[0] : undefined;
+    const vendor = options.vendor ?? (provider !== undefined && provider in VENDORS ? (provider as Vendor) : "other");
     const wrong = [...new Set(Object.values(models))].filter((spec) => providerOf(vendor) !== undefined && spec.split("/")[0] !== providerOf(vendor));
-    if (wrong.length > 0) return { problem: `${wrong.join(", ")} ${wrong.length === 1 ? "is not" : "are not"} ${VENDORS[vendor].label}'s: with vendor ${vendor}, every model is ${vendor}/... - or leave the vendor out.` };
+    if (wrong.length > 0)
+      return {
+        problem: `${wrong.join(", ")} ${wrong.length === 1 ? "is not" : "are not"} ${VENDORS[vendor].label}'s: with vendor ${vendor}, every model is ${vendor}/... - or leave the vendor out.`,
+      };
     if (vendor !== "amazon-bedrock") return { vendor, models, given: true };
     const places = [models.harness, models.coding].map(bedrockPlaceOf);
     const region = options.bedrock?.region ?? places[0]!.geography;
-    if (!places.some((place) => place.geography === region)) return { problem: `Neither model is served in ${region} on Bedrock: ${models.harness} and ${models.coding} are ${and([...new Set(places.map((place) => place.geography))])}'s.` };
+    if (!places.some((place) => place.geography === region))
+      return {
+        problem: `Neither model is served in ${region} on Bedrock: ${models.harness} and ${models.coding} are ${and([...new Set(places.map((place) => place.geography))])}'s.`,
+      };
     const maker = options.bedrock?.maker ?? places[0]!.maker;
     if (!places.some((place) => place.maker === maker)) return { problem: `Neither model is ${makerLabel(maker)}'s: ${models.harness} and ${models.coding}.` };
     return { vendor, bedrock: { maker, region }, models, given: true };
   }
   const vendor = options.vendor ?? "other";
   if (vendor !== "amazon-bedrock") return { vendor, models: modelsOf(vendor), given: false };
-  const bedrock: Required<BedrockChoice> = { maker: options.bedrock?.maker ?? BEDROCK_DEFAULT.maker, region: options.bedrock?.region ?? BEDROCK_DEFAULT.region };
+  const bedrock: Required<BedrockChoice> = {
+    maker: options.bedrock?.maker ?? BEDROCK_DEFAULT.maker,
+    region: options.bedrock?.region ?? BEDROCK_DEFAULT.region,
+  };
   if (hasPreset(bedrock)) return { vendor, bedrock, models: bedrockModels(bedrock), given: false };
   const known = await catalogue();
   const offer = bedrockMakers(known).find((entry) => entry.maker === bedrock.maker);
@@ -543,8 +581,14 @@ export async function initConfig(dir: string, options: InitConfigOptions = {}): 
     "",
     `  ${paint.muted("you talk to")}   ${talk}`,
     `  ${paint.muted("it codes")}      ${code}`,
-    ...(captureFrom !== undefined && buildInto === undefined ? [`  ${paint.muted("it captures")}   ${resolve(folder, captureFrom)} ${paint.muted(`(capture-from: ${captureFrom}) - regenerated in plain_modules/, the codebase never written`)}`] : []),
-    ...(buildInto !== undefined ? [`  ${paint.muted("it builds in")}  ${resolve(folder, buildInto)} ${paint.muted(`(build-into: ${buildInto}) - on the code there, never over it`)}`] : []),
+    ...(captureFrom !== undefined && buildInto === undefined
+      ? [
+          `  ${paint.muted("it captures")}   ${resolve(folder, captureFrom)} ${paint.muted(`(capture-from: ${captureFrom}) - regenerated in plain_modules/, the codebase never written`)}`,
+        ]
+      : []),
+    ...(buildInto !== undefined
+      ? [`  ${paint.muted("it builds in")}  ${resolve(folder, buildInto)} ${paint.muted(`(build-into: ${buildInto}) - on the code there, never over it`)}`]
+      : []),
     ...(shared.carried.length > 0
       ? [
           "",

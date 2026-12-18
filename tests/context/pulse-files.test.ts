@@ -116,7 +116,13 @@ describe("what a pulse writes for a person", () => {
       });
     });
     const working = registry.list()[0]!;
-    const waiting = registry.start({ kind: "regenerate", summary: "other.plain", module: "other", lanes: [other, app, base], run: async () => ({ report: "done" }) });
+    const waiting = registry.start({
+      kind: "regenerate",
+      summary: "other.plain",
+      module: "other",
+      lanes: [other, app, base],
+      run: async () => ({ report: "done" }),
+    });
     registry.stop(waiting.id);
     await started;
     // It settles once the pulse ahead of it ends: had it cleared its chain, `app` - below `other` - would be bare.
@@ -136,7 +142,8 @@ describe("an agent outside a pulse", () => {
 });
 
 describe("the diagnosis of a pulse that failed", () => {
-  const prompt = () => diagnosisPrompt({ job: { id: "j1", kind: "regenerate", summary: "app.plain" }, failures: ["tests failed"], projectDir: project, harnessDir: project });
+  const prompt = () =>
+    diagnosisPrompt({ job: { id: "j1", kind: "regenerate", summary: "app.plain" }, failures: ["tests failed"], projectDir: project, harnessDir: project });
 
   it("is told the logs go as the pulse ends, and to quote them - but not in debug mode, where they are kept", () => {
     expect(prompt()).toContain("never send");
@@ -202,7 +209,14 @@ describe("the package caches", () => {
     chmodSync(module, 0o555);
     chmodSync(join(scratch(), "cache", "go-mod", "example.com"), 0o555);
     const old = new Date(Date.now() - 9 * 86_400_000);
-    for (const path of [join(module, "lib.go"), module, join(scratch(), "cache", "go-mod", "example.com"), join(scratch(), "cache", "go-mod", "blob"), join(scratch(), "cache", "go-mod")]) utimesSync(path, old, old);
+    for (const path of [
+      join(module, "lib.go"),
+      module,
+      join(scratch(), "cache", "go-mod", "example.com"),
+      join(scratch(), "cache", "go-mod", "blob"),
+      join(scratch(), "cache", "go-mod"),
+    ])
+      utimesSync(path, old, old);
     cache(join(scratch(), "cache", "npm"), 1, 1);
 
     tidyCaches(scratch(), 2);

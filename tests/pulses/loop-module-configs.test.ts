@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pinnedConfigModule, withConfigModule } from "../../src/project/config.ts";
 import { whenBuildable } from "../../src/pulses/buildable.ts";
@@ -12,7 +11,7 @@ import { recordHistory } from "../../src/codebase/lineage.ts";
 import { writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
 import { findTestScripts } from "../../src/project/test-script-files.ts";
 import { writingScript } from "../../src/pulses/scripts-being-written.ts";
-import { testPlainFile, writePlain } from "../support/index.ts";
+import { testPlainFile, toolContext, writePlain } from "../support/index.ts";
 
 // A project of two modules on two stacks, as a person sets one up: a Python backend and a TypeScript frontend side by
 // side, each module's own file naming its unit testing script, config.turri.yaml naming none - test_scripts/ holds
@@ -27,7 +26,8 @@ beforeEach(() => {
   writeFileSync(join(dir, "config.turri.backend.yaml"), "unittests-script: test_scripts/run_unittests_python.sh\n");
   writeFileSync(join(dir, "config.turri.frontend.yaml"), "unittests-script: test_scripts/run_unittests_typescript.sh\n");
   mkdirSync(join(dir, "test_scripts"));
-  for (const script of ["run_unittests_python.sh", "run_unittests_typescript.sh"]) writeFileSync(join(dir, "test_scripts", script), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  for (const script of ["run_unittests_python.sh", "run_unittests_typescript.sh"])
+    writeFileSync(join(dir, "test_scripts", script), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writePlain(dir, "backend.plain", app(["Serve the orders.", "Serve the invoices."], "is Python."));
   writePlain(dir, "frontend.plain", app(["Show the orders.", "Show the invoices."], "is TypeScript."));
 });
@@ -37,8 +37,13 @@ afterEach(() => {
 });
 
 /** A functional spec's func-id, from its text: "Serve the orders." is serve-the-orders. */
-const slug = (line: string) => line.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const app = (specs: string[], reqs: string, requires?: string) => `${requires !== undefined ? `---\nbase: [${requires}]\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: ${reqs}\n\n***test reqs***\n\n- :ConformanceTests: are written.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
+const slug = (line: string) =>
+  line
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+const app = (specs: string[], reqs: string, requires?: string) =>
+  `${requires !== undefined ? `---\nbase: [${requires}]\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: ${reqs}\n\n***test reqs***\n\n- :ConformanceTests: are written.\n\n***functional specs***\n\n${specs.map((line) => `# ${slug(line)}\n${line}`).join("\n\n")}\n`;
 
 /** A runner that lands what it is given, noting the module config each pulse runs with and the unit testing script it finds. Held while `hold` is set. */
 function runner() {
@@ -49,7 +54,12 @@ function runner() {
   };
   const run: JobRunner = async (job) => {
     const unit = findTestScripts(dir).unit;
-    ran.push({ module: job.moduleName, title: job.planned.title, config: pinnedConfigModule(), unit: unit !== undefined ? relative(dir, unit).split(sep).join("/") : undefined });
+    ran.push({
+      module: job.moduleName,
+      title: job.planned.title,
+      config: pinnedConfigModule(),
+      unit: unit !== undefined ? relative(dir, unit).split(sep).join("/") : undefined,
+    });
     const hold = gate.hold;
     gate.hold = undefined;
     if (hold !== undefined) await hold;
@@ -126,7 +136,10 @@ describe("a module with a config file of its own", () => {
   it("writes the conformance tests of its functional specs with scenarios with it too, once its code is built", async () => {
     writePlain(dir, "backend.plain", app(["Serve the orders."], "is Python."));
     mkdirSync(join(dir, "tests", "backend"), { recursive: true });
-    writeFileSync(join(dir, "tests", "backend", "serve-the-orders.plain"), testPlainFile("backend", "serve-the-orders", { acceptance: ["# lists\nThe orders are listed."] }));
+    writeFileSync(
+      join(dir, "tests", "backend", "serve-the-orders.plain"),
+      testPlainFile("backend", "serve-the-orders", { acceptance: ["# lists\nThe orders are listed."] }),
+    );
     writeFileSync(join(dir, "test_scripts", "run_conformance_tests_python.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const { run } = runner();
     const conformed: Array<string | undefined> = [];
@@ -168,20 +181,23 @@ describe("a module with a config file of its own", () => {
 });
 
 describe("the chat's tools in a project of module config files", () => {
-  const ctx = {} as ExtensionContext;
-
   it("tell, when the call waits, each pulse that ran and how it ended - not only that the module is now up to date", async () => {
     const { run: land } = runner();
     const registry = createJobRegistry();
     // Each pulse, as it runs, is one the waiting call tells: its end starts no turn of its own to say it again.
     const toldWhileRunning: boolean[] = [];
     const run: JobRunner = async (job, onDelta) => {
-      toldWhileRunning.push(toldByWaitingCall(registry, registry.list().find((pulse) => pulse.status === "running")!));
+      toldWhileRunning.push(
+        toldByWaitingCall(
+          registry,
+          registry.list().find((pulse) => pulse.status === "running")!,
+        ),
+      );
       return land(job, onDelta);
     };
     const loop = createWorkLoop({ registry, cwd: dir, planner: false, run });
     const tool = regenerateTool({ cwd: dir, jobs: registry, loop: () => loop, wait: () => true });
-    const result = await tool.execute("call", { plain_file: "backend.plain" }, undefined, undefined, ctx);
+    const result = await tool.execute("call", { plain_file: "backend.plain" }, undefined, undefined, toolContext(dir));
     const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
     const ran = registry.list();
     expect(ran).toHaveLength(2);
@@ -192,7 +208,7 @@ describe("the chat's tools in a project of module config files", () => {
     // The call returned: a pulse that ends from now on is told as any is.
     for (const job of ran) expect(toldByWaitingCall(registry, job)).toBe(false);
     // Called again with nothing left to do: no pulse ran, and none is told.
-    const again = await tool.execute("call", { plain_file: "backend.plain" }, undefined, undefined, ctx);
+    const again = await tool.execute("call", { plain_file: "backend.plain" }, undefined, undefined, toolContext(dir));
     expect(again.content.map((part) => (part.type === "text" ? part.text : "")).join("")).not.toContain("What ran");
   });
 
@@ -201,7 +217,7 @@ describe("the chat's tools in a project of module config files", () => {
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     const tool = regenerateTool({ cwd: dir, loop: () => loop, wait: () => false });
     writePlain(dir, "api.plain", app(["Serve the orders."], "is Python."));
-    await expect(tool.execute("call", { plain_file: "api.plain" }, undefined, undefined, ctx)).rejects.toThrow(
+    await expect(tool.execute("call", { plain_file: "api.plain" }, undefined, undefined, toolContext(dir))).rejects.toThrow(
       "Nothing was started: api.plain would be built with config.turri.yaml alone - it has no config.turri.api.yaml, and none of its " +
         "base modules has one - and that names no unit testing script, so every pulse would stop. The modules' own files: " +
         "config.turri.backend.yaml (test_scripts/run_unittests_python.sh), config.turri.frontend.yaml (test_scripts/run_unittests_typescript.sh).",
@@ -216,7 +232,7 @@ describe("the chat's tools in a project of module config files", () => {
     const tool = regenerateTool({ cwd: dir, loop: () => loop, wait: () => false });
     writePlain(dir, "frontend.plain", app(["Show the orders."], "is TypeScript.", "backend"));
     writePlain(dir, "web.plain", app(["Show the invoices."], "is TypeScript.", "frontend"));
-    await expect(tool.execute("call", { plain_file: "web.plain" }, undefined, undefined, ctx)).rejects.toThrow(
+    await expect(tool.execute("call", { plain_file: "web.plain" }, undefined, undefined, toolContext(dir))).rejects.toThrow(
       "Nothing was started: web.plain builds on base modules that each have a config file of their own - config.turri.frontend.yaml, config.turri.backend.yaml",
     );
     expect(ran).toEqual([]);
@@ -230,7 +246,9 @@ describe("the chat's tools in a project of module config files", () => {
   it("refuses to build with a config that does not parse - it would be read as empty, every setting at its default", () => {
     writeFileSync(join(dir, "config.turri.yaml"), "coding-model: p/small\ncoding-model: p/big\n");
     writeFileSync(join(dir, "api.plain"), "***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n# ping\nPing.\n");
-    expect(() => whenBuildable(join(dir, "api.plain"), () => "started")).toThrow(/^Nothing was started: config\.turri\.yaml, line 2: coding-model is set twice\. A config that does not parse is read as empty/);
+    expect(() => whenBuildable(join(dir, "api.plain"), () => "started")).toThrow(
+      /^Nothing was started: config\.turri\.yaml, line 2: coding-model is set twice\. A config that does not parse is read as empty/,
+    );
   });
 });
 
@@ -248,7 +266,6 @@ describe("a missing unit testing script where modules have config files of their
 });
 
 describe("a module with no config file of its own where the modules have theirs", () => {
-  const ctx = {} as ExtensionContext;
   beforeEach(() => rmSync(join(dir, "config.turri.frontend.yaml")));
 
   it("is never given a script another module's file names, though it is the only one in test_scripts/ - only one nobody's file names", () => {
@@ -284,7 +301,9 @@ describe("a module with no config file of its own where the modules have theirs"
     writeFileSync(join(dir, "config.turri.frontend.yaml"), "unittests-script: test_scripts/run_unittests_typescript.sh\n");
     await loop.bringUp("frontend.plain");
     await loop.drain();
-    expect(new Set(ran.map(({ module, config, unit }) => `${module} ${config} ${unit}`))).toEqual(new Set(["frontend frontend test_scripts/run_unittests_typescript.sh"]));
+    expect(new Set(ran.map(({ module, config, unit }) => `${module} ${config} ${unit}`))).toEqual(
+      new Set(["frontend frontend test_scripts/run_unittests_typescript.sh"]),
+    );
   });
 
   it("is not refused while a unit testing script is being written in the project - the loop holds it", async () => {
@@ -293,11 +312,15 @@ describe("a module with no config file of its own where the modules have theirs"
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     const tool = regenerateTool({ cwd: dir, loop: () => loop, wait: () => false });
-    await expect(tool.execute("call", { plain_file: "frontend.plain" }, undefined, undefined, ctx)).rejects.toThrow("Nothing was started: frontend.plain would be built with config.turri.yaml alone");
+    await expect(tool.execute("call", { plain_file: "frontend.plain" }, undefined, undefined, toolContext(dir))).rejects.toThrow(
+      "Nothing was started: frontend.plain would be built with config.turri.yaml alone",
+    );
     const stopWriting = writingScript({ project: dir, kind: "unit" });
     try {
-      const result = await tool.execute("call", { plain_file: "frontend.plain" }, undefined, undefined, ctx);
-      expect(result.content.map((part) => (part.type === "text" ? part.text : "")).join("")).toContain("waiting for its unit testing script, which is being written");
+      const result = await tool.execute("call", { plain_file: "frontend.plain" }, undefined, undefined, toolContext(dir));
+      expect(result.content.map((part) => (part.type === "text" ? part.text : "")).join("")).toContain(
+        "waiting for its unit testing script, which is being written",
+      );
       expect(ran).toEqual([]);
     } finally {
       stopWriting();
