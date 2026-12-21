@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { reportStage, reportTranscript } from "../../src/context/activity.ts";
 import { createJobRegistry, describeJob, firstRegeneration, SCRIPT_REPAIRS, shouldWait, type Job } from "../../src/pulses/jobs.ts";
 import { EnvironmentError, scriptFaultError } from "../../src/sandbox/environment-error.ts";
 import type { ScriptFault, ScriptRepair } from "../../src/healing/script-repair.ts";
@@ -22,6 +23,79 @@ describe("shouldWait", () => {
 });
 
 describe("the job registry", () => {
+  it("joins reply fragments within a stage and keeps a new stage separate", async () => {
+    const registry = createJobRegistry();
+    const job = registry.start({
+      kind: "render",
+      summary: "demo",
+      run: async () => {
+        reportTranscript({ kind: "text", text: "first " });
+        reportTranscript({ kind: "text", text: "reply" });
+        reportStage("checking");
+        reportTranscript({ kind: "text", text: "second" });
+        return outcome("done");
+      },
+    });
+    const finished = await registry.wait(job.id);
+    expect(finished.transcript.map((entry) => entry.text)).toEqual(["first reply", "checking", "second"]);
+  });
+  it("releases the only slot after a failure and skips a stopped waiter", async () => {
+    const registry = createJobRegistry({ maxRunning: 1 });
+    const ran: string[] = [];
+    const start = (summary: string) =>
+      registry.start({
+        kind: "render",
+        summary,
+        run: async () => {
+          ran.push(summary);
+          if (summary === "bad") throw new Error("broken");
+          return outcome(summary);
+        },
+      });
+    const bad = start("bad"),
+      stopped = start("skip"),
+      last = start("last");
+    registry.stop(stopped.id);
+    expect((await registry.wait(bad.id)).status).toBe("failed");
+    expect((await registry.wait(stopped.id)).status).toBe("stopped");
+    expect((await registry.wait(last.id)).report).toBe("last");
+    expect(ran).toEqual(["bad", "last"]);
+  });
+
+  it("holds a lane through a retry and tells the host only the final results", async () => {
+    const finished: string[] = [];
+    const registry = createJobRegistry({
+      retries: 1,
+      onFinish: (job) => {
+        finished.push(job.summary);
+      },
+    });
+    const order: string[] = [];
+    const first = registry.start({
+      kind: "render",
+      lanes: ["app"],
+      summary: "first",
+      run: async () => {
+        order.push("attempt");
+        if (order.length === 1) throw new Error("temporary");
+        return outcome("ok");
+      },
+    });
+    const next = registry.start({
+      kind: "render",
+      lanes: ["app"],
+      summary: "next",
+      run: async () => {
+        order.push("next");
+        return outcome("done");
+      },
+    });
+    await registry.wait(next.id);
+    expect(registry.get(first.id)?.status).toBe("succeeded");
+    expect(order).toEqual(["attempt", "attempt", "next"]);
+    expect(finished).toEqual(["first", "next"]);
+  });
+
   it("returns immediately while the work continues", async () => {
     const registry = createJobRegistry();
     let release!: () => void;
@@ -308,6 +382,32 @@ describe("a job that fails on its testing script", () => {
     change: "took --isolated off the isort line",
   };
   const diagnosis = "What happened: the static checks failed on every run.\nTo fix - in the code:\n  1. Sort the imports.";
+
+  it("starts a fresh retry budget after a repair at diagnosis but keeps the repair limit across attempts", async () => {
+    const history: string[][] = [];
+    const faults: string[] = [];
+    const registry = createJobRegistry({
+      retries: 1,
+      diagnose: async (_job, failures) => {
+        history.push([...failures]);
+        return diagnosis;
+      },
+      repair: async (_job, fault) => {
+        faults.push(fault.why);
+        return faults.length === 2 ? fixedIt : undefined;
+      },
+    });
+    let runs = 0;
+    const job = registry.start({ kind: "regenerate", summary: "app", run: async () => ({ report: `failure ${++runs}`, details: { passed: false } }) });
+    const done = await registry.wait(job.id);
+    expect(history).toEqual([
+      ["failure 1", "failure 2"],
+      ["failure 3", "failure 4"],
+    ]);
+    expect(faults).toEqual(["failure 1", `${diagnosis}\n\nThe last attempt ended with:\nfailure 2`]);
+    expect(done).toMatchObject({ status: "failed", failedForGood: true, repairs: [fixedIt] });
+    expect(done.error).toContain("failure 4");
+  });
 
   it("has its testing scripts looked at as it fails, before it is tried again - repaired, it runs again, and nothing queued behind it fails", async () => {
     let fixed = false;

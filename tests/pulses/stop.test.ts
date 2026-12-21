@@ -25,6 +25,78 @@ function stallingSession() {
 }
 
 describe("stopping a job", () => {
+  it("keeps both lanes behind a cancelled join until both predecessors settle", async () => {
+    const jobs = createJobRegistry({ retries: 1 });
+    const left = gate();
+    const right = gate();
+    const finished: string[] = [];
+    const start = (summary: string, lanes: string[], wait?: Promise<void>) =>
+      jobs.start({
+        kind: "regenerate",
+        summary,
+        lanes,
+        run: async () => {
+          await wait;
+          finished.push(summary);
+          return { report: summary };
+        },
+      });
+    const first = start("left", ["left"], left.opened);
+    const second = start("right", ["right"], right.opened);
+    const join = start("join", ["left", "right", "left"]);
+    expect(join.waitingOn).toEqual([first.id, second.id]);
+    jobs.stop(join.id, "plan replaced");
+    const later = start("later", ["left"]);
+    expect(later.waitingOn).toEqual([join.id]);
+    left.release();
+    await jobs.wait(first.id);
+    await jobs.wait(start("unrelated", ["other"]).id);
+    expect(finished).toEqual(["left", "unrelated"]);
+    right.release();
+    await jobs.wait(later.id);
+    expect(finished).toEqual(["left", "unrelated", "right", "later"]);
+    expect(join).toMatchObject({ status: "stopped", error: "plan replaced" });
+  });
+
+  it("keeps a stopped pulse's partial report without retrying or failing its successor", async () => {
+    const started = gate();
+    const finish = gate();
+    const calls: string[] = [];
+    const jobs = createJobRegistry({
+      retries: 1,
+      diagnose: async () => {
+        calls.push("diagnosis");
+        return undefined;
+      },
+    });
+    const pulse = jobs.start({
+      kind: "regenerate",
+      summary: "first",
+      lanes: ["app"],
+      run: async () => {
+        calls.push("first");
+        started.release();
+        await finish.opened;
+        return { report: "partial", details: { passed: false } };
+      },
+    });
+    await started.opened;
+    const next = jobs.start({
+      kind: "regenerate",
+      summary: "next",
+      lanes: ["app"],
+      run: async () => {
+        calls.push("next");
+        return { report: "done" };
+      },
+    });
+    expect(jobs.stop(pulse.id, "superseded")?.status).toBe("running");
+    finish.release();
+    expect((await jobs.wait(next.id)).status).toBe("succeeded");
+    expect(pulse).toMatchObject({ status: "stopped", error: "superseded", report: "partial", details: { passed: false } });
+    expect(calls).toEqual(["first", "next"]);
+  });
+
   it("stops a queued job before it starts, and the one behind it runs instead", async () => {
     const jobs = createJobRegistry();
     const { opened, release } = gate();

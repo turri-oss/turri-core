@@ -6,7 +6,6 @@ import {
   JobStoppedError,
   pulseEnded,
   pulseWrote,
-  withActivity,
   type AgentReport,
   type AgentTally,
   type BuildingSpec,
@@ -15,17 +14,17 @@ import {
   type UsageReport,
 } from "../context/index.ts";
 import type { ScriptFault, ScriptRepair } from "../healing/index.ts";
-import { firstLine, healing, record, type LedgerPlace, type PulseCases } from "../ledger/index.ts";
-import { debugMode, MissingBaseFolderError, moduleConfigFile, pinnedConfigModule, withConfigModule } from "../project/index.ts";
-import { describeEnvironmentError, EnvironmentError, missingCredentials, withPulse } from "../sandbox/index.ts";
+import { firstLine, record, type LedgerPlace, type PulseCases } from "../ledger/index.ts";
+import { debugMode, moduleConfigFile, pinnedConfigModule, withConfigModule } from "../project/index.ts";
 import type { SpecGap } from "../workbench/index.ts";
 import { keepFailureReport } from "./failure-reports.ts";
+import { runJobAttempts } from "./job-attempts.ts";
 import { projectOfLanes, startJobLog, type JobLog } from "./job-log.ts";
 
 /**
  * Background jobs for conversation mode.
  *
- * Rendering a functionality takes minutes, and a tool's `execute` blocks the agent loop
+ * Regenerating a functional spec takes minutes, and a tool's `execute` blocks the agent loop
  * for as long as it runs - which means the person cannot say anything until it finishes.
  * A job starts the work detached and hands back an id immediately, so the conversation
  * carries on while the agents work.
@@ -44,13 +43,13 @@ export interface Job {
   pulse?: number;
   /** What it regenerates, in a few words: its plan's title. */
   title?: string;
-  /** The spec change a render spec diff job renders, as its diff. Shown while it waits and runs. */
+  /** The ***plain diff this job regenerates. Shown while it waits and runs. */
   diff?: string;
   /** Where its diff's lines are in the .plain files - their files and line numbers there - when they could be placed. */
   diffWhere?: import("../plain/index.ts").DiffWhere;
   /** The functional specs it covers, by case: what it does to each. */
   cases?: PulseCases;
-  /** For a conformance job: the render job it is the conformance of. */
+  /** For a conformance job: the code pulse it checks. */
   follows?: string;
   /** A note on it, for the person: why it did not run, or what became of it. */
   note?: string;
@@ -106,7 +105,7 @@ export interface Job {
   environment?: string;
   /** What to tell the agent when it asks how the job went. */
   report?: string;
-  /** The spec contradicts itself, as its conformance run found: for the person to decide. */
+  /** The memento contradicts itself, as its conformance run found: for the person to decide. */
   specConflict?: SpecConflict;
   /** What to tell the person when it lands, if shorter than the report. */
   announce?: string;
@@ -146,7 +145,7 @@ export interface JobDetails {
   notBuilt?: string;
   /** How a code pulse went, for its line in the notes: its rounds and test runs. */
   story?: string;
-  /** Where the spec said nothing and its agents chose: a question and the assumption made, each. */
+  /** Where the memento said nothing and its agents chose: a question and the assumption made, each. */
   specGaps?: SpecGap[];
   /** The commit it landed on. */
   commit?: string;
@@ -161,7 +160,7 @@ export interface StartJobInput {
   pulse?: number;
   /** What it regenerates, in a few words. */
   title?: string;
-  /** For a render spec diff job: the diff, to show in the panel and the transcript. */
+  /** The ***plain diff, to show in the panel and the transcript. */
   diff?: string;
   /** Where the diff's lines are in the .plain files, when they could be placed. */
   diffWhere?: import("../plain/index.ts").DiffWhere;
@@ -169,7 +168,7 @@ export interface StartJobInput {
   cases?: PulseCases;
   /** "provider/model-id" its agents run on, to show where the job is shown. */
   model?: string;
-  /** For a conformance job: the render it is the conformance of. */
+  /** For a conformance job: the code pulse it checks. */
   follows?: string;
   /**
    * What the job writes, e.g. a module's directory. Two jobs sharing a lane never run at
@@ -177,7 +176,7 @@ export interface StartJobInput {
    * them. Jobs with no lanes in common run side by side.
    */
   lanes?: string[];
-  /** The command that runs the work again - `turri regenerate <the spec>` - for a message that stops it. */
+  /** The command that runs the work again - `turri regenerate <module.plain>` - for a message that stops it. */
   rerun?: string;
   run: (onDelta: (delta: string) => void) => Promise<JobOutcome>;
 }
@@ -206,25 +205,15 @@ export interface JobRegistry {
 const DEFAULT_TAIL_CHARS = 4000;
 
 const ACTIVITY_LINES = 10;
-/** A long render's full transcript is kept, up to about this much text. */
+/** A long pulse's full transcript is kept, up to about this much text. */
 const MAX_TRANSCRIPT_CHARS = 600_000;
 
-/** How many times a job that failed has its testing scripts looked at, and repaired where they are at fault. */
-export const SCRIPT_REPAIRS = 2;
-
-/**
- * Whether a pulse failed on the model provider itself - pi.ts's ProviderError, once its own retries are spent - rather
- * than on its work. Told by name, so the job registry loads no pi.
- */
-function providerFailed(error: unknown): boolean {
-  for (let cause = error; cause instanceof Error; cause = cause.cause) if (cause.name === "ProviderError") return true;
-  return false;
-}
+export { SCRIPT_REPAIRS } from "./job-attempts.ts";
 
 /** What a stopped job says when the person stopped it. */
 export const STOPPED_ON_REQUEST = "Stopped on request.";
 
-export function createJobRegistry(options?: {
+export interface JobRegistryOptions {
   onFinish?: (job: Job) => void;
   /** A job started, moved to another stage, or did something. */
   onChange?: (job: Job) => void;
@@ -252,490 +241,54 @@ export function createJobRegistry(options?: {
    * has. Not given: no limit.
    */
   maxRunning?: number;
-}): JobRegistry {
+}
+
+interface Cancellation {
+  controller: AbortController;
+  reason?: string;
+  by?: "person" | "turri";
+}
+
+export function createJobRegistry(options: JobRegistryOptions = {}): JobRegistry {
   const jobs = new Map<string, Job>();
-  // The slots: how many jobs run, and the ones whose lanes are free waiting for one, in the order they got there.
-  let limit = options?.maxRunning !== undefined && options.maxRunning >= 1 ? Math.floor(options.maxRunning) : undefined;
-  let active = 0;
-  const waiters: Array<() => void> = [];
-  const takeSlot = () =>
-    new Promise<void>((resolve) => {
-      if (limit === undefined || active < limit) {
-        active += 1;
-        resolve();
-      } else waiters.push(() => ((active += 1), resolve()));
-    });
-  const giveSlot = () => {
-    active -= 1;
-    waiters.shift()?.();
-  };
+  const slots = jobSlots(options.maxRunning);
   const settled = new Map<string, Promise<Job>>();
-  const tailChars = options?.tailChars ?? DEFAULT_TAIL_CHARS;
-  /** The last job to claim each lane. A new job waits for it and becomes the new tail. */
-  const lanes = new Map<string, string>();
-  const controllers = new Map<string, AbortController>();
-  /** Why a job was stopped, when it was said. */
-  const stopReasons = new Map<string, string>();
-  /** Who stopped each job that was stopped. */
-  const stoppedBy = new Map<string, "person" | "turri">();
-  /**
-   * Jobs whose work is over. Not the same as a finished status: a queued job that was
-   * stopped says "stopped" at once, but still sits in its lanes until the job ahead of it
-   * settles - and whatever queues behind it has to wait that long too.
-   */
-  const done = new Set<string>();
+  const tailChars = options.tailChars ?? DEFAULT_TAIL_CHARS;
+  // Each lane names only its latest claimant. A stopped waiter still holds its place until it settles.
+  const lanes = new Map<string, Job>();
+  const cancellations = new Map<string, Cancellation>();
   /** Where each job's events are recorded: its id, project and module. */
   const places = new Map<string, LedgerPlace>();
   let sequence = 0;
 
   return {
-    setMaxRunning(count) {
-      limit = count !== undefined && count >= 1 ? Math.floor(count) : undefined;
-      // Raised: the jobs waiting for a slot that now has room start.
-      while (waiters.length > 0 && (limit === undefined || active < limit)) waiters.shift()!();
-    },
+    setMaxRunning: slots.setMaxRunning,
     start(input) {
-      const id = randomUUID().slice(0, 8);
-      // The config pinned for the work that queues it, as it is queued - not as it starts: a job that waits for a slot is
-      // built with the config it was planned with, whatever the files say meanwhile.
-      const configModule = pinnedConfigModule();
-      const chat = currentChat()?.id;
       const claimed = [...new Set(input.lanes ?? [])];
-      const blockers = [
-        ...new Set(claimed.map((lane) => lanes.get(lane)).filter((other): other is string => other !== undefined && jobs.has(other) && !done.has(other))),
-      ];
-      for (const lane of claimed) lanes.set(lane, id);
-
-      const now = Date.now();
-      const job: Job = {
-        id,
-        kind: input.kind,
-        summary: input.summary,
-        ...(input.module !== undefined ? { module: input.module } : {}),
-        ...(input.pulse !== undefined ? { pulse: input.pulse } : {}),
-        ...(input.title !== undefined ? { title: input.title } : {}),
-        diff: input.diff,
-        ...(input.diffWhere !== undefined ? { diffWhere: input.diffWhere } : {}),
-        ...(input.cases !== undefined ? { cases: input.cases } : {}),
-        model: input.model,
-        ...(configModule !== undefined ? { configModule } : {}),
-        ...(chat !== undefined ? { chat } : {}),
-        ...(input.follows !== undefined ? { follows: input.follows } : {}),
-        status: blockers.length > 0 || (limit !== undefined && active >= limit) ? "queued" : "running",
-        sequence: (sequence += 1),
-        queuedAt: now,
-        startedAt: now,
-        waitingOn: blockers,
-        tail: "",
-        activity: [],
-        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
-        agents: [],
-        transcript: [],
-      };
+      const ahead = [...new Set(claimed.map((lane) => lanes.get(lane)).filter((other) => other !== undefined))];
+      const blockers = ahead.map((other) => other.id);
+      const configModule = pinnedConfigModule();
+      const job = newJob(input, ++sequence, blockers, configModule, slots.full());
+      const { id } = job;
+      for (const lane of claimed) lanes.set(lane, job);
       jobs.set(job.id, job);
-      let transcriptChars = 0;
       // Where what it does is recorded: its project, from the modules it writes.
       const project = projectOfLanes(claimed);
       const place: LedgerPlace = { job: id, ...(project !== undefined ? { project } : {}), ...(input.module !== undefined ? { module: input.module } : {}) };
-      record(
-        {
-          kind: "job.queued",
-          jobKind: input.kind,
-          summary: firstLine(input.summary, 300),
-          ...(input.pulse !== undefined ? { pulse: input.pulse } : {}),
-          ...(input.title !== undefined ? { title: input.title } : {}),
-          ...(input.model !== undefined ? { model: input.model } : {}),
-          ...(configModule !== undefined ? { configModule } : {}),
-          ...(input.cases !== undefined ? { cases: input.cases } : {}),
-          waitingOn: blockers,
-          ...(input.follows !== undefined ? { follows: input.follows } : {}),
-        },
-        place,
-      );
-      // Its ***plain diff, whole: what an earlier session's pulse regenerated is read back from the ledger.
-      if (input.diff !== undefined && input.diff.trim() !== "")
-        record({ kind: "job.diff", diff: input.diff, ...(input.diffWhere !== undefined ? { where: input.diffWhere } : {}) }, place);
+      recordQueuedJob(input, place, blockers, configModule);
       places.set(id, place);
 
-      const changed = () => {
-        // Like onFinish: a display that throws must not take the job down.
-        try {
-          options?.onChange?.(job);
-        } catch {
-          /* ignore */
-        }
-      };
+      const changed = () => jobChanged(options, job);
       changed();
-
-      const controller = new AbortController();
-      controllers.set(id, controller);
-      /** The job's transcript on disk, from when it starts running - see job-log.ts. */
-      let log: JobLog | undefined;
-      const sink = {
-        signal: controller.signal,
-        job: { id, kind: input.kind, summary: input.summary },
-        ...(project !== undefined ? { project } : {}),
-        ...(input.module !== undefined ? { module: input.module } : {}),
-        specConflict(conflict: SpecConflict) {
-          job.specConflict = conflict;
-          this.transcript({
-            kind: "stage",
-            text: `the spec contradicts itself: functional specs ${conflict.specs.map((spec) => `${spec.module}:${spec.funcId}`).join(" and ")} cannot both hold`,
-          });
-          changed();
-        },
-        stage(label: string) {
-          job.stage = label;
-          record({ kind: "job.stage", label: firstLine(label, 300) }, place);
-          this.transcript({ kind: "stage", text: label });
-          changed();
-        },
-        spec(spec: BuildingSpec | undefined) {
-          // The same functionality going on to its next stage keeps its clock; another starts a new one.
-          const since = spec !== undefined && job.building?.label === spec.label ? job.building.since : Date.now();
-          job.building = spec === undefined ? undefined : { ...spec, since };
-          if (spec !== undefined) this.transcript({ kind: "spec", text: `${spec.label}\n${spec.text}` });
-          changed();
-        },
-        transcript(entry: TranscriptEntry) {
-          log?.entry(entry);
-          // The screen keeps the clipped text; the log has the whole.
-          const { full: _full, ...shown } = entry;
-          entry = shown;
-          const last = job.transcript.at(-1);
-          // Deltas of a running reply join the entry they continue - the same agent's.
-          if ((entry.kind === "text" || entry.kind === "thinking") && last?.kind === entry.kind && last.agent?.label === entry.agent?.label) {
-            last.text += entry.text;
-          } else {
-            job.transcript.push({ ...entry });
-          }
-          transcriptChars += entry.text.length;
-          while (transcriptChars > MAX_TRANSCRIPT_CHARS && job.transcript.length > 1) {
-            transcriptChars -= job.transcript.shift()!.text.length;
-          }
-        },
-        activity(line: string) {
-          job.activity = [...job.activity, line].slice(-ACTIVITY_LINES);
-          changed();
-        },
-        note(line: string) {
-          log?.note(line);
-        },
-        usage(spent: UsageReport) {
-          job.usage = {
-            input: job.usage.input + spent.input,
-            output: job.usage.output + spent.output,
-            cacheRead: job.usage.cacheRead + spent.cacheRead,
-            cacheWrite: job.usage.cacheWrite + spent.cacheWrite,
-            cost: job.usage.cost + spent.cost,
-          };
-          changed();
-        },
-        agent(report: AgentReport) {
-          addAgentReport(job.agents, report);
-        },
-        now(label: string | undefined, opts?: { keepSince?: boolean }) {
-          job.now = label === undefined ? undefined : { label, since: opts?.keepSince && job.now ? job.now.since : Date.now() };
-          changed();
-        },
-      };
-
-      // Whether the job ahead succeeded or failed, this one gets its turn: each reports on its own -
-      // unless the registry retries, and one ahead of it failed for good: then nothing behind it runs.
+      const cancellation: Cancellation = { controller: new AbortController() };
+      cancellations.set(id, cancellation);
+      // A queued cancellation is visible immediately but must still wait for every lane it joined.
       const turn = Promise.allSettled(blockers.map((other) => settled.get(other)).filter((pending) => pending !== undefined));
-      const guarded = options?.retries !== undefined;
-      const retries = options?.retries ?? 0;
-      /** A job's work ran, and did not do what it was asked: it threw, or said it did not pass. */
-      const didNotPass = (outcome: JobOutcome) => {
-        const details = outcome.details;
-        return details?.passed === false && details.skipped !== true;
-      };
-      // A pulse: what its agents leave running is killed when it ends, and the modules it works in are its own.
-      const runOnce = () => {
-        // A credential agent-env names that is not there stops the pulse before any agent starts.
-        const own = input.lanes?.[0];
-        const missing = own !== undefined ? missingCredentials(own) : undefined;
-        if (missing !== undefined) return Promise.reject(missing);
-        return withPulse(
-          () =>
-            withActivity(sink, () =>
-              input.run((delta) => {
-                job.tail = (job.tail + delta).slice(-tailChars);
-              }),
-            ),
-          { modules: input.lanes ?? [] },
-        );
-      };
-      /** How many times its testing scripts were looked at. */
-      let repairs = 0;
-      /**
-       * Its testing scripts looked at for what it failed on, and repaired where they are at fault - where the registry
-       * repairs them, at most SCRIPT_REPAIRS times: true when they were, and the job runs again as if it had not failed yet.
-       */
-      const repaired = async (fault: ScriptFault, stage = "the pulse failed - checking whether its testing scripts are at fault"): Promise<boolean> => {
-        if (options?.repair === undefined || repairs >= SCRIPT_REPAIRS) return false;
-        repairs += 1;
-        sink.stage(`${stage} (${repairs} of ${SCRIPT_REPAIRS})`);
-        const repair = await withActivity(sink, () =>
-          healing(
-            "script repair",
-            () => options.repair!(job, fault, input.lanes?.[0]),
-            (found) => found?.wrong,
-          ),
-        );
-        if (repair === undefined) {
-          sink.stage("the testing scripts are not at fault, or were not repaired - going on");
-          return false;
-        }
-        job.repairs = [...(job.repairs ?? []), repair];
-        record({ kind: "script.repaired", files: repair.files, wrong: firstLine(repair.wrong, 300), change: firstLine(repair.change, 300) }, place);
-        sink.stage(`repaired ${repair.files.join(", ")}: ${firstLine(repair.wrong, 200)} - running the pulse again`);
-        // It runs again from the start: what showed the script wrong is the repair's, not the work's.
-        job.diagnosis = undefined;
-        job.failedForGood = undefined;
-        return true;
-      };
-      const runGuarded = async (): Promise<JobOutcome> => {
-        let failures: string[] = [];
-        for (let attempt = 0; ; attempt += 1) {
-          let outcome: JobOutcome | undefined;
-          let error: unknown;
-          try {
-            outcome = await runOnce();
-          } catch (thrown) {
-            error = thrown;
-          }
-          // Asked to stop is not a failure: no retry, and nothing behind it fails for it.
-          if (controller.signal.aborted) {
-            if (error !== undefined) throw error;
-            return outcome!;
-          }
-          if (error === undefined && !didNotPass(outcome!)) return outcome!;
-          // What the person alone can put right, found before the pulse starts - a base folder that is not there: no
-          // retry, repair or diagnosis would find it otherwise, so the pulse fails for good at once, saying what to do.
-          if (error instanceof MissingBaseFolderError) {
-            job.failedForGood = true;
-            throw error;
-          }
-          // The environment lacks something: no retry would find it - the pulse stops, the module's later pulses wait,
-          // and the person is told. What the harness found itself is worked out at once; what an agent said goes as it is.
-          // Where the registry repairs testing scripts, its scripts are looked at first: one the debugger found at fault is
-          // repaired at once, and what an agent or the harness says the machine lacks may be the script's too - an isort
-          // flag no isort takes was reported as an isort missing.
-          if (error instanceof EnvironmentError) {
-            job.failedForGood = true;
-            record({ kind: "environment.error", missing: firstLine(error.missing, 300), source: error.source, sandbox: error.sandbox !== undefined }, place);
-            if (error.source === "harness" && options?.diagnose !== undefined) {
-              sink.stage("the environment lacks something - working out what to do about it");
-              job.diagnosis = await withActivity(sink, () =>
-                healing("diagnosis", () => options.diagnose!(job, [error.message, describeEnvironmentError(error, input.rerun)], log?.file)),
-              );
-            }
-            const environment = describeEnvironmentError(error, input.rerun);
-            const { script, scriptRun } = error;
-            const fault: ScriptFault = {
-              why: [
-                environment,
-                ...(scriptRun !== undefined
-                  ? [
-                      "",
-                      `The harness's own run of the ${scriptRun.kind} testing script did not show it missing - it exited ${scriptRun.exitCode}, not for want of a toolchain:`,
-                      scriptRun.output,
-                    ]
-                  : []),
-                ...(job.diagnosis !== undefined ? ["", job.diagnosis] : []),
-              ].join("\n"),
-              ...(script !== undefined
-                ? { kind: script.kind, script: script.path }
-                : scriptRun !== undefined
-                  ? { kind: scriptRun.kind, script: scriptRun.path }
-                  : {}),
-            };
-            if (
-              await repaired(
-                fault,
-                script !== undefined
-                  ? "the testing script is at fault - repairing it"
-                  : "the pulse stopped on its environment - checking whether its testing scripts are at fault",
-              )
-            ) {
-              failures = [];
-              attempt = -1;
-              continue;
-            }
-            job.environment = environment;
-            throw new Error([job.environment, ...(job.diagnosis !== undefined ? ["", job.diagnosis] : [])].join("\n"));
-          }
-          failures.push(error !== undefined ? (error instanceof Error ? error.message : String(error)) : outcome!.report);
-          // The model provider failed - down, unreachable - past what pi.ts waits out: the scripts are not at fault, and the
-          // repair and the diagnosis would call the same provider. The pulse is tried again, as the provider may be back, and
-          // then fails for good, saying it was the provider's.
-          const providerDown = providerFailed(error);
-          if (attempt < retries) {
-            // A testing script at fault fails every try alike: it is looked at before the pulse is tried again.
-            if (!providerDown && (await repaired({ why: failures.at(-1)! }))) {
-              failures = [];
-              attempt = -1;
-              continue;
-            }
-            record({ kind: "job.retried", attempt: attempt + 1, of: retries, failure: firstLine(failures.at(-1)!, 300) }, place);
-            sink.stage(`the pulse failed - trying it once more (${attempt + 1} of ${retries})`);
-            continue;
-          }
-          job.failedForGood = true;
-          // What its last attempt said of itself - where its gate stopped it - stays with the job that failed.
-          if (outcome?.details !== undefined) job.details = outcome.details;
-          if (providerDown) {
-            throw new Error(
-              `The model provider failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so the pulse and every pulse queued behind it have stopped - nothing about the work, the spec or the testing scripts. Run it again once the provider answers.\n\nThe last attempt ended with:\n${failures.at(-1)!.trim().slice(-4000)}`,
-            );
-          }
-          if (options?.diagnose !== undefined) {
-            sink.stage("the pulse failed again - working out why, and what has to be done");
-            job.diagnosis = await withActivity(sink, () => healing("diagnosis", () => options.diagnose!(job, failures, log?.file)));
-          }
-          const last = failures.at(-1)!.trim().slice(-4000);
-          if (await repaired({ why: job.diagnosis !== undefined ? [job.diagnosis, "", "The last attempt ended with:", last].join("\n") : last })) {
-            failures = [];
-            attempt = -1;
-            continue;
-          }
-          throw new Error(
-            [
-              `Failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so it and every pulse queued behind it have stopped.`,
-              ...(job.diagnosis !== undefined ? ["", job.diagnosis] : []),
-              "",
-              "The last attempt ended with:",
-              failures.at(-1)!.trim().slice(-4000),
-            ].join("\n"),
-          );
-        }
-      };
-
-      /** It holds one of the run slots, to give back when it ends. */
-      let holding = false;
-      /** It started, holding its lanes: what it wrote, and what its chain installed, are its to clear as it ends. */
-      let ran = false;
-      const promise = turn
-        .then(async () => {
-          // Stopped while it waited: it never starts.
-          if (controller.signal.aborted) throw new JobStoppedError();
-          // A job ahead of it failed for good: it does not start, and fails for good too - so does what waits on it.
-          const failedAhead = guarded ? blockers.map((other) => jobs.get(other)).find((other) => other?.failedForGood === true) : undefined;
-          if (failedAhead !== undefined) {
-            job.failedForGood = true;
-            if (failedAhead.environment !== undefined) {
-              throw new Error(
-                `Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) stopped, and this waits for it.\n\n${failedAhead.environment}`,
-              );
-            }
-            throw new Error(
-              `Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) failed twice, so nothing queued behind it runs.` +
-                (failedAhead.diagnosis !== undefined ? `\n\n${failedAhead.diagnosis}` : ""),
-            );
-          }
-          // Its lanes are free; it still needs one of the run slots.
-          if (limit !== undefined && active >= limit) {
-            job.status = "queued";
-            job.waitingOn = [];
-            job.stage = `waiting for a free slot - ${active} of ${limit} pulses running at once (parallel-jobs)`;
-            changed();
-          }
-          await takeSlot();
-          holding = true;
-          if (controller.signal.aborted) throw new JobStoppedError();
-          if (job.status === "queued") {
-            job.status = "running";
-            job.startedAt = Date.now();
-            job.waitingOn = [];
-            job.stage = undefined;
-            changed();
-          }
-          log = startJobLog(job, claimed);
-          ran = true;
-          if (log !== undefined) {
-            job.logFile = log.file;
-            pulseWrote(log.file, id);
-          }
-          // Its log is named only where it is kept: otherwise it goes as the pulse ends.
-          const named = log !== undefined && project !== undefined && debugMode(project);
-          record({ kind: "job.started", waitedMs: job.startedAt - job.queuedAt, ...(named ? { logFile: log!.file } : {}) }, place);
-          // What the job's agents start runs until it ends, and no longer (withPulse) - with the config it was queued
-          // with, whatever the files say while it waits or runs.
-          return withConfigModule(configModule, () => (guarded ? runGuarded() : runOnce()));
-        })
-        .then(
-          (outcome) => {
-            // Asked to stop, it is stopped - whether its work threw as it unwound or returned what it had.
-            job.status = controller.signal.aborted ? "stopped" : "succeeded";
-            if (controller.signal.aborted) job.error = stopReasons.get(id) ?? STOPPED_ON_REQUEST;
-            job.report = outcome.report;
-            job.announce = outcome.announce;
-            job.details = outcome.details;
-            return job;
-          },
-          (error: unknown) => {
-            // Asked to stop is not a failure, whatever the work threw as it unwound.
-            job.status = controller.signal.aborted ? "stopped" : "failed";
-            job.error = controller.signal.aborted ? (stopReasons.get(id) ?? STOPPED_ON_REQUEST) : error instanceof Error ? error.message : String(error);
-            return job;
-          },
-        )
-        .then((finished) => {
-          if (holding) {
-            holding = false;
-            giveSlot();
-          }
-          finished.finishedAt = Date.now();
-          log?.end(
-            finished.status === "succeeded" ? "finished" : finished.status === "stopped" ? "stopped" : "finished - failed",
-            finished.announce ?? finished.report ?? finished.error,
-            describeAgents(finished.agents),
-          );
-          // What it wrote for a person goes now, outside debug mode - its log too, which nothing names from then on.
-          if (
-            ran &&
-            project !== undefined &&
-            !pulseEnded({ job: id, project, ...(input.module !== undefined ? { module: input.module } : {}), lanes: claimed })
-          )
-            delete finished.logFile;
-          // Why one that did not land did not, kept past the session whatever the debug setting (failure-reports.ts).
-          if (ran && project !== undefined) keepFailureReport(project, finished);
-          const outcome = finished.details;
-          const stopReason = stopReasons.get(id);
-          record(
-            {
-              kind: "job.finished",
-              status: finished.status,
-              ...(typeof outcome?.landed === "boolean" ? { landed: outcome.landed } : {}),
-              ...(typeof outcome?.passed === "boolean" ? { passed: outcome.passed } : {}),
-              ms: finished.finishedAt - finished.startedAt,
-              usage: finished.usage,
-              ...(finished.failedForGood === true ? { failedForGood: true } : {}),
-              ...(finished.status === "stopped"
-                ? { stoppedBy: stoppedBy.get(id) ?? (stopReason !== undefined ? ("turri" as const) : ("person" as const)) }
-                : {}),
-              ...(finished.error !== undefined ? { error: firstLine(finished.error, 300) } : {}),
-              ...(finished.logFile !== undefined ? { logFile: finished.logFile } : {}),
-            },
-            place,
-          );
-          // A failing listener must not take the job down with it; the result is
-          // already recorded and can still be collected by asking.
-          try {
-            options?.onFinish?.(finished);
-          } catch {
-            /* ignore */
-          }
-          return finished;
-        });
-
-      settled.set(job.id, promise);
+      const promise = scheduleJob({ job, input, claimed, configModule, place, cancellation, changed, tailChars }, options, slots, ahead, turn);
+      settled.set(id, promise);
       const release = () => {
-        controllers.delete(id);
-        done.add(id);
-        // Release the lanes this job still holds, so a later job does not wait on a ghost.
-        for (const lane of claimed) if (lanes.get(lane) === id) lanes.delete(lane);
+        cancellations.delete(id);
+        for (const lane of claimed) if (lanes.get(lane) === job) lanes.delete(lane);
       };
       // Release even if finalisation throws. Callers of wait still receive the original rejection.
       promise.then(release, release);
@@ -753,28 +306,22 @@ export function createJobRegistry(options?: {
       if (where !== undefined) job.diffWhere = where;
       else delete job.diffWhere;
       record({ kind: "job.diff", diff, ...(where !== undefined ? { where } : {}) }, places.get(id) ?? { job: id });
-      try {
-        options?.onChange?.(job);
-      } catch {
-        /* a display that throws must not take the job down */
-      }
+      jobChanged(options, job);
     },
-
     stop(id, reason, by) {
       const job = jobs.get(id);
-      const controller = controllers.get(id);
-      if (job === undefined || controller === undefined || done.has(id) || job.status === "stopped") return undefined;
-      // Why, and who stopped it: turri, saying so - or, without a reason, the person - unless it is said.
-      if (reason !== undefined) stopReasons.set(id, reason);
-      stoppedBy.set(id, by ?? (reason !== undefined ? "turri" : "person"));
-      controller.abort();
+      const cancellation = cancellations.get(id);
+      if (!job || !cancellation || job.status === "stopped") return undefined;
+      if (reason !== undefined) cancellation.reason = reason;
+      cancellation.by = by ?? (reason !== undefined ? "turri" : "person");
+      cancellation.controller.abort();
       // A queued job is done with at once, so the queue behind it shows it gone; a running
       // one stays running until its agent has actually stopped.
       if (job.status === "queued") {
         job.status = "stopped";
         job.waitingOn = [];
-        job.error = stopReasons.get(id) ?? STOPPED_ON_REQUEST;
-        options?.onChange?.(job);
+        job.error = cancellation.reason ?? STOPPED_ON_REQUEST;
+        options.onChange?.(job);
       }
       return job;
     },
@@ -784,7 +331,7 @@ export function createJobRegistry(options?: {
     },
     notify() {
       try {
-        options?.onNotify?.();
+        options.onNotify?.();
       } catch {
         /* a display that throws must not take the work down */
       }
@@ -796,6 +343,191 @@ export function createJobRegistry(options?: {
       return promise;
     },
   };
+}
+
+function jobChanged(options: JobRegistryOptions, job: Job) {
+  // Like onFinish: a display that throws must not take the job down.
+  try {
+    options.onChange?.(job);
+  } catch {
+    /* ignore */
+  }
+}
+
+function newJob(input: StartJobInput, sequence: number, blockers: string[], configModule: string | undefined, full: boolean): Job {
+  const id = randomUUID().slice(0, 8);
+  const chat = currentChat()?.id;
+  const now = Date.now();
+  return {
+    id,
+    kind: input.kind,
+    summary: input.summary,
+    ...(input.module !== undefined ? { module: input.module } : {}),
+    ...(input.pulse !== undefined ? { pulse: input.pulse } : {}),
+    ...(input.title !== undefined ? { title: input.title } : {}),
+    diff: input.diff,
+    ...(input.diffWhere !== undefined ? { diffWhere: input.diffWhere } : {}),
+    ...(input.cases !== undefined ? { cases: input.cases } : {}),
+    model: input.model,
+    ...(configModule !== undefined ? { configModule } : {}),
+    ...(chat !== undefined ? { chat } : {}),
+    ...(input.follows !== undefined ? { follows: input.follows } : {}),
+    status: blockers.length > 0 || full ? "queued" : "running",
+    sequence,
+    queuedAt: now,
+    startedAt: now,
+    waitingOn: blockers,
+    tail: "",
+    activity: [],
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+    agents: [],
+    transcript: [],
+  };
+}
+
+interface QueuedJob {
+  job: Job;
+  input: StartJobInput;
+  claimed: string[];
+  configModule: string | undefined;
+  place: LedgerPlace;
+  cancellation: Cancellation;
+  changed: () => void;
+  tailChars: number;
+}
+
+function checkPredecessors(job: Job, ahead: Job[]) {
+  const failedAhead = ahead.find((other) => other.failedForGood === true);
+  if (failedAhead !== undefined) {
+    job.failedForGood = true;
+    if (failedAhead.environment !== undefined) {
+      throw new Error(
+        `Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) stopped, and this waits for it.\n\n${failedAhead.environment}`,
+      );
+    }
+    throw new Error(
+      `Not run: pulse ${failedAhead.id} ahead of it in the queue (${pulseName(failedAhead)}) failed twice, so nothing queued behind it runs.` +
+        (failedAhead.diagnosis !== undefined ? `\n\n${failedAhead.diagnosis}` : ""),
+    );
+  }
+}
+
+/** Wait for predecessors before taking a slot. Release the slot before notifying the host; the registry releases lanes after settlement. */
+function scheduleJob(entry: QueuedJob, options: JobRegistryOptions, slots: ReturnType<typeof jobSlots>, ahead: Job[], turn: Promise<unknown>): Promise<Job> {
+  const { job, input, claimed, configModule, place, cancellation, changed, tailChars } = entry;
+  const { id } = job;
+  const { controller } = cancellation;
+  const { project } = place;
+  const retries = options.retries;
+  /** The job's transcript on disk, from when it starts running - see job-log.ts. */
+  let log: JobLog | undefined;
+  const sink = jobActivity(job, place, controller.signal, changed, () => log);
+  /** It holds one of the run slots, to give back when it ends. */
+  let holding = false;
+  /** It started, holding its lanes: what it wrote, and what its chain installed, are its to clear as it ends. */
+  let ran = false;
+  return turn
+    .then(async () => {
+      // Stopped while it waited: it never starts.
+      if (controller.signal.aborted) throw new JobStoppedError();
+      if (retries !== undefined) checkPredecessors(job, ahead);
+      // Its lanes are free; it still needs one of the run slots.
+      if (slots.full()) {
+        job.status = "queued";
+        job.waitingOn = [];
+        job.stage = slots.waitingStage();
+        changed();
+      }
+      await slots.takeSlot();
+      holding = true;
+      if (controller.signal.aborted) throw new JobStoppedError();
+      if (job.status === "queued") {
+        job.status = "running";
+        job.startedAt = Date.now();
+        job.waitingOn = [];
+        job.stage = undefined;
+        changed();
+      }
+      log = startJobLog(job, claimed);
+      ran = true;
+      if (log !== undefined) {
+        job.logFile = log.file;
+        pulseWrote(log.file, id);
+      }
+      // Its log is named only where it is kept: otherwise it goes as the pulse ends.
+      const named = log !== undefined && project !== undefined && debugMode(project);
+      record({ kind: "job.started", waitedMs: job.startedAt - job.queuedAt, ...(named ? { logFile: log!.file } : {}) }, place);
+      // What the job's agents start runs until it ends, and no longer (withPulse) - with the config it was queued
+      // with, whatever the files say while it waits or runs.
+      return withConfigModule(configModule, () => runJobAttempts({ job, input, options, place, sink, logFile: log?.file, tailChars }, retries));
+    })
+    .then(
+      (outcome) => {
+        // Asked to stop, it is stopped - whether its work threw as it unwound or returned what it had.
+        job.status = controller.signal.aborted ? "stopped" : "succeeded";
+        if (controller.signal.aborted) job.error = cancellation.reason ?? STOPPED_ON_REQUEST;
+        job.report = outcome.report;
+        job.announce = outcome.announce;
+        job.details = outcome.details;
+        return job;
+      },
+      (error: unknown) => {
+        // Asked to stop is not a failure, whatever the work threw as it unwound.
+        job.status = controller.signal.aborted ? "stopped" : "failed";
+        job.error = controller.signal.aborted ? (cancellation.reason ?? STOPPED_ON_REQUEST) : error instanceof Error ? error.message : String(error);
+        return job;
+      },
+    )
+    .then((finished) => {
+      if (holding) slots.giveSlot();
+      finishJob(entry, log, ran);
+      // A failing listener must not take the job down with it; the result is
+      // already recorded and can still be collected by asking.
+      try {
+        options.onFinish?.(finished);
+      } catch {
+        /* ignore */
+      }
+      return finished;
+    });
+}
+
+function finishJob(entry: QueuedJob, log: JobLog | undefined, ran: boolean) {
+  const { job: finished, place, input, claimed, cancellation } = entry;
+  const { project } = place;
+  const { id } = finished;
+  finished.finishedAt = Date.now();
+  log?.end(
+    finished.status === "succeeded" ? "finished" : finished.status === "stopped" ? "stopped" : "finished - failed",
+    finished.announce ?? finished.report ?? finished.error,
+    describeAgents(finished.agents),
+  );
+  // What it wrote for a person goes now, outside debug mode - its log too, which nothing names from then on.
+  if (ran && project !== undefined && !pulseEnded({ job: id, project, ...(input.module !== undefined ? { module: input.module } : {}), lanes: claimed }))
+    delete finished.logFile;
+  // Why one that did not land did not, kept past the session whatever the debug setting (failure-reports.ts).
+  if (ran && project !== undefined) keepFailureReport(project, finished);
+  recordFinishedJob(finished, place, cancellation);
+}
+
+function recordFinishedJob(finished: Job, place: LedgerPlace, cancellation: Cancellation) {
+  const outcome = finished.details;
+
+  record(
+    {
+      kind: "job.finished",
+      status: finished.status,
+      ...(typeof outcome?.landed === "boolean" ? { landed: outcome.landed } : {}),
+      ...(typeof outcome?.passed === "boolean" ? { passed: outcome.passed } : {}),
+      ms: finished.finishedAt! - finished.startedAt,
+      usage: finished.usage,
+      ...(finished.failedForGood === true ? { failedForGood: true } : {}),
+      ...(finished.status === "stopped" ? { stoppedBy: cancellation.by ?? "person" } : {}),
+      ...(finished.error !== undefined ? { error: firstLine(finished.error, 300) } : {}),
+      ...(finished.logFile !== undefined ? { logFile: finished.logFile } : {}),
+    },
+    place,
+  );
 }
 
 export function formatDuration(job: Pick<Job, "startedAt" | "finishedAt">): string {
@@ -898,4 +630,128 @@ export function describeJob(job: Job): string {
  */
 export function shouldWait(mode: string, wait: boolean | undefined): boolean {
   return wait ?? mode !== "tui";
+}
+
+function jobSlots(maxRunning?: number) {
+  // The slots: how many jobs run, and the ones whose lanes are free waiting for one, in the order they got there.
+  let limit = maxRunning !== undefined && maxRunning >= 1 ? Math.floor(maxRunning) : undefined;
+  let active = 0;
+  const waiters: Array<() => void> = [];
+  const takeSlot = () =>
+    new Promise<void>((resolve) => {
+      if (limit === undefined || active < limit) {
+        active += 1;
+        resolve();
+      } else waiters.push(() => ((active += 1), resolve()));
+    });
+  const giveSlot = () => {
+    active -= 1;
+    waiters.shift()?.();
+  };
+
+  return {
+    takeSlot,
+    giveSlot,
+    full: () => limit !== undefined && active >= limit,
+    waitingStage: () => `waiting for a free slot - ${active} of ${limit} pulses running at once (parallel-jobs)`,
+    setMaxRunning(count: number | undefined) {
+      limit = count !== undefined && count >= 1 ? Math.floor(count) : undefined;
+      // Raised: the jobs waiting for a slot that now has room start.
+      while (waiters.length > 0 && (limit === undefined || active < limit)) waiters.shift()!();
+    },
+  };
+}
+
+function jobActivity(job: Job, place: LedgerPlace, signal: AbortSignal, changed: () => void, log: () => JobLog | undefined) {
+  const { project } = place;
+  let transcriptChars = 0;
+  return {
+    signal,
+    job: { id: job.id, kind: job.kind, summary: job.summary },
+    ...(project !== undefined ? { project } : {}),
+    ...(job.module !== undefined ? { module: job.module } : {}),
+    specConflict(conflict: SpecConflict) {
+      job.specConflict = conflict;
+      this.transcript({
+        kind: "stage",
+        text: `the spec contradicts itself: functional specs ${conflict.specs.map((spec) => `${spec.module}:${spec.funcId}`).join(" and ")} cannot both hold`,
+      });
+      changed();
+    },
+    stage(label: string) {
+      job.stage = label;
+      record({ kind: "job.stage", label: firstLine(label, 300) }, place);
+      this.transcript({ kind: "stage", text: label });
+      changed();
+    },
+    spec(spec: BuildingSpec | undefined) {
+      // The same functionality going on to its next stage keeps its clock; another starts a new one.
+      const since = spec !== undefined && job.building?.label === spec.label ? job.building.since : Date.now();
+      job.building = spec === undefined ? undefined : { ...spec, since };
+      if (spec !== undefined) this.transcript({ kind: "spec", text: `${spec.label}\n${spec.text}` });
+      changed();
+    },
+    transcript(entry: TranscriptEntry) {
+      log()?.entry(entry);
+      // The screen keeps the clipped text; the log has the whole.
+      const { full: _full, ...shown } = entry;
+      entry = shown;
+      const last = job.transcript.at(-1);
+      // Deltas of a running reply join the entry they continue - the same agent's.
+      if ((entry.kind === "text" || entry.kind === "thinking") && last?.kind === entry.kind && last.agent?.label === entry.agent?.label) {
+        last.text += entry.text;
+      } else {
+        job.transcript.push({ ...entry });
+      }
+      transcriptChars += entry.text.length;
+      while (transcriptChars > MAX_TRANSCRIPT_CHARS && job.transcript.length > 1) {
+        transcriptChars -= job.transcript.shift()!.text.length;
+      }
+    },
+    activity(line: string) {
+      job.activity = [...job.activity, line].slice(-ACTIVITY_LINES);
+      changed();
+    },
+    note(line: string) {
+      log()?.note(line);
+    },
+    usage(spent: UsageReport) {
+      job.usage = {
+        input: job.usage.input + spent.input,
+        output: job.usage.output + spent.output,
+        cacheRead: job.usage.cacheRead + spent.cacheRead,
+        cacheWrite: job.usage.cacheWrite + spent.cacheWrite,
+        cost: job.usage.cost + spent.cost,
+      };
+      changed();
+    },
+    agent(report: AgentReport) {
+      addAgentReport(job.agents, report);
+    },
+    now(label: string | undefined, opts?: { keepSince?: boolean }) {
+      job.now = label === undefined ? undefined : { label, since: opts?.keepSince && job.now ? job.now.since : Date.now() };
+      changed();
+    },
+  };
+}
+
+function recordQueuedJob(input: StartJobInput, place: LedgerPlace, blockers: string[], configModule?: string) {
+  record(
+    {
+      kind: "job.queued",
+      jobKind: input.kind,
+      summary: firstLine(input.summary, 300),
+      ...(input.pulse !== undefined ? { pulse: input.pulse } : {}),
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.model !== undefined ? { model: input.model } : {}),
+      ...(configModule !== undefined ? { configModule } : {}),
+      ...(input.cases !== undefined ? { cases: input.cases } : {}),
+      waitingOn: blockers,
+      ...(input.follows !== undefined ? { follows: input.follows } : {}),
+    },
+    place,
+  );
+  // Its ***plain diff, whole: what an earlier session's pulse regenerated is read back from the ledger.
+  if (input.diff !== undefined && input.diff.trim() !== "")
+    record({ kind: "job.diff", diff: input.diff, ...(input.diffWhere !== undefined ? { where: input.diffWhere } : {}) }, place);
 }
