@@ -16,7 +16,6 @@
   "src/capture/map.ts::importTargets": {"cyclomatic":26,"cognitive":38},
   "src/capture/map.ts::buildOrder": {"cognitive":16},
   "src/capture/progress.ts::reportProgress": {"cyclomatic":24,"cognitive":22},
-  "src/capture/subagent.ts::createSubagentRegistry": {"lines":122},
   "src/chat/btw.ts::transcriptOf": {"cognitive":24},
   "src/chat/chat-commands-work.ts::registerRegenerate::regenerate.handler": {"cognitive":18},
   "src/chat/chat-commands-work.ts::shownAfterCommand": {"params":7},

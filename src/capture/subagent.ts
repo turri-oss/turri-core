@@ -166,59 +166,10 @@ export function createSubagentRegistry(options: { onChange?(subagent: SubagentRu
     recordActivity(id, line) {
       const run = byId.get(id);
       if (run === undefined) return;
-      const trimmed = line.trim();
-      if (trimmed === "") return;
-      run.activity.push(trimmed);
-      if (run.activity.length > MAX_SUBAGENT_ACTIVITY) run.activity.splice(0, run.activity.length - MAX_SUBAGENT_ACTIVITY);
-      notify(run, false);
+      appendActivity(run, line.trim(), notify);
     },
     sink(id, sinkOptions = {}) {
-      return {
-        stage: () => {},
-        activity: (line) => {
-          const trimmed = line.trim();
-          sinkOptions.onActivity?.(trimmed);
-          const run = byId.get(id);
-          if (run === undefined || trimmed === "") return;
-          run.activity.push(trimmed);
-          if (run.activity.length > MAX_SUBAGENT_ACTIVITY) run.activity.splice(0, run.activity.length - MAX_SUBAGENT_ACTIVITY);
-          notify(run, false);
-        },
-        now: (label, nowOptions) => {
-          const run = byId.get(id);
-          if (run === undefined) return;
-          if (label === undefined) run.now = undefined;
-          else run.now = { label, since: nowOptions?.keepSince === true && run.now !== undefined ? run.now.since : Date.now() };
-          notify(run, false);
-        },
-        usage: (spent) => {
-          const run = byId.get(id);
-          if (run === undefined) return;
-          run.usage = {
-            input: run.usage.input + spent.input,
-            output: run.usage.output + spent.output,
-            cacheRead: run.usage.cacheRead + spent.cacheRead,
-            cacheWrite: run.usage.cacheWrite + spent.cacheWrite,
-            cost: run.usage.cost + spent.cost,
-          };
-          notify(run, false);
-        },
-        agent: (tally) => {
-          const run = byId.get(id);
-          if (run === undefined) return;
-          addAgentReport(run.agents, tally);
-          if (tally.model !== undefined && tally.model !== "") run.model = tally.model;
-          notify(run, false);
-        },
-        transcript: (entry) => {
-          const run = byId.get(id);
-          if (run === undefined) return;
-          run.transcript.push(entry);
-          if (run.transcript.length > MAX_SUBAGENT_TRANSCRIPT) run.transcript.splice(0, run.transcript.length - MAX_SUBAGENT_TRANSCRIPT);
-          notify(run, false);
-        },
-        ...(sinkOptions.signal !== undefined ? { signal: sinkOptions.signal } : {}),
-      };
+      return registrySink(() => byId.get(id), notify, sinkOptions);
     },
     finish(id, status, error) {
       const run = byId.get(id);
@@ -230,6 +181,63 @@ export function createSubagentRegistry(options: { onChange?(subagent: SubagentRu
       if (error !== undefined && error !== "") run.error = error;
       notify(run, true);
     },
+  };
+}
+
+function appendActivity(run: SubagentRun, trimmed: string, notify: (run: SubagentRun) => void): void {
+  if (trimmed === "") return;
+  run.activity.push(trimmed);
+  if (run.activity.length > MAX_SUBAGENT_ACTIVITY) run.activity.splice(0, run.activity.length - MAX_SUBAGENT_ACTIVITY);
+  notify(run);
+}
+
+function registrySink(
+  getRun: () => SubagentRun | undefined,
+  notify: (run: SubagentRun) => void,
+  options: NonNullable<Parameters<SubagentRegistry["sink"]>[1]>,
+): ActivitySink {
+  return {
+    stage: () => {},
+    activity: (line) => {
+      const trimmed = line.trim();
+      options.onActivity?.(trimmed);
+      const run = getRun();
+      if (run !== undefined) appendActivity(run, trimmed, notify);
+    },
+    now: (label, nowOptions) => {
+      const run = getRun();
+      if (run === undefined) return;
+      if (label === undefined) run.now = undefined;
+      else run.now = { label, since: nowOptions?.keepSince === true && run.now !== undefined ? run.now.since : Date.now() };
+      notify(run);
+    },
+    usage: (spent) => {
+      const run = getRun();
+      if (run === undefined) return;
+      run.usage = {
+        input: run.usage.input + spent.input,
+        output: run.usage.output + spent.output,
+        cacheRead: run.usage.cacheRead + spent.cacheRead,
+        cacheWrite: run.usage.cacheWrite + spent.cacheWrite,
+        cost: run.usage.cost + spent.cost,
+      };
+      notify(run);
+    },
+    agent: (tally) => {
+      const run = getRun();
+      if (run === undefined) return;
+      addAgentReport(run.agents, tally);
+      if (tally.model !== undefined && tally.model !== "") run.model = tally.model;
+      notify(run);
+    },
+    transcript: (entry) => {
+      const run = getRun();
+      if (run === undefined) return;
+      run.transcript.push(entry);
+      if (run.transcript.length > MAX_SUBAGENT_TRANSCRIPT) run.transcript.splice(0, run.transcript.length - MAX_SUBAGENT_TRANSCRIPT);
+      notify(run);
+    },
+    ...(options.signal !== undefined ? { signal: options.signal } : {}),
   };
 }
 
