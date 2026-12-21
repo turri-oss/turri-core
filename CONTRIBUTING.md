@@ -32,8 +32,11 @@ Before you open the pull request:
 npm run check       # the pull request checks on source and tests, including lint and API reports
 npm run check:full  # use instead to also test the packed package
 npm run format      # apply Prettier if the formatting check fails
+npm run complexity  # see the functions over the complexity limits
 npx vitest run tests/codebase/records.test.ts   # one file, while you work
 ```
+
+When a change reduces an existing [complexity allowance](docs/development.md#complexity), run `npm run complexity:update` and include the baseline change. New violations and increases fail the check.
 
 Add a test in the matching `tests/<library>/` folder. See [test layout](docs/development.md#test-layout). No test calls a model: an agent is scripted by mocking `src/agent/pi.ts` with a stub that calls the session's tools itself - `tests/conformance/conformance-loop.test.ts` is the example to follow. The tests that run real commands behind the OS sandbox are skipped on a machine without one. The same typecheck and suite run on every pull request, with a check of its commits; for a contribution from outside, the maintainer starts them, and they must pass before it is merged.
 

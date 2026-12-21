@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 // TypeScript checks types and unused names; Prettier owns layout. Lint mistakes those checks miss.
 export default defineConfig(
   {
-    files: ["src/**/*.ts", "tests/**/*.{ts,mts}", "vitest*.config.ts", "scripts/*.mjs", "*.config.mjs"],
+    files: ["src/**/*.ts", "tests/**/*.{ts,mts}", "vitest*.config.ts", "scripts/*.{ts,mjs}", "*.config.mjs"],
     languageOptions: { parser: tseslint.parser },
     rules: {
       "no-async-promise-executor": "error",
@@ -21,7 +21,7 @@ export default defineConfig(
   },
   {
     // The .mts consumers resolve against the tarball only, in test:package.
-    files: ["src/**/*.ts", "tests/**/*.ts", "vitest*.config.ts"],
+    files: ["src/**/*.ts", "tests/**/*.ts", "scripts/*.ts", "vitest*.config.ts"],
     languageOptions: { parserOptions: { project: "./tsconfig.tests.json", tsconfigRootDir: import.meta.dirname } },
     plugins: { "@typescript-eslint": tseslint.plugin },
     rules: {
