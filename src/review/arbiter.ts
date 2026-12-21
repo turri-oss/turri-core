@@ -1,6 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
+import { confinedTools, runStructuredAgent } from "../agent/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { REVIEWER_CALLS } from "./conformance-review.ts";
 
@@ -130,23 +130,20 @@ export async function arbitrateReview<P extends ReviewedProblem>(options: Arbite
     },
   }) as ToolDefinition;
   const fence = confinedTools({ workdir: options.workdir, read: options.read, write: [], noBash: true });
-  const session = await createExecutor({
-    cwd: options.workdir,
-    customTools: [submit, ...fence.tools],
-    tools: [...fence.names, "submit_ruling"],
-    model: options.model,
-    label: `${options.label} arbiter`,
-    role: "arbiter",
-    system: fence.note,
-    task: arbiterPrompt(options),
-    budget: { calls: REVIEWER_CALLS, finish: ["submit_ruling"] },
-  });
-  try {
-    await ask(session, BEGIN, options.onDelta);
-    if (ruling === undefined) await ask(session, renderPrompt("regenerate/arbiter-no-ruling"), options.onDelta);
-  } finally {
-    session.dispose();
-  }
+  await runStructuredAgent(
+    {
+      cwd: options.workdir,
+      customTools: [submit, ...fence.tools],
+      tools: [...fence.names, "submit_ruling"],
+      model: options.model,
+      label: `${options.label} arbiter`,
+      role: "arbiter",
+      system: fence.note,
+      task: arbiterPrompt(options),
+      budget: { calls: REVIEWER_CALLS, finish: ["submit_ruling"] },
+    },
+    { received: () => ruling !== undefined, reminder: () => renderPrompt("regenerate/arbiter-no-ruling"), onDelta: options.onDelta },
+  );
   return ruling;
 }
 

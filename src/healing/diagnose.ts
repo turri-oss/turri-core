@@ -1,6 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
+import { confinedTools, runStructuredAgent } from "../agent/index.ts";
 import { debugDir } from "../ledger/index.ts";
 import { debugMode } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
@@ -78,26 +78,20 @@ export async function diagnoseFailure(options: {
     },
   }) as ToolDefinition;
   const fence = confinedTools({ workdir: options.projectDir, read: [options.projectDir, options.harnessDir], write: [], noBash: true });
-  const session = await createExecutor({
-    cwd: options.projectDir,
-    customTools: [submit, ...fence.tools],
-    tools: [...fence.names, "submit_diagnosis"],
-    model: options.model,
-    label: `${options.job.summary} diagnosis`,
-    role: "diagnosis",
-    system: fence.note,
-    task: diagnosisPrompt(options),
-    budget: { calls: DIAGNOSIS_CALLS, finish: ["submit_diagnosis"] },
-  });
-  try {
-    await ask(session, BEGIN);
-    if (diagnosis === undefined) await ask(session, renderPrompt("regenerate/diagnose-no-diagnosis"));
-  } catch (error) {
-    // Without a diagnosis the person still gets both failures, as they were - and the ledger why there is none.
-    if (diagnosis === undefined) throw error;
-  } finally {
-    session.dispose();
-  }
+  await runStructuredAgent(
+    {
+      cwd: options.projectDir,
+      customTools: [submit, ...fence.tools],
+      tools: [...fence.names, "submit_diagnosis"],
+      model: options.model,
+      label: `${options.job.summary} diagnosis`,
+      role: "diagnosis",
+      system: fence.note,
+      task: diagnosisPrompt(options),
+      budget: { calls: DIAGNOSIS_CALLS, finish: ["submit_diagnosis"] },
+    },
+    { received: () => diagnosis !== undefined, reminder: () => renderPrompt("regenerate/diagnose-no-diagnosis"), acceptAfterError: true },
+  );
   return diagnosis;
 }
 

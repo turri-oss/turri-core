@@ -21,3 +21,4 @@ export { askedForCommandLine, refusal, selfInvocation, skillShell, TOOLS_NOT_CLI
 export { createServiceTools } from "./services.ts";
 export { toolingFileTools } from "./tooling-tools.ts";
 export { createWebTools, WEB_TOOLS } from "./web.ts";
+export { askForSubmission, runStructuredAgent } from "./structured.ts";

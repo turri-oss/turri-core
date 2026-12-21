@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, confinedTools, createExecutor, createWebTools, WEB_TOOLS } from "../agent/index.ts";
+import { confinedTools, runStructuredAgent, createWebTools, WEB_TOOLS } from "../agent/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { runTiming, type ScriptRun } from "../workbench/index.ts";
@@ -139,23 +139,20 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
     write: [],
     noBash: true,
   });
-  const session = await createExecutor({
-    cwd: input.buildDir,
-    customTools: [submit, ...createWebTools(), ...fence.tools],
-    tools: [...fence.names, ...WEB_TOOLS, "submit_diagnosis"],
-    ...(input.model !== undefined ? { model: input.model } : {}),
-    label: `${input.label} debugger`,
-    role: "debugger",
-    system: [fence.note, projectAgentsBlock(projectAgentsFiles(input.buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
-    task: debugPrompt(input),
-    budget: { calls: DEBUGGER_CALLS, finish: ["submit_diagnosis"] },
-  });
-  try {
-    await ask(session, BEGIN, input.onDelta);
-    if (found === undefined) await ask(session, renderPrompt("regenerate/debugger-no-diagnosis"), input.onDelta);
-  } finally {
-    session.dispose();
-  }
+  await runStructuredAgent(
+    {
+      cwd: input.buildDir,
+      customTools: [submit, ...createWebTools(), ...fence.tools],
+      tools: [...fence.names, ...WEB_TOOLS, "submit_diagnosis"],
+      ...(input.model !== undefined ? { model: input.model } : {}),
+      label: `${input.label} debugger`,
+      role: "debugger",
+      system: [fence.note, projectAgentsBlock(projectAgentsFiles(input.buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
+      task: debugPrompt(input),
+      budget: { calls: DEBUGGER_CALLS, finish: ["submit_diagnosis"] },
+    },
+    { received: () => found !== undefined, reminder: () => renderPrompt("regenerate/debugger-no-diagnosis"), onDelta: input.onDelta },
+  );
   return found;
 }
 

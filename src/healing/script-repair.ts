@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { join, relative } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, createExecutor, toolingFileTools } from "../agent/index.ts";
+import { runStructuredAgent, toolingFileTools } from "../agent/index.ts";
 import { findTestScripts, MODULES_DIR, projectAgentsBlock, projectAgentsFiles, slashed, testingScriptSkill, type ScriptKind } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
@@ -130,27 +130,24 @@ export async function repairTestingScript(options: {
     otherwise: "A setting of any other kind is the person's: leave it, and say so in submit_script_repair.",
   });
   const tools = [...fence, submit];
-  const session = await createExecutor({
-    cwd: projectDir,
-    customTools: tools,
-    tools: tools.map((tool) => tool.name),
-    model: options.model,
-    label: `${options.job.summary} script repair`,
-    // An agent of its own on the main chat model - models: chat, else harness-model - not the coding agent's.
-    role: "chat",
-    // What a testing script must do: the skill that writes it, as its rules.
-    system: [skillRules(options.harnessDir, kinds), projectAgentsBlock(projectAgentsFiles(projectDir), { code: true })]
-      .filter((part) => part !== "")
-      .join("\n\n"),
-    task: repairPrompt({ ...options, kinds, skills, tooling }),
-    budget: { calls: REPAIR_CALLS, finish: ["submit_script_repair"] },
-  });
-  try {
-    await ask(session, BEGIN);
-    if (submitted === undefined) await ask(session, renderPrompt("regenerate/script-repair-no-result"));
-  } finally {
-    session.dispose();
-  }
+  await runStructuredAgent(
+    {
+      cwd: projectDir,
+      customTools: tools,
+      tools: tools.map((tool) => tool.name),
+      model: options.model,
+      label: `${options.job.summary} script repair`,
+      // An agent of its own on the main chat model - models: chat, else harness-model - not the coding agent's.
+      role: "chat",
+      // What a testing script must do: the skill that writes it, as its rules.
+      system: [skillRules(options.harnessDir, kinds), projectAgentsBlock(projectAgentsFiles(projectDir), { code: true })]
+        .filter((part) => part !== "")
+        .join("\n\n"),
+      task: repairPrompt({ ...options, kinds, skills, tooling }),
+      budget: { calls: REPAIR_CALLS, finish: ["submit_script_repair"] },
+    },
+    { received: () => submitted !== undefined, reminder: () => renderPrompt("regenerate/script-repair-no-result") },
+  );
   // What changed is the files', whatever the agent says: tooling a changed config names now is looked at too.
   const after = snapshot([...new Set([...tooling, ...projectTooling(projectDir)])]);
   const changed = changedFiles(before, after);

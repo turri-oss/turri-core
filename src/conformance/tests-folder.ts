@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
+import { confinedTools, runStructuredAgent } from "../agent/index.ts";
 import { listFiles } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
@@ -83,32 +83,29 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
   const files = listFiles(place.code);
   const fence = confinedTools({ workdir: place.code, read: [place.code], write: [], noBash: true });
   try {
-    const session = await createExecutor({
-      cwd: place.code,
-      customTools: [submit, ...fence.tools],
-      tools: [...fence.names, "submit_tests_folder"],
-      ...(options.model !== undefined ? { model: options.model } : {}),
-      label: `${options.label} tests folder`,
-      // A planning call, once a codebase: where its conformance tests belong in its layout.
-      role: "planner",
-      system: fence.note,
-      task: renderPrompt("regenerate/tests-folder", {
-        code: place.code,
-        files:
-          files.length === 0
-            ? "(none)"
-            : `${files.slice(0, FILES_SHOWN).join("\n")}${files.length > FILES_SHOWN ? `\n… and ${files.length - FILES_SHOWN} more` : ""}`,
-        hasScript: script !== undefined,
-        script: script ?? "",
-      }),
-      budget: { calls: CHOOSER_CALLS, finish: ["submit_tests_folder"] },
-    });
-    try {
-      await ask(session, BEGIN, options.onDelta);
-      if (chosen === undefined) await ask(session, renderPrompt("regenerate/tests-folder-none"), options.onDelta);
-    } finally {
-      session.dispose();
-    }
+    await runStructuredAgent(
+      {
+        cwd: place.code,
+        customTools: [submit, ...fence.tools],
+        tools: [...fence.names, "submit_tests_folder"],
+        ...(options.model !== undefined ? { model: options.model } : {}),
+        label: `${options.label} tests folder`,
+        // A planning call, once a codebase: where its conformance tests belong in its layout.
+        role: "planner",
+        system: fence.note,
+        task: renderPrompt("regenerate/tests-folder", {
+          code: place.code,
+          files:
+            files.length === 0
+              ? "(none)"
+              : `${files.slice(0, FILES_SHOWN).join("\n")}${files.length > FILES_SHOWN ? `\n… and ${files.length - FILES_SHOWN} more` : ""}`,
+          hasScript: script !== undefined,
+          script: script ?? "",
+        }),
+        budget: { calls: CHOOSER_CALLS, finish: ["submit_tests_folder"] },
+      },
+      { received: () => chosen !== undefined, reminder: () => renderPrompt("regenerate/tests-folder-none"), onDelta: options.onDelta },
+    );
   } catch (error) {
     // Choosing is a help, not a gate: with no choice, the tests get a folder of their own.
     reportActivity(
