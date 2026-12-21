@@ -1,16 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { extname, basename, resolve, relative } from "node:path";
-import {
-  refuseIfModelIsBlind,
-  confinedTools,
-  createServiceTools,
-  createExecutor,
-  createWebTools,
-  WEB_TOOLS,
-  type TurnOptions,
-  ask,
-  BEGIN,
-} from "../agent/index.ts";
+import { refuseIfModelIsBlind, BEGIN } from "../agent/index.ts";
 import {
   type WorkStart,
   startWork,
@@ -56,8 +46,6 @@ import {
   projectRootFor,
   requireTestScripts,
   slashed,
-  projectAgentsBlock,
-  projectAgentsFiles,
   staticChecksOnly,
 } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
@@ -79,9 +67,7 @@ import {
   withTestingScripts,
   type ScriptRun,
   recordNote,
-  notesForSession,
-  createLoopWatch,
-  createWorkLedger,
+  PulseAgentSession,
   notesToRead,
   withNotes,
   SUBMIT_WORK_NOTE,
@@ -89,7 +75,6 @@ import {
   runConformanceScript,
   runUnitScript,
   createMyDiffTool,
-  CONFORMANCE_COMPACTION,
   inventoryTests,
   findTestRemovals,
   removalChallengePrompt,
@@ -267,9 +252,7 @@ export async function regenerateConformanceTests(options: RegenerateConformanceT
     const outcome = await verifySuite(run, agent);
     return await finishRun(run, agent, outcome);
   } finally {
-    agent.executor.dispose();
-    run.review?.dispose();
-    await agent.services.stopAll();
+    await agent.dispose(run.review);
   }
 }
 
@@ -389,23 +372,7 @@ async function openAgent(run: SuiteRun) {
     runs,
     unitRuns,
   } = run;
-  // The conformance agent: its file tools and its shell read and write the tests folder and the code alike - it writes
-  // the tests, and fixes the code where they show it wrong. The full outputs of test runs come through read_output.
-  const fence = confinedTools({
-    workdir: conformanceDir,
-    read: [conformanceDir, buildDir, specFolder],
-    write: [conformanceDir, buildDir],
-    reportsEnvironment: true,
-  });
-  // Its notes are the tests' own, beside them: what it learns of black-box testing this module is no coding agent's to
-  // read. It reads the code's too.
-  const notes = notesForSession(conformanceDir, `${label} conformance`);
-  // Its own runs of the suite, watched for a loop - edits that go back and forth, in the code or the tests, while the failure stays.
-  const loop = createLoopWatch(buildDir, conformanceDir);
-  // What it starts to try the code - a server - stopped when the run ends.
-  const services = createServiceTools({ dir: buildDir, read: [buildDir, conformanceDir], write: [buildDir, conformanceDir] });
-  // What it hands over at the end of a turn, for its reviewer.
-  const work = createWorkLedger();
+  const session = new PulseAgentSession({ role: "conformance", buildDir, testsDir: conformanceDir, specFolder, label: `${label} conformance` });
   const codeNotes = notesToRead(buildDir);
   const task = [
     withNotes(prompt, conformanceDir),
@@ -422,61 +389,28 @@ async function openAgent(run: SuiteRun) {
   ].join("\n");
   stage(`starting the conformance agent${options.model ? ` (${options.model})` : ""}`);
   // One session for the whole run: its task is its instructions, its work compacted as it gets longer.
-  const executor = await createExecutor({
-    cwd: conformanceDir,
-    customTools: [
-      notes.tool,
-      notes.gapTool,
-      work.tool,
-      ...createWebTools(),
-      ...fence.tools,
-      createScriptTool({
-        kind: "conformance",
-        script: scripts.conformance,
-        run: () => runConformanceScript(buildDir, [conformanceDir], scripts),
-        runs,
-        onRun: options.onRun,
-        watch: loop,
-      }),
-      createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit!), runs: unitRuns }),
-      createMyDiffTool({ dir: conformanceDir, what: "tests" }, { dir: buildDir, what: "code" }),
-      ...services.tools,
-      createSpecConflictTool({ moduleName, scope, onRaise: (conflict) => void (raised.conflict = conflict) }),
-      createCopyResourceTool({ resources: linkedResources, dir: conformanceDir }),
-    ],
-    tools: [
-      ...fence.names,
-      "run_conformance_tests",
-      "run_unit_tests",
-      "my_diff",
-      ...services.names,
-      "update_notes",
-      "report_spec_gap",
-      "report_spec_conflict",
-      "submit_work",
-      "copy_resource",
-      ...WEB_TOOLS,
-    ],
-    model: options.model,
-    label: `${label} conformance agent`,
-    role: "conformance",
-    system: [fence.note, workspaceBlock({ dir: conformanceDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(conformanceDir), { code: true })]
-      .filter((part) => part !== "")
-      .join("\n\n"),
-    task,
-    compaction: { instructions: CONFORMANCE_COMPACTION },
-    checkEnvironment: { run: () => runConformanceScript(buildDir, [conformanceDir], scripts), script: scripts.conformance!, kind: "conformance" },
-    images: resourceImages(linkedResources),
-  });
-
-  let response = "";
-  /** A turn of the conformance agent. */
-  const askAgent = async (text: string, turn?: TurnOptions): Promise<string> => {
-    response = await ask(executor, text, options.onDelta, turn);
-    return response;
-  };
-
-  return { executor, services, askAgent, notes, loop, work, response: () => response };
+  const runSuite = () => runConformanceScript(buildDir, [conformanceDir], scripts);
+  try {
+    await session.open({
+      checks: [
+        createScriptTool({ kind: "conformance", script: scripts.conformance, run: runSuite, runs, onRun: options.onRun, watch: session.loop }),
+        createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit!), runs: unitRuns }),
+        createMyDiffTool({ dir: conformanceDir, what: "tests" }, { dir: buildDir, what: "code" }),
+      ],
+      conflict: createSpecConflictTool({ moduleName, scope, onRaise: (conflict) => void (raised.conflict = conflict) }),
+      copy: createCopyResourceTool({ resources: linkedResources, dir: conformanceDir }),
+      workspace: workspaceBlock({ dir: conformanceDir, hasMyDiff: true }),
+      model: options.model,
+      onDelta: options.onDelta,
+      task,
+      checkEnvironment: { run: runSuite, script: scripts.conformance!, kind: "conformance" },
+      images: resourceImages(linkedResources),
+    });
+    return session;
+  } catch (error) {
+    await session.dispose(run.review);
+    throw error;
+  }
 }
 
 interface Outcome {

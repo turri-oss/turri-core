@@ -13,7 +13,7 @@ import {
   resourceFile,
   getInheritedFunctionalSpecs,
 } from "../plain/index.ts";
-import { confinedTools, createServiceTools, refuseIfModelIsBlind, createExecutor, createWebTools, WEB_TOOLS, ask, BEGIN } from "../agent/index.ts";
+import { refuseIfModelIsBlind, type createExecutor, ask, BEGIN } from "../agent/index.ts";
 import {
   newlyBased,
   startWork,
@@ -53,8 +53,6 @@ import {
   sealOldCode,
   isWithin,
   configForSpec,
-  projectAgentsBlock,
-  projectAgentsFiles,
   modelSpec,
   inheritModel,
   modelOnly,
@@ -63,9 +61,7 @@ import { untilUnitTestsReviewed } from "../review/index.ts";
 import {
   gapMark,
   type TestRun,
-  createLoopWatch,
-  notesForSession,
-  createWorkLedger,
+  PulseAgentSession,
   createMyDiffTool,
   createCanItFailTool,
   withNotes,
@@ -74,7 +70,6 @@ import {
   SUBMIT_WORK_NOTE,
   createScriptTool,
   runUnitScript,
-  CODER_COMPACTION,
   type TestRemoval,
   inventoryTests,
   findTestRemovals,
@@ -248,11 +243,10 @@ async function implementChange(job: CodingJob): Promise<CodeOutcome> {
   } = job;
   const { buildDir } = tip;
   const { work } = agent;
-  const executor = await agent.open();
-
   const { steering } = options;
   try {
-    const turns = codingTurns(executor, options, stage);
+    const executor = await agent.open();
+    const turns = codingTurns(executor, agent.session, steering, stage);
     stage("turri is implementing the spec change");
     const draft = draftChecks(buildDir, digestsBefore, options.cases?.again ?? [], stage);
     await turns.send(BEGIN);
@@ -277,11 +271,10 @@ async function implementChange(job: CodingJob): Promise<CodeOutcome> {
       stage("checking the working notes were left");
       await agent.notes.ensureWritten((next) => ask(executor, next, options.onDelta, NOTES_TURN), passedOutcome("unit testing script"));
     }
-    return { verified, unitReviewStopped, response: turns.response(), ...checks.progress };
+    return { verified, unitReviewStopped, response: agent.session.response(), ...checks.progress };
   } finally {
     if (steering !== undefined) steering.deliver = undefined;
-    executor.dispose();
-    await agent.services.stopAll();
+    await agent.session.dispose();
   }
 }
 
@@ -318,12 +311,10 @@ function recordRestructure(target: CodeTarget, diff: string): regeneratePlainDif
   return undefined;
 }
 
-function codingTurns(executor: Executor, options: regeneratePlainDiffOptions, stage: CodeTarget["stage"]) {
-  let response = "";
+function codingTurns(executor: Executor, session: PulseAgentSession, steering: JobSteering | undefined, stage: CodeTarget["stage"]) {
   const send: Send = async (text) => {
-    response = await ask(executor, text, options.onDelta);
+    await session.askAgent(text);
   };
-  const steering = options.steering;
   // The loop reaches the agent in its turn while there is one; between turns a steer waits for the next.
   if (steering !== undefined) {
     steering.deliver = (text) => {
@@ -342,7 +333,7 @@ function codingTurns(executor: Executor, options: regeneratePlainDiffOptions, st
     await send(text);
     return true;
   };
-  return { send, steerIfWaiting, response: () => response };
+  return { send, steerIfWaiting };
 }
 
 /** Inventory removals and draft requests share the pulse's budget, including after a review. */
@@ -706,19 +697,13 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
   const { buildDir } = tip;
   const { specFolder, linkedResources, prompt } = brief;
   const runs: TestRun[] = [];
-  // Its own runs of the unit tests, watched for a loop - edits that go back and forth while the failure stays.
-  const loop = createLoopWatch(buildDir);
-  const fence = confinedTools({ workdir: buildDir, read: [buildDir, specFolder], write: [buildDir], reportsEnvironment: true });
-  const notes = notesForSession(buildDir, `${moduleName} spec change`);
-  // What it hands over at the end of a turn, for its reviewer.
-  const work = createWorkLedger();
+  const session = new PulseAgentSession({ role: "coding", buildDir, specFolder, label: `${moduleName} spec change` });
+  const { work, loop, notes } = session;
   // What it checks its own work with: the diff its reviewer is shown, and whether a test catches a bug - neither decides anything.
   const gate = createUnitGate(buildDir, scripts.unit);
   // can_it_fail, for the coding agent and its reviewer: on unless mutation-testing says otherwise.
   const mutationTesting = configForSpec(tip.plainFile).mutationTesting !== false;
   const selfChecks = [createMyDiffTool({ dir: buildDir, what: "code" }), ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit })] : [])];
-  // A server it built, it can start and try from outside - stopped when it is done.
-  const services = createServiceTools({ dir: buildDir });
   // The script its work is judged by.
   const task = [
     withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
@@ -732,41 +717,17 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
     await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
     stage(`starting the coding agent${options.model ? ` (${options.model})` : ""}`);
     // One session for the whole change: its task is its instructions, its work compacted as it gets longer.
-    return createExecutor({
-      cwd: buildDir,
-      customTools: [
-        notes.tool,
-        notes.gapTool,
-        work.tool,
-        ...createWebTools(),
-        createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit), runs, watch: loop }),
-        ...selfChecks,
-        ...services.tools,
-        ...fence.tools,
-        createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
-      ],
-      tools: [
-        ...fence.names,
-        "run_unit_tests",
-        ...selfChecks.map((tool) => tool.name),
-        ...services.names,
-        "update_notes",
-        "report_spec_gap",
-        "submit_work",
-        "copy_resource",
-        ...WEB_TOOLS,
-      ],
+    const runUnit = () => runUnitScript(buildDir, scripts.unit);
+    return session.open({
+      checks: [createScriptTool({ kind: "unit", script: scripts.unit, run: runUnit, runs, watch: loop }), ...selfChecks],
+      copy: createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
       model: options.model,
-      label: `${moduleName} spec change coding agent`,
-      role: "coding",
-      system: [fence.note, workspaceBlock({ dir: buildDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(buildDir), { code: true })]
-        .filter((part) => part !== "")
-        .join("\n\n"),
+      onDelta: options.onDelta,
+      workspace: workspaceBlock({ dir: buildDir, hasMyDiff: true }),
       task,
-      compaction: { instructions: CODER_COMPACTION },
       images: resourceImages(linkedResources),
-      checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit), script: scripts.unit, kind: "unit" },
+      checkEnvironment: { run: runUnit, script: scripts.unit, kind: "unit" },
     });
   }
-  return { task, open, gate, loop, notes, services, work, runs, mutationTesting };
+  return { task, open, gate, loop, notes, session, work, runs, mutationTesting };
 }

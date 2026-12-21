@@ -51,3 +51,4 @@ export {
   type TestRemoval,
   type TestRun,
 } from "./testing.ts";
+export { PulseAgentSession } from "./pulse-agent.ts";
