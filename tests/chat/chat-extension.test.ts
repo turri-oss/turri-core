@@ -115,6 +115,58 @@ const contextOf = (hasUI: boolean, ui: Record<string, unknown> = {}) => ({
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
 
+describe("work shared by the session's chats", () => {
+  it("changes chat activity before reporting the first pulse running and the last pulse ending", async () => {
+    writeFileSync(join(project, "config.turri.yaml"), "parallel-jobs: 2\nsentinel: false\n");
+    const order: string[] = [];
+    const session = createTurriCore({ onJobChange: (job) => order.push(`${job.kind} ${job.status}`) });
+    session.onChats(() => order.push("activity"));
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      const first = session.jobs.start({
+        kind: "regenerate",
+        summary: "first",
+        run: async () => {
+          await blocked;
+          return { report: "done" };
+        },
+      });
+      const second = session.jobs.start({ kind: "conformance", summary: "second", run: async () => ({ report: "done" }) });
+      await session.jobs.wait(second.id);
+      release();
+      await session.jobs.wait(first.id);
+      expect(order.filter((entry) => !entry.endsWith("queued"))).toEqual([
+        "activity",
+        "regenerate running",
+        "conformance running",
+        "conformance succeeded",
+        "activity",
+        "regenerate succeeded",
+      ]);
+    } finally {
+      release();
+      await session.dispose();
+    }
+  });
+
+  it("stops forwarding incidents and counting agent calls when the session closes", async () => {
+    const { reportModelEvent } = await import("../../src/context/activity.ts");
+    const events: SessionEvent[] = [];
+    const session = createTurriCore({ onEvent: (event) => events.push(event) });
+    const report = () => {
+      reportModelEvent({ kind: "provider_stall", role: "planner" });
+      reportModelEvent({ kind: "call", role: "planner", usage: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0.25 } });
+    };
+    report();
+    await session.dispose();
+    report();
+    expect(events).toEqual([expect.objectContaining({ type: "incident" }), { type: "agentCost", role: "planner", cost: 0.25, total: 0.25 }]);
+  });
+});
+
 describe("the banner of each chat", () => {
   it("names in the banner who runs turri - the front end as it said it, else the core", async () => {
     const { coreIdentity } = await import("../../src/system/environment.ts");

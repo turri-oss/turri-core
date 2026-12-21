@@ -28,7 +28,6 @@
   "src/chat/chat-context.ts::projectConfigBlock::settings": {"cyclomatic":34},
   "src/chat/chat-lifecycle.ts::titleOf": {"cognitive":16},
   "src/chat/chat-model.ts::followHarnessModel::check": {"cyclomatic":21,"cognitive":19},
-  "src/chat/extension.ts::createTurriCore": {"lines":171},
   "src/chat/login-command.ts::registerLogin::login.handler": {"cyclomatic":27,"cognitive":35},
   "src/chat/loop-tools.ts::regenerateTool::regenerate.execute::whenBuildable()": {"cognitive":16},
   "src/chat/pulse-checkpoint.ts::runPulseCheckpoint": {"lines":129,"cyclomatic":30},

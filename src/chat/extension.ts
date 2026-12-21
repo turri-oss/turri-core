@@ -194,6 +194,78 @@ export function createTurriCore(
   // The AWS region the project's Bedrock models need, before any model is called - a host has no shell to export it in.
   applyBedrockRegion(cwd);
   let core: TurriCore | undefined;
+  let checkpoints: PulseCheckpoints | undefined;
+  const { jobs, subagents } = sessionJobs(
+    cwd,
+    host,
+    options.repairsScripts,
+    () => core,
+    () => checkpoints,
+  );
+  const launches = sessionLaunchTrack(cwd, jobs, host, () => core);
+  sessionLaunches.set(jobs, launches);
+  if (options.captured !== undefined) projectHooks.set(jobs, { captured: options.captured });
+  let closeLedger: (() => void) | undefined;
+  const spending = createSessionSpending();
+  core = createChats({
+    spending,
+    onDispose: () => {
+      checkpoints?.dispose();
+      stopModelEvents();
+      closeLedger?.();
+      setClient(undefined);
+    },
+    cwd,
+    launches,
+    host,
+    jobs,
+    subagents,
+    extension: (pi, link) => turriExtension(pi, core!, link),
+    // A finished pulse goes to the sentinel when the project wants one - read as each pulse finishes - the person asked
+    // first under `sentinel: ask`, and what they choose for the project written.
+    sentinel: () => sentinelSetting(cwd),
+    sentinelStart: (job) => sentinelStartNotice(job, cwd),
+    setSentinel: (on) => void writeSetting(cwd, "sentinel", on),
+    ignored: (notice) => keepGuidance(cwd, ignoredGuidance(notice)),
+    ...(options.persist !== undefined ? { persist: options.persist } : {}),
+    ...(options.dialogs !== undefined ? { dialogs: options.dialogs } : {}),
+  });
+  const session = core;
+  checkpoints = sessionCheckpoints(session);
+  hosts.set(jobs, host);
+  // What the model is told of where the person watches the work, deep in the tools too: the host's surface, or the terminal.
+  setSurface(jobs, host.surface);
+  // What this session does, as facts, in the project's .turri/ledger - a pulse's own in its project. Said once, in the
+  // chat shown, when it cannot be written.
+  if (ledgerWanted()) {
+    closeLedger = startLedger({
+      mode,
+      project: cwd,
+      warn: (message) => session.notify(message, "warning"),
+    });
+  }
+  // What a turri that was killed left running - its commands' process groups - stopped as this one starts.
+  const orphans = sweepOrphanedGroups();
+  if (orphans > 0) {
+    emitSessionEvent(host, { type: "orphansStopped", count: orphans });
+    // Said in the chat shown; a front end hears it as orphansStopped, not again as a notification.
+    session.notify(`Stopped ${orphans} process group${orphans === 1 ? "" : "s"} a turri that was killed left running.`, "info", { notification: false });
+  }
+  const stopModelEvents = followModelEvents(session, spending);
+  // Sub-agents think as hard as the chat that started them, not pi's default - and reach the providers its extensions
+  // registered - a company's own gateway - which they load none of.
+  inheritThinkingLevel(() => session.instanceInScope()?.thinkingLevel() as never);
+  inheritProviders(() => session.instanceInScope()?.context()?.modelRegistry);
+  return core;
+}
+
+function sessionJobs(
+  cwd: string,
+  host: TurriHost,
+  repairsScripts: boolean | undefined,
+  core: () => TurriCore | undefined,
+  checkpoints: () => PulseCheckpoints | undefined,
+) {
   // One activity light for every chat. Only plan changes need to read the plan; streaming job updates do not.
   let planning = false;
   const running = new Set<string>();
@@ -214,7 +286,7 @@ export function createTurriCore(
           .some((row) => row.planning !== undefined) ?? false;
     else if (job.status === "running" && (job.kind === "regenerate" || job.kind === "conformance")) running.add(job.id);
     else running.delete(job.id);
-    if (busy() !== before) core?.changed();
+    if (busy() !== before) core()?.changed();
   };
   // Finished work is announced twice, to two audiences, because pi treats them differently - see ChatInstance.announce:
   // in the chat that asked for it, or the one shown when that is closed.
@@ -245,7 +317,7 @@ export function createTurriCore(
     // With nobody to fix a testing script a pulse failed on - no front end, so no sentinel and no chat - an agent on the
     // main model looks at how it failed, fixes the script as the sentinel would where it is at fault, and the pulse runs
     // again. It is shown the failure with what the pulse's transcript holds of it: the failing run, the stages.
-    ...(options.repairsScripts === true
+    ...(repairsScripts === true
       ? {
           repair: (job: Job, fault: ScriptFault, moduleDir?: string) =>
             repairTestingScript({
@@ -260,22 +332,25 @@ export function createTurriCore(
       : {}),
     onChange: (job) => {
       updateActivity(job);
-      checkpoints?.watch(job);
+      checkpoints()?.watch(job);
       host.onJobChange?.(job);
     },
     onFinish: (job) => {
       updateActivity(job);
-      checkpoints?.stop(job.id);
+      checkpoints()?.stop(job.id);
       host.onJobChange?.(job);
       // Queued again as another job: that one says how it went.
       if (job.replacedBy !== undefined) return;
-      core?.jobFinished(job);
+      core()?.jobFinished(job);
     },
   });
-  let checkpoints: PulseCheckpoints | undefined;
+  return { jobs, subagents };
+}
+
+function sessionLaunchTrack(cwd: string, jobs: JobRegistry, host: TurriHost, core: () => TurriCore | undefined) {
   // The session's launches (docs/launch.md): a codebase's one at a time, the newest commit winning, on the coding model
   // of the codebase - and what the sentinel waits on of them.
-  const launches = createSessionLaunches({
+  return createSessionLaunches({
     cwd,
     jobs,
     model: (plainFile) => launchModel(workLoops.get(jobs)?.from.ctx, plainFile),
@@ -285,7 +360,7 @@ export function createTurriCore(
       } catch {
         /* a host that throws still has the launch in the track */
       }
-      core?.launchChanged(launch);
+      core()?.launchChanged(launch);
     },
     onOutput: (launch, text) => {
       try {
@@ -295,35 +370,11 @@ export function createTurriCore(
       }
     },
   });
-  sessionLaunches.set(jobs, launches);
-  if (options.captured !== undefined) projectHooks.set(jobs, { captured: options.captured });
-  let closeLedger: (() => void) | undefined;
-  const spending = createSessionSpending();
-  core = createChats({
-    spending,
-    onDispose: () => {
-      checkpoints?.dispose();
-      stopModelEvents();
-      closeLedger?.();
-      setClient(undefined);
-    },
-    cwd,
-    launches,
-    host,
-    jobs,
-    subagents,
-    extension: (pi, link) => turriExtension(pi, core!, link),
-    // A finished pulse goes to the sentinel when the project wants one - read as each pulse finishes - the person asked
-    // first under `sentinel: ask`, and what they choose for the project written.
-    sentinel: () => sentinelSetting(cwd),
-    sentinelStart: (job) => sentinelStartNotice(job, cwd),
-    setSentinel: (on) => void writeSetting(cwd, "sentinel", on),
-    ignored: (notice) => keepGuidance(cwd, ignoredGuidance(notice)),
-    ...(options.persist !== undefined ? { persist: options.persist } : {}),
-    ...(options.dialogs !== undefined ? { dialogs: options.dialogs } : {}),
-  });
-  const session = core;
-  checkpoints = createPulseCheckpoints({
+}
+
+function sessionCheckpoints(session: TurriCore) {
+  const { cwd } = session;
+  return createPulseCheckpoints({
     cwd,
     active: () => session.canOpen && session.chats().some((chat) => chat.role !== SENTINEL),
     model: (job) => {
@@ -338,28 +389,13 @@ export function createTurriCore(
     },
     deliver: (job, finding) => session.jobCheckpoint(job, finding),
   });
-  hosts.set(jobs, host);
-  // What the model is told of where the person watches the work, deep in the tools too: the host's surface, or the terminal.
-  setSurface(jobs, host.surface);
-  // What this session does, as facts, in the project's .turri/ledger - a pulse's own in its project. Said once, in the
-  // chat shown, when it cannot be written.
-  if (ledgerWanted()) {
-    closeLedger = startLedger({
-      mode,
-      project: cwd,
-      warn: (message) => session.notify(message, "warning"),
-    });
-  }
-  // What a turri that was killed left running - its commands' process groups - stopped as this one starts.
-  const orphans = sweepOrphanedGroups();
-  if (orphans > 0) {
-    emitSessionEvent(host, { type: "orphansStopped", count: orphans });
-    // Said in the chat shown; a front end hears it as orphansStopped, not again as a notification.
-    session.notify(`Stopped ${orphans} process group${orphans === 1 ? "" : "s"} a turri that was killed left running.`, "info", { notification: false });
-  }
+}
+
+function followModelEvents(session: TurriCore, spending: ReturnType<typeof createSessionSpending>) {
+  const { host } = session;
   // A pulse's provider failing and waited out, or a turn turri ended itself: said in the chat shown as it happens - the
   // job panel's activity holds it too, but scrolls by.
-  const stopModelEvents = onModelEvent((event) => {
+  return onModelEvent((event) => {
     const line = describeTurnIncident(event);
     if (line !== undefined) {
       emitSessionEvent(host, { type: "incident", event, text: line });
@@ -372,11 +408,6 @@ export function createTurriCore(
       emitSessionEvent(host, { type: "agentCost", role: event.role, cost, total });
     }
   });
-  // Sub-agents think as hard as the chat that started them, not pi's default - and reach the providers its extensions
-  // registered - a company's own gateway - which they load none of.
-  inheritThinkingLevel(() => session.instanceInScope()?.thinkingLevel() as never);
-  inheritProviders(() => session.instanceInScope()?.context()?.modelRegistry);
-  return core;
 }
 
 /** turri's stand-in for a model, one a session: its chats may share pi's registry, where it stays while any is on it. */
