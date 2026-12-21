@@ -12,7 +12,8 @@ import {
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTurri, type Turri, type TurriEvent } from "../../src/session/session.ts";
+import { createTurri } from "../../src/session/session.ts";
+import { type Turri, type TurriEvent } from "../../src/session/contracts.ts";
 
 /**
  * A person's chat that cannot be on harness-model sends nothing to a model however its turn starts - typed, or a message

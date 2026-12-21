@@ -132,7 +132,7 @@ function askUser(chat: number, question: string, turn = new AbortController()): 
 /** A front end asking through those dialogs. */
 const asking = (dialogs: AskUserIO) => ({
   frontend: {
-    ask: (question: import("../../src/session/session.ts").Question, { signal }: { signal: AbortSignal }) =>
+    ask: (question: import("../../src/session/contracts.ts").Question, { signal }: { signal: AbortSignal }) =>
       question.kind === "select"
         ? dialogs.select(question.title, question.options, question.context, question.at, { signal })
         : dialogs.input(question.title, question.context, { signal }),

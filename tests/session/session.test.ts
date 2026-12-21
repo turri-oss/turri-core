@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { TurriEvent } from "../../src/session/session.ts";
+import type { TurriEvent } from "../../src/session/contracts.ts";
 
 /**
  * turri's session as every front end opens it (session.ts): with none - unattended - with turri making the chats' pi
@@ -317,6 +317,22 @@ describe("a session's events", () => {
 });
 
 describe("a front end's chats, on sessions turri makes", () => {
+  it("keeps the surviving handle live when a hidden chat closes and another opens", async () => {
+    const turri = await createTurri({ frontend: {} });
+    try {
+      const chat = await turri.chats.open();
+      const hidden = await turri.chats.open({ focus: false });
+      await turri.chats.close(hidden.id);
+      const next = await turri.chats.open({ focus: false });
+      expect(turri.chats.focused()).toBe(chat.id);
+      expect(turri.chats.get(next.id)?.session).toBe(next.session);
+      await expect(hidden.stop()).rejects.toSatisfy(code("chat-closed"));
+      expect(await chat.stop()).toBe("idle");
+    } finally {
+      await turri.dispose();
+    }
+  });
+
   it("are built with turri's extension and the front end's, and focused unless asked not to be", async () => {
     const built: string[] = [];
     const turri = await createTurri({ frontend: { extensions: [() => void built.push("front end")] } });

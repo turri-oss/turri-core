@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writePlain } from "../support/index.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
 import type { LaunchAgentInput } from "../../src/launch/launch-agent.ts";
-import type { TurriEvent } from "../../src/session/session.ts";
+import type { TurriEvent } from "../../src/session/contracts.ts";
 
 /**
  * What a session sends as it goes on, unasked: a launch's agent's words as they stream, and the spec map as it changes

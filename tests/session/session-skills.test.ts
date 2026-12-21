@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunSkillOptions } from "../../src/skills/genome.ts";
-import type { SkillReport } from "../../src/session/session.ts";
+import type { SkillReport } from "../../src/session/contracts.ts";
 
 /**
  * A skill run through the session (`skills.run`), outside any chat: which skill it runs, and what it says of it. No
