@@ -3,7 +3,7 @@ import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolDefiniti
 import { Type } from "typebox";
 import { PULSE_CHECKPOINT_MESSAGE, sendChatMessage } from "./chat-entries.ts";
 import { chatBusy } from "./chat-idle.ts";
-import type { ChatLink } from "./chats.ts";
+import type { ChatLink } from "./chat-contracts.ts";
 import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
 import { describeAgents, withActivity } from "../context/index.ts";
 import { readLedger } from "../ledger/index.ts";

@@ -41,7 +41,9 @@ export {
 } from "./chat-entries.ts";
 export type { ModelOutOfReach } from "./chat-model.ts";
 export { plannedLoop, sessionLaunchesOf, sessionLoop } from "./chat-state.ts";
-export { interruptChat, MAX_CHATS, savedChatFiles, type ChatInfo, type ChatState, type ChatStatus, type TurriCore, type TurriHost } from "./chats.ts";
+export { interruptChat } from "./chat-lifecycle.ts";
+export { MAX_CHATS, type ChatInfo, type ChatState, type ChatStatus, type TurriCore, type TurriHost } from "./chat-contracts.ts";
+export { savedChatFiles } from "./chats.ts";
 export type { SessionEvent, SkillProgress } from "./events.ts";
 export { createTurriCore } from "./extension.ts";
 export { haltLaunched } from "./loop-tools.ts";

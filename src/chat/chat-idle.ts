@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ChatLink } from "./chats.ts";
+import type { ChatLink } from "./chat-contracts.ts";
 
 /**
  * Whether a chat is busy, for what turri tells it of its own accord - a background skill run's end - and so waits: its

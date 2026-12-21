@@ -1,16 +1,9 @@
 import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { currentChat, inChat } from "../../src/context/chat-scope.ts";
-import {
-  createChats,
-  INTERRUPT_SETTLE_MS,
-  interruptChat,
-  MAX_CHATS,
-  scopedToChat,
-  type ChatLink,
-  type Stoppable,
-  type TurriCore,
-} from "../../src/chat/chats.ts";
+import { createChats, scopedToChat } from "../../src/chat/chats.ts";
+import { INTERRUPT_SETTLE_MS, interruptChat, type Stoppable } from "../../src/chat/chat-lifecycle.ts";
+import { MAX_CHATS, type ChatLink, type TurriCore } from "../../src/chat/chat-contracts.ts";
 import { createJobRegistry, type Job } from "../../src/pulses/jobs.ts";
 
 /** A pi session as the session follows it: its events, sent by the test. */
@@ -104,6 +97,18 @@ function frontEndSession() {
 }
 
 describe("the chats of a session", () => {
+  it("keeps the shown chat when a hidden neighbour closes, then selects the remaining chat", async () => {
+    const { core } = session();
+    const first = await core.open();
+    const second = await core.open();
+    const hidden = await core.open({ hidden: true });
+    await core.close(hidden.id);
+    expect(core.shown()).toBe(second.id);
+    await core.close(second.id);
+    expect(core.shown()).toBe(first.id);
+    expect(core.chats().map((chat) => chat.id)).toEqual([first.id]);
+  });
+
   it(`opens up to ${MAX_CHATS} chats, each shown as it opens, and refuses one more`, async () => {
     const { core } = session();
     for (let index = 0; index < MAX_CHATS; index += 1) await core.open();

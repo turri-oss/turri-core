@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { ChatLink, TurriCore } from "./chats.ts";
+import type { ChatLink, TurriCore } from "./chat-contracts.ts";
 import { appendChatEntry, sendChatMessage, NOTICE_ENTRY, NOTICE_OVER_ENTRY, CONCLUDED_ENTRY } from "./chat-entries.ts";
 import { projectModels, readProjectConfig, roleModel } from "../project/index.ts";
 import {

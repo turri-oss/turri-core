@@ -1,186 +1,133 @@
-import { existsSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { resolve, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { applyBedrockRegion } from "../models/index.ts";
-import { BACKGROUND_NOTE, doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText } from "./background-skills.ts";
-import { skillRunStarted } from "./btw.ts";
 import { createSubagentRegistry, subagentTool } from "../capture/index.ts";
-import { asking, askUserVia, chatAskUserTool, conversationContext, hostDialogs, NO_USER_ANSWER, recordExchange, type Exchange } from "./chat-ask.ts";
+import { askUserVia, chatAskUserTool, NO_USER_ANSWER, type Exchange } from "./chat-ask.ts";
 import { registerCapture } from "./chat-commands-capture.ts";
-import { askOnTheSide, registerLaunch, registerSideQuestions, tellLaunch } from "./chat-commands-side.ts";
+import { tellLaunch, registerLaunch, registerSideQuestions } from "./chat-commands-side.ts";
 import {
   asksOneByOne,
   COMMAND_OUTCOME,
   COMMAND_STARTED_REACTION,
   CONFORM_REFUSED_REACTION,
   CONFORM_STEPS_REACTION,
-  conformTool,
   echoCommand,
   fromWorkingDir,
   funcIdsNamedFirst,
   moduleNamedFirst,
   nextFrame,
-  registerBind,
-  registerCheckPlain,
-  registerDrift,
-  registerRegenerate,
   shownAfterCommand,
   toldAfterCommand,
+  registerCheckPlain,
+  registerRegenerate,
+  registerDrift,
+  registerBind,
 } from "./chat-commands-work.ts";
 import {
-  CAPTURE_HINT,
   chatRulesBlock,
-  conversationSystemPrompt,
   machineBlock,
   machineNeeds,
-  NEW_PROJECT,
   parallelJobs,
   projectConfigBlock,
-  registerBranding,
   turnOnConformance,
   withGlobalAgents,
+  conversationSystemPrompt,
+  NEW_PROJECT,
+  CAPTURE_HINT,
+  registerBranding,
 } from "./chat-context.ts";
 import {
-  appendChatEntry,
-  framedForModel,
+  sendChatMessage,
+  SPEC_CONFLICT_MESSAGE,
+  SENTINEL_PULSE_MESSAGE,
+  SENTINEL_CHECK_MESSAGE,
+  SENTINEL_RESUME_MESSAGE,
   JOB_LANDED_MESSAGE,
   NOTICE_ANSWER_MESSAGE,
-  sendChatMessage,
-  SENTINEL_CHECK_MESSAGE,
-  SENTINEL_PULSE_MESSAGE,
-  SENTINEL_RESUME_MESSAGE,
-  SKILL_MESSAGE_ENTRY,
-  SPEC_CONFLICT_MESSAGE,
+  framedForModel,
 } from "./chat-entries.ts";
-import { announceJob, JOB_FINISHED_REACTION, pulseEndNote, registerJobTools, specConflictTask } from "./chat-job-tools.ts";
-import { followHarnessModel, nothingSent, outOfReachText, type NothingSent } from "./chat-model.ts";
-import { unqueue } from "./chat-queue.ts";
+import { JOB_FINISHED_REACTION, pulseEndNote, announceJob, specConflictTask, registerJobTools } from "./chat-job-tools.ts";
+import { type NothingSent, nothingSent, followHarnessModel, outOfReachText } from "./chat-model.ts";
 import { supersededByTurri } from "./chat-skills.ts";
 import {
-  backgroundSkillFor,
-  backgroundSkillQueue,
-  backgroundSkillRuns,
-  chatModelOf,
-  conversationModel,
-  hosts,
-  jobModel,
-  launchModel,
   plannedLoop,
-  projectHooks,
-  sessionLaunches,
   sessionLaunchesOf,
   sessionLoop,
   shownJobs,
-  skillCwd,
-  workLoopFor,
   workLoops,
+  launchModel,
+  sessionLaunches,
+  projectHooks,
+  hosts,
+  chatModelOf,
 } from "./chat-state.ts";
-import { createChats, scopedToChat, type ChatLink, type TurriCore, type TurriHost } from "./chats.ts";
-import { describeTurnIncident, JobStoppedError, onModelEvent, setClient, type ClientInfo } from "../context/index.ts";
-import { describeDiagnosis, diagnoseFailure, repairTestingScript, type ScriptFault } from "../healing/index.ts";
-import { createSessionLaunches, launchedDir, launchText, runningLaunched, type Launch } from "../launch/index.ts";
+import { createChats, scopedToChat } from "./chats.ts";
+import type { TurriHost, TurriCore, ChatLink } from "./chat-contracts.ts";
+import { type ClientInfo, setClient, onModelEvent, describeTurnIncident } from "../context/index.ts";
+import { diagnoseFailure, describeDiagnosis, type ScriptFault, repairTestingScript } from "../healing/index.ts";
+import { createSessionLaunches, runningLaunched, launchText, launchedDir, type Launch } from "../launch/index.ts";
 import { ledgerWanted, startLedger } from "../ledger/index.ts";
 import {
-  chatHarnessModel,
-  CONFIG_FILE,
-  configEditGuard,
-  configModuleFor,
-  configWriteRefusal,
-  CONFORMANCE_OFF_REFUSAL,
-  conformanceBlock,
-  conformanceTestsOnIn,
-  isTestingScriptName,
-  modelOnly,
   modelSpec,
-  moduleConfigFile,
-  moduleOfTestPlainFile,
-  projectDirOf,
+  modelOnly,
   projectModels,
   readProjectConfig,
-  scriptKindOfSkill,
-  skillRunDir,
-  slashed,
-  withConfigModule,
   writeSetting,
+  chatHarnessModel,
+  conformanceBlock,
+  conformanceTestsOnIn,
+  configWriteRefusal,
+  configEditGuard,
+  isTestingScriptName,
 } from "../project/index.ts";
 import { loadRules } from "../prompts/index.ts";
+import { type Job, type JobRegistry, createJobRegistry, failureEvidence, describeModules, didNotPass, testingScriptChanged } from "../pulses/index.ts";
 import {
-  createJobRegistry,
-  describeModules,
-  didNotPass,
-  failureEvidence,
-  shouldWait,
-  testingScriptChanged,
-  writingScript,
-  type Job,
-  type JobRegistry,
-} from "../pulses/index.ts";
-import {
-  conversationCommand,
-  conversationSettled,
-  conversationWriting,
+  sweepOrphanedGroups,
   machineChange,
   machineChangeReason,
-  runsBuiltCode,
-  sweepOrphanedGroups,
   writesPlain,
+  runsBuiltCode,
+  conversationWriting,
+  conversationCommand,
+  conversationSettled,
 } from "../sandbox/index.ts";
 import {
-  checkedSpecs,
-  ignoredGuidance,
+  sentinelSetting,
+  sentinelStartNotice,
   keepGuidance,
-  landedNote,
-  pulseEndsBlock,
+  ignoredGuidance,
   SENTINEL,
   SENTINEL_TOOLS,
   sentinelBrief,
-  sentinelCheckBrief,
-  sentinelPrompt,
-  sentinelSetting,
-  sentinelStartNotice,
-  specConflictNotice,
   type SentinelCheck,
+  sentinelCheckBrief,
+  checkedSpecs,
+  specConflictNotice,
+  landedNote,
+  sentinelPrompt,
+  pulseEndsBlock,
 } from "../sentinel/index.ts";
-import {
-  catalogueLine,
-  chosenCommand,
-  createCommandGate,
-  describeGates,
-  discoverSkills,
-  interruptedRun,
-  leftOutNote,
-  runSkill,
-  skillStatus,
-  startedByCommandOnly,
-  startPicked,
-  type Reporter,
-  type SkillMessages,
-} from "../skills/index.ts";
+import { discoverSkills, createCommandGate, chosenCommand, startPicked } from "../skills/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
 import {
-  askedForCommandLine,
-  beginCapture,
-  captureConsole,
-  changedFiles,
-  createWebTools,
-  describeCaptured,
-  inheritProviders,
-  inheritThinkingLevel,
-  plainEditableFiles,
-  refusal,
-  selfInvocation,
-  TOOLS_NOT_CLI,
-  withCacheLifetimes,
   type AskUserIO,
+  inheritThinkingLevel,
+  inheritProviders,
+  withCacheLifetimes,
+  TOOLS_NOT_CLI,
+  selfInvocation,
+  askedForCommandLine,
+  refusal,
+  beginCapture,
 } from "../agent/index.ts";
-import { driftTool, haltTool, regenerateTool, toldByWaitingCall } from "./loop-tools.ts";
-import { checkPlainTool } from "./parse-tool.ts";
-import { checkpointDelivery, createPulseCheckpoints, type PulseCheckpoints } from "./pulse-checkpoint.ts";
-import { noticeDialogs, registerSentinel } from "./sentinel-chat.ts";
-import { emitSessionEvent, type SkillProgress } from "./events.ts";
+import { toldByWaitingCall } from "./loop-tools.ts";
+import { type PulseCheckpoints, createPulseCheckpoints, checkpointDelivery } from "./pulse-checkpoint.ts";
+import { registerSentinel, noticeDialogs } from "./sentinel-chat.ts";
+import { emitSessionEvent } from "./events.ts";
 import { createSessionSpending } from "./spending.ts";
 import { setSurface } from "./surface.ts";
+import { registerCultivate } from "./cultivate.ts";
 
 export {
   asksOneByOne,
@@ -434,6 +381,7 @@ export function createTurriCore(
 
 /** turri's stand-in for a model, one a session: its chats may share pi's registry, where it stays while any is on it. */
 const standIns = new WeakMap<TurriCore, NothingSent>();
+
 function standInOf(session: TurriCore): NothingSent {
   let standIn = standIns.get(session);
   if (standIn === undefined) standIns.set(session, (standIn = nothingSent()));
@@ -842,513 +790,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
   // codebase, as the chat tasks them: a capture's writers, and any chat's.
   pi.registerTool(subagentTool({ cwd, model: chatModelOf, ...(session.subagents !== undefined ? { registry: session.subagents } : {}) }));
 
-  const { skills } = discoveredSkills;
-  if (skills.length === 0) return;
-
-  const catalogue = skills.map(catalogueLine).join("\n");
-  const pendingNote = leftOutNote(discoveredSkills);
-
-  // The command puts what was typed in the chat, as the person's message, for the model to run it with what follows as
-  // its context.
-  for (const skill of skills.filter((s) => s.commandOnly)) {
-    pi.registerCommand(skill.name, {
-      description: `Start ${skill.name}${skill.steps.length > 1 ? ` - ${skill.steps.map((step) => step.name).join(" → ")}` : ""}: /${skill.name} [what you want]`,
-      handler: async (args) => {
-        gate.typed(skill.name);
-        pi.sendUserMessage(`/${skill.name}${args.trim() !== "" ? ` ${args.trim()}` : ""}`, { deliverAs: "followUp" });
-      },
-    });
-  }
-
-  // A skill that runs in the background: started, and the turn goes on; its end comes back to this chat once it is idle.
-  const skillRunEnds = skillRunDelivery(pi, link, contextNow);
-  pi.on("session_shutdown", (event) => {
-    if (event.reason !== "quit") return;
-    for (const waiting of backgroundSkillQueue.values()) for (const run of waiting.splice(0)) run.drop();
-    for (const controller of backgroundSkillRuns.values()) controller.abort();
-  });
-  const startInBackground = (
-    skill: (typeof skills)[number],
-    params: { context?: string },
-    plainFile: string | undefined,
-    ctx: ExtensionContext,
-  ): { text: string; details: { background: true; started?: false } & ReturnType<typeof runDetails> } => {
-    // A module of another project - a capture's - has its skill run there: what it writes is that project's.
-    const where = skillCwd(cwd, plainFile);
-    const key = `${where}\0${skill.name}`;
-    const kind = scriptKindOfSkill(skill.name);
-    const shown = plainFile !== undefined ? slashed(relative(cwd, plainFile)) || basename(plainFile) : undefined;
-    if (backgroundSkillRuns.has(key)) {
-      const waiting = backgroundSkillQueue.get(key) ?? [];
-      const runningFor = backgroundSkillFor.get(key);
-      // Another module's run waits its turn - its testing script counted as being written from now, so the modules that
-      // need it wait for it rather than start with another's. The same module's, or one for none, is the run under way.
-      if (plainFile === undefined || runningFor === undefined || runningFor === plainFile || waiting.some((run) => run.plainFile === plainFile)) {
-        return {
-          text: `${skill.name} is running in the background already; what it does comes back to this chat when it ends. Nothing new was started.`,
-          details: { background: true, started: false },
-        };
-      }
-      const configModule = configModuleFor(plainFile);
-      const held =
-        kind !== undefined ? writingScript({ project: projectDirOf(plainFile), kind, ...(configModule !== undefined ? { configModule } : {}) }) : () => {};
-      waiting.push({
-        plainFile,
-        // Started before the hold is let go: the module is never seen with no script being written in between.
-        start: () => {
-          try {
-            startInBackground(skill, params, plainFile, ctx);
-          } catch (error) {
-            const why = `did not start: ${error instanceof Error ? error.message : String(error)}`;
-            skillRunEnds.put({
-              skill: skill.name,
-              ok: false,
-              line: `${skill.name} ${why}.`,
-              task: failedTask(skill.name, why, undefined, kind),
-              ...runDetails(kind, shown),
-            });
-          } finally {
-            held();
-          }
-        },
-        drop: held,
-      });
-      backgroundSkillQueue.set(key, waiting);
-      return {
-        text: `${skill.name} is running in the background for ${slashed(relative(cwd, runningFor)) || basename(runningFor)}; the run for ${shown} starts once it ends, and what it does comes back to this chat then.${kind !== undefined ? ` Until it has written its ${kind === "unit" ? "unit testing script" : "conformance testing script"}, the modules that need it wait for it.` : ""} Do not start it again.`,
-        details: { background: true, ...runDetails(kind, shown) },
-      };
-    }
-    const model = skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx);
-    const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
-    // While it writes a testing script, the modules that need it wait for it rather than fail for want of it.
-    const written =
-      kind !== undefined
-        ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
-        : () => {};
-    const controller = new AbortController();
-    backgroundSkillRuns.set(key, controller);
-    backgroundSkillFor.set(key, plainFile);
-    const context = [
-      conversationContext(ctx, params.context),
-      shown !== undefined
-        ? `It is for ${shown}${configModule !== undefined ? `, built with ${moduleConfigFile(configModule)} over ${CONFIG_FILE}` : ""}.`
-        : undefined,
-      BACKGROUND_NOTE,
-    ]
-      .filter((part) => part !== undefined && part.trim() !== "")
-      .join("\n\n");
-    const filesBefore = plainEditableFiles(where);
-    const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
-    const quiet: Reporter = { step: () => {}, artifact: () => {}, gate: () => {}, judge: () => {}, outcome: () => {} };
-    const about = runDetails(kind, shown);
-    const end = (ended: { ok: true; changed: string[] } | { ok: false; why: string; output?: string }) =>
-      skillRunEnds.put(
-        ended.ok
-          ? { skill: skill.name, ok: true, line: doneLine(skill.name, ended.changed, kind), ...about }
-          : { skill: skill.name, ok: false, line: `${skill.name} ${ended.why}.`, task: failedTask(skill.name, ended.why, ended.output, kind), ...about },
-      );
-    void captureConsole(() =>
-      withConfigModule(configModule, () =>
-        runSkill({
-          skillDir: skill.dir,
-          signal: controller.signal,
-          cwd: where,
-          runDir: skillRunDir(where, skill.name),
-          report: quiet,
-          context,
-          ...(model !== undefined ? { model } : {}),
-          // Nobody is asked: a gate that cannot be satisfied stands.
-          escalate: async () => false,
-        }),
-      ),
-    )
-      .then(({ result }) => {
-        // Its own: the chat went on meanwhile, and what it wrote is not the run's.
-        const changed = ownChanges(changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())), kind);
-        if (!result.ok) end({ ok: false, why: "stopped at a review gate, with no approved artifact", output: result.output });
-        else if (writes && changed.length === 0) end({ ok: false, why: "ended having changed no file in the project", output: result.output });
-        else end({ ok: true, changed });
-      })
-      .catch((error: unknown) => {
-        // Stopped as turri quits: nobody is left to tell.
-        if (error instanceof JobStoppedError) return;
-        end({ ok: false, why: `failed: ${error instanceof Error ? error.message : String(error)}` });
-      })
-      .finally(() => {
-        backgroundSkillRuns.delete(key);
-        backgroundSkillFor.delete(key);
-        // The next module's run, waiting its turn, starts before this one's hold is let go.
-        backgroundSkillQueue.get(key)?.shift()?.start();
-        written();
-      });
-    return {
-      text: startedText(skill.name, {
-        ...(model !== undefined ? { model } : {}),
-        ...(shown !== undefined ? { plainFile: shown } : {}),
-        ...(kind !== undefined ? { kind } : {}),
-      }),
-      details: { background: true, ...about },
-    };
-  };
-
-  pi.registerTool({
-    name: "cultivate",
-    label: "Cultivate",
-    description:
-      "Execute one of this project's gated skills end to end. The skill's steps, review gates and " +
-      "judges are enforced by the harness, so a gated skill's result has already passed review when it comes back; a skill " +
-      "without gates is not reviewed. Every result says which files the run changed in the project.\n\n" +
-      `Available skills:\n${catalogue}${pendingNote}`,
-    promptSnippet: "cultivate: run a gated skill - its steps and review gates enforced by turri",
-    promptGuidelines: [
-      "When a request matches a skill listed in cultivate's description, call cultivate instead of doing the work yourself. Doing it by hand skips the review gates.",
-      "A skill marked as started only by the person runs only from its command: a message that is its command - /<name> what they want - is the person starting it, and so is an option starting with it that they picked in your ask_user. Call cultivate for it at once, with what they said as context. Never call cultivate for one otherwise.",
-      // pi lists .agents/skills among its own skills too: read and followed by hand, a skill's gates would be skipped.
-      "A skill cultivate lists may also be among your own skills, from the project's .agents/skills: run it with cultivate all the same, never by reading its SKILL.md and following it.",
-      "cultivate returns the reviewed artifact and a trace of every gate decision. Report the artifact to the user; do not rewrite it.",
-      "A skill that runs in the background returns at once: go on with the turn, without waiting or telling the person to wait. Its end comes back to this chat by itself - a line when it did its work, a message to act on when it did not.",
-      "If cultivate fails, say so and stop. Never carry out the skill's work yourself in the conversation - the gates and the judges are the point of running it, and an unreviewed hand-run silently drops them.",
-      "Always pass `context` to cultivate, summarising what the user has already told you.",
-    ],
-    executionMode: "sequential",
-    parameters: Type.Object({
-      skill: Type.String({
-        description: `Skill name. One of: ${skills.map((s) => s.name).join(", ")}`,
-      }),
-      context: Type.Optional(
-        Type.String({
-          description:
-            "Everything the user has already told you that this skill would otherwise ask for - what " +
-            "they are building, for whom, any decisions already made, names they have used. The skill " +
-            "runs in its own session and cannot see this conversation, so whatever you leave out it " +
-            "will ask again.",
-        }),
-      ),
-      resume: Type.Optional(
-        Type.Boolean({
-          description:
-            "Continue the run of this skill that was interrupted here - by a restart, a crash - from the step " +
-            "it was in, with its session as it was. Use when the user wants to carry on where they left off.",
-        }),
-      ),
-      fresh: Type.Optional(
-        Type.Boolean({
-          description: "Start a new run even though an interrupted one exists here, discarding it.",
-        }),
-      ),
-      plainFile: Type.Optional(
-        Type.String({
-          description:
-            "The module the skill's work is for - its .plain file, e.g. backend.plain: a testing script is written for that module, named in its config, " +
-            "on its coding model. Omitted: the project's.",
-        }),
-      ),
-    }),
-    async execute(_id, params, signal, onUpdate, ctx) {
-      const skill = skills.find((s) => s.name === params.skill);
-      if (!skill) {
-        return {
-          content: [{ type: "text" as const, text: `Unknown skill '${params.skill}'. Available: ${skills.map((s) => s.name).join(", ")}` }],
-          details: {},
-        };
-      }
-      if (!gate.mayStart(skill)) return { content: [{ type: "text" as const, text: startedByCommandOnly(skill.name) }], details: { notStarted: true } };
-      // The conformance testing script is for conformance tests: none is written while they are off.
-      const plainFile = params.plainFile !== undefined && params.plainFile.trim() !== "" ? resolve(cwd, params.plainFile.trim()) : undefined;
-      // A module of another project - a capture's - has its skill run there: what it writes is that project's.
-      const where = skillCwd(cwd, plainFile);
-      if (scriptKindOfSkill(skill.name) === "conformance" && !conformanceTestsOnIn(where)) {
-        return {
-          content: [{ type: "text" as const, text: `${skill.name} writes the conformance testing script, for conformance tests. ${CONFORMANCE_OFF_REFUSAL}` }],
-          details: { notStarted: true },
-        };
-      }
-      if (plainFile !== undefined && !existsSync(plainFile)) {
-        return { content: [{ type: "text" as const, text: `There is no ${params.plainFile} here. Nothing was started.` }], details: { notStarted: true } };
-      }
-
-      // A skill that runs in the background, in a chat - where its end can come back to: started, and the turn goes on.
-      if (skill.background && !shouldWait(ctx.mode, undefined)) {
-        gate.started(skill.name);
-        const started = startInBackground(skill, params, plainFile, ctx);
-        return { content: [{ type: "text" as const, text: started.text }], details: started.details };
-      }
-
-      // A new run clears the run folder. An interrupted one is not thrown away by accident:
-      // whether to pick it up or start over is the user's call.
-      const runDir = skillRunDir(where, skill.name);
-      const interrupted = interruptedRun(runDir, skill.name);
-      if (interrupted !== undefined && params.resume !== true && params.fresh !== true) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text:
-                `There is an interrupted run of ${skill.name} here${interrupted.step ? `, stopped in its ${interrupted.step} step` : ""} ` +
-                `(last active ${interrupted.updatedAt}). Ask the user whether to continue it or start over, then call ` +
-                "cultivate again with resume: true or fresh: true. Nothing has been started.",
-            },
-          ],
-          details: { interrupted },
-        };
-      }
-
-      // Its command is used up: started again later, it is typed again.
-      gate.started(skill.name);
-      // What the person said to it while it ran, its agent having read it: told to this chat's agent with the result.
-      const heard: string[] = [];
-      const messages: SkillMessages = {
-        open: (tell) => {
-          skillMessage = tell;
-        },
-        read: (text) => {
-          heard.push(text);
-          const session = link.session();
-          // Read by the skill's agent, not this one: out of this chat's queue, and into its chat where it was read.
-          void (session !== undefined ? unqueue(session, text) : Promise.resolve(false)).then((taken) => {
-            if (taken) appendChatEntry(pi, SKILL_MESSAGE_ENTRY, { text, skill: skill.name });
-          });
-        },
-      };
-      const trace: string[] = [`skill: ${skill.name}`, ...describeGates(skill).map((l) => `  ${l}`)];
-      // While it runs, what its agent is doing leads: pi shows a running tool's first lines, and the trace's first
-      // lines are the gates, which say nothing about now. The result keeps the trace alone.
-      const live = { started: Date.now(), step: "", stepStarted: Date.now(), recent: [] as string[], saying: "" };
-      const show = () => {
-        const elapsed = (since: number) => {
-          const s = Math.round((Date.now() - since) / 1000);
-          return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-        };
-        const words = live.saying.replace(/\s+/g, " ").trim();
-        const view = [
-          `${skill.name}${live.step !== "" ? ` · ${live.step}, ${elapsed(live.stepStarted)}` : ""} · ${elapsed(live.started)} in all`,
-          ...live.recent.map((line) => `  ${line}`),
-          ...(words !== "" ? [`  says: ${words.length > 160 ? `…${words.slice(-159)}` : words}`] : []),
-          "",
-        ];
-        onUpdate?.({ content: [{ type: "text" as const, text: [...view, ...trace].join("\n") }], details: {} });
-      };
-      const push = (line: string) => {
-        trace.push(line);
-        show();
-      };
-      const ticker = setInterval(show, 5000);
-      ticker.unref?.();
-
-      // Above the input, while it runs: every phase by name, the one it is in, and how far through - and under it, what that phase does.
-      const phases = skill.steps.map((step) => step.name);
-      const progressChanged = (progress: SkillProgress | null) => {
-        emitSessionEvent(host, { type: "skillProgress", chat: link.id, progress });
-      };
-
-      const report: Reporter = {
-        step: (name, attempt) => {
-          const current = phases.indexOf(name);
-          progressChanged({ skill: skill.name, phases, current, attempt, about: skill.steps[current]?.about });
-          live.step = skillStatus(skill, name, attempt).slice(skill.name.length + 2);
-          live.stepStarted = Date.now();
-          push(`step ${name} (attempt ${attempt})`);
-        },
-        activity: (line) => {
-          live.recent = [...live.recent, line].slice(-6);
-          show();
-        },
-        said: (delta, fresh) => {
-          live.saying = fresh ? "" : live.saying + delta;
-          show();
-        },
-        artifact: (path, body) => push(`  ${path}: ${body.split("\n")[0]}${body.includes("\n") ? " ..." : ""}`),
-        gate: (name, judges) => push(judges === 0 ? `gate ${name}: no artifact` : `gate ${name}: ${judges} judges`),
-        livePass: (step, scope, findings) => push(`  review ${step}: ${scope} - ${findings === 0 ? "clean" : `${findings} to fix`}`),
-        liveReview: (name, passes, findings) =>
-          push(
-            findings === 0
-              ? `gate ${name}: reviewer read along in ${passes} passes, nothing outstanding`
-              : `gate ${name}: ${findings} unresolved from the reviewer`,
-          ),
-        judge: (index, model, verdict, violations) => push(`  judge ${index + 1} (${model}): ${verdict}${violations ? ` (${violations} violations)` : ""}`),
-        outcome: (name, decision, critique) => {
-          push(`  ${decision} <- gate ${name}`);
-          if (critique) for (const line of critique.split("\n")) push(`    ${line}`);
-        },
-      };
-
-      // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
-      // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
-      // files while it runs, and they are not its doing.
-      const filesBefore = plainEditableFiles(where);
-      // A side question asked while it runs is told what it has done so far.
-      const ran_ = skillRunStarted({ skill: skill.name, dir: skill.dir, step: () => live.step, trace: () => [...trace], runDir });
-      // A testing script being written - here to its end, in print mode - holds the modules it is for, as in the background:
-      // a pulse started meanwhile, by a regenerate called beside it, would run against the script as it was.
-      const kind = scriptKindOfSkill(skill.name);
-      const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
-      const written =
-        kind !== undefined
-          ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
-          : () => {};
-      const ended = () => {
-        written();
-        ran_();
-      };
-      progressChanged({ skill: skill.name, phases, current: -1, attempt: 1 });
-      const ran = await captureConsole(() =>
-        runSkill({
-          skillDir: skill.dir,
-          // The chat's turn stopped - ctrl+c, esc - stops the run with it.
-          signal,
-          cwd: where,
-          runDir,
-          resume: params.resume === true && interrupted !== undefined,
-          report,
-          context: conversationContext(ctx, params.context),
-          messages,
-          askUser: askUserVia(
-            ctx,
-            (question, answer, said) => {
-              // What the skill's agent said before asking stays in the run's record, not only in the dialog.
-              for (const line of (said ?? "")
-                .trim()
-                .split("\n")
-                .filter((line) => line.trim() !== ""))
-                push(`  ${line}`);
-              push(`  Q: ${question}`);
-              push(`  A: ${answer}`);
-              recordExchange(pi, { skill: skill.name, question, answer, ...(said !== undefined && said.trim() !== "" ? { said: said.trim() } : {}) });
-            },
-            (question) => askOnTheSide(pi, ctx, cwd, jobs, question),
-            dialogs,
-          ),
-          model: skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx),
-          // Renders queued by a step land in the same registry as everything else, so
-          // pulses sees them without knowing a skill started them.
-          // Asked per job as it is queued, so a model chosen mid-interview applies from then on.
-          renderQueue: workLoopFor(jobs, cwd, ctx),
-          // The person answers the skill's agent while it runs, so it can take "render these with ..." too.
-          // parse too: a skill parses what it wrote with the same check the conversation has.
-          sharedTools: [checkPlainTool(cwd), ...createWebTools()],
-          // The conversation's own regenerate, drift, halt and conform, on its loop: a skill waits for nothing, and regenerates on the model chosen.
-          loopTools: [
-            regenerateTool({
-              cwd,
-              jobs,
-              loop: () => workLoopFor(jobs, cwd, ctx),
-              model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
-              wait: () => false,
-            }),
-            driftTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx) }),
-            haltTool({
-              jobs,
-              workLoop: () => workLoops.get(jobs)?.loop,
-              ...(sessionLaunches.get(jobs) !== undefined ? { launches: sessionLaunches.get(jobs)!.track } : {}),
-            }),
-            conformTool({
-              cwd,
-              jobs,
-              loop: () => workLoopFor(jobs, cwd, ctx),
-              model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
-              wait: () => false,
-            }),
-          ],
-          // The escalation becomes a real dialog - the host's own, when it has them. Without one there is nobody to ask,
-          // so the gate stands.
-          escalate: async ({ question, critique }) => {
-            if (dialogs !== undefined) {
-              const through = "Let it through";
-              // Declined, as any question in the host's dialogs can be: the gate stands.
-              const asked = asking(signal);
-              try {
-                const answer = await hostDialogs(dialogs, asked.declining).select(
-                  `Review gate: ${skill.name} - ${question}`,
-                  [through, "Keep the gate"],
-                  critique,
-                );
-                return !asked.declining.declined && answer === through;
-              } finally {
-                asked.done();
-              }
-            }
-            if (!ctx.hasUI) {
-              push("  no UI available for human review - gate stands");
-              return false;
-            }
-            return ctx.ui.confirm(`Review gate: ${skill.name}`, `${critique}\n\n${question}`);
-          },
-        }),
-      )
-        .catch((error: unknown) => {
-          if (!(error instanceof JobStoppedError)) throw error;
-          return undefined;
-        })
-        .finally(() => {
-          ended();
-          clearInterval(ticker);
-          progressChanged(null);
-        });
-      if (ran === undefined) {
-        const text = [
-          `${skill.name}: stopped by the person, in its ${live.step || "first"} step. It can be continued with resume: true.`,
-          "",
-          "<trace>",
-          ...trace,
-          "</trace>",
-        ].join("\n");
-        return { content: [{ type: "text" as const, text }], details: { stopped: true } };
-      }
-      const { result, output: captured } = ran;
-      const noise = describeCaptured(captured);
-      if (noise !== null) push(noise);
-
-      const changes = changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())).map((path) =>
-        where === cwd ? path : slashed(relative(cwd, join(where, path))),
-      );
-      // A skill that only reads and reports - an analysis - changes nothing, and its result is its verdict.
-      const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
-      const changed =
-        changes.length > 0
-          ? `It changed ${changes.length} file${changes.length === 1 ? "" : "s"} in the project: ${changes.join(", ")}.`
-          : writes
-            ? "It changed no file in the project - whatever it said it wrote is not there. Say so to the user; do not report the work as done."
-            : "It only reads: what it found is the artifact below.";
-      // A skill that edits the specs with the file tools builds nothing: the change is the conversation's to render.
-      // A test plain file is its module's: the module is what regenerate is called for, its scenarios' tests brought up with it.
-      const specsChanged = changes.filter((path) => path.endsWith(".plain"));
-      const named = specsChanged.map((path) => {
-        const owner = moduleOfTestPlainFile(resolve(cwd, path));
-        return owner === undefined
-          ? path
-          : `${path} (a test plain file of ${owner.plainFile !== undefined ? slashed(relative(cwd, owner.plainFile)) : owner.module})`;
-      });
-      const unrendered =
-        specsChanged.length > 0
-          ? `${named.join(", ")} changed, and nothing is regenerated from that yet: call regenerate for ${named.length === 1 ? "its module" : "their modules"}, and the code and its conformance tests are brought up to the spec.`
-          : "";
-      const gated = skill.steps.some((step) => step.gate !== undefined);
-      const said =
-        heard.length > 0
-          ? ["", `While it ran, the person said to it - its agent read and acted on each:`, ...heard.map((text) => `- ${text.replace(/\s+/g, " ").trim()}`)]
-          : [];
-      const text = result.ok
-        ? [
-            gated
-              ? `${skill.name}: passed all gates.`
-              : `${skill.name}: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.`,
-            changed,
-            ...(unrendered !== "" ? [unrendered] : []),
-            ...said,
-            "",
-            "<artifact>",
-            result.output,
-            "</artifact>",
-            "",
-            "<trace>",
-            ...trace,
-            "</trace>",
-          ].join("\n")
-        : [`${skill.name}: stopped at a gate. No approved artifact.`, changed, ...said, "", "<trace>", ...trace, "</trace>"].join("\n");
-
-      return { content: [{ type: "text" as const, text }], details: { ok: result.ok, artifacts: result.artifacts } };
-    },
+  registerCultivate(pi, session, link, discoveredSkills, gate, contextNow, (tell) => {
+    skillMessage = tell;
   });
 }

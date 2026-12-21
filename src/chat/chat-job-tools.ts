@@ -37,7 +37,7 @@ import { shownAfterCommand } from "./chat-commands-work.ts";
 import { parallelJobs } from "./chat-context.ts";
 import { appendChatEntry, HISTORY_ENTRY, JOB_ENTRY, type JobAnnouncement } from "./chat-entries.ts";
 import { sessionLaunches, shownJobs, workLoopFor, workLoops } from "./chat-state.ts";
-import type { TurriCore } from "./chats.ts";
+import type { TurriCore } from "./chat-contracts.ts";
 import { doctorTool } from "./doctor-tool.ts";
 import { registerLogin } from "./login-command.ts";
 import { fromWorkingDir, haltLaunched, WORKING_DIR_PARAM } from "./loop-tools.ts";

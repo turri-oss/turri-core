@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { basename } from "node:path";
 import { chatBusy } from "./chat-idle.ts";
-import type { ChatLink } from "./chats.ts";
+import type { ChatLink } from "./chat-contracts.ts";
 import type { ScriptKind } from "../project/index.ts";
 import { appendChatEntry, sendChatMessage, SKILL_RUN_ENTRY } from "./chat-entries.ts";
 import { renderPrompt } from "../prompts/index.ts";

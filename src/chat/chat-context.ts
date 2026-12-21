@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { appendChatEntry, BANNER_ENTRY } from "./chat-entries.ts";
-import type { TurriCore, TurriHost } from "./chats.ts";
+import type { TurriCore, TurriHost } from "./chat-contracts.ts";
 import { clientIdentity } from "../context/index.ts";
 import { describeStdlib } from "../plain/index.ts";
 import {

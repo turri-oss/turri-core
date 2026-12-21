@@ -2,7 +2,7 @@ import { dirname, resolve } from "node:path";
 import type { AgentSession, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { applyBedrockRegion, describeResolution, resolveModel } from "../models/index.ts";
 import { CAPTURE_MESSAGE, isChatEntryOf, type ChatMessageMap } from "./chat-entries.ts";
-import type { TurriCore, TurriHost } from "./chats.ts";
+import type { TurriCore, TurriHost } from "./chat-contracts.ts";
 import {
   CONFIG_FILE,
   configForSpec,

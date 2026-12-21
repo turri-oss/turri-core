@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeTestScripts } from "../support/index.ts";
 import type { AskUser, AskUserIO } from "../../src/agent/ask.ts";
-import type { TurriHost } from "../../src/chat/chats.ts";
+import type { TurriHost } from "../../src/chat/chat-contracts.ts";
 import type { SessionEvent, SkillProgress } from "../../src/chat/events.ts";
 
 /**
@@ -922,6 +922,40 @@ it("runs a skill for a module of another project - a capture's - in that project
     expect(runSkill.mock.calls.at(-1)![0]).toMatchObject({ cwd: captured });
     await tools.get("cultivate")!.execute("id", { skill: "probe", plainFile: "here.plain", fresh: true }, undefined, undefined, contextOf(true));
     expect(runSkill.mock.calls.at(-1)![0]).toMatchObject({ cwd: project });
+  } finally {
+    await session.dispose();
+  }
+});
+
+it("checks a config write even when the path has the chat's @ prefix", async () => {
+  const session = createTurriCore({});
+  const { pi, handlers } = recordingPi();
+  try {
+    await session.extension(pi);
+    const input = { path: "@config.turri.yaml", content: "module: [" };
+    const results = await Promise.all(
+      (handlers.get("tool_call") ?? []).map((handler) => handler({ type: "tool_call", toolCallId: "cfg", toolName: "write", input }, contextOf(true))),
+    );
+    expect(results).toContainEqual(expect.objectContaining({ block: true, reason: expect.stringContaining("nothing was written") }));
+  } finally {
+    await session.dispose();
+  }
+});
+
+it("refuses a missing module before starting the skill or showing progress", async () => {
+  const events: SessionEvent[] = [];
+  const session = createTurriCore({ onEvent: (event) => events.push(event) });
+  const { pi, tools } = recordingPi();
+  const { runSkill } = await import("../../src/skills/genome.ts");
+  const count = vi.mocked(runSkill).mock.calls.length;
+  try {
+    await session.extension(pi);
+    const result = await tools
+      .get("cultivate")!
+      .execute("id", { skill: "implement-unit-testing-script", plainFile: "missing.plain" }, undefined, undefined, contextOf(true));
+    expect(result).toMatchObject({ details: { notStarted: true }, content: [{ text: "There is no missing.plain here. Nothing was started." }] });
+    expect(vi.mocked(runSkill).mock.calls).toHaveLength(count);
+    expect(events.some((event) => event.type === "skillProgress")).toBe(false);
   } finally {
     await session.dispose();
   }

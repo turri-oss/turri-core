@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { ChatLink } from "../../src/chat/chats.ts";
+import type { ChatLink } from "../../src/chat/chat-contracts.ts";
 import { doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText } from "../../src/chat/background-skills.ts";
 
 describe("a skill run in the background", () => {

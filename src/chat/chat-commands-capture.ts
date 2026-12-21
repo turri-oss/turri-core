@@ -24,7 +24,7 @@ import {
 import { echoCommand, shownAfterCommand } from "./chat-commands-work.ts";
 import { CAPTURE_MESSAGE, CAPTURE_REPORT_MESSAGE, sendChatMessage } from "./chat-entries.ts";
 import { captureOf, capturingInto, projectHooks } from "./chat-state.ts";
-import type { ChatLink, TurriCore } from "./chats.ts";
+import type { ChatLink, TurriCore } from "./chat-contracts.ts";
 import { configOverrides, modelSpec, testingScriptSkill } from "../project/index.ts";
 import { SENTINEL } from "../sentinel/index.ts";
 import { recordChatInto } from "../ledger/index.ts";
