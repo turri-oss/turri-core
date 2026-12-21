@@ -481,6 +481,19 @@ function track(
 }
 
 describe("the launch track", () => {
+  it("can retry the same commit after a launch fails without marking it already out", async () => {
+    built("app", { "app.py": "print(1)" });
+    spec("app");
+    const { launches, runs } = track(async () => ({ launched: false, summary: "failed to start" }));
+    const request = () => launches.request({ plainFile: join(dir, "app.plain"), cause: {} });
+    const first = request();
+    expect((await launches.done(first.launch.id)).status).toBe("failed");
+    const retry = request();
+    expect(retry.already).toBe(false);
+    await launches.done(retry.launch.id);
+    expect(runs.map((run) => run.id)).toEqual([first.launch.id, retry.launch.id]);
+  });
+
   it("launches a codebase's last commit in dist, and does nothing for it again while what it started runs - again, once a pulse lands", async () => {
     const code = built("app", { "app.py": "print('hello')\n" });
     spec("app");

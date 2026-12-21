@@ -199,9 +199,7 @@ export function createLaunchTrack(options: {
   onChange?: (launch: Launch) => void;
 }): LaunchTrack {
   const codebases = new Map<string, CodebaseState>();
-  const launches: Launch[] = [];
-  const ends = new Map<string, { promise: Promise<Launch>; resolve: (launch: Launch) => void }>();
-  const takenOver = new Map<string, { promise: Promise<Launch>; resolve: (launch: Launch) => void }>();
+  const { watch, keep, ended, handOn, done, replaced, list } = launchHistory();
   let count = 0;
 
   const stateOf = (codebase: string, moduleDir: string): CodebaseState => {
@@ -219,12 +217,6 @@ export function createLaunchTrack(options: {
     } catch {
       /* one that listens and fails is left out of this change */
     }
-  };
-  const ended = (launch: Launch) => ends.get(launch.id)?.resolve(launch);
-  /** `next` takes `launch`'s place: whoever waits on `launch` hears `next`'s end, and that it took over, now. */
-  const handOn = (launch: Launch, next: Launch) => {
-    takenOver.get(launch.id)?.resolve(next);
-    void track.done(next.id).then((last) => ends.get(launch.id)?.resolve(last));
   };
   const finished = (launch: Launch) =>
     record(
@@ -314,35 +306,6 @@ export function createLaunchTrack(options: {
       { project: options.cwd },
     );
     for (const each of stopped) leftBehind.set(each.moduleName, [...(leftBehind.get(each.moduleName) ?? []), each]);
-  };
-
-  /**
-   * What runs for the codebase is the commit's code: the same code, nothing it started has ended. Guidance is not
-   * compared: the agent finds the project's itself, and the chat passing it on says nothing new - `again` launches anew.
-   */
-  const isOut = (state: CodebaseState, commit: string): Launch | undefined => {
-    const current = state.current;
-    if (current === undefined || current.status !== "launched") return undefined;
-    if (!holdsCommit(state.moduleDir, current.commit, commit) && !holdsCommit(state.moduleDir, commit, current.commit)) return undefined;
-    const tree = codeTreeOf(state.moduleDir, commit);
-    if (tree === undefined || tree !== codeTreeOf(state.moduleDir, current.commit)) return undefined;
-    const since = current.serversSince ?? current.startedAt ?? 0;
-    const started = listLaunched().filter((item) => item.moduleName === current.codebase && item.startedAt >= since);
-    return started.some((item) => item.exited !== undefined) ? undefined : current;
-  };
-
-  const settle = (state: CodebaseState) => {
-    if (state.running !== undefined || state.waiting !== undefined) return;
-    for (const resolve of state.settledWaiters.splice(0)) resolve();
-  };
-
-  const keep = (launch: Launch) => {
-    launches.push(launch);
-    while (launches.length > KEPT) {
-      const first = launches.findIndex((each) => each.status !== "waiting" && each.status !== "running");
-      if (first === -1) break;
-      launches.splice(first, 1);
-    }
   };
 
   /**
@@ -501,13 +464,8 @@ export function createLaunchTrack(options: {
         queuedAt: Date.now(),
         ...(input.again === true ? { again: true as const } : {}),
       };
-      let resolve!: (launch: Launch) => void;
-      const promise = new Promise<Launch>((done) => (resolve = done));
-      ends.set(launch.id, { promise, resolve });
+      watch(launch);
       if (instead !== undefined) insteadOf.set(launch.id, instead);
-      let resolveTaken!: (launch: Launch) => void;
-      const taken = new Promise<Launch>((done) => (resolveTaken = done));
-      takenOver.set(launch.id, { promise: taken, resolve: resolveTaken });
       // A launch of a module below it waiting is never launched: this one holds its code.
       for (const module of state.below) {
         const below = codebases.get(module);
@@ -577,16 +535,8 @@ export function createLaunchTrack(options: {
         name = state.movedTo;
       }
     },
-    done(id) {
-      const end = ends.get(id);
-      if (end !== undefined) return end.promise;
-      const known = launches.find((launch) => launch.id === id);
-      return known !== undefined ? Promise.resolve(known) : Promise.reject(new Error(`No launch ${id}.`));
-    },
-    replaced(id) {
-      const taken = takenOver.get(id);
-      return taken !== undefined ? taken.promise : Promise.reject(new Error(`No launch ${id}.`));
-    },
+    done,
+    replaced,
     holds(codebase, commit) {
       const runs = track.runs(codebase);
       if (runs === undefined) return false;
@@ -630,7 +580,7 @@ export function createLaunchTrack(options: {
       }
       return stopped;
     },
-    list: () => [...launches],
+    list,
     async sweep() {
       const stopped = await stopLeftBehind(projectDirOf(join(options.cwd, "turri.plain")));
       noteLeftBehind(stopped);
@@ -705,3 +655,65 @@ export function describeLaunchLine(launch: Launch): string {
           : launch.status;
   return `${launch.id}  ${how}  ${launch.codebase} at ${launch.short}${why}`;
 }
+
+function launchHistory() {
+  const launches: Launch[] = [];
+  const ends = new Map<string, { promise: Promise<Launch>; resolve: (launch: Launch) => void }>();
+  const takenOver = new Map<string, { promise: Promise<Launch>; resolve: (launch: Launch) => void }>();
+
+  const keep = (launch: Launch) => {
+    launches.push(launch);
+    while (launches.length > KEPT) {
+      const first = launches.findIndex((each) => each.status !== "waiting" && each.status !== "running");
+      if (first === -1) break;
+      launches.splice(first, 1);
+    }
+  };
+
+  function watch(launch: Launch) {
+    let resolve!: (launch: Launch) => void;
+    const promise = new Promise<Launch>((done) => (resolve = done));
+    ends.set(launch.id, { promise, resolve });
+    let resolveTaken!: (launch: Launch) => void;
+    const taken = new Promise<Launch>((done) => (resolveTaken = done));
+    takenOver.set(launch.id, { promise: taken, resolve: resolveTaken });
+  }
+  const ended = (launch: Launch) => ends.get(launch.id)?.resolve(launch);
+  /** `next` takes `launch`'s place: whoever waits on `launch` hears `next`'s end, and that it took over, now. */
+  const handOn = (launch: Launch, next: Launch) => {
+    takenOver.get(launch.id)?.resolve(next);
+    void done(next.id).then((last) => ends.get(launch.id)?.resolve(last));
+  };
+
+  function done(id: string) {
+    const end = ends.get(id);
+    if (end !== undefined) return end.promise;
+    const known = launches.find((launch) => launch.id === id);
+    return known !== undefined ? Promise.resolve(known) : Promise.reject(new Error(`No launch ${id}.`));
+  }
+  function replaced(id: string) {
+    const taken = takenOver.get(id);
+    return taken !== undefined ? taken.promise : Promise.reject(new Error(`No launch ${id}.`));
+  }
+  return { watch, keep, ended, handOn, done, replaced, list: () => [...launches] };
+}
+
+/**
+ * What runs for the codebase is the commit's code: the same code, nothing it started has ended. Guidance is not
+ * compared: the agent finds the project's itself, and the chat passing it on says nothing new - `again` launches anew.
+ */
+const isOut = (state: CodebaseState, commit: string): Launch | undefined => {
+  const current = state.current;
+  if (current === undefined || current.status !== "launched") return undefined;
+  if (!holdsCommit(state.moduleDir, current.commit, commit) && !holdsCommit(state.moduleDir, commit, current.commit)) return undefined;
+  const tree = codeTreeOf(state.moduleDir, commit);
+  if (tree === undefined || tree !== codeTreeOf(state.moduleDir, current.commit)) return undefined;
+  const since = current.serversSince ?? current.startedAt ?? 0;
+  const started = listLaunched().filter((item) => item.moduleName === current.codebase && item.startedAt >= since);
+  return started.some((item) => item.exited !== undefined) ? undefined : current;
+};
+
+const settle = (state: CodebaseState) => {
+  if (state.running !== undefined || state.waiting !== undefined) return;
+  for (const resolve of state.settledWaiters.splice(0)) resolve();
+};
