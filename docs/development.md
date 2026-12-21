@@ -111,6 +111,14 @@ Start with `session/contracts.ts` for what a front end can ask and observe. `ses
 | What happens during a pulse? | `pulses/loop-jobs.ts` starts and settles a pulse, including rollback and halts. `pulses/jobs.ts` holds the lanes and run slot across attempts. `pulses/job-attempts.ts` handles retries, diagnosis and testing script repairs. `agent/pi.ts` drives each agent. `turn-clock.ts` tracks deadlines, `turn-state.ts` tracks identity and stops, `tool-guard.ts` limits repeated calls, `provider-payload.ts` adapts requests and `compaction.ts` manages context. |
 | What lands? | `regenerate/spec-diff.ts` reads the change, `regenerate.ts` drives the coding and unit-test loop, `land-change.ts` commits the verified result and `plain-diff-result.ts` describes it. `conformance/conformance.ts` owns the separate black-box test loop. `conformance-spec.ts` identifies the affected specs, `test-labels.ts` identifies missing or stale labels and `suite-review.ts` keeps the reviewer's history. |
 
+### Shared workflow components
+
+- `system/concurrency.ts` grants FIFO slots to separate pools for jobs and capture workers. Waiting can be cancelled; active work releases its slot after cleanup. The job registry owns lane order and retry policy. `system/atomic-write.ts` publishes chat records and run reports by replacing a file with a complete sibling.
+- `project/config-mapping.ts` reads YAML mappings with their original text. Diagnostic callers retain parse errors; ordinary settings readers ignore unusable mappings.
+- `agent/structured.ts` gives a submit tool one reminder. One-shot decisions own a fresh executor; `review/reviewer-session.ts` keeps one executor and resets the verdict per round. `review/review-history.ts` tracks incremental diffs, arbitration, upheld findings and dismissals.
+- Both tracks use `preparePlainDiff` for the starting memento and `workbench/pulse-agent.ts` for their tools, notes, services and executor. `workbench/testing.ts` runs and records unit checks. The tracks decide when to call the debugger and what blocks landing; `healing/debugger.ts` records the diagnosis and shared lesson.
+- `chat/chat-idle.ts` schedules delivery when the chat is idle. Background skill results are batched; checkpoint findings are sent singly and expire when their pulse ends.
+
 ## Capturing the core with turri
 
 The goal is to review one piece of code beside its \*\*\*plain, regenerate it and replace that piece alone. The rest of turri must still work with it. A good boundary lets the person explain what the piece promises, which inputs it owns and what can go wrong without following calls through the whole harness.
