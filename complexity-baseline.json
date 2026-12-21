@@ -1,8 +1,6 @@
 {
   "src/agent/ask.ts::runAsk": {"cyclomatic":33,"cognitive":51},
   "src/agent/list-arguments.ts::untucked": {"cognitive":17},
-  "src/agent/pi.ts::askOnce": {"lines":185,"cyclomatic":30,"cognitive":20},
-  "src/agent/pi.ts::askOnce::subscribe()": {"cyclomatic":45,"cognitive":56},
   "src/agent/pi.ts::createExecutor": {"cyclomatic":36,"cognitive":31},
   "src/agent/plain-files.ts::plainEditableFiles": {"cognitive":19},
   "src/agent/services.ts::createServiceTools": {"lines":114},

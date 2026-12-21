@@ -4,6 +4,7 @@ import { join, resolve, sep, basename } from "node:path";
 import { PACKAGE_ROOT } from "../system/index.ts";
 import {
   AgentSession,
+  type AgentSessionEvent,
   ModelRegistry,
   ModelRuntime,
   DefaultResourceLoader,
@@ -37,6 +38,7 @@ import {
   currentStopSignal,
   JobStoppedError,
   reportTranscript,
+  type TranscriptEntry,
   reportAgent,
   describeToolCall,
   describeToolResult,
@@ -299,28 +301,113 @@ async function waitOrStop(ms: number): Promise<void> {
   if (stop?.aborted) throw new JobStoppedError();
 }
 
-async function askOnce(session: AgentSession, text: string, onDelta?: (delta: string) => void): Promise<string> {
-  let out = "";
-  let providerError: string | undefined;
+type TurnEvent<K extends AgentSessionEvent["type"]> = Extract<AgentSessionEvent, { type: K }>;
+type Transcript = (entry: TranscriptEntry) => void;
 
+/** Only spoken deltas go to the caller. Paragraph breaks belong to the finished reply alone. */
+function assistantStream(transcript: Transcript, onDelta?: (delta: string) => void) {
+  let out = "";
+  let callChars = 0;
+  let lastCallReport = 0;
+  function receive(update: TurnEvent<"message_update">["assistantMessageEvent"]) {
+    if (update.type === "text_delta") {
+      out += update.delta;
+      onDelta?.(update.delta);
+      transcript({ kind: "text", text: update.delta });
+    } else if (update.type === "thinking_delta") {
+      transcript({ kind: "thinking", text: update.delta });
+    } else if (update.type === "thinking_start") {
+      reportNow("thinking");
+    } else if (update.type === "text_start") {
+      // Each message of the turn its own paragraph: the agent's words between tool calls never run into each other.
+      if (out !== "" && !/\s$/.test(out)) out += "\n\n";
+      reportNow("writing");
+    } else if (update.type === "toolcall_start") {
+      callChars = 0;
+      reportNow("preparing a tool call");
+    } else if (update.type === "toolcall_delta") {
+      callChars += update.delta.length;
+      const now = Date.now();
+      if (now - lastCallReport >= CALL_PROGRESS_MS) {
+        lastCallReport = now;
+        const block = update.partial.content[update.contentIndex] as { name?: string } | undefined;
+        const size = callChars >= 1000 ? `${(callChars / 1000).toFixed(1)}k` : `${callChars}`;
+        reportNow(`writing ${block?.name ?? "a tool"} call · ${size} chars`, { keepSince: true });
+      }
+    }
+  }
+  return { receive, text: () => out };
+}
+
+function toolExecutions(session: AgentSession, transcript: Transcript) {
+  // Calls to one tool failing one after another - arguments it refuses, or errors - with nothing going through.
+  let failing = 0;
+  let failingTool: string | undefined;
+  /** When each tool call under way started, by its id: how long it took is recorded as it ends. */
+  const toolStarted = new Map<string, number>();
+  function start(event: TurnEvent<"tool_execution_start">, stepStarted: number) {
+    toolStarted.set(event.toolCallId, Date.now());
+    const args = JSON.stringify(event.args ?? {});
+    transcript({ kind: "tool", text: `${event.toolName} ${clipText(args, MAX_TOOL_ARGS)}`, full: `${event.toolName} ${args}` });
+    const took = Date.now() - stepStarted;
+    // Which agent made the call, by its role: several work in one pulse.
+    const role = roleOf(session);
+    const line = `${role !== undefined ? `(${role}) ` : ""}${describeToolCall(event.toolName, event.args)}`;
+    reportActivity(took >= 1000 ? `${line}   (model ${seconds(took)})` : line);
+    reportNow(`running ${event.toolName}`);
+  }
+  function end(event: TurnEvent<"tool_execution_end">) {
+    failing = event.isError ? (event.toolName === failingTool ? failing + 1 : 1) : 0;
+    failingTool = event.isError ? event.toolName : undefined;
+    if (failing >= FAILURES_BEFORE_STOP && !isTurnStopped(session)) {
+      // A call its tool refuses never reaches the tool, so no guard on the tools sees it: an agent can
+      // make the same bad call, worded a little differently, thousands of times. Its turn ends here, and
+      // the harness goes on from there, as after any turn.
+      reportActivity(`  stopped the agent's turn: ${failing} ${event.toolName} calls failed in a row`);
+      debugLogOf(session)?.note(`turn stopped: ${failing} ${event.toolName} calls failed in a row`);
+      stopTurn(session, `${failing} ${event.toolName} calls failed in a row`);
+    }
+    const output = resultText(event.result);
+    const started = toolStarted.get(event.toolCallId);
+    toolStarted.delete(event.toolCallId);
+    record(
+      { kind: "tool.call", tool: event.toolName, ms: started !== undefined ? Date.now() - started : 0, ok: !event.isError, resultChars: output.length },
+      { agent: modelEventOf(session) },
+    );
+    transcript({ kind: "result", text: clipText(output, MAX_TOOL_RESULT), error: event.isError, full: output });
+    const line = describeToolResult(event.toolName, event.result, event.isError);
+    if (line !== undefined) reportActivity(line);
+  }
+  return { start, end };
+}
+
+/** Only an assistant message supersedes a previous provider error. */
+function assistantResult(session: AgentSession, agent: ReturnType<typeof agentOf>, stepStarted: number, event: TurnEvent<"message_end">) {
+  const { message } = event;
+  if (message.role !== "assistant") return undefined;
+  if (message.usage !== undefined) {
+    const { input, output, cacheRead, cacheWrite, cost } = message.usage;
+    const spent = { input, output, cacheRead, cacheWrite, cost: cost?.total ?? 0 };
+    reportUsage(spent);
+    if (agent !== undefined) reportAgent({ label: agent.label, usage: spent });
+    reportModelEvent({ kind: "call", ...modelEventOf(session), usage: spent, ms: Date.now() - stepStarted });
+  }
+  return { error: message.stopReason === "error" ? (message.errorMessage ?? "the provider returned an error") : undefined };
+}
+
+function turnStream(session: AgentSession, text: string, onDelta?: (delta: string) => void) {
+  let providerError: string | undefined;
   // Inside a background job, what the agent is doing is what the person watches - and most
   // of the time that is the model, not a tool. A write takes a millisecond; producing the
   // file it writes takes as long as the model needs to type it out. So the time from the
   // model starting a step to the tool running is shown against the tool, and while it is
   // happening the panel says which part it is at.
   let stepStarted = Date.now();
-  let callChars = 0;
-  let lastCallReport = 0;
-  // Calls to one tool failing one after another - arguments it refuses, or errors - with nothing going through.
-  let failing = 0;
-  let failingTool: string | undefined;
-  /** When each tool call under way started, by its id: how long it took is recorded as it ends. */
-  const toolStarted = new Map<string, number>();
   takeStopReason(session);
   reportNow("waiting for the model");
   // Every entry says which agent it is from, and what it runs on - for reading one agent at a time.
   const agent = agentOf(session);
-  const transcript = (entry: Parameters<typeof reportTranscript>[0]) => reportTranscript(agent !== undefined ? { ...entry, agent } : entry);
+  const transcript = (entry: TranscriptEntry) => reportTranscript(agent !== undefined ? { ...entry, agent } : entry);
   // Its task is in its instructions, not in the conversation: the first turn shows it, for reading back.
   const task = pendingTask.get(session);
   pendingTask.delete(session);
@@ -328,10 +415,37 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   if (agent !== undefined) reportAgent({ label: agent.label, ...(agent.model !== undefined ? { model: agent.model } : {}), turns: 1 });
   reportModelEvent({ kind: "turn", ...modelEventOf(session) });
 
+  const assistant = assistantStream(transcript, onDelta);
+  const tools = toolExecutions(session, transcript);
+  function receive(event: AgentSessionEvent) {
+    switch (event.type) {
+      case "message_update":
+        assistant.receive(event.assistantMessageEvent);
+        break;
+      case "tool_execution_start":
+        tools.start(event, stepStarted);
+        break;
+      case "tool_execution_end":
+        tools.end(event);
+        stepStarted = Date.now();
+        reportNow("waiting for the model");
+        break;
+      case "message_end": {
+        const result = assistantResult(session, agent, stepStarted, event);
+        if (result !== undefined) providerError = result.error;
+        break;
+      }
+      case "auto_retry_end":
+        if (event.success) providerError = undefined;
+    }
+  }
+  return { receive, text: assistant.text, providerError: () => providerError };
+}
+
+function watchProvider(session: AgentSession) {
   // The provider stalling: a request to the model that nothing has come back on - not a token, not an error - for
   // long. Said once for each silence; the turn goes on waiting, its own time limit ending it if it must.
   const activity = { toolsRunning: 0, lastActiveAt: Date.now() };
-  let onSessionActivity: ((retryDelayMs?: number) => void) | undefined;
   let stall: ReturnType<typeof setTimeout> | undefined;
   const watchForStall = (afterMs = PROVIDER_STALL_MS) => {
     if (stall !== undefined) clearTimeout(stall);
@@ -344,7 +458,7 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
           }, afterMs);
   };
 
-  const unsubscribe = session.subscribe((event) => {
+  function observe(event: AgentSessionEvent, onSessionActivity?: (retryDelayMs?: number) => void) {
     activity.lastActiveAt = Date.now();
     if (event.type === "tool_execution_start") activity.toolsRunning += 1;
     if (event.type === "tool_execution_end") activity.toolsRunning = Math.max(0, activity.toolsRunning - 1);
@@ -364,92 +478,24 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
       watchForStall();
       onSessionActivity?.();
     }
-    if (event.type === "message_update") {
-      const update = event.assistantMessageEvent;
-      if (update.type === "text_delta") {
-        out += update.delta;
-        onDelta?.(update.delta);
-        transcript({ kind: "text", text: update.delta });
-      } else if (update.type === "thinking_delta") {
-        transcript({ kind: "thinking", text: update.delta });
-      } else if (update.type === "thinking_start") {
-        reportNow("thinking");
-      } else if (update.type === "text_start") {
-        // Each message of the turn its own paragraph: the agent's words between tool calls never run into each other.
-        if (out !== "" && !/\s$/.test(out)) out += "\n\n";
-        reportNow("writing");
-      } else if (update.type === "toolcall_start") {
-        callChars = 0;
-        reportNow("preparing a tool call");
-      } else if (update.type === "toolcall_delta") {
-        callChars += update.delta.length;
-        const now = Date.now();
-        if (now - lastCallReport >= CALL_PROGRESS_MS) {
-          lastCallReport = now;
-          const block = update.partial.content[update.contentIndex] as { name?: string } | undefined;
-          const size = callChars >= 1000 ? `${(callChars / 1000).toFixed(1)}k` : `${callChars}`;
-          reportNow(`writing ${block?.name ?? "a tool"} call · ${size} chars`, { keepSince: true });
-        }
-      }
-    }
-    if (event.type === "tool_execution_start") {
-      toolStarted.set(event.toolCallId, Date.now());
-      const args = JSON.stringify(event.args ?? {});
-      transcript({ kind: "tool", text: `${event.toolName} ${clipText(args, MAX_TOOL_ARGS)}`, full: `${event.toolName} ${args}` });
-      const took = Date.now() - stepStarted;
-      // Which agent made the call, by its role: several work in one pulse.
-      const role = roleOf(session);
-      const line = `${role !== undefined ? `(${role}) ` : ""}${describeToolCall(event.toolName, event.args)}`;
-      reportActivity(took >= 1000 ? `${line}   (model ${seconds(took)})` : line);
-      reportNow(`running ${event.toolName}`);
-    }
-    if (event.type === "tool_execution_end") {
-      failing = event.isError ? (event.toolName === failingTool ? failing + 1 : 1) : 0;
-      failingTool = event.isError ? event.toolName : undefined;
-      if (failing >= FAILURES_BEFORE_STOP && !isTurnStopped(session)) {
-        // A call its tool refuses never reaches the tool, so no guard on the tools sees it: an agent can
-        // make the same bad call, worded a little differently, thousands of times. Its turn ends here, and
-        // the harness goes on from there, as after any turn.
-        reportActivity(`  stopped the agent's turn: ${failing} ${event.toolName} calls failed in a row`);
-        debugLogOf(session)?.note(`turn stopped: ${failing} ${event.toolName} calls failed in a row`);
-        stopTurn(session, `${failing} ${event.toolName} calls failed in a row`);
-      }
-      const output = resultText(event.result);
-      const started = toolStarted.get(event.toolCallId);
-      toolStarted.delete(event.toolCallId);
-      record(
-        { kind: "tool.call", tool: event.toolName, ms: started !== undefined ? Date.now() - started : 0, ok: !event.isError, resultChars: output.length },
-        { agent: modelEventOf(session) },
-      );
-      transcript({ kind: "result", text: clipText(output, MAX_TOOL_RESULT), error: event.isError, full: output });
-      const line = describeToolResult(event.toolName, event.result, event.isError);
-      if (line !== undefined) reportActivity(line);
-      stepStarted = Date.now();
-      reportNow("waiting for the model");
-    }
-    if (event.type === "message_end") {
-      const message = event.message as {
-        role?: string;
-        stopReason?: string;
-        errorMessage?: string;
-        usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: { total: number } };
-      };
-      if (message.role === "assistant" && message.usage !== undefined) {
-        const { input, output, cacheRead, cacheWrite, cost } = message.usage;
-        const spent = { input, output, cacheRead, cacheWrite, cost: cost?.total ?? 0 };
-        reportUsage(spent);
-        if (agent !== undefined) reportAgent({ label: agent.label, usage: spent });
-        reportModelEvent({ kind: "call", ...modelEventOf(session), usage: spent, ms: Date.now() - stepStarted });
-      }
-      // A provider error counts only if the turn ends on it: a later message that ends well - pi's own retry, the
-      // stream picked up again - means it recovered, and the turn's work stands.
-      if (message.role === "assistant" && message.stopReason === "error") {
-        providerError = message.errorMessage ?? "the provider returned an error";
-      } else if (message.role === "assistant") {
-        providerError = undefined;
-      }
-    }
-    if (event.type === "auto_retry_end" && event.success) providerError = undefined;
+  }
+  return {
+    activity,
+    observe,
+    watchForStall,
+    dispose() {
+      if (stall !== undefined) clearTimeout(stall);
+    },
+  };
+}
+
+async function askOnce(session: AgentSession, text: string, onDelta?: (delta: string) => void): Promise<string> {
+  const stream = turnStream(session, text, onDelta);
+  const provider = watchProvider(session);
+  let onSessionActivity: ((retryDelayMs?: number) => void) | undefined;
+  const unsubscribe = session.subscribe((event) => {
+    provider.observe(event, onSessionActivity);
+    stream.receive(event);
   });
 
   // A job asked to stop: abort the turn in progress, and do not start another. Every
@@ -466,7 +512,7 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   // For the agent's log: the whole prompt and how the turn ended; the session streams the rest.
   const debug = debugLogOf(session);
   const turnStarted = Date.now();
-  const clock = watchTurn(session, timedSessions.get(session), TURN_GRACE_MS, activity, (ms, how) => {
+  const clock = watchTurn(session, timedSessions.get(session), TURN_GRACE_MS, provider.activity, (ms, how) => {
     const limit = formatLimit(ms);
     reportActivity(`  stopped the agent's turn: its ${limit} are up`);
     debug?.note(`turn stopped: its ${limit} are up${how}`);
@@ -475,7 +521,7 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   onSessionActivity = clock.activity;
   // What the model is sent, and only that: its task is its system prompt, which the log already holds whole.
   debug?.prompt(text);
-  watchForStall();
+  provider.watchForStall();
 
   try {
     // Its images, when its conversation does not hold them: the first turn, and the first after a compaction.
@@ -493,12 +539,24 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
     throw error;
   } finally {
     clock.dispose();
-    if (stall !== undefined) clearTimeout(stall);
+    provider.dispose();
     unsubscribe();
     stop?.removeEventListener("abort", onStop);
     reportNow(undefined);
   }
+  return finishTurn(session, stream, stop, debug, turnStarted);
+}
+
+function finishTurn(
+  session: AgentSession,
+  stream: ReturnType<typeof turnStream>,
+  stop: AbortSignal | undefined,
+  debug: ReturnType<typeof debugLogOf>,
+  turnStarted: number,
+): string {
   // turri ended the turn itself - its time was up, the agent went round in a circle: the abort that ended it is its own.
+  let out = stream.text();
+  const providerError = stream.providerError();
   const stoppedFor = takeStopReason(session);
   if (stoppedFor !== undefined) out = `${out.trim()}\n\n[the turn was stopped: ${stoppedFor}]`.trim();
 
