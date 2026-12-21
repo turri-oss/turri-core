@@ -35,7 +35,6 @@
   "src/launch/launch-track.ts::launchText": {"cognitive":19},
   "src/launch/launch.ts::stopLeftBehind": {"cognitive":22},
   "src/launch/launch.ts::freeHeld": {"cognitive":48},
-  "src/launch/launch.ts::startLaunched": {"lines":111,"cyclomatic":22,"cognitive":28},
   "src/ledger/ledger.ts::readLedger": {"cyclomatic":21,"cognitive":33},
   "src/models/bedrock-region.ts::bedrockRegionFor": {"cyclomatic":29,"cognitive":20},
   "src/models/init-config.ts::signInText": {"cognitive":18},

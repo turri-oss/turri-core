@@ -234,6 +234,46 @@ describe("what a launch starts", () => {
 
   const serve = (port: number) => `exec python3 -m http.server ${port} --bind 127.0.0.1`;
 
+  it("checks the folder before stopping a namesake, but stops it before checking the replacement URL", async () => {
+    const port = await freePort();
+    const input = { name: "web", moduleName: "app", dir, command: serve(port), logDir: join(dir, "logs"), url: `http://127.0.0.1:${port}/missing` };
+    const first = await startLaunched({ ...input, launch: { id: "L1", commit: "abc123" } });
+    expect(first.ok).toBe(true); // Even a 404 is an answer.
+    const { pid, startedAt } = first.process!;
+    const record = join(input.logDir, "running", `${pid}.json`);
+    const { logDir, ...details } = input;
+    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ ...details, pid, pgid: pid, startedAt, launch: "L1", commit: "abc123", turri: process.pid });
+
+    const badFolder = await startLaunched({ ...input, dir: first.process!.log, root: logDir });
+    expect(badFolder.text).toContain("is not a folder");
+    expect(runningLaunched("app")).toEqual([first.process]);
+    expect(existsSync(record)).toBe(true);
+
+    expect(await startLaunched({ ...input, url: "bad" })).toEqual({
+      ok: false,
+      text: "'bad' is not a URL. Give the one it serves at, e.g. http://localhost:5173.",
+    });
+    expect(runningLaunched("app")).toEqual([]);
+    expect(existsSync(record)).toBe(false);
+  }, 30_000);
+
+  it("reports both streams in order and removes ownership when the command exits before answering", async () => {
+    const logDir = join(dir, "logs");
+    const log = join(logDir, "app-web-api.log");
+    const result = await startLaunched({
+      name: "web / api",
+      moduleName: "app",
+      dir,
+      logDir,
+      url: `http://127.0.0.1:${await freePort()}`,
+      command: "printf 'starting '; printf 'failed' >&2; exit 7",
+    });
+    expect(result.ok).toBe(false);
+    expect(result.text).toBe(`web / api exited with 7 before it was ready.\nThe end of its output (${log}):\nstarting failed`);
+    expect(result.process).toMatchObject({ log, exited: { code: 7, signal: null } });
+    expect(readdirSync(join(logDir, "running"))).toEqual([]);
+  }, 30_000);
+
   it("starts nothing on a port a program turri did not start holds - saying so, its pid, and how the person frees it", async () => {
     const holder = createServer();
     await new Promise<void>((done) => holder.listen(0, "127.0.0.1", () => done()));

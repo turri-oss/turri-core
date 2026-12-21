@@ -663,15 +663,6 @@ export interface StartResult {
 }
 
 /**
- * Start something that keeps running - a server, a frontend's dev server - in `dir`, on this machine,
- * in its own process group, its output to a log. One already running under the name is stopped first.
- *
- * With a URL, it is ready once something answers there - any answer - and not when it exits first or
- * nothing answers in time. A port something else holds already is said, with what holds it, and
- * nothing is started: an app moved to a port of the harness's choosing would not be the one the
- * person was told about. With no URL, it only has to still be running a few seconds on.
- */
-/**
  * A port the server needs is held: by what turri's own launches started - this session's for another module, a dead
  * turri's - it is stopped, said, and the port taken; by anything else - another turri still running, a program turri did
  * not start - nothing is stopped and nothing started, and what holds it is said, whose it is, and how the person frees it.
@@ -731,11 +722,7 @@ function listing(dir: string): string {
   }
 }
 
-/**
- * Start what keeps running, in `dir` - the folder `root` it is named from, or one inside it. A folder that is not there
- * starts nothing: said, with what `root` holds, so the agent can name the right one.
- */
-export async function startLaunched(input: {
+interface LaunchCommand {
   name: string;
   command: string;
   dir: string;
@@ -747,23 +734,26 @@ export async function startLaunched(input: {
   launch?: { id: string; commit: string };
   /** What turri's own launches started and this one stopped, to take what it held - told to the launch track. */
   freed?: (freed: Freed[]) => void;
-}): Promise<StartResult> {
-  let isFolder = false;
+}
+
+/** Say what `root` holds so the agent can name the right folder. */
+function folderProblem(input: LaunchCommand): string | undefined {
   try {
-    isFolder = statSync(input.dir).isDirectory();
+    if (statSync(input.dir).isDirectory()) return undefined;
   } catch {
     /* not there */
   }
-  if (!isFolder) {
-    const why = existsSync(input.dir) ? "is not a folder" : "does not exist";
-    return {
-      ok: false,
-      text:
-        input.root !== undefined
-          ? `${input.name} was not started: ${shortPath(input.dir)} ${why}. \`dir\` is relative to ${shortPath(input.root)} - a folder inside it, e.g. frontend, or none for the folder itself; never the project's path to it. ${shortPath(input.root)} holds: ${listing(input.root)}.`
-          : `${input.name} was not started: ${shortPath(input.dir)} ${why}.`,
-    };
-  }
+  const why = existsSync(input.dir) ? "is not a folder" : "does not exist";
+  const problem = `${input.name} was not started: ${shortPath(input.dir)} ${why}.`;
+  if (input.root === undefined) return problem;
+  const root = shortPath(input.root);
+  return `${problem} \`dir\` is relative to ${root} - a folder inside it, e.g. frontend, or none for the folder itself; never the project's path to it. ${root} holds: ${listing(input.root)}.`;
+}
+
+/** Start a command in its own process group, with both streams going to its log. */
+export async function startLaunched(input: LaunchCommand): Promise<StartResult> {
+  const problem = folderProblem(input);
+  if (problem !== undefined) return { ok: false, text: problem };
   // One already running under the name - of this module - is restarted.
   await stopLaunched({ name: input.name, moduleName: input.moduleName });
   let url: URL | undefined;
@@ -802,56 +792,50 @@ export async function startLaunched(input: {
     await spawned;
     return { ok: false, text: `${input.name} could not be started in ${shortPath(input.dir)}: ${spawnError?.message ?? "no process was made"}.` };
   }
-  const started: LaunchedProcess = {
-    name: input.name,
-    moduleName: input.moduleName,
-    command: input.command,
-    dir: input.dir,
-    log,
-    pid: child.pid,
-    startedAt: Date.now(),
-    ...(input.url !== undefined ? { url: input.url } : {}),
-    ...(input.launch !== undefined ? { launch: input.launch.id, commit: input.launch.commit } : {}),
-  };
-  info = started;
-  const record = writeRecord(input.logDir, {
-    pid: child.pid,
-    pgid: child.pid,
-    name: input.name,
-    moduleName: input.moduleName,
-    command: input.command,
-    dir: input.dir,
-    ...(input.url !== undefined ? { url: input.url } : {}),
-    startedAt: started.startedAt,
-    ...(input.launch !== undefined ? { launch: input.launch.id, commit: input.launch.commit } : {}),
-    turri: process.pid,
-  });
+  info = trackChild(input, child, child.pid, log);
+  return waitForReadiness(info, url, before);
+}
+
+/** Keep the exit status in this session, but only a running process has an ownership record on disk. */
+function trackChild(input: LaunchCommand, child: ChildProcess, pid: number, log: string): LaunchedProcess {
+  const { name, moduleName, command, dir } = input;
+  const details = { name, moduleName, command, dir };
+  const startedAt = Date.now();
+  const url = input.url !== undefined ? { url: input.url } : {};
+  const owner = input.launch !== undefined ? { launch: input.launch.id, commit: input.launch.commit } : {};
+  const started: LaunchedProcess = { ...details, log, pid, startedAt, ...url, ...owner };
+  const record = writeRecord(input.logDir, { pid, pgid: pid, ...details, ...url, startedAt, ...owner, turri: process.pid });
   child.on("exit", (code, signal) => {
     started.exited = { code, signal };
     dropRecord(record);
   });
-  processes.set(keyOf(input.moduleName, input.name), { info: started, child, ...(record !== undefined ? { record } : {}) });
+  processes.set(keyOf(moduleName, name), { info: started, child, ...(record !== undefined ? { record } : {}) });
   stopOnExit();
+  return started;
+}
 
+/** Any HTTP answer counts. Without a URL the command only has to stay up for a few seconds. */
+async function waitForReadiness(started: LaunchedProcess, url: URL | undefined, before: string): Promise<StartResult> {
+  const { name, log } = started;
   // The log's path is said whole: the agent works from dist/<module> or the host codebase, and a path relative to the
   // project read from there points nowhere.
   const said = (text: string) => (before !== "" ? `${before}\n${text}` : text);
   const failed = (why: string): StartResult => {
     const tail = logTail(log);
-    return { ok: false, text: said(`${input.name} ${why}.${tail !== "" ? `\nThe end of its output (${log}):\n${tail}` : ""}`), process: started };
+    return { ok: false, text: said(`${name} ${why}.${tail !== "" ? `\nThe end of its output (${log}):\n${tail}` : ""}`), process: started };
   };
   const ended = () => `exited${started.exited?.code !== null && started.exited?.code !== undefined ? ` with ${started.exited.code}` : ""} before it was ready`;
 
   if (url === undefined) {
     await sleep(ALIVE_AFTER_MS);
     if (started.exited !== undefined) return failed(ended());
-    return { ok: true, text: said(`${input.name} is running (pid ${started.pid}); its output is in ${log}.`), process: started };
+    return { ok: true, text: said(`${name} is running (pid ${started.pid}); its output is in ${log}.`), process: started };
   }
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (started.exited !== undefined) return failed(ended());
     if (await answers(url.href))
-      return { ok: true, text: said(`${input.name} is up at ${url.href} (pid ${started.pid}); its output is in ${log}.`), process: started };
+      return { ok: true, text: said(`${name} is up at ${url.href} (pid ${started.pid}); its output is in ${log}.`), process: started };
     await sleep(1000);
   }
   return failed(`is running, but nothing answered at ${url.href} in ${Math.round(READY_TIMEOUT_MS / 1000)}s`);
