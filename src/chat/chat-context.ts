@@ -19,6 +19,8 @@ import {
   moduleConfigsOf,
   projectConfigFile,
   projectModels,
+  type ProjectConfig,
+  type TestScripts,
   readConfigFile,
   readProjectConfig,
   roleModel,
@@ -146,6 +148,99 @@ export function machineNeeds(cwd: string, work: (cwd: string) => ReturnType<type
   };
 }
 
+/** A module names only the models it sets, shown with their inherited choices filled in. */
+function configModels(config: ProjectConfig, own?: ProjectConfig) {
+  const models = projectModels(config);
+  const shown = (choice: typeof models.coding) => formatModelChoice(choice) ?? "";
+  const roleModels = AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {
+    const named = roleModel(config, role);
+    return named !== undefined && (own === undefined || own.models?.[role] !== undefined) ? [`- models: ${role}: ${shown(named)}`] : [];
+  });
+  return {
+    showCoding:
+      models.coding !== undefined &&
+      (own === undefined || own.codingModel !== undefined || own.models?.coding !== undefined || own.models?.default !== undefined),
+    coding: shown(models.coding),
+    codingInherited: config.codingModel === undefined,
+    showJudge: models.judge !== undefined && (own === undefined || own.judgeModel !== undefined),
+    judge: shown(models.judge),
+    judgeInherited: config.judgeModel === undefined,
+    showHarness: models.harness !== undefined && own === undefined,
+    harness: shown(models.harness),
+    hasRoleModels: roleModels.length > 0,
+    roleModels: roleModels.join("\n"),
+  };
+}
+
+/** A module that sets models or a turn limit shows the whole effective set of limits. */
+function configTurnLimits(config: ProjectConfig, own?: ProjectConfig) {
+  const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role].turnLimit}s`] : []));
+  const all = config.models?.default?.turnLimit ?? config.turnLimit;
+  return {
+    showLimits: (all !== undefined || limits.length > 0) && (own === undefined || own.turnLimit !== undefined || own.models !== undefined),
+    hasAll: all !== undefined,
+    all: String(all ?? ""),
+    hasLimits: limits.length > 0,
+    limits: limits.join(", "),
+  };
+}
+
+function configSettings(
+  root: string,
+  config: ProjectConfig,
+  scripts: TestScripts,
+  file: { file: string; projectFile: string; here: boolean; folder: string; modulesDir: string; fileModule?: string; perModule?: boolean },
+  own?: ProjectConfig,
+): string {
+  const ofProject = own === undefined;
+  const models = configModels(config, own);
+  const limits = configTurnLimits(config, own);
+  return formatPrompt("chat/project-config-settings", {
+    ofModule: !ofProject,
+    ofProject,
+    here: file.here,
+    file: file.file,
+    projectFile: file.projectFile,
+    fileModule: file.fileModule ?? "",
+    folder: file.folder,
+    modulesDir: file.modulesDir,
+    hasModule: config.module !== undefined && ofProject,
+    module: config.module ?? "",
+    hasWhere: !file.here,
+    hasBuildInto: config.buildInto !== undefined && ofProject,
+    buildInto: config.buildInto ?? "",
+    hasCaptureFrom: config.captureFrom !== undefined && config.buildInto === undefined && ofProject,
+    captureFrom: config.captureFrom ?? "",
+    showReview: own === undefined || own.review !== undefined,
+    review: config.review === true,
+    reviewFalse: config.review === false,
+    showCoding: models.showCoding,
+    coding: models.coding,
+    codingInherited: models.codingInherited,
+    showJudge: models.showJudge,
+    judge: models.judge,
+    judgeInherited: models.judgeInherited,
+    showHarness: models.showHarness,
+    harness: models.harness,
+    hasRoleModels: models.hasRoleModels,
+    roleModels: models.roleModels,
+    showLimits: limits.showLimits,
+    hasAll: limits.hasAll,
+    all: limits.all,
+    hasLimits: limits.hasLimits,
+    limits: limits.limits,
+    perModule: file.perModule === true,
+    hasUnit: scripts.unit !== undefined,
+    unit: scripts.unit !== undefined ? slashed(relative(root, scripts.unit)) : "",
+    hasConformance: scripts.conformance !== undefined,
+    conformance: scripts.conformance !== undefined ? slashed(relative(root, scripts.conformance)) : "",
+    hasPrepare: scripts.prepare !== undefined,
+    prepare: scripts.prepare !== undefined ? slashed(relative(root, scripts.prepare)) : "",
+    showRunOn: own === undefined || own.testingScriptsRunOn !== undefined,
+    copy: config.testingScriptsRunOn === "copy",
+  });
+}
+
 export function projectConfigBlock(root: string): string {
   const projects = [
     ...(hasProjectConfig(root) ? [root] : []),
@@ -156,93 +251,31 @@ export function projectConfigBlock(root: string): string {
   ];
   if (projects.length === 0) return "";
 
-  const settings = (
-    config: ReturnType<typeof readProjectConfig>,
-    scripts: ReturnType<typeof findTestScripts>,
-    file: { file: string; projectFile: string; here: boolean; folder: string; modulesDir: string; fileModule?: string },
-    of: "project" | "project of module files" | "module",
-    own?: ReturnType<typeof readProjectConfig>,
-  ): string => {
-    const sets = (set: boolean) => own === undefined || set;
-    const models = projectModels(config);
-    const shown = (choice: typeof models.coding) => formatModelChoice(choice) ?? "";
-    const roleModels = AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {
-      const named = roleModel(config, role);
-      return named !== undefined && sets(own?.models?.[role] !== undefined) ? [`- models: ${role}: ${shown(named)}`] : [];
-    });
-    const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role].turnLimit}s`] : []));
-    const all = config.models?.default?.turnLimit ?? config.turnLimit;
-    return formatPrompt("chat/project-config-settings", {
-      ofModule: of === "module",
-      ofProject: of !== "module",
-      here: file.here,
-      file: file.file,
-      projectFile: file.projectFile,
-      fileModule: file.fileModule ?? "",
-      folder: file.folder,
-      modulesDir: file.modulesDir,
-      hasModule: config.module !== undefined && of !== "module",
-      module: config.module ?? "",
-      hasWhere: !file.here,
-      hasBuildInto: config.buildInto !== undefined && of !== "module",
-      buildInto: config.buildInto ?? "",
-      hasCaptureFrom: config.captureFrom !== undefined && config.buildInto === undefined && of !== "module",
-      captureFrom: config.captureFrom ?? "",
-      showReview: sets(own?.review !== undefined),
-      review: config.review === true,
-      reviewFalse: config.review === false,
-      showCoding:
-        models.coding !== undefined && sets(own?.codingModel !== undefined || own?.models?.coding !== undefined || own?.models?.default !== undefined),
-      coding: shown(models.coding),
-      codingInherited: config.codingModel === undefined,
-      showJudge: models.judge !== undefined && sets(own?.judgeModel !== undefined),
-      judge: shown(models.judge),
-      judgeInherited: config.judgeModel === undefined,
-      showHarness: models.harness !== undefined && of !== "module",
-      harness: shown(models.harness),
-      hasRoleModels: roleModels.length > 0,
-      roleModels: roleModels.join("\n"),
-      showLimits: (all !== undefined || limits.length > 0) && sets(own?.turnLimit !== undefined || own?.models !== undefined),
-      hasAll: all !== undefined,
-      all: String(all ?? ""),
-      hasLimits: limits.length > 0,
-      limits: limits.join(", "),
-      perModule: of === "project of module files",
-      hasUnit: scripts.unit !== undefined,
-      unit: scripts.unit !== undefined ? slashed(relative(root, scripts.unit)) : "",
-      hasConformance: scripts.conformance !== undefined,
-      conformance: scripts.conformance !== undefined ? slashed(relative(root, scripts.conformance)) : "",
-      hasPrepare: scripts.prepare !== undefined,
-      prepare: scripts.prepare !== undefined ? slashed(relative(root, scripts.prepare)) : "",
-      showRunOn: sets(own?.testingScriptsRunOn !== undefined),
-      copy: config.testingScriptsRunOn === "copy",
-    });
-  };
-
   const describe = (dir: string): string[] => {
     const modules = moduleConfigsOf(dir);
     const here = dir === root;
     const folder = here ? "" : `${slashed(relative(root, dir))}/`;
     const at = (name: string) => (here ? name : posix.join(slashed(relative(root, dir)), name));
     return [
-      settings(
+      configSettings(
+        root,
         readProjectConfig(dir),
         withConfigModule(undefined, () => findTestScripts(dir)),
         {
+          perModule: modules.length > 0,
           file: at(projectConfigFile(dir)),
           projectFile: projectConfigFile(dir),
           here,
           folder,
           modulesDir: here ? "" : posix.join(slashed(relative(root, dir)), "plain_modules"),
         },
-        modules.length > 0 ? "project of module files" : "project",
       ),
       ...modules.map((module) =>
-        settings(
+        configSettings(
+          root,
           readProjectConfig(dir, module),
           withConfigModule(module, () => findTestScripts(dir)),
           { file: at(moduleConfigFileIn(dir, module)), projectFile: projectConfigFile(dir), here, folder, modulesDir: "", fileModule: module },
-          "module",
           readConfigFile(join(dir, moduleConfigFileIn(dir, module))),
         ),
       ),

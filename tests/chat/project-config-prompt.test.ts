@@ -56,6 +56,58 @@ describe("what the chat's agent is told about the project's config.yaml", () => 
     expect(frontend).toContain("coding-model: amazon-bedrock/eu.anthropic.claude-sonnet-5");
   });
 
+  it("lists the root before visible child projects and gives script paths from the chat's folder", () => {
+    writeFileSync(join(root, "config.turri.yaml"), "build-into: ..\ncapture-from: hidden-source\n");
+    for (const folder of [".hidden", "node_modules", "plain_modules", join("app", "nested")]) {
+      mkdirSync(join(root, folder), { recursive: true });
+      writeFileSync(join(root, folder, "config.yaml"), "module: ignored.plain\n");
+    }
+    const app = join(root, "app");
+    writeFileSync(join(app, "config.yaml"), "module: orders.plain\ncapture-from: ../source\n");
+    writeFileSync(join(app, "config.orders.yaml"), "prepare-environment-script: prepare.sh\nconformance-tests-script: check.sh\n");
+    for (const file of ["prepare.sh", "check.sh"]) writeFileSync(join(app, file), "#!/bin/bash\n");
+
+    const block = projectConfigBlock(root);
+    expect(block).not.toMatch(/ignored\.plain|hidden-source/);
+    expect(block).toMatch(
+      /config\.turri\.yaml, for the modules here:[\s\S]*- build-into: \.\.[\s\S]*app\/config\.yaml, for the modules in app\/ - built in app\/plain_modules:/,
+    );
+    expect(block).toContain("module: orders.plain (paths relative to app/)");
+    expect(block).toContain("- capture-from: ../source");
+    expect(block).toContain("app/config.orders.yaml, over config.yaml, for orders.plain");
+    expect(block).toContain("- conformance testing script: app/check.sh\n- prepare script: app/prepare.sh");
+  });
+
+  it("shows a module's own model choices and explicit false review alongside effective turn limits in role order", () => {
+    writeFileSync(
+      join(root, "config.turri.yaml"),
+      `harness-model: vendor/chat
+review: true
+turn-limit: 75
+testing-scripts-run-on: copy
+models:
+  reviewer: { model: vendor/review, turn-limit: 45 }
+  default: { turn-limit: 90 }
+  planner: { model: vendor/plan, turn-limit: 30 }
+`,
+    );
+    writeFileSync(
+      join(root, "config.turri.api.yaml"),
+      `review: false
+models:
+  reviewer: vendor/second
+  coding: { model: vendor/code, turn-limit: 0 }
+`,
+    );
+    const [project, api] = projectConfigBlock(root).split("config.turri.api.yaml, over");
+    expect(project).toContain("- review: true");
+    expect(project).toContain("- models: planner: vendor/plan\n- models: reviewer: vendor/review\n- turn limits: 90s each; planner 30s, reviewer 45s.");
+    expect(api).toContain("- review: false");
+    expect(api).toContain("- coding-model: vendor/code");
+    expect(api).toContain("- models: reviewer: vendor/second\n- turn limits: 90s each; planner 30s, coding 0s, reviewer 45s.");
+    expect(api).not.toMatch(/- (models: planner|harness-model|judge-model|testing-scripts-run-on):/);
+  });
+
   it("is nothing without a config.yaml", () => {
     expect(projectConfigBlock(root)).toBe("");
   });
