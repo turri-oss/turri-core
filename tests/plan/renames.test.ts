@@ -68,6 +68,30 @@ describe("a pure rename", () => {
 });
 
 describe("relabelling", () => {
+  it("renames only the identifier in mixed-case file and scenario labels, preserving spacing and longer keys", () => {
+    const text = [
+      '"""Conformance tests of tally:count-words."""',
+      "# CONFORMANCE  Scenario THREE-WORDS of Tally:count-words",
+      "# Acceptance scenario three-words of tally:count-words",
+      "# Conformance tests of tally:count-words-MORE",
+      "# Conformance scenario three-words-extra of tally:count-words",
+    ].join("\n");
+    expect(
+      relabelled(text, [
+        { kind: "func-id", module: "tally", from: "count-words", to: "word-count" },
+        { kind: "scenario-id", module: "tally", funcId: "word-count", scenario: "conformance", from: "three-words", to: "three" },
+      ]),
+    ).toBe(
+      [
+        '"""Conformance tests of tally:word-count."""',
+        "# CONFORMANCE  Scenario three of Tally:word-count",
+        "# Acceptance scenario three-words of tally:word-count",
+        "# Conformance tests of tally:count-words-MORE",
+        "# Conformance scenario three-words-extra of tally:word-count",
+      ].join("\n"),
+    );
+  });
+
   it("rewrites a renamed func-id's labels and its scenarios', on the whole key only", () => {
     const text =
       "# conformance tests of app:add-task\n# acceptance scenario adds of app:add-task\n# conformance tests of app:add-task-2\n# conformance tests of base:add-task\n";

@@ -185,21 +185,18 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Where a label's key ends: never inside a longer func-id or scenario-id. */
 const END = "(?![a-z0-9_]|-[a-z0-9])";
 
-/** A test file's text with the labels of the renames rewritten to the new names - matched on the whole key. */
+/** Match case and whitespace as the label check does, but preserve everything except the renamed id. */
 export function relabelled(text: string, renames: PureRename[]): string {
   let out = text;
   for (const rename of renames) {
     if (rename.kind === "func-id") {
       const id = "[a-z0-9]+(?:-[a-z0-9]+)*";
-      out = out.replace(
-        new RegExp(`\\b(conformance tests of|(?:conformance|acceptance) scenario ${id} of) ${escaped(rename.module)}:${escaped(rename.from)}${END}`, "g"),
-        `$1 ${rename.module}:${rename.to}`,
-      );
+      const label = `(?:conformance\\s+tests|(?:conformance|acceptance)\\s+scenario\\s+${id})\\s+of\\s+${escaped(rename.module)}:`;
+      out = out.replace(new RegExp(`\\b(${label})${escaped(rename.from)}${END}`, "gi"), (_, prefix: string) => prefix + rename.to);
     } else {
-      out = out.replace(
-        new RegExp(`\\b${rename.scenario} scenario ${escaped(rename.from)} of ${escaped(rename.module)}:${escaped(rename.funcId)}${END}`, "g"),
-        `${rename.scenario} scenario ${rename.to} of ${rename.module}:${rename.funcId}`,
-      );
+      const owner = `\\s+of\\s+${escaped(rename.module)}:${escaped(rename.funcId)}${END}`;
+      const label = new RegExp(`\\b(${rename.scenario}\\s+scenario\\s+)${escaped(rename.from)}(?=${owner})`, "gi");
+      out = out.replace(label, (_, prefix: string) => prefix + rename.to);
     }
   }
   return out;
