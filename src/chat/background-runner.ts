@@ -5,10 +5,22 @@ import { conversationContext } from "./chat-ask.ts";
 import { backgroundSkillQueue, backgroundSkillRuns, skillCwd, backgroundSkillFor, jobModel, conversationModel } from "./chat-state.ts";
 import type { ChatLink } from "./chat-contracts.ts";
 import { JobStoppedError } from "../context/index.ts";
-import { scriptKindOfSkill, slashed, configModuleFor, projectDirOf, moduleConfigFile, CONFIG_FILE, withConfigModule, skillRunDir } from "../project/index.ts";
+import {
+  type ScriptKind,
+  scriptKindOfSkill,
+  slashed,
+  configModuleFor,
+  projectDirOf,
+  moduleConfigFile,
+  CONFIG_FILE,
+  withConfigModule,
+  skillRunDir,
+} from "../project/index.ts";
 import { writingScript } from "../pulses/index.ts";
 import { type SkillCatalogue, type Reporter, runSkill } from "../skills/index.ts";
 import { plainEditableFiles, captureConsole, changedFiles } from "../agent/index.ts";
+
+type BackgroundStart = { text: string; details: { background: true; started?: false } & ReturnType<typeof runDetails> };
 
 /** Queue background work by project and skill. A queued testing script holds its modules even before it starts. */
 export function backgroundRunner(pi: ExtensionAPI, link: ChatLink, contextNow: () => ExtensionContext | undefined, cwd: string) {
@@ -24,60 +36,18 @@ export function backgroundRunner(pi: ExtensionAPI, link: ChatLink, contextNow: (
     params: { context?: string },
     plainFile: string | undefined,
     ctx: ExtensionContext,
-  ): { text: string; details: { background: true; started?: false } & ReturnType<typeof runDetails> } => {
+  ): BackgroundStart => {
     // A module of another project - a capture's - has its skill run there: what it writes is that project's.
     const where = skillCwd(cwd, plainFile);
     const key = `${where}\0${skill.name}`;
     const kind = scriptKindOfSkill(skill.name);
     const shown = plainFile !== undefined ? slashed(relative(cwd, plainFile)) || basename(plainFile) : undefined;
     if (backgroundSkillRuns.has(key)) {
-      const waiting = backgroundSkillQueue.get(key) ?? [];
-      const runningFor = backgroundSkillFor.get(key);
-      // Another module's run waits its turn - its testing script counted as being written from now, so the modules that
-      // need it wait for it rather than start with another's. The same module's, or one for none, is the run under way.
-      if (plainFile === undefined || runningFor === undefined || runningFor === plainFile || waiting.some((run) => run.plainFile === plainFile)) {
-        return {
-          text: `${skill.name} is running in the background already; what it does comes back to this chat when it ends. Nothing new was started.`,
-          details: { background: true, started: false },
-        };
-      }
-      const configModule = configModuleFor(plainFile);
-      const held =
-        kind !== undefined ? writingScript({ project: projectDirOf(plainFile), kind, ...(configModule !== undefined ? { configModule } : {}) }) : () => {};
-      waiting.push({
-        plainFile,
-        // Started before the hold is let go: the module is never seen with no script being written in between.
-        start: () => {
-          try {
-            startInBackground(skill, params, plainFile, ctx);
-          } catch (error) {
-            const why = `did not start: ${error instanceof Error ? error.message : String(error)}`;
-            skillRunEnds.put({
-              skill: skill.name,
-              ok: false,
-              line: `${skill.name} ${why}.`,
-              task: failedTask(skill.name, why, undefined, kind),
-              ...runDetails(kind, shown),
-            });
-          } finally {
-            held();
-          }
-        },
-        drop: held,
-      });
-      backgroundSkillQueue.set(key, waiting);
-      return {
-        text: `${skill.name} is running in the background for ${slashed(relative(cwd, runningFor)) || basename(runningFor)}; the run for ${shown} starts once it ends, and what it does comes back to this chat then.${kind !== undefined ? ` Until it has written its ${kind === "unit" ? "unit testing script" : "conformance testing script"}, the modules that need it wait for it.` : ""} Do not start it again.`,
-        details: { background: true, ...runDetails(kind, shown) },
-      };
+      return queueModule({ key, name: skill.name, kind, shown }, cwd, plainFile, skillRunEnds, () => startInBackground(skill, params, plainFile, ctx));
     }
     const model = skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx);
     const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
-    // While it writes a testing script, the modules that need it wait for it rather than fail for want of it.
-    const written =
-      kind !== undefined
-        ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
-        : () => {};
+    const written = holdScript(cwd, kind, plainFile, configModule);
     const controller = new AbortController();
     backgroundSkillRuns.set(key, controller);
     backgroundSkillFor.set(key, plainFile);
@@ -145,4 +115,57 @@ export function backgroundRunner(pi: ExtensionAPI, link: ChatLink, contextNow: (
   };
 
   return startInBackground;
+}
+
+/** Hold the modules that need this script, both while the run waits and while it writes. */
+function holdScript(cwd: string, kind: ScriptKind | undefined, plainFile: string | undefined, configModule: string | undefined) {
+  if (kind === undefined) return () => {};
+  const project = plainFile !== undefined ? projectDirOf(plainFile) : cwd;
+  return writingScript({ project, kind, ...(configModule !== undefined ? { configModule } : {}) });
+}
+
+function queueModule(
+  { key, name, kind, shown }: { key: string; name: string; kind: ScriptKind | undefined; shown: string | undefined },
+  cwd: string,
+  plainFile: string | undefined,
+  skillRunEnds: ReturnType<typeof skillRunDelivery>,
+  restart: () => void,
+): BackgroundStart {
+  const waiting = backgroundSkillQueue.get(key) ?? [];
+  const runningFor = backgroundSkillFor.get(key);
+  // Another module's run waits its turn - its testing script counted as being written from now, so the modules that
+  // need it wait for it rather than start with another's. The same module's, or one for none, is the run under way.
+  if (plainFile === undefined || runningFor === undefined || runningFor === plainFile || waiting.some((run) => run.plainFile === plainFile)) {
+    return {
+      text: `${name} is running in the background already; what it does comes back to this chat when it ends. Nothing new was started.`,
+      details: { background: true, started: false },
+    };
+  }
+  const held = holdScript(cwd, kind, plainFile, configModuleFor(plainFile));
+  waiting.push({
+    plainFile,
+    // Started before the hold is let go: the module is never seen with no script being written in between.
+    start: () => {
+      try {
+        restart();
+      } catch (error) {
+        const why = `did not start: ${error instanceof Error ? error.message : String(error)}`;
+        skillRunEnds.put({
+          skill: name,
+          ok: false,
+          line: `${name} ${why}.`,
+          task: failedTask(name, why, undefined, kind),
+          ...runDetails(kind, shown),
+        });
+      } finally {
+        held();
+      }
+    },
+    drop: held,
+  });
+  backgroundSkillQueue.set(key, waiting);
+  return {
+    text: `${name} is running in the background for ${slashed(relative(cwd, runningFor)) || basename(runningFor)}; the run for ${shown} starts once it ends, and what it does comes back to this chat then.${kind !== undefined ? ` Until it has written its ${kind === "unit" ? "unit testing script" : "conformance testing script"}, the modules that need it wait for it.` : ""} Do not start it again.`,
+    details: { background: true, ...runDetails(kind, shown) },
+  };
 }
