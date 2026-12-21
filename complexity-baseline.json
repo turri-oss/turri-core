@@ -14,7 +14,6 @@
   "src/capture/inventory.ts::inventoryText": {"cognitive":17},
   "src/capture/map.ts::readTree::visit": {"cyclomatic":43,"cognitive":57},
   "src/capture/map.ts::importTargets": {"cyclomatic":26,"cognitive":38},
-  "src/capture/map.ts::mapCodebase": {"lines":122,"cyclomatic":30,"cognitive":39},
   "src/capture/map.ts::buildOrder": {"cognitive":16},
   "src/capture/progress.ts::reportProgress": {"cyclomatic":24,"cognitive":22},
   "src/capture/subagent.ts::createSubagentRegistry": {"lines":122},

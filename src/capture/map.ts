@@ -604,32 +604,36 @@ function testedStem(path: string): string {
     .toLowerCase();
 }
 
-/** The map of the codebase at `root`, leaving out what `exclude` names - the capture's own folder above all. */
-export async function mapCodebase(root: string, exclude: string[] = []): Promise<CodeMap> {
-  const base = resolve(root);
-  const inv: Inventory = inventory(base, exclude);
-  const files: MapFile[] = inv.files.map((file) => ({ path: file.path, lines: file.lines, kind: kindOf(file, base), binary: file.binary }));
+function sourceToParse(base: string, file: MapFile): { language: string; text: string } | undefined {
+  if (file.kind === "other") return undefined;
+  const language = LANGUAGE_OF[posix.extname(file.path).toLowerCase()];
+  if (language === undefined) {
+    if (file.kind === "code") Object.assign(file, { parsed: "no", why: "no grammar for its language" });
+    return undefined;
+  }
+  file.language = language;
+  let text: string;
+  try {
+    text = readFileSync(join(base, ...file.path.split("/")), "utf8");
+  } catch {
+    Object.assign(file, { parsed: "no", why: "unreadable" });
+    return undefined;
+  }
+  if (Buffer.byteLength(text) > MAX_PARSED_BYTES || (file.lines > 0 && text.length / file.lines > MAX_AVERAGE_LINE)) {
+    Object.assign(file, { parsed: "no", why: "too large or minified" });
+    return undefined;
+  }
+  return { language, text };
+}
+
+/** Annotate the map files and keep the syntax needed to link both code and tests. */
+async function parseFiles(base: string, files: MapFile[]): Promise<Map<string, Parsed>> {
   const parsed = new Map<string, Parsed>();
   const { parser, load } = await treeSitter();
   for (const file of files) {
-    if (file.kind === "other") continue;
-    const language = LANGUAGE_OF[posix.extname(file.path).toLowerCase()];
-    if (language === undefined) {
-      if (file.kind === "code") Object.assign(file, { parsed: "no", why: "no grammar for its language" });
-      continue;
-    }
-    file.language = language;
-    let text: string;
-    try {
-      text = readFileSync(join(base, ...file.path.split("/")), "utf8");
-    } catch {
-      Object.assign(file, { parsed: "no", why: "unreadable" });
-      continue;
-    }
-    if (Buffer.byteLength(text) > MAX_PARSED_BYTES || (file.lines > 0 && text.length / file.lines > MAX_AVERAGE_LINE)) {
-      Object.assign(file, { parsed: "no", why: "too large or minified" });
-      continue;
-    }
+    const source = sourceToParse(base, file);
+    if (source === undefined) continue;
+    const { language, text } = source;
     parser.setLanguage(await load(language));
     const tree = parser.parse(text);
     if (tree === null) {
@@ -646,8 +650,13 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
       tree.delete();
     }
   }
+  return parsed;
+}
 
-  const code = files.filter((file) => file.kind === "code");
+type LinkedFiles = (file: MapFile) => Set<string>;
+
+/** Resolve a file's imports and, where imports are implicit, the names it uses. */
+function dependencyResolver(code: MapFile[], parsed: Map<string, Parsed>): LinkedFiles {
   // Which code files define each name - and, apart, each member's: for the languages whose files use what they do not import.
   const definers = new Map<string, Set<string>>();
   const memberDefiners = new Map<string, Set<string>>();
@@ -664,7 +673,7 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
     }
   }
   const resolveImport = importResolver(code.map((file) => file.path));
-  const linked = (path: string, language: string | undefined): Set<string> => {
+  return ({ path, language }) => {
     const found = new Set<string>();
     const own = parsed.get(path);
     if (own === undefined || language === undefined) return found;
@@ -697,8 +706,10 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
     );
     return found;
   };
-  const uses = new Map<string, Set<string>>();
-  for (const file of code) uses.set(file.path, linked(file.path, file.language));
+}
+
+/** A test also counts for the file it names, if the name singles one out. */
+function testsByCodeFile(code: MapFile[], files: MapFile[], linked: LinkedFiles): Map<string, Set<string>> {
   const byStem = new Map<string, string[]>();
   for (const file of code) {
     const stem = stemOf(file.path).toLowerCase();
@@ -706,11 +717,25 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
   }
   const testsOf = new Map<string, Set<string>>();
   for (const file of files.filter((each) => each.kind === "test")) {
-    const tested = linked(file.path, file.language);
+    const tested = linked(file);
     const named = byStem.get(testedStem(file.path));
     if (named !== undefined && named.length === 1) tested.add(named[0]!);
     for (const path of tested) testsOf.set(path, (testsOf.get(path) ?? new Set()).add(file.path));
   }
+  return testsOf;
+}
+
+/** The map of the codebase at `root`, leaving out what `exclude` names - the capture's own folder above all. */
+export async function mapCodebase(root: string, exclude: string[] = []): Promise<CodeMap> {
+  const base = resolve(root);
+  const inv: Inventory = inventory(base, exclude);
+  const files: MapFile[] = inv.files.map((file) => ({ path: file.path, lines: file.lines, kind: kindOf(file, base), binary: file.binary }));
+  const parsed = await parseFiles(base, files);
+  const code = files.filter((file) => file.kind === "code");
+  const linked = dependencyResolver(code, parsed);
+  const uses = new Map<string, Set<string>>();
+  for (const file of code) uses.set(file.path, linked(file));
+  const testsOf = testsByCodeFile(code, files, linked);
   for (const file of code) {
     file.uses = [...uses.get(file.path)!].sort();
     file.usedBy = code.filter((other) => uses.get(other.path)!.has(file.path)).map((other) => other.path);

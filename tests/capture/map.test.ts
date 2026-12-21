@@ -98,6 +98,48 @@ describe("the map of a codebase", () => {
     expect(map.order).toEqual(["store/open.go", "store/use.go"]);
   });
 
+  it("links a variable's method to members only and ignores local and widely shared names", async () => {
+    files({
+      "Caller.java": "class Caller { void local() {} void callIt() { item.reserve(); local(); shared(); } }\n",
+      "Stock.java": "class Stock { void reserve() {} void shared() {} }\n",
+      "Other.java": "class Other { void local() {} void shared() {} }\n",
+      "a.go": "package a\nfunc reserve() {}\nfunc shared() {}\n",
+      "b.go": "package b\nfunc shared() {}\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(fileOf(map, "Caller.java").uses).toEqual(["Stock.java"]);
+    expect(fileOf(map, "Stock.java").usedBy).toEqual(["Caller.java"]);
+  });
+
+  it("combines imported and uniquely named tests once, ignoring common and ambiguous stems", async () => {
+    files({
+      "lib/widget.ts": "export function widget() {}\n",
+      "lib/index.ts": "export {};\n",
+      "lib/view.ts": "export {};\n",
+      "ui/view.ts": "export {};\n",
+      "tests/widget.test.ts": 'import "../lib/widget";\n',
+      "tests/test_widget.kt": "fun check() {}\n",
+      "tests/index.test.ts": 'import "../lib/view";\n',
+      "tests/view.test.ts": "export {};\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(fileOf(map, "lib/widget.ts").tests).toEqual(["tests/test_widget.kt", "tests/widget.test.ts"]);
+    expect(fileOf(map, "lib/index.ts").tests).toEqual([]);
+    expect(fileOf(map, "lib/view.ts").tests).toEqual(["tests/index.test.ts"]);
+    expect(fileOf(map, "ui/view.ts").tests).toEqual([]);
+    expect(fileOf(map, "tests/test_widget.kt")).not.toHaveProperty("parsed");
+    expect(fileOf(map, "tests/widget.test.ts")).not.toHaveProperty("definitions");
+  });
+
+  it("parses up to the average line limit and counts skipped code but excludes the capture folder", async () => {
+    files({ "edge.js": "//".padEnd(299) + "\n", "bundle.js": "//".padEnd(300) + "\n", "plain/skip.js": "ignored();\n" });
+    const map = await mapCodebase(dir, [join(dir, "plain")]);
+    expect(map.lines.code).toBe(2);
+    expect(map.order).toEqual(["edge.js", "bundle.js"]);
+    expect(fileOf(map, "edge.js").parsed).toBe("ok");
+    expect(fileOf(map, "bundle.js")).toMatchObject({ language: "javascript", parsed: "no", why: "too large or minified", uses: [] });
+  });
+
   it("orders the code so each file comes after the files it uses, and cuts it into slices for writers - never into modules", async () => {
     files({
       "app/cli.py": `from app import core\n\n${pythonLines(100, "cli")}`,
