@@ -1,9 +1,8 @@
-import { reportActivity } from "../context/index.ts";
-import { debugFailure, diagnosisText } from "../healing/index.ts";
-import { healing, record, signatureHash } from "../ledger/index.ts";
+import { investigateFailure, recordDiagnosis, diagnosisText, type DebugDiagnosis } from "../healing/index.ts";
+import { record, signatureHash } from "../ledger/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { type EnvironmentError, toolchainError, timeLimitError, scriptFaultError } from "../sandbox/index.ts";
-import { type createLoopWatch, failureSignature, STUCK_ROUNDS, recordNote } from "../workbench/index.ts";
+import { type createLoopWatch, failureSignature, STUCK_ROUNDS } from "../workbench/index.ts";
 import type { WorkVerdict } from "./unit-gate.ts";
 import { ATTEMPTS } from "./stop-report.ts";
 
@@ -68,7 +67,7 @@ export function unitFailures(context: DebugContext) {
   return { repair, diagnosed };
 }
 
-function unitBlock(context: DebugContext, verdict: FailedUnitRun, found: NonNullable<Awaited<ReturnType<typeof debugFailure>>>): UnitBlock | undefined {
+function unitBlock(context: DebugContext, verdict: FailedUnitRun, found: DebugDiagnosis): UnitBlock | undefined {
   const { stage, moduleName } = context;
   // Nothing hangs: the suite needs more time than a test run may take, and no agent can give it that.
   if (found.tooSlow === true) {
@@ -109,36 +108,22 @@ async function debugUnit(
         ? `the unit testing script did not finish in ${Math.round(verdict.run.timeoutMs / 1000)}s - a debugger works out whether something hangs`
         : `the same failure ${seen} times - a debugger looks at it with fresh eyes`,
   );
-  const found = await healing(
-    "debugger",
-    () =>
-      debugFailure({
-        buildDir,
-        failure: verdict.run.output,
-        times,
-        task: changeForReview() ?? "",
-        script: verdict.script,
-        run: verdict.run,
-        label: `${moduleName} spec change`,
-        ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
-        onDelta,
-      }),
-    (finding) => finding?.rootCause,
-  );
+  const found = await investigateFailure({
+    buildDir,
+    failure: verdict.run.output,
+    times,
+    task: changeForReview() ?? "",
+    script: verdict.script,
+    run: verdict.run,
+    label: `${moduleName} spec change`,
+    ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
+    onDelta,
+  });
 
   if (!found) return { prompt: verdict.prompt };
   const blocked = unitBlock(context, verdict, found);
   if (blocked) return { blocked };
-  const cause = found.rootCause.split("\n")[0]!.slice(0, 240);
-  reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
-
-  // A lesson that cost a debugger to learn is kept for every agent after - not left to the coding agent to write down.
-  recordNote(
-    buildDir,
-    "pitfalls",
-    `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`,
-    `${moduleName} spec change`,
-  );
+  const cause = recordDiagnosis(buildDir, `${moduleName} spec change`, times, found);
   const prompt = renderPrompt("regenerate/regenerate-debugged", {
     failure: verdict.prompt,
     circling,

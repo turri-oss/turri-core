@@ -1,10 +1,12 @@
+import { reportActivity } from "../context/index.ts";
+import { healing } from "../ledger/index.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { confinedTools, runStructuredAgent, createWebTools, WEB_TOOLS } from "../agent/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
-import { runTiming, type ScriptRun } from "../workbench/index.ts";
+import { recordNote, runTiming, type ScriptRun } from "../workbench/index.ts";
 
 /**
  * A fresh look at a failure the agent at work keeps hitting - the coding agent's unit tests, or the conformance agent's
@@ -157,3 +159,19 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
 }
 
 export type { Diagnosis as DebugDiagnosis };
+
+/** The caller decides whether a finding blocks the pulse; only actionable findings become lessons. */
+export function investigateFailure(input: DebugInput) {
+  return healing(
+    "debugger",
+    () => debugFailure(input),
+    (finding) => finding?.rootCause,
+  );
+}
+
+export function recordDiagnosis(dir: string, label: string, times: number, found: Diagnosis): string {
+  const cause = found.rootCause.split("\n")[0]!.slice(0, 240);
+  reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
+  recordNote(dir, "pitfalls", `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`, label);
+  return cause;
+}

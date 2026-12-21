@@ -1,8 +1,6 @@
 import { truncateOutput } from "../agent/index.ts";
 import { abandonWork, type WorkStart } from "../codebase/index.ts";
-import { reportActivity } from "../context/index.ts";
-import { debugFailure, diagnosisText } from "../healing/index.ts";
-import { healing } from "../ledger/index.ts";
+import { investigateFailure, recordDiagnosis, diagnosisText, type DebugDiagnosis } from "../healing/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { timeLimitError, runEnvironmentError, scriptFaultError } from "../sandbox/index.ts";
 import { recordNote, STUCK_ROUNDS, type ScriptRun, type createLoopWatch } from "../workbench/index.ts";
@@ -83,7 +81,7 @@ export function failureTracker() {
 }
 
 /** A debugger can identify a problem outside the agent's reach. Only the owner of the work rolls it back. */
-function checkDiagnosis(context: DebugContext, recheck: ScriptRun, found: NonNullable<Awaited<ReturnType<typeof debugFailure>>>) {
+function checkDiagnosis(context: DebugContext, recheck: ScriptRun, found: DebugDiagnosis) {
   const { stage, start, moduleName, script } = context;
   // Nothing hangs: the suite needs more time than a test run may take, and no agent can give it that.
   if (found.tooSlow === true) {
@@ -124,36 +122,22 @@ export async function debugSuite(
         ? `the conformance testing script did not finish in ${Math.round(recheck.timeoutMs / 1000)}s - a debugger works out whether something hangs`
         : `the same failure ${seen} times - a debugger looks at it with fresh eyes`,
   );
-  const found = await healing(
-    "debugger",
-    () =>
-      debugFailure({
-        buildDir,
-        testsDir: conformanceDir,
-        failure: recheck.output,
-        times,
-        task,
-        script,
-        run: recheck,
-        label,
-        ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
-        onDelta,
-      }),
-    (finding) => finding?.rootCause,
-  );
+  const found = await investigateFailure({
+    buildDir,
+    testsDir: conformanceDir,
+    failure: recheck.output,
+    times,
+    task,
+    script,
+    run: recheck,
+    label,
+    ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
+    onDelta,
+  });
 
   if (found === undefined) return failure;
   checkDiagnosis(context, recheck, found);
-  const cause = found.rootCause.split("\n")[0]!.slice(0, 240);
-  reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
-  diagnosed.push(cause);
-  // A lesson that cost a debugger to learn is kept for every agent after - not left to the agent to write down.
-  recordNote(
-    conformanceDir,
-    "pitfalls",
-    `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`,
-    `${label} conformance`,
-  );
+  diagnosed.push(recordDiagnosis(conformanceDir, `${label} conformance`, times, found));
   return renderPrompt("regenerate/conformance-debugged", {
     failure,
     circling,
