@@ -53,6 +53,56 @@ describe("a config with only what turri reads", () => {
 });
 
 describe("/settings's settings", () => {
+  it("lists the project and module settings in menu order before the role models and turn limits", () => {
+    const keys = settings().map(({ key }) => key);
+    expect(keys.slice(0, keys.indexOf("models.default"))).toEqual([
+      "harness-model",
+      "coding-model",
+      "judge-model",
+      "module",
+      "review",
+      "mutation-testing",
+      "allow-to-stop-jobs",
+      "launch-after-pulse",
+      "sentinel",
+      "conformance-tests",
+      "capture-conformance",
+      "test-dir",
+      "base-folder",
+      "unittests-script",
+      "conformance-tests-script",
+      "prepare-environment-script",
+      "testing-scripts-run-on",
+      "parallel-jobs",
+      "pulse-mode",
+      "max-specs-per-pulse",
+      "max-lines-per-pulse",
+      "turn-limit",
+      "command-timeout",
+      "compact-at",
+      "rules-off",
+      "agent-env.files",
+      "agent-env.vars",
+      "toolchains",
+      "debug",
+      "cache-keep",
+      "ledger-keep",
+    ]);
+  });
+
+  it("keeps menu choices local to each caller and offers rules in the supplied order", () => {
+    const menu = settings(["integrations", "concise-memento"]);
+    expect(menu.find(({ key }) => key === "rules-off")).toMatchObject({
+      options: ["integrations", "concise-memento"],
+      personOnly: true,
+      projectOnly: true,
+      effect: "next-message",
+    });
+    menu.find(({ key }) => key === "sentinel")!.options!.push("later");
+    expect(parseValue(settingOf("sentinel")!, "later")).toEqual({ error: "sentinel is one of ask, true, false." });
+    expect(settingOf("rules-off")?.options).toEqual([]);
+  });
+
   it("are every key turri reads - each written as typed is read back by turri as set", () => {
     for (const setting of settings(["concise-memento"])) {
       const parsed = parseValue(setting, sample(setting.key));

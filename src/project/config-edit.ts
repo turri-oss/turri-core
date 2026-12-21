@@ -161,7 +161,19 @@ export function settings(rules: string[] = []): Setting[] {
 }
 
 /** The settings that are not a role's, by key - each one there, with the kind its value takes. */
-function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${string}`>]: Entry<K> } {
+type FixedSettings = { [K in Exclude<SettingKey, `models.${string}`>]: Entry<K> };
+
+function fixedSettings(rules: string[]): FixedSettings {
+  return {
+    ...regenerationSettings(),
+    ...testingAndFolderSettings(),
+    ...pulsePlanningSettings(),
+    ...agentSettings(rules),
+    ...retentionSettings(),
+  };
+}
+
+function regenerationSettings() {
   return {
     "harness-model": {
       about: "the model you talk to: it writes the ***plain and plans the work",
@@ -202,6 +214,11 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
       effect: "next-landing",
       personOnly: true,
     },
+  } satisfies Partial<FixedSettings>;
+}
+
+function testingAndFolderSettings() {
+  return {
     "conformance-tests": {
       about: "whether functional specs' scenarios are written and conformance tested - false: none, and the chat's conform refused",
       kind: "boolean",
@@ -253,6 +270,11 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
       unset: "in-place",
       effect: "next-test-run",
     },
+  } satisfies Partial<FixedSettings>;
+}
+
+function pulsePlanningSettings() {
+  return {
     "parallel-jobs": {
       about: "how many pulses run at once, on modules that share nothing",
       kind: "number",
@@ -285,6 +307,11 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
       unset: "120",
       effect: "next-plan",
     },
+  } satisfies Partial<FixedSettings>;
+}
+
+function agentSettings(rules: string[]) {
+  return {
     "turn-limit": {
       about: "seconds each agent turn has, for every role without its own - 0 for none",
       kind: "number",
@@ -344,6 +371,11 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
       projectOnly: true,
       personOnly: true,
     },
+  } satisfies Partial<FixedSettings>;
+}
+
+function retentionSettings() {
+  return {
     debug: {
       about: "whether turri keeps what it writes for debugging it - agents' logs and sessions, pulse logs, outputs",
       kind: "boolean",
@@ -370,7 +402,7 @@ function fixedSettings(rules: string[]): { [K in Exclude<SettingKey, `models.${s
       projectOnly: true,
       personOnly: true,
     },
-  };
+  } satisfies Partial<FixedSettings>;
 }
 
 /** Every setting, as a host is given them: rules-off offering turri's own rules, as /settings offers them. */
