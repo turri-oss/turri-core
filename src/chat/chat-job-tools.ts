@@ -118,7 +118,44 @@ export async function deliver(
 export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
   const { jobs, cwd } = session;
   pi.registerTool(doctorTool({ cwd }));
+  registerPulses(pi, jobs, cwd);
+  registerHalt(pi, jobs);
 
+  pi.registerCommand("lineage", {
+    description: "Show a module's lineage - every generation of its code and tests, and what each was regenerated from: /lineage [module]",
+    handler: async (args, ctx) => {
+      if (!ctx.hasUI) return;
+      const modules = modulesWithHistory(cwd);
+      let name = args.trim();
+      if (name === "") {
+        if (modules.length === 0) return ctx.ui.notify("No module has any history yet.", "info");
+        name = modules.length === 1 ? modules[0]! : ((await ctx.ui.select("Lineage of which module?", modules)) ?? "");
+        if (name === "") return;
+      }
+      appendChatEntry(pi, HISTORY_ENTRY, { module: name, text: historyLog(defaultBuildDir(name, cwd)) });
+    },
+  });
+
+  pi.registerCommand("pulses", {
+    description: "The pulses: every pulse, regenerating, planned and finished, and what each regenerates",
+    handler: async (_args, ctx) => {
+      if (session.host.reveal?.({ kind: "pulses" }, { chat: currentChat()?.id ?? "" }) === true) return;
+      shownAfterCommand(pi, ctx, "/pulses", listJobs(jobs, cwd), "info");
+    },
+  });
+
+  pi.registerCommand("subagents", {
+    description: "The sub-agents: every sub-agent running, queued and finished, with its trace, model, time and cost",
+    handler: async (_args, ctx) => {
+      if (session.host.reveal?.({ kind: "subagents" }, { chat: currentChat()?.id ?? "" }) === true) return;
+      shownAfterCommand(pi, ctx, "/subagents", listSubagents(session.subagents), "info");
+    },
+  });
+
+  registerLiveSettings(pi, session);
+}
+
+function registerPulses(pi: ExtensionAPI, jobs: JobRegistry, cwd: string) {
   pi.registerTool({
     name: "pulses",
     label: "Pulses",
@@ -160,51 +197,49 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
     async execute(_id, params, _signal, _onUpdate, ctx) {
       if (params.plain_file !== undefined) {
         if (params.job_id !== undefined)
-          return {
-            content: [{ type: "text" as const, text: "Pass job_id or plain_file, not both: plain_file looks ahead at a module, job_id tells one pulse." }],
-            details: { status: "refused" },
-          };
+          return pulseResult("refused", "Pass job_id or plain_file, not both: plain_file looks ahead at a module, job_id tells one pulse.");
         const given = fromWorkingDir(cwd, params);
         const plainFile = resolve(given.base, given.plain_file!);
         const loop = workLoopFor(jobs, cwd, ctx);
         const statuses = await lookAhead(loop, plainFile);
-        return { content: [{ type: "text" as const, text: describeLookAhead(loop, statuses) }], details: { status: "looked ahead" } };
+        return pulseResult("looked ahead", describeLookAhead(loop, statuses));
       }
       if (params.job_id === undefined) {
         const runs = params.runs !== undefined && Number.isFinite(params.runs) ? Math.max(1, Math.floor(params.runs)) : EARLIER_RUNS;
-        return { content: [{ type: "text" as const, text: listJobs(jobs, cwd, runs) }], details: { status: "all" } };
+        return pulseResult("all", listJobs(jobs, cwd, runs));
       }
-      const existing = jobs.get(params.job_id);
-      const planned = shownJobs(jobs).find((job) => job.id === params.job_id && jobs.get(job.id) === undefined);
-      if (planned !== undefined) {
-        const pulse = await workLoops.get(jobs)?.loop.plannedPulse(planned.id);
-        return { content: [{ type: "text" as const, text: describePlannedRow(planned, pulse) }], details: { status: "planned" } };
-      }
-      if (existing === undefined) {
-        const past = describePastPulse(ledgerProjects(cwd), params.job_id);
-        if (past !== undefined) return { content: [{ type: "text" as const, text: `${pastPulseNote}\n\n${past}` }], details: { status: "earlier" } };
-        const known = shownJobs(jobs).map((job) => job.id);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `No pulse ${params.job_id}. ${known.length > 0 ? `Known pulses: ${known.join(", ")}.` : "No pulses have been started."}`,
-            },
-          ],
-          details: { status: "unknown" },
-        };
-      }
-
-      const job = params.wait === true ? await jobs.wait(params.job_id) : existing;
-      if (job.status === "running" || job.status === "queued")
-        return { content: [{ type: "text" as const, text: describeJob(job) }], details: { status: job.status as string } };
-      const told = didNotLand(job) ? whyFailed(job) : describeJob(job);
-      const facts = describePastPulse(ledgerProjects(cwd), job.id, { report: false });
-      const text = facts !== undefined ? `${told}\n\nWhat the ledger recorded of it:\n${facts}` : told;
-      return { content: [{ type: "text" as const, text }], details: { status: job.status as string } };
+      return onePulse(jobs, cwd, params.job_id, params.wait === true);
     },
   });
+}
 
+function pulseResult(status: string, text: string) {
+  return { content: [{ type: "text" as const, text }], details: { status } };
+}
+
+async function onePulse(jobs: JobRegistry, cwd: string, id: string, wait: boolean) {
+  const existing = jobs.get(id);
+  const planned = shownJobs(jobs).find((job) => job.id === id && jobs.get(job.id) === undefined);
+  if (planned !== undefined) {
+    const pulse = await workLoops.get(jobs)?.loop.plannedPulse(planned.id);
+    return pulseResult("planned", describePlannedRow(planned, pulse));
+  }
+  if (existing === undefined) {
+    const past = describePastPulse(ledgerProjects(cwd), id);
+    if (past !== undefined) return pulseResult("earlier", `${pastPulseNote}\n\n${past}`);
+    const known = shownJobs(jobs).map((job) => job.id);
+    return pulseResult("unknown", `No pulse ${id}. ${known.length > 0 ? `Known pulses: ${known.join(", ")}.` : "No pulses have been started."}`);
+  }
+
+  const job = wait ? await jobs.wait(id) : existing;
+  if (job.status === "running" || job.status === "queued") return pulseResult(job.status, describeJob(job));
+  const told = didNotLand(job) ? whyFailed(job) : describeJob(job);
+  const facts = describePastPulse(ledgerProjects(cwd), job.id, { report: false });
+  const text = facts !== undefined ? `${told}\n\nWhat the ledger recorded of it:\n${facts}` : told;
+  return pulseResult(job.status, text);
+}
+
+function registerHalt(pi: ExtensionAPI, jobs: JobRegistry) {
   pi.registerCommand("halt", {
     description:
       "Halt a queued or running pulse, a module's planned pulses, a launch, or what a launch started: /halt [pulse id | module | launched <name | module>]",
@@ -249,38 +284,10 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
       ctx.ui.notify(stopJob(jobs, id, undefined, loop), "info");
     },
   });
+}
 
-  pi.registerCommand("lineage", {
-    description: "Show a module's lineage - every generation of its code and tests, and what each was regenerated from: /lineage [module]",
-    handler: async (args, ctx) => {
-      if (!ctx.hasUI) return;
-      const modules = modulesWithHistory(cwd);
-      let name = args.trim();
-      if (name === "") {
-        if (modules.length === 0) return ctx.ui.notify("No module has any history yet.", "info");
-        name = modules.length === 1 ? modules[0]! : ((await ctx.ui.select("Lineage of which module?", modules)) ?? "");
-        if (name === "") return;
-      }
-      appendChatEntry(pi, HISTORY_ENTRY, { module: name, text: historyLog(defaultBuildDir(name, cwd)) });
-    },
-  });
-
-  pi.registerCommand("pulses", {
-    description: "The pulses: every pulse, regenerating, planned and finished, and what each regenerates",
-    handler: async (_args, ctx) => {
-      if (session.host.reveal?.({ kind: "pulses" }, { chat: currentChat()?.id ?? "" }) === true) return;
-      shownAfterCommand(pi, ctx, "/pulses", listJobs(jobs, cwd), "info");
-    },
-  });
-
-  pi.registerCommand("subagents", {
-    description: "The sub-agents: every sub-agent running, queued and finished, with its trace, model, time and cost",
-    handler: async (_args, ctx) => {
-      if (session.host.reveal?.({ kind: "subagents" }, { chat: currentChat()?.id ?? "" }) === true) return;
-      shownAfterCommand(pi, ctx, "/subagents", listSubagents(session.subagents), "info");
-    },
-  });
-
+function registerLiveSettings(pi: ExtensionAPI, session: TurriCore) {
+  const { jobs, cwd } = session;
   const live = {
     chatModel: async (modelId, ctx) => {
       if (modelId === undefined) return "The conversation keeps the model it runs on now; turri starts on pi's own choice next time.";

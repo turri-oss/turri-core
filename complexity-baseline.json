@@ -30,8 +30,6 @@
   "src/chat/chat-commands-work.ts::registerBind::conform.handler": {"cyclomatic":21,"cognitive":24},
   "src/chat/chat-context.ts::projectConfigBlock": {"lines":106},
   "src/chat/chat-context.ts::projectConfigBlock::settings": {"cyclomatic":34},
-  "src/chat/chat-job-tools.ts::registerJobTools": {"lines":200},
-  "src/chat/chat-job-tools.ts::registerJobTools::pulses.execute": {"cognitive":17},
   "src/chat/chat-lifecycle.ts::titleOf": {"cognitive":16},
   "src/chat/chat-model.ts::followHarnessModel::check": {"cyclomatic":21,"cognitive":19},
   "src/chat/extension.ts::createTurriCore": {"lines":171},
