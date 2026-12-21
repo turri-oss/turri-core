@@ -76,8 +76,6 @@
   "src/project/paths.ts::movedToCodebase": {"cognitive":19,"depth":5},
   "src/project/place.ts::walledOff": {"cognitive":20},
   "src/project/plain-check.ts::formatCheckResults": {"cognitive":26},
-  "src/project/plain-graph.ts::plainGraph": {"lines":110,"cognitive":25},
-  "src/project/plain-graph.ts::plainGraph::withParseCache()": {"cyclomatic":23,"cognitive":51},
   "src/project/requires-chain.ts::sourcesOf": {"cognitive":22},
   "src/project/test-script-files.ts::findTestScripts": {"cyclomatic":35,"cognitive":66},
   "src/prompts/prompts.ts::promptLibrary::render": {"cognitive":17},

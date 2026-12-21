@@ -147,13 +147,39 @@ export function plainGraph(projectDir: string): PlainGraph {
   const root = resolve(projectDir);
   // The folders a .plain file of the project is read with: its own, its template/ folder, PLAIN_TEMPLATE_DIRS.
   const dirs = resolveTemplateDirs(join(root, `project${PLAIN_SOURCE_FILE_EXTENSION}`));
+  const modules = linkedModules(root, dirs);
+  return withParseCache(() => {
+    const items: PlainItemNode[] = [];
+    const concepts = new Map<string, PlainConceptNode>();
+    for (const [concept, text] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS))
+      concepts.set(`${concept}\0`, { concept, definition: null, module: null, text, usedBy: [] });
+
+    const lines = new Map<string, string[]>();
+    for (const node of modules) {
+      if (node.error === undefined) node.error = parseError(node, dirs);
+      const read = readModule(node.module, node.file, dirs);
+      const visible = indexDefinitions(node, read.definitions, dirs, lines, concepts);
+      if (!read.parsed) continue;
+      for (const source of ownItems(read.parsed, node.file, lines)) {
+        const item = graphItem(node, source, visible, dirs, lines);
+        for (const use of item.uses) concepts.get(`${use.concept}\0${use.definition ?? ""}`)?.usedBy.push(item.id);
+        items.push(item);
+        node.items.push(item.id);
+      }
+    }
+    const testPlainFiles = testPlainFileNodes(root, dirs, items, lines);
+    return { modules, items, concepts: [...concepts.values()], testPlainFiles };
+  });
+}
+
+function linkedModules(root: string, dirs: string[]): PlainModuleNode[] {
   const modules = new Map<string, PlainModuleNode>();
-  const queue: PlainModuleNode[] = [];
-  const visit = (file: string, module: string) => {
-    if (modules.has(file)) return;
+  const visit = (file: string, module: string): PlainModuleNode => {
+    const known = modules.get(file);
+    if (known) return known;
     const node: PlainModuleNode = { file, module, imports: [], base: [], importedBy: [], baseOf: [], items: [] };
     modules.set(file, node);
-    queue.push(node);
+    return node;
   };
   for (const dir of [root, join(root, "template")]) {
     const names =
@@ -165,102 +191,109 @@ export function plainGraph(projectDir: string): PlainGraph {
     for (const name of names) visit(join(dir, name), basename(name, PLAIN_SOURCE_FILE_EXTENSION));
   }
 
-  for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
-    let metadata: Record<string, unknown> = {};
-    const text = attempt(() => readFileSync(node.file, "utf8"));
-    if (text !== undefined) {
-      try {
-        metadata = readPlainSourceMetadata(text, node.module).metadata;
-      } catch (error) {
-        node.error = messageOf(error);
-        metadata = attempt(() => loadFrontmatter(text.split("\r\n").join("\n")).metadata) ?? {};
-      }
-    }
+  // Map iteration visits newly discovered files after those already waiting, in insertion order.
+  for (const node of modules.values()) {
+    const metadata = moduleMetadata(node);
     node.imports = namesIn(metadata[IMPORTS_DIRECTIVE]).map((name) => ({ name, file: modulePlainFile(name, dirs) }));
     node.base = namesIn(metadata[BASE_DIRECTIVE]).map((name) => ({ name, file: attempt(() => locateModule(name, dirs)) ?? null }));
-    for (const link of [...node.imports, ...node.base]) if (link.file !== null) visit(link.file, link.name);
+    for (const { name, file } of node.imports) if (file !== null) visit(file, name).importedBy.push({ name: node.module, file: node.file });
+    for (const { name, file } of node.base) if (file !== null) visit(file, name).baseOf.push({ name: node.module, file: node.file });
   }
-  for (const node of modules.values()) {
-    for (const link of node.imports) if (link.file !== null) modules.get(link.file)!.importedBy.push({ name: node.module, file: node.file });
-    for (const link of node.base) if (link.file !== null) modules.get(link.file)!.baseOf.push({ name: node.module, file: node.file });
+  return [...modules.values()];
+}
+
+function moduleMetadata(node: PlainModuleNode): Record<string, unknown> {
+  const text = attempt(() => readFileSync(node.file, "utf8"));
+  if (text === undefined) return {};
+  try {
+    return readPlainSourceMetadata(text, node.module).metadata;
+  } catch (error) {
+    node.error = messageOf(error);
+    return attempt(() => loadFrontmatter(text.split("\r\n").join("\n")).metadata) ?? {};
+  }
+}
+
+type ModuleRead = ReturnType<typeof readModule>;
+type SourceLines = Map<string, string[]>;
+
+/** Keep every definition in the graph, but resolve names to the first one visible in this module. */
+function indexDefinitions(
+  node: PlainModuleNode,
+  definitions: ModuleRead["definitions"],
+  dirs: string[],
+  lines: SourceLines,
+  concepts: Map<string, PlainConceptNode>,
+): Map<string, string> {
+  const visible = new Map<string, string>();
+  for (const { node: definition, module } of definitions) {
+    const file = module === node.module ? node.file : modulePlainFile(module, dirs);
+    if (file === null) continue;
+    const id = `${file}:${lineOf(definition, file, lines)}`;
+    const text = renderToMarkdown(definition);
+    for (const concept of extractConceptsFromDefinition(text)[0]) {
+      if (!visible.has(concept)) visible.set(concept, id);
+      if (!concepts.has(`${concept}\0${id}`)) concepts.set(`${concept}\0${id}`, { concept, definition: id, module, text: definitionText(text), usedBy: [] });
+    }
   }
 
-  return withParseCache(() => {
-    const items: PlainItemNode[] = [];
-    const concepts = new Map<string, PlainConceptNode>();
-    for (const [concept, text] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS))
-      concepts.set(`${concept}\0`, { concept, definition: null, module: null, text, usedBy: [] });
+  return visible;
+}
 
-    const lines = new Map<string, string[]>();
-    const idOf = (node: AnyNode, file: string) => `${file}:${lineOf(node, file, lines)}`;
-    const fileOf = (module: string, node: PlainModuleNode) => (module === node.module ? node.file : modulePlainFile(module, dirs));
+interface SourceItem {
+  section: PlainSection;
+  nodes: AnyNode[];
+  line: number;
+  parsedLine: number;
+  text: string;
+  funcId?: string;
+}
 
-    for (const node of modules.values()) {
-      if (node.error === undefined) node.error = parseError(node, dirs);
-      const read = readModule(node.module, node.file, dirs);
-      // Where each concept it can name is defined, the first definition winning, as the parser's checks find one.
-      const visible = new Map<string, string>();
-      for (const { node: definition, module } of read.definitions) {
-        const file = fileOf(module, node);
-        if (file === null) continue;
-        const id = idOf(definition, file);
-        const text = renderToMarkdown(definition);
-        for (const concept of extractConceptsFromDefinition(text)[0]) {
-          if (!visible.has(concept)) visible.set(concept, id);
-          if (!concepts.has(`${concept}\0${id}`))
-            concepts.set(`${concept}\0${id}`, { concept, definition: id, module, text: definitionText(text), usedBy: [] });
-        }
+function ownItems(parsed: NonNullable<ModuleRead["parsed"]>, file: string, lines: SourceLines): SourceItem[] {
+  const own: SourceItem[] = [];
+  for (const section of SECTIONS) {
+    if (section === FUNCTIONAL_REQUIREMENTS) {
+      for (const functionality of functionalitiesOf(parsed.plainSource)) {
+        const at = lineOf(
+          { type: "heading", position: { start: { line: functionality.lineNumber, column: 1 }, end: { line: functionality.lineNumber, column: 1 } } },
+          file,
+          lines,
+          { needle: `# ${functionality.id}` },
+        );
+        own.push({
+          section,
+          nodes: functionality.body,
+          line: at,
+          parsedLine: functionality.lineNumber,
+          text: renderTokens(functionality.body),
+          funcId: functionality.id,
+        });
       }
-
-      for (const section of SECTIONS) {
-        // An item of a list section is its list item; a functional spec is its `# <func-id>` heading and its body.
-        const own: Array<{ nodes: AnyNode[]; line: number; parsedLine: number; text: string; funcId?: string }> = [];
-        if (read.parsed !== undefined && section === FUNCTIONAL_REQUIREMENTS) {
-          for (const functionality of functionalitiesOf(read.parsed.plainSource)) {
-            const at = lineOf(
-              { type: "heading", position: { start: { line: functionality.lineNumber, column: 1 }, end: { line: functionality.lineNumber, column: 1 } } },
-              node.file,
-              lines,
-              { needle: `# ${functionality.id}` },
-            );
-            own.push({
-              nodes: functionality.body,
-              line: at,
-              parsedLine: functionality.lineNumber,
-              text: renderTokens(functionality.body),
-              funcId: functionality.id,
-            });
-          }
-        } else {
-          for (const item of ((read.parsed && sectionOf(read.parsed.plainSource, section)?.children) ?? []).filter(
-            (item) => !read.parsed!.importedFrom.has(item),
-          )) {
-            own.push({ nodes: [item], line: lineOf(item, node.file, lines), parsedLine: lineNumber(item), text: renderToMarkdown(item).trim() });
-          }
-        }
-        for (const { nodes, line, parsedLine, text, funcId } of own) {
-          const defines = section === DEFINITIONS ? extractConceptsFromDefinition(text)[0] : [];
-          const named = [...new Set(findConcepts(text).map((found) => found.concept))].filter((concept) => !defines.includes(concept));
-          const id = `${node.file}:${line}`;
-          // A link is on the line the parser has it on, moved as Liquid moved its item.
-          const resources = nodes
-            .flatMap((item) => linksIn(item))
-            .map(({ text, target, node: link }) => ({
-              text,
-              target,
-              file: resourceFile(target, dirs),
-              line: lineOf(link, node.file, lines, { at: lineNumber(link) + line - parsedLine, needle: `](${target})`, from: line }),
-            }));
-          const uses = named.map((concept) => ({ concept, definition: DEFAULT_CONCEPTS.has(concept) ? null : (visible.get(concept) ?? null) }));
-          for (const use of uses) concepts.get(`${use.concept}\0${use.definition ?? ""}`)?.usedBy.push(id);
-          items.push({ id, file: node.file, module: node.module, section, line, text, ...(funcId !== undefined ? { funcId } : {}), defines, uses, resources });
-          node.items.push(id);
-        }
+    } else {
+      for (const item of sectionOf(parsed.plainSource, section)?.children ?? []) {
+        if (parsed.importedFrom.has(item)) continue;
+        own.push({ section, nodes: [item], line: lineOf(item, file, lines), parsedLine: lineNumber(item), text: renderToMarkdown(item).trim() });
       }
     }
-    const testPlainFiles = testPlainFileNodes(root, dirs, items, lines);
-    return { modules: [...modules.values()], items, concepts: [...concepts.values()], testPlainFiles };
-  });
+  }
+  return own;
+}
+
+function graphItem(node: PlainModuleNode, source: SourceItem, visible: Map<string, string>, dirs: string[], lines: SourceLines): PlainItemNode {
+  const { section, nodes, line, parsedLine, text, funcId } = source;
+  const defines = section === DEFINITIONS ? extractConceptsFromDefinition(text)[0] : [];
+  const named = [...new Set(findConcepts(text).map((found) => found.concept))].filter((concept) => !defines.includes(concept));
+  const id = `${node.file}:${line}`;
+  // A link is on the line the parser has it on, moved as Liquid moved its item.
+  const resources = nodes
+    .flatMap((item) => linksIn(item))
+    .map(({ text, target, node: link }) => ({
+      text,
+      target,
+      file: resourceFile(target, dirs),
+      line: lineOf(link, node.file, lines, { at: lineNumber(link) + line - parsedLine, needle: `](${target})`, from: line }),
+    }));
+  const uses = named.map((concept) => ({ concept, definition: DEFAULT_CONCEPTS.has(concept) ? null : (visible.get(concept) ?? null) }));
+  return { id, file: node.file, module: node.module, section, line, text, ...(funcId !== undefined ? { funcId } : {}), defines, uses, resources };
 }
 
 /**
