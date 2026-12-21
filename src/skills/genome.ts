@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Command, MemorySaver } from "@langchain/langgraph";
 import { compileSkill, type Reporter } from "./graph.ts";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { AgentSession, AgentSessionEvent, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { createExecutor, plainWriteTools, skillShell, type AskUser } from "../agent/index.ts";
 import { clearOfStop, describeToolCall, describeToolResult, withStopSignal } from "../context/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
@@ -98,100 +98,16 @@ export async function runSkill(opts: RunSkillOptions): Promise<RunSkillResult> {
 async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
   const skill = loadSkill(opts.skillDir);
   const runDir = resolve(opts.runDir);
-
-  // A resumed run keeps its folder - the artifacts are in it - and starts where it stopped.
-  let resumed: RunManifest | undefined;
-  if (opts.resume === true) {
-    resumed = readManifest(runDir);
-    if (resumed === undefined || resumed.skill !== skill.name || resumed.status !== "running") {
-      throw new Error(
-        resumed === undefined || resumed.skill !== skill.name
-          ? `There is no interrupted run of ${skill.name} to resume here.`
-          : `The last run of ${skill.name} here ${resumed.status === "finished" ? "finished" : "was stopped"}; there is nothing to resume.`,
-      );
-    }
-  } else {
-    rmSync(runDir, { recursive: true, force: true });
-  }
-  mkdirSync(runDir, { recursive: true });
-
-  // The executor has to exist before a reviewer can borrow its auth, and the reviewer has
-  // to exist before the tools that report its findings. So the tool list is built in two
-  // passes with a box the reviewer is dropped into once there is one.
-  const liveReviewers = new Map<string, LiveReviewer>();
-  const liveStep = skill.steps.find((step) => step.gate?.continuous !== undefined);
-  const holder: { reviewer?: LiveReviewer } = {};
-  const liveProxy: LiveReviewer | undefined =
-    liveStep === undefined
-      ? undefined
-      : {
-          notice: (scope) => holder.reviewer?.notice(scope),
-          take: () => holder.reviewer?.take() ?? [],
-          takeQuestions: () => holder.reviewer?.takeQuestions() ?? [],
-          reply: (id, answer) => holder.reviewer?.reply(id, answer) ?? false,
-          settle: async () => holder.reviewer?.settle() ?? { clean: true, findings: [] },
-          history: () => holder.reviewer?.history() ?? [],
-          passes: () => holder.reviewer?.passes() ?? 0,
-        };
-
-  const writeArtifact = createWriteArtifactTool(runDir);
-  const customTools: ToolDefinition[] = [writeArtifact];
-
-  // The questioning level, asked first in a skill whose phases it caps - when there is someone to ask. A resumed run
-  // keeps the one it was given, and how far each phase's questions went.
-  const capsQuestions = skill.questioning.length > 0 && opts.askUser !== undefined;
-  let questioning: Questioning | undefined;
-  const keepQuestioning = (state: QuestioningState) => {
+  const resumed = prepareRun(runDir, skill.name, opts.resume);
+  const review = skillReview(skill, opts);
+  const conversation = skillConversation(opts);
+  const interview = skillInterview(skill, opts.askUser, conversation, resumed?.questioning, (state) => {
     manifest.questioning = state;
     writeManifest(runDir, manifest);
-  };
-  const startQuestioning = (level: string, from?: QuestioningState) =>
-    (questioning = createQuestioning({ level: levelOf(level), phases: skill.questioning, from, onChange: keepQuestioning }));
-  if (capsQuestions && resumed?.questioning !== undefined) startQuestioning(resumed.questioning.level, resumed.questioning);
-  const questions = {
-    refusal: (confirmsPhase: boolean) => questioning?.refusal(confirmsPhase),
-    answered: (confirmsPhase: boolean) => questioning?.answered(confirmsPhase),
-    end: () => questioning?.end() ?? "No questioning level was chosen: ask what the phase needs.",
-  };
-
-  // What the agent says between its questions - a brief to confirm, a plan - reaches the person only with
-  // the next question: the session it talks in is its own, and nobody reads it.
-  let said = "";
-  /** A new message of the agent's has started, and has said nothing yet. */
-  let saidFresh = false;
-  if (opts.askUser !== undefined) {
-    customTools.push(
-      createAskUserTool(
-        opts.askUser,
-        () => {
-          said = "";
-        },
-        () => said,
-        capsQuestions ? questions : undefined,
-      ),
-    );
-    if (capsQuestions) customTools.push(createEndQuestionsTool(questions));
-  }
-  if (opts.regenerationQueue !== undefined) {
-    customTools.push(...createReviewTools(liveProxy));
-    for (const tool of opts.loopTools ?? []) {
-      if (tool.name === "drift") customTools.push(withReviewNote(tool, liveProxy));
-      else if (skill.allowedTools.includes(tool.name)) customTools.push(tool);
-    }
-  }
-  customTools.push(...(opts.sharedTools ?? []));
-  // Its write and edit reach the project's ***plain only - not the code, a launch, or what an app it started writes.
-  customTools.push(...plainWriteTools(opts.cwd).filter((tool) => skill.allowedTools.includes(tool.name)));
-  // Its shell runs neither turri nor another pi again: that would build outside the session's work loop.
-  if (skill.allowedTools.includes("bash")) customTools.push(skillShell(opts.cwd));
-
-  const names = customTools.map((tool) => tool.name);
-  // Tools this harness provides are never pi built-ins, even when it did not provide them.
-  const builtins = skill.allowedTools.filter((t) => !names.includes(t) && !LOOP_TOOLS.includes(t));
+  });
   const executor = await createExecutor({
     cwd: opts.cwd,
-    customTools,
-    tools: [...builtins, ...names],
+    ...skillTools(skill, opts, runDir, interview.tools, review.proxy),
     model: opts.model,
     // A skill writes mementos; the rules it is held to are in its system prompt - and what this machine can build, so the
     // stack it offers or chooses is one that can be regenerated here.
@@ -209,77 +125,13 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     attempts: {},
     updatedAt: "",
   };
-  // The person's messages, given to the agent at its next step - or with its next prompt, between steps.
-  const passed: string[] = [];
-  // What the agent does, as it does it: its session is its own, so without this a long step is silence.
-  executor.subscribe((event) => {
-    if (event.type === "message_start" && (event.message as { role?: string }).role === "user") {
-      const content = (event.message as { content?: unknown }).content;
-      const text =
-        typeof content === "string"
-          ? content
-          : Array.isArray(content)
-            ? content
-                .filter((part) => part?.type === "text")
-                .map((part) => part.text)
-                .join("")
-            : "";
-      const at = passed.indexOf(text);
-      if (at !== -1) {
-        passed.splice(at, 1);
-        opts.messages?.read(text);
-      }
-      return;
-    }
-    if (event.type === "tool_execution_start") {
-      opts.report.activity?.(describeToolCall(event.toolName, event.args as Record<string, unknown> | undefined));
-      return;
-    }
-    if (event.type === "tool_execution_end") {
-      const line = describeToolResult(event.toolName, event.result, event.isError);
-      if (line !== undefined) opts.report.activity?.(line);
-      return;
-    }
-    // Shown with the next question is the last thing it said, not all it said since the last answer: a message of
-    // its own replaces what came before - its account of a probe, a regeneration - once it has words in it, so a brief
-    // said just before a bare ask_user call is still shown with it.
-    if (event.type === "message_start") {
-      if ((event.message as { role?: string }).role === "assistant") saidFresh = true;
-      return;
-    }
-    if (event.type !== "message_update") return;
-    const update = event.assistantMessageEvent;
-    if (update.type === "text_start") {
-      if (saidFresh) said = "";
-      saidFresh = false;
-      if (said.trim() !== "") said += "\n\n";
-      opts.report.said?.("", true);
-    } else if (update.type === "text_delta") {
-      said = (said + update.delta).slice(-SAID_MAX);
-      opts.report.said?.(update.delta, false);
-    }
-  });
+  executor.subscribe(conversation.receive);
   manifest.sessionFile = executor.sessionFile;
   writeManifest(runDir, manifest);
-
-  if (liveStep !== undefined && liveProxy !== undefined) {
-    const continuous = liveStep.gate!.continuous!;
-    holder.reviewer = createLiveReviewer({
-      cwd: opts.cwd,
-      policy: continuous,
-      rubric: readRubric(skill, continuous),
-      executor,
-      defaultModel: opts.model,
-      onPass: (pass) => opts.report.livePass?.(liveStep.name, pass.scope, pass.findings),
-    });
-    liveReviewers.set(liveStep.name, liveProxy);
-  }
+  const liveReviewers = review.start(executor);
 
   try {
-    opts.messages?.open((text) => {
-      passed.push(text);
-      void Promise.resolve(executor.steer(text, undefined, { source: "extension" })).catch(() => undefined);
-    });
+    opts.messages?.open((text) => conversation.send(executor, text));
     const app = compileSkill({
       skill,
       cwd: opts.cwd,
@@ -297,17 +149,8 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
         manifest.attempts = state.attempts;
         writeManifest(runDir, manifest);
       },
-      beforeStep: async (step) => {
-        if (!capsQuestions) return;
-        // The first question of the first phase is the harness's: how many the capped phases may ask.
-        if (questioning === undefined) {
-          const asked = questioningQuestion(skill.questioning);
-          startQuestioning(await opts.askUser!({ ...asked, said: "" }));
-          keepQuestioning(questioning!.state());
-        }
-        questioning!.enter(step);
-      },
-      stepNote: (step) => questioning?.note(step, step === skill.steps[0]!.name),
+      beforeStep: interview.beforeStep,
+      stepNote: interview.stepNote,
     }).compile({
       checkpointer: new MemorySaver(),
     });
@@ -336,6 +179,190 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     opts.messages?.open(undefined);
     executor.dispose();
   }
+}
+
+function prepareRun(runDir: string, name: string, resume?: boolean): RunManifest | undefined {
+  // Only an interrupted run keeps its folder - the artifacts are in it.
+  if (resume !== true) {
+    rmSync(runDir, { recursive: true, force: true });
+    mkdirSync(runDir, { recursive: true });
+    return undefined;
+  }
+  const resumed = readManifest(runDir);
+  if (resumed === undefined || resumed.skill !== name) throw new Error(`There is no interrupted run of ${name} to resume here.`);
+  if (resumed.status !== "running") {
+    const ended = resumed.status === "finished" ? "finished" : "was stopped";
+    throw new Error(`The last run of ${name} here ${ended}; there is nothing to resume.`);
+  }
+  mkdirSync(runDir, { recursive: true });
+  return resumed;
+}
+
+// The tools need a reviewer before the executor exists, but the reviewer borrows the executor's auth.
+function skillReview(skill: Skill, opts: RunSkillOptions) {
+  const liveStep = skill.steps.find((step) => step.gate?.continuous !== undefined);
+  let reviewer: LiveReviewer | undefined;
+  const liveProxy: LiveReviewer | undefined =
+    liveStep === undefined
+      ? undefined
+      : {
+          notice: (scope) => reviewer?.notice(scope),
+          take: () => reviewer?.take() ?? [],
+          takeQuestions: () => reviewer?.takeQuestions() ?? [],
+          reply: (id, answer) => reviewer?.reply(id, answer) ?? false,
+          settle: async () => reviewer?.settle() ?? { clean: true, findings: [] },
+          history: () => reviewer?.history() ?? [],
+          passes: () => reviewer?.passes() ?? 0,
+        };
+  function start(executor: AgentSession) {
+    const liveReviewers = new Map<string, LiveReviewer>();
+    if (liveStep !== undefined && liveProxy !== undefined) {
+      const continuous = liveStep.gate!.continuous!;
+      reviewer = createLiveReviewer({
+        cwd: opts.cwd,
+        policy: continuous,
+        rubric: readRubric(skill, continuous),
+        executor,
+        defaultModel: opts.model,
+        onPass: (pass) => opts.report.livePass?.(liveStep.name, pass.scope, pass.findings),
+      });
+      liveReviewers.set(liveStep.name, liveProxy);
+    }
+    return liveReviewers;
+  }
+  return { proxy: liveProxy, start };
+}
+
+function skillTools(skill: Skill, opts: RunSkillOptions, runDir: string, interviewTools: ToolDefinition[], liveProxy?: LiveReviewer) {
+  const customTools = [createWriteArtifactTool(runDir), ...interviewTools];
+  if (opts.regenerationQueue !== undefined) {
+    customTools.push(...createReviewTools(liveProxy));
+    for (const tool of opts.loopTools ?? []) {
+      if (tool.name === "drift") customTools.push(withReviewNote(tool, liveProxy));
+      else if (skill.allowedTools.includes(tool.name)) customTools.push(tool);
+    }
+  }
+  customTools.push(...(opts.sharedTools ?? []));
+  // Its write and edit reach the project's ***plain only - not the code, a launch, or what an app it started writes.
+  customTools.push(...plainWriteTools(opts.cwd).filter((tool) => skill.allowedTools.includes(tool.name)));
+  // Its shell runs neither turri nor another pi again: that would build outside the session's work loop.
+  if (skill.allowedTools.includes("bash")) customTools.push(skillShell(opts.cwd));
+
+  const names = customTools.map((tool) => tool.name);
+  // Tools this harness provides are never pi built-ins, even when it did not provide them.
+  const builtins = skill.allowedTools.filter((t) => !names.includes(t) && !LOOP_TOOLS.includes(t));
+  return { customTools, tools: [...builtins, ...names] };
+}
+
+function skillInterview(
+  skill: Skill,
+  askUser: AskUser | undefined,
+  conversation: ReturnType<typeof skillConversation>,
+  previous: QuestioningState | undefined,
+  onChange: (state: QuestioningState) => void,
+) {
+  // The questioning level, asked first in a skill whose phases it caps - when there is someone to ask. A resumed run
+  // keeps the one it was given, and how far each phase's questions went.
+  const capsQuestions = skill.questioning.length > 0 && askUser !== undefined;
+  let questioning: Questioning | undefined;
+  const startQuestioning = (level: string, from?: QuestioningState) => createQuestioning({ level: levelOf(level), phases: skill.questioning, from, onChange });
+  if (capsQuestions && previous !== undefined) questioning = startQuestioning(previous.level, previous);
+  const questions = {
+    refusal: (confirmsPhase: boolean) => questioning?.refusal(confirmsPhase),
+    answered: (confirmsPhase: boolean) => questioning?.answered(confirmsPhase),
+    end: () => questioning?.end() ?? "No questioning level was chosen: ask what the phase needs.",
+  };
+  const tools: ToolDefinition[] = [];
+  if (askUser !== undefined) {
+    tools.push(createAskUserTool(askUser, conversation.clear, conversation.said, capsQuestions ? questions : undefined));
+    if (capsQuestions) tools.push(createEndQuestionsTool(questions));
+  }
+  return {
+    tools,
+    beforeStep: async (step: string) => {
+      if (!capsQuestions) return;
+      if (questioning === undefined) {
+        const asked = questioningQuestion(skill.questioning);
+        questioning = startQuestioning(await askUser({ ...asked, said: "" }));
+        onChange(questioning.state());
+      }
+      questioning.enter(step);
+    },
+    stepNote: (step: string) => questioning?.note(step, step === skill.steps[0]!.name),
+  };
+}
+
+function userText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((part) => part?.type === "text")
+    .map((part) => part.text)
+    .join("");
+}
+
+function skillConversation(opts: RunSkillOptions) {
+  // The person's messages, given to the agent at its next step - or with its next prompt, between steps.
+  const passed: string[] = [];
+  // What the agent says between its questions - a brief to confirm, a plan - reaches the person only with
+  // the next question: the session it talks in is its own, and nobody reads it.
+  let said = "";
+  /** A new message of the agent's has started, and has said nothing yet. */
+  let saidFresh = false;
+
+  function send(executor: AgentSession, text: string) {
+    passed.push(text);
+    void Promise.resolve(executor.steer(text, undefined, { source: "extension" })).catch(() => undefined);
+  }
+
+  function acknowledge(content: unknown) {
+    const text = userText(content);
+    const at = passed.indexOf(text);
+    if (at !== -1) {
+      passed.splice(at, 1);
+      opts.messages?.read(text);
+    }
+  }
+
+  function receive(event: AgentSessionEvent) {
+    if (event.type === "message_start") {
+      const message = event.message as { role?: string; content?: unknown };
+      if (message.role === "user") acknowledge(message.content);
+      else if (message.role === "assistant") saidFresh = true;
+      return;
+    }
+    if (event.type === "tool_execution_start") {
+      opts.report.activity?.(describeToolCall(event.toolName, event.args as Record<string, unknown> | undefined));
+      return;
+    }
+    if (event.type === "tool_execution_end") {
+      const line = describeToolResult(event.toolName, event.result, event.isError);
+      if (line !== undefined) opts.report.activity?.(line);
+      return;
+    }
+    // Shown with the next question is the last thing it said, not all it said since the last answer: a message of
+    // its own replaces what came before - its account of a probe, a regeneration - once it has words in it, so a brief
+    // said just before a bare ask_user call is still shown with it.
+    if (event.type !== "message_update") return;
+    const update = event.assistantMessageEvent;
+    if (update.type === "text_start") {
+      if (saidFresh) said = "";
+      saidFresh = false;
+      if (said.trim() !== "") said += "\n\n";
+      opts.report.said?.("", true);
+    } else if (update.type === "text_delta") {
+      said = (said + update.delta).slice(-SAID_MAX);
+      opts.report.said?.(update.delta, false);
+    }
+  }
+  return {
+    send,
+    receive,
+    said: () => said,
+    clear: () => {
+      said = "";
+    },
+  };
 }
 
 /**
