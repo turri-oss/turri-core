@@ -11,6 +11,8 @@ const executorCalls: Array<{
   task?: string;
   customTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>;
 }> = [];
+const events: string[] = [];
+let afterSubmit: (reply: unknown) => void = () => {};
 let scriptedSubmission: { status: "progressing" | "problem"; summary?: string; evidence?: string[]; suggestion?: string } = {
   status: "progressing",
 };
@@ -23,13 +25,19 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
       executorCalls.push(opts);
       return {
         tools: opts.customTools,
-        abort: async () => {},
-        dispose: () => {},
+        abort: async () => {
+          events.push("abort");
+        },
+        dispose: () => {
+          events.push("dispose");
+        },
       };
     }),
     ask: vi.fn(async (session: { tools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> }) => {
       const submit = session.tools.find((tool) => tool.name === "submit_pulse_checkpoint");
-      await submit?.execute("c1", scriptedSubmission);
+      const reply = await submit?.execute("c1", scriptedSubmission);
+      events.push("submitted");
+      afterSubmit(reply);
       return "done";
     }),
   };
@@ -43,6 +51,8 @@ import type { ChatLink } from "../../src/chat/chat-contracts.ts";
 let projectDir: string;
 beforeEach(() => {
   executorCalls.length = 0;
+  events.length = 0;
+  afterSubmit = () => {};
   scriptedSubmission = { status: "progressing" };
   projectDir = realpathSync(mkdtempSync(join(tmpdir(), "turri-checkpoint-")));
   writeFileSync(join(projectDir, "config.turri.yaml"), "harness-model: p/chat\n");
@@ -74,6 +84,44 @@ function runningJob(overrides: Partial<Job> = {}): Job {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("silent 5-minute pulse checkpoints", () => {
+  it("asks for a summary without accepting a blank problem report", async () => {
+    scriptedSubmission = { status: "problem", summary: "   " };
+    afterSubmit = (reply) => expect(reply).toEqual({ content: [{ type: "text", text: "A problem report needs a summary line." }], details: {} });
+    expect(await runPulseCheckpoint({ job: runningJob(), projectDir, model: "p/chat", reported: [] })).toBeUndefined();
+    expect(events).toEqual(["submitted", "dispose"]);
+  });
+
+  it("shows recent activity and earlier reports in order and returns only non-blank evidence", async () => {
+    const job = runningJob({ now: { label: "testing", since: 60000 }, activity: Array.from({ length: 21 }, (_, i) => `step ${i}`), diff: "  + change  " });
+    scriptedSubmission = { status: "problem", summary: " stuck ", evidence: [" first ", " ", " second"], suggestion: " " };
+    const finding = await runPulseCheckpoint({ job, projectDir, model: "p/chat", reported: ["missing file", "wrong version"], now: 300000 });
+    expect(finding).toStrictEqual({ summary: "stuck", evidence: ["first", "second"], elapsed: "5m 0s" });
+    const call = executorCalls[0]!;
+    expect(call).toMatchObject({ role: "chat", model: "p/chat", budget: { calls: 20, finish: [SUBMIT_PULSE_CHECKPOINT] } });
+    expect(call.task).toContain("Current step: testing (for 4m 0s)");
+    expect(call.task).not.toContain("step 0");
+    expect(call.task).toContain(job.activity.slice(1).join("\n"));
+    expect(call.task).toContain("***plain diff:\n+ change");
+    expect(call.task).toContain("- missing file\n- wrong version");
+  });
+
+  it.each(["abort", "finish", "failure"])("cleans up and drops a submitted finding on %s", async (outcome) => {
+    const job = runningJob();
+    const controller = new AbortController();
+    const failure = new Error("checkpoint failed");
+    scriptedSubmission = { status: "problem", summary: "stuck" };
+    afterSubmit = () => {
+      if (outcome === "failure") throw failure;
+      if (outcome === "abort") controller.abort();
+      else job.status = "succeeded";
+    };
+    const result = runPulseCheckpoint({ job, projectDir, model: "p/chat", reported: [], signal: controller.signal });
+    if (outcome === "failure") await expect(result).rejects.toBe(failure);
+    else await expect(result).resolves.toBeUndefined();
+    controller.abort();
+    expect(events).toEqual(outcome === "abort" ? ["submitted", "abort", "dispose"] : ["submitted", "dispose"]);
+  });
+
   it("runs a read-only background check with no bash or write tools, staying silent when progressing and reporting when stuck", async () => {
     const job = runningJob();
     scriptedSubmission = { status: "progressing" };

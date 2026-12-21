@@ -72,36 +72,33 @@ function scriptsSummary(projectDir: string, moduleName: string | undefined): str
   }
 }
 
-/** Run one silent read-only background checkpoint on a running pulse. Returns undefined when progressing or aborted. */
-export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Promise<PulseCheckpointFinding | undefined> {
-  const { job, projectDir, model, reported, signal } = options;
-  if (model === undefined || model.trim() === "" || signal?.aborted === true || job.status !== "running") return undefined;
-  const at = options.now ?? Date.now();
-  const elapsed = formatDuration({ ...job, finishedAt: at });
-  const nowText = job.now !== undefined ? `${job.now.label} (for ${formatDuration({ ...job, startedAt: job.now.since, finishedAt: at })})` : "";
-  const agents = describeAgents(job.agents).join("\n");
-  const scripts = scriptsSummary(projectDir, job.module);
-  const view = (() => {
-    try {
-      const found = pulseView(job.id, readLedger(projectDir, { job: job.id }));
-      return found !== undefined ? describePulseView(found, { diff: false }) : "";
-    } catch {
-      return "";
-    }
-  })();
-  const activity = job.activity.slice(-20).join("\n");
-  const transcript = recentTranscriptTail(job);
-  const diff = (job.diff ?? "").trim();
-  const reportedList = reported.map((item) => `- ${item}`).join("\n");
+function checkpointLedgerView(projectDir: string, job: Job): string {
+  try {
+    const found = pulseView(job.id, readLedger(projectDir, { job: job.id }));
+    return found !== undefined ? describePulseView(found, { diff: false }) : "";
+  } catch {
+    return "";
+  }
+}
 
+function checkpointFence(projectDir: string, job: Job) {
   const readDirs = [resolve(projectDir)];
   const builtInto = buildIntoOf(projectDir);
   if (builtInto !== undefined) readDirs.push(resolve(builtInto.code));
   if (job.logFile !== undefined) readDirs.push(resolve(dirname(job.logFile)));
 
-  const fence = confinedTools({ workdir: resolve(projectDir), read: [...new Set(readDirs)], write: [], noBash: true });
-  const result: { submitted?: { status: "progressing" | "problem"; summary?: string; evidence?: string[]; suggestion?: string } } = {};
-  const submit = defineTool({
+  return confinedTools({ workdir: resolve(projectDir), read: [...new Set(readDirs)], write: [], noBash: true });
+}
+
+interface CheckpointSubmission {
+  status: "progressing" | "problem";
+  summary?: string;
+  evidence?: string[];
+  suggestion?: string;
+}
+
+function checkpointTool(record: (submission: CheckpointSubmission) => void): ToolDefinition {
+  return defineTool({
     name: SUBMIT_PULSE_CHECKPOINT,
     label: "Submit pulse checkpoint",
     description:
@@ -122,15 +119,37 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
       if (given.status === "problem" && (given.summary === undefined || given.summary.trim() === "")) {
         return { content: [{ type: "text" as const, text: "A problem report needs a summary line." }], details: {} };
       }
-      result.submitted = {
+      record({
         status: given.status,
         ...(given.summary !== undefined ? { summary: given.summary } : {}),
         ...(given.evidence !== undefined ? { evidence: given.evidence } : {}),
         ...(given.suggestion !== undefined ? { suggestion: given.suggestion } : {}),
-      };
+      });
       return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
     },
   }) as ToolDefinition;
+}
+
+/** Run one silent read-only background checkpoint on a running pulse. Returns undefined when progressing or aborted. */
+export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Promise<PulseCheckpointFinding | undefined> {
+  const { job, projectDir, model, reported, signal } = options;
+  if (model === undefined || model.trim() === "" || signal?.aborted === true || job.status !== "running") return undefined;
+  const at = options.now ?? Date.now();
+  const elapsed = formatDuration({ ...job, finishedAt: at });
+  const nowText = job.now !== undefined ? `${job.now.label} (for ${formatDuration({ ...job, startedAt: job.now.since, finishedAt: at })})` : "";
+  const agents = describeAgents(job.agents).join("\n");
+  const scripts = scriptsSummary(projectDir, job.module);
+  const view = checkpointLedgerView(projectDir, job);
+  const activity = job.activity.slice(-20).join("\n");
+  const transcript = recentTranscriptTail(job);
+  const diff = (job.diff ?? "").trim();
+  const reportedList = reported.map((item) => `- ${item}`).join("\n");
+
+  const fence = checkpointFence(projectDir, job);
+  let submitted: CheckpointSubmission | undefined;
+  const submit = checkpointTool((report) => {
+    submitted = report;
+  });
 
   const task = formatPrompt("regenerate/pulse-checkpoint", {
     id: job.id,
@@ -194,13 +213,20 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
     session.dispose();
   }
 
-  const isAborted = (): boolean => signal?.aborted === true;
-  const currentStatus = (): Job["status"] => job.status;
-  if (isAborted() || currentStatus() !== "running" || result.submitted?.status !== "problem") return undefined;
-  const summary = (result.submitted.summary ?? "").trim();
+  return checkpointFinding(job, signal, submitted, elapsed);
+}
+
+function checkpointFinding(
+  job: Job,
+  signal: AbortSignal | undefined,
+  submitted: CheckpointSubmission | undefined,
+  elapsed: string,
+): PulseCheckpointFinding | undefined {
+  if (signal?.aborted === true || job.status !== "running" || submitted?.status !== "problem") return undefined;
+  const summary = (submitted.summary ?? "").trim();
   if (summary === "") return undefined;
-  const evidence = (result.submitted.evidence ?? []).map((line) => line.trim()).filter((line) => line !== "");
-  const suggestion = result.submitted.suggestion?.trim();
+  const evidence = (submitted.evidence ?? []).map((line) => line.trim()).filter((line) => line !== "");
+  const suggestion = submitted.suggestion?.trim();
   return {
     summary,
     evidence,

@@ -30,7 +30,6 @@
   "src/chat/chat-model.ts::followHarnessModel::check": {"cyclomatic":21,"cognitive":19},
   "src/chat/login-command.ts::registerLogin::login.handler": {"cyclomatic":27,"cognitive":35},
   "src/chat/loop-tools.ts::regenerateTool::regenerate.execute::whenBuildable()": {"cognitive":16},
-  "src/chat/pulse-checkpoint.ts::runPulseCheckpoint": {"lines":129,"cyclomatic":30},
   "src/chat/sentinel-chat.ts::registerSentinel": {"params":6},
   "src/chat/sentinel-chat.ts::noticeDialogs::ask": {"cyclomatic":23,"cognitive":18},
   "src/chat/settings.ts::changeSetting": {"cyclomatic":43,"cognitive":39,"params":6},
