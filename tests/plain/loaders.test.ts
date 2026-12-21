@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { getLoadedTemplates, liquidErrorMessage } from "../../src/plain/files.ts";
-import { resolveLinkedResource } from "../../src/plain/parser.ts";
+import { resolveLinkedResource } from "../../src/plain/linked-resources.ts";
 import { PlainSyntaxError } from "../../src/plain/errors.ts";
 
 /** Port of the tests in tests/test_loaders.py this parser has a counterpart for. */

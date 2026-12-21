@@ -19,10 +19,13 @@ _Not yet run at these commits._ The comparison is run outside this repository - 
 
 | module | ports |
 |---|---|
-| `src/plain/parser.ts` | `plain_file.py` - sections and functional specs (`readSections`), `imports`/`base`, the `base` chain (`parseModuleChain`), marshalling |
+| `src/plain/parser.ts` | `plain_file.py` - orchestrates parsing, resolves `imports` and walks `base` chains (`parseModuleChain`) |
+| `src/plain/frontmatter.ts`, `src/plain/sections.ts` | directives, list normalisation and source lines; section and functional spec boundaries (`readSections`) |
+| `src/plain/linked-resources.ts`, `src/plain/marshall.ts` | resolve and track linked files; turn parsed sections into the marshalled tree and expand code variables |
+| `src/plain/parse-cache.ts` | per-request reuse and cross-request validation of cached module trees and errors |
 | `src/plain/spec.ts` | `plain_spec.py` - func-ids, the per-functional-spec context with its scenarios, linked resources, ranges |
 | `src/plain/test-plain-file.ts` | `test_plain_file.py` - a test plain file: its binding, its two sections and their scenarios |
-| `src/plain/project.ts` | `project.py` - finding test plain files, binding them to the chain, and the completeness check |
+| `src/plain/project.ts`, `src/plain/test-bindings.ts` | `project.py` - parse a project, find test plain files, bind them to the chain and check completeness |
 | `src/plain/concepts.ts` | `concept_utils.py` - concept extraction, validation, topological ordering, the cycle report |
 | `src/plain/cycles.ts` | `graph.py` - the cycle search (Johnson's algorithm over Tarjan's components) the cycle report is made from |
 | `src/plain/markdown.ts` | mistletoe's AST + `PlainRenderer` (mdast + a matching serializer) |

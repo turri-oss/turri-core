@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { extractConceptsFromDefinition } from "../../src/plain/concepts.ts";
 import { ImportedModuleWithFunctionalitiesError, PlainSyntaxError } from "../../src/plain/errors.ts";
-import { parsePlainSource, plainFileParser, readPlainSourceMetadata } from "../../src/plain/parser.ts";
+import { parsePlainSource, plainFileParser } from "../../src/plain/parser.ts";
+import { readPlainSourceMetadata } from "../../src/plain/frontmatter.ts";
 
 /** Port of tests/test_directives.py, tests/test_frontmatter.py and tests/test_imports.py. */
 

@@ -3,17 +3,9 @@ import { basename } from "node:path";
 import { resolveTemplateDirs } from "./files.ts";
 import { DEFAULT_CONCEPT_DEFINITIONS, definitionText, extractConceptsFromDefinition } from "./concepts.ts";
 import { renderToMarkdown, type AnyNode } from "./markdown.ts";
-import {
-  BASE_DIRECTIVE,
-  exportedDefinitionsOf,
-  IMPORTS_DIRECTIVE,
-  sharedPlainFileParse,
-  parsePlainSource,
-  PLAIN_SOURCE_FILE_EXTENSION,
-  restoreStrippedLines,
-  sectionOf,
-  type PlainFileParseResult,
-} from "./parser.ts";
+import { BASE_DIRECTIVE, IMPORTS_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, restoreStrippedLines } from "./frontmatter.ts";
+import { exportedDefinitionsOf, sharedPlainFileParse, parsePlainSource, type PlainFileParseResult } from "./parser.ts";
+import { sectionOf } from "./sections.ts";
 import { DEFINITIONS } from "./spec.ts";
 import { loadFrontmatter } from "./test-plain-file.ts";
 

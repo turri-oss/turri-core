@@ -2,14 +2,10 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  marshallPlainSource,
-  normalizeLineEndings,
-  parsePlainSource,
-  plainFileParser,
-  validateFunctionalitiesHaveImplementationReqs,
-  type ParsedPlainSource,
-} from "../../src/plain/parser.ts";
+import { marshallPlainSource } from "../../src/plain/marshall.ts";
+import { normalizeLineEndings } from "../../src/plain/frontmatter.ts";
+import { parsePlainSource, plainFileParser } from "../../src/plain/parser.ts";
+import { validateFunctionalitiesHaveImplementationReqs, type ParsedPlainSource } from "../../src/plain/sections.ts";
 import { renderPlainSource } from "../../src/plain/liquid.ts";
 import { getLoadedTemplates } from "../../src/plain/files.ts";
 import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, getSpecificationItems } from "../../src/plain/spec.ts";

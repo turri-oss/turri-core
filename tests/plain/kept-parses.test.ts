@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parsePlainFile, plainFileParser, sectionOf, withParseCache } from "../../src/plain/parser.ts";
+import { parsePlainFile, plainFileParser } from "../../src/plain/parser.ts";
+import { sectionOf } from "../../src/plain/sections.ts";
+import { withParseCache } from "../../src/plain/parse-cache.ts";
 import { renderToMarkdown } from "../../src/plain/markdown.ts";
 import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
 

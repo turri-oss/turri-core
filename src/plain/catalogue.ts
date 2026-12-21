@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { IMPORTS_DIRECTIVE, readPlainSourceMetadata } from "./parser.ts";
+import { IMPORTS_DIRECTIVE, readPlainSourceMetadata } from "./frontmatter.ts";
 import { STDLIB_DIR } from "./stdlib.ts";
 
 /**

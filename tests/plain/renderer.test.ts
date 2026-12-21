@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { marshallPlainSource, parsePlainSource } from "../../src/plain/parser.ts";
+import { marshallPlainSource } from "../../src/plain/marshall.ts";
+import { parsePlainSource } from "../../src/plain/parser.ts";
 import { FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, getFunctionalSpecs, getSpecificationItems } from "../../src/plain/spec.ts";
 
 /**

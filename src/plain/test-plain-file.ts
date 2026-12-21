@@ -4,7 +4,9 @@ import { PlainSyntaxError } from "./errors.ts";
 import { getLoadedTemplates } from "./files.ts";
 import { renderPlainSource } from "./liquid.ts";
 import { parseMarkdown, type LinkedResource } from "./markdown.ts";
-import { findLinkedResources, normalizeLineEndings, processSectionCodeVariables, restoreStrippedLines } from "./parser.ts";
+import { findLinkedResources } from "./linked-resources.ts";
+import { normalizeLineEndings, restoreStrippedLines } from "./frontmatter.ts";
+import { processSectionCodeVariables } from "./marshall.ts";
 import { ACCEPTANCE_TEST_HEADING, CONFORMANCE_TEST_HEADING, isSemanticId, type CodeVariable, type ScenarioItem } from "./spec.ts";
 
 /**
