@@ -1040,6 +1040,73 @@ describe("a check a host asks of the sentinel", () => {
   /** A check of app's functional specs, as sentinel-check.ts makes one once it finds them good. */
   const asked = (id: string, funcIds = ["add-task"]): SentinelCheck => ({ id, module: "app", plainFile: "/project/app.plain", funcIds, at: "" });
 
+  it("attributes an unlabelled finding to the active check only in the sentinel's scope", async () => {
+    const { core, links, sentinel, finish } = session();
+    await core.open();
+    core.check(() => asked("c1"));
+    await settled();
+    const scope = links.find((link) => link.id === sentinel()!.id)!.scope;
+    const put = () => core.notice({ severity: "error", summary: "missing task", evidence: [], actions: [] });
+    expect(inChat(links[0]!.scope, put)?.check).toBeUndefined();
+    expect(inChat(scope, put)?.check).toBe("c1");
+    await finish();
+    expect(inChat(scope, put)?.check).toBeUndefined();
+  });
+
+  it("keeps delivery in order when the host throws and the launch can no longer say how to try it", async () => {
+    const events: string[] = [];
+    const { core, told } = session({
+      launches: {
+        readyFor: async () => {},
+        readyForCheck: async () => {},
+        settled: async () => {},
+        tryIt: () => {
+          events.push("lookup");
+          throw new Error("gone");
+        },
+      },
+      host: {
+        onNotice: (n) => {
+          events.push(told(n.chat).notices.at(-1)!.summary);
+          throw new Error("offline");
+        },
+        onNoticeOver: (n) => events.push(told(n.chat).over.at(-1)!.state),
+        onConcluded: (c) => events.push(`${told(c.chat).concluded.at(-1)} / ${c.tryIt ?? "none"}`),
+      },
+    });
+    const mine = await core.open();
+    core.check(() => asked("c1"));
+    for (const summary of ["first", "second"]) core.notice({ severity: "error", check: "c1", summary, evidence: [], actions: [] });
+    core.concluded({ check: "c1", verdict: "wrong", summary: "lost" });
+    core.concluded({ check: "c1", verdict: "holds", summary: "saved", tryIt: "list tasks" });
+    expect(events).toEqual(["first", "superseded", "second", "lookup", "check c1 app wrong: lost / none", "check c1 app holds: saved / list tasks"]);
+    expect(core.notices()).toMatchObject([{ chat: mine.id, summary: "second" }]);
+  });
+
+  it("keeps following the old conversation if a replacement fails and takes the next check on settlement", async () => {
+    const { core, sessions, sentinel, finish, told } = session();
+    await core.open();
+    core.check(() => asked("first"));
+    await settled();
+    const id = sentinel()!.id;
+    const old = sessions.get(id)!;
+    core.setDriver({
+      create: async () => {
+        throw new Error("cannot open");
+      },
+      dispose: async () => {},
+    });
+    core.check(() => asked("second"));
+    core.check(() => asked("third"));
+    await settled();
+    await finish();
+    expect(told(id).checks.map((c) => c.check)).toEqual(["first", "second"]);
+    await finish();
+    expect(told(id).checks.map((c) => c.check)).toEqual(["first", "second", "third"]);
+    expect(core.session(id)).toBe(old.session);
+    expect(old.state.disposed).toBe(false);
+  });
+
   it("waits its turn behind the pulse the sentinel is on, then is taken in a conversation of its own", async () => {
     const { core, jobs, told, sentinel, finish, history } = session();
     const mine = await core.open();
