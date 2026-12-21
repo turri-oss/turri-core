@@ -2,7 +2,8 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setConfigOverrides, readProjectConfig, splitModelSpec } from "../../src/project/config.ts";
+import { setConfigOverrides, readProjectConfig } from "../../src/project/config.ts";
+import { splitModelSpec } from "../../src/project/config-models.ts";
 import { checkModels, fixFor, modelsInUse, type ModelAccess } from "../../src/models/model-check.ts";
 import { checkProjectModels } from "../../src/doctor/setup.ts";
 

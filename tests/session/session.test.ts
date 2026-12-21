@@ -502,7 +502,7 @@ describe("a session's settings", () => {
   });
 
   it("reads and writes the person's global config with global: true, leaving the project's file untouched", async () => {
-    const { globalConfigFile, shownGlobalConfigFile } = await import("../../src/project/config.ts");
+    const { globalConfigFile, shownGlobalConfigFile } = await import("../../src/project/config-files.ts");
     const turri = await createTurri();
     try {
       const { file, said } = await turri.settings.set("command-timeout", 300, { global: true });

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { THINKING_LEVELS } from "../../src/project/config.ts";
+import { THINKING_LEVELS } from "../../src/project/config-schema.ts";
 
 /** The models signed in to: two providers, sixty models between them - more than the terminal's completions show. */
 const MODELS = [

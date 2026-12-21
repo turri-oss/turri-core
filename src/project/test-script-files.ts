@@ -1,18 +1,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { isFileAt } from "../system/index.ts";
-import {
-  CONFIG_FILE,
-  CONFIG_KEYS,
-  configModuleFor,
-  configModuleOf,
-  configModulePinned,
-  moduleConfigFile,
-  moduleConfigFileIn,
-  moduleConfigsOf,
-  projectConfigFile,
-  readProjectConfig,
-} from "./config.ts";
+import { CONFIG_FILE, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile } from "./config-files.ts";
+import { CONFIG_KEYS } from "./config-schema.ts";
+import { configModuleFor, configModuleOf, configModulePinned } from "./config-module.ts";
+import { readProjectConfig } from "./config.ts";
 
 /**
  * Finding a project's testing scripts (`run_unittests_*.sh`, `run_conformance_tests_*.sh`, `prepare_environment_*.sh`)

@@ -1,16 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-  adoptLegacyConfig,
-  CONFIG_FILE,
-  CONFIG_KEYS,
-  configForSpec,
-  readConfigFile,
-  readProjectConfig,
-  moduleConfigFileIn,
-  configModuleFor,
-  moduleConfigsOf,
-} from "./config.ts";
+import { adoptLegacyConfig, CONFIG_FILE, moduleConfigFileIn, moduleConfigsOf } from "./config-files.ts";
+import { CONFIG_KEYS } from "./config-schema.ts";
+import { configForSpec, readProjectConfig } from "./config.ts";
+import { readConfigFile } from "./config-read.ts";
+import { configModuleFor } from "./config-module.ts";
 import { withSetting, writeSetting } from "./config-edit.ts";
 import { renderPrompt } from "../prompts/index.ts";
 

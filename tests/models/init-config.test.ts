@@ -2,7 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_ROLES, CONFIG_KEYS, configFileProblem, projectModels, readProjectConfig, ROLE_THINKING } from "../../src/project/config.ts";
+import { AGENT_ROLES, CONFIG_KEYS } from "../../src/project/config-schema.ts";
+import { configFileProblem } from "../../src/project/config-diagnostics.ts";
+import { projectModels, ROLE_THINKING } from "../../src/project/config-models.ts";
+import { readProjectConfig } from "../../src/project/config.ts";
 import {
   BEDROCK_REGIONS,
   bedrockAwsRegion,

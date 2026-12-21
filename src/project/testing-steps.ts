@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { conformanceTestsOn } from "./conformance-switch.ts";
-import { configModuleFor, configModulePinned, testDirOf, withConfigModule } from "./config.ts";
+import { configModuleFor, configModulePinned, withConfigModule } from "./config-module.ts";
+import { testDirOf } from "./config.ts";
 import {
   BASE_FUNCTIONAL_SPECS,
   FUNCTIONAL_REQUIREMENTS,

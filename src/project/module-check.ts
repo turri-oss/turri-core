@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { configModuleFor, testDirOf } from "./config.ts";
+import { configModuleFor } from "./config-module.ts";
+import { testDirOf } from "./config.ts";
 import { conformanceTestsOn } from "./conformance-switch.ts";
 import { checkParsed, checkTargets, failedCheck, type CheckResult } from "./plain-check.ts";
 import {

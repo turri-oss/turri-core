@@ -2,21 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { load as loadYaml } from "js-yaml";
-import {
-  adoptLegacyConfig,
-  CONFIG_FILE,
-  CONFIG_KEYS,
-  DEFAULT_COMMAND_TIMEOUT_S,
-  globalConfigDir,
-  globalConfigFile,
-  LEGACY_CONFIG_FILE,
-  projectModels,
-  readConfigFile,
-  ROLE_THINKING,
-  shownGlobalConfigFile,
-  type AgentRole,
-  type ProjectConfig,
-} from "./config.ts";
+import { adoptLegacyConfig, CONFIG_FILE, globalConfigDir, globalConfigFile, LEGACY_CONFIG_FILE, shownGlobalConfigFile } from "./config-files.ts";
+import { CONFIG_KEYS, type AgentRole, type ProjectConfig } from "./config-schema.ts";
+import { DEFAULT_COMMAND_TIMEOUT_S } from "./config.ts";
+import { projectModels, ROLE_THINKING } from "./config-models.ts";
+import { readConfigFile } from "./config-read.ts";
 import { currentValue, withSetting, withTopLevelValue } from "./config-edit.ts";
 
 /**

@@ -3,15 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerSettings, type LiveHooks } from "../../src/chat/settings.ts";
-import {
-  configOverrides,
-  globalConfigFile,
-  modelSpec,
-  projectModels,
-  readProjectConfig,
-  setConfigOverrides,
-  shownGlobalConfigFile,
-} from "../../src/project/config.ts";
+import { configOverrides, readProjectConfig, setConfigOverrides } from "../../src/project/config.ts";
+import { globalConfigFile, shownGlobalConfigFile } from "../../src/project/config-files.ts";
+import { modelSpec, projectModels } from "../../src/project/config-models.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 let dir: string;

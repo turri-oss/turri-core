@@ -5,7 +5,6 @@ import { PACKAGE_ROOT } from "../system/index.ts";
 import { loadRules } from "../prompts/index.ts";
 import {
   adoptLegacyConfig,
-  AGENT_ROLES,
   CONFIG_FILE,
   globalConfigDir,
   globalConfigFile,
@@ -13,13 +12,12 @@ import {
   moduleConfigFileIn,
   moduleConfigsOf,
   projectConfigFile,
-  readsConfigKey,
   RENAMED_KEYS,
   shownGlobalConfigFile,
-  splitModelSpec,
-  THINKING_LEVELS,
-  type AgentRole,
-} from "./config.ts";
+} from "./config-files.ts";
+import { AGENT_ROLES, THINKING_LEVELS, type AgentRole } from "./config-schema.ts";
+import { readsConfigKey } from "./config-diagnostics.ts";
+import { splitModelSpec } from "./config-models.ts";
 import { TurriError } from "./errors.ts";
 
 /**

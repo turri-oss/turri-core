@@ -133,7 +133,7 @@ describe("agent-env: the credentials a project passes to its agents", () => {
   });
 
   it("adds the pulse's module's own file's to the project's", async () => {
-    const { withConfigModule } = await import("../../src/project/config.ts");
+    const { withConfigModule } = await import("../../src/project/config-module.ts");
     writeFileSync(join(project, "config.turri.yaml"), "agent-env:\n  vars: [D365_TENANT_ID]\n");
     writeFileSync(join(project, "config.turri.api.yaml"), "agent-env:\n  vars: [GITHUB_TOKEN]\n");
     expect(agentEnvironment(module, { hostEnv: host, home }).passed).toEqual(["D365_TENANT_ID"]);

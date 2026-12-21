@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pinnedConfigModule, withConfigModule } from "../../src/project/config.ts";
+import { pinnedConfigModule, withConfigModule } from "../../src/project/config-module.ts";
 import { whenBuildable } from "../../src/pulses/buildable.ts";
 import { regenerateTool, toldByWaitingCall } from "../../src/chat/loop-tools.ts";
 import { createJobRegistry, describeJob } from "../../src/pulses/jobs.ts";

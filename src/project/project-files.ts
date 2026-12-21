@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { configFilesOf } from "./config.ts";
+import { configFilesOf } from "./config-files.ts";
 import { projectSources } from "./requires-chain.ts";
 import { projectTestFiles } from "./test-plain-files.ts";
 

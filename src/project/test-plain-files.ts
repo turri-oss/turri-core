@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { DEFAULT_TEST_DIR, moduleConfigsOf, readProjectConfig, testDirOf } from "./config.ts";
+import { DEFAULT_TEST_DIR, readProjectConfig, testDirOf } from "./config.ts";
+import { moduleConfigsOf } from "./config-files.ts";
 import { discoverTestPlainFiles, FUNC_ID_KEY, loadFrontmatter, MODULE_KEY, PLAIN_SOURCE_FILE_EXTENSION } from "../plain/index.ts";
 import { isProjectDir, isWithin, projectDirOf, projectFileName, slashed } from "./paths.ts";
 import { projectSources } from "./requires-chain.ts";

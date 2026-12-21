@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { projectModels, readProjectConfig } from "../../src/project/config.ts";
+import { projectModels } from "../../src/project/config-models.ts";
+import { readProjectConfig } from "../../src/project/config.ts";
 import { initConfig, quickStartConfig } from "../../src/models/init-config.ts";
 import { registerLogin, type LoginCommandOptions } from "../../src/chat/login-command.ts";
 import { askLogin, loginContext, type LoginChoice, type LoginQuestions } from "../../src/models/login.ts";

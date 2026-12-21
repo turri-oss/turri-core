@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { askUserVia, chatAskUserTool, createTurriCore, NO_USER_ANSWER, type TurriHost } from "../../src/chat/extension.ts";
-import { globalAgentsFile } from "../../src/project/config.ts";
+import { globalAgentsFile } from "../../src/project/config-files.ts";
 import { sideQuestionPrompt } from "../../src/chat/btw.ts";
 import { NEW_PROJECT, TURRI_IDENTITY } from "../../src/chat/chat-context.ts";
 import { stopJob } from "../../src/pulses/buildable.ts";
