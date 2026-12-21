@@ -6,7 +6,7 @@ import { runGate, type GateOutcome } from "./judge.ts";
 import { ask } from "../agent/index.ts";
 import { describeFindings, type LiveReviewer } from "./live-review.ts";
 import { formatPrompt } from "../prompts/index.ts";
-import { readRubric, type Skill, type StepDefinition } from "./skill.ts";
+import { readRubric, type ReviewDefinition, type Skill, type StepDefinition } from "./skill.ts";
 
 export type Decision = "advance" | "retry" | "escalate" | "abort";
 
@@ -99,7 +99,7 @@ function stepPrompt(skill: Skill, step: StepDefinition, critique: string, contex
   });
 }
 
-export function compileSkill(opts: {
+interface CompileOptions {
   skill: Skill;
   cwd: string;
   runDir: string;
@@ -119,120 +119,122 @@ export function compileSkill(opts: {
   beforeStep?: (step: string) => Promise<void>;
   /** What the harness tells the agent as a step starts, beside its instructions - the questioning level, say. */
   stepNote?: (step: string) => string | undefined;
-}) {
+}
+
+function stepRunner(opts: CompileOptions) {
   const { skill, report } = opts;
-  const graph = new StateGraph(GenomeState) as any;
   // The step being resumed is told it was interrupted - once. A retry after its gate is an
   // ordinary retry.
   let resuming = opts.startAt;
 
+  return async (step: StepDefinition, index: number, state: GenomeStateType) => {
+    opts.onStepStart?.(step.name, state);
+    const attempt = (state.attempts[step.name] ?? 0) + 1;
+    report.step(step.name, attempt);
+    // Only the first step needs it: the executor keeps one session across every step,
+    // so it is already in the history by the time the second runs.
+    const context = index === 0 ? opts.context : undefined;
+    await opts.beforeStep?.(step.name);
+    const note = state.critique ? undefined : opts.stepNote?.(step.name);
+    const prompt = [resuming === step.name && !state.critique ? resumePrompt(step) : stepPrompt(skill, step, state.critique, context), note]
+      .filter((part) => part !== undefined && part !== "")
+      .join("\n\n");
+    resuming = undefined;
+    let reply = await ask(opts.executor, prompt);
+    // A question in the reply reaches no one - the person sees only what ask_user asks - and the step ends with the
+    // turn: back to the work, so a step is not left half done on a question nobody answers.
+    for (let nudges = 0; nudges < QUESTION_NUDGES && endsOnQuestion(reply); nudges += 1) {
+      reply = await ask(opts.executor, unansweredQuestionPrompt(step));
+    }
+
+    let artifact = "";
+    try {
+      artifact = readFileSync(join(opts.runDir, artifactPath(step)), "utf8").trim();
+    } catch {
+      // Left empty on purpose: the gate treats a missing artifact as a failure.
+    }
+    // A step with no gate is asked for no artifact: what it found is its reply - an analysis's verdict, all it gives.
+    if (artifact === "" && !step.gate) artifact = reply.trim();
+    if (artifact) report.artifact(artifactPath(step), artifact);
+
+    return {
+      artifacts: { [step.name]: artifact },
+      attempts: { [step.name]: attempt },
+      critique: "",
+    };
+  };
+}
+
+function gateDecision(review: ReviewDefinition, passed: boolean, attempts: number): Decision {
+  if (passed) return "advance";
+  if (review.onFail === "abort") return "abort";
+  if (review.onFail === "retry" && attempts <= review.maxRetries) return "retry";
+  return "escalate";
+}
+
+function reviewGate(opts: CompileOptions, step: StepDefinition, review: ReviewDefinition) {
+  const { report } = opts;
+  const rubric = readRubric(opts.skill, review);
+
+  async function assess(artifact: string): Promise<Pick<GateOutcome, "passed" | "critique">> {
+    // The continuous reviewer has seen the work as it landed. Resolve its findings before spending judges on the record.
+    const live = opts.liveReviewers?.get(step.name);
+    if (live !== undefined) {
+      const settled = await live.settle();
+      report.liveReview?.(step.name, live.passes(), settled.findings.length);
+      if (!settled.clean) return { passed: false, critique: describeFindings(settled.findings) };
+    }
+
+    if (!artifact) {
+      // No judges needed - the step did not produce the thing it was asked to produce.
+      report.gate(step.name, 0);
+      return {
+        passed: false,
+        critique: `- You never called write_artifact with path "${artifactPath(step)}", so there is nothing to review.`,
+      };
+    }
+    report.gate(step.name, review.judges);
+    const outcome = await runGate({
+      cwd: opts.cwd,
+      review,
+      defaultModel: opts.model,
+      rubric,
+      artifactPath: artifactPath(step),
+      artifact,
+      executor: opts.executor,
+      onJudgeStart: () => {},
+    });
+    for (const r of outcome.results) {
+      report.judge(r.index, r.model, r.verdict?.verdict ?? "no verdict", r.verdict?.violations.length ?? 0);
+    }
+    return outcome;
+  }
+
+  return async (state: GenomeStateType) => {
+    const { passed, critique } = await assess(state.artifacts[step.name] ?? "");
+    const decision = gateDecision(review, passed, state.attempts[step.name] ?? 1);
+    report.outcome(step.name, decision, critique);
+    // The critique is for this step's retry; the next step starts fresh.
+    return { decision, critique: decision === "advance" ? "" : critique };
+  };
+}
+
+export function compileSkill(opts: CompileOptions) {
+  const { skill } = opts;
+  const graph = new StateGraph(GenomeState) as any;
+  const runStep = stepRunner(opts);
+
   skill.steps.forEach((step, index) => {
     const nextNode = index + 1 < skill.steps.length ? stepNode(skill.steps[index + 1]!.name) : END;
 
-    graph.addNode(stepNode(step.name), async (state: GenomeStateType) => {
-      opts.onStepStart?.(step.name, state);
-      const attempt = (state.attempts[step.name] ?? 0) + 1;
-      report.step(step.name, attempt);
-      // Only the first step needs it: the executor keeps one session across every step,
-      // so it is already in the history by the time the second runs.
-      const context = index === 0 ? opts.context : undefined;
-      await opts.beforeStep?.(step.name);
-      const note = state.critique ? undefined : opts.stepNote?.(step.name);
-      const prompt = [resuming === step.name && !state.critique ? resumePrompt(step) : stepPrompt(skill, step, state.critique, context), note]
-        .filter((part) => part !== undefined && part !== "")
-        .join("\n\n");
-      resuming = undefined;
-      let reply = await ask(opts.executor, prompt);
-      // A question in the reply reaches no one - the person sees only what ask_user asks - and the step ends with the
-      // turn: back to the work, so a step is not left half done on a question nobody answers.
-      for (let nudges = 0; nudges < QUESTION_NUDGES && endsOnQuestion(reply); nudges += 1) {
-        reply = await ask(opts.executor, unansweredQuestionPrompt(step));
-      }
-
-      let artifact = "";
-      try {
-        artifact = readFileSync(join(opts.runDir, artifactPath(step)), "utf8").trim();
-      } catch {
-        // Left empty on purpose: the gate treats a missing artifact as a failure.
-      }
-      // A step with no gate is asked for no artifact: what it found is its reply - an analysis's verdict, all it gives.
-      if (artifact === "" && !step.gate) artifact = reply.trim();
-      if (artifact) report.artifact(artifactPath(step), artifact);
-
-      return {
-        artifacts: { [step.name]: artifact },
-        attempts: { [step.name]: attempt },
-        critique: "",
-      };
-    });
+    graph.addNode(stepNode(step.name), (state: GenomeStateType) => runStep(step, index, state));
 
     if (!step.gate) {
       graph.addEdge(stepNode(step.name), nextNode);
       return;
     }
 
-    const review = step.gate.review;
-    const rubric = readRubric(skill, review);
-
-    graph.addNode(gateNode(step.name), async (state: GenomeStateType) => {
-      const artifact = state.artifacts[step.name] ?? "";
-
-      // A reviewer that has been reading along all phase gets the last word before the
-      // judges are spent: it has seen every memento as it landed, and anything it is still
-      // unhappy about is a violation the step has to fix whatever the record says.
-      const live = opts.liveReviewers?.get(step.name);
-      if (live !== undefined) {
-        const settled = await live.settle();
-        report.liveReview?.(step.name, live.passes(), settled.findings.length);
-        if (!settled.clean) {
-          const attempts = state.attempts[step.name] ?? 1;
-          const decision: Decision = review.onFail === "abort" ? "abort" : review.onFail === "retry" && attempts <= review.maxRetries ? "retry" : "escalate";
-          const critique = describeFindings(settled.findings);
-          report.outcome(step.name, decision, critique);
-          return { decision, critique };
-        }
-      }
-
-      let outcome: GateOutcome;
-      if (!artifact) {
-        // No judges needed - the step did not produce the thing it was asked to produce.
-        outcome = {
-          passed: false,
-          results: [],
-          critique: `- You never called write_artifact with path "${artifactPath(step)}", so there is nothing to review.`,
-        };
-        report.gate(step.name, 0);
-      } else {
-        report.gate(step.name, review.judges);
-        outcome = await runGate({
-          cwd: opts.cwd,
-          review,
-          defaultModel: opts.model,
-          rubric,
-          artifactPath: artifactPath(step),
-          artifact,
-          executor: opts.executor,
-          onJudgeStart: () => {},
-        });
-        for (const r of outcome.results) {
-          report.judge(r.index, r.model, r.verdict?.verdict ?? "no verdict", r.verdict?.violations.length ?? 0);
-        }
-      }
-
-      const attempts = state.attempts[step.name] ?? 1;
-      const retriesLeft = attempts <= review.maxRetries;
-
-      let decision: Decision;
-      if (outcome.passed) decision = "advance";
-      else if (review.onFail === "abort") decision = "abort";
-      else if (review.onFail === "retry" && retriesLeft) decision = "retry";
-      else decision = "escalate";
-
-      report.outcome(step.name, decision, outcome.critique);
-      // The critique is for this step's retry; the next step starts fresh.
-      return { decision, critique: decision === "advance" ? "" : outcome.critique };
-    });
-
+    graph.addNode(gateNode(step.name), reviewGate(opts, step, step.gate.review));
     graph.addNode(escalateNode(step.name), async (state: GenomeStateType) => {
       const answer = interrupt<unknown, { approved?: boolean } | boolean | undefined>({
         step: step.name,
