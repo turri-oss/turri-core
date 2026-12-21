@@ -67,7 +67,9 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   };
 });
 
-const { applySpecDiff, describeSpecDiff, renderSpecDiff, snapshotSpec } = await import("../../src/regenerate/regenerate.ts");
+const { applySpecDiff, snapshotSpec } = await import("../../src/regenerate/spec-diff.ts");
+const { describeSpecDiff } = await import("../../src/regenerate/render-result.ts");
+const { renderSpecDiff } = await import("../../src/regenerate/regenerate.ts");
 const { buildSpecDiffPrompt } = await import("../../src/regenerate/prompt.ts");
 const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
 const { createSteering } = await import("../../src/regenerate/steering.ts");

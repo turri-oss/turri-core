@@ -10,7 +10,7 @@ import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, ski
 import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
 import { historyLog, lastCommit, recordHistory } from "../../src/codebase/lineage.ts";
 import { copyBaseCode } from "../../src/codebase/requires.ts";
-import { snapshotSpec } from "../../src/regenerate/regenerate.ts";
+import { snapshotSpec } from "../../src/regenerate/spec-diff.ts";
 import { testPlainFile, writePlain, writeTestScripts } from "../support/index.ts";
 
 let dir: string;

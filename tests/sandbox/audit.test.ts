@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { afterCommand, beforeCommand, type AuditScope } from "../../src/sandbox/audit.ts";
 import { conversationCommand, conversationWriting, resetConversationWrites } from "../../src/sandbox/conversation-writes.ts";
-import { applySpecDiff } from "../../src/regenerate/regenerate.ts";
+import { applySpecDiff } from "../../src/regenerate/spec-diff.ts";
 
 /**
  * The audit after every agent command, on every platform: what the role may not change inside the project is put

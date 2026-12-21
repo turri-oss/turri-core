@@ -1,128 +1,111 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { mkdirSync, rmSync, readFileSync } from "node:fs";
+import { resolve, relative } from "node:path";
 import {
-  ACCEPTANCE_TESTS,
-  BASE_FUNCTIONAL_SPECS,
-  CONFORMANCE_TESTS,
-  FUNCTIONAL_REQUIREMENTS,
   getFrids,
-  getInheritedFunctionalSpecs,
-  getSpecificationsForFrid,
-  IMPORTS_DIRECTIVE,
-  isStdlibModule,
-  loadFrontmatter,
-  namesIn,
-  plainFileParser,
-  resolveTemplateDirs,
-  resourceFile,
   TEST_REQUIREMENTS,
-  withParseCache,
   type MarshalledPlainSource,
   type Specifications,
+  getSpecificationsForFrid,
+  FUNCTIONAL_REQUIREMENTS,
+  CONFORMANCE_TESTS,
+  ACCEPTANCE_TESTS,
+  resolveTemplateDirs,
+  resourceFile,
+  getInheritedFunctionalSpecs,
 } from "../plain/index.ts";
-import { PACKAGE_ROOT } from "../system/index.ts";
-import { ask, BEGIN, confinedTools, createExecutor, createServiceTools, createWebTools, refuseIfModelIsBlind, WEB_TOOLS } from "../agent/index.ts";
+import { confinedTools, createServiceTools, refuseIfModelIsBlind, createExecutor, createWebTools, WEB_TOOLS, ask, BEGIN } from "../agent/index.ts";
 import {
-  abandonWork,
-  baseOfCodebase,
-  byFileText,
-  codebaseMap,
+  newlyBased,
+  startWork,
+  readRecord,
   codeTree,
-  copyBaseCode,
-  diffFiles,
-  digestFiles,
-  findCodebaseTip,
-  ignoredOutputs,
-  inCodebaseOf,
-  inheritedRecord,
+  writeCodeRecord,
   landWork,
   listFiles,
-  mapPulse,
-  newlyBased,
-  readCodeMap,
-  readRecord,
-  readTakeOut,
-  sectionsOf,
+  copyBaseCode,
   seedFromBaseFolder,
+  readTakeOut,
+  type WorkStart,
+  readCodeMap,
   specKey,
-  startWork,
-  takeOutTests,
-  withoutGone,
+  ignoredOutputs,
+  abandonWork,
+  inheritedRecord,
+  sectionsOf,
+  inCodebaseOf,
+  baseOfCodebase,
+  codebaseMap,
+  byFileText,
   withoutSpecs,
-  withResourceDigests,
-  writeCodeMap,
-  writeCodeRecord,
-  writeTakeOut,
+  digestFiles,
   wroteNothing,
-  type CodeMap,
+  diffFiles,
 } from "../codebase/index.ts";
-import { reportActivity, reportLogNote, reportStage, unitOf } from "../context/index.ts";
+import { reportStage, unitOf, reportLogNote, reportActivity } from "../context/index.ts";
 import { debugFailure, diagnosisText } from "../healing/index.ts";
 import { healing, record, signatureHash } from "../ledger/index.ts";
-import { changesBetween, misplacedConformanceTests, misplacedTestsPrompt, sameSpec, serializeTree, summarizeDiff, type JobCases } from "../plan/index.ts";
+import { type JobCases, sameSpec, summarizeDiff, changesBetween, serializeTree, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
 import {
-  configForSpec,
+  projectRootFor,
+  withoutConformance,
   findTestScripts,
-  inheritModel,
-  isWithin,
-  modelOnly,
-  modelSpec,
+  requireTestScripts,
+  slashed,
   placeOfCode,
+  sealOldCode,
+  isWithin,
+  configForSpec,
   projectAgentsBlock,
   projectAgentsFiles,
-  projectRootFor,
-  requireTestScripts,
-  sealOldCode,
-  slashed,
-  testDirOf,
-  withoutConformance,
-  type ChainEntry,
+  modelSpec,
+  inheritModel,
+  modelOnly,
 } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import { untilUnitTestsReviewed } from "../review/index.ts";
-import { conversationWriting, scriptFaultError, timeLimitError, toolchainError, type EnvironmentError } from "../sandbox/index.ts";
+import { type EnvironmentError, timeLimitError, scriptFaultError, toolchainError } from "../sandbox/index.ts";
 import {
+  gapMark,
+  type TestRun,
+  createLoopWatch,
+  notesForSession,
+  createWorkLedger,
+  createMyDiffTool,
+  createCanItFailTool,
+  withNotes,
+  withTestingScripts,
+  selfCheckNote,
+  SUBMIT_WORK_NOTE,
+  createScriptTool,
+  runUnitScript,
+  CODER_COMPACTION,
+  type MissingToolchain,
+  type TestRemoval,
+  inventoryTests,
+  findTestRemovals,
+  removalChallengePrompt,
   AGAIN_ASKS,
   againPrompt,
-  CODER_COMPACTION,
-  createCanItFailTool,
-  createLoopWatch,
-  createMyDiffTool,
-  createScriptTool,
-  createWorkLedger,
   DRAFT_ASKS,
   draftPrompt,
   failureSignature,
-  findTestRemovals,
-  gapMark,
-  gapsSince,
-  inventoryTests,
-  NOTES_TURN,
-  notesForSession,
-  passedOutcome,
-  recordNote,
-  removalChallengePrompt,
-  runUnitScript,
-  selfCheckNote,
   STUCK_ROUNDS,
+  recordNote,
   SUBMIT_WORK_MISSING,
-  SUBMIT_WORK_NOTE,
-  withNotes,
-  withTestingScripts,
-  type MissingToolchain,
-  type SpecGap,
-  type TestRemoval,
-  type TestRun,
+  NOTES_TURN,
+  passedOutcome,
+  gapsSince,
 } from "../workbench/index.ts";
-import { buildSpecDiffPrompt, describeSpecChange, futureOf, reviewedSpec, scenarioContext, sectionModules, type ChainEnd } from "./prompt.ts";
-import { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";
-import { markTold, waitingSteer, type JobSteering } from "./steering.ts";
-import { ATTEMPTS, describeStop } from "./stop-report.ts";
+import { describeSpecChange, futureOf, scenarioContext, buildSpecDiffPrompt, sectionModules, reviewedSpec } from "./prompt.ts";
+import { specFolderOf, loadLinkedResources, resourceImages, createCopyResourceTool } from "./resources.ts";
+import { type JobSteering, waitingSteer, markTold } from "./steering.ts";
+import { ATTEMPTS } from "./stop-report.ts";
 import { takeOut } from "./take-out.ts";
 import { createUnitGate } from "./unit-gate.ts";
 import { workspaceBlock } from "./workspace.ts";
+import { type SpecSnapshot, applySpecDiff, snapshotSpec } from "./spec-diff.ts";
+import type { RenderSpecDiffResult } from "./render-result.ts";
+import { landChange } from "./land-change.ts";
 
 /**
  * Render a change to the specs, given as a git diff of the .plain files.
@@ -144,115 +127,6 @@ import { workspaceBlock } from "./workspace.ts";
  */
 
 const MAX_FOLLOW_UPS = ATTEMPTS["unit tests"];
-
-/**
- * Bring the .plain files to the state the diff describes, with git. A diff that is already
- * applied is fine - the person may have made the edit themselves and sent its diff - but
- * one that fits neither way is refused: rendering it would mean guessing.
- */
-export function applySpecDiff(diff: string, cwd: string): "applied" | "already applied" {
-  // What it writes is the person's side's, not an agent command's: the audit leaves it.
-  const written = conversationWriting(plainFilesOf(diff).map((file) => resolve(cwd, file)));
-  const dir = mkdtempSync(join(tmpdir(), "turri-diff-"));
-  const patch = join(dir, "spec.diff");
-  writeFileSync(patch, diff.endsWith("\n") ? diff : `${diff}\n`);
-  // --recount: a diff written by hand, or by a model, rarely has its hunk line counts right,
-  // and they carry no information the hunk itself does not.
-  const git = (...args: string[]) => spawnSync("git", ["apply", "--recount", ...args, patch], { cwd, encoding: "utf8" });
-  try {
-    const forward = git("--check");
-    if (forward.status === 0) {
-      const applied = git();
-      if (applied.status !== 0) throw new Error(`git apply failed: ${applied.stderr.trim()}`);
-      return "applied";
-    }
-    if (git("--reverse", "--check").status === 0) return "already applied";
-    throw new Error(`The spec diff does not apply to the .plain files here, and is not already applied: ${forward.stderr.trim()}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    written();
-  }
-}
-
-/** The .plain files a diff writes to, relative to where it applies. */
-export function plainFilesOf(diff: string): string[] {
-  const files = new Set<string>();
-  for (const line of diff.split("\n")) {
-    const match = /^\+\+\+ (?:b\/)?(.+\.plain)\s*$/.exec(line);
-    if (match) files.add(match[1]!);
-  }
-  return [...files];
-}
-
-/** A module's .plain file and every one it imports, transitively - the files its spec is read from. */
-export function specFilesOf(plainFile: string, templateDirs: string[] = []): string[] {
-  const dirs = resolveTemplateDirs(resolve(plainFile), templateDirs);
-  const files: string[] = [];
-  const visit = (path: string) => {
-    if (files.includes(path) || !existsSync(path)) return;
-    files.push(path);
-    const imports = namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]);
-    for (const name of imports) {
-      // A standard library template is turri's own, wherever the spec is (see plain/stdlib.ts).
-      const from = isStdlibModule(name) ? [PACKAGE_ROOT] : [dirname(path), ...dirs];
-      const found = from.map((dir) => join(dir, `${name.replace(/^\.\//, "")}.plain`)).find((candidate) => existsSync(candidate));
-      if (found !== undefined) visit(resolve(found));
-    }
-  };
-  visit(resolve(plainFile));
-  return files;
-}
-
-/** A git diff cut into what it does to each file, in order: the file's path (the new side's), and its part of the diff. */
-export function diffByFile(diff: string): Array<{ file: string; diff: string }> {
-  const lines = diff.split("\n");
-  const starts: number[] = [];
-  const headed = lines.some((line) => line.startsWith("diff --git "));
-  lines.forEach((line, index) => {
-    if (headed ? line.startsWith("diff --git ") : line.startsWith("--- ") && lines[index + 1]?.startsWith("+++ ")) starts.push(index);
-  });
-  return starts.map((start, index) => {
-    const part = lines.slice(start, starts[index + 1] ?? lines.length);
-    const target = part.map((line) => /^\+\+\+ (?:b\/)?(.+?)\s*$/.exec(line)?.[1]).find((path) => path !== undefined && path !== "/dev/null");
-    const source = part.map((line) => /^--- (?:a\/)?(.+?)\s*$/.exec(line)?.[1]).find((path) => path !== undefined && path !== "/dev/null");
-    const text = part.join("\n");
-    return { file: target ?? source ?? "", diff: text.endsWith("\n") ? text : `${text}\n` };
-  });
-}
-
-/**
- * The spec as it stands with a change in: the codebase the change is rendered in, and that
- * module parsed - its sections, the functional specs it inherits and its own.
- */
-export interface SpecSnapshot {
-  moduleName: string;
-  plainFile: string;
-  tree: MarshalledPlainSource;
-  /** The codebase's requires chain, bottom first; the last entry is the codebase itself. */
-  chain: ChainEntry[];
-  /**
-   * The spec to the end of the chain - for the last module of each branch to be built on this codebase's, its chain's
-   * spec, scenarios bound (loop.ts `specToTheEnd`). Its coding agent is shown the future, and every functional spec's
-   * scenarios, from it. Not given: `tree` is all there is.
-   */
-  ahead?: ChainEnd[];
-}
-
-/** Parse the spec as it stands now, for a change to `plainFile`'s module. */
-export function snapshotSpec(plainFile: string, options: { cwd?: string; templateDirs?: string[]; inModule?: string } = {}): SpecSnapshot {
-  const cwd = resolve(options.cwd ?? process.cwd());
-  const templateDirs = options.templateDirs ?? [];
-  // The change lands in the chain's current codebase. A spec change is built whatever it
-  // touches - a definition, a req, a functional spec - so a module with no functional specs
-  // yet is still a module to build.
-  const { tip, chain } = withParseCache(() =>
-    findCodebaseTip(resolve(cwd, plainFile), { templateDirs, inModule: options.inModule, allowNoFunctionalities: true }),
-  );
-  const dirs = resolveTemplateDirs(tip.plainFile, templateDirs);
-  const [moduleName, parsed] = plainFileParser(basename(tip.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(tip.plainFile) });
-  // What a linked resource holds is part of the spec: hashed beside its link, as the work loop has it.
-  return { moduleName, plainFile: tip.plainFile, tree: withResourceDigests(parsed, dirs), chain };
-}
 
 export interface RenderSpecDiffOptions {
   /** A .plain file of the module the change is rendered for. */
@@ -286,35 +160,6 @@ export interface RenderSpecDiffOptions {
   steering?: JobSteering;
 }
 
-export interface RenderSpecDiffResult {
-  /** The codebase the change was rendered in. */
-  moduleName: string;
-  buildDir: string;
-  diff: "applied" | "already applied";
-  response: string;
-  runs: TestRun[];
-  /** How many times the harness ran the unit testing script on it: the attempts it judged. */
-  attempts: number;
-  testRemovals: TestRemoval[];
-  files: { added: string[]; changed: string[]; removed: string[] };
-  passed: boolean;
-  stoppedAt: "unit tests" | null;
-  /** Stopped because the unit testing script cannot run: what it needs is not installed where it runs. */
-  missingToolchain?: MissingToolchain;
-  /** Stopped with the unit tests passing and the unit testing script's static checks not. */
-  staticChecks?: boolean;
-  /** What the spec changed while it regenerated that its agent was told - a line each. */
-  steered?: string[];
-  /** The specs were only restructured: nothing was rendered, the spec as now laid out was recorded. */
-  restructured?: boolean;
-  /** A dry run: the task the coding agent would be given. */
-  task?: string;
-  /** Spec gaps its agents reported: what the spec should say and does not, for the person to decide. */
-  specGaps?: SpecGap[];
-  /** What the debugger found, each time it was asked - its root cause. */
-  diagnosed?: string[];
-}
-
 export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<RenderSpecDiffResult> {
   // What a from-scratch rebuild sealed is opened again however the pulse ends.
   const unseal: Array<() => void> = [];
@@ -323,21 +168,6 @@ export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<Re
   } finally {
     for (const open of unseal) open();
   }
-}
-
-/** The functional specs a change touches - added, changed or taken out of `before` to `after` - as `module:func-id`. */
-function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSource, moduleName: string): { built: string[]; taken: string[] } {
-  const items = (tree: MarshalledPlainSource) => {
-    const byKey = new Map<string, string>();
-    for (const item of (tree[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? [])
-      byKey.set(specKey(moduleName, item.id ?? ""), JSON.stringify(item));
-    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? [])
-      byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
-    return byKey;
-  };
-  const was = items(before);
-  const now = items(after);
-  return { built: [...now].filter(([key, text]) => was.get(key) !== text).map(([key]) => key), taken: [...was.keys()].filter((key) => !now.has(key)) };
 }
 
 async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>): Promise<RenderSpecDiffResult> {
@@ -398,96 +228,17 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   reportLogNote(`  unit testing script: ${slashed(relative(root, scripts.unit))}`);
   const lastFuncId = [...getFrids(tree)].at(-1);
   const buildDir = tip.buildDir;
-  // From scratch there is no build directory yet, and everything the agent runs runs in it.
-  if (!dryRun) mkdirSync(buildDir, { recursive: true });
-  const empty = listFiles(buildDir).length === 0;
-  const source = empty && tip.base !== null ? chain.find((entry) => entry.moduleName === tip.base) : undefined;
-  if (source !== undefined && !dryRun) {
-    stage(`no code here yet - starting from ${source.moduleName}'s code`);
-    copyBaseCode(source.buildDir, buildDir, source.moduleName);
-  }
-  // A codebase with no base module starts from its base folder, when the config names one: code to build on, files to use.
-  if (empty && tip.base === null && !dryRun) {
-    const seeded = seedFromBaseFolder(buildDir, tip.plainFile, moduleName);
-    if (seeded !== undefined)
-      stage(`no code here yet - starting from the base folder ${seeded.folder}, ${seeded.files.length} file${seeded.files.length === 1 ? "" : "s"}`);
-  }
-  // What the agent is shown it starts from: a dry run copies nothing, and reads the code it would start from where it is.
-  const seen = dryRun && source !== undefined ? source.buildDir : buildDir;
-
-  // A `build-into:` folder being built again from scratch: every pulse of it runs with the old code out of reach - the
-  // person's git history, the build outputs the folder ignores - and its first takes the code of every functional spec
-  // still to build again out, pointed at the code map, before it builds its own: the two land together, or not at all.
-  const place = placeOfCode(buildDir);
-  const rebuilding = place !== undefined ? readTakeOut(buildDir) : undefined;
-  const takenOutMap: CodeMap | undefined = rebuilding !== undefined ? readCodeMap(buildDir) : undefined;
-  /** The functional specs of the rebuild this pulse builds: where their code was, for its agent. */
-  const pulseSpecs =
-    options.cases !== undefined
-      ? [...options.cases.add, ...options.cases.patch, ...options.cases.again].map((spec) => specKey(spec.module ?? moduleName, spec.funcId))
-      : undefined;
-  const rebuiltHere = rebuilding?.specs.filter((spec) => pulseSpecs === undefined || pulseSpecs.includes(spec));
-  /** What the take-out said it took out: in the commit it lands in. */
-  let tookOut: string | undefined;
-  if (rebuilding !== undefined && !dryRun) {
+  const { seen, source } = initialCodebase(spec, dryRun, stage);
+  const rebuild = rebuildOf(buildDir, moduleName, options.cases);
+  let takenOut: { account: string; tests: string } | undefined;
+  if (rebuild && !dryRun) {
     unseal.push(sealOldCode(buildDir, ignoredOutputs(buildDir)));
-    if (!rebuilding.takenOut) {
-      try {
-        const out = await takeOut({
-          buildDir,
-          moduleName,
-          specs: rebuilding.specs,
-          map: takenOutMap!,
-          ...(options.model !== undefined ? { model: options.model } : {}),
-          onDelta: options.onDelta,
-        });
-        if (out.timedOut) stage("the take-out's time is up - the build goes on from what it left");
-        // Their conformance tests go with them, to be written anew. Out of the agent's sight now when they are in the
-        // folder - the history puts them back if the pulse does not land - and their record only as it lands.
-        if (isWithin(place!.tests, buildDir)) rmSync(place!.tests, { recursive: true, force: true });
-        tookOut = out.response.trim();
-      } catch (error) {
-        abandonWork(unit, moduleName, "the take-out failed");
-        throw error;
-      }
-    }
+    if (!rebuild.marker.takenOut) takenOut = await removeOldCode(buildDir, moduleName, rebuild, options, unit, stage);
   }
 
   stage("mapping the codebase and writing the prompt");
-  // The agent is given the spec the code is built from - the state before the change - and the change: the spec
-  // before it, plus the diff, is the spec after it. Read from the codebase as it is now, code copied up from a
-  // required module included; with nothing built, there is no spec before, and the change is all of it.
-  const builtNow =
-    (seen === buildDir
-      ? readRecord(buildDir, { onDisk: true })
-      : (() => {
-          const below = readRecord(seen);
-          return below !== null ? inheritedRecord(below, source!.moduleName) : null;
-        })()) ?? {};
-  // The change as it is to the code - from what it is built from to the spec this job records - section by section:
-  // what every agent of this change is shown, in place of the raw diff.
-  const changes = changesBetween(serializeTree(builtNow), serializeTree(tree));
-  const changeText = changes.length > 0 ? describeSpecChange(changes, moduleName) : undefined;
-  // The coding agent's view of the change leaves its test reqs out: they say how the conformance tests are written -
-  // the conformance job's to read, from the whole change (`changeText`), not the code's.
-  const codingChanges = changes.filter((change) => change.section !== TEST_REQUIREMENTS);
-  const codingText = codingChanges.length > 0 ? describeSpecChange(codingChanges, moduleName) : undefined;
-  /** Steered, the change as its agent has it now: from what the code is built from to what it was steered to. */
-  const steeredChange = (): string | undefined => {
-    if (options.steering === undefined || options.steering.steers === 0) return undefined;
-    const now = changesBetween(serializeTree(builtNow), serializeTree(options.steering.agent)).filter((change) => change.section !== TEST_REQUIREMENTS);
-    return now.length > 0 ? describeSpecChange(now, moduleName) : undefined;
-  };
-  // The future - the spec to the end of the chain, less what the code is built from with this change in it - and the
-  // scenarios of every functional spec: context for the coding agent and its reviewer, kept apart from the change.
-  const ahead = spec.ahead ?? [{ module: moduleName, tree }];
-  const future = futureOf(ahead, tree, moduleName);
-  const scenarios = scenarioContext(ahead, moduleName, codingChanges, future);
-  const builtFuncIds = [...getFrids(builtNow)];
-  const specificationsBefore: Specifications =
-    builtFuncIds.length > 0
-      ? getSpecificationsForFrid(builtNow, builtFuncIds.at(-1)!)[0]
-      : { ...sectionsOf(builtNow), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
+  const builtNow = startingRecord(buildDir, seen, source);
+  const { codingChanges, reviewContext, changeForReview } = codingContext(spec, builtNow, options);
   const resourceDirs = resolveTemplateDirs(tip.plainFile, templateDirs);
   // A linked file the base folder held, in the codebase still, is used from there: its path is said, and it is not copied.
   // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
@@ -503,21 +254,16 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     diff: options.diff,
     // The change as it is to the code: from what it is built from to the spec this job records, section by section.
     changes: codingChanges,
-    specifications: specificationsBefore,
-    funcIds: builtFuncIds,
-    modules: sectionModules(builtNow, moduleName),
-    required: getInheritedFunctionalSpecs(builtNow),
+    ...reviewContext,
     linkedResources,
     codebase: codebaseMap(seen),
     empty: listFiles(seen).length === 0,
-    ...(rebuiltHere !== undefined && byFileText(takenOutMap!, rebuiltHere) !== "" ? { takenOut: byFileText(takenOutMap!, rebuiltHere) } : {}),
+    ...(rebuild?.description ? { takenOut: rebuild.description } : {}),
     // Where each functional spec's code is - a rebuild's taken out already, and shown apart as taken out.
-    codeMap: withoutSpecs(readCodeMap(seen), rebuilding?.specs ?? []),
+    codeMap: withoutSpecs(readCodeMap(seen), rebuild?.marker.specs ?? []),
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     ...(startedFrom !== undefined ? { base: startedFrom } : {}),
     ...(placeOfCode(seen) !== undefined ? { buildInto: true } : {}),
-    future,
-    scenarios,
   });
 
   const digestsBefore = digestFiles(buildDir);
@@ -739,7 +485,7 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
                   buildDir,
                   failure: verdict.run.output,
                   times,
-                  task: steeredChange() ?? codingText ?? changeText ?? options.diff ?? "",
+                  task: changeForReview() ?? "",
                   script: verdict.script,
                   run: verdict.run,
                   label: `${moduleName} spec change`,
@@ -821,14 +567,9 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
         // Steered before the review, the change as the agent has it now.
         spec: reviewedSpec({
           moduleName,
-          specifications: specificationsBefore,
-          funcIds: builtFuncIds,
-          modules: sectionModules(builtNow, moduleName),
-          required: getInheritedFunctionalSpecs(builtNow),
-          change: steeredChange() ?? codingText ?? changeText ?? options.diff,
+          ...reviewContext,
+          change: changeForReview(),
           ...(startedFrom !== undefined ? { base: startedFrom } : {}),
-          future,
-          scenarios,
         }),
         forChange: true,
         ...(options.cases !== undefined ? { cases: options.cases } : {}),
@@ -889,39 +630,6 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     diagnosed,
   };
 
-  /** The change landed: what the code is built from is now the spec with the change in, committed with it. */
-  const land = () => {
-    stage("recording what the code is built from, and committing it");
-    // Steered, it is built from the spec as it was steered to - the record the loop moved with it.
-    writeCodeRecord(buildDir, steering?.target ?? tree);
-    // Where each functional spec's code is: the files the diff changed, what the agent said each added.
-    const key = (spec: { funcId: string; module?: string }) => specKey(spec.module ?? moduleName, spec.funcId);
-    const touched =
-      options.cases !== undefined
-        ? { built: [...options.cases.add, ...options.cases.patch, ...options.cases.again].map(key), taken: options.cases.delete.map(key) }
-        : touchedSpecs(builtNow, steering?.target ?? tree, moduleName);
-    // Built again: what the map said of their code before is the old code's, gone.
-    const rebuilt = rebuilding?.specs.filter((spec) => touched.built.includes(spec)) ?? [];
-    const mapped = mapPulse(withoutSpecs(readCodeMap(buildDir), rebuilt), {
-      files: [...files.added, ...files.changed],
-      built: touched.built,
-      taken: touched.taken,
-      claims: work.changes(),
-    });
-    writeCodeMap(buildDir, withoutGone(mapped, buildDir));
-    // The rebuild goes on without what this pulse built, taken out from now on - the last pulse of it takes it away.
-    // The rebuild goes on without what this pulse built (writeCodeRecord took it off), taken out from now on - nor builds
-    // a functional spec the ***plain no longer has: the last pulse of it takes the marker away.
-    const left = readTakeOut(buildDir);
-    const wanted = spec.ahead !== undefined ? new Set(spec.ahead.flatMap((end) => [...touchedSpecs({}, end.tree, end.module).built])) : undefined;
-    if (left !== undefined) writeTakeOut(buildDir, { ...left, specs: left.specs.filter((each) => wanted === undefined || wanted.has(each)), takenOut: true });
-    if (tookOut !== undefined) takeOutTests(place!.tests);
-    // The take-out and the build: one commit, the take-out's account in it.
-    if (tookOut !== undefined)
-      landWork(buildDir, `take out and build again: ${moduleName}`, [tookOut !== "" ? `Taken out: ${tookOut}` : "", options.diff].filter(Boolean).join("\n\n"));
-    else landWork(buildDir, `spec diff: ${summarizeDiff(options.diff)}`, options.diff);
-  };
-
   if (!unitPassed) {
     if (!unchanged)
       stage(unitReviewStopped ? "the unit tests pass but still leave the change untested - undoing the change" : "unit tests NOT passing - undoing the change");
@@ -947,49 +655,129 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
   }
 
   stage("unit tests pass - landing the change on them");
-  land();
+  stage("recording what the code is built from, and committing it");
+  landChange({
+    buildDir,
+    moduleName,
+    before: builtNow,
+    target: steering?.target ?? tree,
+    files,
+    claims: work.changes(),
+    cases: options.cases,
+    diff: options.diff,
+    ahead: spec.ahead,
+    rebuilding: rebuild?.marker,
+    takeOut: takenOut,
+  });
   return { ...base, passed: true, stoppedAt: null };
 }
 
-/** Spec gaps a pulse's agents met, as its report says them: for the conversation to put to the person. */
-export function specGapsText(gaps: SpecGap[] | undefined): string[] {
-  if (gaps === undefined || gaps.length === 0) return [];
-  return [
-    "",
-    "Spec gaps its agents met - the spec does not say, so they decided, each as an assumption in the codebase's notes. Put " +
-      "each to the user, and write the ones they decide into the spec - the pulse that builds it is told the assumption " +
-      "it replaces:",
-    ...gaps.map((gap) => `- ${gap.question} Meanwhile: ${gap.assumption}`),
-  ];
+/** A dry run reads its base in place. Only real work may seed or copy code. */
+function initialCodebase({ chain, moduleName }: SpecSnapshot, dryRun: boolean, stage: (text: string) => void) {
+  const tip = chain.at(-1)!;
+  const buildDir = tip.buildDir;
+  // From scratch there is no build directory yet, and everything the agent runs runs in it.
+  if (!dryRun) mkdirSync(buildDir, { recursive: true });
+  const empty = listFiles(buildDir).length === 0;
+  const source = empty && tip.base !== null ? chain.find((entry) => entry.moduleName === tip.base) : undefined;
+  if (source !== undefined && !dryRun) {
+    stage(`no code here yet - starting from ${source.moduleName}'s code`);
+    copyBaseCode(source.buildDir, buildDir, source.moduleName);
+  }
+  // A codebase with no base module starts from its base folder, when the config names one: code to build on, files to use.
+  if (empty && tip.base === null && !dryRun) {
+    const seeded = seedFromBaseFolder(buildDir, tip.plainFile, moduleName);
+    if (seeded !== undefined)
+      stage(`no code here yet - starting from the base folder ${seeded.folder}, ${seeded.files.length} file${seeded.files.length === 1 ? "" : "s"}`);
+  }
+  // What the agent is shown it starts from: a dry run copies nothing, and reads the code it would start from where it is.
+  const seen = dryRun && source !== undefined ? source.buildDir : buildDir;
+
+  return { seen, source };
 }
 
-/** What a rendered spec change did, for the agent and the person. */
-export function describeSpecDiff(result: RenderSpecDiffResult): string {
-  const { added, changed, removed } = result.files;
-  if (result.restructured === true) {
-    return `The specs were only restructured: ${result.moduleName}'s code (${result.buildDir}) is already built from the same spec, so nothing was rendered - the spec is recorded as it is now laid out.`;
+function startingRecord(buildDir: string, seen: string, source: SpecSnapshot["chain"][number] | undefined): MarshalledPlainSource {
+  if (seen === buildDir || !source) return readRecord(buildDir, { onDisk: true }) ?? {};
+  const below = readRecord(seen);
+  return below === null ? {} : inheritedRecord(below, source.moduleName);
+}
+
+/** Read the old map before removing anything. Show the coder only the specs this pulse will rebuild. */
+function rebuildOf(buildDir: string, moduleName: string, cases: JobCases | undefined) {
+  const place = placeOfCode(buildDir);
+  if (!place) return undefined;
+  const marker = readTakeOut(buildDir);
+  if (!marker) return undefined;
+  const map = readCodeMap(buildDir);
+  const specs = cases ? new Set([...cases.add, ...cases.patch, ...cases.again].map((spec) => specKey(spec.module ?? moduleName, spec.funcId))) : undefined;
+  const here = specs ? marker.specs.filter((key) => specs.has(key)) : marker.specs;
+  return { marker, map, tests: place.tests, description: byFileText(map, here) };
+}
+
+/** The first pulse removes the old implementation. Its tests' record changes only when the rebuild lands. */
+async function removeOldCode(
+  buildDir: string,
+  moduleName: string,
+  rebuild: NonNullable<ReturnType<typeof rebuildOf>>,
+  options: RenderSpecDiffOptions,
+  unit: WorkStart | undefined,
+  stage: (text: string) => void,
+) {
+  try {
+    const out = await takeOut({
+      buildDir,
+      moduleName,
+      specs: rebuild.marker.specs,
+      map: rebuild.map,
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      onDelta: options.onDelta,
+    });
+    if (out.timedOut) stage("the take-out's time is up - the build goes on from what it left");
+    if (isWithin(rebuild.tests, buildDir)) rmSync(rebuild.tests, { recursive: true, force: true });
+    return { account: out.response.trim(), tests: rebuild.tests };
+  } catch (error) {
+    abandonWork(unit, moduleName, "the take-out failed");
+    throw error;
   }
-  return [
-    result.passed
-      ? `Rendered the spec change in ${result.moduleName}'s codebase (${result.buildDir}).`
-      : describeStop({
-          moduleName: result.moduleName,
-          at: result.stoppedAt!,
-          runs: result.runs,
-          attempts: result.attempts,
-          ...(result.missingToolchain !== undefined ? { missingToolchain: result.missingToolchain } : {}),
-          ...(result.staticChecks === true ? { staticChecks: true } : {}),
-        }),
-    result.diff === "applied" ? "The diff was applied to the .plain files." : "The diff was already applied.",
-    `Files: ${added.length} added, ${changed.length} changed, ${removed.length} removed.`,
-    result.testRemovals.length > 0 ? `Unit tests removed and justified: ${result.testRemovals.map((r) => r.file).join(", ")}.` : "",
-    ...(result.steered !== undefined
-      ? [`Steered while it ran - the spec changed inside what it was regenerating, and its agent was told: ${result.steered.join("; ")}.`]
-      : []),
-    ...specGapsText(result.specGaps),
-    "",
-    result.response,
-  ]
-    .filter((line) => line !== "")
-    .join("\n");
+}
+
+/** The coder and reviewer see the same starting spec. A steer changes the diff the reviewer sees. */
+function codingContext(spec: SpecSnapshot, builtNow: MarshalledPlainSource, options: RenderSpecDiffOptions) {
+  const { moduleName, tree } = spec;
+  // The change as it is to the code - from what it is built from to the spec this job records - section by section:
+  // what every agent of this change is shown, in place of the raw diff.
+  const changes = changesBetween(serializeTree(builtNow), serializeTree(tree));
+  const changeText = changes.length > 0 ? describeSpecChange(changes, moduleName) : undefined;
+  // The coding agent's view of the change leaves its test reqs out: they say how the conformance tests are written -
+  // the conformance job's to read, from the whole change (`changeText`), not the code's.
+  const codingChanges = changes.filter((change) => change.section !== TEST_REQUIREMENTS);
+  const codingText = codingChanges.length > 0 ? describeSpecChange(codingChanges, moduleName) : undefined;
+  /** Steered, the change as its agent has it now: from what the code is built from to what it was steered to. */
+  const steeredChange = (): string | undefined => {
+    if (options.steering === undefined || options.steering.steers === 0) return undefined;
+    const now = changesBetween(serializeTree(builtNow), serializeTree(options.steering.agent)).filter((change) => change.section !== TEST_REQUIREMENTS);
+    return now.length > 0 ? describeSpecChange(now, moduleName) : undefined;
+  };
+  // The future - the spec to the end of the chain, less what the code is built from with this change in it - and the
+  // scenarios of every functional spec: context for the coding agent and its reviewer, kept apart from the change.
+  const ahead = spec.ahead ?? [{ module: moduleName, tree }];
+  const future = futureOf(ahead, tree, moduleName);
+  const scenarios = scenarioContext(ahead, moduleName, codingChanges, future);
+  const builtFuncIds = [...getFrids(builtNow)];
+  const specificationsBefore: Specifications =
+    builtFuncIds.length > 0
+      ? getSpecificationsForFrid(builtNow, builtFuncIds.at(-1)!)[0]
+      : { ...sectionsOf(builtNow), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
+  return {
+    codingChanges,
+    changeForReview: () => steeredChange() ?? codingText ?? changeText ?? options.diff,
+    reviewContext: {
+      specifications: specificationsBefore,
+      funcIds: builtFuncIds,
+      modules: sectionModules(builtNow, moduleName),
+      required: getInheritedFunctionalSpecs(builtNow),
+      future,
+      scenarios,
+    },
+  };
 }

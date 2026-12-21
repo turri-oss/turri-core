@@ -42,7 +42,8 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 });
 
 const { BEGIN } = await import("../../src/agent/pi.ts");
-const { renderSpecDiff, describeSpecDiff } = await import("../../src/regenerate/regenerate.ts");
+const { describeSpecDiff } = await import("../../src/regenerate/render-result.ts");
+const { renderSpecDiff } = await import("../../src/regenerate/regenerate.ts");
 const { STATIC_CHECKS_FAILED } = await import("../../src/project/test-script-files.ts");
 const MAX_FOLLOW_UPS = (await import("../../src/regenerate/stop-report.ts")).ATTEMPTS["unit tests"];
 
