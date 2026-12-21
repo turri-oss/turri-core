@@ -316,7 +316,97 @@ describe("cutting the queue's work into jobs", () => {
     ).toContain("in the same module");
   });
 
-  it("splits a group too big to render well, a functional spec a job", async () => {
+  it("keeps requirements with their original groups when an earlier group splits", async () => {
+    const from = input(
+      {},
+      tree({
+        specs: ["Create.\n  - Save.", "Read.\n  - List.", "Remove."],
+        impl: ["- Use SQLite.", "- Archive removals."],
+        tests: ["- Check the archive."],
+      }),
+    );
+    const chosen = agents(
+      {
+        groups: [
+          { specs: [1, 2], title: "Records" },
+          { specs: [3], title: "Removal" },
+        ],
+      },
+      {
+        implementationReqs: [
+          { req: 1, to: 1 },
+          { req: 2, to: 2 },
+        ],
+        testReqs: [{ req: 1, to: 2 }],
+      },
+    );
+    const plan = await planChunks({ ...from, limits: { specs: 3, lines: 3 } }, chosen);
+    expect(checkDraft(from, plan)).toEqual([]);
+    expect(plan.map((job) => job.title)).toEqual(["Records (1 of 2)", "Records (2 of 2)", "Removal"]);
+    const [first, second, third] = jobs(plan, from);
+    expect(first!.diff).toContain("Use SQLite");
+    expect(second!.diff).not.toContain("Archive removals");
+    expect(third!.diff).toContain("Archive removals");
+    expect(third!.diff).toContain("Check the archive");
+  });
+
+  it("keeps each module's requirements and unused definitions with it despite the pulse limits", async () => {
+    const from: PlanInput = {
+      ...input(
+        {},
+        {
+          "base functional specs": [
+            { ...fspec("Sign in."), module: "accounts" },
+            { ...fspec("Sign out."), module: "accounts" },
+          ],
+          "functional specs": [fspec("List messages.")],
+          definitions: [{ ...item("- :Login: is a session."), module: "accounts" }, item("- :Inbox: is a list.")],
+          "implementation reqs": [{ ...item("- Hash passwords."), module: "accounts" }, item("- Sort messages.")],
+        },
+      ),
+      moduleName: "app",
+      pulseMode: "module",
+      limits: { specs: 1, lines: 1 },
+    };
+    const chosen = agents();
+    const plan = await planChunks(from, chosen);
+    expect(chosen.shown).toEqual({});
+    expect(checkDraft(from, plan)).toEqual([]);
+    const net = netChanges(from.base, from.current);
+    expect(
+      plan.map((job) =>
+        net
+          .filter((change) => job.changes.includes(change.id))
+          .map((change) => JSON.parse(change.after!).markdown)
+          .sort(),
+      ),
+    ).toEqual([
+      ["- :Login: is a session.", "- Hash passwords.", "Sign in.", "Sign out."],
+      ["- :Inbox: is a list.", "- Sort messages.", "List messages."],
+    ]);
+  });
+
+  it("honours separate conformance pulses even in whole-module mode and asks only for titles", async () => {
+    const from = input({}, tree({ specs: ["Create.", "Remove."], tests: ["- Exercise the CLI."] }));
+    const chosen = agents();
+    const plan = await planChunks(
+      { ...from, track: "conformance", pulseMode: "module", separately: true },
+      {
+        ...chosen,
+        title: async () => ({
+          titles: [
+            { group: 2, title: "Removal" },
+            { group: 1, title: "Creation" },
+          ],
+        }),
+      },
+    );
+    expect(chosen.shown).toEqual({});
+    expect(plan.map((job) => job.title)).toEqual(["Creation", "Removal"]);
+    expect(checkDraft(from, plan)).toEqual([]);
+  });
+
+  it("splits a group too big to regenerate well, a functional spec a job", async () => {
     const long = (n: number) => `A :User: does thing ${n}.\n${Array.from({ length: 70 }, (_, line) => `  - detail ${line}`).join("\n")}`;
     const from = input({}, tree({ definitions: DEFS.slice(0, 2), specs: [long(1), long(2)] }));
     const notes: string[] = [];
@@ -796,7 +886,7 @@ describe("the check on a plan", () => {
   const [user, comment, signIn, write] = ids;
   const job = (title: string, changes: string[]) => ({ title, reason: "r", changes });
 
-  it("holds for every change in exactly one job, each leaving a spec that holds together", () => {
+  it("holds for every change in exactly one job, each leaving a memento that holds together", () => {
     expect(ids).toHaveLength(4);
     expect(checkDraft(from, [job("sign in", [user!, signIn!]), job("comments", [comment!, write!])])).toEqual([]);
   });
@@ -819,7 +909,7 @@ describe("the check on a plan", () => {
 
 // The net changes a plan is made of are the queue master's: every one is in exactly one job.
 describe("a plan and the work", () => {
-  it("covers every change from what is built to the spec now", async () => {
+  it("covers every change from what is built to the current memento", async () => {
     const from = input({}, tree({ definitions: DEFS, impl: ["- :Implementation: is Python."], specs: SPECS }));
     const plan = await planChunks(from);
     expect(plan.flatMap((job) => job.changes).sort()).toEqual(
