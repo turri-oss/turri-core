@@ -57,6 +57,43 @@ function tail(log: string, lines = LOG_LINES): string {
   return maskSecrets(readFileSync(log, "utf8").trimEnd().split("\n").slice(-lines).join("\n"));
 }
 
+async function waitForReady(service: Service, limit: number, port: number | undefined, readyLog: string | undefined) {
+  // With neither a port nor a log signal, give it two seconds to come up.
+  const readyWithoutPort = (attempt: number) => (readyLog !== undefined ? tail(service.log, 10_000).includes(readyLog) : attempt >= 8);
+  for (let i = 0; i < limit * 4; i += 1) {
+    if (!isRunning(service.pid)) return "EXITED";
+    if (port !== undefined ? await answers(Math.trunc(port)) : readyWithoutPort(i)) {
+      // A port someone else holds answers too, while this service exits.
+      await new Promise((done) => setTimeout(done, 100));
+      return isRunning(service.pid) ? "READY" : "EXITED";
+    }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  return "TIMEOUT";
+}
+
+const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
+
+function serviceLogsTool(running: ReadonlyMap<string, Service>): ToolDefinition {
+  return defineTool({
+    name: "service_logs",
+    label: "Service logs",
+    description: "The last lines a service started with start_service has printed - its requests, its errors and their traces.",
+    promptSnippet: "service_logs: what a service you started has printed",
+    parameters: Type.Object({
+      name: Type.String({ description: "The service's name" }),
+      lines: Type.Optional(Type.Number({ description: `How many of the last lines. Default ${LOG_LINES}` })),
+    }),
+    async execute(_id, params) {
+      const { name, lines } = params;
+      const service = running.get(name);
+      if (service === undefined) return say(`No service called ${name} is running.${running.size > 0 ? ` Running: ${[...running.keys()].join(", ")}.` : ""}`);
+      const printed = tail(service.log, Math.min(Math.max(Math.trunc(lines ?? LOG_LINES), 1), 1000));
+      return say(`${isRunning(service.pid) ? `${name} is running.` : `${name} has exited.`}\n\n${printed || "(nothing printed)"}`);
+    },
+  }) as ToolDefinition;
+}
+
 /**
  * Start, read and stop services from `dir` - the folder the agent works in - fenced as its role is: what it may read and
  * write (its workdir when not given), or the shell given.
@@ -70,7 +107,6 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
       ...(options.write !== undefined ? { write: options.write } : {}),
     }));
   const running = new Map<string, Service>();
-  const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
   const logsDir = join(modulesScratchDir(options.dir), "services");
   const stop = async (service: Service) => {
     running.delete(service.name);
@@ -114,17 +150,9 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
       // Started and waited on under the audit: what it writes while it comes up, outside its role, is put back.
       const { value: outcome, note } = await fenced.audited(async () => {
         const { pid } = startInBackground(command, { cwd: options.dir, env: fenced.env, wrap: (argv) => fenced.wrap(argv), logFile: log });
-        running.set(name, { name, command, pid, log });
-        for (let i = 0; i < limit * 4; i += 1) {
-          if (!isRunning(pid)) return "EXITED";
-          if (port !== undefined ? await answers(Math.trunc(port)) : readyLog !== undefined ? tail(log, 10_000).includes(readyLog) : i >= 8) {
-            // Up - and still running a moment later: a port someone else holds answers too, while this one exits.
-            await new Promise((done) => setTimeout(done, 100));
-            return isRunning(pid) ? "READY" : "EXITED";
-          }
-          await new Promise((done) => setTimeout(done, 250));
-        }
-        return "TIMEOUT";
+        const service = { name, command, pid, log };
+        running.set(name, service);
+        return waitForReady(service, limit, port, readyLog);
       });
       const service = running.get(name)!;
       const printed = tail(log);
@@ -141,23 +169,7 @@ export function createServiceTools(options: { dir: string; read?: string[]; writ
     },
   }) as ToolDefinition;
 
-  const logs = defineTool({
-    name: "service_logs",
-    label: "Service logs",
-    description: "The last lines a service started with start_service has printed - its requests, its errors and their traces.",
-    promptSnippet: "service_logs: what a service you started has printed",
-    parameters: Type.Object({
-      name: Type.String({ description: "The service's name" }),
-      lines: Type.Optional(Type.Number({ description: `How many of the last lines. Default ${LOG_LINES}` })),
-    }),
-    async execute(_id, params) {
-      const { name, lines } = params;
-      const service = running.get(name);
-      if (service === undefined) return say(`No service called ${name} is running.${running.size > 0 ? ` Running: ${[...running.keys()].join(", ")}.` : ""}`);
-      const printed = tail(service.log, Math.min(Math.max(Math.trunc(lines ?? LOG_LINES), 1), 1000));
-      return say(`${isRunning(service.pid) ? `${name} is running.` : `${name} has exited.`}\n\n${printed || "(nothing printed)"}`);
-    },
-  }) as ToolDefinition;
+  const logs = serviceLogsTool(running);
 
   const stopTool = defineTool({
     name: "stop_service",

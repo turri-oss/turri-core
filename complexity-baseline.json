@@ -3,7 +3,6 @@
   "src/agent/list-arguments.ts::untucked": {"cognitive":17},
   "src/agent/pi.ts::createExecutor": {"cyclomatic":36,"cognitive":31},
   "src/agent/plain-files.ts::plainEditableFiles": {"cognitive":19},
-  "src/agent/services.ts::createServiceTools": {"lines":114},
   "src/agent/tool-guard.ts::guardRepeats::map()::execute": {"cognitive":19},
   "src/agent/web.ts::isPrivateAddress": {"cyclomatic":25},
   "src/capture/capture.ts::owningProjectOf": {"cognitive":16},
