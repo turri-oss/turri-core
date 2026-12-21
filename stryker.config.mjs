@@ -4,7 +4,7 @@
 
 /** The core of regeneration: how work is planned, what is built and left, and how a spec is cut into steps. */
 export const PARTS = {
-  "chunk-plan": ["src/plan/chunk-plan.ts"],
+  "chunk-plan": ["src/plan/chunk-plan.ts", "src/plan/chunk-answers.ts", "src/plan/chunk-draft.ts", "src/plan/chunk-agents.ts"],
   "spec-steps": ["src/plan/spec-steps.ts"],
   records: ["src/codebase/records.ts"],
   drift: ["src/plan/drift.ts", "src/plan/cases.ts", "src/pulses/lanes.ts", "src/regenerate/steering.ts"],

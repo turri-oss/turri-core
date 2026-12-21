@@ -27,7 +27,7 @@ import { DEFAULTS, defaultParallelJobs, globalModels, withModels } from "../../s
 import { DEFAULT_COMPACT_AT } from "../../src/agent/compaction.ts";
 import { DEFAULT_TURN_LIMIT_MS } from "../../src/agent/pi.ts";
 import { DEFAULT_LEDGER_KEEP_MB } from "../../src/ledger/ledger.ts";
-import { MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB } from "../../src/plan/chunk-plan.ts";
+import { MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB } from "../../src/plan/chunk-answers.ts";
 
 // pi's catalogue is read from a folder of the test's own: never the real ~/.pi/agent, which reading it writes to.
 let agentDir: string;

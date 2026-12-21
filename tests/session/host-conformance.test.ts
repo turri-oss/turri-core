@@ -97,7 +97,7 @@ const offered = (chat: number) => ({
 describe("a host looking ahead", () => {
   it("shows the next prompt and holds the plan across chats without starting a pulse", async () => {
     const planner = vi
-      .spyOn(await import("../../src/plan/chunk-plan.ts"), "llmChunkAgents")
+      .spyOn(await import("../../src/plan/index.ts"), "llmChunkAgents")
       .mockReturnValue({ group: async () => undefined, place: async () => undefined });
     writeTestScripts(dir);
     writeFileSync(

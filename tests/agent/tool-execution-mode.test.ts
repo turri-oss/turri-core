@@ -60,7 +60,7 @@ const { repairTestingScript } = await import("../../src/healing/script-repair.ts
 const { activateTool, stopLaunchedTool, runLaunchAgent } = await import("../../src/launch/launch-agent.ts");
 const { launchTool } = await import("../../src/launch/launch-tools.ts");
 const { concludeTool, keepGuidanceTool, notifyTool, resumeTool, whoHoldsTool } = await import("../../src/sentinel/sentinel.ts");
-const { llmChunkAgents } = await import("../../src/plan/chunk-plan.ts");
+const { llmChunkAgents } = await import("../../src/plan/chunk-agents.ts");
 
 let project: string;
 let before: string;

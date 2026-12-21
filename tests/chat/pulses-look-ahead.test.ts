@@ -6,8 +6,8 @@ import { writeTestScripts } from "../support/index.ts";
 
 // The planner's agents, counted: no test calls a model. Hello and goodbye go together, counting alone.
 const planned = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("../../src/plan/chunk-plan.ts", async (original) => ({
-  ...(await original<typeof import("../../src/plan/chunk-plan.ts")>()),
+vi.mock("../../src/plan/index.ts", async (original) => ({
+  ...(await original<typeof import("../../src/plan/index.ts")>()),
   llmChunkAgents: () => ({
     group: async (specs: Array<{ number: number }>) => {
       planned.calls += 1;
