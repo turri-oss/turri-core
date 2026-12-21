@@ -120,7 +120,6 @@
   "src/pulses/loop-status.ts::loopView::describeIn": {"cyclomatic":37,"cognitive":28},
   "src/pulses/loop-status.ts::loopView::planned": {"lines":112},
   "src/pulses/loop-status.ts::loopView::planned::flatMap()::map()": {"cognitive":18},
-  "src/pulses/run-report.ts::startRunReport": {"lines":259},
   "src/pulses/memento-map.ts::pageItems": {"cyclomatic":29,"cognitive":36},
   "src/pulses/memento-map.ts::markMementoMap::map()": {"cyclomatic":24,"cognitive":40},
   "src/pulses/memento-map.ts::markMementoMap::map()::map()": {"cyclomatic":21,"cognitive":16},

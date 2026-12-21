@@ -99,6 +99,71 @@ describe("the run report's usage", () => {
   });
 });
 
+describe("the run report's sources", () => {
+  it("lists pulses and their script repairs in start order, leaving out a job queued again as another", async () => {
+    const reporter = report();
+    const registry = createJobRegistry();
+    const job = registry.start({ kind: "regenerate", summary: "app", run: async () => ({ report: "done", details: { landed: true } }) });
+    await registry.wait(job.id);
+    const repairs = [{ files: ["unit.sh"], wrong: "wrong folder", change: "used the code folder" }];
+    const first = { ...job, sequence: 1, repairs, usage: spent(10, 1, 0.1) };
+    reporter.attach({
+      jobs: () => [
+        { ...first, sequence: 3, id: "later", status: "failed", error: "  failed tests\n" },
+        { ...first, sequence: 2, id: "old", replacedBy: "later" },
+        first,
+        { ...job, sequence: 4, id: "waiting", status: "queued" },
+      ],
+    });
+    expect(reporter.build()).toMatchObject({
+      usage: { in_pulses: { input_tokens: 20 } },
+      pulses: {
+        counts: { total: 2, landed: 1, rolled_back: 1, failed: 1, not_started: 1 },
+        list: [
+          { id: job.id, landed: true },
+          { id: "later", landed: false, error: "failed tests" },
+          { id: "waiting", started_at: null, duration_seconds: null },
+        ],
+      },
+      script_repairs: [
+        { pulse_id: job.id, landed: true, files: ["unit.sh"], what_was_wrong: "wrong folder", what_changed: "used the code folder" },
+        { pulse_id: "later", landed: false },
+      ],
+    });
+  });
+
+  it("still reports completion and observed models when the jobs and module states cannot be read", () => {
+    const reporter = report();
+    const unavailable = () => {
+      throw new Error("unavailable");
+    };
+    reporter.attach({
+      jobs: unavailable,
+      modules: unavailable,
+      completion: () => [
+        { codebase: dir, modules: [{ module: "app", specified: 2, withScenarios: 1, completed: 1, conformanceTested: 1, incomplete: ["add-task"] }] },
+      ],
+    });
+    reportModelEvent({ kind: "provider_stall", waitMs: 12500 });
+    for (const model of ["p/z", "p/a", "p/z"]) reportModelEvent({ kind: "turn", role: "coding", model });
+    const built = reporter.build(7);
+    expect(built).toMatchObject({
+      outcome: { status: "crashed", error: "exited with 7 before the run ended", modules: null },
+      pulses: { list: [] },
+      functionalities: {
+        codebases: ["."],
+        total: { specified: 2, with_scenarios: 1, completed: 1, conformance_tested: 1 },
+        modules: [{ incomplete_func_ids: ["add-task"] }],
+      },
+      turn_incidents: [{ kind: "provider_stall", role: null, model: null, silent_seconds: 13 }],
+    });
+    expect(Object.entries((built.models as { observed: Record<string, string[]> }).observed)).toEqual([
+      ["coding", ["p/a", "p/z"]],
+      ["unknown", ["unknown"]],
+    ]);
+  });
+});
+
 describe("the run report's time to first regeneration", () => {
   it("is how long after the run's start its first code pulse started, and its first landed - nothing before", async () => {
     const reporter = report();

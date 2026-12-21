@@ -144,6 +144,195 @@ const firstLines = (text: string | undefined): string | null => {
   return trimmed === undefined || trimmed === "" ? null : trimmed.length > 1000 ? `${trimmed.slice(0, 1000)}…` : trimmed;
 };
 
+function attempt<T>(read: (() => T) | undefined): T | undefined {
+  if (read === undefined) return undefined;
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+function usageOf(jobs: Job[], events: ModelEvent[]) {
+  const kindOf = new Map(jobs.map((job) => [job.id, pulseKind(job)]));
+  // In pulses: their tokens as each job adds them up - what its pulse line prints - and their calls from the events.
+  const inPulses = emptyTotals();
+  for (const job of jobs) addUsage(inPulses, job.usage);
+  const outside = emptyTotals();
+  const byModel: Record<string, UsageTotals> = {};
+  const byRole: Record<string, UsageTotals> = {};
+  const byKind: Record<string, UsageTotals> = {};
+  for (const job of jobs) addUsage((byKind[pulseKind(job)] ??= emptyTotals()), job.usage);
+  for (const event of events) {
+    const kind = event.job === undefined ? undefined : kindOf.get(event.job);
+    if (kind === undefined) addEvent(outside, event, true);
+    else {
+      addEvent(inPulses, event, false);
+      addEvent(byKind[kind]!, event, false);
+    }
+    addEvent((byModel[event.model ?? "unknown"] ??= emptyTotals()), event, true);
+    addEvent((byRole[event.role ?? "unknown"] ??= emptyTotals()), event, true);
+  }
+  const each = (table: Record<string, UsageTotals>) => Object.fromEntries(Object.entries(table).map(([key, totals]) => [key, rounded(totals)]));
+  return {
+    total: rounded(sumTotals(inPulses, outside)),
+    in_pulses: rounded(inPulses),
+    outside_pulses: rounded(outside),
+    by_model: each(byModel),
+    by_role: each(byRole),
+    by_pulse_kind: each(byKind),
+  };
+}
+
+function pulsesOf(jobs: Job[], events: ModelEvent[], startedAt: number, now: number, fromProject: (path: string) => string) {
+  const callsOf = new Map<string, UsageTotals>();
+  for (const event of events) {
+    if (event.job === undefined) continue;
+    const calls = callsOf.get(event.job) ?? emptyTotals();
+    addEvent(calls, event, false);
+    callsOf.set(event.job, calls);
+  }
+  const list = jobs.map((job) => {
+    const landed = job.status === "succeeded" && job.details?.landed === true;
+    const ran = job.status !== "queued";
+    const usage = { ...(callsOf.get(job.id) ?? emptyTotals()) };
+    addUsage(usage, job.usage);
+    return {
+      id: job.id,
+      module: job.module ?? null,
+      number: job.pulse ?? null,
+      kind: pulseKind(job),
+      title: job.title ?? job.summary,
+      status: job.status,
+      landed,
+      failed_for_good: job.failedForGood === true,
+      started_at: ran ? new Date(job.startedAt).toISOString() : null,
+      duration_seconds: ran ? Math.round(((job.finishedAt ?? now) - job.startedAt) / 100) / 10 : null,
+      usage: rounded(usage),
+      agents: job.agents.map((agent) => ({
+        label: agent.label,
+        model: agent.model ?? null,
+        turns: agent.turns,
+        compactions: agent.compactions,
+        input_tokens: agent.usage.input,
+        output_tokens: agent.usage.output,
+        cache_read_tokens: agent.usage.cacheRead,
+        cache_write_tokens: agent.usage.cacheWrite,
+        cost_usd: Math.round(agent.usage.cost * 1e6) / 1e6,
+      })),
+      log_file: job.logFile !== undefined ? fromProject(job.logFile) : null,
+      error: job.status === "failed" || job.status === "stopped" ? firstLines(job.error) : null,
+    };
+  });
+  const ran = list.filter((pulse) => pulse.status !== "queued");
+  const first = firstRegeneration(jobs, startedAt);
+  const seconds = (ms: number | undefined) => (ms !== undefined ? Math.round(ms / 100) / 10 : null);
+  return {
+    // The time to first regeneration - the first code pulse started - and to the first one landed, from the run's start.
+    first_started_seconds: seconds(first.started),
+    first_landed_seconds: seconds(first.landed),
+    counts: {
+      total: ran.length,
+      landed: ran.filter((pulse) => pulse.landed).length,
+      failed: ran.filter((pulse) => pulse.status === "failed").length,
+      stopped: ran.filter((pulse) => pulse.status === "stopped").length,
+      rolled_back: ran.filter((pulse) => !pulse.landed && pulse.status !== "running").length,
+      running: ran.filter((pulse) => pulse.status === "running").length,
+      not_started: list.length - ran.length,
+    },
+    list,
+  };
+}
+
+/** The memento gaps the pulses' agents met, in the order the pulses started: questions a person would want to decide. */
+const mementoGapsOf = (jobs: Job[]) =>
+  jobs.flatMap((job) => {
+    const details = job.details;
+    return (details?.mementoGaps ?? []).map((gap) => ({
+      module: job.module ?? null,
+      pulse: job.pulse ?? null,
+      pulse_id: job.id,
+      landed: job.status === "succeeded" && details?.landed === true,
+      question: gap.question,
+      assumption: gap.assumption,
+    }));
+  });
+
+/** The testing scripts pulses stopped on and that were repaired - in a session with no front end - in the order the pulses started. */
+const scriptRepairsOf = (jobs: Job[]) =>
+  jobs.flatMap((job) =>
+    (job.repairs ?? []).map((repair) => ({
+      module: job.module ?? null,
+      pulse: job.pulse ?? null,
+      pulse_id: job.id,
+      landed: job.status === "succeeded" && job.details?.landed === true,
+      files: repair.files,
+      what_was_wrong: repair.wrong,
+      what_changed: repair.change,
+    })),
+  );
+
+/** Each request the provider failed and was waited out or stalled on, and each turn turri ended itself: why, and where. */
+const turnIncidentsOf = (events: ModelEvent[]) =>
+  events
+    .filter((event) => event.kind === "provider_retry" || event.kind === "provider_stall" || event.kind === "stopped")
+    .map((event) => ({
+      kind: event.kind,
+      pulse_id: event.job ?? null,
+      role: event.role ?? null,
+      model: event.model ?? null,
+      ...(event.kind === "stopped"
+        ? { reason: event.reason ?? null }
+        : event.kind === "provider_stall"
+          ? { silent_seconds: Math.round((event.waitMs ?? 0) / 1000) }
+          : { error: event.error ?? null, attempt: event.attempt ?? null, of: event.of ?? null, wait_seconds: Math.round((event.waitMs ?? 0) / 100) / 10 }),
+    }));
+
+function functionalitiesOf(counts: CompletionCounts[] | undefined, fromProject: (path: string) => string) {
+  if (counts === undefined) return null;
+  const modules = counts.flatMap((chain) =>
+    chain.modules.map((module) => ({
+      module: module.module,
+      specified: module.specified,
+      with_scenarios: module.withScenarios,
+      completed: module.completed,
+      conformance_tested: module.conformanceTested,
+      incomplete_func_ids: module.incomplete,
+    })),
+  );
+  return {
+    total: {
+      specified: modules.reduce((sum, module) => sum + module.specified, 0),
+      with_scenarios: modules.reduce((sum, module) => sum + module.with_scenarios, 0),
+      completed: modules.reduce((sum, module) => sum + module.completed, 0),
+      conformance_tested: modules.reduce((sum, module) => sum + module.conformance_tested, 0),
+    },
+    modules,
+    codebases: counts.map((chain) => fromProject(chain.codebase)),
+  };
+}
+
+function modelsOf(models: RunReportOptions["models"], events: ModelEvent[]) {
+  const observed = new Map<string, Set<string>>();
+  for (const event of events) {
+    const role = event.role ?? "unknown";
+    const choices = observed.get(role) ?? new Set<string>();
+    choices.add(event.model ?? "unknown");
+    observed.set(role, choices);
+  }
+  return {
+    ...Object.fromEntries(Object.entries(models).map(([role, choice]) => [role, { model: choice.model ?? null, thinking: choice.thinking ?? null }])),
+    observed: Object.fromEntries([...observed.keys()].sort().map((role) => [role, [...observed.get(role)!].sort()])),
+  };
+}
+
+function logsOf(projectRoot: string, fromProject: (path: string) => string) {
+  // Kept only in debug mode: otherwise each pulse's go as it ends, and the sessions are never written.
+  if (!debugMode(projectRoot)) return null;
+  const root = turriDirOf(projectRoot);
+  return { jobs_dir: fromProject(join(root, "jobs")), debug_dir: fromProject(join(root, "debug")), sessions_dir: fromProject(join(root, "sessions")) };
+}
+
 export function startRunReport(options: RunReportOptions): RunReporter {
   const file = resolve(options.file);
   const startedAt = Date.now();
@@ -156,173 +345,6 @@ export function startRunReport(options: RunReportOptions): RunReporter {
   let exitParts: Record<string, unknown> | undefined;
   let finishedAt: number | undefined;
   const fromProject = (path: string) => relative(options.projectDir, path) || ".";
-  const attempt = <T>(read: (() => T) | undefined): T | undefined => {
-    if (read === undefined) return undefined;
-    try {
-      return read();
-    } catch {
-      return undefined;
-    }
-  };
-
-  const usageOf = (jobs: Job[]) => {
-    const ids = new Set(jobs.map((job) => job.id));
-    const kindOf = new Map(jobs.map((job) => [job.id, pulseKind(job)]));
-    // In pulses: their tokens as each job adds them up - what its pulse line prints - and their calls from the events.
-    const inPulses = emptyTotals();
-    for (const job of jobs) addUsage(inPulses, job.usage);
-    const outside = emptyTotals();
-    const byModel: Record<string, UsageTotals> = {};
-    const byRole: Record<string, UsageTotals> = {};
-    const byKind: Record<string, UsageTotals> = {};
-    for (const job of jobs) addUsage((byKind[pulseKind(job)] ??= emptyTotals()), job.usage);
-    for (const event of events) {
-      const inPulse = event.job !== undefined && ids.has(event.job);
-      addEvent(inPulse ? inPulses : outside, event, !inPulse);
-      addEvent((byModel[event.model ?? "unknown"] ??= emptyTotals()), event, true);
-      addEvent((byRole[event.role ?? "unknown"] ??= emptyTotals()), event, true);
-      if (inPulse) addEvent((byKind[kindOf.get(event.job!)!] ??= emptyTotals()), event, false);
-    }
-    const each = (table: Record<string, UsageTotals>) => Object.fromEntries(Object.entries(table).map(([key, totals]) => [key, rounded(totals)]));
-    return {
-      total: rounded(sumTotals(inPulses, outside)),
-      in_pulses: rounded(inPulses),
-      outside_pulses: rounded(outside),
-      by_model: each(byModel),
-      by_role: each(byRole),
-      by_pulse_kind: each(byKind),
-    };
-  };
-
-  const pulsesOf = (jobs: Job[], now: number) => {
-    const callsOf = new Map<string, UsageTotals>();
-    for (const event of events)
-      if (event.job !== undefined) addEvent(callsOf.get(event.job) ?? callsOf.set(event.job, emptyTotals()).get(event.job)!, event, false);
-    const list = jobs.map((job) => {
-      const landed = job.status === "succeeded" && job.details?.landed === true;
-      const ran = job.status !== "queued";
-      const usage = sumTotals(
-        callsOf.get(job.id) ?? emptyTotals(),
-        (() => {
-          const tokens = emptyTotals();
-          addUsage(tokens, job.usage);
-          return tokens;
-        })(),
-      );
-      return {
-        id: job.id,
-        module: job.module ?? null,
-        number: job.pulse ?? null,
-        kind: pulseKind(job),
-        title: job.title ?? job.summary,
-        status: job.status,
-        landed,
-        failed_for_good: job.failedForGood === true,
-        started_at: ran ? new Date(job.startedAt).toISOString() : null,
-        duration_seconds: ran ? Math.round(((job.finishedAt ?? now) - job.startedAt) / 100) / 10 : null,
-        usage: rounded(usage),
-        agents: job.agents.map((agent) => ({
-          label: agent.label,
-          model: agent.model ?? null,
-          turns: agent.turns,
-          compactions: agent.compactions,
-          input_tokens: agent.usage.input,
-          output_tokens: agent.usage.output,
-          cache_read_tokens: agent.usage.cacheRead,
-          cache_write_tokens: agent.usage.cacheWrite,
-          cost_usd: Math.round(agent.usage.cost * 1e6) / 1e6,
-        })),
-        log_file: job.logFile !== undefined ? fromProject(job.logFile) : null,
-        error: job.status === "failed" || job.status === "stopped" ? firstLines(job.error) : null,
-      };
-    });
-    const ran = list.filter((pulse) => pulse.status !== "queued");
-    const first = firstRegeneration(jobs, startedAt);
-    const seconds = (ms: number | undefined) => (ms !== undefined ? Math.round(ms / 100) / 10 : null);
-    return {
-      // The time to first regeneration - the first code pulse started - and to the first one landed, from the run's start.
-      first_started_seconds: seconds(first.started),
-      first_landed_seconds: seconds(first.landed),
-      counts: {
-        total: ran.length,
-        landed: ran.filter((pulse) => pulse.landed).length,
-        failed: ran.filter((pulse) => pulse.status === "failed").length,
-        stopped: ran.filter((pulse) => pulse.status === "stopped").length,
-        rolled_back: ran.filter((pulse) => !pulse.landed && pulse.status !== "running").length,
-        running: ran.filter((pulse) => pulse.status === "running").length,
-        not_started: list.length - ran.length,
-      },
-      list,
-    };
-  };
-
-  /** The memento gaps the pulses' agents met, in the order the pulses started: questions a person would want to decide. */
-  const mementoGapsOf = (jobs: Job[]) =>
-    jobs.flatMap((job) => {
-      const details = job.details;
-      return (details?.mementoGaps ?? []).map((gap) => ({
-        module: job.module ?? null,
-        pulse: job.pulse ?? null,
-        pulse_id: job.id,
-        landed: job.status === "succeeded" && details?.landed === true,
-        question: gap.question,
-        assumption: gap.assumption,
-      }));
-    });
-
-  /** The testing scripts pulses stopped on and that were repaired - in a session with no front end - in the order the pulses started. */
-  const scriptRepairsOf = (jobs: Job[]) =>
-    jobs.flatMap((job) =>
-      (job.repairs ?? []).map((repair) => ({
-        module: job.module ?? null,
-        pulse: job.pulse ?? null,
-        pulse_id: job.id,
-        landed: job.status === "succeeded" && job.details?.landed === true,
-        files: repair.files,
-        what_was_wrong: repair.wrong,
-        what_changed: repair.change,
-      })),
-    );
-
-  /** Each request the provider failed and was waited out or stalled on, and each turn turri ended itself: why, and where. */
-  const turnIncidentsOf = () =>
-    events
-      .filter((event) => event.kind === "provider_retry" || event.kind === "provider_stall" || event.kind === "stopped")
-      .map((event) => ({
-        kind: event.kind,
-        pulse_id: event.job ?? null,
-        role: event.role ?? null,
-        model: event.model ?? null,
-        ...(event.kind === "stopped"
-          ? { reason: event.reason ?? null }
-          : event.kind === "provider_stall"
-            ? { silent_seconds: Math.round((event.waitMs ?? 0) / 1000) }
-            : { error: event.error ?? null, attempt: event.attempt ?? null, of: event.of ?? null, wait_seconds: Math.round((event.waitMs ?? 0) / 100) / 10 }),
-      }));
-
-  const functionalitiesOf = (counts: CompletionCounts[] | undefined) => {
-    if (counts === undefined) return null;
-    const modules = counts.flatMap((chain) =>
-      chain.modules.map((module) => ({
-        module: module.module,
-        specified: module.specified,
-        with_scenarios: module.withScenarios,
-        completed: module.completed,
-        conformance_tested: module.conformanceTested,
-        incomplete_func_ids: module.incomplete,
-      })),
-    );
-    return {
-      total: {
-        specified: modules.reduce((sum, module) => sum + module.specified, 0),
-        with_scenarios: modules.reduce((sum, module) => sum + module.with_scenarios, 0),
-        completed: modules.reduce((sum, module) => sum + module.completed, 0),
-        conformance_tested: modules.reduce((sum, module) => sum + module.conformance_tested, 0),
-      },
-      modules,
-      codebases: counts.map((chain) => fromProject(chain.codebase)),
-    };
-  };
 
   const statusAt = (exitCode: number | undefined): { status: RunStatus; signal: string | null; error: string | null } => {
     const signal = exitCode !== undefined ? (SIGNALS[exitCode] ?? null) : null;
@@ -348,16 +370,7 @@ export function startRunReport(options: RunReportOptions): RunReporter {
       build_dir: options.buildDir !== undefined ? resolve(options.buildDir) : null,
       review: options.review ?? null,
       mutation_testing: options.mutationTesting ?? null,
-      models: {
-        ...Object.fromEntries(
-          Object.entries(options.models).map(([role, choice]) => [role, { model: choice.model ?? null, thinking: choice.thinking ?? null }]),
-        ),
-        observed: Object.fromEntries(
-          [...new Set(events.map((event) => event.role ?? "unknown"))]
-            .sort()
-            .map((role) => [role, [...new Set(events.filter((event) => (event.role ?? "unknown") === role).map((event) => event.model ?? "unknown"))].sort()]),
-        ),
-      },
+      models: modelsOf(options.models, events),
       started_at: new Date(startedAt).toISOString(),
       finished_at: finishedAt !== undefined ? new Date(finishedAt).toISOString() : null,
       duration_seconds: Math.round((now - startedAt) / 100) / 10,
@@ -368,21 +381,14 @@ export function startRunReport(options: RunReportOptions): RunReporter {
         error: outcome.error,
         modules: attempt(sources.modules) ?? null,
       },
-      usage: usageOf(jobs),
-      pulses: pulsesOf(jobs, now),
-      functionalities: functionalitiesOf(attempt(sources.completion)),
+      usage: usageOf(jobs, events),
+      pulses: pulsesOf(jobs, events, startedAt, now, fromProject),
+      functionalities: functionalitiesOf(attempt(sources.completion), fromProject),
       memento_gaps: mementoGapsOf(jobs),
       script_repairs: scriptRepairsOf(jobs),
-      turn_incidents: turnIncidentsOf(),
+      turn_incidents: turnIncidentsOf(events),
       ...(exitParts ?? {}),
-      // Kept only in debug mode: otherwise each pulse's go as it ends, and the sessions are never written.
-      logs: debugMode(projectRoot)
-        ? {
-            jobs_dir: fromProject(join(turriDirOf(projectRoot), "jobs")),
-            debug_dir: fromProject(join(turriDirOf(projectRoot), "debug")),
-            sessions_dir: fromProject(join(turriDirOf(projectRoot), "sessions")),
-          }
-        : null,
+      logs: logsOf(projectRoot, fromProject),
     };
   };
 
