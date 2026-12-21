@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { withActivity } from "../../src/context/activity.ts";
+import { forgetSecretsForTests, registerSecrets } from "../../src/context/masking.ts";
 import { debugDir, debugDirFor, startDebugLog } from "../../src/ledger/debug-log.ts";
 import { SCRATCH_IGNORE } from "../../src/project/paths.ts";
 import { ask, ProviderError } from "../../src/agent/pi.ts";
@@ -59,6 +60,64 @@ const onlyLog = () => {
 };
 
 describe("an agent's debug log", () => {
+  it("keeps masked response errors and unrun calls in order through a failed retry and compaction", async ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      forgetSecretsForTests();
+    });
+    vi.setSystemTime(new Date(2026, 0, 5, 9, 8, 7, 6));
+    registerSecrets({ KEY: "private/value" });
+    const session = fakeSession([
+      event({ type: "message_end", message: { role: "user" } }),
+      event({
+        type: "message_end",
+        message: {
+          role: "assistant",
+          stopReason: "length",
+          errorMessage: "lost private/value",
+          content: [{ type: "text" }, { type: "toolCall" }, { type: "toolCall", name: "read", arguments: { path: "private%2Fvalue" } }],
+        },
+      }),
+      event({ type: "auto_retry_end", success: false, finalError: "denied private/value" }),
+      event({ type: "compaction_start", reason: "threshold" }),
+      event({ type: "compaction_end", aborted: true, errorMessage: "ignored" }),
+    ]);
+    startDebugLog(session, { cwd: codeDir, label: "coding" });
+    const header = onlyLog();
+    await session.prompt();
+    expect(onlyLog().slice(header.length)).toBe(
+      "\n[09:08:07.006] end of response · stop: length\n" +
+        "[09:08:07.006] error: lost [KEY]\n" +
+        "[09:08:07.006] (cut off, not run) → a tool\n" +
+        "[09:08:07.006] (cut off, not run) → read\n  path: [KEY]\n" +
+        "[09:08:07.006] provider retry gave up: denied [KEY]\n" +
+        "\n[09:08:07.006] compacting the context (threshold)\n" +
+        "[09:08:07.006] compaction aborted\n",
+    );
+  });
+
+  it("uses a call's number and elapsed time only for its first result", ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date(2026, 0, 5, 9, 0));
+    const session = fakeSession();
+    startDebugLog(session, { cwd: codeDir, label: "coding" });
+    const header = onlyLog();
+    const call = { toolName: "read", toolCallId: "one" };
+    session.emit(event({ type: "tool_execution_start", ...call, args: {} }));
+    vi.setSystemTime(Date.now() + 62000);
+    session.emit(event({ type: "tool_execution_end", ...call, result: { content: [{ type: "image" }, {}] } }));
+    session.emit(event({ type: "tool_execution_end", ...call, isError: true }));
+    expect(onlyLog().slice(header.length)).toBe(
+      "\n[09:00:00.000] → #1 read\n" +
+        "\n[09:01:02.000] ← #1 read done · 1m 2s\n    [image content]\n    [unknown content]\n" +
+        "\n[09:01:02.000] ← read failed\n",
+    );
+  });
+
   it("is in the project's .turri/debug, outside plain_modules, which ignores itself in git", () => {
     const log = startDebugLog(fakeSession(), { cwd: codeDir, label: "app 1 coding agent" })!;
     expect(log.file.startsWith(join(root, ".turri", "debug"))).toBe(true);

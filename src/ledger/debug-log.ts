@@ -104,82 +104,7 @@ export function startDebugLog(session: DebuggedSession, options: { cwd: string; 
     }
   };
 
-  let prompts = 0;
-  /** Each call's number and start, by its id: calls in one response run at once and end in any order. */
-  const toolStarted = new Map<string, { n: number; at: number }>();
-  let calls = 0;
-  /** How much of the reply or thinking block in progress has streamed. */
-  let streamed = 0;
-
-  const record = (event: AgentSessionEvent) => {
-    switch (event.type) {
-      case "message_update": {
-        const update = event.assistantMessageEvent;
-        if (update.type === "text_start" || update.type === "thinking_start") {
-          streamed = 0;
-          write(`\n${logStamp()} ${update.type === "text_start" ? "reply" : "thinking"}\n`);
-        } else if (update.type === "text_delta" || update.type === "thinking_delta") {
-          streamed += update.delta.length;
-          write(update.delta);
-        } else if (update.type === "text_end" || update.type === "thinking_end") {
-          // A block can arrive whole, with no deltas - redacted thinking does: then its end has it.
-          write(streamed === 0 && update.content ? `${update.content}\n` : "\n");
-        }
-        break;
-      }
-      case "tool_execution_start":
-        calls += 1;
-        toolStarted.set(event.toolCallId, { n: calls, at: Date.now() });
-        write(`\n${logStamp()} → #${calls} ${event.toolName}\n${formatArgs(event.args)}`);
-        break;
-      case "tool_execution_end": {
-        const started = toolStarted.get(event.toolCallId);
-        toolStarted.delete(event.toolCallId);
-        const which = started !== undefined ? `#${started.n} ` : "";
-        const took = started !== undefined ? ` · ${duration(Date.now() - started.at)}` : "";
-        write(`\n${logStamp()} ← ${which}${event.toolName} ${event.isError ? "failed" : "done"}${took}\n${indent(resultText(event.result))}`);
-        break;
-      }
-      case "message_end": {
-        const message = event.message as {
-          role?: string;
-          stopReason?: string;
-          errorMessage?: string;
-          content?: Array<{ type?: string; name?: string; arguments?: unknown }>;
-          usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: { total: number } };
-        };
-        if (message.role !== "assistant") break;
-        const parts = [`stop: ${message.stopReason ?? "unknown"}`];
-        if (message.usage !== undefined) {
-          const { input, output, cacheRead, cacheWrite, cost } = message.usage;
-          parts.push(`tokens: ${input} in, ${output} out, ${cacheRead} cache read, ${cacheWrite} cache write`);
-          if (typeof cost?.total === "number") parts.push(`$${cost.total.toFixed(4)}`);
-        }
-        write(`\n${logStamp()} end of response · ${parts.join(" · ")}\n`);
-        if (message.errorMessage !== undefined) write(`${logStamp()} error: ${message.errorMessage}\n`);
-        // A response cut off runs none of its tool calls, so they never reach the lines above.
-        if (message.stopReason === "error" || message.stopReason === "aborted" || message.stopReason === "length") {
-          for (const block of message.content ?? []) {
-            if (block.type === "toolCall") write(`${logStamp()} (cut off, not run) → ${block.name ?? "a tool"}\n${formatArgs(block.arguments ?? {})}`);
-          }
-        }
-        break;
-      }
-      case "auto_retry_start":
-        write(`\n${logStamp()} provider retry ${event.attempt} of ${event.maxAttempts} in ${duration(event.delayMs)}: ${event.errorMessage}\n`);
-        break;
-      case "auto_retry_end":
-        write(`${logStamp()} provider retry ${event.success ? "succeeded" : `gave up${event.finalError ? `: ${event.finalError}` : ""}`}\n`);
-        break;
-      case "compaction_start":
-        write(`\n${logStamp()} compacting the context (${event.reason})\n`);
-        break;
-      case "compaction_end":
-        write(`${logStamp()} compaction ${event.aborted ? "aborted" : event.errorMessage ? `failed: ${event.errorMessage}` : "done"}\n`);
-        break;
-    }
-  };
-
+  const record = sessionRecorder(write);
   // pi calls this from inside the agent's turn: nothing in it may throw back into that.
   session.subscribe((event) => {
     try {
@@ -189,6 +114,7 @@ export function startDebugLog(session: DebuggedSession, options: { cwd: string; 
     }
   });
 
+  let prompts = 0;
   const log: DebugLog = {
     file,
     prompt(text) {
@@ -204,6 +130,103 @@ export function startDebugLog(session: DebuggedSession, options: { cwd: string; 
   // In the transcript, not the activity: where to look, not something an agent did.
   reportTranscript({ kind: "stage", text: `debug log: ${file}` });
   return log;
+}
+
+type Write = (text: string) => void;
+
+/** Keep each session's concurrent tool calls and streamed blocks apart from other sessions. */
+function sessionRecorder(write: Write) {
+  const recordBlock = blockRecorder(write);
+  const recordTool = toolRecorder(write);
+
+  return (event: AgentSessionEvent) => {
+    switch (event.type) {
+      case "message_update":
+        recordBlock(event.assistantMessageEvent);
+        break;
+      case "tool_execution_start":
+      case "tool_execution_end":
+        recordTool(event);
+        break;
+      case "message_end":
+        recordResponse(event.message, write);
+        break;
+      case "auto_retry_start":
+        write(`\n${logStamp()} provider retry ${event.attempt} of ${event.maxAttempts} in ${duration(event.delayMs)}: ${event.errorMessage}\n`);
+        break;
+      case "auto_retry_end":
+        write(`${logStamp()} provider retry ${event.success ? "succeeded" : `gave up${event.finalError ? `: ${event.finalError}` : ""}`}\n`);
+        break;
+      case "compaction_start":
+        write(`\n${logStamp()} compacting the context (${event.reason})\n`);
+        break;
+      case "compaction_end":
+        write(`${logStamp()} compaction ${event.aborted ? "aborted" : event.errorMessage ? `failed: ${event.errorMessage}` : "done"}\n`);
+        break;
+    }
+  };
+}
+
+function toolRecorder(write: Write) {
+  /** Each call's number and start, by its id: calls in one response run at once and end in any order. */
+  const toolStarted = new Map<string, { n: number; at: number }>();
+  let calls = 0;
+
+  return (event: Extract<AgentSessionEvent, { type: "tool_execution_start" | "tool_execution_end" }>) => {
+    if (event.type === "tool_execution_start") {
+      calls += 1;
+      toolStarted.set(event.toolCallId, { n: calls, at: Date.now() });
+      write(`\n${logStamp()} → #${calls} ${event.toolName}\n${formatArgs(event.args)}`);
+      return;
+    }
+    const started = toolStarted.get(event.toolCallId);
+    toolStarted.delete(event.toolCallId);
+    const which = started !== undefined ? `#${started.n} ` : "";
+    const took = started !== undefined ? ` · ${duration(Date.now() - started.at)}` : "";
+    write(`\n${logStamp()} ← ${which}${event.toolName} ${event.isError ? "failed" : "done"}${took}\n${indent(resultText(event.result))}`);
+  };
+}
+
+function blockRecorder(write: Write) {
+  /** How much of the reply or thinking block in progress has streamed. */
+  let streamed = 0;
+  return (update: Extract<AgentSessionEvent, { type: "message_update" }>["assistantMessageEvent"]) => {
+    if (update.type === "text_start" || update.type === "thinking_start") {
+      streamed = 0;
+      write(`\n${logStamp()} ${update.type === "text_start" ? "reply" : "thinking"}\n`);
+    } else if (update.type === "text_delta" || update.type === "thinking_delta") {
+      streamed += update.delta.length;
+      write(update.delta);
+    } else if (update.type === "text_end" || update.type === "thinking_end") {
+      // A block can arrive whole, with no deltas - redacted thinking does: then its end has it.
+      write(streamed === 0 && update.content ? `${update.content}\n` : "\n");
+    }
+  };
+}
+
+function recordResponse(value: Extract<AgentSessionEvent, { type: "message_end" }>["message"], write: Write): void {
+  const message = value as {
+    role?: string;
+    stopReason?: string;
+    errorMessage?: string;
+    content?: Array<{ type?: string; name?: string; arguments?: unknown }>;
+    usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: { total: number } };
+  };
+  if (message.role !== "assistant") return;
+  const parts = [`stop: ${message.stopReason ?? "unknown"}`];
+  if (message.usage !== undefined) {
+    const { input, output, cacheRead, cacheWrite, cost } = message.usage;
+    parts.push(`tokens: ${input} in, ${output} out, ${cacheRead} cache read, ${cacheWrite} cache write`);
+    if (typeof cost?.total === "number") parts.push(`$${cost.total.toFixed(4)}`);
+  }
+  write(`\n${logStamp()} end of response · ${parts.join(" · ")}\n`);
+  if (message.errorMessage !== undefined) write(`${logStamp()} error: ${message.errorMessage}\n`);
+  // A response cut off runs none of its tool calls, so they never reach the tool recorder.
+  if (message.stopReason === "error" || message.stopReason === "aborted" || message.stopReason === "length") {
+    for (const block of message.content ?? []) {
+      if (block.type === "toolCall") write(`${logStamp()} (cut off, not run) → ${block.name ?? "a tool"}\n${formatArgs(block.arguments ?? {})}`);
+    }
+  }
 }
 
 function header(session: DebuggedSession, options: { cwd: string; label: string; tools?: string[] }): string {
