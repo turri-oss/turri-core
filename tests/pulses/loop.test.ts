@@ -2036,6 +2036,19 @@ describe("a look ahead", () => {
     return { calls, planner };
   }
 
+  it("reuses a preview without duplicating the module or scheduling a pulse", async () => {
+    writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Count to ten."]));
+    const { run, ran } = runner();
+    const { planner } = countingPlanner();
+    const registry = createJobRegistry();
+    const loop = createWorkLoop({ registry, cwd: dir, planner, run });
+    await loop.lookAhead("app.plain");
+    await loop.lookAhead(join(dir, "app.plain"));
+    expect(loop.status().map((state) => state.planned.map((job) => job.title))).toEqual([["Greetings", "Counting"]]);
+    expect(registry.list()).toEqual([]);
+    expect(ran).toEqual([]);
+  });
+
   it("plans and starts nothing, even when another module's pulse ends and the loop looks again", async () => {
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Count to ten."]));
     writePlain(dir, "other.plain", app(["Say hi."]));
