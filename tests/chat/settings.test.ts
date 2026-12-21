@@ -24,10 +24,15 @@ type ToolResult = { content: Array<{ text: string }> };
 /** /settings and the settings tool registered on a stand-in pi, with a chat that answers its dialogs from `answers` in turn. */
 function setUp(answers: string[] = [], extraModels: Array<{ provider: string; id: string; name: string }> = []) {
   let command: { handler: (args: string, ctx: never) => Promise<void>; getArgumentCompletions?: (prefix: string) => unknown } | undefined;
+  let sentinel: typeof command;
+  let start: (event: unknown, context: unknown) => void;
   let tool: { execute: (id: string, params: unknown, signal: undefined, onUpdate: undefined, ctx: never) => Promise<ToolResult> } | undefined;
   const pi = {
-    on: () => {},
+    on: (name: string, handler: typeof start) => {
+      if (name === "session_start") start = handler;
+    },
     registerCommand: (name: string, options: typeof command) => {
+      if (name === "sentinel") sentinel = options;
       if (name === "settings") command = options;
     },
     registerTool: (options: typeof tool) => {
@@ -60,7 +65,10 @@ function setUp(answers: string[] = [], extraModels: Array<{ provider: string; id
   const call = async (params: { key?: string; value?: string; module?: string }) =>
     (await tool!.execute("id", params, undefined, undefined, ctx as never)).content[0]!.text;
   return {
-    run: (args: string) => command!.handler(args, ctx as never),
+    run: (args: string, hasUI = true) => command!.handler(args, { ...ctx, hasUI } as never),
+    sentinel: (args: string, hasUI = true) => sentinel!.handler(args, { ...ctx, hasUI } as never),
+    sentinelChoices: (prefix: string) => sentinel!.getArgumentCompletions!(prefix),
+    start: (ids: string[]) => start({}, { modelRegistry: { getAvailable: () => ids.map((id) => ({ provider: "local", id })) } }),
     complete: (prefix: string) => command!.getArgumentCompletions!(prefix),
     call,
     said,
@@ -69,7 +77,48 @@ function setUp(answers: string[] = [], extraModels: Array<{ provider: string; id
   };
 }
 
+describe("/sentinel", () => {
+  it("offers the matching shortcuts in menu order and accepts a complete choice without a screen", async () => {
+    const { sentinel, sentinelChoices, asked, said } = setUp(["off - no sentinel: each pulse is told to the chat that asked for it"]);
+    expect(sentinelChoices(" O ")).toMatchObject([{ value: "on" }, { value: "off" }]);
+    expect(sentinelChoices("no")).toBeNull();
+    await sentinel("", false);
+    expect(asked).toEqual([]);
+    await sentinel(" ON ", false);
+    await sentinel("");
+    expect(asked[0]?.title).toBe("/sentinel - now: true");
+    expect(said).toHaveLength(2);
+    expect(readFileSync(join(dir, "config.turri.yaml"), "utf8")).toBe("sentinel: false\n");
+  });
+});
+
 describe("/settings", () => {
+  it("completes the first forty signed-in models from the last session or command, even a headless one", async () => {
+    const { run, start, complete, asked, said } = setUp();
+    expect(complete("coding-model local")).toBeNull();
+    const ids = Array.from({ length: 42 }, (_, i) => `model-${100 + i}`);
+    start([...ids].reverse());
+    expect(complete("--GLOBAL   coding-model ")).toEqual(ids.slice(0, 40).map((id) => ({ value: `--global coding-model local/${id}`, label: `local/${id}` })));
+    await run("coding-model", false);
+    expect(complete("coding-model local")).toBeNull();
+    expect(complete("coding-model openai/gpt-6-l")).toEqual([{ value: "coding-model openai/gpt-6-luna", label: "openai/gpt-6-luna" }]);
+    expect(asked).toEqual([]);
+    expect(said).toEqual([]);
+  });
+
+  it("discards unconfirmed ticks and a model whose thinking dialog was cancelled", async () => {
+    const file = join(dir, "config.turri.yaml");
+    const original = "rules-off: [integrations]\n";
+    writeFileSync(file, original);
+    const { run, asked, said } = setUp(["✓ integrations"]);
+    await run("rules-off");
+    expect(asked[1]?.options).toContain("  integrations");
+    const model = setUp(["openai/gpt-6-luna"]);
+    await model.run("harness-model");
+    expect(model.asked[1]?.title).toBe("openai/gpt-6-luna - how hard it thinks");
+    expect([...said, ...model.said, ...model.live]).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe(original);
+  });
   it("sets a setting given whole, in config.turri.yaml, and says when it takes effect", async () => {
     const { run, said } = setUp();
     await run("review false");
@@ -227,6 +276,14 @@ describe("/settings", () => {
 });
 
 describe("the settings tool", () => {
+  it("suggests nearby keys or explains how to list them without writing", async () => {
+    const { call } = setUp();
+    await expect(call({ key: " REVIE ", value: "false" })).rejects.toThrow(
+      "No setting  REVIE . Did you mean review, models.reviewer, models.reviewer.turn-limit, models.test-reviewer, models.test-reviewer.turn-limit?",
+    );
+    await expect(call({ key: "missing-key" })).rejects.toThrow("No setting missing-key. Call settings with no key for every one.");
+    expect(existsSync(join(dir, "config.turri.yaml"))).toBe(false);
+  });
   it("sets the coding model by the name the user said it, checked as it is written, and says when it takes effect", async () => {
     const { call, live } = setUp();
     const said = await call({ key: "coding-model", value: "gpt 6 luna:high" });

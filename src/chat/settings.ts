@@ -266,14 +266,8 @@ function listLine(setting: Setting, text: string): string {
   return `${setting.key}: ${value === undefined ? `(unset - ${setting.unset})` : shownValue(value)}`;
 }
 
-export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): void {
+function settingsWriter(options: SettingsOptions) {
   const { cwd } = options;
-  // The models for completions, which are given no context: the last one seen.
-  let seen: ExtensionContext | undefined;
-  pi.on("session_start", (_event, ctx) => {
-    seen = ctx;
-  });
-
   /** Write a setting - or unset it - and say what it did and when it takes effect. */
   const change = async (setting: Setting, value: unknown, ctx: ExtensionContext, module?: string, global = false): Promise<string> =>
     (
@@ -291,96 +285,95 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         { global },
       )
     ).said;
+  return change;
+}
 
-  /** Set a setting to what was typed - or unset it - and say what it did and when it takes effect. */
-  const apply = async (setting: Setting, typed: string, ctx: ExtensionContext, global = false): Promise<void> => {
-    const models = reachable(ctx);
-    const parsed = parseValue(setting, typed, models.length > 0 ? (model) => models.includes(model) : undefined);
-    if ("error" in parsed) {
-      ctx.ui.notify(parsed.error, "error");
-      return;
-    }
-    ctx.ui.notify(await change(setting, "unset" in parsed ? undefined : parsed.value, ctx, undefined, global), "info");
-  };
+/** A tick marks a chosen item. Only done or unset commits the selection. */
+async function askList(setting: Setting, choices: string[], now: unknown, title: string, ctx: ExtensionContext): Promise<string | undefined> {
+  if (choices.length === 0) {
+    const typed = await ctx.ui.input(`${title}\nType them, separated by commas - or unset.`, Array.isArray(now) ? now.join(", ") : "");
+    return typed;
+  }
+  const chosen = new Set(Array.isArray(now) ? (now as unknown[]).map(String) : []);
+  for (;;) {
+    const offered = [DONE, ...choices.map((choice) => `${chosen.has(choice) ? "✓" : " "} ${choice}`), unsetOption(setting)];
+    const picked = await ctx.ui.select(`${title}\nPick to turn one on or off, then done.`, offered);
+    if (picked === undefined) return undefined;
+    if (picked === unsetOption(setting)) return "unset";
+    if (picked === DONE) break;
+    const name = picked.slice(2);
+    if (chosen.has(name)) chosen.delete(name);
+    else chosen.add(name);
+  }
+  return chosen.size === 0 ? "unset" : [...chosen].join(", ");
+}
 
-  /** Ask for a setting's value, as its kind takes it: what is typed comes back, or nothing when the dialog is left. */
-  const askValue = async (setting: Setting, ctx: ExtensionContext, global = false): Promise<string | undefined> => {
-    const text = global ? readGlobalConfigText() : readConfigText(cwd);
-    const now = currentValue(text, setting.key);
-    const title = `${setting.key}${global ? ` (${shownGlobalConfigFile()})` : ""} - ${setting.about}\nNow: ${now === undefined ? `unset - ${setting.unset}` : shownValue(now)}`;
-    const pick = async (choices: string[], typed = true): Promise<string | undefined> => {
-      const offered = [...choices, ...(typed ? [TYPE_ANOTHER] : []), unsetOption(setting)];
-      const chosen = await ctx.ui.select(title, offered);
-      if (chosen === undefined) return undefined;
-      if (chosen === unsetOption(setting)) return "unset";
-      if (chosen === TYPE_ANOTHER) return ctx.ui.input(title, setting.kind === "path" ? "path from the project root" : "value");
-      return chosen;
-    };
-    switch (setting.kind) {
-      case "boolean":
-        return pick(["true", "false"], false);
-      case "choice":
-        return pick(setting.options ?? [], false);
-      case "number":
-        return pick(setting.options ?? []);
-      case "path":
-        return pick(pathOptions(cwd, setting.key));
-      case "model": {
-        const model = await pick(reachable(ctx));
-        // Typed with its level - provider/id:low - it is whole already.
-        if (model === undefined || model === "unset" || parseModelChoice(model).thinking !== undefined) return model;
-        const level = await ctx.ui.select(`${model} - how hard it thinks`, [...THINKING_LEVELS, "the role's own level"]);
-        if (level === undefined) return undefined;
-        return level === "the role's own level" ? model : `${model}:${level}`;
-      }
-      case "list": {
-        const choices = setting.key === "agent-env.files" ? dotenvFiles(cwd) : (setting.options ?? []);
-        if (choices.length === 0) {
-          const typed = await ctx.ui.input(`${title}\nType them, separated by commas - or unset.`, Array.isArray(now) ? now.join(", ") : "");
-          return typed;
-        }
-        // A tick a chosen one: pick to turn one on or off, done to keep them.
-        const chosen = new Set(Array.isArray(now) ? (now as unknown[]).map(String) : []);
-        for (;;) {
-          const offered = [DONE, ...choices.map((choice) => `${chosen.has(choice) ? "✓" : " "} ${choice}`), unsetOption(setting)];
-          const picked = await ctx.ui.select(`${title}\nPick to turn one on or off, then done.`, offered);
-          if (picked === undefined) return undefined;
-          if (picked === unsetOption(setting)) return "unset";
-          if (picked === DONE) return chosen.size === 0 ? "unset" : [...chosen].join(", ");
-          const name = picked.slice(2);
-          if (chosen.has(name)) chosen.delete(name);
-          else chosen.add(name);
-        }
-      }
-    }
-  };
+async function askThinking(model: string | undefined, ctx: ExtensionContext): Promise<string | undefined> {
+  // Typed with its level - provider/id:low - it is whole already.
+  if (model === undefined || model === "unset" || parseModelChoice(model).thinking !== undefined) return model;
+  const level = await ctx.ui.select(`${model} - how hard it thinks`, [...THINKING_LEVELS, "the role's own level"]);
+  if (level === undefined) return undefined;
+  return level === "the role's own level" ? model : `${model}:${level}`;
+}
 
-  /** Pick a setting from the list - the models of each role behind one entry, and pi's own settings last. */
-  const askSetting = async (ctx: ExtensionContext, global = false): Promise<Setting | undefined> => {
-    const text = global ? readGlobalConfigText() : readConfigText(cwd);
-    const all = settings(options.rules()).filter((setting) => !global || setting.key !== "module");
-    const top = all.filter((setting) => !setting.key.startsWith("models."));
-    const lines = [...top.map((setting) => listLine(setting, text)), ROLES_ENTRY, PI_ENTRY];
-    const heading = global
-      ? `/settings --global - your global ${shownGlobalConfigFile()}. Pick a setting to change:`
-      : `/settings - the project's ${CONFIG_FILE}. Pick a setting to change:`;
-    const chosen = await ctx.ui.select(heading, lines);
+/** Ask for a setting's value, as its kind takes it: what is typed comes back, or nothing when the dialog is left. */
+async function askValue(setting: Setting, ctx: ExtensionContext, cwd: string, global: boolean): Promise<string | undefined> {
+  const text = global ? readGlobalConfigText() : readConfigText(cwd);
+  const now = currentValue(text, setting.key);
+  const title = `${setting.key}${global ? ` (${shownGlobalConfigFile()})` : ""} - ${setting.about}\nNow: ${now === undefined ? `unset - ${setting.unset}` : shownValue(now)}`;
+  const pick = async (choices: string[], typed = true): Promise<string | undefined> => {
+    const offered = [...choices, ...(typed ? [TYPE_ANOTHER] : []), unsetOption(setting)];
+    const chosen = await ctx.ui.select(title, offered);
     if (chosen === undefined) return undefined;
-    if (chosen === PI_ENTRY) {
-      if (!(options.openPiMenu?.() ?? false)) ctx.ui.notify("pi's own settings open only where the app you use has them.", "info");
-      return undefined;
-    }
-    if (chosen === ROLES_ENTRY) {
-      const roles = all.filter((setting) => setting.key.startsWith("models."));
-      const role = await ctx.ui.select(
-        "Which role's model or turn limit?",
-        roles.map((setting) => listLine(setting, text)),
-      );
-      return role === undefined ? undefined : roles.find((setting) => role.startsWith(`${setting.key}:`));
-    }
-    return top.find((setting) => chosen.startsWith(`${setting.key}:`));
+    if (chosen === unsetOption(setting)) return "unset";
+    if (chosen === TYPE_ANOTHER) return ctx.ui.input(title, setting.kind === "path" ? "path from the project root" : "value");
+    return chosen;
   };
+  switch (setting.kind) {
+    case "boolean":
+      return pick(["true", "false"], false);
+    case "choice":
+      return pick(setting.options ?? [], false);
+    case "number":
+      return pick(setting.options ?? []);
+    case "path":
+      return pick(pathOptions(cwd, setting.key));
+    case "model":
+      return askThinking(await pick(reachable(ctx)), ctx);
+    case "list": {
+      const choices = setting.key === "agent-env.files" ? dotenvFiles(cwd) : (setting.options ?? []);
+      return askList(setting, choices, now, title, ctx);
+    }
+  }
+}
 
+/** Pick a setting from the list - the models of each role behind one entry, and pi's own settings last. */
+async function askSetting(options: SettingsOptions, ctx: ExtensionContext, global: boolean): Promise<Setting | undefined> {
+  const text = global ? readGlobalConfigText() : readConfigText(options.cwd);
+  const all = settings(options.rules()).filter((setting) => !global || setting.key !== "module");
+  const top = all.filter((setting) => !setting.key.startsWith("models."));
+  const lines = [...top.map((setting) => listLine(setting, text)), ROLES_ENTRY, PI_ENTRY];
+  const heading = global
+    ? `/settings --global - your global ${shownGlobalConfigFile()}. Pick a setting to change:`
+    : `/settings - the project's ${CONFIG_FILE}. Pick a setting to change:`;
+  const chosen = await ctx.ui.select(heading, lines);
+  if (chosen === undefined) return undefined;
+  if (chosen === PI_ENTRY) {
+    if (!(options.openPiMenu?.() ?? false)) ctx.ui.notify("pi's own settings open only where the app you use has them.", "info");
+    return undefined;
+  }
+  if (chosen === ROLES_ENTRY) {
+    const roles = all.filter((setting) => setting.key.startsWith("models."));
+    const role = await ctx.ui.select(
+      "Which role's model or turn limit?",
+      roles.map((setting) => listLine(setting, text)),
+    );
+    return role === undefined ? undefined : roles.find((setting) => role.startsWith(`${setting.key}:`));
+  }
+  return top.find((setting) => chosen.startsWith(`${setting.key}:`));
+}
+
+function registerSentinel(pi: ExtensionAPI, cwd: string, apply: (setting: Setting, typed: string, ctx: ExtensionContext) => Promise<void>): void {
   // /sentinel: its one setting by its own name - asked before it first opens in a session, on without asking, or off.
   const sentinelChoices: Array<[word: string, value: string, about: string]> = [
     ["ask", "ask", "you are asked, with what it does, before it first opens in a session"],
@@ -409,85 +402,95 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
       await apply(setting, value, ctx);
     },
   });
+}
 
+function settingsCompletions(prefix: string, options: SettingsOptions, seen: ExtensionContext | undefined): AutocompleteItem[] | null {
+  const all = settings(options.rules());
+  const globalPrefix = /^--global\s+/i.exec(prefix);
+  const rest = prefix.slice(globalPrefix?.[0].length ?? 0);
+  const global = globalPrefix !== null;
+  const flag = global ? "--global " : "";
+  const space = rest.indexOf(" ");
+  if (space === -1) {
+    const word = rest.trim().toLowerCase();
+    const items: AutocompleteItem[] = all
+      .filter((setting) => (!global || setting.key !== "module") && setting.key.startsWith(word))
+      .map((setting) => ({ value: `${flag}${setting.key} `, label: setting.key, description: setting.about }));
+    if (!global && "--global".startsWith(word))
+      items.push({ value: "--global ", label: "--global", description: `your global ${shownGlobalConfigFile()}, read under every project's` });
+    return items.length === 0 ? null : items;
+  }
+  const setting = settingOf(rest.slice(0, space), options.rules());
+  if (setting === undefined || (global && setting.key === "module")) return null;
+  const typed = rest.slice(space + 1).trimStart();
+  const candidates = settingCandidates(setting, typed, { cwd: options.cwd, models: () => reachable(seen) });
+  if ("unset".startsWith(typed)) candidates.push("unset");
+  return candidates.length === 0
+    ? null
+    : candidates.slice(0, COMPLETIONS_SHOWN).map((candidate) => ({ value: `${flag}${setting.key} ${candidate}`, label: candidate }));
+}
+
+function settingHint(key: string, all: Setting[], fallback: string): string {
+  const word = key.toLowerCase();
+  const near = all
+    .filter((entry) => entry.key.includes(word))
+    .slice(0, 5)
+    .map((entry) => entry.key);
+  return near.length > 0 ? `Did you mean ${near.join(", ")}?` : fallback;
+}
+
+export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): void {
+  const { cwd } = options;
+  // The models for completions, which are given no context: the last one seen.
+  let seen: ExtensionContext | undefined;
+  pi.on("session_start", (_event, ctx) => {
+    seen = ctx;
+  });
+
+  const change = settingsWriter(options);
+  /** Set a setting to what was typed - or unset it - and say what it did and when it takes effect. */
+  const apply = async (setting: Setting, typed: string, ctx: ExtensionContext, global = false): Promise<void> => {
+    const models = reachable(ctx);
+    const parsed = parseValue(setting, typed, models.length > 0 ? (model) => models.includes(model) : undefined);
+    if ("error" in parsed) {
+      ctx.ui.notify(parsed.error, "error");
+      return;
+    }
+    ctx.ui.notify(await change(setting, "unset" in parsed ? undefined : parsed.value, ctx, undefined, global), "info");
+  };
+
+  registerSentinel(pi, cwd, apply);
   pi.registerCommand("settings", {
     description: `Change a setting of the project's ${CONFIG_FILE} (--global for your global ${shownGlobalConfigFile()}) - or pi's own, last in the list`,
-    getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
-      const all = settings(options.rules());
-      const globalPrefix = /^--global\s+/i.exec(prefix);
-      if (globalPrefix !== null) {
-        const rest = prefix.slice(globalPrefix[0].length);
-        const globalAll = all.filter((setting) => setting.key !== "module");
-        const space = rest.indexOf(" ");
-        if (space === -1) {
-          const items = globalAll.filter((setting) => setting.key.startsWith(rest.trim().toLowerCase()));
-          return items.length === 0 ? null : items.map((setting) => ({ value: `--global ${setting.key} `, label: setting.key, description: setting.about }));
-        }
-        const setting = settingOf(rest.slice(0, space), options.rules());
-        if (setting === undefined || setting.key === "module") return null;
-        const typed = rest.slice(space + 1).trimStart();
-        const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(
-          0,
-          COMPLETIONS_SHOWN,
-        );
-        return items.length === 0 ? null : items.map((candidate) => ({ value: `--global ${setting.key} ${candidate}`, label: candidate }));
-      }
-      const space = prefix.indexOf(" ");
-      if (space === -1) {
-        const word = prefix.trim().toLowerCase();
-        const items = [
-          ...all
-            .filter((setting) => setting.key.startsWith(word))
-            .map((setting) => ({ value: `${setting.key} `, label: setting.key, description: setting.about })),
-          ...("--global".startsWith(word)
-            ? [{ value: "--global ", label: "--global", description: `your global ${shownGlobalConfigFile()}, read under every project's` }]
-            : []),
-        ];
-        return items.length === 0 ? null : items;
-      }
-      const setting = settingOf(prefix.slice(0, space), options.rules());
-      if (setting === undefined) return null;
-      const typed = prefix.slice(space + 1).trimStart();
-      const items = [...settingCandidates(setting, typed, { cwd, models: () => reachable(seen) }), ...("unset".startsWith(typed) ? ["unset"] : [])].slice(
-        0,
-        COMPLETIONS_SHOWN,
-      );
-      return items.length === 0 ? null : items.map((candidate) => ({ value: `${setting.key} ${candidate}`, label: candidate }));
-    },
+    getArgumentCompletions: (prefix: string) => settingsCompletions(prefix, options, seen),
     handler: async (args, ctx) => {
       seen = ctx;
       const { global, key, value } = parseSettingsArgs(args);
       if (!ctx.hasUI && (key === "" || value === "")) return;
-      let setting: Setting | undefined;
-      if (key === "") {
-        setting = await askSetting(ctx, global);
-        if (setting === undefined) return;
-      } else {
-        setting = settingOf(key, options.rules());
-        if (setting === undefined) {
-          const near = settings(options.rules())
-            .filter((entry) => (!global || entry.key !== "module") && entry.key.includes(key.toLowerCase()))
-            .map((entry) => entry.key);
-          ctx.ui.notify(
-            `No setting ${key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : ` /settings${global ? " --global" : ""} alone lists them.`}`,
-            "error",
-          );
-          return;
+      const setting = key === "" ? await askSetting(options, ctx, global) : settingOf(key, options.rules());
+      if (setting === undefined) {
+        if (key !== "") {
+          const all = settings(options.rules()).filter((entry) => !global || entry.key !== "module");
+          const hint = settingHint(key, all, `/settings${global ? " --global" : ""} alone lists them.`);
+          ctx.ui.notify(`No setting ${key}. ${hint}`, "error");
         }
+        return;
       }
-      if (global) {
-        const refused = globalRefusal(setting);
-        if (refused !== undefined) {
-          ctx.ui.notify(refused, "error");
-          return;
-        }
+      const refused = global ? globalRefusal(setting) : undefined;
+      if (refused !== undefined) {
+        ctx.ui.notify(refused, "error");
+        return;
       }
-      const given = value !== "" ? value : await askValue(setting, ctx, global);
+      const given = value !== "" ? value : await askValue(setting, ctx, cwd, global);
       if (given === undefined) return;
       await apply(setting, given, ctx, global);
     },
   });
+  registerSettingsTool(pi, options, change);
+}
 
+function registerSettingsTool(pi: ExtensionAPI, options: SettingsOptions, change: ReturnType<typeof settingsWriter>): void {
+  const { cwd } = options;
   pi.registerTool(
     defineTool({
       name: "settings",
@@ -533,13 +536,8 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         if (params.key === undefined || params.key.trim() === "") return reply(describeSettings(cwd, options.rules));
         const setting = settingOf(params.key, options.rules());
         if (setting === undefined) {
-          const key = params.key.trim().toLowerCase();
-          const near = settings(options.rules())
-            .filter((entry) => entry.key.includes(key))
-            .map((entry) => entry.key);
-          throw new Error(
-            `No setting ${params.key}.${near.length > 0 ? ` Did you mean ${near.slice(0, 5).join(", ")}?` : " Call settings with no key for every one."}`,
-          );
+          const hint = settingHint(params.key.trim(), settings(options.rules()), "Call settings with no key for every one.");
+          throw new Error(`No setting ${params.key}. ${hint}`);
         }
         if (params.value === undefined) return reply(describeSetting(cwd, setting));
         if (setting.personOnly === true) {
