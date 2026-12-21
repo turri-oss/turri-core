@@ -13,14 +13,14 @@ import {
   createAgentSession,
 } from "@earendil-works/pi-coding-agent";
 import { runtimeWithProviders, installedProviders } from "../models/index.ts";
-import { renderRulesBlock, loadRules, renderPrompt } from "../prompts/index.ts";
+import { formatRulesBlock, loadRules, formatPrompt } from "../prompts/index.ts";
 import {
   type AgentRole,
   ROLE_THINKING,
   readProjectConfig,
   projectRootOf,
   MODULES_DIR,
-  splitModelSpec,
+  parseModelChoice,
   type ScriptKind,
   debugMode,
   sessionsDir,
@@ -61,7 +61,7 @@ let thinkingSource: (() => ThinkingLevel | undefined) | undefined;
  *
  * The model is inherited explicitly, by name, all the way down. The thinking level is just
  * as much a choice the person made - and left alone pi falls back to its own default, so a
- * conversation turned down for speed would hand every render agent a slower one. Read at
+ * conversation turned down for speed would hand every regeneration agent a slower one. Read at
  * the moment each session starts, so a change mid-conversation applies to the next agent.
  */
 export function inheritThinkingLevel(source: () => ThinkingLevel | undefined): void {
@@ -98,7 +98,7 @@ let providerSource: (() => ModelRegistry | undefined) | undefined;
  * A sub-agent is started without extensions (see subAgentResources), so its models are only what pi's own
  * configuration has - models.json and auth.json. A provider an extension registers - a company's own LLM
  * gateway, say - is in the conversation's model registry and nowhere else: the conversation could use its
- * models and a render or skill agent told to use them could not find them. So every sub-agent's model
+ * models and a regeneration or skill agent told to use them could not find them. So every sub-agent's model
  * runtime is given the providers the conversation's registry holds when the agent starts - the provider,
  * not the extension that registered it.
  */
@@ -126,15 +126,15 @@ const RULES_DIR = join(PACKAGE_ROOT, "genome", "rules");
  * What a sub-agent session is made of: pi's resources without any extensions.
  *
  * Left to itself, pi builds every session from the user's configuration - including every
- * installed extension. When turri is installed globally, that means each render agent,
+ * installed extension. When turri is installed globally, that means each regeneration agent,
  * judge and skill executor loads a whole second copy of turri inside itself: its
  * tools, its hooks, its job registry, all bound to a session that is thrown away minutes
  * later. That copy then outlives its session in module state and breaks the next one. A
- * sub-agent is given exactly what it needs instead; for agents that work on specs, that
+ * sub-agent is given exactly what it needs instead; for agents that work on mementos, that
  * includes the ***plain rules, which otherwise only reached them through that stray copy.
  *
  * Nor any context file. pi puts every AGENTS.md / CLAUDE.md from the agent's folder up - the
- * project's, the user's ~/.pi/agent one - into its system prompt; a rendering agent works in
+ * project's, the user's ~/.pi/agent one - into its system prompt; a regeneration agent works in
  * plain_modules/<module>/code, so it would be given whatever the project says about itself. An
  * agent turri starts sees only what turri gives it. The conversation still loads
  * them, as pi does, and the person's ~/.turri/AGENTS.md before them (`withGlobalAgents` in extension.ts).
@@ -146,7 +146,7 @@ const RULES_DIR = join(PACKAGE_ROOT, "genome", "rules");
 export async function subAgentResources(cwd: string, withRules: boolean | readonly string[], system?: string): Promise<DefaultResourceLoader> {
   // Less any the project leaves out (rules-off).
   const rules = withRules
-    ? renderRulesBlock(
+    ? formatRulesBlock(
         loadRules(RULES_DIR, readProjectConfig(projectRootOf(cwd)).rulesOff ?? []).filter((rule) => withRules === true || withRules.includes(rule.name)),
       )
     : "";
@@ -522,7 +522,7 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
 }
 
 /**
- * How long one turn of an agent a render starts may take: past it, the turn ends where it is and
+ * How long one turn of an agent a pulse starts may take: past it, the turn ends where it is and
  * the harness goes on as after any turn - it runs the tests, and judges. The config's `turn-limit:`
  * sets it, in seconds, and each role's in `models:`; 0 turns it off.
  */
@@ -554,12 +554,12 @@ export interface AgentImage {
 const sessionImages = new WeakMap<object, { images: AgentImage[]; sent: boolean }>();
 
 /**
- * Refuses, before any agent of a job starts, a named model that reads no images when the job's spec links some -
+ * Refuses, before any agent of a job starts, a named model that reads no images when the job's memento links some -
  * rather than once the work is under way. Unnamed, the model is pi's default: `createExecutor` refuses it then.
  */
-export async function refuseIfModelIsBlind(modelSpec: string | undefined, count: number): Promise<void> {
+export async function refuseIfModelIsBlind(modelChoiceText: string | undefined, count: number): Promise<void> {
   if (count === 0) return;
-  const chosen = splitModelSpec(modelSpec).model;
+  const chosen = parseModelChoice(modelChoiceText).model;
   const slash = chosen?.indexOf("/") ?? -1;
   if (chosen === undefined || slash === -1) return;
   refuseIfBlind(new ModelRegistry(await subAgentModelRuntime()).find(chosen.slice(0, slash), chosen.slice(slash + 1)), count);
@@ -569,26 +569,26 @@ export async function refuseIfModelIsBlind(modelSpec: string | undefined, count:
 export class ModelCannotReadImagesError extends Error {}
 
 /**
- * Stops an agent whose model reads no images being given some: it would work blind from the spec's images. Says
+ * Stops an agent whose model reads no images being given some: it would work blind from the memento's images. Says
  * which model, and what to do - a coding model that reads images, or the images described in text instead.
  */
 export function refuseIfBlind(model: { provider: string; id: string; input?: readonly string[] } | undefined, count: number): void {
   if (model === undefined || model.input?.includes("image") === true) return;
   throw new ModelCannotReadImagesError(
-    `The spec links ${count === 1 ? "an image" : `${count} images`} (PNG or JPEG), and ${model.provider}/${model.id} cannot read images. ` +
+    `The memento links ${count === 1 ? "an image" : `${count} images`} (PNG or JPEG), and ${model.provider}/${model.id} cannot read images. ` +
       "Set coding-model in config.turri.yaml to a model that reads images, or describe what the image shows in a text file and link that instead.",
   );
 }
 
 /**
- * What an agent opens with when its task is in its instructions. The task - the spec, how to read it, what to do
+ * What an agent opens with when its task is in its instructions. The task - the memento, how to read it, what to do
  * and the rules - is its system prompt, not its first message: compaction sums up the conversation and never the
  * system prompt, so what the agent works from stays word for word as it was, however long the work runs, and stays
  * in the cached prefix of every call.
  */
-export const BEGIN = renderPrompt("agent/begin");
+export const BEGIN = formatPrompt("agent/begin");
 
-/** The sessions whose turns are timed, and how long each turn may take: the agents a render starts, not the conversation or a skill's. */
+/** The sessions whose turns are timed, and how long each turn may take: the agents a pulse starts, not the conversation or a skill's. */
 export interface TurnTimingOptions {
   /** Past `limitMs`, end early only after `silenceMs` with 0 model tokens and 0 running tools. */
   silenceMs?: number;
@@ -599,7 +599,7 @@ export interface TurnTimingOptions {
 const timedSessions = new WeakMap<object, { limitMs: number; silenceMs?: number; maxMs?: number }>();
 
 /**
- * Have this session's turns timed, as an agent a render starts has: `limitMs` each - its role's in the config - or
+ * Have this session's turns timed, as an agent a pulse starts has: `limitMs` each - its role's in the config - or
  * the default. With `options.silenceMs`, reaching `limitMs` keeps active turns alive until either `silenceMs` of full
  * silence (0 tokens, 0 running tools) or `options.maxMs` is reached.
  */
@@ -626,7 +626,7 @@ export async function createExecutor(opts: {
    * ":level" alone for pi's default model. Omitted: whatever pi is configured to use.
    */
   model?: string;
-  /** Give it the ***plain rules - for agents that write or edit specs, not code. */
+  /** Give it the ***plain rules - for agents that write or edit mementos, not code. */
   rules?: boolean | readonly string[];
   /** Continue the session saved in this file, instead of starting a new one. */
   resumeFrom?: string;
@@ -635,21 +635,21 @@ export async function createExecutor(opts: {
   /** Added to its system prompt: its sandbox, above all - what it can reach (see confine.ts sandboxNote). */
   system?: string;
   /**
-   * Its task - everything its first prompt used to say: the spec, how to read it, what to do, the rules. It goes
+   * Its task - everything its first prompt used to say: the memento, how to read it, what to do, the rules. It goes
    * into its system prompt, after `system`, so compaction never sums it up; open the session with BEGIN.
    */
   task?: string;
   /** Given, the session keeps working through a job and is compacted between turns once its work gets larger than the threshold. */
   compaction?: Compaction;
   /**
-   * What the agent is, e.g. "app 3 coding agent". Given, the agent is one a render started: its
+   * What the agent is, e.g. "app 3 coding agent". Given, the agent is one a pulse started: its
    * whole conversation is streamed to a log named after it (see debug-log.ts).
    */
   label?: string;
   /** For an agent with one thing to decide: how many tool calls it has, and the tools that hand the decision over. */
   budget?: CallBudget;
   /**
-   * Images its task refers to - the spec's linked images. Sent with its first message, and again after each
+   * Images its task refers to - the memento's linked images. Sent with its first message, and again after each
    * compaction, which sums them up with the rest. A model that cannot read images is refused, before any work.
    */
   images?: AgentImage[];
@@ -702,7 +702,7 @@ export async function createExecutor(opts: {
   // Its role's own model and thinking, where the config names them; otherwise what it was given.
   const config = opts.role !== undefined ? configForCwd(opts.cwd) : undefined;
   const fromRole = config !== undefined && opts.role !== undefined ? roleModel(config, opts.role) : undefined;
-  const chosen = fromRole !== undefined ? (inheritModel(fromRole, splitModelSpec(opts.model)) ?? {}) : splitModelSpec(opts.model);
+  const chosen = fromRole !== undefined ? (inheritModel(fromRole, parseModelChoice(opts.model)) ?? {}) : parseModelChoice(opts.model);
   if (chosen.model !== undefined) {
     const model = findModel(session, chosen.model);
     if (model === undefined) {
@@ -726,7 +726,7 @@ export async function createExecutor(opts: {
 
   // After both, so the log's header says what it really runs on.
   if (opts.label !== undefined) startDebugLog(session, { cwd: opts.cwd, label: opts.label, tools: opts.tools });
-  // An agent a render starts - it has a label - has its turns timed: as long as its role's turns may take.
+  // An agent a pulse starts - it has a label - has its turns timed: as long as its role's turns may take.
   // Coding and conformance agents keep working past their soft limit while tokens stream or tools run, stopping early
   // after TURN_SILENCE_MS of silence and yielding cleanly at TURN_OUTER_CAP_MS.
   if (opts.label !== undefined) {
@@ -755,10 +755,10 @@ function configForCwd(cwd: string): ProjectConfig {
   }
 }
 
-function findModel(session: AgentSession, spec: string) {
-  const slash = spec.indexOf("/");
-  if (slash === -1) throw new Error(`Model must be "provider/model-id", got "${spec}"`);
-  return new ModelRegistry(session.modelRuntime).find(spec.slice(0, slash), spec.slice(slash + 1));
+function findModel(session: AgentSession, modelId: string) {
+  const slash = modelId.indexOf("/");
+  if (slash === -1) throw new Error(`Model must be "provider/model-id", got "${modelId}"`);
+  return new ModelRegistry(session.modelRuntime).find(modelId.slice(0, slash), modelId.slice(slash + 1));
 }
 
 /**
@@ -769,7 +769,7 @@ function findModel(session: AgentSession, spec: string) {
 export async function createJudge(opts: {
   cwd: string;
   verdictTool: ToolDefinition;
-  modelSpec?: string;
+  modelChoiceText?: string;
   borrowAuthFrom: AgentSession;
   /** Read-only tools the rubric needs. Empty keeps the judge unable to touch anything. */
   extraTools?: string[];
@@ -783,19 +783,19 @@ export async function createJudge(opts: {
   let thinking: ThinkingLevel | undefined = opts.borrowAuthFrom.thinkingLevel;
   let modelNote = "executor model";
 
-  if (opts.modelSpec) {
+  if (opts.modelChoiceText) {
     // `provider/model-id:level`: the level is how hard it thinks, not part of the model's id.
-    const chosen = splitModelSpec(opts.modelSpec);
-    const spec = chosen.model ?? "";
-    const slash = spec.indexOf("/");
-    if (slash === -1) throw new Error(`gate model must be "provider/model-id", got "${opts.modelSpec}"`);
-    const found = new ModelRegistry(modelRuntime).find(spec.slice(0, slash), spec.slice(slash + 1));
+    const chosen = parseModelChoice(opts.modelChoiceText);
+    const modelId = chosen.model ?? "";
+    const slash = modelId.indexOf("/");
+    if (slash === -1) throw new Error(`gate model must be "provider/model-id", got "${opts.modelChoiceText}"`);
+    const found = new ModelRegistry(modelRuntime).find(modelId.slice(0, slash), modelId.slice(slash + 1));
     if (found) {
       model = found;
       thinking = chosen.thinking;
-      modelNote = opts.modelSpec;
+      modelNote = opts.modelChoiceText;
     } else {
-      modelNote = `executor model (${opts.modelSpec} not configured)`;
+      modelNote = `executor model (${opts.modelChoiceText} not configured)`;
     }
   }
 
@@ -806,7 +806,7 @@ export async function createJudge(opts: {
     tools: [...(opts.extraTools ?? []), "submit_verdict"],
     customTools: withListArguments([opts.verdictTool]),
     sessionManager: SessionManager.inMemory(opts.cwd),
-    // Judges assess specs against the rules, so they have them too.
+    // Judges assess mementos against the rules, so they have them too.
     resourceLoader: await subAgentResources(opts.cwd, true, opts.task),
   });
   // After the model: a model picks a thinking level of its own.

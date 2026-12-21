@@ -14,7 +14,7 @@ import {
   landWork,
 } from "../codebase/index.ts";
 import { type JobCases, summarizeDiff } from "../plan/index.ts";
-import type { MementoSnapshot } from "./spec-diff.ts";
+import type { MementoSnapshot } from "./plain-diff.ts";
 
 /** The functional specs a change touches - added, changed or taken out of `before` to `after` - as `module:func-id`. */
 function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSource, moduleName: string): { built: string[]; taken: string[] } {
@@ -86,5 +86,5 @@ export function landChange({
       `take out and build again: ${moduleName}`,
       [takeOut.account !== "" ? `Taken out: ${takeOut.account}` : "", diff].filter(Boolean).join("\n\n"),
     );
-  else landWork(buildDir, `spec diff: ${summarizeDiff(diff)}`, diff);
+  else landWork(buildDir, `plain diff: ${summarizeDiff(diff)}`, diff);
 }

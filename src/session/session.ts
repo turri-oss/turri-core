@@ -42,7 +42,7 @@ import {
   readSetting,
   settingOf,
   type ConfigOverrides,
-  splitModelSpec,
+  parseModelChoice,
 } from "../project/index.ts";
 import {
   type WorkRequest,
@@ -466,7 +466,7 @@ function sessionSettings(cwd: string, core: TurriCore, stateOf: Handles["stateOf
 /** The session's overrides as the config's keys. */
 function sessionConfigOverrides(overrides: SessionOverrides | undefined): ConfigOverrides | undefined {
   if (overrides === undefined) return undefined;
-  const model = (spec: string | undefined) => (spec !== undefined ? splitModelSpec(spec) : undefined);
+  const model = (modelId: string | undefined) => (modelId !== undefined ? parseModelChoice(modelId) : undefined);
   return {
     ...(overrides.harnessModel !== undefined ? { harnessModel: model(overrides.harnessModel) } : {}),
     ...(overrides.codingModel !== undefined ? { codingModel: model(overrides.codingModel) } : {}),

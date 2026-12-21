@@ -91,7 +91,7 @@ import { describeFindings, describeQuestions, type LiveReviewer } from "./live-r
  */
 /**
  * `gate`, for an interview that holds its questions to rules - the questioning level's cap (questioning.ts), an answer
- * written as a spec change before the next question: a question it refuses is not asked, and `confirms_phase` marks a
+ * written as a memento change before the next question: a question it refuses is not asked, and `confirms_phase` marks a
  * phase's closing confirmation, which the cap never counts.
  *
  * `talks`: where the asker answers a person who chose "Chat about this" - `"reply"`, the conversation's agent, in its
@@ -117,7 +117,7 @@ export function createAskUserTool(
       "Every ask_user call should carry `options` unless the answer genuinely cannot be anticipated; picking from a list is far quicker for the user than typing. A free-form question needs free_form: true.",
       "Use multi_select: true when several answers can apply at once, rather than asking the same question repeatedly.",
       "The dialog shows the question, its options and `context` alone - nothing you wrote before it. When the user must read something to answer - the brief to confirm, the plan to approve - pass it as `context`; never put an account of your work there (what a probe returned, what a regeneration did).",
-      "Keep `context` short enough to take in at a glance - a heading or two and short bullets, a line each, about fifteen lines at most: what the person decides on, not every detail. The details are in the spec; say where, and they can ask.",
+      "Keep `context` short enough to take in at a glance - a heading or two and short bullets, a line each, about fifteen lines at most: what the person decides on, not every detail. The details are in the memento; say where, and they can ask.",
     ],
     executionMode: "sequential",
     parameters: Type.Object({
@@ -251,7 +251,7 @@ export function createReviewTools(liveReview?: LiveReviewer) {
           {
             type: "text" as const,
             text: accepted
-              ? `Answer to ${params.question_id} passed to the reviewer. Make sure the specs say the same thing.`
+              ? `Answer to ${params.question_id} passed to the reviewer. Make sure the memento says the same thing.`
               : `No open review question with id '${params.question_id}'.`,
           },
         ],

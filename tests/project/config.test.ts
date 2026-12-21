@@ -40,7 +40,7 @@ describe("the project's config.yaml", () => {
   });
 
   it("gives each model a reference and a thinking level, and fills in what one leaves out from the one it inherits", async () => {
-    const { projectModels, modelSpec, splitModelSpec } = await import("../../src/project/config-models.ts");
+    const { projectModels, formatModelChoice, parseModelChoice } = await import("../../src/project/config-models.ts");
     writeFileSync(
       join(root, "config.yaml"),
       [
@@ -59,7 +59,7 @@ describe("the project's config.yaml", () => {
     // Coding takes the harness's thinking level; the judge takes the coding model, with its own level.
     expect(models.coding).toEqual({ model: "google/gemini-3.1-flash-lite", thinking: "high" });
     expect(models.judge).toEqual({ model: "google/gemini-3.1-flash-lite", thinking: "xhigh" });
-    expect(modelSpec(models.judge)).toBe("google/gemini-3.1-flash-lite:xhigh");
+    expect(formatModelChoice(models.judge)).toBe("google/gemini-3.1-flash-lite:xhigh");
 
     // Not given at all: the judge is the coding model - its model alone, thinking as its role does - the coding model
     // the harness model, its thinking too.
@@ -69,8 +69,8 @@ describe("the project's config.yaml", () => {
     expect(inherited.judge).toEqual({ model: "google/gemini-3.1-pro" });
 
     // A model id with a colon of its own is not a thinking level.
-    expect(splitModelSpec("amazon-bedrock/anthropic.claude-v2:1")).toEqual({ model: "amazon-bedrock/anthropic.claude-v2:1" });
-    expect(splitModelSpec(":low")).toEqual({ thinking: "low" });
+    expect(parseModelChoice("amazon-bedrock/anthropic.claude-v2:1")).toEqual({ model: "amazon-bedrock/anthropic.claude-v2:1" });
+    expect(parseModelChoice(":low")).toEqual({ thinking: "low" });
     // A thinking level that is not one is left out.
     writeFileSync(join(root, "config.yaml"), "coding-model:\n  model: a/b\n  thinking: very\n");
     expect(readProjectConfig(root).codingModel).toEqual({ model: "a/b" });
@@ -282,18 +282,18 @@ describe("a module's own config file", () => {
   });
 
   it("is laid over config.turri.yaml for its module - a model it names taking what it leaves out from the project's - and a module with none is built with the project's file alone", async () => {
-    const { configForSpec } = await import("../../src/project/config.ts");
+    const { configForPlainFile } = await import("../../src/project/config.ts");
     const { moduleConfigsOf } = await import("../../src/project/config-files.ts");
     expect(moduleConfigsOf(root)).toEqual(["backend", "frontend"]);
     const project = { harnessModel: { model: "anthropic/claude-opus-5-5" }, codingModel: { model: "google/gemini-3.1-flash", thinking: "low" }, review: true };
-    expect(configForSpec(join(root, "app.plain"))).toEqual(project);
-    expect(configForSpec(join(root, "backend.plain"))).toEqual({
+    expect(configForPlainFile(join(root, "app.plain"))).toEqual(project);
+    expect(configForPlainFile(join(root, "backend.plain"))).toEqual({
       ...project,
       unittestsScript: "test_scripts/run_unittests_python.sh",
       conformanceTestsScript: "test_scripts/run_conformance_tests_python.sh",
     });
     // The conversation's model, and the module built when none is named, are the project's alone.
-    expect(configForSpec(join(root, "frontend.plain"))).toEqual({
+    expect(configForPlainFile(join(root, "frontend.plain"))).toEqual({
       harnessModel: { model: "anthropic/claude-opus-5-5" },
       codingModel: { model: "google/gemini-3.1-flash", thinking: "high" },
       review: false,
@@ -302,20 +302,20 @@ describe("a module's own config file", () => {
   });
 
   it("builds every module built on its module that has no file of its own, all the way up the base chain", async () => {
-    const { configForSpec } = await import("../../src/project/config.ts");
+    const { configForPlainFile } = await import("../../src/project/config.ts");
     const { configModuleFor } = await import("../../src/project/config-module.ts");
     writeFileSync(join(root, "backend_auth.plain"), "---\nbase: [backend]\n---\n\n***functional specs***\n\n- Log in.\n");
     writeFileSync(join(root, "backend_billing.plain"), "---\nbase: [backend_auth]\n---\n\n***functional specs***\n\n- Bill.\n");
     expect(configModuleFor(join(root, "backend_auth.plain"))).toBe("backend");
     expect(configModuleFor(join(root, "backend_billing.plain"))).toBe("backend");
-    expect(configForSpec(join(root, "backend_billing.plain")).unittestsScript).toBe("test_scripts/run_unittests_python.sh");
+    expect(configForPlainFile(join(root, "backend_billing.plain")).unittestsScript).toBe("test_scripts/run_unittests_python.sh");
     // Its own file wins over the one below.
     writeFileSync(join(root, "config.turri.backend_billing.yaml"), "review: false\n");
     expect(configModuleFor(join(root, "backend_billing.plain"))).toBe("backend_billing");
   });
 
   it("cannot be told when two of a module's base modules have one - an error, as the parse says it", async () => {
-    const { configForSpec } = await import("../../src/project/config.ts");
+    const { configForPlainFile } = await import("../../src/project/config.ts");
     const { configModuleFor } = await import("../../src/project/config-module.ts");
     const { checkModule } = await import("../../src/project/module-check.ts");
     // A chain is one line: app on frontend, frontend on backend - each of them with a file of its own.
@@ -331,7 +331,7 @@ describe("a module's own config file", () => {
       /config\.turri\.frontend\.yaml, config\.turri\.backend\.yaml[\s\S]*Give app\.plain its own config\.turri\.app\.yaml/,
     );
     // Read as anything reads the config, it is the project's alone; parsed, it is an error.
-    expect(configForSpec(join(root, "app.plain")).unittestsScript).toBeUndefined();
+    expect(configForPlainFile(join(root, "app.plain")).unittestsScript).toBeUndefined();
     const check = checkModule(join(root, "app.plain"));
     expect(check.ok).toBe(false);
     expect(check.error).toContain("which builds app.plain cannot be told");
@@ -341,16 +341,16 @@ describe("a module's own config file", () => {
   });
 
   it("is pinned to a pulse: what it runs reads the config it started with, whatever module is asked about", async () => {
-    const { configForSpec } = await import("../../src/project/config.ts");
+    const { configForPlainFile } = await import("../../src/project/config.ts");
     const { configModuleOf, pinnedConfigModule, withConfigModule } = await import("../../src/project/config-module.ts");
     expect(pinnedConfigModule()).toBeUndefined();
     expect(configModuleOf(root)).toBeUndefined();
     await withConfigModule("frontend", async () => {
       await Promise.resolve();
       expect(configModuleOf(root)).toBe("frontend");
-      expect(configForSpec(join(root, "backend.plain")).unittestsScript).toBe("test_scripts/run_unittests_typescript.sh");
+      expect(configForPlainFile(join(root, "backend.plain")).unittestsScript).toBe("test_scripts/run_unittests_typescript.sh");
     });
-    expect(withConfigModule(undefined, () => configForSpec(join(root, "backend.plain")).unittestsScript)).toBeUndefined();
+    expect(withConfigModule(undefined, () => configForPlainFile(join(root, "backend.plain")).unittestsScript)).toBeUndefined();
     // A module the folder has no file for is no module config there.
     expect(withConfigModule("mobile", () => configModuleOf(root))).toBeUndefined();
   });
@@ -563,18 +563,18 @@ describe("the model a person's chat runs on", () => {
 
   it("is harness-model, else the models: chat entry over it - and none when the project names none", () => {
     write("harness-model: openai/gpt-6-astra:high\n");
-    expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra:high" });
+    expect(chatHarnessModel(root)).toEqual({ modelId: "openai/gpt-6-astra:high" });
     write("harness-model: openai/gpt-6-astra\nmodels:\n  chat: anthropic/claude-opus-5-5\n");
-    expect(chatHarnessModel(root)).toEqual({ spec: "anthropic/claude-opus-5-5" });
+    expect(chatHarnessModel(root)).toEqual({ modelId: "anthropic/claude-opus-5-5" });
     write("review: true\n");
     expect(chatHarnessModel(root)).toEqual({});
   });
 
   it("is still what a file that does not parse names for certain - its harness-model line and models: block, read alone", () => {
     write("harness-model: openai/gpt-6-astra\nreview: true\nreview: false\n");
-    expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra", problem: "config.turri.yaml, line 3: review is set twice" });
+    expect(chatHarnessModel(root)).toEqual({ modelId: "openai/gpt-6-astra", problem: "config.turri.yaml, line 3: review is set twice" });
     write("models:\n  chat: anthropic/claude-opus-5-5\n  coding: openai/gpt-6-luna\nagent-env: [\nharness-model: openai/gpt-6-astra\n");
-    expect(chatHarnessModel(root).spec).toBe("anthropic/claude-opus-5-5");
+    expect(chatHarnessModel(root).modelId).toBe("anthropic/claude-opus-5-5");
   });
 
   it("is none, with why, when the file that does not parse names it twice, not at all, or not so it can be read", () => {
@@ -583,11 +583,11 @@ describe("the model a person's chat runs on", () => {
     write("review: true\nreview: false\n");
     expect(chatHarnessModel(root)).toEqual({ problem: "config.turri.yaml, line 2: review is set twice" });
     write("models:\n  chat: anthropic/claude-opus-5-5\n  chat: openai/gpt-6-astra\nreview: [\n");
-    expect(chatHarnessModel(root).spec).toBeUndefined();
+    expect(chatHarnessModel(root).modelId).toBeUndefined();
     // A module's file does not name the chat's model: one that does not parse leaves it as the project names it.
     write("harness-model: openai/gpt-6-astra\n");
     writeFileSync(join(root, "config.turri.app.yaml"), "review: true\nreview: false\n");
-    expect(chatHarnessModel(root)).toEqual({ spec: "openai/gpt-6-astra" });
+    expect(chatHarnessModel(root)).toEqual({ modelId: "openai/gpt-6-astra" });
   });
 });
 

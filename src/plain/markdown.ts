@@ -63,7 +63,7 @@ export interface AnyNode extends PlainAnnotations {
 
 export type Root = AnyNode;
 
-/** A parsed specification section: mistletoe's `Document` holding a flat list of list items. */
+/** A parsed section: mistletoe's `Document` holding a flat list of list items. */
 export interface Section {
   children: AnyNode[];
 }

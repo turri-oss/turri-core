@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { isProjectDir, readProjectConfig, slashed } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { captureWorkDir } from "./capture.ts";
 import { progressFinished } from "./progress.ts";
 
@@ -177,7 +177,7 @@ function keepPieces(plainDir: string, pieces: readonly CapturePiece[], codebase:
 
 /** A piece's request as the agent reads it again: the person's words and guide, as they gave them. */
 function pieceRequest(piece: CapturePiece): string {
-  return renderPrompt("capture/request", {
+  return formatPrompt("capture/request", {
     number: String(piece.number),
     asked: piece.what !== undefined,
     what: piece.what ?? "",

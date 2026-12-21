@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { splitModelSpec, type ChatModelNamed } from "../project/index.ts";
+import { parseModelChoice, type ChatModelNamed } from "../project/index.ts";
 
 /**
  * A person's chat runs on harness-model, as turri starts pi with it: put on it as the chat starts, and again whenever
@@ -198,9 +198,9 @@ export function followHarnessModel(options: {
   const check = async (ctx: ExtensionContext): Promise<void> => {
     const named = options.wanted();
     // A config that does not parse, naming no model for certain: none, rather than pi's own choice.
-    if (named.spec === undefined && named.problem !== undefined) return unreachable(ctx, { why: "config-invalid", problem: named.problem });
-    const wanted = named.spec ?? "";
-    const { model, thinking } = splitModelSpec(wanted);
+    if (named.modelId === undefined && named.problem !== undefined) return unreachable(ctx, { why: "config-invalid", problem: named.problem });
+    const wanted = named.modelId ?? "";
+    const { model, thinking } = parseModelChoice(wanted);
     // Unset, or a thinking level alone: pi's own choice of model, as turri has it.
     if (model === undefined) {
       await offStandIn(ctx);

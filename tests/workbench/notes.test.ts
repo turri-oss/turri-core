@@ -6,7 +6,7 @@ import {
   applyNotesChanges,
   createNotesTool,
   formatNotes,
-  createSpecGapTool,
+  createMementoGapTool,
   gapMark,
   gapsSince,
   notesForSession,
@@ -218,13 +218,13 @@ describe("the update_notes tool", () => {
 });
 
 describe("what an agent is given when it starts", () => {
-  it("leads with the notes, and asks it to update them - stubborn on the specs, flexible on the assumptions", () => {
+  it("leads with the notes, and asks it to update them - stubborn on the mementos, flexible on the assumptions", () => {
     writeFileSync(join(code, NOTES_FILE), formatNotes(start));
     const prompt = withNotes("Implement functionality 2.", code);
     expect(prompt.indexOf("<notes from earlier agents>")).toBeLessThan(prompt.indexOf("Implement functionality 2."));
     expect(prompt).toContain("- Dates are stored as UTC ISO strings");
     expect(prompt).toContain("call update_notes");
-    expect(prompt).toContain("Stubborn on the specification, flexible on the assumptions");
+    expect(prompt).toContain("Stubborn on the memento, flexible on the assumptions");
   });
 
   it("says so when there are none yet", () => {
@@ -263,8 +263,8 @@ describe("what turri itself keeps in the notes", () => {
     expect(readNotes(code).pulses).toHaveLength(PULSES_KEPT);
   });
 
-  it("tells the spec gaps reported in a codebase since a mark, and writes the assumption made meanwhile into the notes, once", async () => {
-    const tool = createSpecGapTool(code, "app 1");
+  it("tells the memento gaps reported in a codebase since a mark, and writes the assumption made meanwhile into the notes, once", async () => {
+    const tool = createMementoGapTool(code, "app 1");
     const report = (question: string, assumption: string) =>
       (tool.execute as unknown as (id: string, params: unknown) => Promise<unknown>)("id", { question, assumption });
     await report("What happens to a contact archived in HubSpot after it was synced?", "An archived contact is left as synced");
@@ -278,11 +278,11 @@ describe("what turri itself keeps in the notes", () => {
     expect(gapsSince(mark, [join(root, "elsewhere")])).toEqual([]);
     expect(readNotes(code).assumptions).toHaveLength(2);
     expect(readNotes(code).assumptions[1]).toMatch(/^\[[^\]]* · app 1\] A contact with no email is skipped/);
-    expect(withNotes("the task", code)).not.toContain("Spec gaps");
+    expect(withNotes("the task", code)).not.toContain("Memento gaps");
   });
 
-  it("drops the spec gaps an older notes file has, keeping the sections after them", () => {
-    const notes = parseNotes("## Assumptions\n\n- UTC dates\n\n## Spec gaps\n\n- Should dates be local?\n\n## Pitfalls\n\n- pytest needs PYTHONPATH=.\n");
+  it("drops the memento gaps an older notes file has, keeping the sections after them", () => {
+    const notes = parseNotes("## Assumptions\n\n- UTC dates\n\n## Memento gaps\n\n- Should dates be local?\n\n## Pitfalls\n\n- pytest needs PYTHONPATH=.\n");
     expect(notes.assumptions).toEqual(["UTC dates"]);
     expect(notes.pitfalls).toEqual(["pytest needs PYTHONPATH=."]);
     expect(JSON.stringify(notes)).not.toContain("Should dates be local?");

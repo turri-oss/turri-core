@@ -7,14 +7,14 @@ Work through it in order:
    names: read it. Don't go on the last line alone.
 {{#if fixesCode}}
 2. Find where it comes from. Read the lines the trace points at, in the code - and the test, to see exactly what it does and expects.
-   Hold what the code does against what the specification says. Say to yourself what the root cause is before
+   Hold what the code does against what the memento says. Say to yourself what the root cause is before
 {{else}}
 {{#if fixesTests}}
 2. Find where it comes from. Read the lines the trace points at, in the test - and the code, to see how it is reached.
-   Hold what the test asserts against what the specification says. Say to yourself what the root cause is before
+   Hold what the test asserts against what the memento says. Say to yourself what the root cause is before
 {{else}}
 2. Find where it comes from. Read the lines the trace points at, in the test and in the code it reaches - what the test does and expects, and what the code does.
-   Hold both against what the specification says: a test that asserts what it does not say is wrong, and so is code
+   Hold both against what the memento says: a test that asserts what it does not say is wrong, and so is code
    that does not do what it says - when both could be, it is the test. Say to yourself what the root cause is before
 {{/if}}
 {{/if}}
@@ -26,12 +26,12 @@ Work through it in order:
 {{/if}}
    know you fixed. If it does not fail, find out why before you change anything.
 {{#if fixesCode}}
-4. Fix the cause, in the code: the change that makes the code do what the specification says. One cause at a time.
+4. Fix the cause, in the code: the change that makes the code do what the memento says. One cause at a time.
 {{else}}
 {{#if fixesTests}}
-4. Fix the cause, in the tests: the change that makes the test check what the specification says. One cause at a time.
+4. Fix the cause, in the tests: the change that makes the test check what the memento says. One cause at a time.
 {{else}}
-4. Fix the cause where it is: correct a test to what the specification says, or make the code do it - and keep the
+4. Fix the cause where it is: correct a test to what the memento says, or make the code do it - and keep the
    code's unit tests passing with run_unit_tests. One cause at a time.
 {{/if}}
 {{/if}}

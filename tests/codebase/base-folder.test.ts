@@ -9,7 +9,7 @@ import { baseFolderDrift, baseOfCodebase, inCodebaseOf, readBaseRecord, seedFrom
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
 import { createWorkLoop, describeDrift, type JobRunner } from "../../src/pulses/loop.ts";
-import { baseFolderBlock, buildConformancePrompt, buildSpecDiffPrompt, reviewedSpec } from "../../src/regenerate/prompt.ts";
+import { baseFolderBlock, buildConformancePrompt, buildPlainDiffPrompt, reviewedMemento } from "../../src/regenerate/prompt.ts";
 import { writeCodeRecord } from "../../src/codebase/records.ts";
 import { listFiles } from "../../src/codebase/code-files.ts";
 import { checkBaseFolders } from "../../src/doctor/setup.ts";
@@ -214,10 +214,10 @@ describe("what a coding agent is told of a base folder", () => {
   });
 
   it("is in the coding agent's prompt, with what it keeps - and nothing built yet is said as the folder's files, not an empty folder", () => {
-    const prompt = buildSpecDiffPrompt({
+    const prompt = buildPlainDiffPrompt({
       moduleName: "app",
       diff: "",
-      specifications: {
+      mementoSections: {
         definitions: [],
         "implementation reqs": [],
         "test reqs": [],
@@ -232,7 +232,7 @@ describe("what a coding agent is told of a base folder", () => {
       empty: false,
       base: { folder: "existing", files: ["assets/logo.svg", "src/main.py"] },
     });
-    expect(prompt).toContain("Nothing is built from the specification yet: the working directory holds what the base folder had");
+    expect(prompt).toContain("Nothing is built from the memento yet: the working directory holds what the base folder had");
     expect(prompt).toContain('<base folder name="existing">');
     expect(prompt).toContain("- What came from the base folder stays, used where it is, unless a functional spec asks otherwise");
     // A linked file from the base folder is in the codebase already: its path there, never a copy.
@@ -244,7 +244,7 @@ describe("what a coding agent is told of a base folder", () => {
     const input = {
       moduleName: "app",
       diff: "",
-      specifications,
+      mementoSections,
       funcIds: [],
       required: [],
       linkedResources: [],
@@ -252,10 +252,10 @@ describe("what a coding agent is told of a base folder", () => {
       empty: false,
       cases: { fresh: true, add: [{ funcId: "say-hello", text: "Say hello." }], patch: [], again: [], delete: [] } as never,
     };
-    const from = buildSpecDiffPrompt({ ...input, base });
-    expect(from).toContain("- Nothing is built from the specification yet, and the codebase holds what the base folder had.");
+    const from = buildPlainDiffPrompt({ ...input, base });
+    expect(from).toContain("- Nothing is built from the memento yet, and the codebase holds what the base folder had.");
     expect(from).not.toContain("set the project up first");
-    expect(buildSpecDiffPrompt(input)).toContain("- Nothing is built yet: set the project up first");
+    expect(buildPlainDiffPrompt(input)).toContain("- Nothing is built yet: set the project up first");
   });
 
   it("marks a linked file in-codebase only when it came from the base folder and the codebase has it still", () => {
@@ -267,7 +267,7 @@ describe("what a coding agent is told of a base folder", () => {
     expect(inCodebaseOf(join(dir, "existing", "assets", "logo.svg"), codeOf("app"), plainFile)).toBeUndefined();
   });
 
-  const specifications = {
+  const mementoSections = {
     definitions: [],
     "implementation reqs": [],
     "test reqs": [],
@@ -278,17 +278,17 @@ describe("what a coding agent is told of a base folder", () => {
   const base = { folder: "existing", files: ["assets/logo.svg", "src/main.py"] };
 
   it("is told the reviewer too: what came from it is not the work's, kept - neither scope crept in nor left over", () => {
-    const spec = reviewedSpec({ moduleName: "app", specifications, funcIds: [], change: "(a change)", base });
-    expect(spec).toContain('<base folder name="existing">');
-    expect(spec).toContain("a file from it that no functional spec names is kept as it is -\nnot scope crept in, nor something left to clean up");
-    expect(reviewedSpec({ moduleName: "app", specifications, funcIds: [], change: "(a change)" })).not.toContain("<base folder");
+    const plainSource = reviewedMemento({ moduleName: "app", mementoSections, funcIds: [], change: "(a change)", base });
+    expect(plainSource).toContain('<base folder name="existing">');
+    expect(plainSource).toContain("a file from it that no functional spec names is kept as it is -\nnot scope crept in, nor something left to clean up");
+    expect(reviewedMemento({ moduleName: "app", mementoSections, funcIds: [], change: "(a change)" })).not.toContain("<base folder");
   });
 
   it("is told the conformance agent too, which fixes the code its tests find wrong, with what a fix keeps", () => {
     const prompt = (withBase?: typeof base) =>
       buildConformancePrompt({
         moduleName: "app",
-        specifications,
+        mementoSections,
         funcIds: [],
         linkedResources: [],
         manifest: ["app.py"],

@@ -190,7 +190,7 @@ type PreparingFor = ReturnType<typeof planningProgress>["preparingFor"];
 type View = ReturnType<typeof loopView>;
 
 function scheduler(options: LoopOptions, { modules, order, discard, forget, trackChains }: Tracked) {
-  // One tick at a time: each reads the records and the spec, and decides.
+  // One tick at a time: each reads the records and the memento, and decides.
   let ticking: Promise<void> = Promise.resolve();
 
   /** The codebases brought up in this look: one left behind is never waited for. */
@@ -368,7 +368,7 @@ async function plannedPrompt(state: ModuleState, job: PlannedJob, pulse: Planned
   } catch (error) {
     return why(`Its ***plain does not parse now: ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.specKey !== keyOf(memento)) {
+  if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.mementoKey !== keyOf(memento)) {
     return why("The ***plain changed since it was planned: regenerate would plan it again. Look ahead again to see the new plan.");
   }
   let ahead: ChainEnd[];
@@ -490,7 +490,7 @@ function haltModule(
       planned > 0 ? ` its ${planned} planned pulse${planned === 1 ? "" : "s"} will not start.` : " nothing more is planned there.",
       " Pulses that landed stay.",
       above.length > 0 ? ` ${above.join(", ")} ${above.length === 1 ? "waits" : "wait"} for it.` : "",
-      ` It runs again only when asked for - regenerate ${basename(tip.plainFile)} - a spec change does not start it.`,
+      ` It runs again only when asked for - regenerate ${basename(tip.plainFile)} - a memento change does not start it.`,
     ].join("");
   };
 }

@@ -61,9 +61,9 @@ export function checkShell(
   };
 }
 
-/** git: each module's history, which every pulse starts from and lands in, and the spec diffs the work is planned from. */
+/** git: each module's history, which every pulse starts from and lands in, and the ***plain diffs the work is planned from. */
 export function checkGit(found: boolean = spawnSync("git", ["--version"], { stdio: "ignore", windowsHide: true }).status === 0): Check {
-  if (found) return { level: "ok", name: "git", detail: "on the PATH - each module's history, and the spec diffs" };
+  if (found) return { level: "ok", name: "git", detail: "on the PATH - each module's history, and the ***plain diffs" };
   return {
     level: "missing",
     name: "git",
@@ -185,8 +185,8 @@ export async function checkProjectModels(project: string, access?: ModelAccess, 
   return verdicts.map((verdict) => {
     const name = verdict.usedBy.join(", ");
     return verdict.ok
-      ? { level: "ok" as const, name, detail: `${verdict.spec} answered (${(verdict.ms / 1000).toFixed(1)}s)` }
-      : { level: "missing" as const, name, detail: verdict.spec, more: [verdict.problem], fix: verdict.fix };
+      ? { level: "ok" as const, name, detail: `${verdict.modelId} answered (${(verdict.ms / 1000).toFixed(1)}s)` }
+      : { level: "missing" as const, name, detail: verdict.modelId, more: [verdict.problem], fix: verdict.fix };
   });
 }
 
@@ -271,7 +271,9 @@ export async function checkClaudeSubscription(
 ): Promise<Check[]> {
   const configs = [readProjectConfig(project), ...moduleConfigsOf(project).map((module) => readProjectConfig(project, module))];
   const named = [
-    ...new Set([...configs.flatMap((config) => modelsInUse(config)).map((used) => used.spec), ...also].filter((spec) => spec.startsWith("claude-code/"))),
+    ...new Set(
+      [...configs.flatMap((config) => modelsInUse(config)).map((used) => used.modelId), ...also].filter((modelId) => modelId.startsWith("claude-code/")),
+    ),
   ];
   if (named.length === 0) return [];
   const name = "Claude subscription";

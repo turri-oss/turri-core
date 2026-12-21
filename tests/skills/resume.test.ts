@@ -119,7 +119,7 @@ describe("a gate the user overrules", () => {
 });
 
 describe("the builds after a restart", () => {
-  it("build what the spec holds that is not built, and nothing twice", async () => {
+  it("build what the memento holds that is not built, and nothing twice", async () => {
     writePlain(dir, "app.plain", "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n\n# two\nTwo.\n");
     const ran: string[][] = [];
     const run = async (job: { buildDir: string; memento: { tree: object }; planned: { cases: { add: Array<{ funcId: string }> } } }) => {

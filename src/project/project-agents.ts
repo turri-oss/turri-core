@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readProjectConfig } from "./config.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { isProjectDir, projectRootOf } from "./paths.ts";
 
 /**
@@ -109,5 +109,5 @@ export function subagentAgentsFiles(cwd: string, folders: string[], writes?: str
 export function projectAgentsBlock(files: readonly AgentsFile[], options: { code?: boolean } = {}): string {
   if (files.length === 0) return "";
   const body = files.map((file) => `<agents-md path="${file.path}">\n${file.content}\n</agents-md>`).join("\n\n");
-  return renderPrompt("agents-guidance", { code: options.code === true, files: body });
+  return formatPrompt("agents-guidance", { code: options.code === true, files: body });
 }

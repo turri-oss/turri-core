@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createCopyResourceTool, isCodeResource, loadLinkedResources, specFolderOf } from "../../src/regenerate/resources.ts";
+import { createCopyResourceTool, isCodeResource, loadLinkedResources, resourceFolderOf } from "../../src/regenerate/resources.ts";
 
 let project: string;
 let code: string;
@@ -28,7 +28,7 @@ const resources = () =>
     },
     null,
     [project],
-    specFolderOf(code),
+    resourceFolderOf(code),
   );
 const call = (tool: { execute: unknown }, params: object) =>
   (tool.execute as (id: string, p: object) => Promise<{ content: Array<{ text: string }> }>)("id", params).then((result) => result.content[0]!.text);
@@ -36,7 +36,7 @@ const call = (tool: { execute: unknown }, params: object) =>
 describe("a linked resource longer than the prompt shows", () => {
   it("is shown cut, saying how long it is whole, where the rest is and to look there for what is not shown", () => {
     const [resource] = resources();
-    const whole = join(project, "plain_modules", ".turri", "spec", "app", "resources", "batch", "list_response.txt");
+    const whole = join(project, "plain_modules", ".turri", "memento", "app", "resources", "batch", "list_response.txt");
     expect(resource!.cutFrom).toBe(fixture.length);
     expect(resource!.whole).toBe(whole.split("\\").join("/"));
     expect(resource!.content).toContain(
@@ -44,25 +44,25 @@ describe("a linked resource longer than the prompt shows", () => {
     );
   });
 
-  it("is whole, byte for byte, in the module's spec folder - outside the codebase, which the scratch's ignore keeps out of history", () => {
+  it("is whole, byte for byte, in the module's resource folder - outside the codebase, which the scratch's ignore keeps out of history", () => {
     resources();
-    expect(readFileSync(join(project, "plain_modules", ".turri", "spec", "app", "resources", "batch", "list_response.txt"), "utf8")).toBe(fixture);
+    expect(readFileSync(join(project, "plain_modules", ".turri", "memento", "app", "resources", "batch", "list_response.txt"), "utf8")).toBe(fixture);
     expect(readFileSync(join(project, "plain_modules", ".turri", ".gitignore"), "utf8")).toMatch(/^\*$/m);
     expect(readdirSync(code)).toEqual([]);
   });
 
-  it("leaves in the spec folder only the files of the job loading it, the last job's gone", () => {
-    const stale = join(specFolderOf(code), "resources", "gone.md");
-    mkdirSync(join(specFolderOf(code), "resources"), { recursive: true });
+  it("leaves in the resource folder only the files of the job loading it, the last job's gone", () => {
+    const stale = join(resourceFolderOf(code), "resources", "gone.md");
+    mkdirSync(join(resourceFolderOf(code), "resources"), { recursive: true });
     writeFileSync(stale, "an earlier job's");
     resources();
-    expect(readdirSync(join(specFolderOf(code), "resources"))).toEqual(["batch"]);
+    expect(readdirSync(join(resourceFolderOf(code), "resources"))).toEqual(["batch"]);
   });
 
   it("is read by the agent's file tools and its shell where the prompt says it is, and written by neither", async () => {
     const { confinedTools } = await import("../../src/agent/confine.ts");
     const [resource] = resources();
-    const fence = confinedTools({ workdir: code, read: [code, specFolderOf(code)], write: [code], noBash: true });
+    const fence = confinedTools({ workdir: code, read: [code, resourceFolderOf(code)], write: [code], noBash: true });
     const tool = (name: string) =>
       fence.tools.find((candidate) => candidate.name === name)! as unknown as {
         execute: (id: string, p: object, ...rest: unknown[]) => Promise<{ content: Array<{ text?: string }> }>;
@@ -70,7 +70,7 @@ describe("a linked resource longer than the prompt shows", () => {
     const read = await tool("read").execute("id", { path: resource!.whole!, offset: 1, limit: 1 });
     expect(read.content[0]!.text).toContain("--batch");
     await expect(tool("write").execute("id", { path: resource!.whole!, content: "changed" })).rejects.toThrow(/outside this agent's write directory/);
-    expect(fence.note).toContain(specFolderOf(code));
+    expect(fence.note).toContain(resourceFolderOf(code));
   });
 
   it("is copied whole, byte for byte, to its code-copy path in the agent's folder - or where it says, never outside it", async () => {
@@ -122,7 +122,7 @@ describe("a linked resource that is code", () => {
       },
       null,
       [project],
-      specFolderOf(code),
+      resourceFolderOf(code),
     );
     const tool = createCopyResourceTool({ resources: loaded, dir: code });
     expect(await call(tool, { path: "src/services/ingest.py" })).toMatch(/^Not copied: src\/services\/ingest\.py is code .* never copy it, nor recreate it/);

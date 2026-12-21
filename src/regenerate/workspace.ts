@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { listFiles } from "../codebase/index.ts";
 import { MODULES_DIR, projectImplementationReqs, projectRootOf, RECORD_FILE, recordDirOf } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { probeCommandVersion, stackOf } from "../system/index.ts";
 
 /**
@@ -31,13 +31,13 @@ export interface WorkspaceInput {
   dir: string;
   /** Whether the agent has my_diff, which shows its work. */
   hasMyDiff: boolean;
-  /** The module's implementation reqs, which name its stack; read from its spec when not given. */
+  /** The module's implementation reqs, which name its stack; read from its memento when not given. */
   implementationReqs?: string[];
   /** For tests: a command's version, in place of asking this machine. */
   probe?: (command: string) => string | undefined;
 }
 
-/** The implementation reqs of the module a folder is part of - `plain_modules/<module>/...` - from its spec, imports in. */
+/** The implementation reqs of the module a folder is part of - `plain_modules/<module>/...` - from its memento, imports in. */
 function reqsOfModule(dir: string): string[] {
   const parts = resolve(dir).split(sep);
   const index = parts.lastIndexOf(MODULES_DIR);
@@ -61,7 +61,7 @@ export function workspaceBlock(input: WorkspaceInput): string {
       })
       .filter((version): version is string => version !== undefined);
     // What the build tools of a toolchain fetch from, and where it is kept, by the toolchain's name as `stackOf` gives it.
-    return renderPrompt("regenerate/workspace-toolchain", {
+    return formatPrompt("regenerate/workspace-toolchain", {
       toolchain: need.toolchain,
       found: versions.length > 0,
       versions: versions.join("; "),
@@ -72,7 +72,7 @@ export function workspaceBlock(input: WorkspaceInput): string {
       rust: need.toolchain === "Rust",
     });
   });
-  return renderPrompt("regenerate/workspace", {
+  return formatPrompt("regenerate/workspace", {
     dir: input.dir,
     empty: files.length === 0,
     // A record where it is kept: a `build-into:` folder's in turri's own (place.ts).

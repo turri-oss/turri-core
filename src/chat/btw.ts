@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ask, BEGIN, confinedTools, createExecutor, type AskUser, type AskUserRequest } from "../agent/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /** How many tool calls the side agent may make before it is told to answer. */
 export const SIDE_CALLS = 20;
@@ -113,7 +113,7 @@ export interface SideQuestion {
 
 export function sideQuestionPrompt(side: SideQuestion): string {
   const surface = side.surface?.trim() ?? "";
-  return renderPrompt("btw/side-question", {
+  return formatPrompt("btw/side-question", {
     hosted: surface !== "",
     surface,
     projectDir: side.projectDir,

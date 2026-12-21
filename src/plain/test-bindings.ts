@@ -6,7 +6,7 @@ import { PlainSyntaxError, UnsupportedBase64Content, MissingTestPlainFileError }
 import { relativeResourcePath, findLargeBase64Blob } from "./files.ts";
 import { PLAIN_SOURCE_FILE_EXTENSION } from "./frontmatter.ts";
 import { keptForParse } from "./parse-cache.ts";
-import { type MarshalledPlainSource, getFunctionalSpecs, CONFORMANCE_TESTS, ACCEPTANCE_TESTS } from "./spec.ts";
+import { type MarshalledPlainSource, getFunctionalSpecs, CONFORMANCE_TESTS, ACCEPTANCE_TESTS } from "./memento.ts";
 import { type TestPlainFile, loadFrontmatter, isTestPlainFile, parseTestPlainFileSource, validateScenarioConcepts, scenarioItem } from "./test-plain-file.ts";
 
 /** Port of project.py: a module with its base chain and the test plain files bound to its functionalities. */
@@ -144,7 +144,7 @@ export function bindTestPlainFiles(
 }
 
 /**
- * Throw for the first functionality of the chain, in render order, that has no test plain file bound to it.
+ * Throw for the first functionality of the chain, in regeneration order, that has no test plain file bound to it.
  * The sections of the file may be empty; the file itself is what the check asks for.
  */
 export function checkTestPlainFiles(chain: Array<[string, MarshalledPlainSource]>, bound: BoundTestPlainFile[]): void {
@@ -157,7 +157,7 @@ export function checkTestPlainFiles(chain: Array<[string, MarshalledPlainSource]
   }
 }
 
-/** Every functionality of the chain, in render order, with no test plain file bound to it. turri's: it lists them all. */
+/** Every functionality of the chain, in regeneration order, with no test plain file bound to it. turri's: it lists them all. */
 export function missingTestPlainFiles(chain: Array<[string, MarshalledPlainSource]>, bound: BoundTestPlainFile[]): Array<{ module: string; funcId: string }> {
   const boundFunctionalities = new Set(bound.map((item) => `${item.parsed.module}\0${item.parsed.funcId}`));
   const missing: Array<{ module: string; funcId: string }> = [];

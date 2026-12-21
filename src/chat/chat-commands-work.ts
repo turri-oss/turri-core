@@ -31,7 +31,7 @@ import {
   WORKING_DIR_PARAM,
 } from "./loop-tools.ts";
 import { checkPlainTool } from "./parse-tool.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import {
   bringUpOrRegenerateAgain,
   conformanceRefusal,
@@ -207,19 +207,19 @@ export function shownAfterCommand(
   react?: string,
 ): void {
   showCommandEntry(pi, ctx, { command, text, level, ...(echoed ? { echoed } : {}) });
-  const content = renderPrompt("chat/command-shown", { command, text, reacts: react !== undefined, react: react ?? "" });
+  const content = formatPrompt("chat/command-shown", { command, text, reacts: react !== undefined, react: react ?? "" });
   if (react === undefined) sendChatMessage(pi, { customType: COMMAND_OUTCOME, content, display: false });
   else sendChatMessage(pi, { customType: COMMAND_OUTCOME, content, display: false }, { triggerTurn: true, deliverAs: "followUp" });
 }
 
 export function toldAfterCommand(pi: ExtensionAPI, command: string, text: string, react: string): void {
-  const content = renderPrompt("chat/command-told", { command, text, react });
+  const content = formatPrompt("chat/command-told", { command, text, react });
   sendChatMessage(pi, { customType: COMMAND_OUTCOME, content, display: false }, { triggerTurn: true, deliverAs: "followUp" });
 }
 
-export const COMMAND_STARTED_REACTION = renderPrompt("chat/command-started");
-export const CONFORM_STEPS_REACTION = renderPrompt("chat/conform-steps");
-export const CONFORM_REFUSED_REACTION = renderPrompt("chat/conform-refused");
+export const COMMAND_STARTED_REACTION = formatPrompt("chat/command-started");
+export const CONFORM_STEPS_REACTION = formatPrompt("chat/conform-steps");
+export const CONFORM_REFUSED_REACTION = formatPrompt("chat/conform-refused");
 
 export async function echoCommand(pi: ExtensionAPI, command: string): Promise<void> {
   try {
@@ -369,7 +369,7 @@ export function conformTool(options: {
       "Write and run the black-box conformance tests of a module's functional specs - the ones named, or every one with " +
       "scenarios - on the code as it is built, in a pulse of their own - every functional spec tested in one, as far as a size " +
       "guardrail lets, or one a functional spec when the user asks for that: each implements exactly the functional spec's " +
-      "conformance and acceptance scenarios, at least one test each, by the spec's test reqs, runs them with the whole suite " +
+      "conformance and acceptance scenarios, at least one test each, by the memento's test reqs, runs them with the whole suite " +
       "the module inherits, and, where one fails, fixes the test or the code, whichever is wrong. What they are written for is " +
       "recorded apart from the code. The work loop starts these pulses by itself for every functional spec with scenarios whose " +
       "tests are behind, once the module's code is built; conform starts them now, or for the functional specs named - those alone: the module's others stay behind until conform names none, or the module is regenerated. " +
@@ -377,7 +377,7 @@ export function conformTool(options: {
       "scenarios, its code untouched; with from_scratch, the module's whole tests folder is taken out and written again, at " +
       "the tip of each chain it is built in, as regenerate from scratch does its code. A " +
       "functional spec with no scenarios - no test plain file - is refused: there is nothing to test until scenarios " +
-      "are written. So is one the spec does not have, and a module with scenarios that skipped a step of adding tests - " +
+      "are written. So is one the memento does not have, and a module with scenarios that skipped a step of adding tests - " +
       "no test reqs, or no conformance testing script: the refusal names the next step. While conformance tests " +
       "are off it is refused too: they make each change take about twice as long, and turning them on is the person's - " +
       "with /conform - never yours.",

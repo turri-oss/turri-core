@@ -86,11 +86,11 @@ describe("a person's chat back in reach", () => {
 
   it("goes to harness-model once it can be reached", async () => {
     const world = runtime([A, B]);
-    let named: ChatModelNamed = { spec: "counting/model-z" };
+    let named: ChatModelNamed = { modelId: "counting/model-z" };
     const one = chat(world, nothingSent(), B, () => named);
     await one.check();
     expect(one.ctx.model).toMatchObject({ provider: "turri", id: "nothing-sent" });
-    named = { spec: "counting/model-a" };
+    named = { modelId: "counting/model-a" };
     await one.check();
     expect(one.ctx.model).toEqual(A);
   });
@@ -123,7 +123,7 @@ describe("turri's stand-in among pi's models", () => {
     await two.check();
     await three.check();
     expect(world.listed("turri", "nothing-sent")).toBe(true);
-    named = { spec: "counting/model-b" };
+    named = { modelId: "counting/model-b" };
     await one.check();
     expect(world.listed("turri", "nothing-sent")).toBe(true);
     three.follower.closed();
@@ -138,12 +138,12 @@ describe("turri's stand-in among pi's models", () => {
     const standIn = nothingSent();
     let named: ChatModelNamed = BROKEN;
     const parked = chat(world, standIn, A, () => named);
-    named = { spec: "counting/model-a" };
+    named = { modelId: "counting/model-a" };
     const one = chat(world, standIn, undefined, () => named);
     await one.check();
     named = BROKEN;
     await parked.check();
-    named = { spec: "counting/model-a" };
+    named = { modelId: "counting/model-a" };
     // Chosen in pi's /model, the person on B before.
     one.ctx.model = world.registry.find("turri", "nothing-sent")!;
     expect(await one.follower.selected(one.ctx as never, B as never)).toBe(true);

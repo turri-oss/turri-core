@@ -17,7 +17,7 @@ beforeEach(() => {
   project = realpathSync(mkdtempSync(join(tmpdir(), "turri-agent-shell-")));
   code = join(project, "plain_modules", "app", "code");
   mkdirSync(code, { recursive: true });
-  writeFileSync(join(project, "app.plain"), "the spec\n");
+  writeFileSync(join(project, "app.plain"), "the memento\n");
 });
 afterEach(() => rmSync(project, { recursive: true, force: true }));
 
@@ -55,7 +55,7 @@ describe("an agent's command", () => {
     // A path the check cannot read - built at run time - and no wall under it.
     const shell = agentShell({ workdir: code }, { wall: { kind: "none", why: "for the test" } });
     const result = await shell.run('P=$(dirname "$(dirname "$(dirname "$PWD")")"); echo changed > "$P/app.plain"; echo mine > mine.txt');
-    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the spec\n");
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the memento\n");
     expect(readFileSync(join(code, "mine.txt"), "utf8")).toBe("mine\n");
     expect(result.output).toContain("[turri put back app.plain as it was before this command");
   });
@@ -64,9 +64,9 @@ describe("an agent's command", () => {
     const shell = agentShell({ workdir: code });
     const result = await shell.run('P=$(dirname "$(dirname "$(dirname "$PWD")")"); echo changed > "$P/app.plain"');
     // Seatbelt refuses the write; bubblewrap never shows the command the project, so it writes to a throwaway file of
-    // its own. Either way the spec is as it was - and not because the audit put it back.
+    // its own. Either way the memento is as it was - and not because the audit put it back.
     if (sandboxAvailable().kind === "seatbelt") expect(result.exitCode).not.toBe(0);
-    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the spec\n");
+    expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the memento\n");
     expect(result.output).not.toContain("turri put back");
   });
 
@@ -77,9 +77,9 @@ describe("an agent's command", () => {
       const { sink, lines } = logged();
       const running = withActivity(sink, () => shell.run("sleep 2"));
       await new Promise((resolve) => setTimeout(resolve, 700));
-      writeFileSync(join(project, "app.plain"), "the spec, as the person saved it\n");
+      writeFileSync(join(project, "app.plain"), "the memento, as the person saved it\n");
       const result = await running;
-      expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the spec, as the person saved it\n");
+      expect(readFileSync(join(project, "app.plain"), "utf8")).toBe("the memento, as the person saved it\n");
       expect(result.output).not.toContain("turri put back");
       expect(lines).toEqual([
         expect.stringMatching(

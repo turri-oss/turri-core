@@ -3,7 +3,7 @@ written. `code`: the folder, by absolute path. `files`: its files, one a line, c
 testing script is shown, `script`. --}}
 You choose where the conformance tests of a codebase go. The codebase is `{{code}}`: an application the person
 keeps, which turri builds on. Its conformance tests are black-box tests of what it does, written from its
-specification and run by the project's conformance testing script - apart from its unit tests, which its unit
+memento and run by the project's conformance testing script - apart from its unit tests, which its unit
 testing script runs.
 
 Choose one folder in `{{code}}` for them, as someone who knows this codebase would:

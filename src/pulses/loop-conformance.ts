@@ -12,9 +12,9 @@ import { type ModuleState, testsDirOf, tipEntry } from "./loop-state.ts";
 
 /**
  * What the conformance tests are to be written for now: of what the code is built from, the functional specs with
- * scenarios, with the test reqs as the spec has them. `from`: the tests the work starts from - what a running pulse will land, when the work
+ * scenarios, with the test reqs as the memento has them. `from`: the tests the work starts from - what a running pulse will land, when the work
  * after it is planned ahead - else the tests record as it is. Read from the record alone, a pulse still writing a
- * functional spec's tests would not count them: one whose code is behind the spec would be planned out, its tests
+ * functional spec's tests would not count them: one whose code is behind the memento would be planned out, its tests
  * taken out again once they landed.
  */
 export const conformanceOf = (state: ModuleState, memento: MementoSnapshot, from?: MarshalledPlainSource, narrowed = true): MarshalledPlainSource => {
@@ -41,7 +41,7 @@ export const conformanceWanted = (state: ModuleState, memento: MementoSnapshot):
 /**
  * The step of adding tests a codebase skipped - its functional specs have scenarios, and it has no test reqs or no
  * conformance testing script: no conformance pulse of it starts, in the loop or from conform, and it
- * waits on that step until the spec or the scripts change.
+ * waits on that step until the memento or the scripts change.
  */
 export const gapOf = (state: ModuleState, memento: MementoSnapshot) => {
   const tip = tipEntry(state);

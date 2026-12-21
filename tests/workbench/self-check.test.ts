@@ -63,7 +63,7 @@ describe("the coding agent told to check its own work", () => {
   });
 
   it("and the reviewer told to check a test it doubts - only when it can", () => {
-    const options = { buildDir: "/b", what: "the change", spec: "<spec>", forChange: true };
+    const options = { buildDir: "/b", what: "the change", memento: "<memento>", forChange: true };
     expect(unitReviewTask({ ...options, canItFail: true })).toContain("A test you doubt can fail, check: can_it_fail");
     expect(unitReviewTask(options)).not.toContain("can_it_fail");
   });

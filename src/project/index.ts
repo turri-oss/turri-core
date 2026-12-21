@@ -64,7 +64,7 @@ export {
 } from "./config-diagnostics.ts";
 export {
   commandTimeoutMs,
-  configForSpec,
+  configForPlainFile,
   configOverrides,
   debugMode,
   DEFAULT_CACHE_KEEP_MB,
@@ -96,12 +96,12 @@ export {
   configuredModel,
   inheritModel,
   modelOnly,
-  modelSpec,
+  formatModelChoice,
   projectModels,
   ROLE_THINKING,
   roleModel,
   roleTurnLimitMs,
-  splitModelSpec,
+  parseModelChoice,
 } from "./config-models.ts";
 export { readConfigFile } from "./config-read.ts";
 export { CONFORMANCE_OFF_REFUSAL, conformanceBlock, conformanceTestsOn, conformanceTestsOnIn, turnOnConformanceTests } from "./conformance-switch.ts";

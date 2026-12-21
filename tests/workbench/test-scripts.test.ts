@@ -144,7 +144,7 @@ describe("the testing scripts, in an agent's prompt", () => {
   it("carry the unit testing script to the coding agent, and the conformance testing script to the conformance agent alone", async () => {
     put("test_scripts/run_unittests_python.sh", "#!/bin/bash\necho unit-script\n");
     put("test_scripts/run_conformance_tests_python.sh", "#!/bin/bash\necho conformance-script\n");
-    // Linked from the spec too: it still comes once, as a testing script, never as a resource.
+    // Linked from the memento too: it still comes once, as a testing script, never as a resource.
     writeFileSync(
       join(root, "app.plain"),
       "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- Run with [the runner](test_scripts/run_conformance_tests_python.sh).\n\n***functional specs***\n\n# it-prints-hello\nIt prints hello.\n",

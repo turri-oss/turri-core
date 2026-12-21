@@ -9,7 +9,7 @@ import { runConformanceScript, runUnitScript, setScriptTimeoutForTests } from ".
 
 /**
  * An integration embedded in a host codebase, laid out like my-awesome-crm: the host at the top,
- * its specs, config.yaml and plain_modules in plain/, and testing scripts that find the host from
+ * its mementos, config.yaml and plain_modules in plain/, and testing scripts that find the host from
  * their own place and merge the generated package into it.
  */
 let host: string;
@@ -44,7 +44,7 @@ const embedded = (extra = "") =>
   ].join("\n");
 
 describe("testing-scripts-run-on: in-place", () => {
-  it("is read from the project's config.yaml, beside the specs", () => {
+  it("is read from the project's config.yaml, beside the mementos", () => {
     expect(readProjectConfig(project).testingScriptsRunOn).toBe("in-place");
     expect(readProjectConfig(host).testingScriptsRunOn).toBeUndefined();
     writeFileSync(join(host, "config.yaml"), "testing-scripts-run-on: copy\n");

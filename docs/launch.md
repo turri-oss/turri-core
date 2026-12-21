@@ -89,4 +89,4 @@ turri launch [file.plain] [--in-module <module>] [--guidance <text>] [--model <p
 
 The same, without the chat: one launch of the codebase's last commit, the agent on `coding-model`, thinking low (or `--model`; without either, [pi](https://pi.dev)'s default), given the project's AGENTS.md and what `--guidance <text>` says. It stays in the foreground with the servers' output; `Ctrl-C` stops them. If it does not get there, launch from the chat instead.
 
-`turri regenerate` and `conform` end a build that landed with `To try it: turri launch <spec>`.
+`turri regenerate` and `conform` end a build that landed with `To try it: turri launch <memento>`.

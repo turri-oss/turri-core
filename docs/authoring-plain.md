@@ -12,7 +12,7 @@ my-project/
   users.plain          # another module, perhaps one with `base: [app]`
   template/            # import modules: shared definitions and reqs
   tests/               # test plain files: tests/<module>/<func-id>.plain, one a functional spec
-  resources/           # files specs link to: schemas, API specs, sample data
+  resources/           # files mementos link to: schemas, API contracts, sample data
     interface/         # interface files: the exact interface, a file a surface
     annex/             # annexes: the exact detail of a module's implementation reqs
   test_scripts/        # scripts that run the unit and conformance tests
@@ -137,7 +137,7 @@ A requirement beyond the stack - storage, an outside service - is added on top o
 | `test-plain-files.md` | test plain files in `tests/<module>/`, their two sections and their scenarios, keeping them in step with the functional specs, and writing scenarios once the person asks for tests - test reqs, the conformance testing script, then the scenarios |
 | `impl-reqs.md` | HOW not WHAT, unit tests live here, what belongs and what does not |
 | `test-reqs.md` | conformance tests only, what belongs, test types |
-| `concise-specs.md` (+ two example banks) | keeping \*\*\*plain short enough for a person to review: no obvious lines, plain words, no uncheckable adjectives, no hedging |
+| `concise-memento.md` (+ two example banks) | keeping \*\*\*plain short enough for a person to review: no obvious lines, plain words, no uncheckable adjectives, no hedging |
 | `bullet-continuation.md` | bullets and continuation lines in the definitions, implementation reqs and test reqs |
 | `linked-resources.md` | a linked resource is one text file on disk, or a PNG or JPEG image for a model that reads images; protocol artifacts are linked, never transcribed |
 | `interface-files.md` | the exact interface in `resources/interface/`: a file a surface, in the surface's own standard, defined by a concept, every entry naming its functional specs by func-id |
@@ -169,12 +169,12 @@ Every skill in `genome/skills/` can be run from a conversation; most are also us
 | start a project | ask, in the conversation: turri writes it itself, with no skill |
 | add to \*\*\*plain | ask in the conversation: it writes a concept, a functional spec - with no test plain file, until you ask for its tests - a req or a linked resource itself, by the rules in its prompt, as a \*\*\*plain diff - and, once you ask for tests, the scenarios (see [tests](#tests-when-they-are-asked-for)) |
 | check what is written | `analyze-2-func-specs`, `analyze-func-specs`, `resolve-section-ownership` |
-| fix what is written | `break-down-func-spec`, `resolve-spec-conflict`, `debug-specs` |
+| fix what is written | `break-down-func-spec`, `resolve-spec-conflict`, `debug-memento` |
 | restructure modules | `refactor-module`, `consolidate-concepts` |
 | move a module from the old syntax | `convert-old-syntax` - one module at a time, the lowest of its chain first: it proposes the func-ids and scenario-ids, and once the person confirms them writes the module and its test plain files in one \*\*\*plain diff, word for word, then validates it; it regenerates nothing |
 | set up the project to build | `implement-unit-testing-script`, `implement-conformance-testing-script` |
 
-`debug-specs` is the one for a running application that misbehaves: it reads the generated code to find the cause, traces it back to \*\*\*plain, and fixes only the `.plain` files.
+`debug-memento` is the one for a running application that misbehaves: it reads the generated code to find the cause, traces it back to \*\*\*plain, and fixes only the `.plain` files.
 
 ## Checking \*\*\*plain
 

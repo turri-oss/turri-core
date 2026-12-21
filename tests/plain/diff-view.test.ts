@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { locateDiffLines } from "../../src/plain/diff-where.ts";
 
-describe("line numbers in a spec diff", () => {
-  // The diff is of the spec as read - what app.plain imports laid into it - so its own numbers are not the file's.
+describe("line numbers in a ***plain diff", () => {
+  // The diff is of the memento as read - what app.plain imports laid into it - so its own numbers are not the file's.
   const app = ["---", "imports:", "  - common", "---", "", "***functional specs***", "", "- A :User: signs in.", ""].join("\n");
   const common = ["***definitions***", "", "- :User: is a person.", ""].join("\n");
-  const spec = [
+  const plainSource = [
     "--- a/app.plain",
     "+++ b/app.plain",
     "@@ -1,5 +1,6 @@",
@@ -24,8 +24,8 @@ describe("line numbers in a spec diff", () => {
   ];
 
   it("places each added and unchanged line where it is written - its file, and its line there - and a removed line nowhere", () => {
-    const where = locateDiffLines(spec, files);
-    const lines = spec.split("\n");
+    const where = locateDiffLines(plainSource, files);
+    const lines = plainSource.split("\n");
     const at = (text: string) => where[lines.indexOf(text)];
     // Each with the section it is in, in its file.
     expect(at(" ***definitions***")).toEqual({ file: "template/common.plain", line: 1, section: "***definitions***", written: "***definitions***" });
@@ -36,11 +36,11 @@ describe("line numbers in a spec diff", () => {
   });
 });
 
-describe("placing a spec diff's lines in their files", () => {
-  // The module's own definition with a link comes after a context line of a template it imports - as the spec reads.
+describe("placing a ***plain diff's lines in their files", () => {
+  // The module's own definition with a link comes after a context line of a template it imports - as the memento reads.
   const common = { name: "template/crm_common.plain", text: "***definitions***\n\n- :Provider: is a CRM.\n" };
   const own = { name: "hubspot.plain", text: "***definitions***\n\n- :HubSpotMapping: is described in [resources/mapping.md](resources/mapping.md).\n" };
-  const spec = [
+  const plainSource = [
     "--- a/hubspot.plain",
     "+++ b/hubspot.plain",
     "@@ -1,3 +1,5 @@",
@@ -51,7 +51,7 @@ describe("placing a spec diff's lines in their files", () => {
   ].join("\n");
 
   it("finds a line with a link in the file it is written in - the link as the parser renders it - never in the template beside it", () => {
-    const where = locateDiffLines(spec, [own, common]);
+    const where = locateDiffLines(plainSource, [own, common]);
     expect(where[5]).toEqual({
       file: "hubspot.plain",
       line: 3,
@@ -92,7 +92,7 @@ describe("placing a spec diff's lines in their files", () => {
   });
 
   it("says a linked resource's content changed - which item links it, in which file, and its new hash", async () => {
-    const { resourceDiff } = await import("../../src/plan/spec-steps.ts");
+    const { resourceDiff } = await import("../../src/plan/plain-steps.ts");
     const item = (digest: string) =>
       JSON.stringify({
         markdown: "- :HubSpotMapping: is described in `[resource]resources/mapping.md`.",

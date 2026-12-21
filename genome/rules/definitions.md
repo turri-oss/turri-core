@@ -32,7 +32,7 @@ When writing or editing a `***definitions***` section in a `.plain` file, always
 | `:AcceptanceTest:` / `:AcceptanceTests:` | The black-box tests written from the functional specs' acceptance scenarios, run by the conformance testing script |
 
 ## Conciseness
-- A definition is one plain sentence plus, where needed, its attributes — see `concise-specs.md`
+- A definition is one plain sentence plus, where needed, its attributes — see `concise-memento.md`
 - Never restate the concept name as its own definition, and never explain why the concept exists
 
 ## Define before use

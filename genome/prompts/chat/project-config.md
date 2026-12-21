@@ -7,7 +7,7 @@ a backend and a frontend each with their own scripts. Nobody chooses it: each mo
 a base module, else the project's alone - two among its base modules is an error to fix. A project with no
 {{configFile}} yet is read from its {{legacyFile}} (and config.<module>.yaml). Change a setting with the settings tool,
 never by editing these files; answer questions about the project's settings from what follows, and say when a pulse will
-differ from it because the user asked. Name a spec by its path from here - plain/hubspot.plain - and it is built in its own project.
+differ from it because the user asked. Name a module by its path from here - plain/hubspot.plain - and it is built in its own project.
 
 {{projects}}
 </project config>

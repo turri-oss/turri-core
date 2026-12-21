@@ -2,11 +2,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { adoptLegacyConfig, CONFIG_FILE, moduleConfigFileIn, moduleConfigsOf } from "./config-files.ts";
 import { CONFIG_KEYS } from "./config-schema.ts";
-import { configForSpec, readProjectConfig } from "./config.ts";
+import { configForPlainFile, readProjectConfig } from "./config.ts";
 import { readConfigFile } from "./config-read.ts";
 import { configModuleFor } from "./config-module.ts";
 import { withSetting, writeSetting } from "./config-edit.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * Whether a project's functional specs are conformance tested: `conformance-tests:` in its config, a module's own file's
@@ -27,7 +27,7 @@ export const CONFORMANCE_OFF_REFUSAL =
 /** Whether a module's functional specs are conformance tested: its own file's `conformance-tests:` over the project's. */
 export function conformanceTestsOn(plainFile: string): boolean {
   try {
-    return configForSpec(resolve(plainFile)).conformanceTests === true;
+    return configForPlainFile(resolve(plainFile)).conformanceTests === true;
   } catch {
     return false;
   }
@@ -70,5 +70,5 @@ export function turnOnConformanceTests(project: string, plainFile?: string): str
  * turned on, and that it may offer it.
  */
 export function conformanceBlock(on: boolean): string {
-  return renderPrompt("chat/conformance-switch", { on });
+  return formatPrompt("chat/conformance-switch", { on });
 }

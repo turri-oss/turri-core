@@ -5,14 +5,14 @@ import { currentJob, maskSecrets, pulseWrote, reportActivity, reportTranscript }
 import { debugMode, ensureInScratch, MODULES_DIR, projectRootOf, scratchDir } from "../project/index.ts";
 
 /**
- * Every render agent's whole conversation, streamed to a file of its own as it happens: an agent of a pulse's for as
+ * Every regeneration agent's whole conversation, streamed to a file of its own as it happens: an agent of a pulse's for as
  * long as the pulse runs - what the diagnosis of a failure reads - and kept after it in debug mode alone (`debug:`,
  * pulse-files.ts); an agent outside a pulse only in debug mode.
  *
  * A job's transcript keeps a tool call's arguments to 600 characters and its result to 2000, and only while pi is
  * running. When an agent goes wrong, what it was actually
- * given and what actually came back is what there is to go on. So each agent a render starts -
- * coding, conformance, repair, the spec-steps planner - writes everything to `.turri/debug/`
+ * given and what actually came back is what there is to go on. So each agent a pulse starts -
+ * coding, conformance, repair, the plain-steps planner - writes everything to `.turri/debug/`
  * in the project: the system prompt, every prompt, its replies and thinking as they stream, every
  * tool call with its arguments and its whole result, each response's stop reason and usage, and the
  * provider's retries and errors.
@@ -20,7 +20,7 @@ import { debugMode, ensureInScratch, MODULES_DIR, projectRootOf, scratchDir } fr
  * Each event is on disk the moment it arrives, so a crashed or killed run leaves its log up to
  * the moment it stopped, and `tail -f` follows an agent live. The folder is in the project, not in
  * `plain_modules`, so no agent can read another's log. A log that cannot be written is given up
- * on, never allowed to fail the render.
+ * on, never allowed to fail the regeneration.
  */
 
 /** `.turri/debug` in the project: beside `plain_modules`, never inside it. */
@@ -98,7 +98,7 @@ export function startDebugLog(session: DebuggedSession, options: { cwd: string; 
       appendFileSync(file, maskSecrets(text));
     } catch (error) {
       // Given up on, not retried: a disk that is full or a folder that went is not going to
-      // come back mid-turn, and the render matters more than its log.
+      // come back mid-turn, and the regeneration matters more than its log.
       broken = true;
       reportActivity(`debug log stopped: ${error instanceof Error ? error.message : String(error)}`);
     }

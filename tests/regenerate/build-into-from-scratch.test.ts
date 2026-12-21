@@ -204,7 +204,7 @@ describe("regenerating from scratch in a folder built into", () => {
         // Only the marker is written: the record as it was, read without the functional specs to build again.
         expect(readTakeOut(app)).toEqual({ specs: ["a:one", "a:two", "a:three"], top: "a", takenOut: false });
         expect(readFileSync(join(app, ".turri", "build-into", "code", RECORD_FILE), "utf8")).toBe(record);
-        expect(takeOutNote(loop.drift("a.plain"))).toBe("a: 3 functional specs taken out of 6 files, then built again; code no spec describes is kept.");
+        expect(takeOutNote(loop.drift("a.plain"))).toBe("a: 3 functional specs taken out of 6 files, then built again; code no memento describes is kept.");
         await loop.drain();
       },
       (name) => `Adds ${name}() anew.`,

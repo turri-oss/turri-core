@@ -1,7 +1,7 @@
 import { ModelRegistry, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { EXTENSION_PROVIDERS, installedProviders, runtimeWithProviders } from "./installed-providers.ts";
 import { AGENT_ROLES, projectModels, roleModel, type ProjectConfig } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * Whether the models a project's config names answer, with the credentials this machine has - for any provider pi
@@ -13,7 +13,7 @@ import { renderPrompt } from "../prompts/index.ts";
 
 /** A model the config uses, and which of its settings name it. */
 export interface UsedModel {
-  spec: string;
+  modelId: string;
   usedBy: string[];
   /** How hard it thinks, as the first setting naming it says - none written, as the agents run it: low at least. */
   thinking?: string;
@@ -24,10 +24,10 @@ export function modelsInUse(config: Pick<ProjectConfig, "harnessModel" | "coding
   const used = new Map<string, string[]>();
   const thinking = new Map<string, string>();
   const add = (choice: { model?: string; thinking?: string } | undefined, by: string) => {
-    const spec = choice?.model;
-    if (spec === undefined) return;
-    used.set(spec, [...(used.get(spec) ?? []), by]);
-    if (!thinking.has(spec) && choice?.thinking !== undefined) thinking.set(spec, choice.thinking);
+    const modelId = choice?.model;
+    if (modelId === undefined) return;
+    used.set(modelId, [...(used.get(modelId) ?? []), by]);
+    if (!thinking.has(modelId) && choice?.thinking !== undefined) thinking.set(modelId, choice.thinking);
   };
   const { harness, coding } = projectModels(config);
   add(harness, "harness-model");
@@ -39,11 +39,15 @@ export function modelsInUse(config: Pick<ProjectConfig, "harnessModel" | "coding
     add(roleModel(config, role), `models.${role}`);
   }
   add(config.models?.default, "models.default");
-  return [...used].map(([spec, usedBy]) => ({ spec, usedBy: [...new Set(usedBy)], ...(thinking.has(spec) ? { thinking: thinking.get(spec)! } : {}) }));
+  return [...used].map(([modelId, usedBy]) => ({
+    modelId,
+    usedBy: [...new Set(usedBy)],
+    ...(thinking.has(modelId) ? { thinking: thinking.get(modelId)! } : {}),
+  }));
 }
 
 export type ModelVerdict =
-  { ok: true; spec: string; usedBy: string[]; ms: number } | { ok: false; spec: string; usedBy: string[]; problem: string; fix: string };
+  { ok: true; modelId: string; usedBy: string[]; ms: number } | { ok: false; modelId: string; usedBy: string[]; problem: string; fix: string };
 
 /** What it takes to talk to a model: pi's runtime, or a stand-in for tests. */
 export interface ModelAccess {
@@ -134,7 +138,7 @@ export async function piModelAccess(): Promise<ModelAccess> {
       try {
         const reply = await runtime.completeSimple(
           model as Parameters<typeof runtime.completeSimple>[0],
-          { messages: [{ role: "user", content: renderPrompt("doctor/model-check"), timestamp: Date.now() }] },
+          { messages: [{ role: "user", content: formatPrompt("doctor/model-check"), timestamp: Date.now() }] },
           {
             maxTokens: reasoning !== undefined ? 2048 : 64,
             ...(reasoning !== undefined ? { reasoning: reasoning as never } : {}),
@@ -200,11 +204,17 @@ function commonPrefix(a: string, b: string): number {
 /** Each model the config uses, tried: answered, or what is wrong and what to do. One request a model. */
 export async function checkModels(models: UsedModel[], access: ModelAccess, options: { bedrockRegion?: string } = {}): Promise<ModelVerdict[]> {
   return Promise.all(
-    models.map(async ({ spec, usedBy, thinking }): Promise<ModelVerdict> => {
-      const slash = spec.indexOf("/");
+    models.map(async ({ modelId, usedBy, thinking }): Promise<ModelVerdict> => {
+      const slash = modelId.indexOf("/");
       if (slash === -1)
-        return { ok: false, spec, usedBy, problem: "not provider/model-id", fix: "write it as provider/model-id - amazon-bedrock/global.openai.gpt-6-astra" };
-      const [provider, id] = [spec.slice(0, slash), spec.slice(slash + 1)];
+        return {
+          ok: false,
+          modelId,
+          usedBy,
+          problem: "not provider/model-id",
+          fix: "write it as provider/model-id - amazon-bedrock/global.openai.gpt-6-astra",
+        };
+      const [provider, id] = [modelId.slice(0, slash), modelId.slice(slash + 1)];
       const model = access.find(provider, id);
       if (model === undefined) {
         const known = access.known(provider);
@@ -214,17 +224,17 @@ export async function checkModels(models: UsedModel[], access: ModelAccess, opti
           if (extension !== undefined)
             return {
               ok: false,
-              spec,
+              modelId,
               usedBy,
               problem: `${provider} - ${extension.label} - is not there`,
               fix: `install its pi extension: ${extension.install} - with ${extension.signIn}`,
             };
-          return { ok: false, spec, usedBy, problem: `pi knows no provider ${provider}`, fix: "use a provider pi supports - https://pi.dev" };
+          return { ok: false, modelId, usedBy, problem: `pi knows no provider ${provider}`, fix: "use a provider pi supports - https://pi.dev" };
         }
         const close = closestModels(id, known);
         return {
           ok: false,
-          spec,
+          modelId,
           usedBy,
           problem: `pi knows no model ${id} at ${provider}`,
           fix:
@@ -236,14 +246,14 @@ export async function checkModels(models: UsedModel[], access: ModelAccess, opti
       const started = Date.now();
       // How the agents run it: as the config says, else low - a role's own default is at least that.
       const problem = await access.ask(model, thinking ?? "low");
-      if (problem === undefined) return { ok: true, spec, usedBy, ms: Date.now() - started };
+      if (problem === undefined) return { ok: true, modelId, usedBy, ms: Date.now() - started };
       const said =
         problem
           .split("\n")
           .find((line) => line.trim() !== "")
           ?.trim()
           .slice(0, 300) ?? problem;
-      return { ok: false, spec, usedBy, problem: said, fix: fixFor(provider, problem, provider === "amazon-bedrock" ? options.bedrockRegion : undefined) };
+      return { ok: false, modelId, usedBy, problem: said, fix: fixFor(provider, problem, provider === "amazon-bedrock" ? options.bedrockRegion : undefined) };
     }),
   );
 }

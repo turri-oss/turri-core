@@ -1,7 +1,7 @@
 import {
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
-  extractConceptsFromSpecText,
+  extractConceptsFromText,
   DEFAULT_CONCEPTS,
   extractConceptsFromDefinition,
   FUNCTIONAL_REQUIREMENTS,
@@ -14,7 +14,7 @@ import {
 import { marksRegenerateAgain } from "../codebase/index.ts";
 import { reportActivity, reportStage } from "../context/index.ts";
 import { record, firstLine } from "../ledger/index.ts";
-import type { SpecChange as PlainChange } from "./spec-steps.ts";
+import type { PlainChange } from "./plain-steps.ts";
 import { type DraftJob, type PlanInput, netChanges, checkDraft } from "./chunk-draft.ts";
 import {
   shortTitle,
@@ -86,7 +86,7 @@ function linesOf(change: PlainChange): number {
 
 /** The concepts a text names, reserved ones left out. */
 function namedIn(text: string): string[] {
-  return extractConceptsFromSpecText(text).filter((concept) => !DEFAULT_CONCEPTS.has(concept));
+  return extractConceptsFromText(text).filter((concept) => !DEFAULT_CONCEPTS.has(concept));
 }
 
 /** The concept a definition defines, from its text. */

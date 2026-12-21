@@ -6,5 +6,5 @@
 This directory holds the conformance tests of every functionality built so far - this module's
 and those of its base modules, copied up with their code. Tests for other functionalities
 must keep passing: leave them as they are. If tests for this functionality are among them, from an
-earlier version of the specification, bring them in line with its scenarios as they are now: a test for
+earlier version of the memento, bring them in line with its scenarios as they are now: a test for
 each scenario, and none for a scenario taken out.

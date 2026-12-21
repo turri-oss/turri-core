@@ -30,9 +30,9 @@ export const TEST_PLAIN_FILES = "test plain files";
 /** The sections whose content is a list of `- ` items. */
 export const LIST_SECTION_HEADINGS = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS];
 
-export const ALLOWED_SPECIFICATION_HEADINGS = [...LIST_SECTION_HEADINGS, FUNCTIONAL_REQUIREMENTS];
+export const ALLOWED_SECTION_HEADINGS = [...LIST_SECTION_HEADINGS, FUNCTIONAL_REQUIREMENTS];
 
-export const ALLOWED_IMPORT_SPECIFICATION_HEADINGS = LIST_SECTION_HEADINGS;
+export const ALLOWED_IMPORT_SECTION_HEADINGS = LIST_SECTION_HEADINGS;
 
 /**
  * A func-id or scenario-id: segments of lowercase letters and digits, with one hyphen between segments. So a hyphen
@@ -50,7 +50,7 @@ export interface CodeVariable {
 }
 
 /** An item of a list section: definitions, implementation reqs, test reqs. */
-export interface SpecificationItem {
+export interface MementoItem {
   markdown: string;
   linked_resources?: LinkedResource[];
   code_variables?: CodeVariable[];
@@ -75,7 +75,7 @@ export interface FunctionalSpecItem {
 }
 
 /** A functional spec inherited through `base`, with the module it belongs to. */
-export interface InheritedSpecificationItem extends FunctionalSpecItem {
+export interface InheritedFunctionalSpecItem extends FunctionalSpecItem {
   module: string;
 }
 
@@ -99,15 +99,15 @@ export function getInheritedFunctionalSpecs(
   tree: MarshalledPlainSource,
   replaceCodeVariables = true,
 ): Array<{ module: string; funcId: string; spec: string; conformanceTests: ScenarioText[]; acceptanceTests: ScenarioText[] }> {
-  const items = (tree[BASE_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined) ?? [];
+  const items = (tree[BASE_FUNCTIONAL_SPECS] as InheritedFunctionalSpecItem[] | undefined) ?? [];
   return items.map((item) => {
     const codeVariables: Record<string, string> = {};
     const scenarios = (list: ScenarioItem[] | undefined) =>
-      (list ?? []).map((scenario) => ({ id: scenario.id, text: getSpecificationItemMarkdown(scenario, codeVariables, replaceCodeVariables, "text") }));
+      (list ?? []).map((scenario) => ({ id: scenario.id, text: getItemMarkdown(scenario, codeVariables, replaceCodeVariables, "text") }));
     return {
       module: item.module,
       funcId: item.id,
-      spec: getSpecificationItemMarkdown(item, codeVariables, replaceCodeVariables),
+      spec: getItemMarkdown(item, codeVariables, replaceCodeVariables),
       conformanceTests: scenarios(item[CONFORMANCE_TESTS]),
       acceptanceTests: scenarios(item[ACCEPTANCE_TESTS]),
     };
@@ -119,9 +119,9 @@ export interface MarshalledPlainSource {
   [heading: string]: unknown;
 }
 
-export function getSpecificationItems(tree: MarshalledPlainSource, heading: string): SpecificationItem[] | undefined {
+export function getSectionItems(tree: MarshalledPlainSource, heading: string): MementoItem[] | undefined {
   const value = tree[heading];
-  return Array.isArray(value) ? (value as SpecificationItem[]) : undefined;
+  return Array.isArray(value) ? (value as MementoItem[]) : undefined;
 }
 
 /** The functional specs of a tree, in file order. */
@@ -139,12 +139,12 @@ export interface CollectedLinkedResource extends LinkedResource {
   sections: string[];
 }
 
-export function collectSpecificationLinkedResources(
-  specification: { linked_resources?: LinkedResource[] },
-  specificationHeading: string,
+export function collectItemResources(
+  sectionItem: { linked_resources?: LinkedResource[] },
+  sectionHeading: string,
   linkedResourcesList: CollectedLinkedResource[],
 ): void {
-  for (const resource of specification.linked_resources ?? []) {
+  for (const resource of sectionItem.linked_resources ?? []) {
     let resourceFound = false;
     for (const resourceMap of linkedResourcesList) {
       if (resource.text === resourceMap.text) {
@@ -164,14 +164,14 @@ export function collectSpecificationLinkedResources(
       }
 
       resourceFound = true;
-      resourceMap.sections.push(specificationHeading);
+      resourceMap.sections.push(sectionHeading);
     }
 
     if (!resourceFound) {
       linkedResourcesList.push({
         text: resource.text,
         target: resource.target,
-        sections: [specificationHeading],
+        sections: [sectionHeading],
       });
     }
   }
@@ -180,14 +180,14 @@ export function collectSpecificationLinkedResources(
 /**
  * Add the linked resources of the tree to `linkedResourcesList` and sort the list by link text.
  *
- * `specificationsList` limits the sections read; null or empty reads every section. The functional specs are read up
+ * `mementosList` limits the sections read; null or empty reads every section. The functional specs are read up
  * to and including `frid`, or all of them when it is null. With `includeTestScenarios` the links of the conformance
  * and acceptance scenarios are added too, for `frid` alone when one is given. Returns true when `frid` was reached.
  */
 export function collectLinkedResources(
   tree: MarshalledPlainSource,
   linkedResourcesList: CollectedLinkedResource[],
-  specificationsList: string[] | null,
+  sectionItems: string[] | null,
   includeTestScenarios: boolean,
   frid: string | null = null,
 ): boolean {
@@ -199,23 +199,23 @@ export function collectLinkedResources(
     throw new Error(`frid ${frid} does not exist.`);
   }
 
-  const sectionsToCollect = ALLOWED_SPECIFICATION_HEADINGS.filter(
-    (heading) => heading in tree && (!specificationsList || specificationsList.length === 0 || specificationsList.includes(heading)),
+  const sectionsToCollect = ALLOWED_SECTION_HEADINGS.filter(
+    (heading) => heading in tree && (!sectionItems || sectionItems.length === 0 || sectionItems.includes(heading)),
   );
   let fridReached = false;
   for (const heading of sectionsToCollect) {
-    for (const specification of (tree[heading] as Array<SpecificationItem & Partial<FunctionalSpecItem>>) ?? []) {
-      collectSpecificationLinkedResources(specification, heading, linkedResourcesList);
+    for (const sectionItem of (tree[heading] as Array<MementoItem & Partial<FunctionalSpecItem>>) ?? []) {
+      collectItemResources(sectionItem, heading, linkedResourcesList);
 
       if (heading !== FUNCTIONAL_REQUIREMENTS) continue;
 
-      if (includeTestScenarios && (frid === null || frid === specification.id)) {
-        for (const scenario of [...(specification[CONFORMANCE_TESTS] ?? []), ...(specification[ACCEPTANCE_TESTS] ?? [])]) {
-          collectSpecificationLinkedResources(scenario, FUNCTIONAL_REQUIREMENTS, linkedResourcesList);
+      if (includeTestScenarios && (frid === null || frid === sectionItem.id)) {
+        for (const scenario of [...(sectionItem[CONFORMANCE_TESTS] ?? []), ...(sectionItem[ACCEPTANCE_TESTS] ?? [])]) {
+          collectItemResources(scenario, FUNCTIONAL_REQUIREMENTS, linkedResourcesList);
         }
       }
 
-      if (specification.id === frid) {
+      if (sectionItem.id === frid) {
         fridReached = true;
         break;
       }
@@ -229,7 +229,7 @@ export function collectLinkedResources(
 
 /**
  * The FRID iterator: the func-ids of the tree's functional specs, in file order.
- * Everything that walks the spec one functional spec at a time - rendering, ranges, context
+ * Everything that walks the memento one functional spec at a time - regeneration, ranges, context
  * building - is driven by this.
  */
 export function* getFrids(tree: MarshalledPlainSource): Generator<string> {
@@ -261,7 +261,7 @@ export function getPreviousFrid(tree: MarshalledPlainSource, frid: string): stri
   throw new Error(`Functionality ${frid} does not exist.`);
 }
 
-/** The func-ids that come before `targetFrid` in the specification, in order. */
+/** The func-ids that come before `targetFrid` in the memento, in order. */
 export function getFridsBefore(tree: MarshalledPlainSource, targetFrid: string): string[] {
   const before: string[] = [];
   for (const frid of getFrids(tree)) {
@@ -275,14 +275,14 @@ export function getFridsBefore(tree: MarshalledPlainSource, targetFrid: string):
  * The text under `key` of the item, with its code variables recorded in `codeVariables` and, when
  * `replaceCodeVariables` is set, their values put in place of the `{{ name }}` placeholders.
  */
-export function getSpecificationItemMarkdown(
-  specificationItem: { code_variables?: CodeVariable[] },
+export function getItemMarkdown(
+  sectionItem: { code_variables?: CodeVariable[] },
   codeVariables: Record<string, string>,
   replaceCodeVariables: boolean,
   key = "markdown",
 ): string {
-  let markdown = String((specificationItem as Record<string, unknown>)[key]);
-  for (const codeVariable of specificationItem.code_variables ?? []) {
+  let markdown = String((sectionItem as Record<string, unknown>)[key]);
+  for (const codeVariable of sectionItem.code_variables ?? []) {
     if (codeVariable.name in codeVariables) {
       if (codeVariables[codeVariable.name] !== codeVariable.value) {
         throw new Error(`Code variable ${codeVariable.name} has multiple values: ${codeVariables[codeVariable.name]} and ${codeVariable.value}`);
@@ -300,10 +300,10 @@ export function getSpecificationItemMarkdown(
 
 /** A section's items as text, expanding each item's own code variables independently. */
 export function sectionMarkdown(tree: MarshalledPlainSource, heading: string): string[] {
-  return (getSpecificationItems(tree, heading) ?? []).map((item) => getSpecificationItemMarkdown(item, {}, true));
+  return (getSectionItems(tree, heading) ?? []).map((item) => getItemMarkdown(item, {}, true));
 }
 
-export interface Specifications {
+export interface MementoSections {
   [DEFINITIONS]: string[];
   [NON_FUNCTIONAL_REQUIREMENTS]: string[];
   [TEST_REQUIREMENTS]: string[];
@@ -313,32 +313,28 @@ export interface Specifications {
 }
 
 /**
- * The specifications that build `frid`: every list section, the functional specs up to and including `frid`, and
+ * The memento sections that build `frid`: every list section, the functional specs up to and including `frid`, and
  * the conformance and acceptance scenarios of `frid` as `{id, text}` entries.
  *
- * Returns the specifications and the code variables they use (null when there are none). Throws when `frid` is not
+ * Returns the memento sections and the code variables they use (null when there are none). Throws when `frid` is not
  * in the tree.
  */
-export function getSpecificationsForFrid(
-  tree: MarshalledPlainSource,
-  frid: string,
-  replaceCodeVariables = true,
-): [Specifications, Record<string, string> | null] {
+export function mementoForFunction(tree: MarshalledPlainSource, frid: string, replaceCodeVariables = true): [MementoSections, Record<string, string> | null] {
   const functionalities = getFunctionalSpecs(tree);
   const position = functionalities.findIndex((item) => item.id === frid);
   if (position === -1) throw new Error(`Functionality ${frid} does not exist.`);
 
   const codeVariables: Record<string, string> = {};
   const texts = (items: Array<{ code_variables?: CodeVariable[] }>, key = "markdown") =>
-    items.map((item) => getSpecificationItemMarkdown(item, codeVariables, replaceCodeVariables, key));
+    items.map((item) => getItemMarkdown(item, codeVariables, replaceCodeVariables, key));
   const scenarios = (items: ScenarioItem[]) => {
     const scenarioTexts = texts(items, "text");
     return items.map((item, index) => ({ id: item.id, text: scenarioTexts[index]! }));
   };
-  const listOf = (heading: string) => getSpecificationItems(tree, heading) ?? [];
+  const listOf = (heading: string) => getSectionItems(tree, heading) ?? [];
 
   const functionality = functionalities[position]!;
-  const specifications: Specifications = {
+  const mementoSections: MementoSections = {
     [DEFINITIONS]: texts(listOf(DEFINITIONS)),
     [NON_FUNCTIONAL_REQUIREMENTS]: texts(listOf(NON_FUNCTIONAL_REQUIREMENTS)),
     [TEST_REQUIREMENTS]: texts(listOf(TEST_REQUIREMENTS)),
@@ -347,17 +343,17 @@ export function getSpecificationsForFrid(
     [ACCEPTANCE_TESTS]: scenarios(functionality[ACCEPTANCE_TESTS] ?? []),
   };
 
-  return [specifications, Object.keys(codeVariables).length > 0 ? codeVariables : null];
+  return [mementoSections, Object.keys(codeVariables).length > 0 ? codeVariables : null];
 }
 
 /** Iterate every functional spec with the context that should be rendered for it. turri's, for a host. */
 export function* iterateFunctionalSpecs(
   tree: MarshalledPlainSource,
   replaceCodeVariables = true,
-): Generator<{ funcId: string; specifications: Specifications; codeVariables: Record<string, string> | null }> {
+): Generator<{ funcId: string; mementoSections: MementoSections; codeVariables: Record<string, string> | null }> {
   for (const funcId of getFrids(tree)) {
-    const [specifications, codeVariables] = getSpecificationsForFrid(tree, funcId, replaceCodeVariables);
-    yield { funcId, specifications, codeVariables };
+    const [mementoSections, codeVariables] = mementoForFunction(tree, funcId, replaceCodeVariables);
+    yield { funcId, mementoSections, codeVariables };
   }
 }
 
@@ -365,8 +361,8 @@ export function hashText(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-export function getHashValue(specifications: unknown): string {
-  return hashText(JSON.stringify(specifications, null, 4));
+export function getHashValue(mementoSections: unknown): string {
+  return hashText(JSON.stringify(mementoSections, null, 4));
 }
 
 /** The func-ids from `start` through `end` inclusive, or through the last one when `end` is not given. */

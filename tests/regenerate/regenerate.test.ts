@@ -67,14 +67,14 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   };
 });
 
-const { applySpecDiff, snapshotMemento } = await import("../../src/regenerate/spec-diff.ts");
+const { applyPlainDiff, snapshotMemento } = await import("../../src/regenerate/plain-diff.ts");
 const { describePlainDiff } = await import("../../src/regenerate/plain-diff-result.ts");
 const { regeneratePlainDiff } = await import("../../src/regenerate/regenerate.ts");
-const { buildSpecDiffPrompt } = await import("../../src/regenerate/prompt.ts");
+const { buildPlainDiffPrompt } = await import("../../src/regenerate/prompt.ts");
 const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
 const { createSteering } = await import("../../src/regenerate/steering.ts");
 const { listFiles } = await import("../../src/codebase/code-files.ts");
-/** The spec as the parser has it now. */
+/** The memento as the parser has it now. */
 const parsed = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")))[1];
 const { plainFileParser } = await import("../../src/plain/parser.ts");
 const { resolveTemplateDirs } = await import("../../src/plain/files.ts");
@@ -125,10 +125,10 @@ afterEach(() => {
 });
 
 /**
- * A spec the person's git applied a diff to: as their git config writes it - with Git for Windows' core.autocrlf, CRLF,
+ * A memento the person's git applied a diff to: as their git config writes it - with Git for Windows' core.autocrlf, CRLF,
  * as the rest of their checkout - read with the line endings the parser reads it with.
  */
-const specText = (file: string) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+const plainSourceText = (file: string) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 
 describe("applying the ***plain diff with git", () => {
   it("applies it, accepts it already applied, and refuses one that fits neither way", () => {
@@ -137,21 +137,21 @@ describe("applying the ***plain diff with git", () => {
     writePlain(dir, "app.plain", before);
     const diff = diffOf(before, after);
 
-    expect(applySpecDiff(diff, dir)).toBe("applied");
-    expect(specText(join(dir, "app.plain"))).toBe(after);
-    expect(applySpecDiff(diff, dir)).toBe("already applied");
+    expect(applyPlainDiff(diff, dir)).toBe("applied");
+    expect(plainSourceText(join(dir, "app.plain"))).toBe(after);
+    expect(applyPlainDiff(diff, dir)).toBe("already applied");
 
     writePlain(dir, "app.plain", plain(["Something else entirely."]));
-    expect(() => applySpecDiff(diff, dir)).toThrow(/does not apply/);
+    expect(() => applyPlainDiff(diff, dir)).toThrow(/does not apply/);
   });
 });
 
 describe("the change agent's prompt", () => {
-  it("carries the diff and every spec as it now stands, the required modules' first", () => {
-    const prompt = buildSpecDiffPrompt({
+  it("carries the diff and every memento as it now stands, the required modules' first", () => {
+    const prompt = buildPlainDiffPrompt({
       moduleName: "app",
       diff: "+Two.",
-      specifications: {
+      mementoSections: {
         conformance_tests: [],
         acceptance_tests: [],
         definitions: [],
@@ -165,20 +165,20 @@ describe("the change agent's prompt", () => {
       empty: false,
     });
     // Not told section by section: the raw diff, with which tag each ***heading*** in it is.
-    expect(prompt).toContain("+Two.\n</spec change>");
+    expect(prompt).toContain("+Two.\n</memento change>");
     expect(prompt).toContain("***implementation reqs*** is\n<implementation reqs>");
     expect(prompt.indexOf('module="base" id="base"')).toBeLessThan(prompt.indexOf('module="app" id="two"'));
     expect(prompt).toContain("Implement what the change adds. Update what it changes. Remove what it removes");
   });
 
   it("says so when there is nothing built to change", () => {
-    const prompt = buildSpecDiffPrompt({
+    const prompt = buildPlainDiffPrompt({
       moduleName: "app",
       diff: "+One.",
       linkedResources: [],
       required: [],
       empty: true,
-      specifications: {
+      mementoSections: {
         conformance_tests: [],
         acceptance_tests: [],
         definitions: [],
@@ -221,7 +221,7 @@ describe("regenerating code from a ***plain diff", () => {
     expect(result.diagnosed).toEqual(visits.map(() => "Wrong state."));
   });
 
-  it("rechecks a steer received during review before landing the newer spec", async () => {
+  it("rechecks a steer received during review before landing the newer memento", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const memento = snapshotMemento("app.plain", { cwd: dir });
     const steering = createSteering(memento.tree);
@@ -303,7 +303,7 @@ describe("regenerating code from a ***plain diff", () => {
     // How long the run took against its limit: it ended on its own, and the limit had no part in it.
     expect(debuggerSaw[0]).toMatch(/This run ended on its own - exit 1, after \d+\.\ds of the 120\.0s a test run may take\. The time limit did not stop it/);
     expect(debuggerSaw[0]).not.toContain("<timed out>");
-    expect(imagesGiven.some((agent) => agent.label === "app spec change debugger")).toBe(true);
+    expect(imagesGiven.some((agent) => agent.label === "app memento change debugger")).toBe(true);
     const told = prompts.find((prompt) => prompt.includes("a debugger looked at it with fresh eyes"));
     expect(told).toContain("<root cause>\nevery connection opens its own in-memory database\n</root cause>");
     expect(told).toContain("<fix>\nuse StaticPool in the test engine\n</fix>");
@@ -489,7 +489,7 @@ describe("regenerating code from a ***plain diff", () => {
     expect(toldInRuns).toEqual(["warn"]);
     expect(runsInTurn).toEqual([5]);
     // The debugger came at once, on the stronger model - the harness model, no judge model set.
-    expect(imagesGiven.find((agent) => agent.label === "app spec change debugger")?.model).toBe("test/strong");
+    expect(imagesGiven.find((agent) => agent.label === "app memento change debugger")?.model).toBe("test/strong");
     const told = prompts.find((prompt) => prompt.includes("a debugger looked at it with fresh eyes"));
     expect(told).toContain("You went round in circles");
     expect(told).toContain("<fix>\ntake self first\n</fix>");
@@ -510,23 +510,23 @@ describe("regenerating code from a ***plain diff", () => {
     expect(prompts).toHaveLength(count);
   });
 
-  it("says the spec gaps its agent met in its report, for the conversation to put to the person", async () => {
+  it("says the memento gaps its agent met in its report, for the conversation to put to the person", async () => {
     writeFileSync(join(dir, "config.yaml"), "review: false\n");
     writePlain(dir, "app.plain", plain(["One."]));
     await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       const own = (name: string) => session.tools.find((tool) => tool.name === name);
-      if (prompt === BEGIN) await own("report_spec_gap")!.execute("id", { question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" });
+      if (prompt === BEGIN) await own("report_memento_gap")!.execute("id", { question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" });
       return passingAgent(session, prompt);
     }) as never);
     const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
-    expect(result.specGaps).toEqual([{ question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" }]);
+    expect(result.mementoGaps).toEqual([{ question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" }]);
     expect(describePlainDiff(result)).toContain("Put each to the user");
     expect(describePlainDiff(result)).toContain("- Should Two be case-sensitive? Meanwhile: Two is case-sensitive");
   });
 
-  it("gives the agent the spec the code is built from - the state before the change - and the change, never the spec after it", async () => {
+  it("gives the agent the memento the code is built from - the state before the change - and the change, never the memento after it", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     prompts.length = 0;
@@ -537,7 +537,7 @@ describe("regenerating code from a ***plain diff", () => {
     expect(prompts[0]).not.toContain('<functionality module="app" id="two">');
     expect(prompts[0]).not.toContain("One, loudly.\n</functionality>");
     // The change section by section - one reworded, two added - not the raw diff.
-    expect(prompts[0]).toContain('<spec change>\n<functional specs change="1 added, 1 changed">');
+    expect(prompts[0]).toContain('<memento change>\n<functional specs change="1 added, 1 changed">');
     expect(prompts[0]).toContain("  functional spec `app:one`\n    before:\n      One.\n    now:\n      One, loudly.");
     expect(prompts[0]).toContain("Added:\n  functional spec `app:two`:\n  Two.");
   });
@@ -633,11 +633,11 @@ describe("regenerating code from a ***plain diff", () => {
     expect(vi.mocked(ask).mock.calls.some(([, prompt]) => String(prompt).includes("Before you finish: call update_notes"))).toBe(false);
   });
 
-  it("gives a steer that came between turns as the agent's next turn, runs the tests again, and lands the spec as it was steered to", async () => {
+  it("gives a steer that came between turns as the agent's next turn, runs the tests again, and lands the memento as it was steered to", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
     const regenerated = snapshotMemento("app.plain", { cwd: dir });
-    // While it works, the spec gains a sub-bullet under what it regenerates: the loop steered it, the agent not yet told.
+    // While it works, the memento gains a sub-bullet under what it regenerates: the loop steered it, the agent not yet told.
     writePlain(dir, "app.plain", plain(["One.", "Two.\n  - Twice."]));
     const steered = parsed();
     const steering = createSteering(regenerated.tree);
@@ -649,9 +649,9 @@ describe("regenerating code from a ***plain diff", () => {
     const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir, applied: "already applied", memento: regenerated, steering });
 
     expect(result.passed).toBe(true);
-    expect(prompts.some((prompt) => prompt.includes("The spec changed while you work") && prompt.includes("Twice."))).toBe(true);
+    expect(prompts.some((prompt) => prompt.includes("The memento changed while you work") && prompt.includes("Twice."))).toBe(true);
     expect(result.steered).toEqual(["functional spec two reads otherwise now"]);
-    expect(describePlainDiff(result)).toContain("Steered while it ran - the spec changed inside what it was regenerating");
+    expect(describePlainDiff(result)).toContain("Steered while it ran - the memento changed inside what it was regenerating");
     expect(JSON.stringify(readRecord(result.buildDir))).toContain("Twice.");
     // Told, nothing waits; and the job no longer reaches its agent once it is done.
     expect(steering.told).toBe(steered);
@@ -667,11 +667,11 @@ describe("regenerating code from a ***plain diff", () => {
     expect(result.diff).toBe("applied");
     expect(result.passed).toBe(true);
     expect(result.buildDir).toBe(join(dir, "plain_modules", "app", "code"));
-    expect(prompts[0]).toContain("<spec change>");
-    // Nothing is built: there is no spec before the change - the change is all of it.
+    expect(prompts[0]).toContain("<memento change>");
+    // Nothing is built: there is no memento before the change - the change is all of it.
     expect(prompts[0]).toContain("Nothing is built yet");
     expect(prompts[0]).not.toContain("<already implemented>\n");
-    // What the code is built from: the spec with the change in, and nothing else in the file.
+    // What the code is built from: the memento with the change in, and nothing else in the file.
     expect(readRecord(result.buildDir)).toEqual(codeTree(parsed()));
     expect(Object.keys(JSON.parse(readFileSync(join(result.buildDir, ".turri.json"), "utf8"))).sort()).toEqual(["functional specs", "implementation reqs"]);
   });
@@ -729,7 +729,7 @@ describe("regenerating code from a ***plain diff", () => {
     expect(describePlainDiff(result)).not.toContain("Next I'll check");
   });
 
-  it("starts from the notes earlier agents left, and leaves its own, labelled as the spec change - told first that its unit tests passed", async () => {
+  it("starts from the notes earlier agents left, and leaves its own, labelled as the memento change - told first that its unit tests passed", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockClear();
@@ -742,7 +742,7 @@ describe("regenerating code from a ***plain diff", () => {
 
     expect(prompts[0]).toContain("<notes from earlier agents>");
     expect(prompts[0]).toContain("- [2026-09-24 09:00 · app 1] One means exactly one");
-    expect(readNotes(code).where).toEqual([expect.stringMatching(/^\[[\d: -]+ · app spec change\] stub agent was here$/)]);
+    expect(readNotes(code).where).toEqual([expect.stringMatching(/^\[[\d: -]+ · app memento change\] stub agent was here$/)]);
     const asked = vi
       .mocked(ask)
       .mock.calls.map(([, prompt]) => String(prompt))
@@ -793,7 +793,7 @@ describe("regenerating code from a ***plain diff before any functional spec exis
 
     const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: addUserDefinition, cwd: dir });
 
-    expect(specText(join(dir, "app.plain"))).toBe(after);
+    expect(plainSourceText(join(dir, "app.plain"))).toBe(after);
     expect(prompts.at(-1)).toContain('<definitions change="1 added">\nAdded:\n  - :User: is a person.\n</definitions>');
     expect(result.passed).toBe(true);
     expect(readRecord(result.buildDir)).toEqual({
@@ -803,7 +803,7 @@ describe("regenerating code from a ***plain diff before any functional spec exis
   });
 });
 
-describe("conformance for a spec change", () => {
+describe("conformance for a memento change", () => {
   it("adapts the tests there are to a change with no functional spec written yet - a definition - and writes none of its own", async () => {
     const before = "***implementation reqs***\n\n- Python.\n\n***test reqs***\n\n- :ConformanceTests: use unittest.\n";
     const after = "***definitions***\n\n- :User: is a person.\n\n" + before;
@@ -815,25 +815,25 @@ describe("conformance for a spec change", () => {
     const treeBefore = treeOf();
     expect((await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir })).passed).toBe(true);
     const { regeneratePlainDiffConformance } = await import("../../src/conformance/conform.ts");
-    const { changesBetween, serializeTree } = await import("../../src/plan/spec-steps.ts");
-    const { describeSpecChange } = await import("../../src/regenerate/prompt.ts");
-    const change = describeSpecChange(changesBetween(serializeTree(treeBefore), serializeTree(treeOf())));
+    const { changesBetween, serializeTree } = await import("../../src/plan/plain-steps.ts");
+    const { describeMementoChange } = await import("../../src/regenerate/prompt.ts");
+    const change = describeMementoChange(changesBetween(serializeTree(treeBefore), serializeTree(treeOf())));
     const result = await regeneratePlainDiffConformance({ plainFile: "app.plain", diff, change, cwd: dir, applied: "already applied" });
 
-    expect(specText(join(dir, "app.plain"))).toBe(after);
+    expect(plainSourceText(join(dir, "app.plain"))).toBe(after);
     // The conformance agent was asked, and the whole suite with it passes.
     const conformancePrompt = prompts.find((prompt) => prompt.includes("You are the conformance agent"))!;
     // The conformance agent is shown the change section by section, as the coding agent was.
     expect(conformancePrompt).toContain('<definitions change="1 added">\nAdded:\n  - :User: is a person.\n</definitions>');
     expect(conformancePrompt).toContain("adapt the tests there are");
     expect(conformancePrompt).toContain("write no test that is not a scenario's");
-    expect(conformancePrompt).not.toContain("conformance tests of the spec");
+    expect(conformancePrompt).not.toContain("conformance tests of the memento");
     expect(result.passed).toBe(true);
   });
 });
 
 describe("the work loop regenerating code from ***plain diffs", () => {
-  it("builds the spec as the files have it, a job at a time - what is built changed first, then a functional spec a job - each told only its own part", async () => {
+  it("builds the memento as the files have it, a job at a time - what is built changed first, then a functional spec a job - each told only its own part", async () => {
     const { createWorkLoop, chainMemento } = await import("../../src/pulses/loop.ts");
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
     const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
@@ -845,14 +845,14 @@ describe("the work loop regenerating code from ***plain diffs", () => {
     await loop.drain();
     prompts.length = 0;
 
-    // Changes made while nothing runs, one on top of another: the loop sees only the spec as it now is.
+    // Changes made while nothing runs, one on top of another: the loop sees only the memento as it now is.
     writePlain(dir, "app.plain", plain(["Say one number, loudly.", "Two.", "Three."]));
     await loop.bringUp("app.plain");
     await loop.drain();
 
     const built = readRecord(join(dir, "plain_modules", "app", "code"));
     expect(built).toEqual(codeTree(chainMemento(resolveBaseChain(join(dir, "app.plain"))).tree));
-    const changes = prompts.flatMap((prompt) => [...prompt.matchAll(/<spec change>\n([\s\S]*?)<\/spec change>/g)].map((match) => match[1]!));
+    const changes = prompts.flatMap((prompt) => [...prompt.matchAll(/<memento change>\n([\s\S]*?)<\/memento change>/g)].map((match) => match[1]!));
     expect(changes).toHaveLength(3);
     expect(changes[0]).toContain("Say one number, loudly.");
     expect(changes[0]).not.toContain("Two.");
@@ -860,7 +860,7 @@ describe("the work loop regenerating code from ***plain diffs", () => {
     expect(changes[2]).toContain("Three.");
     expect(changes[2]).not.toContain("loudly");
     // Each coding agent is told its job's case: the changed functional spec changed in place, the new ones built.
-    const tasks = prompts.filter((prompt) => prompt.includes("<spec change>"));
+    const tasks = prompts.filter((prompt) => prompt.includes("<memento change>"));
     expect(tasks[0]).toContain("Changed - its text, or a concept it uses: `app:say-one-number` (Say one number, loudly.)");
     expect(tasks[0]).toContain("Do not build it again from scratch.");
     expect(tasks[1]).toContain("New - build each, and write its unit tests: `app:two` (Two.)");
@@ -892,21 +892,21 @@ describe("the work loop regenerating code from ***plain diffs", () => {
     expect(loop.status()[0]!.why).toMatch(/did not land/);
   });
 
-  it("record the spec the change was written against - every section - and the diff", async () => {
+  it("record the memento the change was written against - every section - and the diff", async () => {
     const one = plain(["One."]);
     const two = "***definitions***\n\n- :User: is a person.\n\n" + plain(["One.", ":User: signs in."]);
     const three = plain(["Something else."]);
     writePlain(dir, "app.plain", one);
     const change = diffOf(one, two);
-    expect(applySpecDiff(change, dir)).toBe("applied");
+    expect(applyPlainDiff(change, dir)).toBe("applied");
     const memento = snapshotMemento("app.plain", { cwd: dir });
-    // A later change goes into the file before this one's render starts.
+    // A later change goes into the file before this one's regeneration starts.
     writePlain(dir, "app.plain", three);
 
     const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: change, cwd: dir, applied: "applied", memento });
 
     expect(result.diff).toBe("applied");
-    // The spec as it stood with this change in - not the file as it is now.
+    // The memento as it stood with this change in - not the file as it is now.
     expect(readRecord(result.buildDir)).toEqual(codeTree(memento.tree));
     expect((readRecord(result.buildDir)!["functional specs"] as Array<{ markdown: string }>).map((f) => f.markdown)).toEqual(["One.", ":User: signs in."]);
   });
@@ -926,7 +926,7 @@ describe("the work loop regenerating code from ***plain diffs", () => {
     expect(
       historyLog(result.buildDir)
         .split("\n")
-        .filter((line) => line.includes("spec diff:")),
+        .filter((line) => line.includes("plain diff:")),
     ).toHaveLength(2);
     expect(readRecord(result.buildDir)).toEqual(codeTree(parsed()));
   });
@@ -941,13 +941,13 @@ describe("the history of a regenerated codebase", () => {
     const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
     writeFileSync(join(result.buildDir, "app.py"), "x\n"); // what an agent would have written
     const { recordHistory } = await import("../../src/codebase/lineage.ts");
-    recordHistory(result.buildDir, "render app:two");
+    recordHistory(result.buildDir, "regenerate app:two");
 
     const log = historyLog(result.buildDir);
-    expect(log).toMatch(/spec diff: app\.plain \+\d+ −\d+ · .+/);
+    expect(log).toMatch(/plain diff: app\.plain \+\d+ −\d+ · .+/);
     const commit = log
       .split("\n")
-      .find((line) => line.includes("spec diff:"))!
+      .find((line) => line.includes("plain diff:"))!
       .split("  ")[0]!;
     expect(historyShow(result.buildDir, commit)).toContain("+Two.");
     expect(head(result.buildDir)).toBeDefined();
@@ -967,7 +967,7 @@ describe("a ***plain diff that only restructures the memento", () => {
     expect(first.passed).toBe(true);
     const agentTurns = prompts.length;
 
-    // The definition moves into an import module: the spec the code is built from reads the same.
+    // The definition moves into an import module: the memento the code is built from reads the same.
     writePlain(dir, "common.plain", "***definitions***\n\n- :User: is a person.\n");
     const moved = `---\nimports:\n  - common\n---\n\n${plain(["A :User: can register."])}`;
     writePlain(dir, "app.plain", moved);

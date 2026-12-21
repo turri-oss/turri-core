@@ -19,9 +19,9 @@ them: then `scenarios` is scenario-cases. Else a flag for each case the job hold
 - Regenerated again - its code was built anew, and its conformance tests were written against the code it replaced: {{regenerated}}.
   Its text did not change, but the code did. Run its tests against the new code. Those that pass are tests of the
   new code too - conformance tests are black box - and are not rewritten. Fix what fails against the
-  specification: what a failing test checks that the specification says stays checked, the test changed only as
-  the new code needs it reached; what it checks that the specification leaves open - a path, a field, a message,
-  a format the old code chose and the specification never names - is the new code's choice now: rewrite that
+  memento: what a failing test checks that the memento says stays checked, the test changed only as
+  the new code needs it reached; what it checks that the memento leaves open - a path, a field, a message,
+  a format the old code chose and the memento never names - is the new code's choice now: rewrite that
   check to what the new code does, or take it out. No test may hold the new code to what only the old code did.
   The tests of everything else stay as they are.
 {{/if}}

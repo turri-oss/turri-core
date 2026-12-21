@@ -41,20 +41,20 @@ function libraryCrossings(file: string, text: string): string[] {
   const at = (node: ts.Node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
   // A library's consumers import a name from its owner. Only public entry points assemble names from other libraries.
   const imported = new Set<string>();
-  const check = (node: ts.Node, spec: string | undefined) => {
-    if (spec === undefined || !spec.startsWith(".")) return;
-    const target = posix.normalize(posix.join(posix.dirname(file), spec));
+  const check = (node: ts.Node, importPath: string | undefined) => {
+    if (importPath === undefined || !importPath.startsWith(".")) return;
+    const target = posix.normalize(posix.join(posix.dirname(file), importPath));
     const targetParts = target.split("/");
-    if (targetParts[0] === "tests") violations.push(`${at(node)} imports test code ${spec}`);
+    if (targetParts[0] === "tests") violations.push(`${at(node)} imports test code ${importPath}`);
     if (targetParts[0] !== "src") return;
     const toLib = targetParts[1];
     if (toLib === undefined || !(toLib in LIBRARY_RANK)) {
-      violations.push(`${at(node)} imports ${spec} (${target}) outside declared libraries`);
+      violations.push(`${at(node)} imports ${importPath} (${target}) outside declared libraries`);
       return;
     }
     if (toLib === fromLib) return;
     if (fromLib !== "api") {
-      if (ts.isExportDeclaration(node)) violations.push(`${at(node)} re-exports ${spec} outside the public API`);
+      if (ts.isExportDeclaration(node)) violations.push(`${at(node)} re-exports ${importPath} outside the public API`);
       if (ts.isImportDeclaration(node)) {
         const clause = node.importClause;
         if (clause?.name) imported.add(clause.name.text);
@@ -64,7 +64,7 @@ function libraryCrossings(file: string, text: string): string[] {
       }
     }
     if (target !== `src/${toLib}/index.ts`) {
-      violations.push(`${at(node)} imports ${spec} directly instead of src/${toLib}/index.ts`);
+      violations.push(`${at(node)} imports ${importPath} directly instead of src/${toLib}/index.ts`);
     }
     if (LIBRARY_RANK[toLib]! > LIBRARY_RANK[fromLib]!) {
       violations.push(`${at(node)} imports upward from ${fromLib} (layer ${LIBRARY_RANK[fromLib]}) into ${toLib} (layer ${LIBRARY_RANK[toLib]})`);

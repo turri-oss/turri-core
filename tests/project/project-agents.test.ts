@@ -64,7 +64,7 @@ describe("project AGENTS.md loading", () => {
     const block = projectAgentsBlock(files, { code: true });
     expect(block).toContain("<project-agents>");
     expect(block).toContain("npm run types:relay");
-    expect(block).toContain("the specification and your task win");
+    expect(block).toContain("the memento and your task win");
   });
 
   it("prefers AGENTS.override.md over AGENTS.md in the same folder", () => {

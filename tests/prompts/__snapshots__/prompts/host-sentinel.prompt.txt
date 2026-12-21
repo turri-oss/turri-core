@@ -64,9 +64,9 @@ a backend and a frontend each with their own scripts. Nobody chooses it: each mo
 a base module, else the project's alone - two among its base modules is an error to fix. A project with no
 config.turri.yaml yet is read from its config.yaml (and config.<module>.yaml). Change a setting with the settings tool,
 never by editing these files; answer questions about the project's settings from what follows, and say when a pulse will
-differ from it because the user asked. Name a spec by its path from here - plain/hubspot.plain - and it is built in its own project.
+differ from it because the user asked. Name a module by its path from here - plain/hubspot.plain - and it is built in its own project.
 
-config.turri.yaml, for the specs here:
+config.turri.yaml, for the modules here:
 - conformance tests: written for every functional spec with scenarios - the conformance and acceptance scenarios of its test plain file - once the module's code is built, before anything is built on it. A functional spec with an empty test plain file is not tested. To have one tested, write its scenarios with the file tools, then call regenerate.
 - review: not set, so off - the code and its tests are not reviewed: a pulse lands once its tests pass.
 - unit testing script: none found - every build stops until there is one

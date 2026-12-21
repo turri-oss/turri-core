@@ -8,8 +8,8 @@ import { historyLog } from "../codebase/index.ts";
 import { currentChat, describeUsage, type SpecConflict } from "../context/index.ts";
 import { describeLaunchLine, runningLaunched } from "../launch/index.ts";
 import { describeResolution, resolveModel } from "../models/index.ts";
-import { defaultBuildDir, HISTORY_DIR, modelSpec, projectModels, readProjectConfig, splitModelSpec } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { defaultBuildDir, HISTORY_DIR, formatModelChoice, projectModels, readProjectConfig, parseModelChoice } from "../project/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import {
   describeJob,
   describeModules,
@@ -138,7 +138,7 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
       "history, read with git: git --git-dir=plain_modules/<module>/.plaingit log, and show <commit>.",
     promptSnippet: "pulses: every pulse or one - earlier, running or planned - why one did not land, and with plain_file what will run next and its prompt",
     promptGuidelines: [
-      "When a pulse failed or did not land, call pulses with its id before you explain it or change the spec: go by what happened, not by the report alone.",
+      "When a pulse failed or did not land, call pulses with its id before you explain it or change the memento: go by what happened, not by the report alone.",
       "Call pulses with plain_file when the user wants to see or check what will run before it does, then with a planned row's id for its prompt. To change the plan, change the ***plain, then look again.",
     ],
     executionMode: "sequential",
@@ -282,9 +282,9 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
   });
 
   const live = {
-    chatModel: async (spec, ctx) => {
-      if (spec === undefined) return "The conversation keeps the model it runs on now; turri starts on pi's own choice next time.";
-      const { model, thinking } = splitModelSpec(spec);
+    chatModel: async (modelId, ctx) => {
+      if (modelId === undefined) return "The conversation keeps the model it runs on now; turri starts on pi's own choice next time.";
+      const { model, thinking } = parseModelChoice(modelId);
       if (model !== undefined) {
         const resolved = resolveModel(model, ctx.modelRegistry);
         if (!resolved.ok) return `The conversation keeps its model: ${model} cannot be used here.\n${describeResolution(resolved)}`;
@@ -294,7 +294,7 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
           return `The conversation keeps its model: ${resolved.model} could not be switched to.`;
       }
       if (thinking !== undefined) pi.setThinkingLevel(thinking);
-      return `The conversation runs on ${spec} now.`;
+      return `The conversation runs on ${modelId} now.`;
     },
     parallelJobs: (count) => {
       const limit = count ?? parallelJobs(cwd);
@@ -306,7 +306,7 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
   registerSettings(pi, {
     cwd,
     rules: ruleNames,
-    chatSpec: () => modelSpec(projectModels(readProjectConfig(cwd)).harness),
+    chatModelChoice: () => formatModelChoice(projectModels(readProjectConfig(cwd)).harness),
     openPiMenu: () => session.host.openPiSettings?.() ?? false,
     live,
   });
@@ -316,7 +316,7 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
     ...(session.host.signIn !== undefined ? { signIn: session.host.signIn } : {}),
     modelsWritten: async (ctx, { reachable }) => {
       const said = [givenWay(cwd, "harnessModel", "the harness model"), givenWay(cwd, "codingModel", "the coding model")];
-      if (reachable) said.push(await live.chatModel(modelSpec(projectModels(readProjectConfig(cwd)).harness), ctx));
+      if (reachable) said.push(await live.chatModel(formatModelChoice(projectModels(readProjectConfig(cwd)).harness), ctx));
       await live.harnessChanged();
       const lines = said.filter((line) => line !== undefined);
       return lines.length > 0 ? lines.join("\n") : undefined;
@@ -326,7 +326,7 @@ export function registerJobTools(pi: ExtensionAPI, session: TurriCore) {
 
 export function pulseEndNote(job: Job, options: { launching?: boolean; quiet?: boolean } = {}): string {
   const landed = job.status === "succeeded" && job.details?.landed === true;
-  return renderPrompt("chat/pulse-end", {
+  return formatPrompt("chat/pulse-end", {
     id: job.id,
     kind: job.kind,
     duration: formatDuration(job),
@@ -340,7 +340,7 @@ export function pulseEndNote(job: Job, options: { launching?: boolean; quiet?: b
   });
 }
 
-export const JOB_FINISHED_REACTION = renderPrompt("chat/pulse-end-reaction");
+export const JOB_FINISHED_REACTION = formatPrompt("chat/pulse-end-reaction");
 
 function modulesWithHistory(cwd: string): string[] {
   const root = join(cwd, "plain_modules");
@@ -449,7 +449,7 @@ export function announceJob(pi: ExtensionAPI, job: Job): void {
 
 export function specConflictTask(conflict: SpecConflict): string {
   const [one, two] = conflict.specs;
-  return renderPrompt("chat/spec-conflict", {
+  return formatPrompt("chat/spec-conflict", {
     conflict: describeSpecConflict(conflict),
     times: String(conflict.reasons.length),
     one: `${one!.module}:${one!.funcId}`,

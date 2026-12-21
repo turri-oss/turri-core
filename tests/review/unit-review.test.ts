@@ -42,7 +42,7 @@ const { changedUnitTests, untilUnitTestsReviewed, UNIT_REVIEW_LIMIT, UNIT_REVIEW
 const { digestFiles } = await import("../../src/codebase/codebase.ts");
 const { readNotes, recordNote } = await import("../../src/workbench/notes.ts");
 const { recordHistory } = await import("../../src/codebase/lineage.ts");
-const { reviewedSpec } = await import("../../src/regenerate/prompt.ts");
+const { reviewedMemento } = await import("../../src/regenerate/prompt.ts");
 
 let root: string;
 /** The module's code folder, with a history: the review is shown what the work wrote since its last commit. */
@@ -65,7 +65,7 @@ const better = { file: "test_app.py", kind: "bad" as const, what: "could check t
 /** The stand-in coding agent: it takes each prompt, and - when it reflects - leaves the review's lesson in the notes. */
 function loop(sent: string[], passing = true, reflects = true, fixes?: () => void, work?: import("../../src/workbench/submit-work.ts").WorkLedger) {
   writeFileSync(join(dir, "main.py"), "import app\n");
-  recordHistory(dir, "render app fs 0");
+  recordHistory(dir, "regenerate app fs 0");
   const atStart = digestFiles(dir);
   writeFileSync(join(dir, "app.py"), "def register(email): return {'email': email}\n");
   writeFileSync(join(dir, "test_app.py"), "def test_register(): assert register('a@b.c')\n");
@@ -73,9 +73,9 @@ function loop(sent: string[], passing = true, reflects = true, fixes?: () => voi
     buildDir: dir,
     atStart,
     what: "functionality 1 of module `app`",
-    spec: reviewedSpec({
+    memento: reviewedMemento({
       moduleName: "app",
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [], conformance_tests: [], acceptance_tests: [] },
+      mementoSections: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [], conformance_tests: [], acceptance_tests: [] },
       funcIds: [],
       change:
         '<functional specs change="1 added">\nAdded:\n  functionality 1:\n  - A visitor registers with an email; the user is stored with it.\n</functional specs>',
@@ -97,7 +97,7 @@ describe("the unit test review", () => {
   it("does not reuse a passing verdict when the next review gives no answer after a reminder", async () => {
     const { createUnitReviewer } = await import("../../src/review/unit-review.ts");
     const { ask } = await import("../../src/agent/pi.ts");
-    const reviewer = await createUnitReviewer({ buildDir: dir, what: "registration", label: "app", spec: "Register." });
+    const reviewer = await createUnitReviewer({ buildDir: dir, what: "registration", label: "app", memento: "Register." });
     try {
       expect((await reviewer.review("initial")).pass).toBe(true);
       vi.mocked(ask).mockResolvedValueOnce("").mockResolvedValueOnce("");
@@ -116,7 +116,7 @@ describe("the unit test review", () => {
     expect(changedUnitTests(dir, atStart)).toEqual(["test_app.py"]);
   });
 
-  it("sends a test that only checks that something came back to the coding agent, and passes once it tests what the spec says", async () => {
+  it("sends a test that only checks that something came back to the coding agent, and passes once it tests what the memento says", async () => {
     verdicts.push({ pass: false, problems: [weak] }, { pass: true, problems: [] });
     const sent: string[] = [];
     const result = await loop(sent);
@@ -127,7 +127,7 @@ describe("the unit test review", () => {
     expect(reviewerTasks[0]).toContain("A visitor registers with an email");
     // The scenarios it may be given are the conformance tests': no unit test is missing for one.
     expect(reviewerTasks[0]).toContain("but no unit test is to\n  carry a scenario out, and none is missing for one.");
-    expect(reviewerTasks[0]).toContain("- <future>, where it has one, is the rest of the specification");
+    expect(reviewerTasks[0]).toContain("- <future>, where it has one, is the rest of the memento");
     expect(reviewerTasks[0]).toContain("of it is asked of this work, and no code or test for it is missing.");
     // The next review checks what the last one found, first - the same reviewer, which read the work already.
     // Its own problems are its last submit_review, in its session: named, not sent again.
@@ -136,12 +136,12 @@ describe("the unit test review", () => {
     expect(reviewerTasks).toHaveLength(1);
   });
 
-  it("shows the reviewer the spec as the coding agent had it and the code the work wrote - then only what changed since its last review", async () => {
+  it("shows the reviewer the memento as the coding agent had it and the code the work wrote - then only what changed since its last review", async () => {
     verdicts.push({ pass: false, problems: [weak] }, { pass: true, problems: [] });
     await loop([], true, true, () => writeFileSync(join(dir, "test_app.py"), "def test_register(): assert register('a@b.c') == {'email': 'a@b.c'}\n"));
     expect(reviewerTasks[0]).toContain("How to read it:");
     expect(reviewerTasks[0]).toContain(
-      '<new in this work>\n<spec change>\n<functional specs change="1 added">\nAdded:\n  functionality 1:\n  - A visitor registers with an email; the user is stored with it.',
+      '<new in this work>\n<memento change>\n<functional specs change="1 added">\nAdded:\n  functionality 1:\n  - A visitor registers with an email; the user is stored with it.',
     );
     expect(reviewPrompts[0]).toContain("<the code this work wrote - a diff of the code folder from where the work started>\ndiff --git a/app.py b/app.py");
     expect(reviewPrompts[0]).toContain("+def register(email): return {'email': email}");
@@ -154,22 +154,22 @@ describe("the unit test review", () => {
     expect(reviewPrompts[1]).not.toContain("+def register(email)");
   });
 
-  it("reviews the code too - code that does not do what the spec says goes back to the coding agent to fix", async () => {
+  it("reviews the code too - code that does not do what the memento says goes back to the coding agent to fix", async () => {
     verdicts.push(
       {
         pass: false,
         problems: [
-          { file: "app.py", test: "register", kind: "wrong_code", what: "stores nothing - the spec says the user is stored with the email", blocking: true },
+          { file: "app.py", test: "register", kind: "wrong_code", what: "stores nothing - the memento says the user is stored with the email", blocking: true },
         ],
       },
       { pass: true, problems: [] },
     );
     const sent: string[] = [];
     expect(await loop(sent)).toEqual({ passed: true, reviews: 2 });
-    expect(reviewerTasks[0]).toContain("Check that the code does what the specification states for this work:");
+    expect(reviewerTasks[0]).toContain("Check that the code does what the memento states for this work:");
     expect(reviewerTasks[0]).toContain("When the work wrote no code at all, or none for a behaviour, that behaviour is not implemented: raise it.");
     expect(sent[0]).toContain("1. BLOCKING · WRONG · app.py · register: stores nothing");
-    expect(sent[0]).toContain("make the code WRONG names do what the specification says");
+    expect(sent[0]).toContain("make the code WRONG names do what the memento says");
   });
 
   it("asks the coding agent for the lesson, as a rule for the agents after it - and asks once more when it left none", async () => {
@@ -202,8 +202,8 @@ describe("the unit test review", () => {
     expect(arbiterPrompts[0]).toContain("1. BAD · test_app.py: could check the error message too");
     expect(arbiterPrompts[0]).toContain("review 1:");
     expect(arbiterPrompts[0]).not.toContain("review 2:");
-    // The same spec and code the reviewer read.
-    expect(arbiterPrompts[0]).toContain('<new in this work>\n<spec change>\n<functional specs change="1 added">');
+    // The same memento and code the reviewer read.
+    expect(arbiterPrompts[0]).toContain('<new in this work>\n<memento change>\n<functional specs change="1 added">');
     expect(arbiterPrompts[0]).toContain("+def register(email): return {'email': email}");
     expect(readNotes(dir).pitfalls.join("\n")).toContain(
       "the arbiter let go what the unit test review raised: test_app.py: could check the error message too - a nitpick",
@@ -213,7 +213,7 @@ describe("the unit test review", () => {
   it("sends the coding agent only what the arbiter upholds of the last review - and then goes on without another", async () => {
     for (let i = 0; i <= UNIT_REVIEW_ROUNDS; i += 1) verdicts.push({ pass: false, problems: [weak, better] });
     rulings.push([
-      { problem: 1, uphold: true, why: "register's stored user is the behaviour the spec states, and nothing tests it" },
+      { problem: 1, uphold: true, why: "register's stored user is the behaviour the memento states, and nothing tests it" },
       { problem: 2, uphold: false, why: "out of scope" },
     ]);
     const sent: string[] = [];

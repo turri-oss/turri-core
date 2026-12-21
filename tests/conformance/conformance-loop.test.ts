@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { testPlainFile, writePlain, writeTestScripts } from "../support/index.ts";
 
 /**
- * The conformance step: one agent - the conformance agent - writes the tests from the spec, and where a test shows the
- * code does not do what the spec says, fixes the code. The harness's own runs decide; a failure that keeps coming back
+ * The conformance step: one agent - the conformance agent - writes the tests from the memento, and where a test shows the
+ * code does not do what the memento says, fixes the code. The harness's own runs decide; a failure that keeps coming back
  * gets a debugger's fresh look. Stubbed agents, but every run is real, on this machine.
  */
 type StubSession = { tools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }>; role: string; task?: string; asked?: boolean };
@@ -28,7 +28,7 @@ let staticBad = false;
 let firstTestWrong = false;
 /** When set, its first tests carry a marker the script waits on - until the time limit's run comes back. */
 let hangsFirst = false;
-/** When set, it reports a spec conflict between these two every turn. */
+/** When set, it reports a memento conflict between these two every turn. */
 let reportsConflict: string[] | undefined;
 /** When set, its first tests are written into the code folder too - once. */
 let misplaces = false;
@@ -255,7 +255,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(vi.mocked(createExecutor).mock.calls).toHaveLength(count);
   });
 
-  it("has one agent write the tests from the spec and fix the code they find wrong - the harness's runs deciding", async () => {
+  it("has one agent write the tests from the memento and fix the code they find wrong - the harness's runs deciding", async () => {
     const { createExecutor } = await import("../../src/agent/pi.ts");
     const made = (createExecutor as unknown as { mock: { calls: Array<[{ label?: string; task?: string }]> } }).mock.calls;
     const before = made.length;
@@ -273,15 +273,13 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(agents.filter((label) => label.endsWith("conformance agent"))).toHaveLength(1);
     expect(agents.some((label) => /coding agent|explorer|judge/.test(label))).toBe(false);
     const [writer, , failing] = asked;
-    expect(writer!.prompt).toContain(
-      "You are the conformance agent of the `app` specification: you write its conformance tests, and you\nmake its code pass them.",
-    );
+    expect(writer!.prompt).toContain("You are the conformance agent of the `app` memento: you write its conformance tests, and you\nmake its code pass them.");
     expect(writer!.prompt).toContain(`So is the code, in ${codeDir}: your\nfile tools and your shell read and write both.`);
     expect(writer!.prompt).toContain("acceptance scenario prints-hello of app:print-hello:\nRunning the app prints hello and exits 0.");
     // The failing run as it is, with how to work out whether the test or the code is wrong.
     expect(failing!.prompt).toContain("The harness ran the project's conformance testing script");
     expect(failing!.prompt).toContain("goodbye");
-    expect(failing!.prompt).toContain("4. Fix the cause where it is: correct a test to what the specification says, or make the code do it");
+    expect(failing!.prompt).toContain("4. Fix the cause where it is: correct a test to what the memento says, or make the code do it");
     expect(stages).toContain(
       "functional spec app:print-hello: conformance tests failing - the conformance agent works out whether the code or the tests are wrong (round 1 of 20)",
     );
@@ -331,12 +329,12 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(readFileSync(join(codeDir, "extra.py"), "utf8")).toBe("x = 1\n");
     await expect(tool("write").execute("id", { path: join(root, "outside.py"), content: "x" })).rejects.toThrow(/outside/);
     // Its system prompt says so: it works in both - the full logs of the runs through read_output, not a path into turri's scratch.
-    // Of turri's scratch, it reads the spec folder alone - its linked files whole - and writes none of it.
-    const specFolder = join(root, "plain_modules", ".turri", "spec", "app");
+    // Of turri's scratch, it reads the resource folder alone - its linked files whole - and writes none of it.
+    const resourceFolder = join(root, "plain_modules", ".turri", "memento", "app");
     expect(opts.system).toContain(
-      `You work in \`${testsDir}\` and \`${codeDir}\`. Your file tools read and write them. They also read \`${specFolder}\` but never write it.`,
+      `You work in \`${testsDir}\` and \`${codeDir}\`. Your file tools read and write them. They also read \`${resourceFolder}\` but never write it.`,
     );
-    expect(opts.system!.replaceAll(specFolder, "")).not.toContain(".turri");
+    expect(opts.system!.replaceAll(resourceFolder, "")).not.toContain(".turri");
     const names = opts.customTools.map((candidate) => candidate.name);
     for (const name of [
       "read_output",
@@ -345,7 +343,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
       "my_diff",
       "start_service",
       "report_spec_conflict",
-      "report_spec_gap",
+      "report_memento_gap",
       "update_notes",
       "submit_work",
     ]) {
@@ -376,7 +374,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(failures[1]!.prompt).toContain("hell");
   });
 
-  it("stops on a spec conflict only once the agent reports the same two functional specs twice, sent back to check both in between", async () => {
+  it("stops on a memento conflict only once the agent reports the same two functional specs twice, sent back to check both in between", async () => {
     writeFileSync(join(root, "tests", "app", "print-hello.plain"), testPlainFile("app", "print-hello", { conformance: ["# checks\nIt prints hello."] }));
     writePlain(root, "app.plain", APP + "# say-goodbye\nThe app prints goodbye.\n\n# print-hello\nThe app prints hello.\n");
     reportsConflict = ["app:print-hello", "say-goodbye"];
@@ -395,8 +393,8 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     });
     // Reported, sent back once to check the tests and the code of both, reported again: the run stops - no run of the suite between.
     expect(asked.map((turn) => turn.role)).toEqual(["conformance agent", "conformance agent"]);
-    expect(asked[1]!.prompt).toContain("You reported that app:print-hello & app:say-goodbye of the specification cannot both hold:");
-    expect(asked[1]!.prompt).toContain("check the tests and the code of both against the specification\nonce more");
+    expect(asked[1]!.prompt).toContain("You reported that app:print-hello & app:say-goodbye of the memento cannot both hold:");
+    expect(asked[1]!.prompt).toContain("check the tests and the code of both against the memento\nonce more");
     expect(result.rounds).toBe(0);
     // The person gets both functional specs as they read, and every time it was raised.
     expect(conflicts).toEqual([
@@ -473,7 +471,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
       `The conformance tests of the codebase in ${codeDir} have failed the same way 3 times in a row. The conformance agent`,
     );
     expect(debuggers[0]!.prompt).toContain(`The conformance tests are in ${testsDir}`);
-    expect(debuggers[0]!.prompt).toContain("<specification>");
+    expect(debuggers[0]!.prompt).toContain("<memento>");
     expect(debuggers[0]!.prompt).toContain("- environment: what the run is given, which only the person can provide");
     // What it found goes to the agent with the failure, and into the notes it reads first.
     const told = asked.find((turn) => turn.role === "conformance agent" && turn.prompt.includes("<root cause>"))!;
@@ -645,7 +643,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(made.filter(([opts]) => opts.label?.endsWith("test reviewer")).length - reviewersBefore).toBe(1);
   });
 
-  it("for a spec change, labels, shows and reviews the scenarios of the functionalities it touches", async () => {
+  it("for a memento change, labels, shows and reviews the scenarios of the functionalities it touches", async () => {
     const diff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n";
     const result = await run({ diff });
     expect(result.passed).toBe(true);
@@ -660,7 +658,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(review).toContain("<scenario>\nacceptance scenario prints-hello of app:print-hello:\nRunning the app prints hello and exits 0.\n</scenario>");
   });
 
-  it("for a spec change, sends back a label that names nothing the tests are written for, and leaves the tests of an unchanged scenario as they are", async () => {
+  it("for a memento change, sends back a label that names nothing the tests are written for, and leaves the tests of an unchanged scenario as they are", async () => {
     mkdirSync(join(root, "tests", "app"), { recursive: true });
     writeFileSync(
       join(root, "tests", "app", "print-hello.plain"),
@@ -710,7 +708,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(readFileSync(join(testsDir, "test_arguments.py"), "utf8")).toBe(unchanged);
   });
 
-  it("for a spec change, shows the agent and the debugger the scenarios of every functionality it touches, labelled - not only the last one's", async () => {
+  it("for a memento change, shows the agent and the debugger the scenarios of every functionality it touches, labelled - not only the last one's", async () => {
     acceptanceTests("take-no-arguments", "# no-arguments\nRunning the app with no arguments exits 0.");
     writePlain(root, "app.plain", APP + "# print-hello\nThe app prints hello.\n\n# take-no-arguments\nThe app takes no arguments.\n");
     const diff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n+The app takes no arguments.\n";
@@ -799,7 +797,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
 
   it("approves the tests at the second failed review when the arbiter finds the reviewer picky - what it let go is kept in the notes", async () => {
     reviewSays = () => ({ pass: false, problems: [{ file: "test_acceptance_hello.py", kind: "bad", what: "It could log more.", blocking: false }] });
-    arbiterRules = () => [{ problem: 1, uphold: false, why: "a nitpick: logging is not what the spec states" }];
+    arbiterRules = () => [{ problem: 1, uphold: false, why: "a nitpick: logging is not what the memento states" }];
     const result = await run();
     expect(result.passed).toBe(true);
     expect(asked.filter((turn) => turn.role === "reviewer")).toHaveLength(2);

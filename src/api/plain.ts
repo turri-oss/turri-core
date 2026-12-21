@@ -15,7 +15,7 @@ export {
   iterateFunctionalSpecs,
   type MarshalledPlainSource,
   type ScenarioText,
-  type Specifications,
+  type MementoSections,
 } from "../plain/index.ts";
 export { highlightLine, highlightLines, roleOf, type HighlightState, type PlainRole, type Token } from "../plain/index.ts";
 export { RESOURCE_MARKER } from "../plain/index.ts";

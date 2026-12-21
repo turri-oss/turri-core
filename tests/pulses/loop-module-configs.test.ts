@@ -156,7 +156,7 @@ describe("a module with a config file of its own", () => {
     expect(status!.configModule).toBe("backend");
   });
 
-  it("built before its file was there, takes it on its next spec change", async () => {
+  it("built before its file was there, takes it on its next memento change", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), "conformance-tests: true\nunittests-script: test_scripts/run_unittests_python.sh\n");
     rmSync(join(dir, "config.turri.backend.yaml"));
     writePlain(dir, "backend.plain", app(["Serve the orders."], "is Python."));

@@ -12,7 +12,7 @@ export {
   reflectOnReview,
   REVIEW_LESSON,
   withNotes,
-  type SpecGap,
+  type MementoGap,
 } from "./notes.ts";
 export { createCanItFailTool, createMyDiffTool, selfCheckNote } from "./self-check.ts";
 export {

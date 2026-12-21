@@ -8,7 +8,7 @@ import { parsePlainSource, plainFileParser } from "../../src/plain/parser.ts";
 import { validateFunctionalitiesHaveImplementationReqs, type ParsedPlainSource } from "../../src/plain/sections.ts";
 import { renderPlainSource } from "../../src/plain/liquid.ts";
 import { getLoadedTemplates } from "../../src/plain/files.ts";
-import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, getSpecificationItems } from "../../src/plain/spec.ts";
+import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, getSectionItems } from "../../src/plain/memento.ts";
 import { MissingFunctionalitiesError, PlainSyntaxError } from "../../src/plain/errors.ts";
 
 /** Mirrors the get_test_data_path / load_test_data pytest fixtures. */
@@ -43,7 +43,7 @@ describe("plain file parser", () => {
 ***Unknown Section:***
 `;
     expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow(
-      "Syntax error at line 4: Invalid specification heading (`Unknown Section:`). Allowed headings: definitions, implementation reqs, test reqs, functional specs",
+      "Syntax error at line 4: Invalid section heading (`Unknown Section:`). Allowed headings: definitions, implementation reqs, test reqs, functional specs",
     );
   });
 
@@ -53,7 +53,7 @@ describe("plain file parser", () => {
 
 ***definitions***
 `;
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 4: Duplicate specification heading (`definitions`)");
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 4: Duplicate section heading (`definitions`)");
   });
 
   it("rejects an invalid top level element", () => {
@@ -75,13 +75,13 @@ description: 'Plain file with frontmatter'
 
 ***Unknown Section:***
 `;
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 7: Invalid specification heading (`Unknown Section:`)");
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 7: Invalid section heading (`Unknown Section:`)");
   });
 
   it("reports a line number with windows line endings", () => {
     const plainSource =
       "---\r\n" + "description: 'Plain file with frontmatter'\r\n" + "---\r\n" + "\r\n" + "***definitions***\r\n" + "\r\n" + "***Unknown Section:***\r\n";
-    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 7: Invalid specification heading (`Unknown Section:`)");
+    expect(() => parsePlainSource(plainSource, {}, [], [], [])).toThrow("Syntax error at line 7: Invalid section heading (`Unknown Section:`)");
   });
 
   it("normalizes line endings without duplicating newlines", () => {
@@ -126,8 +126,8 @@ description: 'Plain file with frontmatter'
   it("parses reference links", () => {
     const [, plainSections] = plainFileParser("task_manager_with_reference_links.plain", [dataPath("data/plainfile")]);
 
-    const assertedResources = ["task_list_ui_specification.yaml", "add_new_task_modal_specification.yaml"];
-    const functionalSpecs = getSpecificationItems(plainSections, FUNCTIONAL_REQUIREMENTS)!;
+    const assertedResources = ["task_list_ui_memento.yaml", "add_new_task_modal_memento.yaml"];
+    const functionalSpecs = getSectionItems(plainSections, FUNCTIONAL_REQUIREMENTS)!;
 
     for (const functionalRequirement of functionalSpecs) {
       for (const resource of functionalRequirement.linked_resources ?? []) {
@@ -140,19 +140,19 @@ description: 'Plain file with frontmatter'
     expect(assertedResources).toEqual([]);
 
     const allMarkdown = functionalSpecs.map((item) => item.markdown).join("\n");
-    expect(allMarkdown).toContain("`[resource]task_list_ui_specification.yaml`");
-    expect(allMarkdown).toContain("`[resource]add_new_task_modal_specification.yaml`");
+    expect(allMarkdown).toContain("`[resource]task_list_ui_memento.yaml`");
+    expect(allMarkdown).toContain("`[resource]add_new_task_modal_memento.yaml`");
 
     expect(functionalSpecs[1]!.linked_resources).toEqual([
       {
-        text: "task_list_ui_specification.yaml",
-        target: "task_list_ui_specification.yaml",
+        text: "task_list_ui_memento.yaml",
+        target: "task_list_ui_memento.yaml",
       },
     ]);
     expect(functionalSpecs[2]!.linked_resources).toEqual([
       {
-        text: "add_new_task_modal_specification.yaml",
-        target: "add_new_task_modal_specification.yaml",
+        text: "add_new_task_modal_memento.yaml",
+        target: "add_new_task_modal_memento.yaml",
       },
     ]);
   });
@@ -163,25 +163,23 @@ description: 'Plain file with frontmatter'
     process.chdir(tmpdir());
     try {
       const [, plainSections] = plainFileParser("task_manager_with_reference_links.plain", [folder]);
-      const functionalSpecs = getSpecificationItems(plainSections, FUNCTIONAL_REQUIREMENTS)!;
-      expect(functionalSpecs[1]!.linked_resources).toEqual([{ text: "task_list_ui_specification.yaml", target: "task_list_ui_specification.yaml" }]);
-      expect(functionalSpecs[2]!.linked_resources).toEqual([
-        { text: "add_new_task_modal_specification.yaml", target: "add_new_task_modal_specification.yaml" },
-      ]);
+      const functionalSpecs = getSectionItems(plainSections, FUNCTIONAL_REQUIREMENTS)!;
+      expect(functionalSpecs[1]!.linked_resources).toEqual([{ text: "task_list_ui_memento.yaml", target: "task_list_ui_memento.yaml" }]);
+      expect(functionalSpecs[2]!.linked_resources).toEqual([{ text: "add_new_task_modal_memento.yaml", target: "add_new_task_modal_memento.yaml" }]);
     } finally {
       process.chdir(before);
     }
   });
 
-  it("rejects an invalid specification order", () => {
-    expect(() => plainFileParser("invalid_specification_order.plain", [dataPath("data/plainfile")])).toThrow(
-      "Syntax error at line 6 in module 'invalid_specification_order': Definitions specification must be the first specification in the section (`definitions`)",
+  it("rejects an invalid memento order", () => {
+    expect(() => plainFileParser("invalid_memento_order.plain", [dataPath("data/plainfile")])).toThrow(
+      "Syntax error at line 6 in module 'invalid_memento_order': Definitions must be the first section (`definitions`)",
     );
   });
 
-  it("rejects a duplicate specification heading in a file", () => {
-    expect(() => plainFileParser("duplicate_specification_heading.plain", [dataPath("data/plainfile")])).toThrow(
-      "Syntax error at line 6 in module 'duplicate_specification_heading': Duplicate specification heading (`definitions`)",
+  it("rejects a duplicate section heading in a file", () => {
+    expect(() => plainFileParser("duplicate_memento_heading.plain", [dataPath("data/plainfile")])).toThrow(
+      "Syntax error at line 6 in module 'duplicate_memento_heading': Duplicate section heading (`definitions`)",
     );
   });
 
@@ -432,10 +430,10 @@ Implement something nice and useful
     );
   });
 
-  it.each(["acceptance tests", "conformance tests"])("rejects a %s section in a spec plain file", (heading) => {
+  it.each(["acceptance tests", "conformance tests"])("rejects a %s section in a module file", (heading) => {
     const plainSource = `***definitions***\n\n- :Task: is a thing to do.\n\n***${heading}***\n\n# add\nAdding works.\n`;
     expect(messageOf(() => parsePlainSource(plainSource, {}, [], [], []))).toBe(
-      `Plain syntax error: Syntax error at line 5: The \`${heading}\` section is not allowed in a spec plain file; test scenarios live in test plain files.`,
+      `Plain syntax error: Syntax error at line 5: The \`${heading}\` section is not allowed in a module file; test scenarios live in test plain files.`,
     );
   });
 
@@ -519,7 +517,7 @@ Implement something nice and useful
 
     it("accepts valid definitions and rejects malformed ones", () => {
       expect(() => parse("concept_validation_definition.plain")).not.toThrow();
-      expect(() => parse("concept_validation_noconcepts.plain")).toThrow("Invalid definition specification text");
+      expect(() => parse("concept_validation_noconcepts.plain")).toThrow("Invalid definition text");
     });
 
     it("checks concept usage", () => {

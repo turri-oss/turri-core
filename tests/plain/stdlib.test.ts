@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePlain } from "../support/index.ts";
 import { checkPlainFile } from "../../src/project/plain-check.ts";
-import { getSpecificationItems } from "../../src/plain/spec.ts";
+import { getSectionItems } from "../../src/plain/memento.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
 import { resolveTemplateDirs } from "../../src/plain/files.ts";
 import { loadRules } from "../../src/prompts/rules.ts";
@@ -47,13 +47,13 @@ describe("the standard library", () => {
   });
 
   it.each(stacks.map((template) => template.name))(
-    "gives a spec importing %s its stack's, its language's and its kind's implementation reqs, no test reqs, and no concept of its own",
+    "gives a memento importing %s its stack's, its language's and its kind's implementation reqs, no test reqs, and no concept of its own",
     (name) => {
       writePlain(root, "app.plain", importing(name));
       const result = checkPlainFile(join(root, "app.plain"));
       expect(result.ok, result.ok ? "" : result.error).toBe(true);
       const tree = parse("app.plain");
-      const reqs = (getSpecificationItems(tree, "implementation reqs") ?? []).map((item) => item.markdown).join("\n");
+      const reqs = (getSectionItems(tree, "implementation reqs") ?? []).map((item) => item.markdown).join("\n");
       expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(`stdlib/${kindOf(name)}/common`))![0]);
       expect(reqs).toContain(/- :Implementation: [^\n]+/.exec(text(name))![0]);
       const language = /stdlib\/lang\/[\w-]+/.exec(text(name))?.[0];
@@ -74,14 +74,14 @@ describe("the standard library", () => {
     writePlain(root, "app.plain", importing(name, conformance));
     const result = checkPlainFile(join(root, "app.plain"));
     expect(result.ok, result.ok ? "" : result.error).toBe(true);
-    const tests = (getSpecificationItems(parse("app.plain"), "test reqs") ?? []).map((item) => item.markdown).join("\n");
+    const tests = (getSectionItems(parse("app.plain"), "test reqs") ?? []).map((item) => item.markdown).join("\n");
     expect(tests).toContain(/- :ConformanceTests: [^\n]+/.exec(text(`stdlib/${kindOf(name)}/conformance/common`))![0]);
     expect(text(conformance)).not.toContain("***implementation reqs***");
     expect(text(conformance)).not.toContain("***definitions***");
   });
 
   it.each([
-    ["beside the spec", ""],
+    ["beside the memento", ""],
     ["in its template folder", "template"],
   ])("refuses a project module at a stdlib/ path %s - the name is reserved", (_where, folder) => {
     mkdirSync(join(root, folder, "stdlib", "backend"), { recursive: true });
@@ -110,12 +110,12 @@ describe("the standard library", () => {
       "***implementation reqs***\n\n- :Implementation: is the project's own FastAPI stack.\n",
     );
     writePlain(root, "app.plain", importing("backend/python-fastapi"));
-    expect(getSpecificationItems(parse("app.plain"), "implementation reqs")?.map((item) => item.markdown)).toEqual([
+    expect(getSectionItems(parse("app.plain"), "implementation reqs")?.map((item) => item.markdown)).toEqual([
       "- :Implementation: is the project's own FastAPI stack.",
     ]);
   });
 
-  it("is in the spec-writing agents' rules - every stack with its conformance template, every template they import, and the folder to read them in", () => {
+  it("is in the memento-writing agents' rules - every stack with its conformance template, every template they import, and the folder to read them in", () => {
     const rule = loadRules(join(cwd, "genome", "rules")).find((entry) => entry.name === "stdlib")!;
     for (const template of stacks) expect(rule.content).toContain(`| \`${template.name}\` | \`${conformanceOf(template.name)}\` | ${template.description} |`);
     for (const template of templates.filter((entry) => !isStack(entry) && !entry.name.includes("/conformance/")))

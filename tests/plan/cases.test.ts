@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { codeCasesBlock, codeReviewCasesBlock, conformanceCasesBlock, conformanceReviewCasesBlock } from "../../src/plan/cases.ts";
-import { buildConformancePrompt, buildSpecDiffPrompt } from "../../src/regenerate/prompt.ts";
+import { buildConformancePrompt, buildPlainDiffPrompt } from "../../src/regenerate/prompt.ts";
 import { unitReviewTask } from "../../src/review/unit-review.ts";
 import { testReviewTask } from "../../src/review/conformance-review.ts";
 import type { JobCases } from "../../src/plan/drift.ts";
@@ -81,10 +81,10 @@ describe("what a job's agents are told, by its cases", () => {
     expect(mixed).not.toContain("No functional spec is touched");
   });
 
-  it("tells the coding agent to build again what is built - its implementation taken out and built anew, even where the old code already does what the spec says - and its reviewer to hold it to that", () => {
+  it("tells the coding agent to build again what is built - its implementation taken out and built anew, even where the old code already does what the memento says - and its reviewer to hold it to that", () => {
     const again = text(codeCasesBlock({ ...none, again: [{ funcId: "sign-in", text: "Users sign in." }] }));
     expect(again).toContain("Regenerated again - its code and unit tests are built, and are to be regenerated again: `sign-in` (Users sign in.)");
-    expect(again).toContain("Take its implementation out and build it anew from the specification");
+    expect(again).toContain("Take its implementation out and build it anew from the memento");
     expect(again).toContain("the old code already doing what it says, is no reason\n  to keep it");
     expect(again).toContain("no second implementation beside the old one");
     expect(again).not.toContain("New - build each");
@@ -103,7 +103,7 @@ describe("what a job's agents are told, by its cases", () => {
     const input = {
       moduleName: "app",
       diff: "",
-      specifications: {
+      mementoSections: {
         definitions: [],
         "implementation reqs": ["- :Implementation: is Python 3.13."],
         "test reqs": [],
@@ -116,13 +116,13 @@ describe("what a job's agents are told, by its cases", () => {
       linkedResources: [],
       cases: { ...none, fresh: true, add: [{ funcId: "delete-link", text: "Delete a link." }] },
     };
-    const inPlace = buildSpecDiffPrompt({ ...input, empty: false, buildInto: true });
+    const inPlace = buildPlainDiffPrompt({ ...input, empty: false, buildInto: true });
     expect(inPlace).toContain("the working directory holds the person's application, built without it");
     expect(inPlace).toContain("Build on it: add to them in its ways, never set them up anew.");
     expect(inPlace).toContain("What it does not describe stays as it is");
     expect(inPlace).not.toContain("set the project up first");
     // An empty folder built into is set up like any new project.
-    const empty = buildSpecDiffPrompt({ ...input, empty: true, buildInto: true });
+    const empty = buildPlainDiffPrompt({ ...input, empty: true, buildInto: true });
     expect(empty).toContain("set the project up first");
     expect(empty).not.toContain("the person's application, built without it");
   });
@@ -131,10 +131,10 @@ describe("what a job's agents are told, by its cases", () => {
     const mechanical = text(codeCasesBlock({ ...none, mechanical: true }));
     expect(mechanical).toContain("Write no new tests.");
     expect(mechanical).toContain("never what it asserts");
-    const prompt = buildSpecDiffPrompt({
+    const prompt = buildPlainDiffPrompt({
       moduleName: "app",
       diff: "",
-      specifications: {
+      mementoSections: {
         definitions: [],
         "implementation reqs": ["- :Implementation: is Python 3.13."],
         "test reqs": [],
@@ -154,9 +154,9 @@ describe("what a job's agents are told, by its cases", () => {
   });
 
   it("holds a mechanical job's code to its reqs and its tests only to none removed or weakened - and the rest part by part", () => {
-    const task = unitReviewTask({ buildDir: "/b", what: "the change", spec: "<spec>", forChange: true, cases: { ...none, mechanical: true } });
+    const task = unitReviewTask({ buildDir: "/b", what: "the change", memento: "<memento>", forChange: true, cases: { ...none, mechanical: true } });
     expect(task).toContain("Raise no missing test");
-    expect(task).not.toContain("Check that every behaviour the specification states for this work is tested");
+    expect(task).not.toContain("Check that every behaviour the memento states for this work is tested");
     const parts = text(codeReviewCasesBlock({ ...none, add: [{ funcId: "two", text: "Two." }], patch: [{ funcId: "one", text: "One." }] }));
     expect(parts).toContain("New: `two` (Two.)");
     expect(parts).toContain("Changed: `one` (One.) - the code and its tests changed to match it now");
@@ -259,7 +259,7 @@ describe("what a job's agents are told, by its cases", () => {
     );
   });
 
-  it("tells the conformance agent to run the tests of a functional spec regenerated again on its new code, and fix what fails against the spec", () => {
+  it("tells the conformance agent to run the tests of a functional spec regenerated again on its new code, and fix what fails against the memento", () => {
     const again = text(conformanceCasesBlock({ ...none, again: [{ funcId: "health", text: "The server answers a health check." }] }));
     expect(again).toContain("its conformance tests were written against the code it replaced: `health` (The server answers a health check.)");
     expect(again).toContain("Run its tests against the new code.");
@@ -273,7 +273,7 @@ describe("what a job's agents are told, by its cases", () => {
     const prompt = buildConformancePrompt({
       moduleName: "app",
       funcId: "one",
-      specifications: {
+      mementoSections: {
         definitions: [],
         "implementation reqs": [],
         "test reqs": ["- pytest."],
@@ -292,7 +292,7 @@ describe("what a job's agents are told, by its cases", () => {
     const review = testReviewTask({
       buildDir: "/b",
       conformanceDir: "/t",
-      spec: { moduleName: "app", text: "<spec>" },
+      memento: { moduleName: "app", text: "<memento>" },
       functionalities: [],
       forChange: true,
       cases: { ...none, mechanical: true },

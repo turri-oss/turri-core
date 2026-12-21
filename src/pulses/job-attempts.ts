@@ -127,7 +127,7 @@ async function diagnoseOrFail(
   if (outcome?.details !== undefined) job.details = outcome.details;
   if (providerDown) {
     throw new Error(
-      `The model provider failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so the pulse and every pulse queued behind it have stopped - nothing about the work, the spec or the testing scripts. Run it again once the provider answers.\n\nThe last attempt ended with:\n${failures.at(-1)!.trim().slice(-4000)}`,
+      `The model provider failed ${failures.length} time${failures.length === 1 ? "" : "s"}, so the pulse and every pulse queued behind it have stopped - nothing about the work, the memento or the testing scripts. Run it again once the provider answers.\n\nThe last attempt ended with:\n${failures.at(-1)!.trim().slice(-4000)}`,
     );
   }
   if (options.diagnose !== undefined) {

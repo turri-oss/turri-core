@@ -8,7 +8,7 @@ import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
 import { describeAgents, withActivity } from "../context/index.ts";
 import { readLedger } from "../ledger/index.ts";
 import { buildIntoOf, findTestScripts, projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { describePulseView, failureEvidence, formatDuration, pulseName, pulseView, type Job } from "../pulses/index.ts";
 
 /**
@@ -132,7 +132,7 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
     },
   }) as ToolDefinition;
 
-  const task = renderPrompt("regenerate/pulse-checkpoint", {
+  const task = formatPrompt("regenerate/pulse-checkpoint", {
     id: job.id,
     pulse: pulseName(job),
     kind: job.kind,
@@ -212,7 +212,7 @@ export async function runPulseCheckpoint(options: RunPulseCheckpointOptions): Pr
 /** The hidden message sent to the chat's agent when a background checkpoint spots a problem. */
 export function pulseCheckpointNote(job: Job, finding: PulseCheckpointFinding): string {
   const suggestion = (finding.suggestion ?? "").trim();
-  return renderPrompt("chat/pulse-checkpoint-note", {
+  return formatPrompt("chat/pulse-checkpoint-note", {
     id: job.id,
     pulse: pulseName(job),
     elapsed: finding.elapsed,

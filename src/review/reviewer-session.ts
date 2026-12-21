@@ -1,6 +1,6 @@
 import { askForSubmission, createExecutor } from "../agent/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { REVIEWER_COMPACTION } from "../workbench/index.ts";
 
 export const REVIEWER_CALLS = 40;
@@ -29,7 +29,7 @@ export async function openReviewer<P>(
       submission.verdict = undefined;
       await askForSubmission(session, request, {
         received: () => submission.verdict !== undefined,
-        reminder: () => renderPrompt("regenerate/review-no-verdict"),
+        reminder: () => formatPrompt("regenerate/review-no-verdict"),
         onDelta,
       });
       return submission.verdict ?? { pass: false, problems: [fallback] };

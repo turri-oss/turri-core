@@ -14,12 +14,14 @@ function testCrossings(file: string, text: string): string[] {
   if (domain === "support" && file.endsWith(".test.ts")) return [`${file}: move this suite to its domain`];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const violations: string[] = [];
-  const check = (node: ts.Node, spec: string | undefined) => {
-    if (!spec?.startsWith(".")) return;
-    const target = posix.join(posix.dirname(file), spec);
+  const check = (node: ts.Node, importPath: string | undefined) => {
+    if (!importPath?.startsWith(".")) return;
+    const target = posix.join(posix.dirname(file), importPath);
     if (!target.startsWith("tests/")) return;
     if (!target.endsWith(".test.ts") && (target.split("/")[1] === domain || target === "tests/support/index.ts")) return;
-    violations.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} imports ${spec} - share helpers through tests/support/index.ts`);
+    violations.push(
+      `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} imports ${importPath} - share helpers through tests/support/index.ts`,
+    );
   };
   visitImports(source, check);
   if (file === "tests/support/index.ts" && !source.statements.every(namedReExport)) {

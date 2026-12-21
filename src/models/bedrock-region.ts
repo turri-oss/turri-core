@@ -92,8 +92,8 @@ export function profileRegion(profile: string, env: NodeJS.ProcessEnv = process.
 /** The Bedrock models a project uses: every model its config names - each module's own file's too - and those given. */
 function bedrockModels(projectDir: string, also: string[]): string[] {
   const configs = [readProjectConfig(projectDir), ...moduleConfigsOf(projectDir).map((module) => readProjectConfig(projectDir, module))];
-  const specs = [...configs.flatMap((config) => modelsInUse(config).map((used) => used.spec)), ...also];
-  return [...new Set(specs.filter((spec) => spec.startsWith("amazon-bedrock/")))];
+  const modelIds = [...configs.flatMap((config) => modelsInUse(config).map((used) => used.modelId)), ...also];
+  return [...new Set(modelIds.filter((modelId) => modelId.startsWith("amazon-bedrock/")))];
 }
 
 /**

@@ -74,7 +74,7 @@ function modelLines(harness: string, coding: string): [string, string] {
   const harnessLine = `harness-model: ${harness}:${HARNESS_THINKING}`;
   const codingLine = `coding-model: ${coding}:${ROLE_THINKING.coding}`;
   const width = Math.max(46, harnessLine.length + 2, codingLine.length + 2);
-  return [`${column(harnessLine, width)}# you talk to it: it writes the specs and plans the work`, `${column(codingLine, width)}# it writes the code`];
+  return [`${column(harnessLine, width)}# you talk to it: it writes the memento and plans the work`, `${column(codingLine, width)}# it writes the code`];
 }
 
 /**
@@ -127,7 +127,7 @@ export function formatQuickStartConfig(models: ModelSet): string {
     "# to see that a test catches it - on a copy of the code, or in place and put back after.",
     `mutation-testing: ${DEFAULTS.mutationTesting}`,
     "",
-    "# Whether turri stops a running pulse the spec has moved on from. false: it lands, the change regenerated on top.",
+    "# Whether turri stops a running pulse the memento has moved on from. false: it lands, the change regenerated on top.",
     `allow-to-stop-jobs: ${DEFAULTS.allowToStopJobs}`,
     "",
     "# Whether every pulse that lands code is launched, in the background, as the project's launch guidance says.",
@@ -154,14 +154,14 @@ export function formatQuickStartConfig(models: ModelSet): string {
     "# Tokens of work an agent holds before it is compacted between turns; at least 1000.",
     `compact-at: ${DEFAULTS.compactAt}`,
     "",
-    "# How big a pulse may be: the most functional specs the planner groups into one, and the most lines of spec - its",
+    "# How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its",
     "# functional specs with the definitions they bring - before a group is split again.",
     "# Set pulse-mode to module to regenerate each module in one whole pulse, skipping the planner.",
     "# pulse-mode: auto",
     `max-specs-per-pulse: ${DEFAULTS.maxSpecsPerPulse}`,
     `max-lines-per-pulse: ${DEFAULTS.maxLinesPerPulse}`,
     "",
-    "# Rules left out of the spec-writing agents' prompts - the files of genome/rules/, without .md. The integration rules",
+    "# Rules left out of the memento-writing agents' prompts - the files of genome/rules/, without .md. The integration rules",
     "# are left out to start with: take one out of this list when this project writes an integration against a REST API.",
     "rules-off: [integration-embedded, integration-embedded-testing, integration-standalone]",
     "",

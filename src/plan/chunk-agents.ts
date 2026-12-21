@@ -1,7 +1,7 @@
 import { type ToolDefinition, defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { createExecutor, ask, BEGIN } from "../agent/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import {
   type NewSpec,
   MAX_SPECS_PER_JOB,
@@ -22,7 +22,7 @@ const RETRIES = 2;
 // The agents.
 
 export function groupPrompt(specs: NewSpec[], maxSpecs = MAX_SPECS_PER_JOB, built: BuiltChange[] = []): string {
-  return renderPrompt("regenerate/chunk-plan-group", {
+  return formatPrompt("regenerate/chunk-plan-group", {
     maxSpecs: String(maxSpecs),
     titleWords: String(TITLE_WORDS),
     titleChars: String(TITLE_CHARS),
@@ -44,12 +44,12 @@ export function groupPrompt(specs: NewSpec[], maxSpecs = MAX_SPECS_PER_JOB, buil
 }
 
 export function placePrompt(input: PlaceInput): string {
-  return renderPrompt("regenerate/chunk-plan-place", {
+  return formatPrompt("regenerate/chunk-plan-place", {
     built: input.built,
     groups: input.groups
       .map((group) =>
         [
-          // A title that is only its first spec's first line is not said twice.
+          // A title that is only its first functional spec's first line is not said twice.
           group.specs[0] !== undefined && group.specs[0].includes(group.title.trim().replace(/\.$/, ""))
             ? `<group number="${group.number}">`
             : `<group number="${group.number}" title="${group.title}">`,
@@ -69,7 +69,7 @@ export function placePrompt(input: PlaceInput): string {
 }
 
 export function titlePrompt(groups: TitleGroup[], track: "code" | "conformance"): string {
-  return renderPrompt("regenerate/chunk-plan-title", {
+  return formatPrompt("regenerate/chunk-plan-title", {
     conformance: track === "conformance",
     titleWords: String(TITLE_WORDS),
     titleChars: String(TITLE_CHARS),
@@ -120,7 +120,7 @@ async function askStep<A>(options: {
       if (answer !== undefined && options.check(answer).length === 0) return answer;
       const problems = answer === undefined ? [`You did not call ${tool.name}.`] : options.check(answer);
       answer = undefined;
-      await ask(session, renderPrompt("agent/answer-does-not-hold", { problems: problems.join("\n- "), submit: tool.name }));
+      await ask(session, formatPrompt("agent/answer-does-not-hold", { problems: problems.join("\n- "), submit: tool.name }));
     }
     return answer;
   } finally {
@@ -143,7 +143,7 @@ export function llmChunkAgents(options: { cwd: string; model?: string; label?: s
           defineTool({
             name: "submit_groups",
             label: "Submit the groups",
-            description: `The new functional specs in groups, in order: each group's spec numbers and a title of at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.`,
+            description: `The new functional specs in groups, in order: each group's functional spec numbers and a title of at most ${TITLE_WORDS} words and ${TITLE_CHARS} characters.`,
             executionMode: "sequential",
             parameters: Type.Object({
               groups: Type.Array(

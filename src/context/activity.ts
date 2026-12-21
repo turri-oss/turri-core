@@ -3,11 +3,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 /**
  * What a background job is doing right now.
  *
- * A render is minutes of agents working with nothing on screen. The work is several layers
+ * Regeneration can take minutes of agents working with nothing on screen. The work is several layers
  * deep - a chain, a module, a functionality, an agent session, its tool calls - and
  * threading a callback through all of them would touch every signature on the way. Instead
  * each job runs inside its own async context, and anything underneath it reports into
- * whichever job it is running for: the render steps say which stage they are at, and every
+ * whichever job it is running for: the regeneration steps say which stage they are at, and every
  * agent session reports its tool calls. Outside a job, reporting is a no-op.
  */
 
@@ -36,13 +36,13 @@ export interface ActivitySink {
   /** The project the job works in, and its module: where what it does is recorded (ledger.ts). */
   project?: string;
   module?: string;
-  /** The spec was found to contradict itself - for the person to decide. */
+  /** The memento was found to contradict itself - for the person to decide. */
   specConflict?(conflict: SpecConflict): void;
   /** The functional spec being built now, or nothing when none is. */
   spec?(spec: BuildingSpec | undefined): void;
 }
 
-/** A functional spec as it is being built: which it is, where it sits, and its text as the spec has it. */
+/** A functional spec as it is being built: which it is, where it sits, and its text as the memento has it. */
 export interface BuildingSpec {
   /** The functional spec, as data: for a host to light it without reading the label. */
   spec: { module: string; funcId: string };
@@ -79,7 +79,7 @@ export interface SpecConflict {
   reasons: string[];
 }
 
-/** Say the spec contradicts itself, to the job this runs for. */
+/** Say the memento contradicts itself, to the job this runs for. */
 export function reportSpecConflict(conflict: SpecConflict): void {
   store.getStore()?.specConflict?.(conflict);
 }
@@ -155,7 +155,7 @@ export function currentPlace(): { job?: string; project?: string; module?: strin
  * joined to the entry before them of the same kind.
  */
 export interface TranscriptEntry {
-  /** `diff`: a spec change the job is about to render, as a git diff. */
+  /** `diff`: a ***plain change the job is about to regenerate, as a git diff. */
   kind: "stage" | "spec" | "diff" | "prompt" | "text" | "thinking" | "tool" | "result";
   text: string;
   /** For a result: whether the tool failed. */
@@ -410,14 +410,14 @@ export function describeToolCall(name: string, args: Record<string, unknown> | u
       return `± my_diff`;
     case "update_notes":
       return `✐ update_notes`;
-    case "report_spec_gap":
-      return `? spec gap: ${text("question") ?? ""}`.trimEnd();
+    case "report_memento_gap":
+      return `? memento gap: ${text("question") ?? ""}`.trimEnd();
     case "copy_resource":
       return `⎘ copy_resource ${path ?? text("to") ?? ""}`.trimEnd();
     case "can_it_fail":
       return `? can_it_fail`;
     case "report_spec_conflict":
-      return `? spec conflict: ${Array.isArray(args?.functional_specs) ? (args.functional_specs as unknown[]).map(String).join(" & ") : ""}`.trimEnd();
+      return `? memento conflict: ${Array.isArray(args?.functional_specs) ? (args.functional_specs as unknown[]).map(String).join(" & ") : ""}`.trimEnd();
     default:
       // A hand-over - submit_work, submit_review, a verdict - ends with a check; anything else, a dot.
       return `${/^submit_/.test(name) ? "✓" : "•"} ${name}`;

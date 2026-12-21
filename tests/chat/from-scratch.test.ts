@@ -11,7 +11,7 @@ describe("a /regenerate that asks for its module from scratch", () => {
       "delete the entire module first",
       "wipe the code and build it again",
       "throw away everything",
-      "afresh, one spec at a time",
+      "afresh, one functional spec at a time",
       "from the ground up",
     ]) {
       expect(asksFromScratch(words), words).toBe(true);

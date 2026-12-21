@@ -13,7 +13,7 @@ import { launchText, type Launch, type LaunchTrack } from "./launch-track.ts";
 export function launchTool(options: {
   cwd: string;
   track: LaunchTrack;
-  /** The spec launch takes when it is given none: the project's module. */
+  /** The memento launch takes when it is given none: the project's module. */
   defaultPlainFile: () => string | undefined;
   /** The chat it is called in. */
   chat: () => string | undefined;
@@ -29,7 +29,7 @@ export function launchTool(options: {
     label: "Launch",
     description:
       "Launch what is regenerated for the person to try, in the background: the last commit of the module on top of the " +
-      "spec's base chain, which holds the code of the ones below, exported to dist/<module>, and an agent that starts it " +
+      "memento's base chain, which holds the code of the ones below, exported to dist/<module>, and an agent that starts it " +
       "on this machine - or, with guidance, follows it from the host codebase: an integration a host application loads, " +
       "say, put in place with the host's scripts. Before you call it, ask yourself whether there is guidance for launching " +
       "this project - in what the person said, AGENTS.md, a skill - and pass it in full. It returns at once; you are told " +
@@ -57,7 +57,7 @@ export function launchTool(options: {
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const named = params.plain_file ?? options.defaultPlainFile();
-      if (named === undefined) throw new Error("Which spec? config.turri.yaml names no module: pass plain_file.");
+      if (named === undefined) throw new Error("Which module? config.turri.yaml names no module: pass plain_file.");
       const plainFile = resolve(options.cwd, named);
       refuseTestPlainFile(plainFile);
       const chat = options.chat();

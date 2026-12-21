@@ -17,7 +17,7 @@ This rule covers the project as a whole. Section content is owned by the per-sec
 *.plain                  # root modules: what the software does
 template/*.plain         # import modules: shared definitions and reqs
 tests/<module>/<func-id>.plain  # test plain files: the scenarios of each functional spec
-resources/               # files ***plain links to: schemas, API specs, fixtures
+resources/               # files ***plain links to: schemas, API contracts, fixtures
 test_scripts/            # unit and conformance runners, found by turri (not linked)
 config.turri.yaml        # the project's build decisions: models, the scripts in use
 plain_modules/           # generated - one folder per module
@@ -66,4 +66,4 @@ Each functional spec is written knowing the ones before it and none after it - a
 2. the test does not test its scenario accurately;
 3. the new functional spec and an earlier one conflict.
 
-turri triages the first two and repairs the code. The third is a problem in the ***plain: resolve it in the `.plain` files with `resolve-spec-conflict`, and trace a misbehaving build back to its ***plain with `debug-specs` - never by editing generated output.
+turri triages the first two and repairs the code. The third is a problem in the ***plain: resolve it in the `.plain` files with `resolve-spec-conflict`, and trace a misbehaving build back to its ***plain with `debug-memento` - never by editing generated output.

@@ -63,12 +63,12 @@ export function stopJob(jobs: JobRegistry, named: string, reason?: string, loop?
   if (stopped === undefined) return `${pulseName(target)} is already ${target.status}.`;
   if (reason !== undefined && reason.trim() !== "") stopped.note = `Halted: ${reason.trim()}`;
   const queued = behind.length > 0 ? ` Queued behind it, now moving up: ${behind.map((job) => `${pulseName(job)} (${job.id})`).join(", ")}.` : "";
-  const inSpec =
+  const inMemento =
     target.kind === "regenerate"
-      ? " Its change is still in the .plain files: nothing more is regenerated in that codebase until the spec changes or it is asked " +
-        "for again with regenerate - then it is regenerated with the rest. To drop the change, take it out of the spec and regenerate."
+      ? " Its change is still in the .plain files: nothing more is regenerated in that codebase until the memento changes or it is asked " +
+        "for again with regenerate - then it is regenerated with the rest. To drop the change, take it out of the memento and regenerate."
       : "";
   return stopped.status === "stopped"
-    ? `Stopped ${pulseName(target)} (${target.id}) before it started.${queued}${inSpec}`
-    : `Stopping ${pulseName(target)} (${target.id}): its agent is being stopped now.${queued}${inSpec}`;
+    ? `Stopped ${pulseName(target)} (${target.id}) before it started.${queued}${inMemento}`
+    : `Stopping ${pulseName(target)} (${target.id}): its agent is being stopped now.${queued}${inMemento}`;
 }

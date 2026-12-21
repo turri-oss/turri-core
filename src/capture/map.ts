@@ -389,7 +389,7 @@ interface Parsed {
   /** What it calls on something - `token.parse()`: a member of that name is meant, or - on a module, `calc_lib.sum()` - its definition. */
   members: Array<{ on: string; name: string }>;
   /** Its imports: what each names - a path, a module, a package; `fallback` when none of those is the codebase's - and the names it brings in. */
-  imports: Array<{ specs: string[]; fallback?: string; names: Set<string> }>;
+  imports: Array<{ targets: string[]; fallback?: string; names: Set<string> }>;
   errors: Array<[number, number]>;
 }
 
@@ -455,7 +455,7 @@ function readTree(root: Node, grammar: Grammar): Parsed {
     } else if (IMPORTS.test(node.type) && (node.type !== "export_statement" || node.childForFieldName("source") !== null)) {
       const names = new Set<string>();
       namesIn(node, names);
-      imports.push({ ...importSpecs(node), names });
+      imports.push({ ...importTargets(node), names });
       return;
     } else if (EXTENDS.test(node.type)) {
       namesIn(node, uses);
@@ -480,37 +480,37 @@ const STRINGS = new Set(["string", "string_literal", "interpreted_string_literal
  * What an import names, as written: `./format`, `.loaders`, `plain_parser.loaders`, `crate::store::db`,
  * `github.com/acme/app/store`, `com.acme.Store`, `App\Models\User` - resolved to files by resolveImport.
  */
-function importSpecs(node: Node): { specs: string[]; fallback?: string } {
-  const specs: string[] = [];
+function importTargets(node: Node): { targets: string[]; fallback?: string } {
+  const targets: string[] = [];
   let fallback: string | undefined;
   const stack = [node];
   while (stack.length > 0) {
     const at = stack.pop()!;
     if (STRINGS.has(at.type)) {
-      if (at.type !== "system_lib_string") specs.push(at.text.replace(/^[a-z]*['"`<]+|['"`>]+$/gi, ""));
+      if (at.type !== "system_lib_string") targets.push(at.text.replace(/^[a-z]*['"`<]+|['"`>]+$/gi, ""));
     } else for (const child of at.namedChildren) if (child !== null) stack.push(child);
   }
   if (node.type === "import_from_statement") {
     const module = node.childForFieldName("module_name")?.text ?? "";
     // `from pkg import loaders, open_from`: each name may be a module of the package - else it is the package's.
     const separator = /^\.+$/.test(module) ? "" : ".";
-    for (const name of node.childrenForFieldName("name")) if (name !== null) specs.push(`${module}${separator}${name.text.split(" ")[0]}`);
+    for (const name of node.childrenForFieldName("name")) if (name !== null) targets.push(`${module}${separator}${name.text.split(" ")[0]}`);
     if (module !== "" && !/^\.+$/.test(module)) fallback = module;
-  } else if (node.type === "import_statement" && specs.length === 0) {
-    for (const child of node.namedChildren) if (child !== null && /dotted_name|aliased_import/.test(child.type)) specs.push(child.text.split(" ")[0]!);
+  } else if (node.type === "import_statement" && targets.length === 0) {
+    for (const child of node.namedChildren) if (child !== null && /dotted_name|aliased_import/.test(child.type)) targets.push(child.text.split(" ")[0]!);
   } else if (node.type === "use_declaration") {
-    specs.push((node.childForFieldName("argument")?.text ?? "").replace(/::\{[\s\S]*$/, "").replace(/\s+as\s+\w+$/, ""));
-  } else if (node.type === "import_declaration" && specs.length === 0) {
-    specs.push(
+    targets.push((node.childForFieldName("argument")?.text ?? "").replace(/::\{[\s\S]*$/, "").replace(/\s+as\s+\w+$/, ""));
+  } else if (node.type === "import_declaration" && targets.length === 0) {
+    targets.push(
       node.text
         .replace(/^import\s+(static\s+)?/, "")
         .replace(/[;\s]/g, "")
         .replace(/\.\*$/, ""),
     );
   } else if (node.type === "namespace_use_clause") {
-    specs.push(node.text.split(/\s+as\s+/)[0]!.trim());
+    targets.push(node.text.split(/\s+as\s+/)[0]!.trim());
   }
-  return { specs: specs.filter((spec) => spec !== ""), ...(fallback !== undefined ? { fallback } : {}) };
+  return { targets: targets.filter((targetPath) => targetPath !== ""), ...(fallback !== undefined ? { fallback } : {}) };
 }
 
 /** A path with its extension taken off: `src/a/b.ts` - `src/a/b`. */
@@ -523,7 +523,7 @@ function withoutExtension(path: string): string {
  * `pkg.loaders`), a Rust or PHP path, a Go package's folder - a package naming its entry file, `__init__.py`, `index.ts`
  * - or none, for a library's.
  */
-function importResolver(code: string[]): (spec: string, from: string) => string[] {
+function importResolver(code: string[]): (targetPath: string, from: string) => string[] {
   const byBase = new Map<string, string[]>();
   const byFolder = new Map<string, string[]>();
   for (const path of code) {
@@ -555,17 +555,17 @@ function importResolver(code: string[]): (spec: string, from: string) => string[
       if ((folder === key || folder.endsWith(`/${key}`)) && paths.every((file) => file.endsWith(".go"))) for (const path of paths) found.add(path);
     return found.size <= 20 ? [...found] : [];
   };
-  return (spec, from) => {
+  return (targetPath, from) => {
     const dir = posix.dirname(from);
-    if (spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..") return at(posix.join(dir, spec));
-    const dots = /^\.+/.exec(spec)?.[0].length ?? 0;
+    if (targetPath.startsWith("./") || targetPath.startsWith("../") || targetPath === "." || targetPath === "..") return at(posix.join(dir, targetPath));
+    const dots = /^\.+/.exec(targetPath)?.[0].length ?? 0;
     if (dots > 0) {
       let parent = dir;
       for (let up = 1; up < dots; up += 1) parent = posix.dirname(parent);
-      return at(posix.join(parent, spec.slice(dots).replace(/\./g, "/")));
+      return at(posix.join(parent, targetPath.slice(dots).replace(/\./g, "/")));
     }
-    const rust = /^(crate|super|self)::/.exec(spec);
-    const path = spec
+    const rust = /^(crate|super|self)::/.exec(targetPath);
+    const path = targetPath
       .replace(/^(crate|self)::/, "")
       .replace(/^super::/, "../")
       .replace(/::|\\/g, "/")
@@ -670,7 +670,7 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
     if (own === undefined || language === undefined) return found;
     const imported = new Set<string>();
     for (const group of own.imports) {
-      let resolved = group.specs.flatMap((spec) => resolveImport(spec, path));
+      let resolved = group.targets.flatMap((targetPath) => resolveImport(targetPath, path));
       if (resolved.length === 0 && group.fallback !== undefined) resolved = resolveImport(group.fallback, path);
       for (const other of resolved) if (other !== path) found.add(other);
       for (const name of group.names) imported.add(name);

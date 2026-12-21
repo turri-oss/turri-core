@@ -1,6 +1,6 @@
 import { join, resolve, relative, isAbsolute } from "node:path";
 import { projectDirOf } from "./paths.ts";
-import { modelSpec, projectModels, inheritModel, joinModels } from "./config-models.ts";
+import { formatModelChoice, projectModels, inheritModel, joinModels } from "./config-models.ts";
 import { configModuleOf, configModuleFor } from "./config-module.ts";
 import { type ProjectConfig, CONFIG_KEYS } from "./config-schema.ts";
 import { renameOldKeys, projectConfigFile, moduleConfigFileIn, globalConfigFile } from "./config-files.ts";
@@ -18,7 +18,7 @@ import { readConfigFile } from "./config-read.ts";
  * when the project names none.
  */
 export function skillModel(root: string, role: "harness" | "coding" = "harness"): string | undefined {
-  return modelSpec(projectModels(readProjectConfig(root, configModuleOf(root)))[role]);
+  return formatModelChoice(projectModels(readProjectConfig(root, configModuleOf(root)))[role]);
 }
 
 /**
@@ -192,11 +192,11 @@ export const DEFAULT_TEST_DIR = "tests";
 
 /** The folder of a module's project's test plain files: `test-dir:` - its own file's over the project's - from the project's folder. */
 export function testDirOf(plainFile: string): string {
-  return resolve(projectDirOf(resolve(plainFile)), configForSpec(plainFile).testDir ?? DEFAULT_TEST_DIR);
+  return resolve(projectDirOf(resolve(plainFile)), configForPlainFile(plainFile).testDir ?? DEFAULT_TEST_DIR);
 }
 
-/** The config a spec is built with: its project's, with its module's own file over it - or a base module's (`configModuleFor`). */
-export function configForSpec(plainFile: string): ProjectConfig {
+/** The config a memento is built with: its project's, with its module's own file over it - or a base module's (`configModuleFor`). */
+export function configForPlainFile(plainFile: string): ProjectConfig {
   const root = projectDirOf(resolve(plainFile));
   // Two module files among its base modules: the project's alone, read as anything reads it - the parse, and
   // every call that would build the module, refuse it with why (`configModuleFor`).

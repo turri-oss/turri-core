@@ -109,7 +109,7 @@ function toolsText(tools: Map<string, Tool>): string {
 
 /** The terminal's own words for where the person watches the work - what turri's CLI says as its surface. */
 const TERMINAL_SURFACE = [
-  "regen is the side panel (ctrl+h): the spec with each functionality and item marked built, regenerating, planned or",
+  "regen is the side panel (ctrl+h): the memento with each functionality and item marked built, regenerating, planned or",
   "waiting - and behind it the pulses (/pulses), every pulse regenerating, planned and finished. Say regen, lowercase. It",
   "was the regeneration, the job queue, or the job panel. Finished pulses, the sentinel's conclusions and its notices go",
   "to the notification centre (/notifications).",

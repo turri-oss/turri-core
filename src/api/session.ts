@@ -168,4 +168,4 @@ export {
   type TurriOptions,
   type WorkStatus,
 } from "../session/index.ts";
-export type { SpecGap } from "../workbench/index.ts";
+export type { MementoGap } from "../workbench/index.ts";

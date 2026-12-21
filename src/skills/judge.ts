@@ -1,9 +1,9 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { ask, BEGIN, createJudge } from "../agent/index.ts";
 import { JobStoppedError } from "../context/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { createVerdictTool, type Verdict } from "./tools.ts";
-import type { ReviewSpec } from "./skill.ts";
+import type { ReviewDefinition } from "./skill.ts";
 
 export interface JudgeResult {
   index: number;
@@ -21,12 +21,12 @@ export interface GateOutcome {
 }
 
 function judgePrompt(rubric: string, artifactPath: string, artifact: string): string {
-  return renderPrompt("skills/judge", { rubric, path: artifactPath, artifact });
+  return formatPrompt("skills/judge", { rubric, path: artifactPath, artifact });
 }
 
 export async function runGate(opts: {
   cwd: string;
-  review: ReviewSpec;
+  review: ReviewDefinition;
   rubric: string;
   artifactPath: string;
   artifact: string;
@@ -45,7 +45,7 @@ export async function runGate(opts: {
         verdictTool: createVerdictTool((v) => {
           captured = v;
         }),
-        modelSpec: review.model ?? opts.defaultModel,
+        modelChoiceText: review.model ?? opts.defaultModel,
         borrowAuthFrom: opts.executor,
         extraTools: review.judgeTools,
         task: judgePrompt(opts.rubric, opts.artifactPath, opts.artifact),

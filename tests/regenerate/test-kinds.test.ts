@@ -96,7 +96,7 @@ describe("the conformance prompt", () => {
     moduleName: "users",
     funcId: "register",
     funcIds: ["log-in", "register"],
-    specifications: {
+    mementoSections: {
       definitions: [],
       "implementation reqs": [],
       "test reqs": ["- pytest"],

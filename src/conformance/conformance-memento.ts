@@ -2,10 +2,10 @@ import type { BaseSpec } from "../codebase/index.ts";
 import type { BuildingSpec } from "../context/index.ts";
 import {
   type MarshalledPlainSource,
-  getSpecificationsForFrid,
+  mementoForFunction,
   getInheritedFunctionalSpecs,
   FUNCTIONAL_REQUIREMENTS,
-  type Specifications,
+  type MementoSections,
   DEFINITIONS,
   NON_FUNCTIONAL_REQUIREMENTS,
   TEST_REQUIREMENTS,
@@ -14,7 +14,7 @@ import {
 } from "../plain/index.ts";
 import type { JobCases, TestedSpec } from "../plan/index.ts";
 import { resolveBaseChain } from "../project/index.ts";
-import { type SectionModules, functionalitiesByModule, section, moduleSection, scenariosBlock, specChangeBlock } from "../regenerate/index.ts";
+import { type SectionModules, functionalitiesByModule, section, moduleSection, scenariosBlock, mementoChangeBlock } from "../regenerate/index.ts";
 
 /** Each module of the chain, by name, and its .plain file - for a conflict that crosses modules. */
 export function plainFilesOf(plainFile: string, templateDirs: string[]): Map<string, string> {
@@ -26,13 +26,13 @@ export function plainFilesOf(plainFile: string, templateDirs: string[]): Map<str
 }
 
 /**
- * The functionalities with scenarios a spec change touches - by the job's cases, else those whose functional spec, or one of
- * whose scenarios, has a line the change adds or removes - with their scenarios: what a spec diff's
+ * The functionalities with scenarios a memento change touches - by the job's cases, else those whose functional spec, or one of
+ * whose scenarios, has a line the change adds or removes - with their scenarios: what a ***plain diff's
  * conformance run labels, checks and reviews, as a functionality's run does for its one.
  */
 export function touchedFunctionalities(tree: MarshalledPlainSource, funcIds: string[], diff: string, moduleName?: string, cases?: JobCases): TestedSpec[] {
   const tested = (funcId: string): TestedSpec | undefined => {
-    const spec = testedSpecOf(getSpecificationsForFrid(tree, funcId)[0], funcId);
+    const spec = testedSpecOf(mementoForFunction(tree, funcId)[0], funcId);
     return spec.conformance.length + spec.acceptance.length > 0 ? spec : undefined;
   };
   // The job's cases say which: what it adds, changes or regenerates again - the modules' below first, in the chain's
@@ -59,7 +59,7 @@ export function touchedFunctionalities(tree: MarshalledPlainSource, funcIds: str
   return funcIds.flatMap((funcId) => {
     const spec = tested(funcId);
     if (spec === undefined) return [];
-    const text = getSpecificationsForFrid(tree, funcId)[0][FUNCTIONAL_REQUIREMENTS].at(-1) ?? "";
+    const text = mementoForFunction(tree, funcId)[0][FUNCTIONAL_REQUIREMENTS].at(-1) ?? "";
     const lines = [text, ...spec.conformance.map((scenario) => scenario.text), ...spec.acceptance.map((scenario) => scenario.text)]
       .flatMap((item) => item.split("\n"))
       .map(bare);
@@ -68,11 +68,11 @@ export function touchedFunctionalities(tree: MarshalledPlainSource, funcIds: str
 }
 
 /**
- * The spec as the reviewer and the debugger are shown it - its functional specs named by their func-ids, and the
+ * The memento as the reviewer and the debugger are shown it - its functional specs named by their func-ids, and the
  * scenarios the run carries out labelled as their tests are, so a finding can quote them.
  */
-export function specText(
-  specifications: Specifications,
+export function mementoText(
+  mementoSections: MementoSections,
   moduleName: string,
   funcIds: string[],
   required: BaseSpec[],
@@ -90,32 +90,32 @@ export function specText(
           ),
         ]
       : items;
-  // Each section in its tag, as every agent is shown it (see specPrimer).
+  // Each section in its tag, as every agent is shown it (see mementoPrimer).
   const sections = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS]
-    .map((key) => [key, (specifications as unknown as Record<string, string[] | undefined>)[key] ?? []] as const)
+    .map((key) => [key, (mementoSections as unknown as Record<string, string[] | undefined>)[key] ?? []] as const)
     .filter(([, items]) => items.length > 0)
     .map(([key, items]) => (key === FUNCTIONAL_REQUIREMENTS ? section(key, numbered(key, items)) : moduleSection(key, items, moduleName, modules))!);
-  // Not only the last functionality's: a spec change's run carries out the scenarios of every one it touches.
+  // Not only the last functionality's: a memento change's run carries out the scenarios of every one it touches.
   const scenarios = scenariosBlock(moduleName, carriedOut);
   if (scenarios !== null) sections.push(scenarios);
-  if (diff !== undefined) sections.push(specChangeBlock(diff, true));
+  if (diff !== undefined) sections.push(mementoChangeBlock(diff, true));
   return sections.join("\n\n");
 }
 
-/** A functional spec's scenarios, as its specifications carry them: those its conformance tests carry out. */
-export function testedSpecOf(specifications: Specifications, funcId: string): TestedSpec {
-  return { funcId, conformance: specifications[CONFORMANCE_TESTS] ?? [], acceptance: specifications[ACCEPTANCE_TESTS] ?? [] };
+/** A functional spec's scenarios, as its memento sections carry them: those its conformance tests carry out. */
+export function testedSpecOf(mementoSections: MementoSections, funcId: string): TestedSpec {
+  return { funcId, conformance: mementoSections[CONFORMANCE_TESTS] ?? [], acceptance: mementoSections[ACCEPTANCE_TESTS] ?? [] };
 }
 
 /**
  * The functional spec a conformance run writes tests for, for the person watching: which one of how
- * many, and its text as the spec has it, with its scenarios after it.
+ * many, and its text as the memento has it, with its scenarios after it.
  */
 export function buildingSpec(
   moduleName: string,
   funcId: string,
   total: number,
-  specifications: {
+  mementoSections: {
     "functional specs": string[];
     [CONFORMANCE_TESTS]?: Array<{ id: string; text: string }>;
     [ACCEPTANCE_TESTS]?: Array<{ id: string; text: string }>;
@@ -127,9 +127,9 @@ export function buildingSpec(
     spec: { module: moduleName, funcId },
     label: `${moduleName}:${funcId}, functional spec of ${total}`,
     text: [
-      (specifications["functional specs"].at(-1) ?? "").trim(),
-      ...kind("conformance tests", specifications[CONFORMANCE_TESTS]),
-      ...kind("acceptance tests", specifications[ACCEPTANCE_TESTS]),
+      (mementoSections["functional specs"].at(-1) ?? "").trim(),
+      ...kind("conformance tests", mementoSections[CONFORMANCE_TESTS]),
+      ...kind("acceptance tests", mementoSections[ACCEPTANCE_TESTS]),
     ].join("\n"),
   };
 }

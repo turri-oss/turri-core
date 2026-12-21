@@ -1,10 +1,10 @@
 import { type TurriCore, plannedLoop } from "../chat/index.ts";
 import { filesStamp, configFilesOf, projectFilesStamp, projectFiles } from "../project/index.ts";
-import { createSpecMapSource, defaultMapFiles } from "../pulses/index.ts";
+import { createMementoMapSource, defaultMapFiles } from "../pulses/index.ts";
 import type { TurriOptions, TurriEvent } from "./contracts.ts";
 import { snapshot } from "./session-events.ts";
 
-/** How often a shown spec map's files are looked at for a change. */
+/** How often a shown memento map's files are looked at for a change. */
 const MAP_EVERY_MS = 1000;
 
 /** How often the project's files are looked at. */
@@ -18,8 +18,8 @@ export function watchProject(
   emit: (event: TurriEvent) => void,
   closed: AbortSignal,
 ) {
-  const map = createSpecMapSource({ files: () => defaultMapFiles(cwd), plan: () => plannedLoop(getCore().jobs)?.mapPlan() ?? { files: [], codebases: [] } });
-  // The spec map, watched while the front end shows it: sent as it changes - its files looked at each second, and the
+  const map = createMementoMapSource({ files: () => defaultMapFiles(cwd), plan: () => plannedLoop(getCore().jobs)?.mapPlan() ?? { files: [], codebases: [] } });
+  // The memento map, watched while the front end shows it: sent as it changes - its files looked at each second, and the
   // marks laid again as the work moves.
   let mapShown = "";
   let mapSoon: ReturnType<typeof setTimeout> | undefined;

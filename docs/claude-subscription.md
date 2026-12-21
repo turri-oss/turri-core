@@ -40,7 +40,7 @@ turri does not depend on the extension: it finds it as pi does, once you have in
    writes
 
    ```yaml
-   harness-model: claude-code/claude-opus-5-5:medium  # you talk to it: it writes the specs and plans the work
+   harness-model: claude-code/claude-opus-5-5:medium  # you talk to it: it writes the memento and plans the work
    coding-model: claude-code/claude-sonnet-5:low      # it writes the code
    ```
 

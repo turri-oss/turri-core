@@ -68,7 +68,7 @@ export const SCRIPTS_DIR = "test_scripts";
 
 /**
  * The project a build belongs to: the folder that holds its plain_modules. A build folder
- * elsewhere belongs to the folder of its spec.
+ * elsewhere belongs to the folder of its memento.
  */
 export function projectRootFor(plainFile: string, buildDir: string): string {
   const parts = resolve(buildDir).split(sep);
@@ -92,7 +92,7 @@ function onlyScriptIn(dir: string, kind: ScriptKind | "prepare", claimed: Set<st
 }
 
 /** The module whose config file builds a module, for finding its scripts - none when it cannot be told: the parse says why. */
-function moduleOfSpec(plainFile: string): string | undefined {
+function moduleOfPlainFile(plainFile: string): string | undefined {
   try {
     return configModuleFor(plainFile);
   } catch {
@@ -104,7 +104,7 @@ export function findTestScripts(root: string, plainFile?: string, _buildDir?: st
   const found: TestScripts = {};
   const notes: Partial<Record<ScriptKind | "prepare", string>> = {};
   // The module's own file over the project's - the one pinned, else the one of the module asked about: its scripts.
-  const own = configModulePinned() ? configModuleOf(root) : plainFile !== undefined ? moduleOfSpec(plainFile) : undefined;
+  const own = configModulePinned() ? configModuleOf(root) : plainFile !== undefined ? moduleOfPlainFile(plainFile) : undefined;
   const config = readProjectConfig(root, own);
   const file = own !== undefined ? `${moduleConfigFileIn(root, own)} (over ${projectConfigFile(root)})` : projectConfigFile(root);
   // Modules with files of their own, none of them this one's: its scripts are likely named in theirs.

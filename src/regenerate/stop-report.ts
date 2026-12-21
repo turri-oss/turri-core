@@ -30,7 +30,7 @@ export const ATTEMPTS: Record<StopPoint, number> = {
 
 export interface StopFacts {
   moduleName: string;
-  /** The functionality it stopped at; none for a spec change. */
+  /** The functionality it stopped at; none for a memento change. */
   funcId?: string;
   at: StopPoint;
   /** The unit test runs, the last of which is the failing one. */
@@ -46,23 +46,23 @@ export interface StopFacts {
 
 /**
  * Where it stopped, why, and what to do about it - for the person, in a few lines, and in terms
- * of the spec. The spec is all the person works on: the code is generated from it, so every fix
+ * of the memento. The memento is all the person works on: the code is generated from it, so every fix
  * offered here is a change to a `.plain` file, never to code, tests or the machine.
  */
 export function describeStop(facts: StopFacts): string {
-  const what = facts.funcId !== undefined ? `functional spec ${facts.moduleName}:${facts.funcId}` : `the spec change in ${facts.moduleName}`;
+  const what = facts.funcId !== undefined ? `functional spec ${facts.moduleName}:${facts.funcId}` : `the memento change in ${facts.moduleName}`;
   // What actually happened, not the most it could have been.
   const tries = facts.at === "unit tests" ? (facts.attempts ?? ATTEMPTS[facts.at]) : (facts.conformance?.rounds ?? ATTEMPTS[facts.at]);
   let why: string;
   let todo: string[];
 
-  // Not the spec's: the script cannot run at all, so no code would pass it.
+  // Not the memento's: the script cannot run at all, so no code would pass it.
   if (facts.at === "unit tests" && facts.missingToolchain !== undefined) {
     const { command } = facts.missingToolchain;
     const needs = command !== undefined ? `\`${command}\`` : "a toolchain it needs";
     return [
       `Stopped at ${what}: the unit testing script cannot run - ${needs} is not installed on this machine, where the testing scripts run.`,
-      "This needs you: no change to the spec or the code makes it run, and nothing was built.",
+      "This needs you: no change to the memento or the code makes it run, and nothing was built.",
       "",
       "What to do:",
       `- Install ${command ?? "it"} on this machine, so the testing script finds it on its PATH.`,
@@ -74,7 +74,7 @@ export function describeStop(facts: StopFacts): string {
   if (facts.at === "unit tests" && facts.staticChecks === true) {
     why = `after ${tries} attempt${tries === 1 ? "" : "s"} its unit tests passed, but the static checks the unit testing script runs with them - its formatter, linter and type checker, which count as the tests do - still did not.`;
     todo = [
-      "If a check keeps failing on something the spec or the stack asks for - a library with no type information, a rule that " +
+      "If a check keeps failing on something the memento or the stack asks for - a library with no type information, a rule that " +
         "does not fit the stack - say in the implementation reqs how the code is to be checked, or change the checks in the unit testing script.",
       "If the functional spec leaves the shape of its data open, say exactly what it is: a type checker holds the code to one shape.",
     ];
@@ -90,7 +90,7 @@ export function describeStop(facts: StopFacts): string {
   } else if (facts.at === "conformance" && facts.conformance?.specConflict !== undefined) {
     const { functionalities, reason } = facts.conformance.specConflict;
     const [one, two] = functionalities.map((ref) => `${ref.module}:${ref.funcId}`);
-    why = `its spec contradicts itself: functionalities ${one} and ${two} cannot both hold. ${reason.trim()}`;
+    why = `its memento contradicts itself: functionalities ${one} and ${two} cannot both hold. ${reason.trim()}`;
     todo = [
       `Compare functional specs ${one} and ${two} (\`analyze-2-func-specs\`, \`resolve-spec-conflict\`) and change whichever is wrong - ` +
         "or both, so they say the same thing about where they meet.",
@@ -99,7 +99,7 @@ export function describeStop(facts: StopFacts): string {
   } else if (facts.at === "conformance" && facts.conformance?.review !== undefined && facts.conformance.stuck === undefined) {
     const problems = facts.conformance.review;
     why =
-      `its conformance tests pass, but never passed review in ${tries} round${tries === 1 ? "" : "s"}: they do not yet test what the spec says, ` +
+      `its conformance tests pass, but never passed review in ${tries} round${tries === 1 ? "" : "s"}: they do not yet test what the memento says, ` +
       `black box. What the review last found:\n${problems
         .slice(0, 8)
         .map(
@@ -129,18 +129,18 @@ export function describeStop(facts: StopFacts): string {
       "The tests most likely cannot reach the software the way the test reqs have them do it. Say exactly how in the test reqs: " +
         "what the tests depend on or start - the package or entry point the conformance testing script builds or installs, by its exact name - " +
         "and how they start it.",
-      "If the code has to produce something the spec leaves open - a build output, an entry point, a module the conformance testing " +
+      "If the code has to produce something the memento leaves open - a build output, an entry point, a module the conformance testing " +
         "script runs or checks for - say exactly what in the implementation reqs: its path and how it is built.",
       "If the tests need longer than the time limit for a run - a long-running request - raise `command-timeout` in config.turri.yaml " +
         "(seconds; TURRI_COMMAND_TIMEOUT in turri's environment wins over it), or say in the test reqs how they keep it short.",
       "If the test reqs contradict each other, settle which is meant.",
     ];
   } else {
-    why = `after ${tries} round${tries === 1 ? "" : "s"}, its conformance tests and its code still disagree about what the spec means.`;
+    why = `after ${tries} round${tries === 1 ? "" : "s"}, its conformance tests and its code still disagree about what the memento means.`;
     todo = [
       "The functional spec can be read more than one way. Say exactly what should happen - the inputs, the outputs, " +
         "the edge cases - and add scenarios to its test plain file that pin down the expected result.",
-      "If it breaks what was built before it - the tests of an earlier functional spec failing with it - its spec most often " +
+      "If it breaks what was built before it - the tests of an earlier functional spec failing with it - its memento most often " +
         "contradicts the earlier one. Compare them (`analyze-func-specs`, `resolve-spec-conflict`) and change whichever is wrong.",
       "If the conformance tests are meant to be written or run differently - framework, command, setup - change the test reqs.",
     ];
@@ -150,7 +150,7 @@ export function describeStop(facts: StopFacts): string {
     `Stopped at ${what}: ${why}`,
     "Nothing after it was built - the functionalities after it, and the modules built on this one, wait on it.",
     "",
-    "What to change in the spec:",
+    "What to change in the memento:",
     ...todo.map((line) => `- ${line}`),
     "",
     "Then build again: it picks up here, and what is built stays built.",
@@ -158,15 +158,15 @@ export function describeStop(facts: StopFacts): string {
 }
 
 /**
- * A spec that contradicts itself, for the person: exactly which two functional specs, as they
+ * A memento that contradicts itself, for the person: exactly which two functional specs, as they
  * read, and what cannot hold - then that the decision is theirs. Nothing about code or tests: the
- * spec is all they work on, and the fix is theirs to choose.
+ * memento is all they work on, and the fix is theirs to choose.
  */
 export function describeSpecConflict(conflict: SpecConflict): string {
   const name = (spec: SpecConflict["specs"][number]) => `functional spec ${spec.module}:${spec.funcId}`;
   const [one, two] = conflict.specs;
   return [
-    `The spec contradicts itself: ${name(one!)} and ${name(two!)} cannot both hold.`,
+    `The memento contradicts itself: ${name(one!)} and ${name(two!)} cannot both hold.`,
     "",
     ...conflict.specs.flatMap((spec) => [
       `Functional spec ${spec.module}:${spec.funcId} (${basename(spec.plainFile)}):`,
@@ -180,7 +180,7 @@ export function describeSpecConflict(conflict: SpecConflict): string {
     ...[...new Set(conflict.reasons)].map((reason) => `- ${reason.replace(/\s+/g, " ")}`),
     "",
     `This was found ${conflict.reasons.length} times running the conformance tests, and nothing in the code or the tests can`,
-    "settle it: only you can say what is meant. Decide which spec is right - or how the two should read together -",
-    "and the spec is changed to say it.",
+    "settle it: only you can say what is meant. Decide which memento is right - or how the two should read together -",
+    "and the memento is changed to say it.",
   ].join("\n");
 }

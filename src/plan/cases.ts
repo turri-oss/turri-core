@@ -1,6 +1,6 @@
 import type { JobCases, ScenarioCases, ScenarioRef, TouchedSpec } from "./drift.ts";
 import { scenarioLabel } from "./test-kinds.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * What a job's agents are told to do, by its cases - see docs/regenerating.md. A job's functional specs each fall in
@@ -31,13 +31,13 @@ const caseValues = (cases: JobCases) => ({
 
 /**
  * What the coding agent does, case by case. `fromBase`: the codebase started from a base folder - nothing is built from
- * the specification, but the folder is not empty, and a project in it is built on, never set up anew. `inPlace`: it is
+ * the memento, but the folder is not empty, and a project in it is built on, never set up anew. `inPlace`: it is
  * a folder built into, holding the person's application - which is built on, never set up anew.
  */
 export function codeCasesBlock(cases: JobCases, fromBase = false, inPlace = false): string[] {
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
   return lines(
-    renderPrompt("regenerate/code-cases", {
+    formatPrompt("regenerate/code-cases", {
       freshInPlace: cases.fresh === true && inPlace,
       freshFromBase: cases.fresh === true && fromBase && !inPlace,
       fresh: cases.fresh === true && !fromBase && !inPlace,
@@ -58,7 +58,7 @@ export function codeCasesBlock(cases: JobCases, fromBase = false, inPlace = fals
 export function codeReviewCasesBlock(cases: JobCases): string[] {
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
   return lines(
-    renderPrompt("regenerate/code-review-cases", {
+    formatPrompt("regenerate/code-review-cases", {
       mechanical: cases.mechanical === true,
       adds,
       added,
@@ -82,7 +82,7 @@ const labelled = (spec: ScenarioCases, scenarios: ScenarioRef[], module: string)
  */
 function scenarioCases(specs: ScenarioCases[], module: string): string {
   const each = specs.map((spec) =>
-    renderPrompt("regenerate/scenario-case", {
+    formatPrompt("regenerate/scenario-case", {
       spec: `${spec.module ?? module}:${spec.funcId}`,
       text: spec.text,
       anyAdded: spec.added.length > 0,
@@ -101,7 +101,7 @@ function scenarioCases(specs: ScenarioCases[], module: string): string {
       conceptChanged: spec.codeChanged === "concept",
     }),
   );
-  return renderPrompt("regenerate/scenario-cases", {
+  return formatPrompt("regenerate/scenario-cases", {
     specs: each.join("\n"),
     codeChanged: specs.some((spec) => spec.codeChanged !== undefined),
     rewritten: specs.some((spec) => spec.rewritten.length > 0),
@@ -113,7 +113,7 @@ export function conformanceCasesBlock(cases: JobCases, module = ""): string[] {
   const byScenario = cases.scenarios !== undefined && cases.scenarios.length > 0;
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
   return lines(
-    renderPrompt("regenerate/conformance-cases", {
+    formatPrompt("regenerate/conformance-cases", {
       fresh: cases.fresh === true,
       byScenario,
       scenarios: byScenario ? scenarioCases(cases.scenarios!, module) : "",
@@ -140,7 +140,7 @@ export function conformanceReviewCasesBlock(cases: JobCases, module = ""): strin
   const removed = all((spec) => spec.removed);
   const rewritten = all((spec) => spec.rewritten);
   return lines(
-    renderPrompt("regenerate/conformance-review-cases", {
+    formatPrompt("regenerate/conformance-review-cases", {
       mechanical: cases.mechanical === true,
       byScenario: cases.scenarios !== undefined && cases.scenarios.length > 0,
       anyRewritten: rewritten !== "",

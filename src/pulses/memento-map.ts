@@ -15,7 +15,7 @@ import {
   type MarshalledPlainSource,
 } from "../plain/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
-import { changesBetween, layoutOf, pureRenames, serializeTree, type SpecChange } from "../plan/index.ts";
+import { changesBetween, layoutOf, pureRenames, serializeTree, type PlainChange } from "../plan/index.ts";
 import {
   historyOf,
   isWithin,
@@ -31,16 +31,16 @@ import {
   testPlainFilesOf,
   type ChainEntry,
 } from "../project/index.ts";
-import { specFilesOf } from "../regenerate/index.ts";
+import { plainFilesForModule } from "../regenerate/index.ts";
 import { chainMemento, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
 
 /**
- * The regeneration: the spec itself, with the build drawn onto it - see docs/using.md.
+ * The regeneration: the memento itself, with the build drawn onto it - see docs/using.md.
  *
  * Nothing new is stored. A page a module, read from what turri keeps already: the code record (what is built, and the
  * old side of each change), the .plain files now (the lines, and what differs), the tests record (which functional
  * specs have conformance tests) - so the map is right from the files alone, the moment turri opens a project. The work
- * loop's plan is laid over it (`markSpecMap`): the pulse regenerating each item, the pulse planned to, or why there is
+ * loop's plan is laid over it (`markMementoMap`): the pulse regenerating each item, the pulse planned to, or why there is
  * none.
  *
  * An item is what turri plans and diffs by: a definition, a req, a functional spec with its body and its scenarios. Items
@@ -102,7 +102,7 @@ export interface MapPage {
   /** Its functional specs have scenarios, and a step of adding tests is skipped - the test reqs, or the conformance testing script: what is missing, in a few words. */
   testingMissing?: string;
   items: MapItem[];
-  /** Its spec does not parse, or could not be read. */
+  /** Its memento does not parse, or could not be read. */
   error?: string;
 }
 
@@ -131,7 +131,7 @@ export interface MarkedPage extends MapPage {
   codebase?: MapCodebase;
   /** The top line's reason: what is happening, or why nothing is. */
   status: string;
-  /** It needs the person: halted, or the planner found no plan, or its spec does not parse. */
+  /** It needs the person: halted, or the planner found no plan, or its memento does not parse. */
   stuck: boolean;
 }
 
@@ -156,8 +156,8 @@ function moduleTree(tree: MarshalledPlainSource | null, module: string, own: boo
 }
 
 /** The changes between two serialized trees - git runs for each, so the last ones are kept. */
-const changesSeen = new Map<string, SpecChange[]>();
-function changesOf(before: string, after: string): SpecChange[] {
+const changesSeen = new Map<string, PlainChange[]>();
+function changesOf(before: string, after: string): PlainChange[] {
   const key = `${before}\u0000${after}`;
   const seen = changesSeen.get(key);
   if (seen !== undefined) return seen;
@@ -192,20 +192,20 @@ const markdownOf = (line: string | undefined): string => {
 };
 
 /**
- * A module's items, from what its code is built from and what its spec says now: every item of the spec in its place,
+ * A module's items, from what its code is built from and what its memento says now: every item of the memento in its place,
  * each built, new or changed, and between them the items taken out that the code still has.
  *
- * `spec` and `record` are the codebase's trees - the module's items untagged when `own`, tagged with it otherwise. `full`
- * is the spec with its acceptance tests and test reqs.
+ * `memento` and `record` are the codebase's trees - the module's items untagged when `own`, tagged with it otherwise. `full`
+ * is the memento with its acceptance tests and test reqs.
  */
 export function pageItems(input: {
   module: string;
   own: boolean;
-  spec: MarshalledPlainSource;
+  memento: MarshalledPlainSource;
   record: MarshalledPlainSource | null;
   tested?: MarshalledPlainSource | null;
 }): MapItem[] {
-  const now = moduleTree(input.spec, input.module, input.own);
+  const now = moduleTree(input.memento, input.module, input.own);
   const before = serializeTree(moduleTree(input.record === null ? null : codeTree(input.record), input.module, input.own));
   const after = serializeTree(codeTree(now));
   const changes = changesOf(before, after);
@@ -213,10 +213,10 @@ export function pageItems(input: {
   // Each functional spec's scenarios now, by its func-id.
   const scenariosNow = new Map(itemsOf(now, FUNCTIONAL_REQUIREMENTS).map((item) => [item.id ?? "", scenarioViews(item)]));
 
-  // The record's lines, with what is added in front of each and what becomes of each: the spec's order, the ghosts in theirs.
+  // The record's lines, with what is added in front of each and what becomes of each: the memento's order, the ghosts in theirs.
   const lines = before.split("\n").slice(0, -1);
-  const removedBy = new Map<number, SpecChange>();
-  const addedAt = new Map<number, SpecChange[]>();
+  const removedBy = new Map<number, PlainChange>();
+  const addedAt = new Map<number, PlainChange[]>();
   for (const change of changes) {
     if (change.removes !== undefined) removedBy.set(change.removes, change);
     if (change.kind === "add" && change.inserts !== undefined) addedAt.set(change.inserts.at, [...(addedAt.get(change.inserts.at) ?? []), change]);
@@ -254,7 +254,7 @@ export function pageItems(input: {
   // Test reqs are the conformance tests', never the code's: written for, as the tests record has them, or not yet.
   const testReqs = new Set(itemsOf(input.tested ?? null, TEST_REQUIREMENTS).map((item) => item.markdown.trim()));
   if (input.own) {
-    for (const item of itemsOf(input.spec, TEST_REQUIREMENTS)) {
+    for (const item of itemsOf(input.memento, TEST_REQUIREMENTS)) {
       items.push({
         key: "",
         section: TEST_REQUIREMENTS,
@@ -295,7 +295,7 @@ function keyed(items: MapItem[]): MapItem[] {
   return items;
 }
 
-/** A spec file as the map names it: a template of turri's standard library by its import path, others from the project. */
+/** A .plain file as the map names it: a template of turri's standard library by its import path, others from the project. */
 export function importLabel(path: string, projectDir: string, stdlibRoot = PACKAGE_ROOT): string {
   const name = isWithin(path, join(stdlibRoot, "stdlib")) ? relative(stdlibRoot, path) : relative(projectDir, path) || basename(path);
   return slashed(name).replace(/\.plain$/, "");
@@ -348,7 +348,7 @@ const started = (entry: ChainEntry) => {
   return readRecord(entry.buildDir) !== null;
 };
 
-/** The files a module's page is read from: its spec files, its records, and its history - a commit moves the record read. */
+/** The files a module's page is read from: its .plain files, its records, and its history - a commit moves the record read. */
 function depsOf(entry: ChainEntry, codebase: ChainEntry, testsDir: string): string[] {
   // A record where it is kept, and the history it is committed in: beside the code by default, a `build-into:` folder's
   // in turri's own (place.ts).
@@ -371,12 +371,12 @@ function chainOf(plainFile: string): ChainEntry[] {
  * once. A module below the furthest-built one is read from that one's codebase, whose record has every module's items;
  * a module above it from its own, empty until its turn comes.
  */
-export function readSpecMap(files: string[]): MapPage[] {
-  return readSpecMapWithDeps(files).pages;
+export function readMementoMap(files: string[]): MapPage[] {
+  return readMementoMapWithDeps(files).pages;
 }
 
 /** The pages, and the files they were read from: while none of them changes, the pages read the same. */
-export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: string[] } {
+export function readMementoMapWithDeps(files: string[]): { pages: MapPage[]; deps: string[] } {
   const deps = new Set<string>(files);
   const pages = withParseCache(() => {
     const pages: MapPage[] = [];
@@ -391,16 +391,16 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
         continue;
       }
       const furthest = chain.findLastIndex(started);
-      const specs = new Map<number, MarshalledPlainSource | Error>();
-      const specOf = (at: number) => {
-        if (!specs.has(at)) {
+      const mementos = new Map<number, MarshalledPlainSource | Error>();
+      const mementoOf = (at: number) => {
+        if (!mementos.has(at)) {
           try {
-            specs.set(at, chainMemento(chain.slice(0, at + 1)).tree);
+            mementos.set(at, chainMemento(chain.slice(0, at + 1)).tree);
           } catch (error) {
-            specs.set(at, error instanceof Error ? error : new Error(String(error)));
+            mementos.set(at, error instanceof Error ? error : new Error(String(error)));
           }
         }
-        return specs.get(at)!;
+        return mementos.get(at)!;
       };
       chain.forEach((entry, at) => {
         if (seen.has(entry.plainFile)) return;
@@ -415,15 +415,15 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
           items: [],
           ...(entry.base !== null ? { base: entry.base } : {}),
         };
-        const spec = specOf(home);
-        if (spec instanceof Error) {
-          pages.push({ ...page, error: spec.message });
+        const memento = mementoOf(home);
+        if (memento instanceof Error) {
+          pages.push({ ...page, error: memento.message });
           return;
         }
         const projectDir = projectDirOf(entry.plainFile);
         // A pure rename not made yet is no work: shown as built, under its new func-id, with the one it is renamed from.
         const renamed =
-          home <= furthest ? pureRenames(readRecord(codebase.buildDir), readRecord(conformanceDirOf(codebase)), spec, codebase.moduleName) : undefined;
+          home <= furthest ? pureRenames(readRecord(codebase.buildDir), readRecord(conformanceDirOf(codebase)), memento, codebase.moduleName) : undefined;
         const record = renamed?.code ?? null;
         // What the conformance tests are written for, in the codebase that holds its code: the tip's suite holds the chain's.
         const testsRecord = renamed?.tests ?? null;
@@ -431,7 +431,7 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
           testsRecord === null
             ? null
             : { ...testsRecord, [FUNCTIONAL_REQUIREMENTS]: moduleTree(testsRecord, entry.moduleName, home === at)[FUNCTIONAL_REQUIREMENTS] };
-        const paths = specFilesOf(entry.plainFile);
+        const paths = plainFilesForModule(entry.plainFile);
         for (const path of [...paths, ...depsOf(entry, codebase, conformanceDirOf(codebase))]) deps.add(path);
         const texts = paths.map((path, index) => ({ ...(index > 0 ? { label: importLabel(path, projectDir) } : {}), text: readText(path) }));
         const renamedFrom = new Map(
@@ -439,20 +439,20 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
             rename.kind === "func-id" && rename.module === entry.moduleName ? [[rename.to, rename.from] as const] : [],
           ),
         );
-        const items = pageItems({ module: entry.moduleName, own: home === at, spec, record, tested }).map((item) =>
+        const items = pageItems({ module: entry.moduleName, own: home === at, memento, record, tested }).map((item) =>
           item.funcId !== undefined && renamedFrom.has(item.funcId) && item.state !== "removed"
             ? { ...item, renamedFrom: renamedFrom.get(item.funcId)! }
             : item,
         );
         const own =
           home === at
-            ? ((spec[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? [])
-            : ((spec[BASE_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? []).filter((item) => item.module === entry.moduleName);
+            ? ((memento[FUNCTIONAL_REQUIREMENTS] as unknown[] | undefined) ?? [])
+            : ((memento[BASE_FUNCTIONAL_SPECS] as Array<{ module?: string }> | undefined) ?? []).filter((item) => item.module === entry.moduleName);
         // Its scenarios untested for a step of adding tests skipped in the codebase that writes their tests: said on its row.
         // Read again once a script is added to the project, or taken out.
         if (own.some(hasScenarios)) for (const path of [projectDir, join(projectDir, SCRIPTS_DIR)]) deps.add(path);
         const gap = own.some(hasScenarios)
-          ? testingGap({ moduleName: codebase.moduleName, plainFile: codebase.plainFile, tree: spec, buildDir: codebase.buildDir })
+          ? testingGap({ moduleName: codebase.moduleName, plainFile: codebase.plainFile, tree: memento, buildDir: codebase.buildDir })
           : undefined;
         pages.push({
           ...page,
@@ -586,7 +586,7 @@ function testReqMark(item: MapItem, codebase: MapCodebase | undefined, page: Map
   return { mark: anyTested ? "waiting" : "none" };
 }
 
-/** The count a page's top line starts with: how many of its functional specs are built as the spec has them. */
+/** The count a page's top line starts with: how many of its functional specs are built as the memento has them. */
 export function countOf(page: MapPage): { built: number; total: number } {
   const specs = page.items.filter((item) => item.section === FUNCTIONAL_REQUIREMENTS && item.state !== "removed");
   return { built: specs.filter((item) => item.state === "built").length, total: specs.length };
@@ -596,7 +596,7 @@ export function countOf(page: MapPage): { built: number; total: number } {
  * The plan laid over the pages: each item that differs from the code marked with the pulse regenerating it, the pulse
  * planned to, or - with none - planning, stuck or waiting; and each page's reason on its top line.
  */
-export function markSpecMap(pages: MapPage[], plan: MapPlan): MarkedPage[] {
+export function markMementoMap(pages: MapPage[], plan: MapPlan): MarkedPage[] {
   return pages.map((page): MarkedPage => {
     const codebase = plan.codebases.find((entry) => entry.buildDir === page.buildDir);
     if (page.error !== undefined)
@@ -605,7 +605,7 @@ export function markSpecMap(pages: MapPage[], plan: MapPlan): MarkedPage[] {
         items: [],
         tracked: codebase !== undefined,
         ...(codebase !== undefined ? { codebase } : {}),
-        status: `its spec does not parse: ${page.error.split("\n")[0]}`,
+        status: `its memento does not parse: ${page.error.split("\n")[0]}`,
         stuck: true,
       };
     const stuckPulse = codebase?.stuck?.pulse;
@@ -724,7 +724,7 @@ function findDefaultMapFiles(cwd: string): string[] {
   const below = new Set<string>();
   for (const file of files) {
     try {
-      for (const path of specFilesOf(file).slice(1)) below.add(path);
+      for (const path of plainFilesForModule(file).slice(1)) below.add(path);
       for (const entry of resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true }).slice(0, -1)) below.add(resolve(entry.plainFile));
     } catch {
       /* a file that does not parse is still shown */
@@ -737,7 +737,7 @@ function findDefaultMapFiles(cwd: string): string[] {
  * The map as the side panel reads it on every frame: read again from the files and laid over the plan at most every
  * `every` ms - git runs for the records and the diffs - and the same pages in between.
  */
-export function createSpecMapSource(options: { files: () => string[]; plan: () => MapPlan; every?: number; now?: () => number }) {
+export function createMementoMapSource(options: { files: () => string[]; plan: () => MapPlan; every?: number; now?: () => number }) {
   const every = options.every ?? 1000;
   const now = options.now ?? Date.now;
   let last: { at: number; pages: MarkedPage[] } | undefined;
@@ -753,16 +753,16 @@ export function createSpecMapSource(options: { files: () => string[]; plan: () =
         const files = options.files();
         const key = files.join("\n");
         if (read === undefined || read.files !== key || fingerprint(read.deps) !== read.print) {
-          const fresh = readSpecMapWithDeps(files);
+          const fresh = readMementoMapWithDeps(files);
           read = { files: key, print: fingerprint(fresh.deps), deps: fresh.deps, pages: fresh.pages };
         }
-        pages = markSpecMap(read.pages, plan);
+        pages = markMementoMap(read.pages, plan);
       } catch (error) {
         pages = last?.pages ?? [];
         if (pages.length === 0)
           pages = [
             {
-              module: "spec",
+              module: "memento",
               plainFile: "",
               buildDir: "",
               imports: [],

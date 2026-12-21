@@ -10,7 +10,7 @@ import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, ski
 import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
 import { historyLog, lastCommit, recordHistory } from "../../src/codebase/lineage.ts";
 import { copyBaseCode } from "../../src/codebase/requires.ts";
-import { snapshotMemento } from "../../src/regenerate/spec-diff.ts";
+import { snapshotMemento } from "../../src/regenerate/plain-diff.ts";
 import { testPlainFile, writePlain, writeTestScripts } from "../support/index.ts";
 
 let dir: string;
@@ -52,7 +52,7 @@ const scenariosIn = (funcId: string, module = "app", scenario = "# works\nIt wor
   writeFileSync(join(dir, "tests", module, `${funcId}.plain`), testPlainFile(module, funcId, { acceptance: [scenario] }));
 };
 
-/** A runner that lands what it is given, as a render does: the record, committed. Held while `hold` is set. */
+/** A runner that lands what it is given, as a pulse does: the record, committed. Held while `hold` is set. */
 function runner() {
   const ran: Array<{ module: string; title: string; add: string[]; patch: string[]; fresh: boolean }> = [];
   const gate: { hold?: Promise<void>; release?: () => void; land: boolean } = { land: true };
@@ -73,10 +73,10 @@ function runner() {
     gate.hold = undefined;
     if (hold !== undefined) await hold;
     if (!gate.land) return { landed: false, report: "did not pass" };
-    // As a render leaves it: code, and the record of what it is built from, committed.
+    // As a pulse leaves it: code, and the record of what it is built from, committed.
     mkdirSync(job.buildDir, { recursive: true });
     writeFileSync(join(job.buildDir, `${job.moduleName}.py`), `# ${job.planned.title}\n`, { flag: "a" });
-    // Steered while it ran, it lands what it was steered to - as a render does.
+    // Steered while it ran, it lands what it was steered to - as a pulse does.
     writeCodeRecord(job.buildDir, job.steering?.target ?? job.memento.tree);
     recordHistory(job.buildDir, job.planned.title);
     return { landed: true, report: "landed" };
@@ -167,7 +167,7 @@ describe("the work loop", () => {
     expect(ran.map((job) => job.title)).toEqual(["Say hello.", "Say goodbye.", "Count to ten."]);
   });
 
-  it("builds a module nothing is built of, job by job, until its code record is the spec as the code sees it - its first job fresh", async () => {
+  it("builds a module nothing is built of, job by job, until its code record is the memento as the code sees it - its first job fresh", async () => {
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Count to ten."]));
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
@@ -194,16 +194,16 @@ describe("the work loop", () => {
     expect(registry.list()[0]).toMatchObject({ status: "succeeded", details: { passed: false, landed: false } });
     expect(readRecord(codeDir())).toBeNull();
     const drift = describeDrift(loop.drift("app.plain"));
-    expect(drift).toContain("code: drifted from the spec - to regenerate: sets the project up, adds app:say-hello");
+    expect(drift).toContain("code: drifted from the memento - to regenerate: sets the project up, adds app:say-hello");
     expect(drift).toMatch(
-      /pulse \w+ \("Say hello\."\) did not land - it runs again once the spec or its testing scripts change, or the module is asked for again/,
+      /pulse \w+ \("Say hello\."\) did not land - it runs again once the memento or its testing scripts change, or the module is asked for again/,
     );
     expect(drift).not.toContain("Fully regenerated");
     // Asked again, it lands: then, and only then, the module is fully regenerated.
     gate.land = true;
     await loop.bringUp("app.plain");
     await loop.drain();
-    expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated: every codebase is regenerated from the spec as it is");
+    expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated: every codebase is regenerated from the memento as it is");
   });
 
   it("runs a pulse that did not land again once its testing script is fixed - told of the change, nothing asked again", async () => {
@@ -229,7 +229,7 @@ describe("the work loop", () => {
     testingScriptChanged();
     await vi.waitFor(() => expect(registry.list()).toHaveLength(2));
     await loop.drain();
-    expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated: every codebase is regenerated from the spec as it is");
+    expect(describeDrift(loop.drift("app.plain"))).toContain("Fully regenerated: every codebase is regenerated from the memento as it is");
   });
 
   it("writes each pulse's line into the notes as it ends - landed or rolled back - and commits it, so the next pulse keeps it", async () => {
@@ -261,15 +261,15 @@ describe("the work loop", () => {
     expect(git("status", "--porcelain")).toBe("");
   });
 
-  it("keeps the spec gaps a pulse's agents met in its job's details, for a headless run to say", async () => {
+  it("keeps the memento gaps a pulse's agents met in its job's details, for a headless run to say", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     const { run } = runner();
     const gap = { question: "Should hello be capitalised?", assumption: "Hello is capitalised" };
     const registry = createJobRegistry();
-    const loop = createWorkLoop({ registry, cwd: dir, planner: false, run: async (job, onDelta) => ({ ...(await run(job, onDelta)), specGaps: [gap] }) });
+    const loop = createWorkLoop({ registry, cwd: dir, planner: false, run: async (job, onDelta) => ({ ...(await run(job, onDelta)), mementoGaps: [gap] }) });
     await loop.bringUp("app.plain");
     await loop.drain();
-    expect(registry.list().map((job) => (job.details as { specGaps?: unknown }).specGaps)).toEqual([[gap]]);
+    expect(registry.list().map((job) => (job.details as { mementoGaps?: unknown }).mementoGaps)).toEqual([[gap]]);
   });
 
   it("has nothing to do when only the test reqs changed", async () => {
@@ -284,7 +284,7 @@ describe("the work loop", () => {
     expect(ran).toHaveLength(1);
   });
 
-  it("plans again from what landed when the spec changes, and patches the functional spec that changed", async () => {
+  it("plans again from what landed when the memento changes, and patches the functional spec that changed", async () => {
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
@@ -296,7 +296,7 @@ describe("the work loop", () => {
     expect(ran.at(-1)).toMatchObject({ add: [], patch: ["say-hello"] });
   });
 
-  it("stops the running job once the spec no longer wants what it builds, rolls it back, and builds the spec as it now is", async () => {
+  it("stops the running job once the memento no longer wants what it builds, rolls it back, and builds the memento as it now is", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     const { ran, gate, holdNext, run } = runner();
     const registry = createJobRegistry();
@@ -304,7 +304,7 @@ describe("the work loop", () => {
     holdNext();
     await loop.bringUp("app.plain");
     const first = loop.status()[0]!.running!.jobId;
-    // The functional spec it is building is replaced by another while it runs - no steer: a spec taken out, one put in.
+    // The functional spec it is building is replaced by another while it runs - no steer: a memento taken out, one put in.
     writePlain(dir, "app.plain", app(["Count the stars in the night sky."]));
     await loop.bringUp("app.plain");
     // Stopped, its agent is aborted and it lands nothing.
@@ -349,7 +349,7 @@ describe("the work loop", () => {
       return { ...stub, registry, loop, first: loop.status()[0]!.running!.jobId };
     }
 
-    it("steers it when a functional spec it regenerates is reworded or gains a sub-bullet - not stopped, and it lands the spec as it is now", async () => {
+    it("steers it when a functional spec it regenerates is reworded or gains a sub-bullet - not stopped, and it lands the memento as it is now", async () => {
       const { ran, gate, registry, loop, first } = await running(["Say hello."]);
       writePlain(dir, "app.plain", app(["Say hello.\n  - In French."]));
       await loop.bringUp("app.plain");
@@ -363,7 +363,7 @@ describe("the work loop", () => {
       expect(JSON.stringify(readRecord(codeDir()))).toContain("In French.");
     });
 
-    it("steers it when a file one of its specs links is edited", async () => {
+    it("steers it when a file one of its mementos links is edited", async () => {
       mkdirSync(join(dir, "resources"));
       writeFileSync(join(dir, "resources", "api.yaml"), "openapi: 3.0.0\n");
       const { ran, gate, registry, loop, first } = await running(["Say hello as [the API](resources/api.yaml) says."]);
@@ -414,20 +414,20 @@ describe("the work loop", () => {
     holdNext();
     await loop.bringUp("app.plain");
     const first = loop.status()[0]!.running!.jobId;
-    // Not a steer - the spec replaced by another - and not stopped either.
+    // Not a steer - the memento replaced by another - and not stopped either.
     writePlain(dir, "app.plain", app(["Count the stars in the night sky."]));
     await loop.bringUp("app.plain");
     gate.release!();
     // Not stopped: it lands what it was regenerating.
     expect((await registry.wait(first)).status).toBe("succeeded");
     await loop.drain();
-    // Then the change - the spec taken out, another put in - in jobs of its own on top of what it landed.
+    // Then the change - the memento taken out, another put in - in jobs of its own on top of what it landed.
     expect(ran[0]).toMatchObject({ add: ["say-hello"] });
     expect(ran.length).toBeGreaterThan(1);
     expect(JSON.stringify(readRecord(codeDir()))).toContain("Count the stars in the night sky.");
   });
 
-  it("plans what comes after the running job as soon as the spec changes - from what it will land - and lists it as jobs queued behind it", async () => {
+  it("plans what comes after the running job as soon as the memento changes - from what it will land - and lists it as jobs queued behind it", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     const { ran, gate, holdNext, run } = runner();
     const registry = createJobRegistry();
@@ -465,7 +465,7 @@ describe("the work loop", () => {
     expect(ran.map((job) => job.add)).toEqual([["say-hello"], ["say-goodbye"]]);
   });
 
-  it("halts a module whose job did not land, until the spec changes or it is asked for again", async () => {
+  it("halts a module whose job did not land, until the memento changes or it is asked for again", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     const { ran, gate, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
@@ -588,7 +588,7 @@ describe("the work loop", () => {
       expect(JSON.stringify(readRecord(codeDir("base")))).toBe(baseRecord);
     });
 
-    it("brings a codebase left behind up to its spec first, when a new module is to start from it", async () => {
+    it("brings a codebase left behind up to its memento first, when a new module is to start from it", async () => {
       const { ran, run } = await builtChain();
       writePlain(dir, "base.plain", base("a person with a verified email"));
       writePlain(dir, "admin.plain", onBase("The admin page lists every user."));
@@ -639,7 +639,7 @@ describe("the work loop", () => {
       scenariosIn("say-goodbye");
       const code = runner();
       const tests = conformanceRunner();
-      // The conformance pulse is held while it writes, so the spec can change under it.
+      // The conformance pulse is held while it writes, so the memento can change under it.
       let release!: () => void;
       let hold: Promise<void> | undefined = new Promise((resolve) => (release = resolve));
       let started!: () => void;
@@ -664,7 +664,7 @@ describe("the work loop", () => {
       });
       await loop.bringUp("app.plain");
       await writing;
-      // While it writes say-goodbye's tests for "Say goodbye.", say-goodbye is edited: its code is behind the spec now.
+      // While it writes say-goodbye's tests for "Say goodbye.", say-goodbye is edited: its code is behind the memento now.
       writePlain(dir, "app.plain", app(["Say hello.", ["say-goodbye", "Say goodbye, loudly."]]));
       await loop.bringUp("app.plain");
       release();
@@ -1245,7 +1245,7 @@ describe("the work loop", () => {
       expect(above!.why).toMatch(/^waiting for base: its conformance tests did not pass/);
     });
 
-    it("refuse a functional spec with no scenarios, one the spec does not have, and a module none of whose has scenarios - and start nothing", async () => {
+    it("refuse a functional spec with no scenarios, one the memento does not have, and a module none of whose has scenarios - and start nothing", async () => {
       writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
       const { loop, code, tests } = conformanceLoop();
       await expect(loop.conformance("app.plain")).rejects.toThrow(
@@ -1543,7 +1543,7 @@ describe("the work loop", () => {
       await loop.bringUp("app.plain");
       await loop.drain();
       order.length = 0;
-      // Its spec did not change: named, it is regenerated again - its tests untouched while it does, and none taken out.
+      // Its memento did not change: named, it is regenerated again - its tests untouched while it does, and none taken out.
       // They were written against the code it replaced: marked with it, and written again once the new code lands.
       await loop.regenerateAgain("app.plain", ["app:say-hello"]);
       expect(JSON.stringify(readRecord(testsDir()))).toContain("regenerate_again");
@@ -1559,7 +1559,7 @@ describe("the work loop", () => {
         ["conformance", { add: [], patch: [], again: [{ module: "app", funcId: "say-hello" }], delete: [] }],
       ]);
       expect(JSON.stringify(readRecord(testsDir()))).toContain("Say hello.");
-      // Regenerated again, it is built and tested as the spec says it: the mark is gone from both records.
+      // Regenerated again, it is built and tested as the memento says it: the mark is gone from both records.
       expect(JSON.stringify(readRecord(codeDir()))).not.toContain("regenerate_again");
       expect(JSON.stringify(readRecord(testsDir()))).not.toContain("regenerate_again");
     });
@@ -1591,7 +1591,7 @@ describe("the work loop", () => {
       expect(refused.report).toMatch(/Not started: .*app:say-hello is not built - plain_modules\/app\/code\/\.turri\.json does not have it/);
     });
 
-    it("halt on their own when they do not pass - the code goes on being built - until the spec or the code changes", async () => {
+    it("halt on their own when they do not pass - the code goes on being built - until the memento or the code changes", async () => {
       writePlain(dir, "app.plain", app(["Say hello."]));
       scenariosIn("say-hello");
       const code = runner();
@@ -1807,7 +1807,7 @@ describe("a codebase built without a module it now requires", () => {
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run });
     await loop.bringUp("app.plain");
     await loop.drain();
-    // Its spec is split: saying hello moves into a module app now requires.
+    // Its memento is split: saying hello moves into a module app now requires.
     writePlain(dir, "greeting.plain", app(["Say hello."]));
     writePlain(dir, "app.plain", `---\nbase:\n  - greeting\n---\n\n${app(["Say goodbye."])}`);
 
@@ -1946,7 +1946,7 @@ describe("the person's /regenerate with nothing named", () => {
     expect(again.flat()).toEqual([]);
     again.length = 0;
 
-    // Built from the spec as it is: every functional spec regenerated again, its code not taken out.
+    // Built from the memento as it is: every functional spec regenerated again, its code not taken out.
     await bringUpOrRegenerateAgain(loop, dir, "app.plain");
     expect(JSON.stringify(readRecord(codeDir()))).toContain("regenerate_again");
     await loop.drain();
@@ -1955,7 +1955,7 @@ describe("the person's /regenerate with nothing named", () => {
     expect(JSON.stringify(readRecord(codeDir()))).not.toContain("regenerate_again");
   });
 
-  it("starts nothing more while the module has work left from a spec change - that is regenerated alone", async () => {
+  it("starts nothing more while the module has work left from a memento change - that is regenerated alone", async () => {
     const { bringUpOrRegenerateAgain } = await import("../../src/pulses/loop.ts");
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
     const { ran, run } = runner();
@@ -1972,7 +1972,7 @@ describe("the person's /regenerate with nothing named", () => {
 });
 
 describe("a module regenerated from scratch", () => {
-  it("has its code taken out, kept in its history, and all of it regenerated from its spec - built though nothing changed", async () => {
+  it("has its code taken out, kept in its history, and all of it regenerated from its memento - built though nothing changed", async () => {
     const { historyLog } = await import("../../src/codebase/lineage.ts");
     const { existsSync } = await import("node:fs");
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
@@ -1981,7 +1981,7 @@ describe("a module regenerated from scratch", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     expect(ran).toHaveLength(2);
-    // Built from the spec as it is: asked again, nothing regenerates.
+    // Built from the memento as it is: asked again, nothing regenerates.
     await loop.bringUp("app.plain");
     await loop.drain();
     expect(ran).toHaveLength(2);
@@ -2142,7 +2142,7 @@ describe("a look ahead", () => {
     expect(next).toMatchObject({ module: "app", title: "Greetings", track: "code", index: 1, lookedAhead: true });
     const task = next!.task!;
     // This pulse's change is what it builds; what the pulse after it builds is apart, as later work - its scenarios with it.
-    const now = task.slice(task.indexOf("\n<spec change>\n"), task.indexOf("</spec change>"));
+    const now = task.slice(task.indexOf("\n<memento change>\n"), task.indexOf("</memento change>"));
     const afterIt = task.slice(task.indexOf("\n<future>\n"), task.indexOf("</future>"));
     expect(now).toContain("Say hello.");
     expect(now).toContain("Say goodbye.");
@@ -2206,10 +2206,10 @@ describe("a look ahead", () => {
     await loop.drain();
     expect(ran).toEqual([]);
     const base = held.find((status) => status.module === "base")!;
-    expect(base.why).toMatch(/^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its spec does not parse: /);
+    expect(base.why).toMatch(/^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its memento does not parse: /);
     // Nothing planned either: the planner is not asked while it waits.
     expect(base.planned).toEqual([]);
-    expect(describeModules(held)).toContain("ui is to be built on base, and its spec does not parse");
+    expect(describeModules(held)).toContain("ui is to be built on base, and its memento does not parse");
     // Asked for itself, it is not shown as being planned: it waits.
     const asked = (await loop.bringUp("base.plain")).find((status) => status.module === "base")!;
     expect(asked.planned).toEqual([]);
@@ -2222,7 +2222,7 @@ describe("a look ahead", () => {
     writeFileSync(join(dir, "tests", "ui", "show-it.plain"), "---\nmodule: ui\nfunc_id: show-it\n---\n\n***acceptance tests***\n");
     const scenarios = (await loop.bringUp("admin.plain")).find((status) => status.module === "base")!;
     expect(scenarios.why).toMatch(
-      /^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its spec does not parse: .*show-it\.plain/,
+      /^waiting - nothing is regenerated here until it parses: ui is to be built on base, and its memento does not parse: .*show-it\.plain/,
     );
     expect(ran).toEqual([]);
 
@@ -2321,13 +2321,13 @@ describe("a linked resource", () => {
     writePlain(dir, "app.plain", spec());
     const code = runner();
     const jobs: Array<{ textDiff: string; changes: string }> = [];
-    const { describeSpecChange } = await import("../../src/regenerate/prompt.ts");
+    const { describeMementoChange } = await import("../../src/regenerate/prompt.ts");
     const loop = createWorkLoop({
       registry: createJobRegistry(),
       cwd: dir,
       planner: false,
       run: async (job, onDelta) => (
-        jobs.push({ textDiff: job.planned.step.textDiff, changes: describeSpecChange(job.planned.step.changes) }),
+        jobs.push({ textDiff: job.planned.step.textDiff, changes: describeMementoChange(job.planned.step.changes) }),
         code.run(job, onDelta)
       ),
     });
@@ -2381,13 +2381,13 @@ describe("drift", () => {
     // Nothing regenerated: all of it.
     const fresh = loop.drift("app.plain");
     expect(fresh[0]!.code).toMatchObject({ add: [{ funcId: "say-hello" }, { funcId: "say-goodbye" }] });
-    expect(describeDrift(fresh)).toMatch(/code: drifted from the spec - to regenerate: sets the project up, adds app:say-hello, app:say-goodbye/);
+    expect(describeDrift(fresh)).toMatch(/code: drifted from the memento - to regenerate: sets the project up, adds app:say-hello, app:say-goodbye/);
     expect(registry.list()).toEqual([]);
     expect(code.ran).toEqual([]);
     await loop.bringUp("app.plain");
     await loop.drain();
-    expect(describeDrift(loop.drift("app.plain"))).toContain("code: regenerated from the spec as it is - no drift");
-    // The spec changes: the drift is the change, and nothing starts until regenerate.
+    expect(describeDrift(loop.drift("app.plain"))).toContain("code: regenerated from the memento as it is - no drift");
+    // The memento changes: the drift is the change, and nothing starts until regenerate.
     writePlain(dir, "app.plain", app([["say-hello", "Say hello loudly."], "Say goodbye."]));
     const ran = code.ran.length;
     expect(describeDrift(loop.drift("app.plain"))).toContain("to regenerate: changes app:say-hello");
@@ -2441,7 +2441,7 @@ describe("modules no longer brought up", () => {
     expect(loop.status().find((module) => module.module === "base")!.why).toMatch(/^left behind/);
   });
 
-  it("shows nothing planned for a module whose spec stopped parsing, nor what it waited for", async () => {
+  it("shows nothing planned for a module whose memento stopped parsing, nor what it waited for", async () => {
     writePlain(dir, "base.plain", base);
     writePlain(dir, "top.plain", top);
     const { holdNext, gate, run } = runner();
@@ -2463,7 +2463,7 @@ describe("halting a module's planned work", () => {
       await loop.lookAhead(file);
     }
     expect(loop.halt(" planned-app-web-1 ", "  pause  ")).toBe(
-      "Halted app-web (pause): its 1 planned pulse will not start. Pulses that landed stay. It runs again only when asked for - regenerate app-web.plain - a spec change does not start it.",
+      "Halted app-web (pause): its 1 planned pulse will not start. Pulses that landed stay. It runs again only when asked for - regenerate app-web.plain - a memento change does not start it.",
     );
     await loop.drain();
     expect(loop.planned().map((job) => job.id)).toEqual(["planned-app-1"]);
@@ -2491,7 +2491,7 @@ describe("halting a module's planned work", () => {
     expect(loop.status()[0]!.why).toBe("you halted it (the goodbye is being rethought) - nothing runs here until it is asked for again");
   });
 
-  it("keeps a module the person halted halted through a spec change, and runs it again once it is asked for", async () => {
+  it("keeps a module the person halted halted through a memento change, and runs it again once it is asked for", async () => {
     writePlain(dir, "app.plain", app(["Say hello."]));
     writePlain(dir, "other.plain", app(["Say hi."]));
     const { ran, run } = runner();
@@ -2547,7 +2547,7 @@ describe("halting a module's planned work", () => {
 });
 
 describe("the review of a pulse", () => {
-  const spec = (funcId: string) => ({ funcId, text: `Spec ${funcId}.` });
+  const spec = (funcId: string) => ({ funcId, text: `Memento ${funcId}.` });
   const cases = (over: Partial<JobCases>): JobCases => ({ fresh: false, add: [], patch: [], again: [], delete: [], mechanical: false, ...over });
 
   it("is skipped for a module's first pulse that builds one functional spec - the project set up and the smallest thing that runs", () => {

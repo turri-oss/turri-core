@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createJobRegistry, pulseModule, pulseName, type Job } from "../../src/pulses/jobs.ts";
 import { createWorkLoop } from "../../src/pulses/loop.ts";
-import { createSpecMapSource } from "../../src/pulses/spec-map.ts";
+import { createMementoMapSource } from "../../src/pulses/memento-map.ts";
 import { writeTestScripts } from "../support/index.ts";
 
 function stubJob(overrides: Partial<Job> = {}): Job {
@@ -248,7 +248,7 @@ describe("a pulse's module name in a requires chain", () => {
       });
 
       await loop.bringUp(join(plainDir, "multiplayer.plain"));
-      // Zero planner calls, and 3 pulses total (1 whole pulse per module) despite 9 specs and max-specs-per-pulse: 1 / max-lines-per-pulse: 10.
+      // Zero planner calls, and 3 pulses total (1 whole pulse per module) despite 9 mementos and max-specs-per-pulse: 1 / max-lines-per-pulse: 10.
       expect(plannerCalls).toBe(0);
       const [running] = registry.list();
       expect(pulseName(running!)).toBe("sp-engine · regenerate pulse 1");
@@ -266,8 +266,8 @@ describe("a pulse's module name in a requires chain", () => {
       expect(running!.diff).not.toContain(":MultiplayerEngineApi:");
       expect(running!.diff).not.toContain(":SlopeCanvasSurface:");
 
-      // On the spec map, ONLY sp-engine spins (`regenerating`); sp-ui and multiplayer stay cleanly `planned`.
-      const mapPages = createSpecMapSource({
+      // On the memento map, ONLY sp-engine spins (`regenerating`); sp-ui and multiplayer stay cleanly `planned`.
+      const mapPages = createMementoMapSource({
         files: () => [join(plainDir, "multiplayer.plain")],
         plan: () => loop.mapPlan(),
       }).read();

@@ -5,7 +5,7 @@ import { Type } from "typebox";
 import { notesPath } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { codebaseLabelOf, NOTES_FILE } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * Working notes: what one agent on a codebase leaves the next.
@@ -16,14 +16,14 @@ import { renderPrompt } from "../prompts/index.ts";
  * them the moment it starts, and updates them - a line added, changed or removed - before it
  * finishes, so they get longer with the codebase instead of being rewritten by whoever came last.
  *
- * Stubborn on the specs, flexible on the assumptions. What the software must do is in the spec,
- * and the notes never repeat or override it. Where the spec is silent, an agent has to assume
+ * Stubborn on the mementos, flexible on the assumptions. What the software must do is in the memento,
+ * and the notes never repeat or override it. Where the memento is silent, an agent has to assume
  * something, and the assumptions it made are written down - so the next agent builds on the
- * same ones instead of guessing afresh, and changes one the moment the code or the spec shows
+ * same ones instead of guessing afresh, and changes one the moment the code or the memento shows
  * it to be wrong.
  *
  * Every line says when and where it came from - `[2026-09-24 16:49 · backend 3]` for
- * functionality 3 of backend, `backend 3 conformance`, `backend spec change` - stamped by the
+ * functionality 3 of backend, `backend 3 conformance`, `backend memento change` - stamped by the
  * harness, not written by the agent, so a line read two modules later can still be traced to the
  * step that wrote it. A line that is changed is stamped again: an assumption one agent revised
  * shows as newer than the ones around it, and where two lines disagree the later one is right. And every line
@@ -72,10 +72,10 @@ function empty(): Notes {
 }
 
 /**
- * Sections the notes no longer have, their lines dropped as they are read: the spec gaps are the person's, reported
- * with report_spec_gap - the choice made meanwhile is an assumption, which stays.
+ * Sections the notes no longer have, their lines dropped as they are read: the memento gaps are the person's, reported
+ * with report_memento_gap - the choice made meanwhile is an assumption, which stays.
  */
-const DROPPED = new Set(["spec gaps"]);
+const DROPPED = new Set(["spec gaps", "memento gaps"]);
 
 /** The notes, as lines per section. Lines under no known heading go to pitfalls, not lost. */
 export function parseNotes(text: string): Notes {
@@ -115,7 +115,7 @@ function isEmpty(notes: Notes): boolean {
 /** A prompt, led by the notes earlier agents left - and told to update them for the next. */
 export function withNotes(prompt: string, buildDir: string): string {
   const notes = readNotes(buildDir);
-  return renderPrompt("regenerate/notes", {
+  return formatPrompt("regenerate/notes", {
     hasNotes: !isEmpty(notes),
     notes: formatNotes(notes).trimEnd(),
     prompt,
@@ -132,7 +132,7 @@ export function withNotes(prompt: string, buildDir: string): string {
  * test the review found weak or missing, and how to write it instead - so every later agent on the
  * codebase writes it right from its first test, and the first reviews have less to send back.
  */
-export const REVIEW_LESSON = ["", ...renderPrompt("regenerate/notes-review-lesson").split("\n")];
+export const REVIEW_LESSON = ["", ...formatPrompt("regenerate/notes-review-lesson").split("\n")];
 
 /**
  * After an agent worked on what a review found: when it left no new pitfall - no lesson - it is asked
@@ -141,7 +141,7 @@ export const REVIEW_LESSON = ["", ...renderPrompt("regenerate/notes-review-lesso
 export async function reflectOnReview(buildDir: string, pitfallsBefore: string[], send: (prompt: string) => Promise<unknown>): Promise<void> {
   const known = new Set(pitfallsBefore);
   if (readNotes(buildDir).pitfalls.some((line) => !known.has(line))) return;
-  await send(renderPrompt("regenerate/notes-no-lesson"));
+  await send(formatPrompt("regenerate/notes-no-lesson"));
 }
 
 export interface NotesChange {
@@ -251,8 +251,8 @@ export function createNotesTool(buildDir: string, onWrite: (text: string) => voi
     description:
       "Update the working notes on this codebase for the next agent - add a line, change one that is no longer " +
       "true, remove one that is wrong - in its sections: where things are, how to build, run and test, " +
-      "assumptions made where the specification is silent, and pitfalls. Never " +
-      "requirements: the specification is never an assumption.",
+      "assumptions made where the memento is silent, and pitfalls. Never " +
+      "requirements: the memento is never an assumption.",
     promptSnippet: "leave the next agent what you learned and assumed about this codebase",
     executionMode: "sequential",
     parameters: Type.Object({
@@ -318,11 +318,11 @@ export function sectionNamed(name: string): Section | undefined {
 export const NOTES_ASKS = 3;
 
 /** The turn that asks for the notes: update_notes is the only tool it may use - the work it follows is done. */
-export const NOTES_TURN = { onlyTools: ["update_notes", "report_spec_gap"] };
+export const NOTES_TURN = { onlyTools: ["update_notes", "report_memento_gap"] };
 
 /** What the notes turn says first, once the harness's own run of `script` has passed on the work. */
 export function passedOutcome(script: string): string {
-  return renderPrompt("regenerate/notes-passed", { script });
+  return formatPrompt("regenerate/notes-passed", { script });
 }
 
 function current(buildDir: string): string | undefined {
@@ -363,22 +363,22 @@ export function recordPulse(buildDir: string, text: string, source: string): voi
   }
 }
 
-/** A spec gap an agent met: the question it leaves the person, and what the agent decided meanwhile. */
-export interface SpecGap {
+/** A memento gap an agent met: the question it leaves the person, and what the agent decided meanwhile. */
+export interface MementoGap {
   question: string;
   assumption: string;
 }
 
-/** Every spec gap reported in this process, with the codebase it was met in: a pulse reads those since it started. */
-const reportedGaps: Array<{ dir: string; gap: SpecGap }> = [];
+/** Every memento gap reported in this process, with the codebase it was met in: a pulse reads those since it started. */
+const reportedGaps: Array<{ dir: string; gap: MementoGap }> = [];
 
-/** Where the spec gaps stand now: what `gapsSince` reads from. */
+/** Where the memento gaps stand now: what `gapsSince` reads from. */
 export function gapMark(): number {
   return reportedGaps.length;
 }
 
-/** The spec gaps reported in these codebases since `mark`. */
-export function gapsSince(mark: number, dirs: string[]): SpecGap[] {
+/** The memento gaps reported in these codebases since `mark`. */
+export function gapsSince(mark: number, dirs: string[]): MementoGap[] {
   const wanted = new Set(dirs.map((dir) => resolve(dir)));
   return reportedGaps
     .slice(mark)
@@ -387,19 +387,19 @@ export function gapsSince(mark: number, dirs: string[]): SpecGap[] {
 }
 
 /**
- * `report_spec_gap`: a behaviour the specification leaves open that the person would want to decide, put to them as
+ * `report_memento_gap`: a behaviour the memento leaves open that the person would want to decide, put to them as
  * the pulse ends - never into the notes, which are the next agent's. What the agent decided meanwhile goes into the
- * notes' assumptions, so the code built on it is known for what it is until the specification settles it.
+ * notes' assumptions, so the code built on it is known for what it is until the memento settles it.
  */
-export function createSpecGapTool(buildDir: string, source?: string) {
+export function createMementoGapTool(buildDir: string, source?: string) {
   return defineTool({
-    name: "report_spec_gap",
-    label: "Report a spec gap",
+    name: "report_memento_gap",
+    label: "Report a memento gap",
     description:
-      "Report a spec gap: a behaviour the specification leaves open that the person would want to decide - not a detail " +
+      "Report a memento gap: a behaviour the memento leaves open that the person would want to decide - not a detail " +
       "of how. Decide it meanwhile and carry on: the person is asked once the work ends, and what they decide is " +
-      "written into the specification. The assumption you made is added to the notes' assumptions for you.",
-    promptSnippet: "tell the person about a behaviour the specification leaves open, and what you decided meanwhile",
+      "written into the memento. The assumption you made is added to the notes' assumptions for you.",
+    promptSnippet: "tell the person about a behaviour the memento leaves open, and what you decided meanwhile",
     executionMode: "sequential",
     parameters: Type.Object({
       question: Type.String({
@@ -415,11 +415,11 @@ export function createSpecGapTool(buildDir: string, source?: string) {
       const question = params.question.replace(/\s+/g, " ").trim();
       const assumption = params.assumption.replace(/\s+/g, " ").trim();
       if (question === "" || assumption === "")
-        throw new Error("Nothing reported - a spec gap needs both the question it leaves and the assumption you made meanwhile.");
-      // However many there are, spec gaps are put to the person - never a reason to stop the pulse.
+        throw new Error("Nothing reported - a memento gap needs both the question it leaves and the assumption you made meanwhile.");
+      // However many there are, memento gaps are put to the person - never a reason to stop the pulse.
       reportedGaps.push({ dir: resolve(buildDir), gap: { question, assumption } });
       const known = readNotes(buildDir).assumptions.some((line) => body(line) === assumption);
-      if (!known) recordNote(buildDir, "assumptions", assumption, source ?? "spec gap");
+      if (!known) recordNote(buildDir, "assumptions", assumption, source ?? "memento gap");
       return {
         content: [
           { type: "text" as const, text: `Reported. The assumption is in the notes' assumptions${known ? " already" : " now"} - do not add it again.` },
@@ -466,7 +466,7 @@ export function notesForSession(buildDir: string, source?: string) {
   };
 
   return {
-    gapTool: createSpecGapTool(buildDir, source),
+    gapTool: createMementoGapTool(buildDir, source),
     tool: createNotesTool(
       buildDir,
       (text) => {
@@ -483,7 +483,7 @@ export function notesForSession(buildDir: string, source?: string) {
     async ensureWritten(ask: (prompt: string) => Promise<unknown>, outcome?: string): Promise<boolean> {
       for (let round = 0; round < NOTES_ASKS && !written; round++) {
         const undone = undoDirectWrites();
-        await ask(renderPrompt("regenerate/notes-ask", { hasOutcome: outcome !== undefined, outcome: outcome ?? "", undone, notesFile: NOTES_FILE }));
+        await ask(formatPrompt("regenerate/notes-ask", { hasOutcome: outcome !== undefined, outcome: outcome ?? "", undone, notesFile: NOTES_FILE }));
       }
       undoDirectWrites();
       if (!written) {

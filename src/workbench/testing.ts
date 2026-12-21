@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { listFiles } from "../codebase/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { missingToolchain } from "../system/index.ts";
 import { runUnitScript, scriptFailure, type ScriptRun } from "./test-scripts.ts";
 
-/** Shared test-running and test-preservation machinery for both render tools. */
+/** Shared test-running and test-preservation machinery for both regeneration tools. */
 
 export interface TestRun {
   command: string;
@@ -71,7 +71,7 @@ export function describeRemovals(removals: TestRemoval[]): string {
  * a test may go only when it asserts nothing meaningful, never because it is failing.
  */
 export function removalChallengePrompt(removals: TestRemoval[], subject: string): string {
-  return renderPrompt("regenerate/testing-removed-tests", { removals: describeRemovals(removals), subject });
+  return formatPrompt("regenerate/testing-removed-tests", { removals: describeRemovals(removals), subject });
 }
 
 /**
@@ -83,7 +83,7 @@ export const DRAFT_ASKS = 1;
 
 /** For a coding agent that has written nothing yet: write a best-guess draft now, or say why no code is needed. */
 export function draftPrompt(): string {
-  return renderPrompt("regenerate/testing-draft");
+  return formatPrompt("regenerate/testing-draft");
 }
 
 /** How many times a coding agent regenerating functional specs again, having written nothing, is sent back to build them anew. */
@@ -92,7 +92,7 @@ export const AGAIN_ASKS = 2;
 /** For a coding agent regenerating functional specs again that has written nothing: no change is no answer. */
 export function againPrompt(again: Array<{ funcId: string; module?: string }>): string {
   const named = again.map((spec) => (spec.module !== undefined ? `\`${spec.module}:${spec.funcId}\`` : `\`${spec.funcId}\``)).join(", ");
-  return renderPrompt("regenerate/testing-again", { named, one: again.length === 1 });
+  return formatPrompt("regenerate/testing-again", { named, one: again.length === 1 });
 }
 
 export type UnitVerdict = { ok: true; command: string } | { ok: false; command: string; prompt: string; missing?: MissingToolchain; run: ScriptRun };

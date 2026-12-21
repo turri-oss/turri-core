@@ -12,7 +12,7 @@ export type Question =
   | { kind: "select"; title: string; options: string[]; /** What to read to answer it. */ context?: string; /** The option to start on. */ at?: number }
   | { kind: "input"; title: string; context?: string };
 
-/** Where a front end shows what turri asks it to: every pulse, one pulse, the spec map, or the sub-agents. */
+/** Where a front end shows what turri asks it to: every pulse, one pulse, the memento map, or the sub-agents. */
 export type RevealTarget = { kind: "pulses" | "map" | "subagents" } | { kind: "pulse" | "subagent"; id: string };
 
 /** turri makes each chat's pi session itself, and lets it go. */
@@ -82,7 +82,7 @@ export interface Frontend {
   systemPrompt?(prompt: string, context: { chat: string }): string;
   /**
    * What the front end shows the person itself, from the events: pulse ends and the sentinel's conclusions - the chat's
-   * agent is told them with no turn of its own - notices, which a chat then never puts as a question, the spec map,
+   * agent is told them with no turn of its own - notices, which a chat then never puts as a question, the memento map,
    * which the session then watches, sending `map` as it changes, and the files that make the project, sending `files`.
    */
   shows?: { pulseEnds?: boolean; notices?: boolean; map?: boolean; files?: boolean };
@@ -149,7 +149,7 @@ export interface TurriEventMap {
    * lists them (`shows.files`): all of them as turri reads them now, and whether the config was among what changed.
    */
   files: { files: ProjectFiles; config: boolean };
-  /** The spec map changed - sent while the front end shows it (`shows.map`). */
+  /** The memento map changed - sent while the front end shows it (`shows.map`). */
   map: { pages: MarkedPage[] };
   /** Put to the person by the sentinel or turri - answer with `notices.answer`. */
   notice: { notice: Notice };
@@ -364,13 +364,13 @@ export interface Turri {
     job(id: string): Job | undefined;
     /** How far each module is built and conformed, and what drifted - never planning or starting anything. */
     standing(files?: string[]): ModuleStanding[];
-    /** The spec map: each module's items, marked built, regenerating, planned or waiting - read at most every second. */
+    /** The memento map: each module's items, marked built, regenerating, planned or waiting - read at most every second. */
     map(options?: { refresh?: boolean }): MarkedPage[];
     /** Earlier sessions' pulses here, newest runs first. */
     history(options?: { runs?: number }): { jobs: Job[]; runs: RunView[]; more: number };
     /** Plan as regenerate would and hold the plan; the next pulses' prompts. Starts nothing. */
     lookAhead(plainFile: string): Promise<{ statuses: ModuleStatus[]; next: PlannedPulse[] }>;
-    /** Regenerate a module's code from its spec as it is now. `chat`: the chat told when it ends. */
+    /** Regenerate a module's code from its memento as it is now. `chat`: the chat told when it ends. */
     regenerate(request: Partial<WorkRequest> & WorkRunOptions & { chat?: string }): Promise<{ planned: ModuleStatus[]; done: Promise<WorkResult> }>;
     /** Write and run a module's conformance tests. Refused while they are off. */
     conform(request: Partial<WorkRequest> & WorkRunOptions & { chat?: string }): Promise<{ planned: ModuleStatus[]; done: Promise<WorkResult> }>;

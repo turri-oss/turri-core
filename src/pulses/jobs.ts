@@ -17,7 +17,7 @@ import {
 import type { ScriptFault, ScriptRepair } from "../healing/index.ts";
 import { firstLine, record, type LedgerPlace, type PulseCases } from "../ledger/index.ts";
 import { debugMode, moduleConfigFile, pinnedConfigModule, withConfigModule } from "../project/index.ts";
-import type { SpecGap } from "../workbench/index.ts";
+import type { MementoGap } from "../workbench/index.ts";
 import { keepFailureReport } from "./failure-reports.ts";
 import { runJobAttempts } from "./job-attempts.ts";
 import { projectOfLanes, startJobLog, type JobLog } from "./job-log.ts";
@@ -147,7 +147,7 @@ export interface JobDetails {
   /** How a code pulse went, for its line in the notes: its rounds and test runs. */
   story?: string;
   /** Where the memento said nothing and its agents chose: a question and the assumption made, each. */
-  specGaps?: SpecGap[];
+  mementoGaps?: MementoGap[];
   /** The commit it landed on. */
   commit?: string;
 }
@@ -644,7 +644,7 @@ function jobActivity(job: Job, place: LedgerPlace, signal: AbortSignal, changed:
       job.specConflict = conflict;
       this.transcript({
         kind: "stage",
-        text: `the spec contradicts itself: functional specs ${conflict.specs.map((spec) => `${spec.module}:${spec.funcId}`).join(" and ")} cannot both hold`,
+        text: `the memento contradicts itself: functional specs ${conflict.specs.map((spec) => `${spec.module}:${spec.funcId}`).join(" and ")} cannot both hold`,
       });
       changed();
     },

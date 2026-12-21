@@ -3,4 +3,4 @@
 The reviewer reading along behind you found {{#if one}}something{{else}}{{count}} things{{/if}}:
 {{findings}}
 
-Fix the specification now, before the next question, and re-queue anything already built from it with regenerate: true. Do not argue with the review and do not write a reply - edit the spec.
+Fix the memento now, before the next question, and re-queue anything already built from it with regenerate: true. Do not argue with the review and do not write a reply - edit the memento.

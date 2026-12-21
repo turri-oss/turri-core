@@ -17,7 +17,7 @@ afterEach(() => {
 
 /** A value each kind of setting takes, as typed. */
 function sample(key: string): string {
-  const setting = settingOf(key, ["concise-specs"])!;
+  const setting = settingOf(key, ["concise-memento"])!;
   switch (setting.kind) {
     case "boolean":
       return "false";
@@ -29,7 +29,7 @@ function sample(key: string): string {
     case "model":
       return "openai/gpt-6-luna:low";
     case "list":
-      return key === "rules-off" ? "concise-specs" : key === "toolchains" ? "/srv/zig" : key === "agent-env.files" ? ".env" : "MY_KEY";
+      return key === "rules-off" ? "concise-memento" : key === "toolchains" ? "/srv/zig" : key === "agent-env.files" ? ".env" : "MY_KEY";
     case "path":
       return key === "module" ? "app.plain" : "test_scripts/run.sh";
   }
@@ -54,7 +54,7 @@ describe("a config with only what turri reads", () => {
 
 describe("/settings's settings", () => {
   it("are every key turri reads - each written as typed is read back by turri as set", () => {
-    for (const setting of settings(["concise-specs"])) {
+    for (const setting of settings(["concise-memento"])) {
       const parsed = parseValue(setting, sample(setting.key));
       expect("value" in parsed, setting.key).toBe(true);
       writeFileSync(join(dir, "config.yaml"), withSetting("", setting.key, (parsed as { value: unknown }).value));
@@ -143,7 +143,7 @@ describe("/settings's settings", () => {
     expect(parseValue(settingOf("harness-model")!, "acme/x", (model) => model !== "acme/x")).toMatchObject({
       error: expect.stringContaining("can reach here"),
     });
-    expect(parseValue(settingOf("rules-off", ["concise-specs"])!, "concise-specs, nope")).toMatchObject({ error: expect.stringContaining("nope") });
+    expect(parseValue(settingOf("rules-off", ["concise-memento"])!, "concise-memento, nope")).toMatchObject({ error: expect.stringContaining("nope") });
     expect(parseValue(settingOf("review")!, "unset")).toEqual({ unset: true });
   });
 

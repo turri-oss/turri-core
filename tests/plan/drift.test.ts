@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
+import type { MarshalledPlainSource } from "../../src/plain/memento.ts";
 import {
   codeTree,
   conformanceTarget,
@@ -29,7 +29,7 @@ const scenario = (id: string, text: string) => ({ id, text, linked_resources: []
 const refs = (funcIds: string[]) => funcIds.map((funcId) => ({ funcId }));
 const item = (markdown: string) => ({ markdown });
 
-/** A small spec: two concepts, one using the other, and three functional specs. */
+/** A small memento: two concepts, one using the other, and three functional specs. */
 const shop = (overrides: Partial<Record<string, unknown>> = {}): MarshalledPlainSource => ({
   definitions: [
     item("- :Price: is the net amount of an :Order:."),
@@ -50,7 +50,7 @@ const fs = (tree: MarshalledPlainSource) =>
   tree["functional specs"] as Array<{ id: string; markdown: string; conformance_tests?: unknown; acceptance_tests?: unknown }>;
 
 describe("the code record", () => {
-  it("holds the spec without its test reqs and without the scenarios of the functional specs", () => {
+  it("holds the memento without its test reqs and without the scenarios of the functional specs", () => {
     const tree = codeTree(shop());
     expect(tree["test reqs"]).toBeUndefined();
     expect(fs(tree).every((entry) => entry.acceptance_tests === undefined)).toBe(true);
@@ -64,7 +64,7 @@ describe("the code record", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("is written as the code sees the spec, and read back from the file when there is no history", () => {
+  it("is written as the code sees the memento, and read back from the file when there is no history", () => {
     writeCodeRecord(join(dir, "code"), shop());
     const written = JSON.parse(readFileSync(join(dir, "code", RECORD_FILE), "utf8")) as MarshalledPlainSource;
     expect(written["test reqs"]).toBeUndefined();
@@ -110,7 +110,7 @@ describe("the code record", () => {
 describe("what is not built yet, for the conformance tests", () => {
   const built = codeTree(shop());
 
-  it("is nothing for functional specs the code record has as the spec has them", () => {
+  it("is nothing for functional specs the code record has as the memento has them", () => {
     expect(notBuilt(built, shop(), refs(["sign-up", "place-order", "show-price"]))).toEqual(refs([]));
   });
 
@@ -135,14 +135,14 @@ describe("what is not built yet, for the conformance tests", () => {
 });
 
 describe("the code work", () => {
-  it("is everything the spec has when nothing is built - but not its test reqs or scenarios", () => {
+  it("is everything the memento has when nothing is built - but not its test reqs or scenarios", () => {
     const work = codeWork(null, shop());
     expect(work.some((change) => change.section === "test reqs")).toBe(false);
     expect(work.filter((change) => change.section === "functional specs")).toHaveLength(3);
     expect(work.every((change) => !(change.after ?? "").includes("acceptance_tests"))).toBe(true);
   });
 
-  it("is nothing once the code is built from the spec, whatever its test reqs and scenarios say", () => {
+  it("is nothing once the code is built from the memento, whatever its test reqs and scenarios say", () => {
     const record = codeTree(shop());
     const changed = shop({ "test reqs": [item("- :ConformanceTests: use unittest.")] });
     fs(changed)[0]!.acceptance_tests = [scenario("no-email", "Signing up with no email fails.")];
@@ -195,7 +195,7 @@ describe("the conformance work", () => {
     expect(fs(conformanceTarget(code, null, shop())).map((entry) => entry.id)).toEqual(["sign-up", "place-order"]);
   });
 
-  it("waits for the code: a functional spec changed in the spec but not yet in the code keeps the tests it has", () => {
+  it("waits for the code: a functional spec changed in the memento but not yet in the code keeps the tests it has", () => {
     const tested = conformanceTarget(codeTree(shop()), null, shop());
     const now = shop();
     fs(now)[1]!.markdown = "A :Customer: places an :Order: of one or more items.";
@@ -541,7 +541,7 @@ describe("a job's cases", () => {
 });
 
 describe("the stop rule", () => {
-  it("lets a running job finish while the spec still wants everything it makes", () => {
+  it("lets a running job finish while the memento still wants everything it makes", () => {
     const built = codeTree(shop({ "functional specs": fs(shop()).slice(0, 2) }));
     const running = codeWork(built, shop());
     const now = shop({ "functional specs": [...fs(shop()), spec("cancel-order", "A :Customer: cancels an :Order:.")] });
@@ -560,7 +560,7 @@ describe("the stop rule", () => {
     }) as never;
   const line = (markdown: string, extra: object = {}) => JSON.stringify({ markdown, ...extra });
 
-  it("wants a change only once: a job that makes it twice, where the spec makes it once, is stopped", () => {
+  it("wants a change only once: a job that makes it twice, where the memento makes it once, is stopped", () => {
     const add = made("functional specs", "add", undefined, line("Say hello.", { id: "say-hello" }));
     expect(stillWanted([add, add], [add])).toBe(false);
     expect(stillWanted([add], [add, add])).toBe(true);
@@ -584,10 +584,10 @@ describe("the stop rule", () => {
     const linked = (digest: string) => line("- :Api: is the API.", { linked_resources: [{ target: "api.yaml", digest }] });
     const resource = made("definitions", "change", line("- :Api: is the API."), linked("aaa"), 2);
     expect(whyNotWanted([resource], [made("definitions", "change", line("- :Api: is the API."), linked("bbb"), 2)])).toBe("api.yaml holds something else now");
-    expect(whyNotWanted([mine], [mine])).toBe("the spec it was building from changed");
+    expect(whyNotWanted([mine], [mine])).toBe("the memento it was building from changed");
   });
 
-  it("stops a running job once the spec no longer wants something it makes", () => {
+  it("stops a running job once the memento no longer wants something it makes", () => {
     const built = codeTree(shop({ "functional specs": fs(shop()).slice(0, 2) }));
     const running = codeWork(built, shop());
     const now = shop();

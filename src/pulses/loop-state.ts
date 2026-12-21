@@ -29,11 +29,11 @@ export interface ModuleState {
    * each time it is tracked: its plans, pulses and testing scripts read the config with it.
    */
   configModule?: { name: string | undefined };
-  /** The code's plan: planned again when the spec or where it starts from changes. */
-  plan?: { specKey: string; from: string; jobs: PlannedJob[]; notes: string[] };
+  /** The code's plan: planned again when the memento or where it starts from changes. */
+  plan?: { mementoKey: string; from: string; jobs: PlannedJob[]; notes: string[] };
   /** The conformance tests' plan, apart from the code's: planned from what they are written for. */
   /** `codeKey`: the code record it was planned against - what the tests are written for follows the code; it changed, the plan is made again. */
-  conformancePlan?: { specKey: string; from: string; codeKey: string; jobs: PlannedJob[] };
+  conformancePlan?: { mementoKey: string; from: string; codeKey: string; jobs: PlannedJob[] };
   running?: {
     jobId: string;
     /** Its number among the module's pulses this session, from 1: what the regeneration calls it. */
@@ -42,7 +42,7 @@ export interface ModuleState {
     from: MarshalledPlainSource;
     after: MarshalledPlainSource;
     stopping?: boolean;
-    /** Running on although the spec moved on from it - allow-to-stop-jobs is false - and why: said once a reason. */
+    /** Running on although the memento moved on from it - allow-to-stop-jobs is false - and why: said once a reason. */
     keptDespite?: string;
     /** A code job's steering: what it lands, what its agent is told, and how many times it was steered. */
     steering?: JobSteering;
@@ -61,14 +61,14 @@ export interface ModuleState {
   planning?: Track;
   /** When the planning now going on began: what the live panel counts from. */
   planningSince?: number;
-  /** The conformance tests halted, the code going on: until the spec or the code changes from `key`, or they are asked for again. */
+  /** The conformance tests halted, the code going on: until the memento or the code changes from `key`, or they are asked for again. */
   conformanceHalted?: { why: string; key: string; scripts: string };
   /**
-   * Nothing runs here until the spec changes from `specKey`, or it is asked for again. `pulse`: the one that did not
+   * Nothing runs here until the memento changes from `mementoKey`, or it is asked for again. `pulse`: the one that did not
    * land - its number, and the trees it went between - for the regeneration to say which items it was regenerating.
    */
-  halted?: { why: string; specKey: string; scripts?: string; pulse?: { number: number; before: string; after: string }; cause?: string };
-  /** Halted by the person (`WorkLoop.halt`): nothing runs here until it is asked for again - a spec change does not start it. */
+  halted?: { why: string; mementoKey: string; scripts?: string; pulse?: { number: number; before: string; after: string }; cause?: string };
+  /** Halted by the person (`WorkLoop.halt`): nothing runs here until it is asked for again - a memento change does not start it. */
   held?: { why: string };
   /**
    * Planned by a look ahead (`WorkLoop.lookAhead`) and held there - apart from the person's halt (`held`) and a pulse's
@@ -80,7 +80,7 @@ export interface ModuleState {
   baseFolder?: { at: string; baseFolder: ModuleStatus["baseFolder"] };
   /** How many pulses have started here this session: the next is numbered one more. */
   pulses?: number;
-  /** The spec as the last look read it. */
+  /** The memento as the last look read it. */
   seen?: MementoSnapshot;
   /** Why the last look started nothing here. */
   why?: string;
@@ -93,15 +93,15 @@ export interface ModuleState {
 export interface LoopOptions {
   registry: JobRegistry;
   cwd: string;
-  /** The model a job renders on, asked when a module is brought up. */
+  /** The model a job uses, asked when a module is brought up. */
   modelFor?: (plainFile: string) => string | undefined;
   /** The planner's agents. false: none - a functional spec a job. Default: the LLM ones, on `plannerModel`. */
   planner?: ChunkAgents | false;
   /** The planner's model, read afresh each plan for the module it plans - the chat's, in a conversation. */
   plannerModel?: string | ((plainFile: string) => string | undefined);
-  /** Renders a job. Default: a spec diff render that lands on its unit tests. */
+  /** Regenerates a job. Default: regeneration from a ***plain diff, landing on its unit tests. */
   run?: JobRunner;
-  /** Writes and runs a conformance job's tests. Default: a spec diff's conformance run, the whole suite with it. */
+  /** Writes and runs a conformance job's tests. Default: a ***plain diff's conformance run, the whole suite with it. */
   runConformance?: JobRunner;
   /**
    * A pulse landed: its codebase's commit, once its line is in the notes - the commit what is built on it builds on.
@@ -204,7 +204,7 @@ export const scriptsKey = (state: ModuleState): string => {
   }
 };
 
-/** What a conformance halt holds for: the spec and what the code is built from, as they are. */
+/** What a conformance halt holds for: the memento and what the code is built from, as they are. */
 export const conformanceKey = (state: ModuleState): string => {
   try {
     return `${serializeTree(chainMemento(state.chain).tree)}\n${serializeTree(readRecord(tipEntry(state).buildDir) ?? {})}`;

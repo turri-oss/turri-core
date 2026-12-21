@@ -59,4 +59,4 @@ How to judge:
   - the pulse going round in circles across multiple test rounds on the same error without making headway;
   - an environment or dependency blocker the coding agent cannot solve inside its sandbox.
 - Never report a problem already listed above unless the situation changed in an important way.
-- Fix nothing yourself. Call `{{submit}}` once with `status: "progressing"`, or `status: "problem"` with a one-line `summary`, concrete `evidence` lines (exact errors, files, script lines or spec headings), and a short `suggestion` of what to check or update in `***plain` or the testing scripts.
+- Fix nothing yourself. Call `{{submit}}` once with `status: "progressing"`, or `status: "problem"` with a one-line `summary`, concrete `evidence` lines (exact errors, files, script lines or memento headings), and a short `suggestion` of what to check or update in `***plain` or the testing scripts.

@@ -161,7 +161,7 @@ Before declaring an embedded integration done, in addition to the shared checkli
 
 - **Choosing a different language, framework, or dependency manager than the host.** The host stack is inherited; cross-stack `base` chains are forbidden by [`base-modules.md`](base-modules.md)
 - **Redefining a host class under `plain_modules/`.** Reference the host symbol by FQN; let the coding agent import it
-- **Inlining a host base class body into the contract spec.** Reference the host file as a linked resource **at its original host-relative path** — do not inline its contents and do not copy it into `resources/`
+- **Inlining a host base class body into the contract module.** Reference the host file as a linked resource **at its original host-relative path** — do not inline its contents and do not copy it into `resources/`
 - **Copying host source files into `resources/host/` (or anywhere under `resources/`).** That creates a second source of truth that silently drifts from the host. Link the host file in place; the integration `.plain` module already lives inside the host codebase, so the path resolves naturally
 - **Hardcoding the host codebase path in any ***plain or script.** Read it from the env var declared in the configuration concept
 - **Asking the user to design the integration's tech stack.** Read it from the host's manifest files

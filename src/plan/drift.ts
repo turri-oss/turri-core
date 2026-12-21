@@ -5,34 +5,34 @@ import {
   DEFAULT_CONCEPTS,
   DEFINITIONS,
   extractConceptsFromDefinition,
-  extractConceptsFromSpecText,
+  extractConceptsFromText,
   FUNCTIONAL_REQUIREMENTS,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
 import { codeTree, conformanceTarget, marksConformAgain, marksRegenerateAgain } from "../codebase/index.ts";
-import { applyChanges, changesBetween, isMove, parseTree, resourcesChanged, serializeTree, type SpecChange } from "./spec-steps.ts";
+import { applyChanges, changesBetween, isMove, parseTree, resourcesChanged, serializeTree, type PlainChange } from "./plain-steps.ts";
 
 /**
  * The work, derived from the records - see docs/regenerating.md. Nothing here is stored: what is left
- * to build is the difference between what a record says is built and what the spec says now, worked
+ * to build is the difference between what a record says is built and what the memento says now, worked
  * out again whenever either changes.
  *
- * - Code work: from the code record to the spec as the code sees it.
+ * - Code work: from the code record to the memento as the code sees it.
  * - Conformance work: from the tests record to what the conformance tests are to be written for now -
  *   the functional specs the code is built from that have scenarios.
  *
  * A job is a set of those changes. What it tells its agents follows from the functional specs it
- * touches - its cases - and a running job is stopped once the spec no longer wants what it makes.
+ * touches - its cases - and a running job is stopped once the memento no longer wants what it makes.
  */
 
-/** Everything left to build in the code: from what the code record says it is built from, to the spec now. */
-export function codeWork(record: MarshalledPlainSource | null, spec: MarshalledPlainSource): SpecChange[] {
-  return changesBetween(serializeTree(codeTree(record ?? {})), serializeTree(codeTree(spec)));
+/** Everything left to build in the code: from what the code record says it is built from, to the memento now. */
+export function codeWork(record: MarshalledPlainSource | null, memento: MarshalledPlainSource): PlainChange[] {
+  return changesBetween(serializeTree(codeTree(record ?? {})), serializeTree(codeTree(memento)));
 }
 
 /** Everything left to do in the conformance tests: from what the tests record says they are written for, to what they are to be now. */
-export function conformanceWork(tests: MarshalledPlainSource | null, code: MarshalledPlainSource | null, spec: MarshalledPlainSource): SpecChange[] {
-  return changesBetween(serializeTree(tests ?? {}), serializeTree(conformanceTarget(code, tests, spec)));
+export function conformanceWork(tests: MarshalledPlainSource | null, code: MarshalledPlainSource | null, memento: MarshalledPlainSource): PlainChange[] {
+  return changesBetween(serializeTree(tests ?? {}), serializeTree(conformanceTarget(code, tests, memento)));
 }
 
 /**
@@ -49,12 +49,12 @@ export interface TouchedSpec {
  * What a job does to the functional specs, and so what its agents are told:
  *
  * - fresh: the module requires none and nothing is built - the project is set up first.
- * - add: functional specs that are new - a func-id the spec did not have.
+ * - add: functional specs that are new - a func-id the memento did not have.
  * - patch: functional specs changed - their text, their scenarios, or a concept they use: a
  *   change to what is built, never built again from scratch. A functional spec moved, and nothing else, is none.
  * - again: functional specs marked to regenerate again (`regenerate` with functionalities named): their code is built, and is regenerated again - rewritten
- *   or started over, doing what the spec says now - with what it replaces taken out.
- * - delete: functional specs taken out - a func-id the spec no longer has. One renamed with any other change is a delete
+ *   or started over, doing what the memento says now - with what it replaces taken out.
+ * - delete: functional specs taken out - a func-id the memento no longer has. One renamed with any other change is a delete
  *   and an add; renamed and nothing else, turri renames it itself, and it is no job's (renames.ts).
  * - mechanical: none of those - no functional spec of any module of the chain touched: only reqs, or definitions no
  *   functional spec uses. Existing tests may change only mechanically, and no new ones are written.
@@ -202,7 +202,7 @@ const itemOfLine = (line: string | undefined): FunctionalItem | undefined => {
 const definedBy = (markdown: string): string[] => extractConceptsFromDefinition(markdown)[0];
 
 /** The concepts a text names, the predefined ones left out. */
-const namedIn = (text: string): string[] => extractConceptsFromSpecText(text).filter((concept) => !DEFAULT_CONCEPTS.has(concept));
+const namedIn = (text: string): string[] => extractConceptsFromText(text).filter((concept) => !DEFAULT_CONCEPTS.has(concept));
 
 /**
  * Every concept a functional spec uses: those its text names, and those their definitions name in
@@ -229,11 +229,11 @@ export function conceptsUsed(markdown: string, definitions: Array<{ markdown: st
  * leave - and `changes` the changes it makes, found from `before`. `fresh`: the module requires none
  * and nothing is built.
  *
- * A functional spec is patched when its item changed, or when a concept it uses - as the spec after
+ * A functional spec is patched when its item changed, or when a concept it uses - as the memento after
  * the job defines it, or as it was defined before - is defined anew, changed or taken out by the job.
  * `module`: the module whose codebase it is - its own functional specs are that module's.
  */
-export function casesOf(before: MarshalledPlainSource, changes: SpecChange[], options: { fresh?: boolean; module?: string } = {}): JobCases {
+export function casesOf(before: MarshalledPlainSource, changes: PlainChange[], options: { fresh?: boolean; module?: string } = {}): JobCases {
   const beforeText = serializeTree(before);
   const after = parseTree(applyChanges(beforeText, changes));
   const own = options.module !== undefined ? { module: options.module } : {};
@@ -341,21 +341,21 @@ export function casesOf(before: MarshalledPlainSource, changes: SpecChange[], op
 }
 
 /** Two changes are the same change when they do the same to the same item. */
-function sameChange(a: SpecChange, b: SpecChange): boolean {
+function sameChange(a: PlainChange, b: PlainChange): boolean {
   return a.section === b.section && a.kind === b.kind && (a.before ?? "") === (b.before ?? "") && (a.after ?? "") === (b.after ?? "");
 }
 
 /**
  * Whether a running job may finish: every change it makes is still part of the work as it is now -
  * both measured from the same record, which nothing changes while the job runs. When one is not, the
- * job is making something the spec no longer wants, and it is stopped and rolled back.
+ * job is making something the memento no longer wants, and it is stopped and rolled back.
  */
 /**
  * Why a running job is no longer wanted, in a line: the files it links that hold something else now - the commonest
  * cause, a resource edited while the job regenerated from it - else the items whose text changed under it, by section
  * and place.
  */
-export function whyNotWanted(running: SpecChange[], work: SpecChange[]): string {
+export function whyNotWanted(running: PlainChange[], work: PlainChange[]): string {
   const taken = new Set<number>();
   const gone = running.filter((mine) => {
     const at = work.findIndex((change, index) => !taken.has(index) && sameChange(mine, change));
@@ -366,7 +366,7 @@ export function whyNotWanted(running: SpecChange[], work: SpecChange[]): string 
   const files = new Set<string>();
   const items: string[] = [];
   for (const mine of gone) {
-    // The same item as the spec has it now: by section and place.
+    // The same item as the memento has it now: by section and place.
     const now = work.find((change) => change.section === mine.section && change.position === mine.position);
     const changedFiles = now !== undefined ? resourcesChanged(mine.after, now.after).map((resource) => resource.target) : [];
     if (changedFiles.length > 0) changedFiles.forEach((file) => files.add(file));
@@ -376,10 +376,10 @@ export function whyNotWanted(running: SpecChange[], work: SpecChange[]): string 
     ...(files.size > 0 ? [`${[...files].join(", ")} ${files.size === 1 ? "holds" : "hold"} something else now`] : []),
     ...(items.length > 0 ? [`${items.join(", ")} ${items.length === 1 ? "reads" : "read"} otherwise now`] : []),
   ];
-  return parts.length > 0 ? parts.join("; ") : "the spec it was building from changed";
+  return parts.length > 0 ? parts.join("; ") : "the memento it was building from changed";
 }
 
-export function stillWanted(running: SpecChange[], work: SpecChange[]): boolean {
+export function stillWanted(running: PlainChange[], work: PlainChange[]): boolean {
   const taken = new Set<number>();
   return running.every((mine) => {
     const at = work.findIndex((change, index) => !taken.has(index) && sameChange(mine, change));

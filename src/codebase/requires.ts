@@ -33,7 +33,7 @@ import { carryBaseRecord } from "./base-folder.ts";
  *
  * A module that builds on a `base` module is built on top of that module's code: the base
  * module must be finished first, and its codebase is copied into the build before this
- * module starts. So rendering a module means rendering its chain, bottom first, carrying
+ * module starts. So regenerating a module means regenerating its chain, bottom first, carrying
  * the code forward at each step.
  *
  * What has already been built is not tracked here: each codebase's record says what it is built
@@ -46,7 +46,7 @@ import { carryBaseRecord } from "./base-folder.ts";
  *
  * Code accumulates up a chain, so once modules have been built on top of this one, its own
  * build is only an early snapshot - the living codebase is the one at the tip. A change to
- * this module's spec is made there, where everything built since can be kept working, not
+ * this module's memento is made there, where everything built since can be kept working, not
  * in the snapshot, where it would have to be copied up over newer work.
  *
  * Found by reading every .plain file beside this one. Where built descendants sit on
@@ -95,7 +95,7 @@ export function chainsToTheEnd(plainFile: string): ChainEntry[][] {
       } catch (error) {
         if (!baseModulesOf(file).includes(name)) continue;
         throw new Error(
-          `${basename(file, PLAIN_SOURCE_FILE_EXTENSION)} is to be built on ${name}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`,
+          `${basename(file, PLAIN_SOURCE_FILE_EXTENSION)} is to be built on ${name}, and its memento does not parse: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
       if (chain.some((entry) => entry.moduleName === name)) over.push(chain);
@@ -314,7 +314,7 @@ export function copyBaseTests(from: string, to: string, fromModule: string): voi
 
 /**
  * A base module the chain includes now that a module built in it was not built on: one added to the base chain for
- * the first time - a new module the specs were split into, say - and the built modules above it,
+ * the first time - a new module the mementos were split into, say - and the built modules above it,
  * whose code was started without it and so has to start again from scratch.
  *
  * A module was built on what its record lists as inherited; one with nothing recorded, on what it

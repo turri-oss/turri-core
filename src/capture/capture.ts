@@ -19,7 +19,7 @@ import {
   readProjectConfig,
   shownValue,
   slashed,
-  splitModelSpec,
+  parseModelChoice,
   testingScriptSkill,
   turriDirOf,
   withKeysTurriReads,
@@ -29,7 +29,7 @@ import {
   type PulseMode,
 } from "../project/index.ts";
 import { quickStartForCapture } from "../models/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "./map.ts";
 import { capturedCodebase, capturePieces, choosePiece, keepPiece, pieceFolder, pieceName, pieceRequestFile, type CapturePiece } from "./pieces.ts";
 import { forgetProgress, startedProgress } from "./progress.ts";
@@ -280,7 +280,7 @@ export async function captureConfig(
   const carried = source !== undefined && existsSync(source) ? readFileSync(source, "utf8") : "";
   // Only what turri reads, under the names it reads them by: a key it renamed, or one it no longer has, would be said under
   // the captured project's banner from its first start.
-  let text = withKeysTurriReads(carried || (await quickStartForCapture(splitModelSpec(given.harnessModel).model, splitModelSpec(given.codingModel).model)));
+  let text = withKeysTurriReads(carried || (await quickStartForCapture(parseModelChoice(given.harnessModel).model, parseModelChoice(given.codingModel).model)));
   for (const key of ORIGINAL_ONLY) text = withSetting(text, key, undefined);
   const conformance = given.conformance !== false;
   text = withSetting(text, CONFIG_KEYS.conformanceTests, conformance);
@@ -435,7 +435,7 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
   const requested = piece.what !== undefined || piece.guide !== undefined;
   const agentsInContext = agents !== undefined && options.chatCwd !== undefined && isWithin(resolve(options.chatCwd), resolve(root));
   const hasAgents = agents !== undefined && !agentsInContext;
-  return renderPrompt("capture/capture", {
+  return formatPrompt("capture/capture", {
     root,
     plainDir,
     work: captureWorkDir(plainDir),

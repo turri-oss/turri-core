@@ -7,7 +7,7 @@ import { listFiles } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { chooseTests, isWithin, slashed, walledOff, type BuildInto } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * Where a `build-into:` folder's conformance tests go (docs/regenerating.md): the folder is the person's application,
@@ -93,7 +93,7 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
         // A planning call, once a codebase: where its conformance tests belong in its layout.
         role: "planner",
         system: fence.note,
-        task: renderPrompt("regenerate/tests-folder", {
+        task: formatPrompt("regenerate/tests-folder", {
           code: place.code,
           files:
             files.length === 0
@@ -104,7 +104,7 @@ export async function chooseTestsFolder(options: ChooseTestsFolderOptions): Prom
         }),
         budget: { calls: CHOOSER_CALLS, finish: ["submit_tests_folder"] },
       },
-      { received: () => chosen !== undefined, reminder: () => renderPrompt("regenerate/tests-folder-none"), onDelta: options.onDelta },
+      { received: () => chosen !== undefined, reminder: () => formatPrompt("regenerate/tests-folder-none"), onDelta: options.onDelta },
     );
   } catch (error) {
     // Choosing is a help, not a gate: with no choice, the tests get a folder of their own.

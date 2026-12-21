@@ -11,7 +11,7 @@ When creating a new `.plain` file or reviewing the structure of a whole file, al
 - The frontmatter, when present, must be the first thing in the file
 - Every content line inside `***definitions***`, `***implementation reqs***`, and `***test reqs***` is a `- ` list item - see `bullet-continuation.md`
 - Every functional spec in `***functional specs***` is a `# <func-id>` heading followed by its body - see `func-specs.md` and `semantic-ids.md`
-- Every line must be as short and plain as its content allows — see `concise-specs.md`
+- Every line must be as short and plain as its content allows — see `concise-memento.md`
 
 ## Frontmatter fields
 

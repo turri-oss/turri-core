@@ -7,7 +7,7 @@ import { Type } from "typebox";
  * The web, for the agents that build: search it, and read a page.
  *
  * An agent building on a library it half-remembers, or stuck on an error it has not seen, does
- * better reading the documentation or the answer than guessing again. So every rendering agent
+ * better reading the documentation or the answer than guessing again. So every regeneration agent
  * has two tools: `web_search`, which asks DuckDuckGo and returns the results, and `web_fetch`,
  * which reads one page and returns it as text.
  *

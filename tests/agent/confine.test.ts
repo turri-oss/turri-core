@@ -47,14 +47,14 @@ describe("confinedTools", () => {
 
   const execute = (tool: any, params: unknown) => tool.execute("id", params, undefined, undefined, {});
 
-  it("refuses a copy of the project's testing scripts, and a spec, in the codebase - pointing at the tools", async () => {
+  it("refuses a copy of the project's testing scripts, and a memento, in the codebase - pointing at the tools", async () => {
     const fence = confinedTools({ workdir: code });
     const write = fence.tools.find((tool) => tool.name === "write")!;
     await expect(execute(write, { path: "test_scripts/run_unittests_python.sh", content: "pytest\n" })).rejects.toThrow(
       /run_unit_tests and run_conformance_tests/,
     );
     await expect(execute(write, { path: "run_conformance_tests_python.sh", content: "pytest\n" })).rejects.toThrow(/never copied, recreated or run by you/);
-    await expect(execute(write, { path: "cognio.plain", content: "***definitions***\n" })).rejects.toThrow(/specs are not written here/);
+    await expect(execute(write, { path: "cognio.plain", content: "***definitions***\n" })).rejects.toThrow(/the memento is not written here/);
     expect(existsSync(join(code, "test_scripts"))).toBe(false);
     // Anything else - a test of the code's own - is written as ever.
     await execute(write, { path: "tests/test_app.py", content: "def test_ok(): pass\n" });
@@ -82,8 +82,8 @@ describe("confinedTools", () => {
   });
 
   it("hides the record of what the code is built from - not read, and not in what ls, grep or find list", async () => {
-    writeFileSync(join(code, ".turri.json"), '{"frids": ["1"], "secret": "spec-text"}\n');
-    writeFileSync(join(code, "notes.txt"), "spec-text is mentioned here too\n");
+    writeFileSync(join(code, ".turri.json"), '{"frids": ["1"], "secret": "memento-text"}\n');
+    writeFileSync(join(code, "notes.txt"), "memento-text is mentioned here too\n");
     const fence = confinedTools({ workdir: code });
     const tool = (name: string) => fence.tools.find((t) => t.name === name)!;
     const text = async (name: string, params: unknown) =>
@@ -91,7 +91,7 @@ describe("confinedTools", () => {
     await expect(execute(tool("read"), { path: ".turri.json" })).rejects.toThrow(/the harness's record of what the code is built from/);
     expect(await text("ls", { path: "." })).not.toContain(".turri.json");
     expect(await text("ls", { path: "." })).toContain("app.py");
-    const grep = await text("grep", { pattern: "spec-text", path: "." });
+    const grep = await text("grep", { pattern: "memento-text", path: "." });
     expect(grep).toContain("notes.txt");
     expect(grep).not.toContain(".turri.json");
     expect(await text("find", { pattern: "*.json", path: "." })).not.toContain(".turri.json");

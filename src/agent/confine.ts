@@ -25,24 +25,24 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { CODE_MAP_FILE, commandTimeoutMs, NOTES_FILE, projectDirOf, RECORD_FILE, TAKE_OUT_FILE, walledOff } from "../project/index.ts";
 import { keptShellOutput, outputsDir, readOutputTool } from "./outputs.ts";
 import { reportLogNote } from "../context/index.ts";
 
 /**
- * Keeping a rendering agent inside its own directory.
+ * Keeping a regeneration agent inside its own directory.
  *
  * pi's `cwd` is where relative paths start from, not a fence: an absolute path resolves to
  * itself and `bash` can `cd` anywhere. That is fine for an agent working on the repo it was
- * launched in, and wrong for these - a render agent is building one module and has no
+ * launched in, and wrong for these - a regeneration agent is building one module and has no
  * business reading the rest of the project, let alone writing to it.
  *
  * So the tools are rebuilt from pi's own factories with a check in front of every path, and
  * `bash` runs on this machine behind every wall at once (see `agent-shell.ts`): the command check,
  * the module's own environment, the OS sandbox where one is up, the audit. Both reach the agent's
  * own folder - its module's `code/`, unless the role is given others - and nothing else: not another
- * module, not turri's scratch area or the module's lineage, not the specs, not the rest of the project.
+ * module, not turri's scratch area or the module's lineage, not the mementos, not the rest of the project.
  */
 
 export interface Confinement {
@@ -68,7 +68,7 @@ export interface Confinement {
   fixesScripts?: boolean;
   /**
    * It drafts ***plain where `write` reaches - a capture's sub-agent: .plain files there are its own. Every other agent's
-   * file tools refuse them: a spec is the person's and the chat's, never what a pulse's agent writes.
+   * file tools refuse them: a memento is the person's and the chat's, never what a pulse's agent writes.
    */
   writesPlain?: boolean;
 }
@@ -119,9 +119,9 @@ function refuseNotes(path: string): void {
 
 /**
  * What is the harness's, not the agent's, to write: the project's testing scripts - the harness
- * runs them, through run_unit_tests and run_conformance_tests - and the specs. A copy of either in
+ * runs them, through run_unit_tests and run_conformance_tests - and the .plain files. A copy of either in
  * the codebase is an agent running its own version of what the harness runs, or building from a
- * spec it was never meant to hold.
+ * memento it was never meant to hold.
  */
 function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
   const name = basename(path);
@@ -138,7 +138,7 @@ function refuseHarnessFiles(path: string, allowed: Allowed = {}): void {
   }
   if (name.endsWith(".plain") && allowed.plain !== true) {
     throw new ConfinementError(
-      `${name} is a ***plain spec, and specs are not written here. What you build from is in your prompt; the code is ` + "what you write.",
+      `${name} is a ***plain module, and the memento is not written here. What you build from is in your prompt; the code is ` + "what you write.",
     );
   }
 }
@@ -162,7 +162,7 @@ function refuseKeptOutput(raw: string, path: string, cwd: string): void {
 }
 
 /**
- * A `build-into:` folder holds what is not the code: its ***plain project - the specs, the config - and turri's own
+ * A `build-into:` folder holds what is not the code: its ***plain project - the mementos, the config - and turri's own
  * `.turri`, which no agent of a pulse reads or writes, and the person's own repository, `.git`, which it never writes.
  */
 function refuseWalledOff(path: string, verb: "read" | "write", roots: string[]): void {
@@ -184,7 +184,7 @@ export function sealedRefusal(path: string): string {
   return (
     `${path} holds the code this pulse replaces - the person's git history, or a build output the folder's .gitignore ` +
     "keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from " +
-    "the spec in your prompt."
+    "the memento in your prompt."
   );
 }
 
@@ -311,7 +311,7 @@ export function sandboxNote(fence: { read: string[]; write: string[]; shell: boo
   const list = (dirs: string[]) => dirs.map((dir) => `\`${dir}\``).join(" and ");
   const readOnly = fence.read.filter((dir) => !fence.write.includes(dir));
   const home = fence.write[0] ?? fence.read[0];
-  return renderPrompt("regenerate/confine-sandbox", {
+  return formatPrompt("regenerate/confine-sandbox", {
     read: list(fence.read),
     write: list(fence.write),
     readOnly: list(readOnly),

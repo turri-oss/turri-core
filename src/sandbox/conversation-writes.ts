@@ -5,9 +5,9 @@ import { basename, dirname, join, resolve } from "node:path";
  * What the conversation itself writes in the project, for the audit to leave alone.
  *
  * The audit puts back what changes in the project's own files while an agent's command runs, taking every change then
- * for the command's. But the conversation goes on beside the pulses: the person's model edits a spec, writes a spec
+ * for the command's. But the conversation goes on beside the pulses: the person's model edits a memento, writes a memento
  * diff or runs a command of its own, and a change of its that lands while an agent's `ls` runs would be put back as the
- * agent's - the person's edit undone, silently. So the conversation's file tools, its shell and the spec diffs it applies
+ * agent's - the person's edit undone, silently. So the conversation's file tools, its shell and the ***plain diffs it applies
  * say here what they write and when, and the audit leaves a change the conversation made while the command ran.
  *
  * Only the conversation reaches this: the agents of a pulse are started without extensions, so its hooks never see

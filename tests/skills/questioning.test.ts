@@ -81,7 +81,7 @@ describe("a capped phase", () => {
     );
     expect(questioning.note("stack", false)).toMatch(/Ask at most 10 questions/);
     expect(questioning.note("stack", false)).toMatch(/Ask narrow questions/);
-    expect(questioning.note("stack", false)).toMatch(/never the spec changes/);
+    expect(questioning.note("stack", false)).toMatch(/never the memento changes/);
     expect(questioning.note("testing", false)).toBeUndefined();
   });
 });

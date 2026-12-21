@@ -7,7 +7,7 @@ description: >-
 allowed-tools: [read, write, edit, ls, grep, find]
 ---
 
-# Break Down Functional Functional spec
+# Break Down Functional Spec
 
 ## When to Use
 
@@ -224,6 +224,6 @@ The original's test plain file is split the same way: each scenario moves to the
 - [ ] All `:Concepts:` referenced in the replacements are defined
 - [ ] Any extracted technical component is defined as a concept, built by its own earlier functional spec, and only **referenced** (not re-described) by the original
 - [ ] The replacements are language-agnostic
-- [ ] The replacements trimmed per `concise-specs.md` — a split is not a licence to re-add prose
+- [ ] The replacements trimmed per `concise-memento.md` — a split is not a licence to re-add prose
 - [ ] All external interfaces remain explicit
 - [ ] Test plain files follow the split: one per replacement, every original scenario moved or rewritten, none bound to a func-id that no longer exists

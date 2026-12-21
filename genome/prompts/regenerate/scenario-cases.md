@@ -7,7 +7,7 @@ What this job does to the tests, scenario by scenario - each named by the label 
   against the new code. Those that pass are tests of the new code too - conformance tests are black box - and are
   not rewritten. Fix what fails against its scenario, read with the functional spec's text: what a failing test checks
   that the scenario says stays checked, the test changed only as the new code needs it reached; what it checks that
-  the scenario and the specification leave open - a path, a field, a message, a format the old code chose - is the
+  the scenario and the memento leave open - a path, a field, a message, a format the old code chose - is the
   new code's choice now: rewrite that check to what the new code does, or take it out. No test may hold the new code
   to what only the old code did.
 {{/if}}

@@ -11,7 +11,7 @@ import { pulseCases } from "./loop-runners.ts";
 import { type ModuleState, tipEntry, withModuleConfig, testedOf, testsDirOf } from "./loop-state.ts";
 
 const heldUntilItParses = (state: ModuleState) =>
-  state.why !== undefined && (state.why.startsWith("its spec does not parse: ") || state.why.startsWith(UNTIL_IT_PARSES));
+  state.why !== undefined && (state.why.startsWith("its memento does not parse: ") || state.why.startsWith(UNTIL_IT_PARSES));
 
 /**
  * The base folder a codebase started from, as its status says it. Counting the files still there looks at each, and the
@@ -105,7 +105,7 @@ export function loopView(
     // A track being planned again shows as that, not as its plan before - and a module asked for, from that moment, as
     // its code being planned: its code deleted, what is left worked out, before the planner runs.
     // One waiting for a module below it is shown waiting, asked for or not: nothing plans it until that one is built -
-    // nor one held until a spec parses.
+    // nor one held until a memento parses.
     const tip = tipEntry(state);
     const seen = state.seen?.tree;
     const preparingCode = preparing.has(tip.moduleName) && state.waitsFor === undefined && !heldUntilItParses(state);
@@ -239,7 +239,7 @@ export function loopView(
                 ? `Not planned yet: the conformance tests${job.specs !== undefined && job.specs.length > 0 ? ` of ${job.specs.join(", ")}` : ""} are planned into pulses once the module's code is built.`
                 : job.planning === true
                   ? `Being planned into pulses now: ${job.title}. The first starts as soon as the plan is made.`
-                  : `Planned, not started: ${casesText(job.cases)}. It is planned again whenever the spec changes or a pulse before it ends.`,
+                  : `Planned, not started: ${casesText(job.cases)}. It is planned again whenever the memento changes or a pulse before it ends.`,
               before !== undefined ? [before] : [],
               job.track === "conformance",
             );

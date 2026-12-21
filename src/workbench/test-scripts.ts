@@ -23,7 +23,7 @@ import {
   type ScriptKind,
   type TestScripts,
 } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { runCommand } from "../sandbox/index.ts";
 import { missingToolchain } from "../system/index.ts";
 import type { TestRun } from "./testing.ts";
@@ -33,11 +33,11 @@ import type { TestRun } from "./testing.ts";
  *
  * An agent runs whatever it likes while it works. Whether the work is done is decided by the
  * project's own scripts - the ones the `implement-unit-testing-script` and
- * `implement-conformance-testing-script` skills write into `test_scripts/` and link from the spec -
+ * `implement-conformance-testing-script` skills write into `test_scripts/` and link from the memento -
  * run by the harness, never by the agent. The same script, the same way, every time: done is a
  * decision the project made, not one an agent makes about its own work.
  *
- * The scripts live beside the specs, outside `plain_modules`, so no agent can reach them. The harness's runs and the
+ * The scripts live beside the mementos, outside `plain_modules`, so no agent can reach them. The harness's runs and the
  * agents' run_unit_tests and run_conformance_tests are the only ways they are ever run. They are the person's: they run
  * on this machine as the person would run them - unfenced, in the person's own environment (turri's model provider
  * keys left out) - through the host runner (shell.ts), which gives them a time limit and a stop. What they run on is the
@@ -74,7 +74,7 @@ export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: 
   const tools = used.map((kind) => (kind === "unit" ? "run_unit_tests" : "run_conformance_tests")).join(" and ");
   const inPlace = (scripts.runOn ?? readProjectConfig(root).testingScriptsRunOn) !== "copy";
   const buildInto = buildIntoOf(root) !== undefined;
-  return renderPrompt("regenerate/test-scripts", {
+  return formatPrompt("regenerate/test-scripts", {
     scripts: rendered.join("\n\n"),
     one: used.length === 1,
     inPlace,
@@ -82,8 +82,8 @@ export function withTestingScripts(prompt: string, scripts: TestScripts, kinds: 
     runs: used
       .map((kind) =>
         kind === "unit"
-          ? renderPrompt("regenerate/test-scripts-run-unit")
-          : renderPrompt("regenerate/test-scripts-run-conformance", { prepare: prepare !== undefined }),
+          ? formatPrompt("regenerate/test-scripts-run-unit")
+          : formatPrompt("regenerate/test-scripts-run-conformance", { prepare: prepare !== undefined }),
       )
       .join(", "),
     tools,
@@ -151,7 +151,7 @@ function stageTests(testsDirs: string[], target: string): number {
   return taken.size;
 }
 
-/** What the project calls a script: its path from the spec's folder when it is under it - a name, with `/` on every OS. */
+/** What the project calls a script: its path from the memento's folder when it is under it - a name, with `/` on every OS. */
 function shown(script: string): string {
   const parent = dirname(dirname(script));
   return isWithin(script, parent) ? slashed(relative(parent, script)) : basename(script);
@@ -282,7 +282,7 @@ function withScriptLineNote(output: string, script: string): string {
       toldScriptLines.add(key);
       reportNote(`  ⚠ line ${line} of ${name} fails where it runs - \`${error}\`: the script is yours to fix; the agents are told it is not theirs`);
     }
-    return renderPrompt("regenerate/test-scripts-own-line", { line: line!, name, error: error! });
+    return formatPrompt("regenerate/test-scripts-own-line", { line: line!, name, error: error! });
   });
   return `${[...new Set(notes)].join("\n")}\n\n${output}`;
 }
@@ -591,7 +591,7 @@ export function createLoopWatch(...dirs: string[]): LoopWatch {
 
 /** What the agent is told with a run when it is going round in circles. */
 function loopNotice(loop: "warn" | "stop"): string {
-  return renderPrompt("regenerate/test-scripts-going-round", { stop: loop === "stop" });
+  return formatPrompt("regenerate/test-scripts-going-round", { stop: loop === "stop" });
 }
 
 /**
@@ -600,7 +600,7 @@ function loopNotice(loop: "warn" | "stop"): string {
  */
 export function runTiming(run: Pick<ScriptRun, "exitCode" | "timedOut" | "timeoutMs" | "elapsedMs">): string {
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
-  return renderPrompt("regenerate/test-scripts-timing", {
+  return formatPrompt("regenerate/test-scripts-timing", {
     timedOut: run.timedOut === true,
     timed: run.elapsedMs !== undefined,
     elapsed: seconds(run.elapsedMs ?? run.timeoutMs),
@@ -611,7 +611,7 @@ export function runTiming(run: Pick<ScriptRun, "exitCode" | "timedOut" | "timeou
 
 /** A run the time limit stopped: failed, and what most often keeps a test run from ending. */
 function timedOutFailure(run: ScriptRun, what: string): string {
-  return renderPrompt("regenerate/test-scripts-timed-out", {
+  return formatPrompt("regenerate/test-scripts-timed-out", {
     what,
     command: run.command,
     limit: String(Math.round(run.timeoutMs / 1000)),
@@ -624,7 +624,7 @@ export function scriptFailure(run: ScriptRun, what: string): string {
   if (run.timedOut === true) return timedOutFailure(run, what);
   const missing = missingToolchain(run);
   const unit = what === "unit testing";
-  return renderPrompt("regenerate/test-scripts-failure", {
+  return formatPrompt("regenerate/test-scripts-failure", {
     what,
     command: run.command,
     exitCode: String(run.exitCode),
@@ -633,7 +633,7 @@ export function scriptFailure(run: ScriptRun, what: string): string {
     output: run.output.trimEnd(),
     missing: missing !== undefined,
     needs: missing?.command !== undefined ? `\`${missing.command}\`` : "the toolchain it needs",
-    // How a failure is fixed: the conformance agent fixes whichever is wrong - a test that misreads the specification, or the code.
+    // How a failure is fixed: the conformance agent fixes whichever is wrong - a test that misreads the memento, or the code.
     unitTests: unit,
     fixesCode: unit,
     fixesTests: false,

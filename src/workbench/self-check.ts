@@ -4,7 +4,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import { workDiff } from "../codebase/index.ts";
 import { isWithin } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { lastPassingMs, runOnCode, scriptsRunInPlace, type ScriptRun } from "./test-scripts.ts";
 
 /**
@@ -70,7 +70,7 @@ export function createCanItFailTool(options: { buildDir: string; script: string;
     name: "can_it_fail",
     label: "Can it fail",
     description:
-      "Check that the unit tests catch a bug: give one change to the code that breaks a behaviour the specification " +
+      "Check that the unit tests catch a bug: give one change to the code that breaks a behaviour the memento " +
       "states - a value or a status changed, a check taken out, a condition turned round where it cannot make a loop run for " +
       "ever - and the unit testing script " +
       (inPlace
@@ -138,6 +138,6 @@ export function createCanItFailTool(options: { buildDir: string; script: string;
 /** When the coding agent checks its own work, by the tools it has: before the unit tests, and before it hands the work in. */
 export function selfCheckNote(tools: string[]): string[] {
   const has = (name: string) => tools.includes(name);
-  const steps = renderPrompt("regenerate/self-check-steps", { canItFail: has("can_it_fail"), startService: has("start_service"), myDiff: has("my_diff") });
-  return steps !== "" ? [renderPrompt("regenerate/self-check", { steps: steps.split("\n").join("; ") }), ""] : [];
+  const steps = formatPrompt("regenerate/self-check-steps", { canItFail: has("can_it_fail"), startService: has("start_service"), myDiff: has("my_diff") });
+  return steps !== "" ? [formatPrompt("regenerate/self-check", { steps: steps.split("\n").join("; ") }), ""] : [];
 }

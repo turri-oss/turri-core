@@ -53,7 +53,7 @@ describe("the job registry", () => {
   it("joins reply fragments within a stage and keeps a new stage separate", async () => {
     const registry = createJobRegistry();
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "demo",
       run: async () => {
         reportTranscript({ kind: "text", text: "first " });
@@ -71,7 +71,7 @@ describe("the job registry", () => {
     const ran: string[] = [];
     const start = (summary: string) =>
       registry.start({
-        kind: "render",
+        kind: "regenerate",
         summary,
         run: async () => {
           ran.push(summary);
@@ -99,7 +99,7 @@ describe("the job registry", () => {
     });
     const order: string[] = [];
     const first = registry.start({
-      kind: "render",
+      kind: "regenerate",
       lanes: ["app"],
       summary: "first",
       run: async () => {
@@ -109,7 +109,7 @@ describe("the job registry", () => {
       },
     });
     const next = registry.start({
-      kind: "render",
+      kind: "regenerate",
       lanes: ["app"],
       summary: "next",
       run: async () => {
@@ -131,7 +131,7 @@ describe("the job registry", () => {
     });
 
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "demo 1",
       run: async () => {
         await blocked;
@@ -151,7 +151,7 @@ describe("the job registry", () => {
   it("records a failure instead of throwing into the session", async () => {
     const registry = createJobRegistry();
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "demo 1",
       run: async () => {
         throw new Error("provider exploded");
@@ -167,7 +167,7 @@ describe("the job registry", () => {
     const onFinish = vi.fn();
     const registry = createJobRegistry({ onFinish });
 
-    const job = registry.start({ kind: "render", summary: "demo 1", run: async () => outcome("done") });
+    const job = registry.start({ kind: "regenerate", summary: "demo 1", run: async () => outcome("done") });
     await registry.wait(job.id);
 
     expect(onFinish).toHaveBeenCalledTimes(1);
@@ -181,7 +181,7 @@ describe("the job registry", () => {
       },
     });
 
-    const job = registry.start({ kind: "render", summary: "demo 1", run: async () => outcome("done") });
+    const job = registry.start({ kind: "regenerate", summary: "demo 1", run: async () => outcome("done") });
 
     await expect(registry.wait(job.id)).resolves.toMatchObject({ status: "succeeded" });
   });
@@ -190,7 +190,7 @@ describe("the job registry", () => {
     const registry = createJobRegistry();
     const lanes = ["queue"];
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "first",
       lanes,
       run: async () => ({
@@ -204,7 +204,7 @@ describe("the job registry", () => {
     });
     await expect(registry.wait(job.id)).rejects.toThrow("cannot read the result");
     expect(registry.stop(job.id)).toBeUndefined();
-    const next = registry.start({ kind: "render", summary: "next", lanes, run: async () => outcome("done") });
+    const next = registry.start({ kind: "regenerate", summary: "next", lanes, run: async () => outcome("done") });
     expect(next.waitingOn).toEqual([]);
     await expect(registry.wait(next.id)).resolves.toMatchObject({ status: "succeeded" });
   });
@@ -212,7 +212,7 @@ describe("the job registry", () => {
   it("keeps a bounded tail of the streamed output", async () => {
     const registry = createJobRegistry({ tailChars: 10 });
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "demo 1",
       run: async (onDelta) => {
         onDelta("0123456789");
@@ -227,9 +227,9 @@ describe("the job registry", () => {
 
   it("lists newest first", async () => {
     const registry = createJobRegistry();
-    const first = registry.start({ kind: "render", summary: "one", run: async () => outcome("a") });
+    const first = registry.start({ kind: "regenerate", summary: "one", run: async () => outcome("a") });
     await registry.wait(first.id);
-    const second = registry.start({ kind: "render", summary: "two", run: async () => outcome("b") });
+    const second = registry.start({ kind: "regenerate", summary: "two", run: async () => outcome("b") });
     await registry.wait(second.id);
 
     expect(registry.list().map((job) => job.summary)).toEqual(["two", "one"]);
@@ -269,23 +269,23 @@ describe("a job that fails", () => {
     let laterRan = false;
     const diagnose = vi.fn(
       async (_job: unknown, failures: string[]) =>
-        `What happened: failed ${failures.length} times.\nTo fix - in the spec:\n  1. Say where the auth data comes from.`,
+        `What happened: failed ${failures.length} times.\nTo fix - in the memento:\n  1. Say where the auth data comes from.`,
     );
     const registry = createJobRegistry({ retries: 1, diagnose });
     const first = registry.start({
       kind: "conformance",
-      summary: "backend.plain spec diff conformance",
+      summary: "backend.plain ***plain diff conformance",
       lanes: ["queue"],
       run: async () => ((runs += 1), { report: `attempt ${runs}: the tests do not pass`, details: { passed: false } }),
     });
     const second = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "backend.plain fs 2",
       lanes: ["queue"],
       run: async () => ((laterRan = true), { report: "built" }),
     });
     const third = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "backend.plain fs 3",
       lanes: ["queue"],
       run: async () => ((laterRan = true), { report: "built" }),
@@ -320,7 +320,7 @@ describe("a job that fails", () => {
     const started = Array.from({ length: 10 }, (_, index) =>
       registry.start({
         kind: "regenerate",
-        summary: `module${index}.plain render spec diff`,
+        summary: `module${index}.plain regenerate ***plain diff`,
         lanes: [`plain_modules/module${index}`],
         run: async () => {
           running += 1;
@@ -352,19 +352,19 @@ describe("a job that fails", () => {
     const registry = createJobRegistry({ retries: 1, diagnose: async () => undefined });
     const failing = registry.start({
       kind: "regenerate",
-      summary: "frontend.plain render spec diff",
+      summary: "frontend.plain regenerate ***plain diff",
       lanes: ["plain_modules/frontend"],
       run: async () => ({ report: "no", details: { passed: false } }),
     });
     const behind = registry.start({
       kind: "regenerate",
-      summary: "frontend.plain render spec diff",
+      summary: "frontend.plain regenerate ***plain diff",
       lanes: ["plain_modules/frontend"],
       run: async () => ({ report: "built" }),
     });
     const other = registry.start({
       kind: "regenerate",
-      summary: "backend.plain render spec diff",
+      summary: "backend.plain regenerate ***plain diff",
       lanes: ["plain_modules/backend"],
       run: async () => ({ report: "built" }),
     });
@@ -377,7 +377,7 @@ describe("a job that fails", () => {
     let runs = 0;
     const registry = createJobRegistry({ retries: 1 });
     const flaky = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "app fs 1",
       run: async () => {
         runs += 1;
@@ -394,8 +394,8 @@ describe("a job that fails", () => {
   it("without retries - a registry that does not ask for them - is reported and the queue goes on", async () => {
     const plain = createJobRegistry();
     let ran = false;
-    const failing = plain.start({ kind: "render", summary: "a", lanes: ["q"], run: async () => ({ report: "no", details: { passed: false } }) });
-    const next = plain.start({ kind: "render", summary: "b", lanes: ["q"], run: async () => ((ran = true), { report: "yes" }) });
+    const failing = plain.start({ kind: "regenerate", summary: "a", lanes: ["q"], run: async () => ({ report: "no", details: { passed: false } }) });
+    const next = plain.start({ kind: "regenerate", summary: "b", lanes: ["q"], run: async () => ((ran = true), { report: "yes" }) });
     expect((await plain.wait(failing.id)).status).toBe("succeeded");
     expect((await plain.wait(next.id)).status).toBe("succeeded");
     expect(ran).toBe(true);
@@ -445,20 +445,20 @@ describe("a job that fails on its testing script", () => {
     const registry = createJobRegistry({ retries: 1, diagnose, repair });
     const first = registry.start({
       kind: "conformance",
-      summary: "source.plain spec diff conformance",
+      summary: "source.plain ***plain diff conformance",
       lanes: ["/project/plain_modules/source"],
       run: async () => (
         (runs += 1),
         fixed
           ? { report: "landed", details: { passed: true, landed: true } }
           : {
-              report: "Stopped at the spec change in source: 2 fixes in a row changed nothing\nexit 80: isort: error: unrecognized arguments: --isolated",
+              report: "Stopped at the memento change in source: 2 fixes in a row changed nothing\nexit 80: isort: error: unrecognized arguments: --isolated",
               details: { passed: false },
             }
       ),
     });
     const behind = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "source.plain fs 8",
       lanes: ["/project/plain_modules/source"],
       run: async () => ((laterRan = true), { report: "built" }),
@@ -488,7 +488,7 @@ describe("a job that fails on its testing script", () => {
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
     const job = registry.start({
       kind: "conformance",
-      summary: "source.plain spec diff conformance",
+      summary: "source.plain ***plain diff conformance",
       run: async () => ((runs += 1), { report: `exit 1: attempt ${runs}`, details: { passed: false } }),
     });
     const done = await registry.wait(job.id);
@@ -513,7 +513,7 @@ describe("a job that fails on its testing script", () => {
     let laterRan = false;
     const registry = createJobRegistry({ retries: 1, diagnose, repair });
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "app.plain fs 1",
       lanes: ["/project/plain_modules/app"],
       run: async () => {
@@ -522,7 +522,7 @@ describe("a job that fails on its testing script", () => {
       },
     });
     const behind = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "app.plain fs 2",
       lanes: ["/project/plain_modules/app"],
       run: async () => ((laterRan = true), { report: "built" }),
@@ -551,7 +551,7 @@ describe("a job that fails on its testing script", () => {
         { name: "ProviderError" },
       );
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "tally.plain fs 1",
       lanes: ["/project/plain_modules/tally"],
       run: async () => {
@@ -574,7 +574,7 @@ describe("a job that fails on its testing script", () => {
     const repair = vi.fn(async (_job: Job, _fault: ScriptFault) => undefined);
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "tally.plain fs 1",
       run: async () => {
         runs += 1;
@@ -595,7 +595,7 @@ describe("a job that fails on its testing script", () => {
     const registry = createJobRegistry({ retries: 1, diagnose, repair });
     const job = registry.start({
       kind: "conformance",
-      summary: "source.plain spec diff conformance",
+      summary: "source.plain ***plain diff conformance",
       run: async () => {
         runs += 1;
         if (runs === 1)
@@ -631,7 +631,7 @@ describe("a job that fails on its testing script", () => {
     const script = "/project/test_scripts/run_conformance_tests_python.sh";
     const job = registry.start({
       kind: "conformance",
-      summary: "source.plain spec diff conformance",
+      summary: "source.plain ***plain diff conformance",
       run: async () => {
         runs += 1;
         if (runs === 1) {
@@ -673,7 +673,7 @@ describe("a job that fails on its testing script", () => {
     const repair = vi.fn(async () => undefined);
     const registry = createJobRegistry({ retries: 1, repair });
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "d365 fs 1",
       run: async () => ((runs += 1), Promise.reject(new EnvironmentError({ moduleName: "d365", missing: "JDK 21", neededBy: "mvn test", source: "agent" }))),
     });
@@ -690,7 +690,7 @@ describe("a job that fails on its testing script", () => {
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis, repair });
     const job = registry.start({
       kind: "conformance",
-      summary: "source.plain spec diff conformance",
+      summary: "source.plain ***plain diff conformance",
       run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }),
     });
     const done = await registry.wait(job.id);
@@ -707,7 +707,7 @@ describe("a job that fails on its testing script", () => {
     const registry = createJobRegistry({ retries: 1, diagnose: async () => diagnosis });
     const job = registry.start({
       kind: "conformance",
-      summary: "source.plain spec diff conformance",
+      summary: "source.plain ***plain diff conformance",
       run: async () => ((runs += 1), { report: "exit 80", details: { passed: false } }),
     });
     const done = await registry.wait(job.id);

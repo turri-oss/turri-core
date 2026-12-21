@@ -46,7 +46,7 @@ Adding a :Task: named "Buy milk" to an empty :TaskList: shows one :Task: named "
 - A scenario is a direct consequence of its functional spec: it does not contradict, narrow or extend it
 - Each scenario states one concrete, checkable outcome; "works correctly" is not an outcome
 - Values that matter to the check are concrete (`named "Buy milk"`, `exits with status 0`), never descriptive (`a valid name`)
-- Scenario text follows `concise-specs.md`: no narration, no rationale, no step a reader would assume
+- Scenario text follows `concise-memento.md`: no narration, no rationale, no step a reader would assume
 - `***conformance tests***` holds the expected use: the main path, with valid input, the expected caller and the data present
 - `***acceptance tests***` holds the use that is not expected: invalid input, wrong or missing authentication, missing data, a dependency that fails
 - The kind of use decides the section, not how many functional specs a scenario touches

@@ -4,7 +4,7 @@ import type { JobCases, ScenarioCases, TouchedSpec } from "../plan/index.ts";
 import { OLD_RECORDS_WHY } from "./loop-chain.ts";
 import type { DriftReport, ModuleStatus, WorkLoop } from "./loop-types.ts";
 
-/** Why nothing runs in a codebase whose code - and conformance tests, where they are wanted - is built from its spec as it is. */
+/** Why nothing runs in a codebase whose code - and conformance tests, where they are wanted - is built from its memento as it is. */
 export const UP_TO_DATE = "built from the ***plain as it is";
 /** Why nothing starts in a codebase a look ahead planned: its pulses wait for the module to be asked for. */
 export const LOOKED_AHEAD = "looked ahead - planned, and nothing starts until regenerate, conform or /regenerate asks for it";
@@ -68,19 +68,19 @@ function conformanceLines(module: string, cases: JobCases): string[] {
 
 /** What is left to regenerate, as the conversation and the command line read it. */
 export function describeDrift(reports: DriftReport[]): string {
-  if (reports.length === 0) return "Nothing to look at: no module of that spec.";
+  if (reports.length === 0) return "Nothing to look at: no module of that memento.";
   const cases = (work: JobCases) => casesText(work);
   const regenerated = reports.every(
     (report) => report.code === null && (report.conformance === null || report.conformance === undefined) && (report.renames ?? []).length === 0,
   );
   const settled = reports.every((report) => report.running === undefined && report.why === undefined && report.startOver === undefined);
-  const verdict = regenerated && settled ? "\nFully regenerated: every codebase is regenerated from the spec as it is, and nothing is regenerating." : "";
+  const verdict = regenerated && settled ? "\nFully regenerated: every codebase is regenerated from the memento as it is, and nothing is regenerating." : "";
   return (
     reports
       .map((report) => {
         const lines = [`${report.module} (${basename(report.plainFile)}):`];
-        if (report.code === null) lines.push("  code: regenerated from the spec as it is - no drift");
-        else if (report.code !== undefined) lines.push(`  code: drifted from the spec - to regenerate: ${cases(report.code)}`);
+        if (report.code === null) lines.push("  code: regenerated from the memento as it is - no drift");
+        else if (report.code !== undefined) lines.push(`  code: drifted from the memento - to regenerate: ${cases(report.code)}`);
         if (report.conformance === null) lines.push("  conformance tests: written for what is built - no drift");
         else if (report.conformance !== undefined) {
           lines.push(
@@ -133,12 +133,12 @@ export function takeOutNote(reports: DriftReport[]): string {
     .map((report) => {
       const specs = report.takingOut!;
       const files = new Set((report.codeMap ?? []).filter((entry) => specs.includes(entry.spec)).flatMap((entry) => entry.files.map((file) => file.file)));
-      return `${report.module}: ${specs.length} functional spec${specs.length === 1 ? "" : "s"} taken out of ${files.size} file${files.size === 1 ? "" : "s"}, then built again; code no spec describes is kept.`;
+      return `${report.module}: ${specs.length} functional spec${specs.length === 1 ? "" : "s"} taken out of ${files.size} file${files.size === 1 ? "" : "s"}, then built again; code no memento describes is kept.`;
     })
     .join("\n");
 }
 
-/** Nothing runs, is planned or is waiting there, as its code is built from its spec as it is. */
+/** Nothing runs, is planned or is waiting there, as its code is built from its memento as it is. */
 export function isUpToDate(status: ModuleStatus): boolean {
   return status.why === UP_TO_DATE && status.running === undefined && status.planned.length === 0 && status.startOver === undefined;
 }

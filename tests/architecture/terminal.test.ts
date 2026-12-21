@@ -68,8 +68,8 @@ interface Crossing {
   message: string;
 }
 
-const isPiTui = (spec: string) => spec === PI_TUI || spec.startsWith(`${PI_TUI}/`);
-const isPi = (spec: string) => spec === PI || spec.startsWith(`${PI}/`);
+const isPiTui = (importPath: string) => importPath === PI_TUI || importPath.startsWith(`${PI_TUI}/`);
+const isPi = (importPath: string) => importPath === PI || importPath.startsWith(`${PI}/`);
 /** A property's name as written: `x.name`, `x["name"]`, `{ name }`, `{ name: alias }`, `{ "name": alias }`. */
 const nameOf = (node: ts.Node | undefined) =>
   node !== undefined && (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) ? node.text : undefined;
@@ -93,8 +93,8 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
   const found: Crossing[] = [];
   const at = (node: ts.Node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
   const cross = (rule: Rule, node: ts.Node, what: string) => found.push({ rule, message: `${at(node)} ${what}` });
-  const fromPiTui = (node: ts.Node, spec: string | undefined) => {
-    if (spec !== undefined && isPiTui(spec)) cross("pi-tui", node, `imports ${spec} - the terminal's`);
+  const fromPiTui = (node: ts.Node, importPath: string | undefined) => {
+    if (importPath !== undefined && isPiTui(importPath)) cross("pi-tui", node, `imports ${importPath} - the terminal's`);
   };
   const part = (node: ts.Node, name: string) => {
     if (isTerminalPart(name)) cross("terminal-part", node, `imports ${name} from ${PI} - the terminal's`);
@@ -205,31 +205,32 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
 
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
-      const spec = stringOf(node.moduleSpecifier);
-      fromPiTui(node, spec);
+      const importPath = stringOf(node.moduleSpecifier);
+      fromPiTui(node, importPath);
       const bindings = node.importClause?.namedBindings;
-      if (spec !== undefined && isPi(spec) && bindings !== undefined && ts.isNamedImports(bindings)) {
+      if (importPath !== undefined && isPi(importPath) && bindings !== undefined && ts.isNamedImports(bindings)) {
         for (const element of bindings.elements) part(element, (element.propertyName ?? element.name).text);
       }
     } else if (ts.isExportDeclaration(node)) {
-      const spec = stringOf(node.moduleSpecifier);
-      fromPiTui(node, spec);
-      if (spec !== undefined && isPi(spec) && node.exportClause !== undefined && ts.isNamedExports(node.exportClause)) {
+      const importPath = stringOf(node.moduleSpecifier);
+      fromPiTui(node, importPath);
+      if (importPath !== undefined && isPi(importPath) && node.exportClause !== undefined && ts.isNamedExports(node.exportClause)) {
         for (const element of node.exportClause.elements) part(element, (element.propertyName ?? element.name).text);
       }
       // pi re-exported whole, its terminal with it: `export * from pi`, `export * as name from pi`, `export { P }`.
       const whole = (as: string | undefined) => {
         cross("terminal-part", node, `re-exports the whole of ${PI}${as !== undefined ? ` as ${as}` : ""} - its terminal with it`);
       };
-      if (spec !== undefined && isPi(spec) && node.exportClause === undefined) whole(undefined);
-      if (spec !== undefined && isPi(spec) && node.exportClause !== undefined && ts.isNamespaceExport(node.exportClause)) whole(nameOf(node.exportClause.name));
-      if (spec === undefined && node.exportClause !== undefined && ts.isNamedExports(node.exportClause)) {
+      if (importPath !== undefined && isPi(importPath) && node.exportClause === undefined) whole(undefined);
+      if (importPath !== undefined && isPi(importPath) && node.exportClause !== undefined && ts.isNamespaceExport(node.exportClause))
+        whole(nameOf(node.exportClause.name));
+      if (importPath === undefined && node.exportClause !== undefined && ts.isNamedExports(node.exportClause)) {
         for (const element of node.exportClause.elements) if (namespaces.has((element.propertyName ?? element.name).text)) whole(element.name.text);
       }
     } else if (ts.isImportTypeNode(node)) {
-      const spec = ts.isLiteralTypeNode(node.argument) ? stringOf(node.argument.literal) : undefined;
-      fromPiTui(node, spec);
-      if (spec !== undefined && isPi(spec) && node.qualifier !== undefined) {
+      const importPath = ts.isLiteralTypeNode(node.argument) ? stringOf(node.argument.literal) : undefined;
+      fromPiTui(node, importPath);
+      if (importPath !== undefined && isPi(importPath) && node.qualifier !== undefined) {
         // `import(pi).InteractiveMode`, or a name inside it: `import(pi).InteractiveMode.Options`
         let first: ts.EntityName = node.qualifier;
         while (ts.isQualifiedName(first)) first = first.left;
@@ -237,9 +238,9 @@ function crossings(file: string, text: string, passed: (site: string) => void = 
       }
     } else if (ts.isCallExpression(node)) {
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require")) {
-        const spec = stringOf(node.arguments[0]);
-        fromPiTui(node, spec);
-        if (spec !== undefined && isPi(spec)) {
+        const importPath = stringOf(node.arguments[0]);
+        fromPiTui(node, importPath);
+        if (importPath !== undefined && isPi(importPath)) {
           // `const { main } = await import(pi)`, `(await import(pi)).main`
           const result = ts.isAwaitExpression(node.parent) ? node.parent : node;
           let user: ts.Node = result.parent;

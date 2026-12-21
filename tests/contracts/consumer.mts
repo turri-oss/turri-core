@@ -18,10 +18,19 @@ import {
   type TurriEvent,
   type WorkRunOptions,
 } from "@turri-dev/core";
-import { checkPlainFile, highlightLines, isStack, plainGraph, stdlibTemplates } from "@turri-dev/core/plain";
+import {
+  checkPlainFile,
+  highlightLines,
+  isStack,
+  plainGraph,
+  stdlibTemplates,
+  plainFileParser,
+  iterateFunctionalSpecs,
+  type MementoSections,
+} from "@turri-dev/core/plain";
 import {
   checkModule,
-  configForSpec,
+  configForPlainFile,
   configLines,
   configSettings,
   configuredModel,
@@ -33,7 +42,7 @@ import {
   runViews,
   savedChatFiles,
 } from "@turri-dev/core/project";
-import { bedrockModels, hasBedrockPreset, loginDeviceId } from "@turri-dev/core/models";
+import { bedrockModels, hasBedrockPreset, loginDeviceId, formatModelChoice, parseModelChoice } from "@turri-dev/core/models";
 import { asksModels, checkNode, coreVersion, doctor } from "@turri-dev/core/system";
 
 const project = process.cwd();
@@ -44,6 +53,11 @@ writeFileSync("config.turri.yaml", "sentinel: false\n");
 
 // /plain: the language alone.
 assert.equal(checkPlainFile(file).ok, true);
+const [, tree] = plainFileParser("app.plain", [project]);
+const [greeting] = [...iterateFunctionalSpecs(tree)];
+assert.equal(greeting?.funcId, "greet");
+const sections: MementoSections = greeting!.mementoSections;
+assert.deepEqual(sections["functional specs"], ["Say hello."]);
 assert.equal(
   plainGraph(project).modules.some((module) => module.module === "app"),
   true,
@@ -54,12 +68,13 @@ assert.ok(isStack({ name: "stdlib/backend/python-flask" })); // a catalogue may 
 
 // /project: the project on disk, with no session.
 assert.equal(checkModule(file).ok, true);
-assert.equal(configForSpec(file).sentinel, false);
+assert.equal(configForPlainFile(file).sentinel, false);
 assert.ok(configSettings().some((setting) => setting.key === "sentinel"));
 assert.deepEqual(configLines(project), []);
 const settingsDir = join(project, "settings");
 mkdirSync(settingsDir);
 const versioned = "amazon-bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0";
+assert.equal(formatModelChoice(parseModelChoice(`${versioned}:high`)), `${versioned}:high`);
 writeFileSync(
   join(settingsDir, "config.turri.yaml"),
   `harness-model: ${versioned}\nmodels:\n  coding: { thinking: high, turn-limit: 3 }\n  reviewer: { turn-limit: 7 }\n`,

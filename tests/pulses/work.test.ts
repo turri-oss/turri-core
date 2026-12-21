@@ -76,7 +76,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function spec(name: string, text: string, requires?: string): string {
+function writeModule(name: string, text: string, requires?: string): string {
   const file = join(dir, `${name}.plain`);
   writeFileSync(
     file,
@@ -100,7 +100,7 @@ function session(ask?: (title: string, body: string) => Promise<boolean | undefi
 
 describe("a run of work", () => {
   it("lands its pulse and ends completed, its report and export written", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     const run = await runWork(session(), "regenerate", { plainFile: app, report: join(dir, "out", "report.json"), exportTo: join(dir, "out", "build") });
     expect(run.planned.map((status) => status.module)).toEqual(["app"]);
     const result = await run.done;
@@ -111,11 +111,11 @@ describe("a run of work", () => {
   });
 
   it("exports the code as the process exits when a signal ends it before it finishes - from the last commit", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     await (
       await runWork(session(), "regenerate", { plainFile: app })
     ).done;
-    spec("app", "Print one, and then two.");
+    writeModule("app", "Print one, and then two.");
     const build = join(dir, "out", "build");
     const run = await runWork(session(), "regenerate", { plainFile: app, report: join(dir, "out", "report.json"), exportTo: build });
     // SIGTERM now: the process exits while the pulse is under way, and the report's last write runs atExit.
@@ -125,7 +125,7 @@ describe("a run of work", () => {
   });
 
   it("is refused, not crashed, in its report when it names a functional spec that is not one", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     const report = join(dir, "out", "report.json");
     await expect(runWork(session(), "regenerate", { plainFile: app, funcIds: ["2"], report })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
     expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({
@@ -137,14 +137,14 @@ describe("a run of work", () => {
   });
 
   it("refuses, as a TurriError, a config that does not parse and an export into the project", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     await expect(runWork(session(), "regenerate", { plainFile: app, exportTo: dir })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
     writeFileSync(join(dir, "config.turri.yaml"), "models: [\n");
     await expect(runWork(session(), "regenerate", { plainFile: app })).rejects.toSatisfy((error) => isTurriError(error, "config-invalid"));
   });
 
   it("refuses conformance tests while they are off, and a test plain file asked to be built", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     await expect(runWork(session(), "conform", { plainFile: app })).rejects.toSatisfy((error) => isTurriError(error, "refused"));
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
     const tested = join(dir, "tests", "app", "app-one.plain");
@@ -155,7 +155,7 @@ describe("a run of work", () => {
   it("tells a step of adding tests still to take apart from its other refusals, with the steps, as /conform has them", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), "review: false\nconformance-tests: true\n");
     rmSync(join(dir, "test_scripts", "run_conformance_tests_python.sh"));
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     const refusal = async (request: { funcIds?: string[] } = {}) => {
       try {
         await runWork(session(), "conform", { plainFile: app, ...request });
@@ -193,14 +193,14 @@ describe("a run of work", () => {
   });
 
   it("ends incomplete at a codebase it would have to start over, unless told to or the person agrees", async () => {
-    spec("base", "Base one.");
-    const app = spec("app", "App one.");
+    writeModule("base", "Base one.");
+    const app = writeModule("app", "App one.");
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "main.py"), "print(1)\n");
     writeCodeRecord(code, chainMemento(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(code, "app pulse 1 landed");
-    spec("app", "App one.", "base");
+    writeModule("app", "App one.", "base");
 
     const unasked = await (await runWork(session(), "regenerate", { plainFile: app })).done;
     expect(unasked).toMatchObject({ status: "incomplete", jobs: [] });
@@ -223,14 +223,14 @@ describe("a run of work", () => {
   });
 
   it("puts a start over to the run's own answerer - yes starts over, no regenerates the rest, no answer ends it at once", async () => {
-    spec("base", "Base one.");
-    const app = spec("app", "App one.");
+    writeModule("base", "Base one.");
+    const app = writeModule("app", "App one.");
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "main.py"), "print(1)\n");
     writeCodeRecord(code, chainMemento(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(code, "app pulse 1 landed");
-    spec("app", "App one.", "base");
+    writeModule("app", "App one.", "base");
     const said: StartOverQuestion[] = [];
     const answering = (answer: boolean | undefined) => async (question: StartOverQuestion) => (said.push(question), answer);
 
@@ -255,7 +255,7 @@ describe("a run of work", () => {
   });
 
   it("says why a pulse that stopped at its unit tests did not land, from its details", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     const jobs = createJobRegistry({ retries: 1 });
     const loop = createWorkLoop({
       registry: jobs,
@@ -269,7 +269,7 @@ describe("a run of work", () => {
   });
 
   it("lands a pulse that failed on its unit testing script once the script is repaired - the run completed, the repair in its report", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     const unitScript = join(dir, "test_scripts", "run_unittests_python.sh");
     const working = readFileSync(unitScript, "utf8");
     writeFileSync(unitScript, "#!/usr/bin/env bash\necho 'isort: error: unrecognized arguments: --isolated'\nexit 1\n");
@@ -301,7 +301,7 @@ describe("a run of work", () => {
   });
 
   it("ends stopped when its signal is aborted, what was running rolled back", async () => {
-    const app = spec("app", "Print one.");
+    const app = writeModule("app", "Print one.");
     const controller = new AbortController();
     const run = await runWork(session(), "regenerate", { plainFile: app, signal: controller.signal });
     controller.abort();

@@ -2,15 +2,15 @@ import { renderTokens, renderToMarkdown } from "./markdown.ts";
 import {
   type CodeVariable,
   type MarshalledPlainSource,
-  ALLOWED_SPECIFICATION_HEADINGS,
-  getSpecificationItems,
+  ALLOWED_SECTION_HEADINGS,
+  getSectionItems,
   type FunctionalSpecItem,
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
   LIST_SECTION_HEADINGS,
-  type SpecificationItem,
+  type MementoItem,
   FUNCTIONAL_REQUIREMENTS,
-} from "./spec.ts";
+} from "./memento.ts";
 import { type Functionality, type ParsedPlainSource, sectionOf, functionalitiesOf } from "./sections.ts";
 
 /** Put `{{ name }}` placeholders back into the section text and record the code variables it uses. */
@@ -34,8 +34,8 @@ export function processSectionCodeVariables(
 }
 
 export function processCodeVariables(marshalled: MarshalledPlainSource, codeVariables: Record<string, Record<string, string>>): void {
-  for (const heading of ALLOWED_SPECIFICATION_HEADINGS) {
-    for (const requirement of getSpecificationItems(marshalled, heading) ?? []) {
+  for (const heading of ALLOWED_SECTION_HEADINGS) {
+    for (const requirement of getSectionItems(marshalled, heading) ?? []) {
       processSectionCodeVariables(requirement as unknown as Record<string, unknown>, codeVariables);
     }
   }
@@ -58,9 +58,9 @@ export function marshallPlainSource(input: ParsedPlainSource): MarshalledPlainSo
     const section = sectionOf(input, heading);
     if (!section) continue;
 
-    const listOfRequirements: SpecificationItem[] = [];
+    const listOfRequirements: MementoItem[] = [];
     for (const requirement of section.children) {
-      const requirementSection: SpecificationItem = {
+      const requirementSection: MementoItem = {
         markdown: renderToMarkdown(requirement).trim(),
       };
       if (requirement.linked_resources) {

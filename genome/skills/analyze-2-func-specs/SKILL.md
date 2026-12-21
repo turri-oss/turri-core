@@ -4,7 +4,7 @@ description: >-
   Analyze two functional specs from a .plain file to determine if they
   conflict. Use when the user wants to check whether two specific functional
   requirements are compatible, or when debugging a suspected conflict between
-  two specs.
+  two functional specs.
 allowed-tools: [read, ls, grep, find]
 ---
 
@@ -12,7 +12,7 @@ allowed-tools: [read, ls, grep, find]
 
 ## Input
 
-Two functional specs from a `.plain` file (or across `base` modules). The user provides them directly or names them by func-id - `<module>:<func-id>` across modules. Name each by its func-id while you work; a draft that has none yet is Spec A or Spec B.
+Two functional specs from a `.plain` file (or across `base` modules). The user provides them directly or names them by func-id - `<module>:<func-id>` across modules. Name each by its func-id while you work; a draft that has none yet is Memento A or Memento B.
 
 ## Workflow
 

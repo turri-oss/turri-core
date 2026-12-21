@@ -127,7 +127,7 @@ A production-ready integration's ***plain captures every corner case the API can
 
 - **Restating an OpenAPI / JSON Schema field list in a concept or functional spec.** The schema lives in `resources/`; the ***plain links to it
 - **Pasting a webhook payload, error envelope, or list-endpoint response inline.** Describe its shape in the applicable schema under `resources/` and link that schema
-- **Inlining a host base class body into the contract spec.** Add the host file as a linked resource under `resources/host/` and reference it by FQN
+- **Inlining a host base class body into the contract module.** Add the host file as a linked resource under `resources/host/` and reference it by FQN
 - **Embedding credentials, tokens, or signing keys in a `.plain` file or in a summary** — credentials are referenced by env-var name only
 - **Authoring against unverified credentials.** Validate first; if the user has no credentials yet, flag it in the module's frontmatter description and re-validate once credentials arrive
 - **Using `base` across separate-stack modules** (a Python backend listing a React frontend under `base`, or vice versa) — see [`base-modules.md`](base-modules.md). Use a shared API schema in `resources/` instead

@@ -22,8 +22,8 @@ import {
   resolveTemplateDirs,
   plainFileParser,
   getFrids,
-  getSpecificationsForFrid,
-  type Specifications,
+  mementoForFunction,
+  type MementoSections,
   FUNCTIONAL_REQUIREMENTS,
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
@@ -38,9 +38,9 @@ import {
   projectDirOf,
   testDirOf,
   defaultBuildDir,
-  modelSpec,
+  formatModelChoice,
   inheritModel,
-  configForSpec,
+  configForPlainFile,
   modelOnly,
   findTestScripts,
   projectRootFor,
@@ -48,10 +48,10 @@ import {
   slashed,
   staticChecksOnly,
 } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import {
   ATTEMPTS,
-  specFolderOf,
+  resourceFolderOf,
   loadLinkedResources,
   resourceImages,
   buildConformancePrompt,
@@ -59,7 +59,7 @@ import {
   createCopyResourceTool,
   workspaceBlock,
 } from "../regenerate/index.ts";
-import { type ReviewProblem, type SpecContext, reviewFeedbackPrompt } from "../review/index.ts";
+import { type ReviewProblem, type MementoContext, reviewFeedbackPrompt } from "../review/index.ts";
 import { missingToolchainError, toolchainError } from "../sandbox/index.ts";
 import {
   type TestRun,
@@ -98,7 +98,7 @@ import {
   specConflictRecheckPrompt,
 } from "./spec-conflict.ts";
 import { chooseTestsFolder } from "./tests-folder.ts";
-import { buildingSpec, touchedFunctionalities, testedSpecOf, specText, plainFilesOf } from "./conformance-spec.ts";
+import { buildingSpec, touchedFunctionalities, testedSpecOf, mementoText, plainFilesOf } from "./conformance-memento.ts";
 import { suiteReview } from "./suite-review.ts";
 import { labelIssue } from "./test-labels.ts";
 import { failureTracker, debugSuite, stuckSuite, failureLine } from "./suite-failures.ts";
@@ -143,10 +143,10 @@ export interface RegenerateConformanceTestsOptions {
   /** The test review's model. Omitted: the project's judge-model, else `model`. */
   judgeModel?: string;
   dryRun?: boolean;
-  /** Update the tests for a spec change, given as a diff, rather than for one functionality. */
+  /** Update the tests for a memento change, given as a diff, rather than for one functionality. */
   diff?: string;
   /**
-   * For a spec change: what the tests are written for once it lands - the tests record it writes. Every scenario in it
+   * For a memento change: what the tests are written for once it lands - the tests record it writes. Every scenario in it
    * has a labelled test before a run counts, and a label naming nothing in it sends the agent back.
    */
   recorded?: MarshalledPlainSource;
@@ -159,7 +159,7 @@ export interface RegenerateConformanceTestsOptions {
   memento?: { moduleName: string; tree: MarshalledPlainSource };
   /**
    * This is a later step of work already under way, whose changes are not committed yet - a
-   * spec diff's conformance step - so the module is not put back to its last commit first.
+   * plain diff's conformance step - so the module is not put back to its last commit first.
    */
   continuing?: boolean;
 }
@@ -189,7 +189,7 @@ export interface RegenerateConformanceTestsResult {
   /** What the debugger found, each time the suite kept failing the same way and it was asked. */
   diagnosed?: string[];
   /**
-   * The spec contradicts itself: two functional specs that cannot both hold, raised by the conformance agent the times
+   * The memento contradicts itself: two functional specs that cannot both hold, raised by the conformance agent the times
    * it takes to count. The run stopped on it - nothing in the code or the tests can fix it.
    */
   specConflict?: { functionalities: Array<{ module: string; funcId: string }>; reason: string };
@@ -207,11 +207,11 @@ export interface RegenerateConformanceTestsResult {
 }
 
 /**
- * Write black-box conformance tests for one functionality of a .plain specification - or bring them in line with a
- * spec change - and make the code pass them.
+ * Write black-box conformance tests for one functionality of a .plain memento - or bring them in line with a
+ * memento change - and make the code pass them.
  *
  * One agent does it all: it writes the tests in the tests folder, reads the code for how the software is reached, and
- * fixes the code where a test shows it does not do what the spec says - its file tools and its shell reach both
+ * fixes the code where a test shows it does not do what the memento says - its file tools and its shell reach both
  * folders. The harness decides when it is done: its own run of the whole conformance suite, and the unit tests with
  * it. A failure goes back to the agent; one that keeps coming back gets a debugger's fresh look.
  *
@@ -261,7 +261,7 @@ type SuiteAgent = Awaited<ReturnType<typeof openAgent>>;
 
 function prepareRun(options: RegenerateConformanceTestsOptions, target: ConformanceTarget, workspace: ConformanceWorkspace, brief: ConformanceBrief) {
   const { moduleName, tree, forChange, funcId, funcIds } = target;
-  const { buildDir, conformanceDir, stage, specifications, judgeModel } = workspace;
+  const { buildDir, conformanceDir, stage, mementoSections, judgeModel } = workspace;
   const { required, touched } = brief;
   const runs: TestRun[] = [];
   const unitRuns: TestRun[] = [];
@@ -272,25 +272,25 @@ function prepareRun(options: RegenerateConformanceTestsOptions, target: Conforma
     return diff.added.length + diff.changed.length + diff.removed.length > 0;
   };
 
-  const label = `${moduleName} ${options.diff !== undefined ? "spec change" : funcId}`;
+  const label = `${moduleName} ${options.diff !== undefined ? "memento change" : funcId}`;
   // The scenarios the run's tests carry out: those of every functionality the change touches, or of the one under test.
-  const carriedOut = forChange ? touched : [testedSpecOf(specifications, funcId!)];
-  // The spec as the reviewer and the debugger read it.
-  const specContext: SpecContext = {
+  const carriedOut = forChange ? touched : [testedSpecOf(mementoSections, funcId!)];
+  // The memento as the reviewer and the debugger read it.
+  const mementoContext: MementoContext = {
     moduleName,
-    text: specText(specifications, moduleName, funcIds, required, carriedOut, options.change ?? options.diff, sectionModules(tree, moduleName)),
+    text: mementoText(mementoSections, moduleName, funcIds, required, carriedOut, options.change ?? options.diff, sectionModules(tree, moduleName)),
   };
   // Any functionality of the codebase - this module's, and those of the modules it requires. A
-  // functionality's run may raise a spec conflict only with that functionality; a spec diff's, between any two.
+  // functionality's run may raise a memento conflict only with that functionality; a ***plain diff's, between any two.
   const own = (forChange ? funcIds : funcIds.slice(0, funcIds.indexOf(funcId!) + 1)).map((id) => ({ module: moduleName, funcId: id }));
   const scope: ConflictScope = {
     functionalities: [...required.map((spec) => ({ module: spec.module, funcId: spec.funcId })), ...own],
     ...(forChange ? { touchedModules: [...new Set(touched.map((item) => item.module ?? moduleName))] } : { tested: { module: moduleName, funcId: funcId! } }),
   };
   const trackConflict = conflictTracker(options.plainFile, target, workspace, brief, label);
-  /** A spec conflict the agent raised in its last turn, not yet counted - set by its tool, mid-turn. */
+  /** A memento conflict the agent raised in its last turn, not yet counted - set by its tool, mid-turn. */
   const raised: { conflict?: RaisedConflict } = {};
-  const projectConfig = configForSpec(options.plainFile);
+  const projectConfig = configForPlainFile(options.plainFile);
   const review =
     projectConfig.review === true
       ? suiteReview(
@@ -298,7 +298,7 @@ function prepareRun(options: RegenerateConformanceTestsOptions, target: Conforma
             ...(options.cases !== undefined ? { cases: options.cases } : {}),
             buildDir,
             conformanceDir,
-            spec: specContext,
+            memento: mementoContext,
             functionalities: carriedOut,
             forChange,
             label,
@@ -320,7 +320,7 @@ function prepareRun(options: RegenerateConformanceTestsOptions, target: Conforma
     codeChanged,
     label,
     carriedOut,
-    specContext,
+    mementoContext,
     scope,
     trackConflict,
     raised,
@@ -365,21 +365,21 @@ async function openAgent(run: SuiteRun) {
     options,
     target: { moduleName },
     workspace: { buildDir, conformanceDir, stage, scripts },
-    brief: { prompt, specFolder, linkedResources },
+    brief: { prompt, resourceFolder, linkedResources },
     label,
     scope,
     raised,
     runs,
     unitRuns,
   } = run;
-  const session = new PulseAgentSession({ role: "conformance", buildDir, testsDir: conformanceDir, specFolder, label: `${label} conformance` });
+  const session = new PulseAgentSession({ role: "conformance", buildDir, testsDir: conformanceDir, resourceFolder, label: `${label} conformance` });
   const codeNotes = notesToRead(buildDir);
   const task = [
     withNotes(prompt, conformanceDir),
     ...(codeNotes !== ""
       ? [
           "",
-          renderPrompt("regenerate/conformance-code-notes", {
+          formatPrompt("regenerate/conformance-code-notes", {
             notes: codeNotes.replace("<notes from earlier agents>", "<notes on the code>").replace("</notes from earlier agents>", "</notes on the code>"),
           }),
         ]
@@ -425,7 +425,7 @@ interface Outcome {
 }
 
 function startingStage({ options, carriedOut }: SuiteRun): string {
-  if (options.diff !== undefined) return "turri is bringing the conformance tests in line with the spec change";
+  if (options.diff !== undefined) return "turri is bringing the conformance tests in line with the memento change";
   const scenarios = carriedOut.reduce((count, item) => count + item.conformance.length + item.acceptance.length, 0);
   return `turri is writing the conformance tests of its ${scenarios} scenario${scenarios === 1 ? "" : "s"}`;
 }
@@ -499,7 +499,7 @@ function suiteRepairs(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRou
     options,
     projectConfig,
     label,
-    specContext,
+    mementoContext,
     raised,
     workspace: { stage, buildDir, conformanceDir, scripts, start },
   } = run;
@@ -508,7 +508,7 @@ function suiteRepairs(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRou
   const tracker = failureTracker();
   // The debugger's model: its own role's, when the config names one, else a stronger one than the agent it helps -
   // the judge model when the config sets it, else the harness model.
-  const debuggerModel = modelSpec(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
+  const debuggerModel = formatModelChoice(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
 
   const context = {
     moduleName: run.target.moduleName,
@@ -517,7 +517,7 @@ function suiteRepairs(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRou
     script: scripts.conformance!,
     start,
     label,
-    task: specContext.text,
+    task: mementoContext.text,
     debuggerModel,
     onDelta: options.onDelta,
     stage,
@@ -561,7 +561,7 @@ async function unitsPass(run: SuiteRun, agent: SuiteAgent, rounds: number) {
   }
   if (!unit.ok) {
     stage("unit tests NOT passing - back to the conformance agent");
-    await askAgent(renderPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
+    await askAgent(formatPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
     return false;
   }
   stage("unit tests pass too");
@@ -619,12 +619,12 @@ async function finishRun(run: SuiteRun, agent: SuiteAgent, outcome: Outcome): Pr
   const changed = codeChanged();
   if (verified) {
     // The tests, and the code when it changed: one commit if they share a module folder.
-    const subject = `conformance ${moduleName} ${options.diff !== undefined ? "for a spec change" : `fs ${funcId}`}${changed ? " (code changed)" : ""}`;
+    const subject = `conformance ${moduleName} ${options.diff !== undefined ? "for a memento change" : `fs ${funcId}`}${changed ? " (code changed)" : ""}`;
     stage(`committing the conformance tests${changed ? " and the code changes" : ""}`);
     landWork(conformanceDir, subject);
     if (!sameHistories(buildDir, conformanceDir)) landWork(buildDir, subject);
   } else if (start !== undefined) {
-    const why = notLandedWhy(options.diff !== undefined ? "for the spec change" : `of functionality ${funcId}`, unlabelled);
+    const why = notLandedWhy(options.diff !== undefined ? "for the memento change" : `of functionality ${funcId}`, unlabelled);
     stage(`${why} - undoing them`);
     abandonWork(start, moduleName, why);
   }
@@ -692,7 +692,7 @@ function conformanceTargetOf(options: RegenerateConformanceTestsOptions) {
     ? [options.memento.moduleName, options.memento.tree]
     : plainFileParser(basename(options.plainFile), templateDirs, { testDir: testDirOf(options.plainFile) });
 
-  // For a spec change, the tests follow the change, whatever it touches - a definition, a req -
+  // For a memento change, the tests follow the change, whatever it touches - a definition, a req -
   // with or without a functional spec yet; for one functionality, they are that functionality's.
   const forChange = options.diff !== undefined;
   const funcIds = [...getFrids(tree)];
@@ -705,18 +705,18 @@ function conformanceTargetOf(options: RegenerateConformanceTestsOptions) {
   return { templateDirs, moduleName, tree, forChange, funcId, funcIds };
 }
 
-function specificationsToTest({ funcId, tree, forChange, moduleName }: ConformanceTarget) {
-  // The spec as it stands: every section, and the functional specs - none, for a change made
+function sectionsToTest({ funcId, tree, forChange, moduleName }: ConformanceTarget) {
+  // The memento as it stands: every section, and the functional specs - none, for a change made
   // before any was written.
-  const specifications: Specifications =
+  const mementoSections: MementoSections =
     funcId !== undefined
-      ? getSpecificationsForFrid(tree, funcId)[0]
+      ? mementoForFunction(tree, funcId)[0]
       : { ...sectionsOf(tree), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
 
   // Conformance tests are written from the test reqs: they say how the suite is built and
   // run. Without them there is nothing to write tests against, and an agent asked anyway
   // would invent a convention that nothing else in the project shares.
-  if (specifications[TEST_REQUIREMENTS].length === 0) {
+  if (mementoSections[TEST_REQUIREMENTS].length === 0) {
     throw new Error(
       `Module '${moduleName}' has no ${TEST_REQUIREMENTS}, so conformance tests cannot be written. ` +
         `Add a ${TEST_REQUIREMENTS} section saying how conformance tests are written and run, or regenerate ` +
@@ -725,13 +725,13 @@ function specificationsToTest({ funcId, tree, forChange, moduleName }: Conforman
   }
 
   // A functional spec's tests are its scenarios': one with none - no test plain file - has nothing to test.
-  if (!forChange && (specifications[CONFORMANCE_TESTS] ?? []).length + (specifications[ACCEPTANCE_TESTS] ?? []).length === 0) {
+  if (!forChange && (mementoSections[CONFORMANCE_TESTS] ?? []).length + (mementoSections[ACCEPTANCE_TESTS] ?? []).length === 0) {
     throw new Error(
       `${moduleName}:${funcId} has no scenarios - no test plain file - so there is nothing to test: write its conformance or ` + "acceptance scenarios first.",
     );
   }
 
-  return specifications;
+  return mementoSections;
 }
 
 /** Challenge conformance removals first. A test moved out of code on our request was never a unit test. */
@@ -763,7 +763,7 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
   const { moduleName, tree, forChange, funcId, funcIds } = target;
   const buildDir = resolve(options.buildDir ?? defaultBuildDir(moduleName, projectDirOf(options.plainFile)));
   // The review gives a verdict, and may run on a stronger model than the agent.
-  const judgeModel = options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
+  const judgeModel = options.judgeModel ?? formatModelChoice(inheritModel(configForPlainFile(options.plainFile).judgeModel, modelOnly(options.model)));
   let conformanceDir = resolve(options.conformanceDir ?? conformanceDirOf({ moduleName, plainFile: options.plainFile, buildDir }));
   const stage = (label: string) => {
     if (!options.dryRun) reportStage(`${forChange ? unitOf(moduleName) : unitOf(moduleName, funcId)}: ${label}`);
@@ -780,8 +780,8 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
       ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
     });
   }
-  stage(options.diff !== undefined ? "conformance tests for the spec change" : `conformance tests for functionality ${funcId}`);
-  if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, getSpecificationsForFrid(tree, funcId!)[0]));
+  stage(options.diff !== undefined ? "conformance tests for the memento change" : `conformance tests for functionality ${funcId}`);
+  if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, mementoForFunction(tree, funcId!)[0]));
   // From the last known good state, unless this step continues work not yet committed.
   // On its own it is one unit - its tests, and any change to the code - landed whole or undone
   // whole. Continuing work already under way, it is part of that work's unit instead.
@@ -797,7 +797,7 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
     );
   }
 
-  const specifications = specificationsToTest(target);
+  const mementoSections = sectionsToTest(target);
 
   // Whether the tests pass is the project's conformance testing script - and, as the code may change, its unit testing
   // script: without them, nothing is written.
@@ -806,19 +806,19 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
   const scripts = findTestScripts(root, options.plainFile, buildDir);
   if (!options.dryRun) requireTestScripts(moduleName, scripts, { conformance: true });
 
-  return { buildDir, judgeModel, conformanceDir, stage, place, start, manifest, specifications, root, scripts };
+  return { buildDir, judgeModel, conformanceDir, stage, place, start, manifest, mementoSections, root, scripts };
 }
 
 async function conformanceBrief(options: RegenerateConformanceTestsOptions, target: ConformanceTarget, workspace: ConformanceWorkspace) {
   const { templateDirs, moduleName, tree, forChange, funcId, funcIds } = target;
-  const { buildDir, conformanceDir, place, manifest, specifications, root, scripts } = workspace;
+  const { buildDir, conformanceDir, place, manifest, mementoSections, root, scripts } = workspace;
   // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
-  const specFolder = specFolderOf(buildDir);
-  const linkedResources = loadLinkedResources(tree, forChange ? null : funcId!, templateDirs, specFolder);
-  // The spec's images need a model that reads them: refused before the agent starts.
+  const resourceFolder = resourceFolderOf(buildDir);
+  const linkedResources = loadLinkedResources(tree, forChange ? null : funcId!, templateDirs, resourceFolder);
+  // The memento's images need a model that reads them: refused before the agent starts.
   if (!options.dryRun) await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
   const required = getInheritedFunctionalSpecs(tree);
-  // For a spec change: the functionalities it touches, whose scenarios are carried out, labelled, checked and reviewed.
+  // For a memento change: the functionalities it touches, whose scenarios are carried out, labelled, checked and reviewed.
   const touched = forChange ? touchedFunctionalities(tree, funcIds, options.diff!, moduleName, options.cases) : [];
   // What came from the base folder the codebase started from: a fix of the code keeps it.
   const startedFrom = baseOfCodebase(buildDir);
@@ -827,7 +827,7 @@ async function conformanceBrief(options: RegenerateConformanceTestsOptions, targ
       ...(options.cases !== undefined ? { cases: options.cases } : {}),
       moduleName,
       funcId,
-      specifications,
+      mementoSections,
       funcIds,
       modules: sectionModules(tree, moduleName),
       linkedResources,
@@ -846,14 +846,14 @@ async function conformanceBrief(options: RegenerateConformanceTestsOptions, targ
     root,
   );
 
-  return { specFolder, linkedResources, required, touched, prompt };
+  return { resourceFolder, linkedResources, required, touched, prompt };
 }
 
 function conflictTracker(plainFile: string, target: ConformanceTarget, workspace: ConformanceWorkspace, brief: ConformanceBrief, label: string) {
   const { templateDirs, moduleName, funcIds } = target;
-  const { stage, specifications, conformanceDir } = workspace;
+  const { stage, mementoSections, conformanceDir } = workspace;
   const { required } = brief;
-  /** How many times each spec conflict has been raised in this run, by the two functionalities it names. */
+  /** How many times each functional spec conflict has been raised in this run, by the two functionalities it names. */
   const conflicts = new Map<string, string[]>();
 
   return (conflict: RaisedConflict): SuiteIssue => {
@@ -861,12 +861,12 @@ function conflictTracker(plainFile: string, target: ConformanceTarget, workspace
     const key = conflictKey(pair);
     const said = [...(conflicts.get(key) ?? []), conflict.reason];
     conflicts.set(key, said);
-    reportActivity(`  the spec, ${key} (raised ${said.length} of ${SPEC_CONFLICT_RAISES}): ${conflict.reason.split("\n")[0]!.slice(0, 160)}`);
+    reportActivity(`  the memento, ${key} (raised ${said.length} of ${SPEC_CONFLICT_RAISES}): ${conflict.reason.split("\n")[0]!.slice(0, 160)}`);
     if (said.length >= SPEC_CONFLICT_RAISES) {
-      stage(`the spec contradicts itself: ${key} cannot both hold - stopping`);
+      stage(`the memento contradicts itself: ${key} cannot both hold - stopping`);
 
       // For the person, whole: both functional specs as their modules have them, and every time it was raised.
-      const ownSpecs = specifications[FUNCTIONAL_REQUIREMENTS];
+      const ownSpecs = mementoSections[FUNCTIONAL_REQUIREMENTS];
       const files = plainFilesOf(plainFile, templateDirs);
       reportSpecConflict({
         moduleName,
@@ -881,11 +881,11 @@ function conflictTracker(plainFile: string, target: ConformanceTarget, workspace
         })),
         reasons: said,
       });
-      recordNote(conformanceDir, "pitfalls", `${key} of the spec conflict: ${conflict.reason.replace(/\s+/g, " ").slice(0, 300)}`, `${label} conformance`);
+      recordNote(conformanceDir, "pitfalls", `${key} of the memento conflict: ${conflict.reason.replace(/\s+/g, " ").slice(0, 300)}`, `${label} conformance`);
 
       return { specConflict: { functionalities: pair, reason: conflict.reason } };
     }
-    stage(`a spec conflict between ${key} is recorded (${said.length} of ${SPEC_CONFLICT_RAISES}) - the conformance agent checks both once more`);
+    stage(`a memento conflict between ${key} is recorded (${said.length} of ${SPEC_CONFLICT_RAISES}) - the conformance agent checks both once more`);
 
     return { ask: specConflictRecheckPrompt(key, conflict.reason) };
   };

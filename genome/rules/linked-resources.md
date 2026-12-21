@@ -12,7 +12,7 @@ A linked resource **must not** be any of the following:
 
 1. **A folder / directory.** `[integrations](src/integrations/)`, `[host project](../host_project/)` are invalid — turri cannot ingest a directory. Pick the single most representative file inside (a `README.md`, an exemplar source file, a manifest) and link **that**.
 2. **A URL / external location.** `[Stripe docs](https://stripe.com/docs/api)`, any `http://` / `https://` / `ftp://` / `git://` / `s3://` / `gs://` target. Linked resources are local-file only. If a URL's content is essential, fetch it once, save the response to a text file under `resources/`, and link the saved file.
-3. **A binary file other than a PNG or JPEG image.** GIF, WEBP, SVG, PDF, DOCX, XLSX, ZIP, MP3, MP4, compiled binaries (`.exe`, `.so`, `.class`, `.wasm`), and anything else that isn't human-readable text in its raw form. Binary content cannot be meaningfully consumed by the coding agent — transcribe it into a text-based form first (a PDF spec becomes a Markdown extract or the underlying JSON Schema / OpenAPI, an architecture diagram becomes a Mermaid block).
+3. **A binary file other than a PNG or JPEG image.** GIF, WEBP, SVG, PDF, DOCX, XLSX, ZIP, MP3, MP4, compiled binaries (`.exe`, `.so`, `.class`, `.wasm`), and anything else that isn't human-readable text in its raw form. Binary content cannot be meaningfully consumed by the coding agent — transcribe it into a text-based form first (a PDF memento becomes a Markdown extract or the underlying JSON Schema / OpenAPI, an architecture diagram becomes a Mermaid block).
    - **PNG and JPEG images (`.png`, `.jpg`, `.jpeg`) are the exception**: a UI mockup, a screenshot of the look to match, a diagram. The coding agents are shown the image itself, so the coding model must be one that reads images - the regeneration stops, saying so, when it is not. Each image is at most 5 MB.
    - An image says what something looks like, not what it does: the behaviour still belongs in the ***plain's text. Link a mockup from a concept (`:CheckoutPage:` looks as [checkout mockup](resources/checkout.png) shows) and keep the rules - what each button does, which fields are required - in the functional specs.
    - Where the model may not read images, or a detail must be exact (a colour code, a spacing, a label), say it in text as well; the image is the reference, not the only source.
@@ -27,7 +27,7 @@ A linked resource **must not** be any of the following:
 - Litmus test: "Would the coding agent benefit from reading the bytes at this URL / folder?" If yes, save it to a file and link the file. If no (the address itself is the fact), it can stay as plain text
 
 ## Structured protocol artifacts must be linked, never transcribed
-- JSON Schema, OpenAPI / Swagger, GraphQL SDL, Protobuf `.proto`, Avro / Thrift schemas, XML XSDs, AsyncAPI specs, JSON-RPC method definitions, wire-protocol descriptions, payload examples — anything with a formal machine-readable shape — belongs in a file under `resources/` (or another directory within the project)
+- JSON Schema, OpenAPI / Swagger, GraphQL SDL, Protobuf `.proto`, Avro / Thrift schemas, XML XSDs, AsyncAPI contracts, JSON-RPC method definitions, wire-protocol descriptions, payload examples — anything with a formal machine-readable shape — belongs in a file under `resources/` (or another directory within the project)
 - The ***plain line should describe the *role* of the artifact ("the request body conforms to ...", "the public API surface is defined in ...") rather than its contents
 - Reasons: one source of truth (no drift between prose and schema); the coding agent and the generated code can both consume the file directly; schema changes show up cleanly as diffs
 
@@ -54,16 +54,16 @@ A :User: can add a :Task: by POSTing :TaskCreateRequest: to the `POST /tasks` en
 ```plain
 ***definitions***
 
-- :TaskModalSpec: is the user-interface contract for the task modal.
-  - It is fully described in [task_modal_specification.yaml](task_modal_specification.yaml).
+- :TaskModalContract: is the user-interface contract for the task modal.
+  - It is fully described in [task_modal_contract.yaml](task_modal_contract.yaml).
 
 ***functional specs***
 
 # add-task
-A :User: can add a :Task: using :TaskModalSpec:.
+A :User: can add a :Task: using :TaskModalContract:.
 
 # edit-task
-A :User: can edit a :Task: using :TaskModalSpec:.
+A :User: can edit a :Task: using :TaskModalContract:.
 ```
 
 ## When to link

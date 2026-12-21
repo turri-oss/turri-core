@@ -4,24 +4,24 @@ import { reportLogNote, reportStage, unitOf } from "../context/index.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { missingTestLabels, type JobCases } from "../plan/index.ts";
 import { findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
-import { preparePlainDiff, describeStop, specGapsText, type PlainDiffInput } from "../regenerate/index.ts";
-import { gapMark, gapsSince, type SpecGap } from "../workbench/index.ts";
+import { preparePlainDiff, describeStop, mementoGapsText, type PlainDiffInput } from "../regenerate/index.ts";
+import { gapMark, gapsSince, type MementoGap } from "../workbench/index.ts";
 import { conformanceDirOf, notLandedWhy, regenerateConformanceTests, type RegenerateConformanceTestsResult } from "./conformance.ts";
 
 /**
- * The conformance tests brought in line with a spec change: a conformance job of the work loop
+ * The conformance tests brought in line with a memento change: a conformance job of the work loop
  * (docs/regenerating.md).
  *
- * Regenerating the code and regenerating its conformance tests are separate jobs. A spec change is built in the code first
+ * Regenerating the code and regenerating its conformance tests are separate jobs. A memento change is built in the code first
  * and its tests follow, or it is a change the code does not need at all - test reqs, an acceptance
  * test - and only the tests follow it. Either way one agent is given the diff and the
- * spec as it stands, and brings the tests in line: writes, changes and removes them. It fixes
- * the code where a test shows the code does not do what the spec says - it reads and writes both
+ * memento as it stands, and brings the tests in line: writes, changes and removes them. It fixes
+ * the code where a test shows the code does not do what the memento says - it reads and writes both
  * folders; nothing here regenerates the change itself. Its run ends on the whole suite passing - the
  * module's tests folder holds the chain's, copied up - and the unit tests with it.
  *
  * Nothing records which changes the tests have followed: the tests carry that themselves, each
- * labelled with its functionality, and the agent reads them against the whole spec.
+ * labelled with its functionality, and the agent reads them against the whole memento.
  *
  * The tests are written in the chain's current codebase - the furthest-built module whose chain
  * includes the one the change is to - because that is where the code they check lives, and
@@ -51,8 +51,8 @@ export interface RegeneratePlainDiffConformanceResult {
   tested: string[];
   passed: boolean;
   stoppedAt: "conformance" | null;
-  /** Spec gaps its agents reported: what the spec should say and does not, for the person to decide. */
-  specGaps?: SpecGap[];
+  /** Memento gaps its agents reported: what the memento should say and does not, for the person to decide. */
+  mementoGaps?: MementoGap[];
 }
 
 export async function regeneratePlainDiffConformance(options: RegeneratePlainDiffConformanceOptions): Promise<RegeneratePlainDiffConformanceResult> {
@@ -60,7 +60,7 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   const { moduleName, tree } = memento;
   const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
   stage(
-    `the spec diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - ` +
+    `the ***plain diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - ` +
       `bringing the conformance tests in ${moduleName}'s codebase in line with it`,
   );
 
@@ -70,7 +70,7 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   if ((sectionsOf(tree)[TEST_REQUIREMENTS] ?? []).length === 0) {
     throw new Error(
       `${moduleName} has no ${TEST_REQUIREMENTS}, so conformance tests cannot be written: they say how conformance tests ` +
-        "are written and run. Add them first - a change to them is a spec diff like any other.",
+        "are written and run. Add them first - a change to them is a ***plain diff like any other.",
     );
   }
 
@@ -86,7 +86,7 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   // state, not to what an interrupted run left half-written. The tests and the whole suite are
   // one unit, landed whole or undone whole.
   const unit = startWork([buildDir, conformanceDir], moduleName);
-  // The spec gaps its agents report from here on are told with the result.
+  // The memento gaps its agents report from here on are told with the result.
   const gapsFrom = gapMark();
   const conformance = await regenerateConformanceTests({
     plainFile: tip.plainFile,
@@ -106,10 +106,10 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   // What the codebase now has conformance tests for, as their labels say.
   const tested = () => funcIds.filter((funcId) => missingTestLabels(conformanceDir, moduleName, { funcId, conformance: [], acceptance: [] }).length === 0);
   // A gap is the person's to decide, whether the tests passed or not.
-  const base = { moduleName, buildDir, conformanceDir, diff: applied, conformance, specGaps: gapsSince(gapsFrom, [buildDir, conformanceDir]) };
+  const base = { moduleName, buildDir, conformanceDir, diff: applied, conformance, mementoGaps: gapsSince(gapsFrom, [buildDir, conformanceDir]) };
 
   if (!conformance.passed) {
-    abandonWork(unit, moduleName, notLandedWhy("for the spec change", conformance.unlabelled));
+    abandonWork(unit, moduleName, notLandedWhy("for the memento change", conformance.unlabelled));
     return { ...base, tested: tested(), passed: false, stoppedAt: "conformance" };
   }
   // The run that passed was of the whole suite - the module's tests folder holds the chain's, copied up - and the unit
@@ -118,11 +118,11 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   return { ...base, tested: tested(), passed: true, stoppedAt: null };
 }
 
-/** What the conformance for a spec change did, for the agent and the person. */
+/** What the conformance for a memento change did, for the agent and the person. */
 export function describePlainDiffConformance(result: RegeneratePlainDiffConformanceResult): string {
   return [
     result.passed
-      ? `The conformance tests in ${result.moduleName}'s codebase (${result.conformanceDir}) are in line with the spec change, and the whole suite passes.`
+      ? `The conformance tests in ${result.moduleName}'s codebase (${result.conformanceDir}) are in line with the memento change, and the whole suite passes.`
       : describeStop({
           moduleName: result.moduleName,
           at: result.stoppedAt!,
@@ -132,7 +132,7 @@ export function describePlainDiffConformance(result: RegeneratePlainDiffConforma
         }),
     result.diff === "applied" ? "The diff was applied to the .plain files." : "The diff was already applied.",
     result.tested.length > 0 ? `Functionalities with conformance tests: ${result.tested.join(", ")}.` : "No functionality has labelled conformance tests yet.",
-    result.conformance.codeChanged ? "The code was changed where a test showed it did not do what the spec says." : "",
+    result.conformance.codeChanged ? "The code was changed where a test showed it did not do what the memento says." : "",
     result.conformance.reviewWaived !== undefined
       ? `The tests were optimised as far as the review could take them; its last suggestions are in the notes: ${result.conformance.reviewWaived
           .map((problem) => problem.what.trim())
@@ -141,7 +141,7 @@ export function describePlainDiffConformance(result: RegeneratePlainDiffConforma
       : "",
     ...(result.conformance.diagnosed ?? []).map((cause) => `The debugger looked at a failure that kept coming back: ${cause}`),
     result.conformance.testRemovals.length > 0 ? `Tests removed and justified: ${result.conformance.testRemovals.map((r) => r.file).join(", ")}.` : "",
-    ...specGapsText(result.specGaps),
+    ...mementoGapsText(result.mementoGaps),
     "",
     result.conformance.response,
   ]

@@ -9,12 +9,12 @@ import { ensureInScratch, RECORD_FILE, slashed, turriDirOf } from "../project/in
  * The audit after every agent command, on every platform: the net under the command check and the OS sandbox.
  *
  * Inside the project, what the command's role may not change is put back as it was before it ran - a changed file
- * restored, a new one removed, a deleted one brought back: the specs, the config, the testing scripts, every credential
+ * restored, a new one removed, a deleted one brought back: the mementos, the config, the testing scripts, every credential
  * file, the code record, the module's lineage, the other modules, and the folders the role only reads. Small files are
  * kept before the command and put back from that copy; another module is put back as its last commit has it - unless a
  * pulse is at work in it, whose writes are not this command's to undo. The role's own work is left alone, and the pulse
  * goes on. Outside the project nothing can be put back: that is the OS sandbox's. Nor is a change the conversation
- * itself made while the command ran - the person's model editing a spec beside a pulse (`conversation-writes.ts`): that
+ * itself made while the command ran - the person's model editing a memento beside a pulse (`conversation-writes.ts`): that
  * is left, not taken for the command's. Nor, behind an OS sandbox, a change where the sandbox let the command write
  * nothing: that is someone else's - the person in an editor, another process - and left too. With no sandbox nobody can
  * tell, and the change is put back - but what the project's own files held, a person's ***plain edit perhaps, is kept
@@ -25,7 +25,7 @@ import { ensureInScratch, RECORD_FILE, slashed, turriDirOf } from "../project/in
  */
 
 export interface AuditScope {
-  /** The project: the folder holding the specs, the config, the testing scripts and plain_modules. */
+  /** The project: the folder holding the mementos, the config, the testing scripts and plain_modules. */
   project: string;
   /** The module the agent works in: `plain_modules/<module>`. */
   module: string;
@@ -173,7 +173,7 @@ function real(path: string): string {
 /** Where kept copies go, in the project's own `.turri`: the project's scratch, which no agent writes and git ignores. */
 const KEPT_DIR = "put-back";
 
-/** What the project's own files are that no agent changes: specs, config, testing scripts, credentials. */
+/** What the project's own files are that no agent changes: mementos, config, testing scripts, credentials. */
 function projectFile(project: string, path: string): boolean {
   const name = basename(path);
   if (isCredentialFile(path)) return true;
@@ -269,7 +269,7 @@ export function afterCommand(snapshot: AuditSnapshot): AuditResult {
   for (const tree of snapshot.trees) {
     const isLineage = tree.root === join(scope.module, ".plaingit");
     // A folder the role writes is watched for its record and credential files alone - even where it is the project's
-    // own folder, whose specs are watched as a tree of their own: compared as the project, it took them for new.
+    // own folder, whose mementos are watched as a tree of their own: compared as the project, it took them for new.
     const after =
       tree.watchOnly === true
         ? walk(tree.root, (path) => basename(path) === RECORD_FILE || isCredentialFile(path))

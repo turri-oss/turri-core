@@ -14,7 +14,7 @@ import {
   globalAgentsFile,
   hasProjectConfig,
   LEGACY_CONFIG_FILE,
-  modelSpec,
+  formatModelChoice,
   moduleConfigFileIn,
   moduleConfigsOf,
   projectConfigFile,
@@ -27,7 +27,7 @@ import {
   turnOnConformanceTests,
   withConfigModule,
 } from "../project/index.ts";
-import { loadRules, renderPrompt, renderRulesBlock, toolchainsBlock } from "../prompts/index.ts";
+import { loadRules, formatPrompt, formatRulesBlock, toolchainsBlock } from "../prompts/index.ts";
 import { sandboxAvailable, sandboxSummary } from "../sandbox/index.ts";
 import type { SkillCatalogue } from "../skills/index.ts";
 import { PACKAGE_ROOT, readScript, scriptAgainstMachine } from "../system/index.ts";
@@ -40,17 +40,17 @@ export const ONE_FRAME_MS = 20;
  */
 export function conversationIdentity(surface?: string): string {
   const text = surface?.trim() ?? "";
-  return renderPrompt("chat/identity", { hosted: text !== "", surface: text });
+  return formatPrompt("chat/identity", { hosted: text !== "", surface: text });
 }
 
 /** turri as the terminal runs it. */
 export const TURRI_IDENTITY = conversationIdentity();
 
 /** Starting a project from the conversation without a skill. */
-export const NEW_PROJECT = renderPrompt("chat/new-project");
+export const NEW_PROJECT = formatPrompt("chat/new-project");
 
 /** Hint to use `/capture` for bringing an existing codebase under ***plain. */
-export const CAPTURE_HINT = renderPrompt("chat/new-project-capture");
+export const CAPTURE_HINT = formatPrompt("chat/new-project-capture");
 
 export function conversationSystemPrompt(base: string, host: TurriHost, blocks: string[], chat: string): string {
   const prompt = [base, conversationIdentity(host.surface), ...blocks].filter((part) => part !== "").join("\n\n");
@@ -98,7 +98,7 @@ export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMach
     ),
     ...misfits,
   ];
-  return renderPrompt("chat/machine", {
+  return formatPrompt("chat/machine", {
     sandboxed: wall.kind !== "none",
     sandbox: wall.kind === "seatbelt" ? "Seatbelt" : "bubblewrap",
     why: wall.kind === "none" ? wall.why : "",
@@ -165,14 +165,14 @@ export function projectConfigBlock(root: string): string {
   ): string => {
     const sets = (set: boolean) => own === undefined || set;
     const models = projectModels(config);
-    const shown = (choice: typeof models.coding) => modelSpec(choice) ?? "";
+    const shown = (choice: typeof models.coding) => formatModelChoice(choice) ?? "";
     const roleModels = AGENT_ROLES.filter((role) => role !== "coding" && role !== "chat").flatMap((role) => {
       const named = roleModel(config, role);
       return named !== undefined && sets(own?.models?.[role] !== undefined) ? [`- models: ${role}: ${shown(named)}`] : [];
     });
     const limits = AGENT_ROLES.flatMap((role) => (config.models?.[role]?.turnLimit !== undefined ? [`${role} ${config.models[role].turnLimit}s`] : []));
     const all = config.models?.default?.turnLimit ?? config.turnLimit;
-    return renderPrompt("chat/project-config-settings", {
+    return formatPrompt("chat/project-config-settings", {
       ofModule: of === "module",
       ofProject: of !== "module",
       here: file.here,
@@ -249,7 +249,7 @@ export function projectConfigBlock(root: string): string {
     ];
   };
 
-  return renderPrompt("chat/project-config", {
+  return formatPrompt("chat/project-config", {
     configFile: CONFIG_FILE,
     legacyFile: LEGACY_CONFIG_FILE,
     projects: projects.map((dir) => describe(dir).join("\n\n")).join("\n\n"),
@@ -261,12 +261,12 @@ export function turnOnConformance(core: TurriCore, plainFile?: string): string {
 }
 
 export function chatRulesBlock(rules = loadRules(join(PACKAGE_ROOT, "genome", "rules"))): string {
-  return renderRulesBlock(rules);
+  return formatRulesBlock(rules);
 }
 
 export function registerBranding(pi: ExtensionAPI, skills: SkillCatalogue) {
   pi.registerCommand("stdlib", {
-    description: "List the ***plain standard library: the stacks a spec can import instead of writing its implementation reqs.",
+    description: "List the ***plain standard library: the stacks a memento can import instead of writing its implementation reqs.",
     handler: async (_args, ctx) => {
       if (ctx.hasUI) ctx.ui.notify(describeStdlib(), "info");
     },

@@ -4,7 +4,7 @@ import { idleDelivery } from "./chat-idle.ts";
 import type { ChatLink } from "./chat-contracts.ts";
 import type { ScriptKind } from "../project/index.ts";
 import { appendChatEntry, sendChatMessage, SKILL_RUN_ENTRY } from "./chat-entries.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * A skill that runs in the background (`metadata.background: true`, docs/skills-and-gates.md): in the chat, cultivate
@@ -37,7 +37,7 @@ export function runDetails(kind: ScriptKind | undefined, plainFile: string | und
 }
 
 /** What the agent of a background run is told, besides what the chat passed on. */
-export const BACKGROUND_NOTE = renderPrompt("skills/background-skills-note");
+export const BACKGROUND_NOTE = formatPrompt("skills/background-skills-note");
 
 const WHAT: Record<ScriptKind, string> = { unit: "unit testing script", conformance: "conformance testing script" };
 
@@ -78,7 +78,7 @@ export function doneLine(skill: string, changed: string[], kind?: ScriptKind): s
 
 /** What the chat's agent is told when a background run did not do its work: why, and what is left to it. */
 export function failedTask(skill: string, why: string, output: string | undefined, kind?: ScriptKind): string {
-  return renderPrompt("chat/background-skills-failed", {
+  return formatPrompt("chat/background-skills-failed", {
     skill,
     why,
     hasOutput: output !== undefined && output.trim() !== "",

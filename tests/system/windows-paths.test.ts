@@ -9,7 +9,7 @@ vi.mock("node:path", async () => {
 
 const { resolveTemplateDirs } = await import("../../src/plain/files.ts");
 const { isWithin, slashed, registerBuildInto, projectRootOf, modulesScratchDir, scratchDir } = await import("../../src/project/paths.ts");
-const { importLabel } = await import("../../src/pulses/spec-map.ts");
+const { importLabel } = await import("../../src/pulses/memento-map.ts");
 const { ownChanges } = await import("../../src/chat/background-skills.ts");
 const { sandboxGapOf } = await import("../../src/sandbox/environment-error.ts");
 const { scriptCommand } = await import("../../src/workbench/test-scripts.ts");

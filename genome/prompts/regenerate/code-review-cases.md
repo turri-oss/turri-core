@@ -15,8 +15,8 @@ What this work does, by functional spec - hold each part to its own:
 {{/if}}
 {{#if again}}
 - Regenerated again: {{regenerated}} - its implementation built anew, not kept or patched beside the old one: nothing of what it
-  replaced left behind or duplicated, it does what the specification says, what the rest of the code uses from it
-  still works, and its unit tests test the specification.
+  replaced left behind or duplicated, it does what the memento says, what the rest of the code uses from it
+  still works, and its unit tests test the memento.
 {{/if}}
 {{#if deletes}}
 - Taken out: {{deleted}} - its code and the tests only it had removed, and nothing else.

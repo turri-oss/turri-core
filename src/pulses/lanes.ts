@@ -2,7 +2,7 @@ import { basename, dirname, resolve } from "node:path";
 import { buildDirUnder, modulesRoot, projectDirOf, resolveBaseChain } from "../project/index.ts";
 
 /**
- * What a job on this spec may write, as lanes for the job registry.
+ * What a job on this memento may write, as lanes for the job registry.
  *
  * A module's directory holds its code and its conformance tests, and building a module can
  * build everything it requires first - so the lanes are every module in the requires chain.
@@ -10,7 +10,7 @@ import { buildDirUnder, modulesRoot, projectDirOf, resolveBaseChain } from "../p
  * might write the same directory wait for each other, and a wait costs minutes where a
  * collision costs the build.
  *
- * The module's own folder is a lane whatever the spec says at the moment it is read. A spec with
+ * The module's own folder is a lane whatever the memento says at the moment it is read. A memento with
  * no functional specs yet - the scaffold a new project starts with - or one that does not parse
  * names no chain, and a job queued then must still wait for, and be waited for by, every other
  * job on that module: two that claimed different lanes for the same folder ran side by side and
@@ -24,7 +24,7 @@ export function moduleLanes(plainFile: string, buildRoot?: string): string[] {
     const chain = resolveBaseChain(plainFile, [], buildRoot, { allowNoFunctionalities: true });
     return [...new Set([own, ...chain.map((entry) => dirname(entry.buildDir)), ...extra])];
   } catch {
-    // A spec that does not parse fails inside the job with a proper error. Until then it
+    // A memento that does not parse fails inside the job with a proper error. Until then it
     // still must not run alongside another job on the same module, or on the same file.
     return [...new Set([own, resolve(plainFile), ...extra])];
   }

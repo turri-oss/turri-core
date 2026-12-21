@@ -59,8 +59,8 @@ export interface LoginContext {
 export type LoginAnswer =
   { keep: true; models: ModelPair } | { fromGlobal: true; models: ModelPair } | { vendor: Vendor; bedrock?: BedrockChoice; models?: ModelPair };
 
-/** A model spec as the questions show it: without amazon-bedrock/ - its id says where it is served. */
-const shown = (spec: string) => spec.replace(/^amazon-bedrock\//, "");
+/** A model choice as the questions show it: without amazon-bedrock/ - its id says where it is served. */
+const shown = (modelId: string) => modelId.replace(/^amazon-bedrock\//, "");
 
 /** A pair, as a choice says it. */
 const pairText = (models: ModelPair) => `${shown(models.harness)} to talk to, ${shown(models.coding)} to code`;
@@ -90,7 +90,7 @@ function vendorChoices(global: ModelPair | undefined): LoginChoice[] {
     ...(global !== undefined ? [{ label: "Your global models", detail: `${pairText(global)} - from ${shownGlobalConfigFile()}, followed as it changes` }] : []),
     ...names.map((name) => {
       const { label, harness, coding } = VENDORS[name];
-      const bare = (spec: string) => spec.split("/")[1]!;
+      const bare = (modelId: string) => modelId.split("/")[1]!;
       const detail =
         name === "amazon-bedrock"
           ? "Anthropic's, OpenAI's, xAI's, Meta's... models on AWS"
@@ -134,7 +134,7 @@ export async function askLogin(ask: LoginQuestions, given: LoginGiven, context: 
       "Whose models, on Amazon Bedrock?",
       makers.map((offer) => {
         const own = offer.maker === "anthropic" || offer.maker === "openai" ? bedrockModels({ maker: offer.maker, region: "global" }) : undefined;
-        const id = (spec: string) => spec.split(".").slice(2).join(".");
+        const id = (modelId: string) => modelId.split(".").slice(2).join(".");
         return { label: offer.label, detail: own !== undefined ? `${id(own.harness)} to talk to, ${id(own.coding)} to code` : offer.regions.join(", ") };
       }),
     );
@@ -170,7 +170,7 @@ export async function askLogin(ask: LoginQuestions, given: LoginGiven, context: 
     );
     return chosen === undefined ? undefined : `amazon-bedrock/${ordered[chosen]!.id}`;
   };
-  const harness = await pick("The model you talk to - it writes the specs and plans the work", offered.harness);
+  const harness = await pick("The model you talk to - it writes the memento and plans the work", offered.harness);
   if (harness === undefined) return undefined;
   const coding = await pick("The model that writes the code - a smaller, cheaper one", offered.coding);
   if (coding === undefined) return undefined;
@@ -179,5 +179,7 @@ export async function askLogin(ask: LoginQuestions, given: LoginGiven, context: 
 
 /** The providers a pair of models is called through: provider/model-id's provider, each once. */
 export function providersOf(models: ModelPair): string[] {
-  return [...new Set([models.harness, models.coding].map((spec) => spec.slice(0, Math.max(0, spec.indexOf("/")))).filter((provider) => provider !== ""))];
+  return [
+    ...new Set([models.harness, models.coding].map((modelId) => modelId.slice(0, Math.max(0, modelId.indexOf("/")))).filter((provider) => provider !== "")),
+  ];
 }

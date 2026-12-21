@@ -6,7 +6,7 @@ import { clientIdentity, currentChat, currentPlace, maskSecrets, onModelEvent, t
 import { readProjectConfig, ensureInScratch, isProjectDir, turriDirOf } from "../project/index.ts";
 import type { DiffWhere } from "../plain/index.ts";
 
-/** A functional spec a pulse covers: the module whose spec it is - the pulse's own, or one below it - and its func-id there. */
+/** A functional spec a pulse covers: the module whose memento it is - the pulse's own, or one below it - and its func-id there. */
 export interface PulseSpec {
   module: string;
   funcId: string;
@@ -136,7 +136,7 @@ export type LedgerEvent =
   // The work loop: what it planned, halted and stopped.
   | { kind: "loop.halted"; why: string; track: "code" | "conformance" }
   | { kind: "loop.stopped"; why: string }
-  // A pure rename made by turri itself - records and labels, no agent: a func-id, or a scenario-id of the functional spec `spec`.
+  // A pure rename made by turri itself - records and labels, no agent: a func-id, or a scenario-id of the functional spec `memento`.
   | { kind: "loop.renamed"; what: "func-id" | "scenario-id"; from: string; to: string; spec: string }
   | { kind: "planner.failed"; step: "group" | "place" | "title"; error: string }
   | { kind: "planner.fellBack"; step: "group" | "place" | "title"; why: string }

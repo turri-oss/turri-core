@@ -57,14 +57,14 @@ export interface RunSkillOptions {
   /** "provider/model-id" for the executor and the judges. Omitted: pi's default. */
   model?: string;
   /** Lets steps build functionalities in the background while the interview continues. */
-  renderQueue?: object;
+  regenerationQueue?: object;
   /** What the user has already said, so the skill does not re-ask it. */
   context?: string;
   /** Pick up the run of this skill that was interrupted here, rather than start a new one. */
   resume?: boolean;
   /**
    * Tools the conversation's agent has that the skill's agent needs as well, because the person
-   * talks to the skill's agent while it runs - choosing the render model, for one.
+   * talks to the skill's agent while it runs - choosing the coding model, for one.
    */
   sharedTools?: ToolDefinition[];
   /**
@@ -89,7 +89,7 @@ export async function runSkill(opts: RunSkillOptions): Promise<RunSkillResult> {
   return withStopSignal(opts.signal, () =>
     runStoppable({
       ...opts,
-      ...(opts.renderQueue !== undefined ? { renderQueue: clearOfStop(opts.renderQueue) } : {}),
+      ...(opts.regenerationQueue !== undefined ? { regenerationQueue: clearOfStop(opts.regenerationQueue) } : {}),
       ...(opts.loopTools !== undefined ? { loopTools: opts.loopTools.map(clearOfStop) } : {}),
     }),
   );
@@ -172,7 +172,7 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     );
     if (capsQuestions) customTools.push(createEndQuestionsTool(questions));
   }
-  if (opts.renderQueue !== undefined) {
+  if (opts.regenerationQueue !== undefined) {
     customTools.push(...createReviewTools(liveProxy));
     for (const tool of opts.loopTools ?? []) {
       if (tool.name === "drift") customTools.push(withReviewNote(tool, liveProxy));
@@ -193,7 +193,7 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     customTools,
     tools: [...builtins, ...names],
     model: opts.model,
-    // A skill writes specs; the rules it is held to are in its system prompt - and what this machine can build, so the
+    // A skill writes mementos; the rules it is held to are in its system prompt - and what this machine can build, so the
     // stack it offers or chooses is one that can be regenerated here.
     rules: true,
     system: [toolchainsBlock(), projectAgentsBlock(projectAgentsFiles(opts.cwd), { code: false })].filter((part) => part !== "").join("\n\n"),
@@ -266,7 +266,7 @@ async function runStoppable(opts: RunSkillOptions): Promise<RunSkillResult> {
     const continuous = liveStep.gate!.continuous!;
     holder.reviewer = createLiveReviewer({
       cwd: opts.cwd,
-      spec: continuous,
+      policy: continuous,
       rubric: readRubric(skill, continuous),
       executor,
       defaultModel: opts.model,

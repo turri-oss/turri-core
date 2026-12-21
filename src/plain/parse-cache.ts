@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { statSync, readFileSync, type Dirent, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { withScopedReads } from "./files.ts";
-import type { MarshalledPlainSource } from "./spec.ts";
+import type { MarshalledPlainSource } from "./memento.ts";
 import { PLAIN_SOURCE_FILE_EXTENSION } from "./frontmatter.ts";
 
 /** What the linked files a parse looked for are now: there or not, their size and time. */
@@ -108,7 +108,7 @@ export function keptForParse<T>(key: string, compute: () => T): T {
  * Parses kept between calls, each with what the files it could have read were when it was made: every file directly
  * in the template folders and the current one - its name, size and modification time, and a .plain file's text - and
  * every linked file it looked for, there or not.
- * The same fingerprint, the same parse: a spec is parsed again only once something it could read has changed. A
+ * The same fingerprint, the same parse: a memento is parsed again only once something it could read has changed. A
  * copy is handed out, so no caller can change what is kept. Bounded, oldest out first.
  */
 interface KeptParse {

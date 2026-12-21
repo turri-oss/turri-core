@@ -9,7 +9,9 @@
 
 # @turri-dev/core
 
-**turri** is the first coding agent with the power of [regenerative software](https://chadfowler.com/regenerative-software/): you maintain the system's definition in [\*\*\*plain](https://plainlang.org/), and **turri** regenerates the code from it and proves the code conforms to it.
+**turri** is the first coding agent with the power of [regenerative software](https://chadfowler.com/regenerative-software/): you maintain the **memento** in [\*\*\*plain](https://plainlang.org/), and **turri** regenerates the code from it and proves the code conforms to it.
+
+A **memento** is the shared memory of the software: what it must do, the decisions and constraints that shape it, and why they matter. Code is one implementation. The memento defines the set of valid implementations. Keep it current so people and agents can change or rebuild the software long after the original conversation ends.
 
 This is **turri**'s core: everything that decides and does - the session and its chats, the work loop, its pulses and their agents, the sandbox, launch, capture, the ledger, the \*\*\*plain parser, the skills and rules in `genome/` and the standard library in `stdlib/` - built on [pi](https://pi.dev). It has no terminal UI and no command line: it is one interface every front end builds on - **turri**'s CLI, [turri desktop](https://github.com/turri-oss/turri-desktop), an editor's extension - or none, for unattended work. The CLI and turri desktop are moving onto it; until they do, both import turri as `@turri-dev/cli`.
 

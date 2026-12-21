@@ -1,9 +1,9 @@
 import { BASE_FUNCTIONAL_SPECS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type DiffWhere } from "../plain/index.ts";
-import { diffFileTexts, resourceDiff, testPlainFileText, type SpecChange, type TestPlainPath } from "./spec-steps.ts";
+import { diffFileTexts, resourceDiff, testPlainFileText, type PlainChange, type TestPlainPath } from "./plain-steps.ts";
 
 /**
- * A job's change as its agent is given it, for the panels: the same items `describeSpecChange` writes into
- * `<spec change>` - what the job's functional specs use, from the module's own file and from the files it
+ * A job's change as its agent is given it, for the panels: the same items `describeMementoChange` writes into
+ * `<memento change>` - what the job's functional specs use, from the module's own file and from the files it
  * imports and requires alike - laid out as a diff the panels already show (`diff-view.ts`). Each section is
  * a block under its header, each item as its file writes it - a functional spec under its `# <func-id>` heading -
  * so placed in the .plain files (`locateDiffLines`) every line is shown in the file it is written
@@ -37,7 +37,7 @@ function itemLines(serialized: string | undefined): string[] {
  * item's lines taken out, an added one's put in, a changed one's both. A change to what a linked file holds
  * follows, as the step's own diff has it.
  */
-export function changeDiff(changes: SpecChange[], file: string, testPlain?: TestPlainView): string {
+export function changeDiff(changes: PlainChange[], file: string, testPlain?: TestPlainView): string {
   return laidOut(changes, file, false, testPlain).diff;
 }
 
@@ -49,17 +49,17 @@ export interface TestPlainView {
 
 /**
  * `changeDiff`, each section's items in the order they are written - by file, then by line - rather than in the
- * order the spec is read in, which puts a concept after those it uses: placed by `locate`, as the panels place it.
+ * order the memento is read in, which puts a concept after those it uses: placed by `locate`, as the panels place it.
  */
 export function changeDiffInFiles(
-  changes: SpecChange[],
+  changes: PlainChange[],
   file: string,
   locate: (diff: string) => DiffWhere,
   testPlain?: TestPlainView,
 ): { diff: string; where: DiffWhere } {
   const first = laidOut(changes, file, false, testPlain);
   const where = locate(first.diff);
-  const placeOf = (change: SpecChange) => {
+  const placeOf = (change: PlainChange) => {
     const at = where[first.starts.get(change) ?? -1];
     return at === undefined ? undefined : { file: at.file, line: at.line };
   };
@@ -78,8 +78,8 @@ export function changeDiffInFiles(
  * The diff, and the line each change starts on in it. `asGiven`: each section's items in the order given. `testPlain`: a
  * conformance job's - a functional spec whose scenarios changed has its test plain file's diff after the module's.
  */
-function laidOut(changes: SpecChange[], file: string, asGiven = false, testPlain?: TestPlainView): { diff: string; starts: Map<SpecChange, number> } {
-  const starts = new Map<SpecChange, number>();
+function laidOut(changes: PlainChange[], file: string, asGiven = false, testPlain?: TestPlainView): { diff: string; starts: Map<PlainChange, number> } {
+  const starts = new Map<PlainChange, number>();
   const sections = [...new Set(changes.map((change) => change.section))].sort(
     (a, b) => (ORDER.indexOf(a) === -1 ? ORDER.length : ORDER.indexOf(a)) - (ORDER.indexOf(b) === -1 ? ORDER.length : ORDER.indexOf(b)),
   );
@@ -97,7 +97,7 @@ function laidOut(changes: SpecChange[], file: string, asGiven = false, testPlain
       const after = change.kind === "remove" ? [] : itemLines(change.after);
       // Where it is found: its first line now, or - removed - its first line as it was.
       starts.set(change, offset + body.length + (change.kind === "change" && after.length > 0 ? before.length : 0));
-      // Only what a file it links holds changed: the item as it is, the file's change after the spec's.
+      // Only what a file it links holds changed: the item as it is, the file's change after the memento's.
       if (change.kind === "change" && before.join("\n") === after.join("\n")) {
         body.push(...after.map((line) => ` ${line}`));
         continue;
@@ -113,7 +113,7 @@ function laidOut(changes: SpecChange[], file: string, asGiven = false, testPlain
 }
 
 /** Whether a change to a functional spec is to its scenarios alone: its text, and all else of it, as it was. */
-function scenariosOnly(change: SpecChange): boolean {
+function scenariosOnly(change: PlainChange): boolean {
   if (change.kind !== "change" || change.before === undefined || change.after === undefined) return false;
   const rest = (serialized: string) => {
     try {
@@ -132,7 +132,7 @@ function scenariosOnly(change: SpecChange): boolean {
  * them - a functional spec with no scenarios has no file, so a new one is added whole and one whose scenarios all went is
  * taken out whole.
  */
-function testPlainDiffs(changes: SpecChange[], testPlain: TestPlainView): string {
+function testPlainDiffs(changes: PlainChange[], testPlain: TestPlainView): string {
   const scenarioCarrier = (line: string | undefined) => {
     if (line === undefined) return undefined;
     try {
@@ -166,6 +166,6 @@ function testPlainDiffs(changes: SpecChange[], testPlain: TestPlainView): string
 }
 
 /** The changes a job's agent works from: a code job's leave out the test reqs, which are the conformance job's. */
-export function agentChanges(changes: SpecChange[], track: "code" | "conformance"): SpecChange[] {
+export function agentChanges(changes: PlainChange[], track: "code" | "conformance"): PlainChange[] {
   return track === "conformance" ? changes : changes.filter((change) => change.section !== TEST_REQUIREMENTS);
 }

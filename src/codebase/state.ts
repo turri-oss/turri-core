@@ -1,7 +1,7 @@
 import { DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, sectionMarkdown, TEST_REQUIREMENTS, type MarshalledPlainSource, type ScenarioText } from "../plain/index.ts";
 
 /**
- * A module's spec as the prompts read it: the sections every functional spec shares, and a
+ * A module's memento as the prompts read it: the sections every functional spec shares, and a
  * functional spec a module inherits. What the code and the tests are built from is in `records.ts`.
  */
 

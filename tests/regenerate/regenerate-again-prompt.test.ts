@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildSpecDiffPrompt, describeSpecChange, reviewedSpec } from "../../src/regenerate/prompt.ts";
+import { buildPlainDiffPrompt, describeMementoChange, reviewedMemento } from "../../src/regenerate/prompt.ts";
 import { unitReviewTask } from "../../src/review/unit-review.ts";
-import { changesBetween, serializeTree } from "../../src/plan/spec-steps.ts";
+import { changesBetween, serializeTree } from "../../src/plan/plain-steps.ts";
 
 describe("the exact change shown to an agent", () => {
   it("pairs definitions by concept, omits moves and orders mixed changes by section", () => {
     const resource = (digest: string) => JSON.stringify({ markdown: "See the file.", linked_resources: [{ target: "guide.txt", digest }], module: "base" });
     const moved = JSON.stringify({ markdown: "- :Moved: unchanged." });
-    const text = describeSpecChange(
+    const text = describeMementoChange(
       [
         { id: "req", section: "implementation reqs", kind: "change", position: 3, before: resource("one"), after: resource("two") },
         {
@@ -77,12 +77,12 @@ Removed:
   it("falls back to the no-change message for moves and test requirements alone", () => {
     const moved = "- :Keep: stays the same.";
     expect(
-      describeSpecChange([
+      describeMementoChange([
         { id: "test", section: "test reqs", kind: "add", position: 1, after: "Not for the coder." },
         { id: "remove", section: "definitions", kind: "remove", position: 1, before: moved },
         { id: "add", section: "definitions", kind: "add", position: 2, after: moved },
       ]),
-    ).toBe("Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.");
+    ).toBe("Nothing the code is built from changes: the change is only in how the memento is laid out, or in the test reqs.");
   });
 });
 
@@ -106,14 +106,14 @@ describe("a functional spec regenerated again, as the coding agent reads it", ()
     const specs = (marked["functional specs"] as Array<{ markdown: string }>).map((entry, index) =>
       index === 1 ? { ...entry, regenerate_again: true } : entry,
     );
-    const text = describeSpecChange(changesBetween(serializeTree({ ...marked, "functional specs": specs }), serializeTree(marked)));
+    const text = describeMementoChange(changesBetween(serializeTree({ ...marked, "functional specs": specs }), serializeTree(marked)));
     expect(text).toContain('<functional specs change="1 to regenerate again">');
     expect(text).toContain("To regenerate again - built already, and regenerated again:\n  functional spec `show-feed`:\n    Show the feed.");
     expect(text).not.toContain("before:");
   });
 });
 
-describe("a spec change, as the coding agent reads it", () => {
+describe("a memento change, as the coding agent reads it", () => {
   const before = tree(
     ["- :Api: is the API, described in `api.md`.", "- :Token: is a token."],
     ["- :Implementation: builds photo URLs from `photo_url`."],
@@ -127,13 +127,13 @@ describe("a spec change, as the coding agent reads it", () => {
       ["show-feed", "Show :Feed: at `/`.\n  - Newest first."],
     ],
   );
-  const text = describeSpecChange(changesBetween(serializeTree(before), serializeTree(after)));
+  const text = describeMementoChange(changesBetween(serializeTree(before), serializeTree(after)));
 
   it("is told section by section, each with what was added, changed and removed", () => {
     expect(text).toMatch(/^<definitions change="2 added, 2 changed">\n/);
     expect(text).toContain('<implementation reqs change="1 changed">');
     expect(text).toContain('<functional specs change="1 added">');
-    // Each section in its tag, closed - the tags every agent reads a spec in, never the ***headings*** of the file.
+    // Each section in its tag, closed - the tags every agent reads a memento in, never the ***headings*** of the file.
     for (const tag of ["definitions", "implementation reqs", "functional specs"]) expect(text).toContain(`</${tag}>`);
     expect(text).not.toContain("***");
   });
@@ -154,35 +154,35 @@ describe("a spec change, as the coding agent reads it", () => {
   });
 
   it("goes into the prompt in place of the raw diff", () => {
-    const prompt = buildSpecDiffPrompt({
+    const prompt = buildPlainDiffPrompt({
       moduleName: "app",
       diff: "@@ -1 +1 @@\n-raw\n+diff",
       changes: changesBetween(serializeTree(before), serializeTree(after)),
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never,
+      mementoSections: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never,
       funcIds: [],
       required: [],
       linkedResources: [],
       empty: false,
     });
-    expect(prompt).toContain('<spec change>\n<definitions change="2 added, 2 changed">');
+    expect(prompt).toContain('<memento change>\n<definitions change="2 added, 2 changed">');
     expect(prompt).not.toContain("+diff");
   });
 
   it("is what the unit test review is shown too, told that behaviour is what a functional spec or a req states", () => {
-    const spec = reviewedSpec({
+    const memento = reviewedMemento({
       moduleName: "app",
-      specifications: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never,
+      mementoSections: { definitions: [], "implementation reqs": [], "test reqs": [], "functional specs": [] } as never,
       funcIds: [],
       change: text,
     });
-    const prompt = unitReviewTask({ buildDir: "/code", what: "the spec change to module `app`", spec, forChange: true });
-    expect(prompt).toContain(`<new in this work>\n<spec change>\n${text}\n</spec change>\n</new in this work>`);
+    const prompt = unitReviewTask({ buildDir: "/code", what: "the memento change to module `app`", memento, forChange: true });
+    expect(prompt).toContain(`<new in this work>\n<memento change>\n${text}\n</memento change>\n</new in this work>`);
     expect(prompt).toContain("Behaviour is what a functional spec or an implementation req states.");
     expect(prompt).toContain("a page, a component or a record that only <definitions> name");
   });
 });
 
-describe("a functional spec with acceptance scenarios, in a spec change", () => {
+describe("a functional spec with acceptance scenarios, in a memento change", () => {
   // As the parser gives them: each scenario its id and its text.
   const withTests = (specs: Array<{ id: string; markdown: string; tests: Array<[string, string]> }>) => ({
     "functional specs": specs.map(({ id, markdown, tests }) => ({ id, markdown, acceptance_tests: tests.map(([scenario, text]) => ({ id: scenario, text })) })),
@@ -205,7 +205,7 @@ describe("a functional spec with acceptance scenarios, in a spec change", () => 
       tests: [["faces", "The normal at (1,0.5,-0.8) should be (1,0,0)\nand at (-1,-0.2,0.9) should be (-1,0,0)."]],
     },
   ]);
-  const text = describeSpecChange(changesBetween(serializeTree(before), serializeTree(after)));
+  const text = describeMementoChange(changesBetween(serializeTree(before), serializeTree(after)));
 
   it("shows each scenario's id and text, never the object it is parsed into", () => {
     expect(text).not.toContain("[object Object]");

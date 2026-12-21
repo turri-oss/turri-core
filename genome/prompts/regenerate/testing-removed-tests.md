@@ -4,7 +4,7 @@ Tests disappeared while you were working:
 {{removals}}
 
 Removing {{subject}} is only acceptable when a test asserts nothing meaningful - a test that
-cannot fail, duplicates another exactly, or tests a thing the specification does not require.
+cannot fail, duplicates another exactly, or tests a thing the memento does not require.
 A test that is inconvenient, slow, or currently failing is not a reason to remove it.
 
 Restore every test you removed, unless it meets that bar. If a removal does meet it, keep it

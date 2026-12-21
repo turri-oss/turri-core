@@ -42,7 +42,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 
 const { repairTestingScript } = await import("../../src/healing/script-repair.ts");
 const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
-const { renderPrompt } = await import("../../src/prompts/prompts.ts");
+const { formatPrompt } = await import("../../src/prompts/prompts.ts");
 
 const BROKEN = '#!/usr/bin/env bash\n.venv/bin/python -m isort --isolated --check-only "$2" || CHECKS=1\n';
 const FIXED = '#!/usr/bin/env bash\n.venv/bin/python -m isort --check-only "$2" || CHECKS=1\n';
@@ -61,7 +61,7 @@ const submit = (session: StubSession, fixed: boolean) =>
 
 const repair = () =>
   repairTestingScript({
-    job: { id: "ae695651", summary: "source.plain spec diff conformance" },
+    job: { id: "ae695651", summary: "source.plain ***plain diff conformance" },
     fault: { why: FINDING },
     projectDir: project,
     harnessDir: PACKAGE_ROOT,
@@ -100,7 +100,7 @@ describe("repairing a testing script a pulse stopped on", () => {
   it("is an agent of its own on the main chat model, given what is wrong and the skill that writes the script as its rules", async () => {
     agent = async (session) => void (await submit(session, false));
     await repairTestingScript({
-      job: { id: "ae695651", summary: "source.plain spec diff conformance" },
+      job: { id: "ae695651", summary: "source.plain ***plain diff conformance" },
       fault: { why: FINDING, kind: "conformance", script: script() },
       projectDir: project,
       harnessDir: PACKAGE_ROOT,
@@ -167,6 +167,6 @@ describe("repairing a testing script a pulse stopped on", () => {
 
   it("is asked once more for its result when its turn ends without one", async () => {
     expect(await repair()).toBeUndefined();
-    expect(asked.at(-1)).toBe(renderPrompt("regenerate/script-repair-no-result"));
+    expect(asked.at(-1)).toBe(formatPrompt("regenerate/script-repair-no-result"));
   });
 });

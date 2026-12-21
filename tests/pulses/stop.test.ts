@@ -106,9 +106,9 @@ describe("stopping a job", () => {
       if (name === "a") await opened;
       return { report: name };
     };
-    const a = jobs.start({ kind: "render", summary: "a", lanes: ["m"], run: run("a") });
-    const b = jobs.start({ kind: "render", summary: "b", lanes: ["m"], run: run("b") });
-    const c = jobs.start({ kind: "render", summary: "c", lanes: ["m"], run: run("c") });
+    const a = jobs.start({ kind: "regenerate", summary: "a", lanes: ["m"], run: run("a") });
+    const b = jobs.start({ kind: "regenerate", summary: "b", lanes: ["m"], run: run("b") });
+    const c = jobs.start({ kind: "regenerate", summary: "c", lanes: ["m"], run: run("c") });
 
     expect(jobs.stop(b.id)?.status).toBe("stopped");
     release();
@@ -123,14 +123,14 @@ describe("stopping a job", () => {
     const { opened, release } = gate();
     const order: string[] = [];
     const a = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "a",
       lanes: ["m"],
       run: async () => (order.push("a start"), await opened, order.push("a end"), { report: "" }),
     });
-    const b = jobs.start({ kind: "render", summary: "b", lanes: ["m"], run: async () => ({ report: "" }) });
+    const b = jobs.start({ kind: "regenerate", summary: "b", lanes: ["m"], run: async () => ({ report: "" }) });
     jobs.stop(b.id);
-    const c = jobs.start({ kind: "render", summary: "c", lanes: ["m"], run: async () => (order.push("c"), { report: "" }) });
+    const c = jobs.start({ kind: "regenerate", summary: "c", lanes: ["m"], run: async () => (order.push("c"), { report: "" }) });
 
     expect(c.status).toBe("queued");
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -146,7 +146,7 @@ describe("stopping a job", () => {
     const agent = stallingSession();
     let turns = 0;
     const job = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "a",
       run: async () => {
         turns += 1;
@@ -167,14 +167,14 @@ describe("stopping a job", () => {
 
   it("will not stop a job that has already finished", async () => {
     const jobs = createJobRegistry();
-    const job = jobs.start({ kind: "render", summary: "a", run: async () => ({ report: "" }) });
+    const job = jobs.start({ kind: "regenerate", summary: "a", run: async () => ({ report: "" }) });
     await jobs.wait(job.id);
     expect(jobs.stop(job.id)).toBeUndefined();
     expect(job.status).toBe("succeeded");
   });
 });
 
-describe("a spec that contradicts itself, for the person", () => {
+describe("a memento that contradicts itself, for the person", () => {
   it("says exactly which two functional specs, as they read, what cannot hold - and that the decision is theirs", async () => {
     const { describeSpecConflict } = await import("../../src/regenerate/stop-report.ts");
     const text = describeSpecConflict({
@@ -198,7 +198,7 @@ describe("a spec that contradicts itself, for the person", () => {
     expect(text.match(/register says 400/g)).toHaveLength(1);
     expect(text).toContain("found 3 times");
     expect(text).toContain("only you can say what is meant");
-    // Nothing of the code or the tests: the spec is all the person works on.
+    // Nothing of the code or the tests: the memento is all the person works on.
     expect(text).not.toContain("plain_modules");
   });
 });

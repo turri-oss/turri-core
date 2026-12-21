@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { agentChanges, changeDiff, changeDiffInFiles } from "../../src/plan/change-view.ts";
 import { locateDiffLines } from "../../src/plain/diff-where.ts";
-import type { SpecChange } from "../../src/plan/spec-steps.ts";
+import type { PlainChange } from "../../src/plan/plain-steps.ts";
 
 const item = (markdown: string, extra: Record<string, unknown> = {}) => JSON.stringify({ markdown, ...extra });
-const add = (section: string, position: number, markdown: string, extra?: Record<string, unknown>): SpecChange => ({
+const add = (section: string, position: number, markdown: string, extra?: Record<string, unknown>): PlainChange => ({
   id: `${section}-${position}`,
   section,
   kind: "add",
@@ -53,7 +53,7 @@ describe("a job's change as its agent is given it", () => {
     expect(diff).not.toContain(":Board: is a grid");
   });
 
-  it("puts each file's items in the order the file has them, not the order the spec is read in", () => {
+  it("puts each file's items in the order the file has them, not the order the memento is read in", () => {
     const later = add("definitions", 1, "- :Board: is a grid.");
     const earlier = add("definitions", 2, "- :User: is a person.");
     const { diff } = changeDiffInFiles([later, earlier], "app.plain", locate);
@@ -79,7 +79,7 @@ describe("a job's change as its agent is given it", () => {
   });
 
   it("lays out a conformance job's changed scenarios as a diff of the functional spec's test plain file alone - nothing of the module's file, which did not change", () => {
-    const change: SpecChange = {
+    const change: PlainChange = {
       id: "f",
       section: "functional specs",
       kind: "change",
@@ -106,7 +106,7 @@ describe("a job's change as its agent is given it", () => {
       { id: "creates", text: "It answers 201." },
       { id: "codes-differ", text: "Two codes differ." },
     ];
-    const added: SpecChange = {
+    const added: PlainChange = {
       id: "f",
       section: "functional specs",
       kind: "change",
@@ -120,7 +120,7 @@ describe("a job's change as its agent is given it", () => {
     };
     const block = changeDiff([added], "shorty.plain", view).split("diff --git a/tests/shorty/create-link.plain")[1]!;
     expect(block.split("\n").filter((line) => /^[-+](?![-+]{2} )/.test(line))).toEqual(["+", "+# url-echoed", "+The url comes back as given."]);
-    const fresh: SpecChange = {
+    const fresh: PlainChange = {
       id: "f",
       section: "functional specs",
       kind: "change",
@@ -139,7 +139,7 @@ describe("a job's change as its agent is given it", () => {
 
   it("keeps a functional spec in the module's file when its text changed with its scenarios - its scenarios in its test plain file", () => {
     const view = { module: "shorty", pathOf: (funcId: string) => `tests/shorty/${funcId}.plain` };
-    const both: SpecChange = {
+    const both: PlainChange = {
       id: "f",
       section: "functional specs",
       kind: "change",

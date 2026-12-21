@@ -16,22 +16,22 @@ const withSpecs = `${scaffold}\n***functional specs***\n\n# say-hello\nSay hello
 
 describe("a job's lanes", () => {
   it("are its module's folder from the first job on - the scaffold before any functional spec - so every job on the module waits for the one before", () => {
-    const spec = join(root, "asana.plain");
-    writeFileSync(spec, scaffold);
-    const early = moduleLanes(spec);
-    writeFileSync(spec, withSpecs);
-    const later = moduleLanes(spec);
+    const writeModule = join(root, "asana.plain");
+    writeFileSync(writeModule, scaffold);
+    const early = moduleLanes(writeModule);
+    writeFileSync(writeModule, withSpecs);
+    const later = moduleLanes(writeModule);
     expect(early).toContain(join(root, "plain_modules", "asana"));
     expect(later).toContain(join(root, "plain_modules", "asana"));
   });
 
-  it("still hold the module's folder for a spec that does not parse", () => {
-    const spec = join(root, "asana.plain");
-    writeFileSync(spec, "***functional specs***\n\n- :Undefined: says hello.\n  broken indentation\n\t- here\n");
-    expect(moduleLanes(spec)).toContain(join(root, "plain_modules", "asana"));
+  it("still hold the module's folder for a memento that does not parse", () => {
+    const writeModule = join(root, "asana.plain");
+    writeFileSync(writeModule, "***functional specs***\n\n- :Undefined: says hello.\n  broken indentation\n\t- here\n");
+    expect(moduleLanes(writeModule)).toContain(join(root, "plain_modules", "asana"));
   });
 
-  it("take in every module the spec requires", () => {
+  it("take in every module the memento requires", () => {
     writeFileSync(join(root, "base.plain"), withSpecs);
     writeFileSync(
       join(root, "app.plain"),

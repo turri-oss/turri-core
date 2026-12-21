@@ -31,7 +31,7 @@ import {
 import { machineChange, machineChangeReason } from "../sandbox/index.ts";
 import { projectDirOf, turriDirOf } from "../project/index.ts";
 import { ask, BEGIN, createExecutor } from "../agent/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import type { Launch, LaunchOutcome } from "./launch-track.ts";
 
 /**
@@ -349,8 +349,8 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
     tools: [...fileTools.map((tool) => tool.name), "bash", ...tools.map((tool) => tool.name)],
     ...(input.model !== undefined ? { model: input.model } : {}),
     role: "launch",
-    system: renderPrompt("launch/launch-agent-system", { dir }),
-    task: renderPrompt("launch/launch-agent", {
+    system: formatPrompt("launch/launch-agent-system", { dir }),
+    task: formatPrompt("launch/launch-agent", {
       afterPulse: "pulse" in launch.cause,
       codebase: launch.codebase,
       title: "pulse" in launch.cause ? launch.cause.title : "",
@@ -383,7 +383,7 @@ export async function runLaunchAgent(input: LaunchAgentInput): Promise<LaunchOut
     const said = await ask(executor, BEGIN, input.onDelta);
     if (submitted.outcome !== undefined) return checked(submitted.outcome);
     // Ended without saying how it went: asked once more, then taken as not launched.
-    const again = await ask(executor, renderPrompt("launch/launch-agent-submit"), input.onDelta);
+    const again = await ask(executor, formatPrompt("launch/launch-agent-submit"), input.onDelta);
     return submitted.outcome !== undefined
       ? checked(submitted.outcome)
       : { launched: false, summary: again.trim() || said.trim() || "The launch agent ended without saying how it went." };

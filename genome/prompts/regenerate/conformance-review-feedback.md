@@ -5,6 +5,6 @@ The conformance suite and the unit tests pass. A review of the tests found how t
 {{problems}}
 
 Fix every one: implement what is missing, and make what is bad test the software black box and as the
-specification says. Then run the suite. One you are sure the review is wrong about, decline, and say why.
+memento says. Then run the suite. One you are sure the review is wrong about, decline, and say why.
 {{submitAfterReview}}
 {{reviewLesson}}

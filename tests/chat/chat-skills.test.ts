@@ -13,11 +13,11 @@ describe("the pi skills the conversation is not offered", () => {
   });
 
   it("leaves out a skill turri runs itself, by its name, whatever it says it is about", () => {
-    expect(supersededByTurri({ name: "break-down-func-spec", description: "Break a spec that is too complex into smaller ones." }, turriRuns)).toBe(true);
+    expect(supersededByTurri({ name: "break-down-func-spec", description: "Break a memento that is too complex into smaller ones." }, turriRuns)).toBe(true);
     expect(supersededByTurri({ name: "release-notes", description: "Write the release notes." }, turriRuns)).toBe(true);
   });
 
-  it("leaves out another tool's skills for ***plain specs and their testing scripts", () => {
+  it("leaves out another tool's skills for ***plain modules and their testing scripts", () => {
     expect(supersededByTurri({ name: "forge-plain", description: "Turn an idea into a ***plain project." }, turriRuns)).toBe(true);
     expect(
       supersededByTurri(

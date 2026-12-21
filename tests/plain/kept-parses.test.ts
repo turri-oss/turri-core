@@ -6,7 +6,7 @@ import { parsePlainFile, plainFileParser } from "../../src/plain/parser.ts";
 import { sectionOf } from "../../src/plain/sections.ts";
 import { withParseCache } from "../../src/plain/parse-cache.ts";
 import { renderToMarkdown } from "../../src/plain/markdown.ts";
-import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
+import type { MarshalledPlainSource } from "../../src/plain/memento.ts";
 
 let dir: string;
 beforeEach(() => {

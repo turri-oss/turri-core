@@ -13,9 +13,9 @@ Write a short mapping of **meaning → old forms → new forms**, including exam
 
 | Meaning | Rename | Keep distinct |
 | --- | --- | --- |
-| Producing code or tests | `render` → `regenerate`, `rendering` → `regeneration` | Drawing a view or formatting a prompt, e.g. `renderPrompt` |
+| Producing code or tests | `render` → `regenerate`, `rendering` → `regeneration`, `renderer` → `regeneration engine` | Drawing a view, producing a PDF or formatting a prompt, e.g. `PdfRenderer` and `formatPrompt` |
 | General description of the software | `spec` → `memento`, `SpecSnapshot` → `MementoSnapshot`, `snapshotSpec` → `snapshotMemento` | A particular functional spec, its func-id and its scenarios |
-| Concrete language artefact | `spec diff` → `***plain diff`, `renderSpecDiff` → `regeneratePlainDiff` | The literal `.plain` extension and language syntax |
+| Concrete language artefact | `spec diff` → `\*\*\*plain diff`, `renderSpecDiff` → `regeneratePlainDiff` | The literal `.plain` extension and language syntax |
 
 Use `spec` deliberately only for a functional spec of \*\*\*plain. A matching substring is not enough: `spec` in a third-party API, a model identifier or an unrelated English word may have a different meaning. Follow the repository's casing unless the user specifies it. For a lasting vocabulary decision, update the glossary and the root guidance.
 

@@ -23,8 +23,8 @@ describe("what a background job is doing", () => {
       await tick();
       return { report: "done" };
     };
-    const a = jobs.start({ kind: "render", summary: "a", run: run("a") });
-    const b = jobs.start({ kind: "render", summary: "b", run: run("b") });
+    const a = jobs.start({ kind: "regenerate", summary: "a", run: run("a") });
+    const b = jobs.start({ kind: "regenerate", summary: "b", run: run("b") });
     await Promise.all([jobs.wait(a.id), jobs.wait(b.id)]);
 
     expect(a.stage).toBe("a: writing code");
@@ -35,7 +35,7 @@ describe("what a background job is doing", () => {
   it("keeps only the most recent activity", async () => {
     const jobs = createJobRegistry();
     const job = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "x",
       run: async () => {
         for (let i = 0; i < 20; i += 1) reportActivity(`line ${i}`);
@@ -51,7 +51,7 @@ describe("what a background job is doing", () => {
     let changes = 0;
     const jobs = createJobRegistry({ onChange: () => (changes += 1) });
     const job = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "x",
       run: async () => {
         reportStage("one");
@@ -70,7 +70,7 @@ describe("what a background job is doing", () => {
   it("keeps the clock when only the words change", async () => {
     const jobs = createJobRegistry();
     const job = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "x",
       run: async () => {
         reportNow("preparing a tool call");
@@ -95,7 +95,7 @@ describe("work stopped outside a job", () => {
     await withStopSignal(stop.signal, async () => {
       expect(currentStopSignal()).toBe(stop.signal);
       const job = jobs.start({
-        kind: "render",
+        kind: "regenerate",
         summary: "a",
         run: async () => {
           inJob = currentStopSignal();

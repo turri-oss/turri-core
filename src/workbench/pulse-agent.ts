@@ -7,7 +7,7 @@ import { CODER_COMPACTION, CONFORMANCE_COMPACTION } from "./compaction.ts";
 
 type ExecutorOptions = Parameters<typeof createExecutor>[0];
 type Tool = ExecutorOptions["customTools"][number];
-type Workspace = { buildDir: string; specFolder: string; label: string } & ({ role: "coding" } | { role: "conformance"; testsDir: string });
+type Workspace = { buildDir: string; resourceFolder: string; label: string } & ({ role: "coding" } | { role: "conformance"; testsDir: string });
 interface AgentTask {
   task: string;
   model?: string;
@@ -35,13 +35,13 @@ export class PulseAgentSession {
   #response = "";
 
   constructor(space: Workspace) {
-    const { buildDir, role, specFolder, label } = space;
+    const { buildDir, role, resourceFolder, label } = space;
     this.#role = role;
     this.#cwd = space.role === "coding" ? buildDir : space.testsDir;
     this.#label = label;
     // Only conformance may edit both folders. The linked resources are always read-only.
     const write = space.role === "coding" ? [buildDir] : [space.testsDir, buildDir];
-    this.#fence = confinedTools({ workdir: this.#cwd, read: [...write, specFolder], write, reportsEnvironment: true });
+    this.#fence = confinedTools({ workdir: this.#cwd, read: [...write, resourceFolder], write, reportsEnvironment: true });
     this.notes = notesForSession(this.#cwd, label);
     const dirs = space.role === "coding" ? [buildDir] : [buildDir, space.testsDir];
     this.loop = createLoopWatch(...dirs);
@@ -79,7 +79,7 @@ export class PulseAgentSession {
         ...input.checks.map((tool) => tool.name),
         ...services.names,
         "update_notes",
-        "report_spec_gap",
+        "report_memento_gap",
         ...conflict.map((tool) => tool.name),
         "submit_work",
         "copy_resource",

@@ -40,17 +40,17 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe("a module's history", () => {
   it("commits what a step changed, and nothing when it changed nothing", () => {
     writeFileSync(join(code, "app.py"), "print(1)\n");
-    const first = recordHistory(code, "render app fs 1: hello (unit tests pass)");
+    const first = recordHistory(code, "regenerate app fs 1: hello (unit tests pass)");
     expect(first).toMatch(/^[0-9a-f]+$/);
     expect(recordHistory(code, "nothing happened")).toBeUndefined();
 
     writeFileSync(join(code, "app.py"), "print(2)\n");
-    recordHistory(code, "render app fs 2: more (unit tests pass)");
+    recordHistory(code, "regenerate app fs 2: more (unit tests pass)");
     expect(
       historyLog(code)
         .split("\n")
         .map((line) => line.split("  ").at(-1)),
-    ).toEqual(["render app fs 2: more (unit tests pass)", "render app fs 1: hello (unit tests pass)"]);
+    ).toEqual(["regenerate app fs 2: more (unit tests pass)", "regenerate app fs 1: hello (unit tests pass)"]);
     expect(historyShow(code, head(code)!)).toContain("+print(2)");
   });
 
@@ -72,7 +72,7 @@ describe("a module's history", () => {
     writeFileSync(join(code, "__pycache__", "app.cpython.pyc"), "x");
     mkdirSync(join(root, "plain_modules", "app", "tests"));
     writeFileSync(join(root, "plain_modules", "app", "tests", "test_app.sh"), "exit 0\n");
-    recordHistory(code, "render");
+    recordHistory(code, "regenerate");
     expect(tracked(join(root, "plain_modules", "app")).sort()).toEqual(["code/app.py", "tests/test_app.sh"]);
   });
 
@@ -80,14 +80,14 @@ describe("a module's history", () => {
     mkdirSync(join(root, ".git"));
     writeFileSync(join(root, ".gitignore"), "node_modules/");
     writeFileSync(join(code, "app.py"), "x\n");
-    recordHistory(code, "render");
-    recordHistory(code, "render");
+    recordHistory(code, "regenerate");
+    recordHistory(code, "regenerate");
     expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe("node_modules/\nplain_modules/**/.plaingit/\n");
   });
 
   it("does not touch a project that is not a git repository", () => {
     writeFileSync(join(code, "app.py"), "x\n");
-    recordHistory(code, "render");
+    recordHistory(code, "regenerate");
     expect(existsSync(join(root, ".gitignore"))).toBe(false);
   });
 });
@@ -146,7 +146,7 @@ describe("a file as the last commit has it", () => {
 describe("history as the chain is built", () => {
   it("starts a module's history from the module below, naming its commit", () => {
     writeFileSync(join(code, "app.py"), "print('base')\n");
-    const base = recordHistory(code, "render app fs 1");
+    const base = recordHistory(code, "regenerate app fs 1");
     const next = join(root, "plain_modules", "next", "code");
 
     copyBaseCode(code, next, "app");
@@ -161,7 +161,7 @@ describe("starting from the last commit", () => {
     mkdirSync(tests, { recursive: true });
     writeFileSync(join(code, "app.py"), "print('hi')\n");
     writeFileSync(join(tests, "test_app.py"), "assert True\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     startWork([code, tests], "app");
 
     // The run that was cut short: a file half-rewritten, one half-added, one deleted.
@@ -186,7 +186,7 @@ describe("starting from the last commit", () => {
 
   it("keeps what changed with no unit of work under way - a collaborator's work pulled, the person's own", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     // A git pull brings what a collaborator's turri built: changed code, a new file.
     writeFileSync(join(code, "app.py"), "print('hi, from a collaborator')\n");
     writeFileSync(join(code, "pulled.py"), "x = 1\n");
@@ -197,7 +197,7 @@ describe("starting from the last commit", () => {
 
   it("does nothing when everything is committed", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     expect(resetToLastCommit(code)).toEqual([]);
   });
 
@@ -226,7 +226,7 @@ describe("a unit of work", () => {
 
   it("starts by putting back what an interrupted run left, and keeps what history does not track", () => {
     writeFileSync(join(code, "app.py"), "print('hi')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     // turri killed under way: the unit neither lands nor is undone.
     startWork([code], "app");
     writeFileSync(join(code, "app.py"), "print('h");
@@ -242,7 +242,7 @@ describe("a unit of work", () => {
 
   it("starts from what changed with no unit under way - a pull, the person's own - committed as found, and undoes only its own work", () => {
     writeFileSync(join(code, "app.py"), "print('mine')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     // A collaborator's pulse, pulled: the code and its record as their turri landed them.
     writeFileSync(join(code, "app.py"), "print('theirs')\n");
     writeFileSync(join(code, ".turri.json"), "{}\n");
@@ -260,13 +260,13 @@ describe("a unit of work", () => {
 
   it("that fails is undone whole: its changes, its new files and the commits it made - not the dependencies", () => {
     writeFileSync(join(code, "app.py"), "print('before')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     const before = commits();
     const start = startWork([code, join(moduleDir(), "tests")], "app");
 
     // The work: a commit on the way, then more changes, a new file, a test.
     writeFileSync(join(code, "app.py"), "print('during')\n");
-    recordHistory(code, "render app fs 2");
+    recordHistory(code, "regenerate app fs 2");
     writeFileSync(join(code, "app.py"), "print('later')\n");
     writeFileSync(join(code, "extra.py"), "x = 1\n");
     mkdirSync(join(moduleDir(), "tests"), { recursive: true });
@@ -285,7 +285,7 @@ describe("a unit of work", () => {
 
   it("under way is marked without putting anything back - what is uncommitted belongs to it", () => {
     writeFileSync(join(code, "app.py"), "print('committed')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     writeFileSync(join(code, "app.py"), "print('in progress')\n");
     const mark = markWork([code]);
     expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('in progress')\n");
@@ -305,7 +305,7 @@ describe("a unit of work", () => {
   it("gives the work's diff from the last commit - files changed and new ones whole, relative to the folder, lockfiles and its own files left out", () => {
     writeFileSync(join(code, "app.py"), "print('before')\n");
     writeFileSync(join(code, "old.py"), "gone = 1\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     writeFileSync(join(code, "app.py"), "print('after')\n");
     rmSync(join(code, "old.py"));
     mkdirSync(join(code, "src"));
@@ -321,7 +321,7 @@ describe("a unit of work", () => {
     expect(diff).not.toContain("package-lock");
     expect(diff).not.toContain("notes");
     expect(diff).not.toContain("code/");
-    recordHistory(code, "render app fs 2");
+    recordHistory(code, "regenerate app fs 2");
     expect(workDiff(code)).toBe("");
   });
 });
@@ -345,7 +345,7 @@ describe("work that lands", () => {
     writeFileSync(join(code, "app.py"), "print('before')\n");
     startWork([code], "app");
     writeFileSync(join(code, "app.py"), "SECRET_KEY = 'test-fixture'\n");
-    landWork(code, "spec diff: landed");
+    landWork(code, "plain diff: landed");
 
     startWork([code], "app");
     expect(readFileSync(join(code, "app.py"), "utf8")).toBe("SECRET_KEY = 'test-fixture'\n");
@@ -360,7 +360,7 @@ describe("work that lands", () => {
 
     let raised: unknown;
     try {
-      landWork(code, "spec diff: landed");
+      landWork(code, "plain diff: landed");
     } catch (error) {
       raised = error;
     }
@@ -373,14 +373,14 @@ describe("work that lands", () => {
   it("with nothing to commit commits nothing, and raises nothing", () => {
     writeFileSync(join(code, "app.py"), "print('before')\n");
     startWork([code], "app");
-    expect(landWork(code, "spec diff: nothing")).toBeUndefined();
+    expect(landWork(code, "plain diff: nothing")).toBeUndefined();
   });
 });
 
 describe("what changed since a review", () => {
   it("is only what the work changed since the snapshot - not the rest of the work, and never the module's index", () => {
     writeFileSync(join(code, "app.py"), "print('one')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     writeFileSync(join(code, "app.py"), "print('two')\n");
     writeFileSync(join(code, "extra.py"), "x = 1\n");
     const seen = workSnapshot(code)!;
@@ -407,7 +407,7 @@ describe("what changed since a review", () => {
 
   it("leaves out the harness's files and lockfiles, as the whole work's diff does", () => {
     writeFileSync(join(code, "app.py"), "print('one')\n");
-    recordHistory(code, "render app fs 1");
+    recordHistory(code, "regenerate app fs 1");
     const seen = workSnapshot(code)!;
     writeFileSync(join(code, "package-lock.json"), "{}\n");
     writeFileSync(join(code, ".turri-notes.md"), "- notes\n");

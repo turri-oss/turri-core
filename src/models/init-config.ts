@@ -87,7 +87,7 @@ export function bedrockNeedsAwsRegion(geography: string): boolean {
   return !["global", "us", BEDROCK_IN_REGION].includes(geography);
 }
 
-/** Where a Bedrock model is served and whose it is, from its id or spec: `global.xai.grok-4.7` - global, xai; `meta.llama4` - in-region, meta. */
+/** Where a Bedrock model is served and whose it is, from its ID or model choice: `global.xai.grok-4.7` - global, xai; `meta.llama4` - in-region, meta. */
 export function bedrockPlaceOf(model: string): { geography: string; maker: BedrockMaker } {
   const [first = "", second = ""] = model.replace(/^amazon-bedrock\//, "").split(".");
   return BEDROCK_GEOGRAPHIES.includes(first) ? { geography: first, maker: second } : { geography: BEDROCK_IN_REGION, maker: first };
@@ -178,8 +178,8 @@ export function bedrockDefaultModels(catalogue: ModelCatalogue, choice: BedrockC
   const reasoning = models.some((model) => model.reasoning) ? models.filter((model) => model.reasoning) : models;
   const talk = [...reasoning].sort((a, b) => price(b) - price(a) || newest(a, b))[0]!;
   const code = models.filter((model) => price(model) >= price(talk) / 5).sort((a, b) => price(a) - price(b) || newest(a, b))[0]!;
-  const spec = (model: CatalogueModel) => `amazon-bedrock/${model.id}`;
-  return { harness: spec(talk), coding: spec(code), strong: spec(talk) };
+  const modelId = (model: CatalogueModel) => `amazon-bedrock/${model.id}`;
+  return { harness: modelId(talk), coding: modelId(code), strong: modelId(talk) };
 }
 
 /** Bedrock's default: Anthropic's models, anywhere. */
@@ -188,7 +188,7 @@ export const BEDROCK_DEFAULT: Required<BedrockChoice> = { maker: "anthropic", re
 /** A vendor's own pair, and how it is named. */
 export interface VendorPreset {
   label: string;
-  /** The model you talk to: it writes the specs and plans the work. */
+  /** The model you talk to: it writes the memento and plans the work. */
   harness: string;
   /** The smaller, cheaper one that writes the code. */
   coding: string;
@@ -266,14 +266,14 @@ export const QUICK_START_CONFIG = quickStartConfig("other");
  * including the maker and geography on Bedrock, just as the wizard does. */
 export async function quickStartForCapture(harness?: string, coding?: string): Promise<string> {
   if (harness && coding) return quickStartConfig("other", undefined, { harness, coding, strong: harness });
-  const spec = harness ?? coding;
+  const modelId = harness ?? coding;
   const provider =
-    spec?.split("/")[0] ??
+    modelId?.split("/")[0] ??
     (process.env.AWS_BEARER_TOKEN_BEDROCK || process.env.AWS_PROFILE || process.env.CLAUDE_CODE_USE_BEDROCK === "1" ? "amazon-bedrock" : "other");
   // A custom provider has no default pair. Stay on its named model rather than switching providers.
-  if (!Object.hasOwn(VENDORS, provider) && spec) return quickStartConfig("other", undefined, { harness: spec, coding: spec, strong: spec });
+  if (!Object.hasOwn(VENDORS, provider) && modelId) return quickStartConfig("other", undefined, { harness: modelId, coding: modelId, strong: modelId });
   const vendor = provider as Vendor;
-  const place = vendor === "amazon-bedrock" && spec ? bedrockPlaceOf(spec) : undefined;
+  const place = vendor === "amazon-bedrock" && modelId ? bedrockPlaceOf(modelId) : undefined;
   const chosen = await chosenModels({ vendor, ...(place ? { bedrock: { maker: place.maker, region: place.geography } } : {}) });
   if ("problem" in chosen) throw new Error(chosen.problem);
   const models = chosen.models;
@@ -386,7 +386,7 @@ function signInText(vendor: Vendor, bedrock?: BedrockChoice, models?: ModelSet, 
  * the vendor and Bedrock's maker and geography read from the models.
  */
 export function signInHelp(models: ModelPair, paint: Paint = PLAIN_PAINT): string {
-  const providers = [...new Set([models.harness, models.coding].map((spec) => spec.split("/")[0]!))];
+  const providers = [...new Set([models.harness, models.coding].map((modelId) => modelId.split("/")[0]!))];
   const vendor: Vendor = providers.length === 1 && Object.hasOwn(VENDORS, providers[0]!) ? (providers[0] as Vendor) : "other";
   const place = vendor === "amazon-bedrock" ? bedrockPlaceOf(models.harness) : undefined;
   return signInText(
@@ -417,36 +417,36 @@ function whose(vendor: Vendor, models: ModelSet, given: boolean): string {
   return `${and([...new Set(pair.map((model) => `${makerLabel(model.split("/")[0]!)}'s`))])} models`;
 }
 
-/** The thinking levels a spec may end with - not part of a model given to init-config. */
+/** The thinking levels a model choice may end with - not part of a model given to init-config. */
 const THINKING = /:(off|minimal|low|medium|high|xhigh|max)$/;
 
 /** Why a model given cannot be written - or undefined when pi's catalogue has it as a chat model. */
-function notInCatalogue(spec: string, catalogue: ModelCatalogue): string | undefined {
-  const slash = spec.indexOf("/");
-  if (slash <= 0) return `${spec} is not provider/model-id - amazon-bedrock/global.xai.grok-4.7, say.`;
-  const [provider, id] = [spec.slice(0, slash), spec.slice(slash + 1)];
+function notInCatalogue(modelId: string, catalogue: ModelCatalogue): string | undefined {
+  const slash = modelId.indexOf("/");
+  if (slash <= 0) return `${modelId} is not provider/model-id - amazon-bedrock/global.xai.grok-4.7, say.`;
+  const [provider, id] = [modelId.slice(0, slash), modelId.slice(slash + 1)];
   const known = catalogue.models(provider);
   const model = known.find((entry) => entry.id === id);
   if (model === undefined) {
     if (THINKING.test(id) && known.some((entry) => entry.id === id.replace(THINKING, "")))
-      return `${spec} names a thinking level: give the model alone, ${spec.replace(THINKING, "")} - turri writes how hard each thinks.`;
+      return `${modelId} names a thinking level: give the model alone, ${modelId.replace(THINKING, "")} - turri writes how hard each thinks.`;
     if (known.length === 0) {
       const extension = EXTENSION_PROVIDERS[provider];
       return extension !== undefined
-        ? `${spec} is not in pi's model catalogue: ${provider} - ${extension.label} - comes with a pi extension that is not installed: ${extension.install}`
-        : `${spec} is not in pi's model catalogue: pi knows no provider ${provider}.`;
+        ? `${modelId} is not in pi's model catalogue: ${provider} - ${extension.label} - comes with a pi extension that is not installed: ${extension.install}`
+        : `${modelId} is not in pi's model catalogue: pi knows no provider ${provider}.`;
     }
     const close = closestModels(
       id,
       known.filter((entry) => entry.type === "chat").map((entry) => entry.id),
     );
-    return `${spec} is not in pi's model catalogue${close.length > 0 ? ` - did you mean ${close.map((other) => `${provider}/${other}`).join(", ")}?` : "."}`;
+    return `${modelId} is not in pi's model catalogue${close.length > 0 ? ` - did you mean ${close.map((other) => `${provider}/${other}`).join(", ")}?` : "."}`;
   }
-  if (model.type !== "chat") return `${spec} is pi's ${model.type} model, not a chat model: turri's agents need one to talk to.`;
+  if (model.type !== "chat") return `${modelId} is pi's ${model.type} model, not a chat model: turri's agents need one to talk to.`;
   return undefined;
 }
 
-/** Whose models a vendor's are: the provider its specs start with. */
+/** Whose models a vendor's are: the provider its model IDs start with. */
 const providerOf = (vendor: Vendor) => (vendor === "other" ? undefined : vendor);
 
 /**
@@ -463,13 +463,13 @@ async function chosenModels(
     const models: ModelSet = { harness, coding, strong: options.models.strong ?? harness };
     const known = await catalogue();
     const problems = [...new Set([models.harness, models.coding, models.strong])]
-      .map((spec) => notInCatalogue(spec, known))
+      .map((modelId) => notInCatalogue(modelId, known))
       .filter((problem) => problem !== undefined);
     if (problems.length > 0) return { problem: problems.join("\n") };
-    const providers = [...new Set(Object.values(models).map((spec) => spec.split("/")[0]!))];
+    const providers = [...new Set(Object.values(models).map((modelId) => modelId.split("/")[0]!))];
     const provider = providers.length === 1 ? providers[0] : undefined;
     const vendor = options.vendor ?? (provider !== undefined && provider in VENDORS ? (provider as Vendor) : "other");
-    const wrong = [...new Set(Object.values(models))].filter((spec) => providerOf(vendor) !== undefined && spec.split("/")[0] !== providerOf(vendor));
+    const wrong = [...new Set(Object.values(models))].filter((modelId) => providerOf(vendor) !== undefined && modelId.split("/")[0] !== providerOf(vendor));
     if (wrong.length > 0)
       return {
         problem: `${wrong.join(", ")} ${wrong.length === 1 ? "is not" : "are not"} ${VENDORS[vendor].label}'s: with vendor ${vendor}, every model is ${vendor}/... - or leave the vendor out.`,

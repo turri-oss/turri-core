@@ -10,14 +10,14 @@ describe("a shell command that runs turri again", () => {
     expect(selfInvocation("cd ~/proj && turri regenerate app.plain --dry-run")).toBe("regenerate");
     expect(selfInvocation("nohup turri regenerate app.plain 3 > log 2>&1 &")).toBe("regenerate");
     expect(selfInvocation("npx turri conform app.plain 1")).toBe("conform");
-    expect(selfInvocation("node bin/turri.mjs cultivate genome/skills/debug-specs")).toBe("cultivate");
+    expect(selfInvocation("node bin/turri.mjs cultivate genome/skills/debug-memento")).toBe("cultivate");
     expect(selfInvocation("npm run regenerate -- app.plain")).toBe("regenerate");
     expect(selfInvocation("npx tsx src/regenerate-cli.ts app.plain 1")).toBe("regenerate");
     expect(selfInvocation("turri regenerate app.plain")).toBe("regenerate");
     expect(selfInvocation("turri conform app.plain 2")).toBe("conform");
     expect(selfInvocation("turri launch app.plain")).toBe("launch");
     expect(selfInvocation('pi -p "build it"')).toBe("pi");
-    expect(selfInvocation("turri -p 'render the module'")).toBe("chat");
+    expect(selfInvocation("turri -p 'regenerate the module'")).toBe("chat");
     expect(selfInvocation("cd ~/proj && turri")).toBe("chat");
     expect(selfInvocation("nohup turri --harness-model x -p go > log 2>&1 &")).toBe("chat");
     expect(selfInvocation("node bin/turri.mjs -c")).toBe("chat");
@@ -77,7 +77,7 @@ describe("whether the person asked for the command line", () => {
 
   it("is no for an ordinary request", () => {
     expect(askedForCommandLine("build the whole module")).toBe(false);
-    expect(askedForCommandLine("render functionality 3 again")).toBe(false);
+    expect(askedForCommandLine("regenerate functionality 3 again")).toBe(false);
     expect(askedForCommandLine("regenerate the export")).toBe(false);
   });
 });

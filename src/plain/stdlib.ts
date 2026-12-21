@@ -8,7 +8,7 @@ import { findIn, isFile, openFrom } from "./files.ts";
  * The ***plain standard library's names. `stdlib/` is a reserved prefix: `stdlib/backend/python-fastapi`
  * is always turri's own template, in its `stdlib/` folder - never a module of the project's. A
  * project that has a module at such a path gets an error, not a quiet choice between the two: which one
- * a spec builds on must never depend on what happens to be on disk beside it.
+ * a memento builds on must never depend on what happens to be on disk beside it.
  *
  * This is turri's, not the reference parser's: the Python parser has no standard library.
  */
@@ -34,7 +34,7 @@ export function stdlibModuleFile(moduleName: string): string | null {
   return findIn([PACKAGE_ROOT], `${moduleName.replace(/^\.\//, "")}.plain`);
 }
 
-/** A standard library module's text - refused when a folder the spec is resolved from has a module of that name too. */
+/** A standard library module's text - refused when a folder the memento is resolved from has a module of that name too. */
 export function readStdlibModule(moduleName: string, templateDirs: string[]): string {
   const name = moduleName.replace(/^\.\//, "");
   const file = `${name}.plain`;

@@ -2,7 +2,7 @@
  * Keeps library chatter out of the terminal while a tool runs.
  *
  * A skill run spawns many nested agent sessions - an executor, two judges per gate, a fix
- * agent, each queued render - and libraries underneath them write to the console. In the
+ * agent, each queued regeneration - and libraries underneath them write to the console. In the
  * TUI every one of those writes interrupts the differential renderer, which abandons the
  * current frame and leaves it stranded in scrollback. Dozens of "Working" lines pile up.
  *

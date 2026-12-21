@@ -51,10 +51,10 @@ describe("loaders", () => {
 
   it("resolves a linked resource in a parent folder", () => {
     const root = tmp();
-    const specDir = join(root, "plain");
-    mkdirSync(specDir);
+    const moduleDir = join(root, "plain");
+    mkdirSync(moduleDir);
     writeFileSync(join(root, "shared.md"), "x");
-    expect(resolveLinkedResource([specDir], "../shared.md")).toBe(join(specDir, "../shared.md"));
+    expect(resolveLinkedResource([moduleDir], "../shared.md")).toBe(join(moduleDir, "../shared.md"));
   });
 
   it("lets a folder of the name in the first folder shadow a file in the second", () => {

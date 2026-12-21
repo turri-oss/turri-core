@@ -17,7 +17,7 @@ import {
 } from "./config-files.ts";
 import { AGENT_ROLES, THINKING_LEVELS, type AgentRole } from "./config-schema.ts";
 import { readsConfigKey } from "./config-diagnostics.ts";
-import { splitModelSpec } from "./config-models.ts";
+import { parseModelChoice } from "./config-models.ts";
 import { TurriError } from "./errors.ts";
 
 /**
@@ -416,7 +416,7 @@ export function parseValue(setting: Setting, typed: string, known?: (model: stri
       return { value: number };
     }
     case "model": {
-      const { model, thinking } = splitModelSpec(text);
+      const { model, thinking } = parseModelChoice(text);
       const colon = text.lastIndexOf(":");
       // A provider's own id may contain a colon (Bedrock's :0 version, or a catalogued model tag).
       const suffix = text.slice(colon + 1);
@@ -501,7 +501,7 @@ function withTopLevel(text: string, key: string, block: string[] | undefined): s
 /** A role's entry under `models:` - a model string, or `model`, `thinking` and `turn-limit` - as one object. */
 function roleEntry(value: unknown): Record<string, unknown> {
   if (typeof value === "string") {
-    const { model, thinking } = splitModelSpec(value);
+    const { model, thinking } = parseModelChoice(value);
     return { ...(model !== undefined ? { model } : {}), ...(thinking !== undefined ? { thinking } : {}) };
   }
   return value !== null && typeof value === "object" && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {};

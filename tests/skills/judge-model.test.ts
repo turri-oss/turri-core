@@ -39,8 +39,8 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const executor = { modelRuntime: {}, model: { provider: "amazon-bedrock", id: "executor-model" }, thinkingLevel: "medium" } as never;
-const judge = (modelSpec?: string) =>
-  createJudge({ cwd: dir, verdictTool: createVerdictTool(() => {}), borrowAuthFrom: executor, ...(modelSpec !== undefined ? { modelSpec } : {}) });
+const judge = (modelChoiceText?: string) =>
+  createJudge({ cwd: dir, verdictTool: createVerdictTool(() => {}), borrowAuthFrom: executor, ...(modelChoiceText !== undefined ? { modelChoiceText } : {}) });
 
 describe("a gate's judge", () => {
   it("runs on the model the gate names, at the thinking level after its colon", async () => {

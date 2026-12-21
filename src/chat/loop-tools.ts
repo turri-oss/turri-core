@@ -24,7 +24,7 @@ import {
 
 /**
  * The tools that act on the work loop - `regenerate`, `drift` and `halt` - defined once, for the conversation and for the
- * skills alike: a skill that regenerates what a spec holds, or reads how far it is regenerated, uses the conversation's
+ * skills alike: a skill that regenerates what a memento holds, or reads how far it is regenerated, uses the conversation's
  * own tools, on the conversation's loop, never copies of them.
  */
 
@@ -57,7 +57,7 @@ export const WAIT_PARAM = Type.Optional(
 );
 
 /**
- * A render tool's arguments as if turri had been started in `working_dir`: the .plain file
+ * A regeneration tool's arguments as if turri had been started in `working_dir`: the .plain file
  * and the build folder made absolute from there, and that folder as `base`.
  */
 export function fromWorkingDir<T extends { working_dir?: string; plain_file?: string; build_dir?: string }>(cwd: string, params: T): T & { base: string } {
@@ -126,7 +126,7 @@ const SCRIPT_POLL_MS = 500;
 const RAN_CHARS = 3_000;
 
 /**
- * What the loop is doing for a spec's modules, for the conversation - and, waiting, the pulses that ran meanwhile and how
+ * What the loop is doing for a memento's modules, for the conversation - and, waiting, the pulses that ran meanwhile and how
  * each ended, then how each module stands: `ran` is the registry and the call's wait (startWait).
  */
 export async function loopReply(loop: WorkLoop, statuses: ModuleStatus[], wait: boolean, ran?: { jobs: JobRegistry; wait: Wait }) {
@@ -214,26 +214,26 @@ export function asksWholeChain(words: string): boolean {
 const FROM_SCRATCH =
   /\b(from (scratch|nothing|zero|the (start|beginning|ground up))|start(ing)? (it )?(over|afresh)|afresh|anew|clean slate|(delete|wipe|remove|drop|throw away)\b.{0,30}\b(module|code|codebase|everything|all of it))/i;
 
-/** regenerate: regenerate a module's code up to its spec as it is now. */
+/** regenerate: regenerate a module's code up to its memento as it is now. */
 export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: ExtensionContext) => WorkLoop }): AnyTool {
   return defineTool({
     name: "regenerate",
     label: "Regenerate",
     description:
-      "Regenerate a .plain module's code from its spec as the files have it now - and every base module in its chain, bottom of the " +
-      "base chain first. Call it after any change to the spec, by any means: the file tools, a skill, the user in an " +
-      "editor. It takes no diff: what is left to regenerate - from what each module's code was regenerated from to its spec now - is " +
-      "worked out and planned into pulses, and a pulse running that regenerates something the spec no longer wants is stopped and " +
-      "rolled back. Nothing to do where the code is regenerated from the spec as it is. With funcIds named - each as module:func-id - those are " +
-      "regenerated though their spec did not change - their code taken out and built anew, better made, never left as it was - " +
+      "Regenerate a .plain module's code from its memento as the files have it now - and every base module in its chain, bottom of the " +
+      "base chain first. Call it after any change to the memento, by any means: the file tools, a skill, the user in an " +
+      "editor. It takes no diff: what is left to regenerate - from what each module's code was regenerated from to its memento now - is " +
+      "worked out and planned into pulses, and a pulse running that regenerates something the memento no longer wants is stopped and " +
+      "rolled back. Nothing to do where the code is regenerated from the memento as it is. With funcIds named - each as module:func-id - those are " +
+      "regenerated though their text did not change - their code taken out and built anew, better made, never left as it was - " +
       "planned into pulses as any change is, the ones next to each other together; their conformance tests stay as they are.",
-    promptSnippet: "regenerate a module's code from its spec as it is now - after any change to the spec",
+    promptSnippet: "regenerate a module's code from its memento as it is now - after any change to the memento",
     promptGuidelines: [
-      "Call regenerate after editing a .plain file with the file tools - or when the user says they changed one - instead of working out a diff: turri compares what is regenerated with the spec now.",
+      "Call regenerate after editing a .plain file with the file tools - or when the user says they changed one - instead of working out a diff: turri compares what is regenerated with the memento now.",
       "regenerate returns at once with what runs and what is planned. Report it, keep talking, and use pulses when the user asks; the pulses report when they finish.",
-      "When the user wants a functionality to come out differently, change its spec - the spec is what persists - then regenerate. When they want ones already built regenerated as their spec stands - better made, on another model, after many patches - name them in funcIds, each as module:func-id, all in one call.",
-      "A change to a file the spec links - an API surface, a mapping document - is a change to the spec: regenerate sees it by itself, and regenerates every functional spec that uses what links it.",
-      "Never stop pulses and start them again yourself to follow a spec change: regenerate does it.",
+      "When the user wants a functionality to come out differently, change its functional spec - the memento is what persists - then regenerate. When they want ones already built regenerated as written - better made, on another model, after many patches - name them in funcIds, each as module:func-id, all in one call.",
+      "A change to a file the memento links - an API surface, a mapping document - is a change to the memento: regenerate sees it by itself, and regenerates every functional spec that uses what links it.",
+      "Never stop pulses and start them again yourself to follow a memento change: regenerate does it.",
       "Set from_scratch only when the user asks for the module to be regenerated from scratch - started over, its code deleted - in this conversation, or agrees to it when a module's status says it has to start over: never to fix a pulse that did not land.",
       "In a folder turri builds into (build-into:), from_scratch deletes nothing of the person's: the first pulse takes the functional specs' code out, pointed at the code map - the files each pulse changed, and what it added there - and lands with what it builds, the pulses after it building the rest again; code no functional spec describes is kept. Tell the user that before they agree.",
       'from_scratch "module" takes out the code where the module is built; the modules below keep theirs, and the module starts from a copy of the code below it. "chain" takes out every codebase of its base chain, the bottom one\'s too, and builds all of it again from the bottom: use it after modules were split, merged or moved (refactor-module), or when the user asks for the whole chain.',
@@ -245,13 +245,13 @@ export function regenerateTool(options: LoopToolsOptions & { loop: (ctx: Extensi
       funcIds: Type.Optional(
         Type.Array(Type.String(), {
           description:
-            "Functional specs already built, each as module:func-id (todo:add-task), to regenerate though their spec did not change. Omitted: what the spec now differs from the code in",
+            "Functional specs already built, each as module:func-id (todo:add-task), to regenerate though their text did not change. Omitted: what the memento now differs from the code in",
         }),
       ),
       from_scratch: Type.Optional(
         Type.Union([Type.Literal("module"), Type.Literal("chain")], {
           description:
-            "Only when the user asks for it: the module's code and conformance tests deleted - committed first, so its lineage keeps them - and the whole module regenerated from its spec; in a folder built into, its functional specs' code taken out and built again. " +
+            "Only when the user asks for it: the module's code and conformance tests deleted - committed first, so its lineage keeps them - and the whole module regenerated from its memento; in a folder built into, its functional specs' code taken out and built again. " +
             '"chain": every module of its base chain too, built again from the bottom',
         }),
       ),
@@ -302,13 +302,13 @@ export function driftTool(options: LoopToolsOptions & { loop: (ctx: ExtensionCon
     name: "drift",
     label: "Drift",
     description:
-      "How far a module's code has drifted from its spec: in each codebase where it lives, what is left to regenerate - the " +
+      "How far a module's code has drifted from its memento: in each codebase where it lives, what is left to regenerate - the " +
       "functional specs to add, change, regenerate again or take out, and reqs or definitions alone - and the conformance tests " +
       "left to write, those scheduled ahead of their code, what is regenerating now, and why nothing is regenerated where nothing is; " +
       "with nothing left, it says the module is fully regenerated. It plans nothing and starts nothing, and calls no model.",
     promptSnippet: "drift: what is left to regenerate in a module, code and conformance tests - starting nothing",
     promptGuidelines: [
-      "Use drift when the user asks what is left to build, whether a module is up to date with its spec, or what changed since it was last regenerated. To see how it is planned into pulses, and the next pulse's prompt, use pulses with plain_file.",
+      "Use drift when the user asks what is left to build, whether a module is up to date with its memento, or what changed since it was last regenerated. To see how it is planned into pulses, and the next pulse's prompt, use pulses with plain_file.",
     ],
     executionMode: "sequential",
     parameters: Type.Object({
@@ -326,7 +326,7 @@ const HALT_PARAMS = Type.Object({
   job_id: Type.Optional(
     Type.String({ description: "The pulse's id, or the start of it; a planned row's id (planned-<module>-...), or a module's name, halts the module" }),
   ),
-  reason: Type.Optional(Type.String({ description: "Why it is halted, kept with it - what the spec now says that it did not, say" })),
+  reason: Type.Optional(Type.String({ description: "Why it is halted, kept with it - what the memento now says that it did not, say" })),
   launched: Type.Optional(
     Type.String({ description: 'What a launch started, by name; a module\'s name for its launch under way and what it started; or "all"' }),
   ),
@@ -343,12 +343,12 @@ export function haltTool(options: { jobs: JobRegistry; workLoop?: () => WorkLoop
       "agent stopped at once, and the pulses queued behind it move up - what a running pulse already changed is rolled back, and what " +
       "it was regenerating counts as not regenerated. A planned row (planned-<module>-...) or a module's name halts the module: its " +
       "running pulse stopped, none of its planned pulses started, and the modules built on it waiting - until it is asked for again " +
-      "with regenerate; a spec change does not start it. A module whose .plain file is gone is dropped. launched: what a launch " +
+      "with regenerate; a memento change does not start it. A module whose .plain file is gone is dropped. launched: what a launch " +
       "started, by name; a module's name, its launch under way and what it started; or all.",
     promptSnippet: "halt a pulse, or a launch and what it started",
     promptGuidelines: [
       "Halt a pulse only when the user asks, or your instructions say to. Name which one, and say which pulses were queued behind it - they will now run.",
-      "Halting a planned row halts its whole module - one planned pulse cannot be taken out alone, as the plan is made again from the spec. To drop work, change the spec.",
+      "Halting a planned row halts its whole module - one planned pulse cannot be taken out alone, as the plan is made again from the memento. To drop work, change the memento.",
       "A planned row for a module that is no longer in the project is halted the same way, and dropped.",
     ],
     executionMode: "sequential",

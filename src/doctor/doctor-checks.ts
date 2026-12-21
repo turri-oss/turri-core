@@ -2,7 +2,7 @@
  * What doctor is asked - the project, whether to ask its models, models of the caller's own. Kept apart from the checks
  * (setup.ts), so importing this module loads no pi until doctor runs.
  */
-import { configOverrides, hasProjectConfig, splitModelSpec, type ProjectConfig } from "../project/index.ts";
+import { configOverrides, hasProjectConfig, parseModelChoice, type ProjectConfig } from "../project/index.ts";
 
 /** Models doctor checks in place of the config's - named on a command line - as provider/model-id[:thinking]. */
 export interface DoctorModels {
@@ -34,7 +34,7 @@ export function asksModels(options: DoctorOptions): options is DoctorOptions & {
 
 /** The models given, as the config's keys hold them. */
 export function modelChoices(given: DoctorModels): Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel">> {
-  const choice = (spec: string | undefined) => (spec !== undefined && spec.trim() !== "" ? splitModelSpec(spec.trim()) : undefined);
+  const choice = (modelId: string | undefined) => (modelId !== undefined && modelId.trim() !== "" ? parseModelChoice(modelId.trim()) : undefined);
   const [harnessModel, codingModel, judgeModel] = [choice(given.harnessModel), choice(given.codingModel), choice(given.judgeModel)];
   return {
     ...(harnessModel !== undefined ? { harnessModel } : {}),
@@ -43,7 +43,7 @@ export function modelChoices(given: DoctorModels): Partial<Pick<ProjectConfig, "
   };
 }
 
-/** The models given, as specs. */
+/** The supplied model choices. */
 export function specsOf(given: DoctorModels): string[] {
   return Object.values(modelChoices(given)).flatMap((choice) => (choice?.model !== undefined ? [choice.model] : []));
 }

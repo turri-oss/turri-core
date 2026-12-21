@@ -6,7 +6,7 @@ import { renderToMarkdown, type AnyNode } from "./markdown.ts";
 import { BASE_DIRECTIVE, IMPORTS_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, restoreStrippedLines } from "./frontmatter.ts";
 import { exportedDefinitionsOf, sharedPlainFileParse, parsePlainSource, type PlainFileParseResult } from "./parser.ts";
 import { sectionOf } from "./sections.ts";
-import { DEFINITIONS } from "./spec.ts";
+import { DEFINITIONS } from "./memento.ts";
 import { loadFrontmatter } from "./test-plain-file.ts";
 
 /** A concept a module can name, what it is, and the module that defines it - null for ***plain's own. */

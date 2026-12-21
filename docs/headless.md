@@ -17,7 +17,7 @@ Everything marked `✗` stops the run, so fix those first. Two more things matte
 Check \*\*\*plain parses, without spending anything:
 
 ```bash
-cd ~/my-project                  # the directory that holds the spec
+cd ~/my-project                  # the directory that holds the memento
 turri parse app.plain
 ```
 
@@ -27,19 +27,19 @@ turri parse app.plain
 turri regenerate app.plain --model anthropic/claude-sonnet-5
 ```
 
-That builds every functionality in order - code and unit tests, then conformance tests when the module has `***test reqs***`, then every conformance test so far - and advances only when they pass. A module with `base` modules builds them first, bottom up. When it is done it prints `To try it: turri launch <spec>` - see [launch](launch.md).
+That builds every functionality in order - code and unit tests, then conformance tests when the module has `***test reqs***`, then every conformance test so far - and advances only when they pass. A module with `base` modules builds them first, bottom up. When it is done it prints `To try it: turri launch <memento>` - see [launch](launch.md).
 
 Keep it running when the terminal closes and the laptop would sleep, and keep the log:
 
 ```bash
 # macOS: caffeinate keeps the machine awake for as long as the command runs
-nohup caffeinate -is turri regenerate app.plain --model anthropic/claude-sonnet-5 > render.log 2>&1 &
+nohup caffeinate -is turri regenerate app.plain --model anthropic/claude-sonnet-5 > regeneration.log 2>&1 &
 
 # Linux
-nohup turri regenerate app.plain --model anthropic/claude-sonnet-5 > render.log 2>&1 &
+nohup turri regenerate app.plain --model anthropic/claude-sonnet-5 > regeneration.log 2>&1 &
 ```
 
-Or run it in `tmux` / `screen` to look in on it. `tail -f render.log` follows it either way.
+Or run it in `tmux` / `screen` to look in on it. `tail -f regeneration.log` follows it either way.
 
 The project's `config.turri.yaml`, in the folder you run it from, can give the defaults, so a run can be just `turri regenerate`:
 
@@ -75,7 +75,7 @@ An option a command does not take is refused, not ignored.
 
 ## In the morning
 
-The command exits `0` only when every module is complete: its code regenerated from \*\*\*plain as it is now, and its conformance tests written for what is built when they are on - no pulse failed, nothing halted, nothing waiting for a start over. Anything else exits `1`, and the last lines say which module is not complete, and why. A behaviour \*\*\*plain leaves open that an agent had to decide is printed as a `spec gap` under its pulse, with what was decided meanwhile. The log says, per functionality, what was built and whether its tests passed.
+The command exits `0` only when every module is complete: its code regenerated from \*\*\*plain as it is now, and its conformance tests written for what is built when they are on - no pulse failed, nothing halted, nothing waiting for a start over. Anything else exits `1`, and the last lines say which module is not complete, and why. A behaviour \*\*\*plain leaves open that an agent had to decide is printed as a `memento gap` under its pulse, with what was decided meanwhile. The log says, per functionality, what was built and whether its tests passed.
 
 | | |
 | --- | --- |
@@ -98,7 +98,7 @@ git --git-dir=plain_modules/<module>/.plaingit --work-tree=plain_modules/<module
 A pulse can fail on the project's testing script rather than on its work: a static check calling its tool with a flag the tool does not take, a command under another name on this machine - the script fails whatever the code and its tests are, every try alike. With a person there, the [sentinel](sentinel.md) or the chat fixes the script and runs the module again. A headless run has neither, so turri does it itself and carries on:
 
 - **When.** Whenever a pulse fails, whatever it failed on: before it is tried again, and again once the diagnosis of its second failure is in. A pulse that stops on what the machine lacks is looked at too - an isort flag no isort takes was reported as an isort missing - and one the debugger found the script at fault in is repaired at once. Not a pulse stopped before it starts on what only you can put right - a `base-folder:` that is not there: it fails at once, saying what to do, with no second try, repair or diagnosis. Nor one the model provider failed - down or unreachable past the retries that wait it out: the repair would call the same provider. It is tried once more, as the provider may be back, then fails for good, saying it was the provider's, with no diagnosis either.
-- **Who.** An agent of its own on the main chat model - `models: chat`, else `harness-model` - not the coding agent. It is given how the pulse failed - the failure, the debugger's finding or the diagnosis, and what the pulse's transcript holds of it: the last failing run of a testing script, the stages that went wrong, the tool calls that failed - and, as its rules, the skill that writes each script (`implement-unit-testing-script`, `implement-conformance-testing-script`), with the skills' reference scripts to read. It works out whether the scripts are why; a failure of the code, the tests or the spec is not theirs, and it says so.
+- **Who.** An agent of its own on the main chat model - `models: chat`, else `harness-model` - not the coding agent. It is given how the pulse failed - the failure, the debugger's finding or the diagnosis, and what the pulse's transcript holds of it: the last failing run of a testing script, the stages that went wrong, the tool calls that failed - and, as its rules, the skill that writes each script (`implement-unit-testing-script`, `implement-conformance-testing-script`), with the skills' reference scripts to read. It works out whether the scripts are why; a failure of the code, the tests or the memento is not theirs, and it says so.
 - **What it may change.** The testing scripts - the prepare script among them - and in `config.turri*.yaml` only where they are and `toolchains:` - as the sentinel. Never the code, the tests or the \*\*\*plain; it installs nothing. Every check the skill asks for stays: a script is fixed, never loosened to pass.
 - **Then.** Repaired, the pulse runs again from its start, and what was queued behind it waits for it rather than failing. Not the scripts' - or not fixed - whatever it changed is put back, and the pulse goes on as it would have: tried again, then diagnosed and failed. A pulse's scripts are looked at at most twice.
 
@@ -117,7 +117,7 @@ A module with `base` modules is built in its own codebase on top of theirs: the 
   "schema_version": 2,
   "turri": { "version": "0.1.1", "git_commit": "48dacfc…", "git_dirty": false },  // commit: null outside a clone
   "command": ["regenerate", "app.plain", "--model", "…", "--report", "report.json"],
-  "spec_file": "/work/app.plain", "project_dir": "/work", "build_dir": "/work/out",  // build_dir: null without one
+  "plain_file": "/work/app.plain", "project_dir": "/work", "build_dir": "/work/out",  // build_dir: null without one
   "review": false,
   "mutation_testing": true,
   "models": {
@@ -163,7 +163,7 @@ A module with `base` modules is built in its own codebase on top of theirs: the 
     ],
     "codebases": ["plain_modules/app/code"]
   },
-  "spec_gaps": [{                                       // [] when no agent met one
+  "memento_gaps": [{                                       // [] when no agent met one
     "module": "app", "pulse": 3, "pulse_id": "2a058729", "landed": true,
     "question": "What happens to a contact archived in HubSpot after it was synced?",
     "assumption": "An archived contact is left as synced - asserted in sync.test.ts, archived contacts"
@@ -192,7 +192,7 @@ A module with `base` modules is built in its own codebase on top of theirs: the 
 
 **Time to first regeneration.** `pulses.first_started_seconds` is how long after the run started its first code pulse started - planning the work, and any wait for a free slot, before it - and `first_landed_seconds` how long until the first one landed, when there is first something to try. Both are `null` until it happens.
 
-**Gaps in \*\*\*plain.** A behaviour \*\*\*plain leaves open that an agent met and decided on its own - reported with `report_spec_gap` (see [regenerating](regenerating.md)). In the chat they are put to you as the pulse ends; a headless run has no one to ask, so they are listed here, in the order the pulses started, and printed under the pulse that met them. `assumption` is what the agent decided meanwhile, also in the codebase's notes' assumptions while its pulse is `landed`; a pulse rolled back takes it out of the notes, but the question still stands. Settle the ones you care about in \*\*\*plain and run again.
+**Gaps in \*\*\*plain.** A behaviour \*\*\*plain leaves open that an agent met and decided on its own - reported with `report_memento_gap` (see [regenerating](regenerating.md)). In the chat they are put to you as the pulse ends; a headless run has no one to ask, so they are listed here, in the order the pulses started, and printed under the pulse that met them. `assumption` is what the agent decided meanwhile, also in the codebase's notes' assumptions while its pulse is `landed`; a pulse rolled back takes it out of the notes, but the question still stands. Settle the ones you care about in \*\*\*plain and run again.
 
 **Script repairs.** Each testing script a pulse failed on and that turri repaired - [a testing script that is wrong](#a-testing-script-that-is-wrong) - in the order the pulses started: the files changed, from `project_dir`, what was wrong and what changed, in the repairing agent's words. `landed`: the pulse landed after it.
 
@@ -244,7 +244,7 @@ turri regenerate app.plain --harness-model amazon-bedrock/eu.anthropic.claude-op
 [pi](https://pi.dev)'s print mode runs one request and exits, with the tools that regenerate waiting for their work rather than starting background jobs:
 
 ```bash
-nohup turri -p "Render app.plain as a whole module, with conformance tests" > render.log 2>&1 &
+nohup turri -p "Regenerate app.plain as a whole module, with conformance tests" > regeneration.log 2>&1 &
 ```
 
 It reports what it did at the end, and nothing streams in between, so for long runs `turri regenerate` is the better choice. A tool that waited - `regenerate`, `conform` - comes back with every pulse of the chat that ran while it waited, each with its report or why it did not land, before how each module stands; those pulses' ends start no turn of their own after it, so the answer says each once. A module waiting for a testing script being written beside it - a skill run in the same turn - is waited for too, until its pulse has run. A skill that interviews needs someone to answer; without one it decides and record their assumptions, and a gate that escalates to a human stops the run.

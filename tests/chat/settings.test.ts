@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerSettings, type LiveHooks } from "../../src/chat/settings.ts";
 import { configOverrides, readProjectConfig, setConfigOverrides } from "../../src/project/config.ts";
 import { globalConfigFile, shownGlobalConfigFile } from "../../src/project/config-files.ts";
-import { modelSpec, projectModels } from "../../src/project/config-models.ts";
+import { formatModelChoice, projectModels } from "../../src/project/config-models.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 let dir: string;
@@ -38,13 +38,13 @@ function setUp(answers: string[] = [], extraModels: Array<{ provider: string; id
   const asked: Array<{ title: string; options?: string[] }> = [];
   const live: Array<[string, unknown]> = [];
   const hooks: LiveHooks = {
-    chatModel: async (spec) => (live.push(["chat", spec]), `The conversation runs on ${spec} now.`),
+    chatModel: async (modelId) => (live.push(["chat", modelId]), `The conversation runs on ${modelId} now.`),
     parallelJobs: (count) => (live.push(["parallel", count]), `Up to ${count} pulses run at once now.`),
   };
   registerSettings(pi as never, {
     cwd: dir,
-    rules: () => ["concise-specs", "integrations"],
-    chatSpec: () => modelSpec(projectModels(readProjectConfig(dir)).harness),
+    rules: () => ["concise-memento", "integrations"],
+    chatModelChoice: () => formatModelChoice(projectModels(readProjectConfig(dir)).harness),
     live: hooks,
   });
   const models = [{ provider: "openai", id: "gpt-6-astra", name: "GPT-6 Astra" }, { provider: "openai", id: "gpt-6-luna", name: "GPT-6 Luna" }, ...extraModels];
@@ -147,7 +147,7 @@ describe("/settings", () => {
   it("turns rules on and off one at a time, a tick on each left out, then done", async () => {
     const { run, asked } = setUp(["  integrations", "done"]);
     await run("rules-off");
-    expect(asked[0]!.options).toEqual(["done", "  concise-specs", "  integrations", "unset - none"]);
+    expect(asked[0]!.options).toEqual(["done", "  concise-memento", "  integrations", "unset - none"]);
     expect(asked[1]!.options).toContain("✓ integrations");
     expect(readProjectConfig(dir).rulesOff).toEqual(["integrations"]);
   });

@@ -1,15 +1,15 @@
-import type { JobCases, SpecStep } from "../plan/index.ts";
+import type { JobCases, PlainStep } from "../plan/index.ts";
 import type { TestingStep } from "../project/index.ts";
 import type { JobSteering, MementoSnapshot } from "../regenerate/index.ts";
-import type { SpecGap } from "../workbench/index.ts";
+import type { MementoGap } from "../workbench/index.ts";
 import type { Job, JobDetails } from "./jobs.ts";
 
-/** A planned job: its title, why, its cases, and its step - its diff and the spec it leaves. */
+/** A planned job: its title, why, its cases, and its step - its diff and the memento it leaves. */
 export interface PlannedJob {
   title: string;
   reason: string;
   cases: JobCases;
-  step: SpecStep;
+  step: PlainStep;
   /** What it builds: the code, or the conformance tests of what the code is built from. */
   track: Track;
 }
@@ -27,11 +27,11 @@ export type JobRunner = (
     planned: PlannedJob;
     model?: string;
     cwd: string;
-    /** A code job's: how the loop steers it when the spec changes inside what it regenerates - and the record it lands. */
+    /** A code job's: how the loop steers it when the memento changes inside what it regenerates - and the record it lands. */
     steering?: JobSteering;
   },
   onDelta: (delta: string) => void,
-) => Promise<{ landed: boolean; report: string; story?: string; specGaps?: SpecGap[]; stoppedAt?: NonNullable<JobDetails["stoppedAt"]> }>;
+) => Promise<{ landed: boolean; report: string; story?: string; mementoGaps?: MementoGap[]; stoppedAt?: NonNullable<JobDetails["stoppedAt"]> }>;
 
 /** A codebase as the loop sees it, for the person. */
 export interface ModuleStatus {
@@ -79,12 +79,12 @@ export interface ModuleStatus {
 export interface DriftReport {
   module: string;
   plainFile: string;
-  /** The code's work, from its record to the spec now: null, none - built from the spec as it is. */
+  /** The code's work, from its record to the memento now: null, none - built from the memento as it is. */
   code: JobCases | null | undefined;
   /** The conformance tests' work: null, none; undefined, none are written here. */
   conformance: JobCases | null | undefined;
   running?: { jobId: string; title: string };
-  /** Why nothing is regenerated there: halted, or its spec does not parse. */
+  /** Why nothing is regenerated there: halted, or its memento does not parse. */
   why?: string;
   startOver?: ModuleStatus["startOver"];
   /** Pure renames not made yet - a func-id or a scenario-id, nothing else changed with it: made by turri, nothing regenerated. */
@@ -110,13 +110,13 @@ export interface DriftReport {
 
 export interface WorkLoop {
   /**
-   * Bring a spec's module up to the spec as the .plain files have it now - in the codebases where its
+   * Bring a memento's module up to the memento as the .plain files have it now - in the codebases where its
    * code lives, and every module it is built on that has to be built first - planning and starting the
    * first jobs. Asked again, it clears a halt - one the person asked for too. Says what it planned.
    */
   bringUp(plainFile: string, options?: { model?: string }): Promise<ModuleStatus[]>;
   /**
-   * Plan a spec's module as `bringUp` would - the same codebases, its config pinned - and start nothing: the plans are kept, and its pulses held until regenerate, conform or /regenerate
+   * Plan a memento's module as `bringUp` would - the same codebases, its config pinned - and start nothing: the plans are kept, and its pulses held until regenerate, conform or /regenerate
    * asks for the module. Then the first pulse of the kept plan starts as it is, planned again only when the ***plain or
    * what it is built from changed since. A module the person halted stays halted, and a codebase whose
    * chain has a pulse running goes on as it was, planning what follows it. Says what is planned.
@@ -130,19 +130,19 @@ export interface WorkLoop {
    */
   plannedPulse(rowId: string): Promise<PlannedPulse | undefined>;
   /**
-   * Regenerate functional specs of a module again, their spec changed or not - each named by its func-id: each is marked to regenerate again in
-   * the record of every codebase it is built in - committed - and they are brought up to their spec, the marked ones
+   * Regenerate functional specs of a module again, their memento changed or not - each named by its func-id: each is marked to regenerate again in
+   * the record of every codebase it is built in - committed - and they are brought up to their memento, the marked ones
    * planned as any change is. Their code is there: the jobs that regenerate them are told to regenerate it again, not
    * to build it anew.
    */
   regenerateAgain(plainFile: string, funcIds: string | string[], options?: { model?: string }): Promise<ModuleStatus[]>;
   /**
-   * What is left to regenerate, for a spec's module, in each codebase where its code lives: the code's work from its
-   * record to the spec now, and the conformance tests' - planning nothing, starting nothing.
+   * What is left to regenerate, for a memento's module, in each codebase where its code lives: the code's work from its
+   * record to the memento now, and the conformance tests' - planning nothing, starting nothing.
    */
   drift(plainFile: string): DriftReport[];
   /**
-   * Write and run the conformance tests of a spec's module - of the functional specs named, or of every one - on the
+   * Write and run the conformance tests of a memento's module - of the functional specs named, or of every one - on the
    * code as it is built, in the codebases where its code lives: for this session, whatever the config says. Asked
    * again, it clears a halt. Says what it planned.
    *
@@ -159,15 +159,15 @@ export interface WorkLoop {
     options?: { funcIds?: string[]; model?: string; separately?: boolean; fromScratch?: "module" | "chain" },
   ): Promise<ModuleStatus[]>;
   /**
-   * Start over the codebases of a spec's module that now require a module their code was not built on (see
+   * Start over the codebases of a memento's module that now require a module their code was not built on (see
    * `ModuleStatus.startOver`): their code and conformance tests taken out - committed, so their history keeps
    * them - and the module brought up, from the bottom of its chain. Destructive: asked for only once the person
    * agreed. Says what it planned.
    */
   startOver(plainFile: string, options?: { model?: string }): Promise<ModuleStatus[]>;
   /**
-   * Regenerate a spec's module from scratch: every codebase where its code lives taken back to nothing - its code and
-   * conformance tests taken out, committed so its history keeps them - and the module brought up from its spec, planned
+   * Regenerate a memento's module from scratch: every codebase where its code lives taken back to nothing - its code and
+   * conformance tests taken out, committed so its history keeps them - and the module brought up from its memento, planned
    * into pulses as any work is. With `chain`, every codebase of its requires chains too, the base's included: nothing
    * below is copied up, and the whole chain is built again from the bottom - after modules were split or moved, when
    * the code below was laid out for modules that are no more. Destructive: asked for only when the person asked for
@@ -176,9 +176,9 @@ export interface WorkLoop {
   fromScratch(plainFile: string, options?: { model?: string; chain?: boolean }): Promise<ModuleStatus[]>;
   /**
    * Halt a module's planned work, as the person asked: `target` is a planned row's id (`planned-<module>-...`) or the
-   * module's name. A module's pulses are planned again from its spec each look, so it is the module that is halted, not
+   * module's name. A module's pulses are planned again from its memento each look, so it is the module that is halted, not
    * one row: its pulse running is stopped and rolled back, nothing is planned or started there - nor in the modules built
-   * on it, which wait for it - until it is asked for again; a spec change does not start it. A module whose .plain file is
+   * on it, which wait for it - until it is asked for again; a memento change does not start it. A module whose .plain file is
    * gone is forgotten. Says what it did - undefined when the target names no module the loop looks after.
    */
   halt(target: string, reason?: string): string | undefined;
@@ -269,13 +269,13 @@ export interface MapPlan {
 /** How many of a module's functional specs are completed in the codebase a run delivers - see `functionalityCompletion`. */
 export interface ModuleCompletion {
   module: string;
-  /** Its own functional specs, as its spec has them now. */
+  /** Its own functional specs, as its memento has them now. */
   specified: number;
-  /** Of those, the ones the delivered codebase's code record has as the spec has them now. */
+  /** Of those, the ones the delivered codebase's code record has as the memento has them now. */
   completed: number;
   /** Its own functional specs with scenarios: those that are tested - one with no test plain file is not. */
   withScenarios: number;
-  /** Of the completed ones, those its conformance tests are recorded as written for, as the spec has them now - their scenarios too. */
+  /** Of the completed ones, those its conformance tests are recorded as written for, as the memento has them now - their scenarios too. */
   conformanceTested: number;
   /** Those conformance-tested ones, by func-id: for a host that shows each functional spec's state. */
   tested: string[];

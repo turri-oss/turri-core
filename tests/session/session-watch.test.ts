@@ -8,7 +8,7 @@ import type { LaunchAgentInput } from "../../src/launch/launch-agent.ts";
 import type { TurriEvent } from "../../src/session/contracts.ts";
 
 /**
- * What a session sends as it goes on, unasked: a launch's agent's words as they stream, and the spec map as it changes
+ * What a session sends as it goes on, unasked: a launch's agent's words as they stream, and the memento map as it changes
  * while a front end shows it. No model is called: the launch agent is a stand-in that says two things and comes up.
  */
 
@@ -75,7 +75,7 @@ describe("a launch's output", () => {
   });
 });
 
-describe("the spec map", () => {
+describe("the memento map", () => {
   it("is sent as it changes while the front end shows it - its modules and items", async () => {
     const turri = await createTurri({ frontend: { shows: { map: true } } });
     try {

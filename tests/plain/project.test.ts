@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MissingTestPlainFileError, PlainSyntaxError } from "../../src/plain/errors.ts";
 import { parseProject, type ProjectParseResult } from "../../src/plain/project.ts";
-import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, getFunctionalSpecs } from "../../src/plain/spec.ts";
+import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, getFunctionalSpecs } from "../../src/plain/memento.ts";
 
 /** Port of tests/test_project.py. */
 

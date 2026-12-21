@@ -30,7 +30,7 @@ let dir: string;
 /** The temporary folder the test runs in: `dir`, unless a test put its project deeper. */
 let top: string;
 
-/** A module with its code committed, the way a render leaves it. */
+/** A module with its code committed, the way a pulse leaves it. */
 function built(moduleName: string, files: Record<string, string>): string {
   const code = join(dir, "plain_modules", moduleName, "code");
   mkdirSync(code, { recursive: true });
@@ -38,11 +38,11 @@ function built(moduleName: string, files: Record<string, string>): string {
     mkdirSync(join(code, file, ".."), { recursive: true });
     writeFileSync(join(code, file), content);
   }
-  recordHistory(code, `render ${moduleName}:greet`);
+  recordHistory(code, `regenerate ${moduleName}:greet`);
   return code;
 }
 
-function spec(name: string, requires?: string): string {
+function writeModule(name: string, requires?: string): string {
   const file = join(dir, `${name}.plain`);
   writePlain(
     dir,
@@ -63,7 +63,7 @@ function builtOn(moduleName: string, below: string, files: Record<string, string
   for (const file of readdirSync(from)) writeFileSync(join(code, file), readFileSync(join(from, file)));
   recordHistory(code, `start from ${below} at ${lastCommit(from)!.slice(0, 7)}`);
   for (const [file, content] of Object.entries(files)) writeFileSync(join(code, file), content);
-  recordHistory(code, `render ${moduleName}:greet`);
+  recordHistory(code, `regenerate ${moduleName}:greet`);
   return code;
 }
 
@@ -97,8 +97,8 @@ describe("exporting a codebase for a launch", () => {
     mkdirSync(join(into, "stale", "deep"), { recursive: true });
     // The folder itself stays - it may be a mount point, which cannot be removed: only what is in it is replaced.
     const before = statSync(into).ino;
-    spec("base");
-    const deployment = exportModule(spec("app", "base"), { into });
+    writeModule("base");
+    const deployment = exportModule(writeModule("app", "base"), { into });
     expect(deployment.dir).toBe(into);
     expect(readFileSync(join(into, "app.py"), "utf8")).toBe("import base\n");
     expect(existsSync(join(into, "base.py"))).toBe(true);
@@ -111,12 +111,12 @@ describe("exporting a codebase for a launch", () => {
 
   it("puts its last commit in dist/<module> - leaving out what a job is writing now, and the harness's own files", () => {
     const code = built("app", { "app.py": "print('hello')\n", [RECORD_FILE]: "{}", [NOTES_FILE]: "- notes\n", [BASE_RECORD_FILE]: '{"from":"base"}' });
-    // A render at work: a file half-written, one not committed, dependencies installed.
+    // Regeneration in progress: a file half-written, one not committed, dependencies installed.
     writeFileSync(join(code, "app.py"), "print('hel");
     writeFileSync(join(code, "wip.py"), "half\n");
     mkdirSync(join(code, "node_modules", "left-pad"), { recursive: true });
 
-    const deployment = exportModule(spec("app"));
+    const deployment = exportModule(writeModule("app"));
 
     expect(deployment.dir).toBe(join(dir, "dist", "app"));
     expect(readFileSync(join(deployment.dir, "app.py"), "utf8")).toBe("print('hello')\n");
@@ -126,7 +126,7 @@ describe("exporting a codebase for a launch", () => {
     expect(existsSync(join(deployment.dir, NOTES_FILE))).toBe(false);
     expect(existsSync(join(deployment.dir, BASE_RECORD_FILE))).toBe(false);
     expect(deployment.unfinished).toBe(true);
-    expect(deployment.subject).toBe("render app:greet");
+    expect(deployment.subject).toBe("regenerate app:greet");
     // The work under way is the job's: it is left as it was.
     expect(readFileSync(join(code, "app.py"), "utf8")).toBe("print('hel");
     expect(existsSync(join(code, "wip.py"))).toBe(true);
@@ -140,7 +140,7 @@ describe("exporting a codebase for a launch", () => {
     process.env.GIT_CONFIG_GLOBAL = config;
     try {
       built("app", { "app.py": "print('hello')\n", "run.bat": "@echo off\r\necho hello\r\n" });
-      const deployment = exportModule(spec("app"));
+      const deployment = exportModule(writeModule("app"));
       expect(readFileSync(join(deployment.dir, "app.py"), "utf8")).toBe("print('hello')\n");
       expect(readFileSync(join(deployment.dir, "run.bat"), "utf8")).toBe("@echo off\r\necho hello\r\n");
     } finally {
@@ -156,7 +156,7 @@ describe("exporting a codebase for a launch", () => {
     writeFileSync(join(dir, "config.yaml"), "module: app.plain\n");
     built("app", { "app.py": "print('hello')\n" });
 
-    const deployment = exportModule(spec("app"));
+    const deployment = exportModule(writeModule("app"));
 
     expect(deployment.dir).toBe(join(dir, "dist", "app"));
     expect(readFileSync(join(deployment.dir, "app.py"), "utf8")).toBe("print('hello')\n");
@@ -164,9 +164,9 @@ describe("exporting a codebase for a launch", () => {
 
   it("replaces what an earlier launch left in dist", () => {
     built("app", { "app.py": "print('hello')\n" });
-    const first = exportModule(spec("app"));
+    const first = exportModule(writeModule("app"));
     writeFileSync(join(first.dir, "stale.txt"), "from before\n");
-    const again = exportModule(spec("app"));
+    const again = exportModule(writeModule("app"));
     expect(existsSync(join(again.dir, "stale.txt"))).toBe(false);
     expect(existsSync(join(again.dir, "app.py"))).toBe(true);
   });
@@ -174,31 +174,31 @@ describe("exporting a codebase for a launch", () => {
   it("takes the module on top of the chain, which holds the code of the ones below", () => {
     built("base", { "base.py": "base\n" });
     built("app", { "base.py": "base\n", "app.py": "app\n" });
-    spec("base");
-    const deployment = exportModule(spec("app", "base"));
+    writeModule("base");
+    const deployment = exportModule(writeModule("app", "base"));
     expect(deployment.moduleName).toBe("app");
     expect(existsSync(join(deployment.dir, "app.py"))).toBe(true);
   });
 
   it("takes the module below, when the one on top has nothing built yet", () => {
     built("base", { "base.py": "base\n" });
-    spec("base");
-    const deployment = exportModule(spec("app", "base"));
+    writeModule("base");
+    const deployment = exportModule(writeModule("app", "base"));
     expect(deployment.moduleName).toBe("base");
     expect(deployment.instead).toBe("app");
     expect(deployment.dir).toBe(join(dir, "dist", "base"));
   });
 
   it("says there is nothing to launch before anything is built", () => {
-    expect(() => exportModule(spec("app"))).toThrow(/Nothing is built yet/);
+    expect(() => exportModule(writeModule("app"))).toThrow(/Nothing is built yet/);
   });
 
   it("exports the commit it is given - a pulse's - though the codebase has moved on, and leaves the working tree alone", () => {
     const code = built("app", { "app.py": "print('one')\n" });
-    spec("app");
+    writeModule("app");
     const first = lastCommit(code)!;
     writeFileSync(join(code, "app.py"), "print('two')\n");
-    recordHistory(code, "spec diff: app says two");
+    recordHistory(code, "plain diff: app says two");
     // The next pulse at work, writing.
     writeFileSync(join(code, "app.py"), "print('thr");
     const exported = exportModule(join(dir, "app.plain"), { commit: first });
@@ -483,7 +483,7 @@ function track(
 describe("the launch track", () => {
   it("hands both earlier requests to a forced launch of the same commit, keeping the guidance given while waiting", async () => {
     built("app", { "app.py": "one\n" });
-    const plainFile = spec("app");
+    const plainFile = writeModule("app");
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     const { launches, runs, told } = track(async (launch) => {
@@ -516,8 +516,8 @@ describe("the launch track", () => {
 
   it("reports a failed fallback under the built module even when the host listener throws", async () => {
     built("base", { "app.py": "base\n" });
-    spec("base");
-    const plainFile = spec("app", "base");
+    writeModule("base");
+    const plainFile = writeModule("app", "base");
     const events: string[] = [];
     const launches = createLaunchTrack({
       cwd: dir,
@@ -539,7 +539,7 @@ describe("the launch track", () => {
 
   it("can retry the same commit after a launch fails without marking it already out", async () => {
     built("app", { "app.py": "print(1)" });
-    spec("app");
+    writeModule("app");
     const { launches, runs } = track(async () => ({ launched: false, summary: "failed to start" }));
     const request = () => launches.request({ plainFile: join(dir, "app.plain"), cause: {} });
     const first = request();
@@ -552,7 +552,7 @@ describe("the launch track", () => {
 
   it("launches a codebase's last commit in dist, and does nothing for it again while what it started runs - again, once a pulse lands", async () => {
     const code = built("app", { "app.py": "print('hello')\n" });
-    spec("app");
+    writeModule("app");
     const { launches, runs } = track(async (launch, exported) => {
       const started = await startLaunched({ name: "sleeper", command: "sleep 30", dir: exported.dir, moduleName: launch.codebase, logDir: join(dir, "logs") });
       return { launched: started.ok, summary: "sleeper runs." };
@@ -568,7 +568,7 @@ describe("the launch track", () => {
     const firstPid = runningLaunched("app")[0]!.pid;
     // A pulse lands: launched again, what ran stopped first.
     writeFileSync(join(code, "app.py"), "print('hello again')\n");
-    recordHistory(code, "spec diff: app greets again");
+    recordHistory(code, "plain diff: app greets again");
     const after = launches.request({ plainFile: join(dir, "app.plain"), cause: {} });
     expect(after.already).toBe(false);
     await launches.done(after.launch.id);
@@ -584,7 +584,7 @@ describe("the launch track", () => {
 
   it("launches one commit at a time, the newest waiting winning - and what waited takes the newest's end", async () => {
     const code = built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     // The first launch is held, so the commits after it land while it runs.
@@ -595,7 +595,7 @@ describe("the launch track", () => {
     const commits: string[] = [];
     const land = (text: string) => {
       writeFileSync(join(code, "app.py"), text);
-      recordHistory(code, `spec diff: ${text.trim()}`);
+      recordHistory(code, `plain diff: ${text.trim()}`);
       commits.push(lastCommit(code)!);
       return launches.request({ plainFile: join(dir, "app.plain"), commit: lastCommit(code)!, cause: { pulse: `p${commits.length}`, title: text.trim() } })
         .launch;
@@ -619,7 +619,7 @@ describe("the launch track", () => {
 
   it("takes a commit with the same code as what runs - one that landed only tests - as out already, and what runs as holding it", async () => {
     const code = built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     const { launches, runs } = track();
     await launches.done(launches.request({ plainFile: join(dir, "app.plain"), cause: {} }).launch.id);
     mkdirSync(join(dir, "plain_modules", "app", "tests"), { recursive: true });
@@ -634,7 +634,7 @@ describe("the launch track", () => {
 
   it("tells the host of a request whose code is out already - launched, already, its own cause and the commit asked for - leaving the launch that started what runs as it was", async () => {
     const code = built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     const { launches, runs, told } = track();
     const first = launches.request({ plainFile: join(dir, "app.plain"), cause: { chat: "c1" } }).launch;
     await launches.done(first.id);
@@ -672,7 +672,7 @@ describe("the launch track", () => {
 
   it("says a launch whose agent throws failed, why - and what runs holds its commit all the same, for the sentinel to find out about", async () => {
     const code = built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     const { launches } = track(async () => {
       throw new Error("port 8000 is taken");
     });
@@ -685,7 +685,7 @@ describe("the launch track", () => {
 
   it("marks a launch stopped once what it started is halted on request - told to the host, nothing of it current - and launches the codebase anew after", async () => {
     built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     // The first starts a server; the one after needs nothing started to show it launched anew.
     const { launches, runs, told } = track(async (launch, exported) => {
       if (runs.length > 1) return { launched: true, summary: "launched anew." };
@@ -710,7 +710,7 @@ describe("the launch track", () => {
 
   it("leaves a launch as it is when one server of several is halted, and stops it with the last", async () => {
     built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     const { launches, told } = track(async (launch, exported) => {
       await Promise.all(
         ["backend", "frontend"].map((name) =>
@@ -731,7 +731,7 @@ describe("the launch track", () => {
 
   it("replaces a launch that ends with a newer one waiting - its real status told the host, whoever asked for it told at once that the newer one took over, then that one's end", async () => {
     const code = built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     const { launches, told } = track(async (launch) => {
@@ -742,7 +742,7 @@ describe("the launch track", () => {
     let takenBy: Launch | undefined;
     void launches.replaced(asked.id).then((next) => (takenBy = next));
     writeFileSync(join(code, "app.py"), "two\n");
-    recordHistory(code, "spec diff: two");
+    recordHistory(code, "plain diff: two");
     const pulse = launches.request({ plainFile: join(dir, "app.plain"), commit: lastCommit(code)!, cause: { pulse: "p1", title: "two" } }).launch;
     expect(pulse.status).toBe("waiting");
     release();
@@ -759,7 +759,7 @@ describe("the launch track", () => {
 
   it("does not replace a launch whose waiting successor is out already - it stays what runs, and is told as up", async () => {
     built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     const { launches, runs } = track(async (launch) => {
@@ -779,11 +779,11 @@ describe("the launch track", () => {
 
   it("stops the launch under way and the one waiting when halted, leaving nothing of them current", async () => {
     const code = built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     const { launches } = track((_launch) => new Promise(() => undefined));
     const first = launches.request({ plainFile: join(dir, "app.plain"), cause: {} }).launch;
     writeFileSync(join(code, "app.py"), "two\n");
-    recordHistory(code, "spec diff: two");
+    recordHistory(code, "plain diff: two");
     const second = launches.request({ plainFile: join(dir, "app.plain"), cause: {} }).launch;
     expect(await launches.stop("app")).toEqual([`${second.id} (app)`, `${first.id} (app)`]);
     expect((await launches.done(second.id)).status).toBe("stopped");
@@ -811,14 +811,14 @@ describe("launches across a requires chain", () => {
   it("replaces what the module below's launch started - its code is in this one - says so, and tests the module below's commits in it", async () => {
     const port = await freePort();
     const base = built("base", { "app.py": "base\n" });
-    spec("base");
+    writeModule("base");
     const { launches, told } = track(serving(port));
     const first = launches.request({ plainFile: join(dir, "base.plain"), commit: lastCommit(base)!, cause: { pulse: "p1", title: "base" } }).launch;
     expect((await launches.done(first.id)).status).toBe("launched");
     const basePid = runningLaunched("base")[0]!.pid;
 
     builtOn("app", "base", { "app.py": "app\n" });
-    spec("app", "base");
+    writeModule("app", "base");
     const second = launches.request({ plainFile: join(dir, "app.plain"), cause: { pulse: "p2", title: "app" } }).launch;
     const ended = await launches.done(second.id);
     expect(ended.status).toBe("launched");
@@ -844,7 +844,7 @@ describe("launches across a requires chain", () => {
 
   it("waits for a launch of the module below under way, then replaces it - and supersedes one of it waiting", async () => {
     const base = built("base", { "app.py": "base\n" });
-    spec("base");
+    writeModule("base");
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     const { launches, runs } = track(async (launch) => {
@@ -853,12 +853,12 @@ describe("launches across a requires chain", () => {
     });
     const first = launches.request({ plainFile: join(dir, "base.plain"), commit: lastCommit(base)!, cause: { pulse: "p1", title: "one" } }).launch;
     writeFileSync(join(base, "app.py"), "base two\n");
-    recordHistory(base, "spec diff: base two");
+    recordHistory(base, "plain diff: base two");
     const waiting = launches.request({ plainFile: join(dir, "base.plain"), commit: lastCommit(base)!, cause: { pulse: "p2", title: "two" } }).launch;
     expect(waiting.status).toBe("waiting");
 
     builtOn("app", "base", { "app.py": "app\n" });
-    spec("app", "base");
+    writeModule("app", "base");
     const above = launches.request({ plainFile: join(dir, "app.plain"), cause: { pulse: "p3", title: "app" } }).launch;
     expect(waiting.status).toBe("superseded");
     expect(waiting.supersededBy).toBe(above.id);
@@ -875,8 +875,8 @@ describe("launches across a requires chain", () => {
     const port = await freePort();
     built("web", { "app.py": "web\n" });
     built("cli", { "app.py": "cli\n" });
-    spec("web");
-    spec("cli");
+    writeModule("web");
+    writeModule("cli");
     const { launches, told } = track(async (launch, exported, freed) => {
       const started = await startLaunched({
         freed,
@@ -916,7 +916,7 @@ describe("activate", () => {
 
   it("starts a command that fetches as it starts without asking anyone first", async () => {
     built("app", { "app.py": "print('hello')\n" });
-    const code = exportModule(spec("app"));
+    const code = exportModule(writeModule("app"));
     const tool = activateTool({ codebase: "app", plainFile: join(dir, "app.plain"), hostDir: dir }, code);
     const text = await call(tool, { name: "app", command: "npx --version >/dev/null 2>&1; sleep 30" });
     expect(text).toContain("app is running");
@@ -924,7 +924,7 @@ describe("activate", () => {
 
   it("starts nothing when dir is the project's path to dist, and says what dir is relative to - the process living on", async () => {
     built("app", { "app.py": "print('hello')\n" });
-    const code = exportModule(spec("app"));
+    const code = exportModule(writeModule("app"));
     const tool = activateTool({ codebase: "app", plainFile: join(dir, "app.plain"), hostDir: dir }, code);
     const crashes: unknown[] = [];
     const onCrash = (error: unknown) => crashes.push(error);
@@ -945,7 +945,7 @@ describe("activate", () => {
 
   it("starts what guidance says runs in the host codebase from there, with from: host - and nothing outside it", async () => {
     built("app", { "app.py": "print('hello')\n" });
-    const code = exportModule(spec("app"));
+    const code = exportModule(writeModule("app"));
     mkdirSync(join(dir, "host-app"));
     const tool = activateTool({ codebase: "app", plainFile: join(dir, "app.plain"), hostDir: dir }, code);
     expect(await call(tool, { name: "host", command: "sleep 30", from: "host", dir: "host-app" })).toContain("host is running");
@@ -1079,7 +1079,7 @@ describe("what an earlier session left running", () => {
 
   it("is stopped before the codebase's next launch, which says so in its summary - and what this session starts is recorded until it ends", async () => {
     built("app", { "app.py": "one\n" });
-    spec("app");
+    writeModule("app");
     const { pid } = leftRunning();
     left.push(pid);
     let recorded: string[] = [];

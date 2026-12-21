@@ -26,7 +26,7 @@ describe("web_search", () => {
     ]);
   });
 
-  it("is one of the tools every rendering agent gets, with web_fetch", () => {
+  it("is one of the tools every regeneration agent gets, with web_fetch", () => {
     expect(createWebTools().map((tool) => tool.name)).toEqual(["web_search", "web_fetch"]);
   });
 });

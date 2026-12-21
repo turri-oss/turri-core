@@ -324,7 +324,7 @@ async function runForeground(chat: SkillChat, skill: FoundSkill, run: Foreground
     emitSessionEvent(host, { type: "skillProgress", chat: link.id, progress });
   };
   const { trace, live, push, ticker, phases, report } = skillReporter(skill, progressChanged, update);
-  // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
+  // What the run changes in the project's ***plain - its mementos, resources, scripts - is said with its result: a skill
   // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
   // files while it runs, and they are not its doing.
   const filesBefore = plainEditableFiles(where);
@@ -355,7 +355,7 @@ async function runForeground(chat: SkillChat, skill: FoundSkill, run: Foreground
       // Regenerations queued by a step land in the same registry as everything else, so
       // pulses sees them without knowing a skill started them.
       // Asked per job as it is queued, so a model chosen mid-interview applies from then on.
-      renderQueue: workLoopFor(jobs, cwd, ctx),
+      regenerationQueue: workLoopFor(jobs, cwd, ctx),
       // The person answers the skill's agent while it runs, so it can take "regenerate these with ..." too.
       // parse too: a skill parses what it wrote with the same check the conversation has.
       sharedTools: [checkPlainTool(cwd), ...createWebTools()],
@@ -413,7 +413,7 @@ function changeSummary(skill: FoundSkill, changes: string[], cwd: string) {
   });
   const toRegenerate =
     plainChanges.length > 0
-      ? `${named.join(", ")} changed, and nothing is regenerated from that yet: call regenerate for ${named.length === 1 ? "its module" : "their modules"}, and the code and its conformance tests are brought up to the spec.`
+      ? `${named.join(", ")} changed, and nothing is regenerated from that yet: call regenerate for ${named.length === 1 ? "its module" : "their modules"}, and the code and its conformance tests are brought up to the memento.`
       : "";
   return { changed, toRegenerate };
 }

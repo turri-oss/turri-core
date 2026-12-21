@@ -7,7 +7,7 @@ import {
   BASE_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
-  type Specifications,
+  type MementoSections,
 } from "../plain/index.ts";
 import { byFileText, marksRegenerateAgain, specKey, type BaseSpec, type CodeMap } from "../codebase/index.ts";
 import {
@@ -24,17 +24,17 @@ import {
   testedSpecsOf,
   type JobCases,
   type Scenario,
-  type SpecChange,
+  type PlainChange,
   type TestedSpec,
 } from "../plan/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { codeCopyOf, isCodeResource, type LoadedResource } from "./resources.ts";
 
 /**
  * Everything already in the code: the required modules' functional specs, bottom of the
  * chain first, then this module's own earlier ones. Null when there is nothing.
  *
- * Every agent that works on this codebase gets the same list, whatever its job. A render
+ * Every agent that works on this codebase gets the same list, whatever its job. A coding agent
  * that does not know what exists re-implements it; a test writer that does not know it
  * cannot set up what a functionality depends on; a fixer that does not know it breaks it.
  */
@@ -78,9 +78,9 @@ export function functionalityOf(funcId: string, moduleName: string): string {
 }
 
 /**
- * How to read a ***plain specification: what each section is, and what the predefined concepts
- * mean. At the head of every prompt for an agent that builds, tests or judges from a spec - the
- * spec-writing agents have it from the authoring rules. Without it an agent reads
+ * How to read a memento written in ***plain: what each section is, and what the predefined concepts
+ * mean. At the head of every prompt for an agent that builds, tests or judges from a memento - the
+ * memento-writing agents have it from the authoring rules. Without it an agent reads
  * "- :Implementation: uses FastAPI." as a term it should have found in the definitions.
  *
  * `testReqs`: whether this agent is given the test reqs - the agents that write and judge the
@@ -88,8 +88,8 @@ export function functionalityOf(funcId: string, moduleName: string): string {
  * `context`: whether it is given what surrounds its change - <future> and <scenarios> - as the coding
  * agent of a pulse and its reviewer are.
  */
-export function specPrimer(options: { testReqs: boolean; context?: boolean }): string {
-  return `${renderPrompt("regenerate/spec-primer", { testReqs: options.testReqs, context: options.context === true })}\n`;
+export function mementoPrimer(options: { testReqs: boolean; context?: boolean }): string {
+  return `${formatPrompt("regenerate/memento-primer", { testReqs: options.testReqs, context: options.context === true })}\n`;
 }
 
 export function section(key: string, items: string[]): string | null {
@@ -99,7 +99,7 @@ export function section(key: string, items: string[]): string | null {
 }
 
 /**
- * The module each item of a spec's sections belongs to, in order, by section. A codebase is built from the spec of its
+ * The module each item of a memento's sections belongs to, in order, by section. A codebase is built from the memento of its
  * whole requires chain: an item of a module below carries that module's name (records.ts `chainTree`); the module's
  * own - and what it imports, which is its own - carry none, and are `moduleName`'s.
  */
@@ -111,7 +111,7 @@ export function sectionModules(tree: MarshalledPlainSource, moduleName: string):
 }
 
 /**
- * A section of the spec, its items grouped under the module each belongs to - the modules in the order they are built on
+ * A section of the memento, its items grouped under the module each belongs to - the modules in the order they are built on
  * one another, the current one marked - as the functional specs are (`functionalitiesByModule`). Without `modules`, or
  * when they do not match the items one for one, every item is the current module's.
  */
@@ -131,7 +131,7 @@ function linkedResourcesSection(resources: LoadedResource[]): string | null {
   if (resources.length === 0) return null;
   // An image is not text: the prompt says where it is - attached to the first message, by number - and what type.
   // A text resource has one home in the codebase, should the code need it: its path, made relative to the codebase. And
-  // where the agent reads it whole, read only - its copy in the spec folder.
+  // where the agent reads it whole, read only - its copy in the resource folder.
   const rendered = resources.map(
     (resource) =>
       `<resource name="${resource.text}" path="${resource.target}"${resource.image !== undefined ? ` type="${resource.image.mimeType}"` : ""}${resource.inCodebase !== undefined ? ` in-codebase="${resource.inCodebase}"` : resource.image !== undefined ? "" : isCodeResource(resource.target) ? ' kind="code"' : ` code-copy="${codeCopyOf(resource.target)}"`}${resource.whole !== undefined && resource.inCodebase === undefined ? ` whole="${resource.whole}"` : ""}>\n${resource.content}\n</resource>`,
@@ -150,7 +150,7 @@ export function baseFolderBlock(base: { folder: string; files: string[] } | unde
   if (base === undefined) return null;
   const shown = base.files.slice(0, BASE_LISTING);
   const more = base.files.length - shown.length;
-  return renderPrompt("regenerate/base-folder", {
+  return formatPrompt("regenerate/base-folder", {
     folder: base.folder,
     files: [...shown.map((file) => `- ${file}`), ...(more > 0 ? [`- ... and ${more} more`] : [])].join("\n"),
   });
@@ -166,9 +166,9 @@ const CODE_MAP_LINES = 150;
 export function codeMapBlock(map: CodeMap, focus: string[]): string | null {
   const whole = byFileText(map);
   if (whole === "") return null;
-  if (whole.split("\n").length <= CODE_MAP_LINES) return renderPrompt("regenerate/code-map", { map: whole, cut: false });
+  if (whole.split("\n").length <= CODE_MAP_LINES) return formatPrompt("regenerate/code-map", { map: whole, cut: false });
   const focused = byFileText(map, focus);
-  return focused === "" ? null : renderPrompt("regenerate/code-map", { map: focused, cut: true });
+  return focused === "" ? null : formatPrompt("regenerate/code-map", { map: focused, cut: true });
 }
 
 /** The functional specs a job touches by case, as the code map names them: `module:func-id`. */
@@ -177,7 +177,7 @@ export function touchedKeys(cases: JobCases | undefined, moduleName: string, whi
   return which.flatMap((kind) => cases[kind].map((spec) => specKey(spec.module ?? moduleName, spec.funcId)));
 }
 
-export interface SpecDiffPromptInput {
+export interface PlainDiffPromptInput {
   moduleName: string;
   /** Where the code of the codebase's functional specs is (code-map.ts), shown as `<code map>`: see `codeMapBlock`. */
   codeMap?: CodeMap;
@@ -186,19 +186,19 @@ export interface SpecDiffPromptInput {
    * map's paths and what each pulse added there (code-map.ts `byFileText`).
    */
   takenOut?: string;
-  /** The spec change, as a diff of the .plain files. */
+  /** The memento change, as a diff of the .plain files. */
   diff: string;
-  /** The change item by item, from what the code is built from to the spec it ends on: shown section by section in place of the diff. */
-  changes?: SpecChange[];
+  /** The change item by item, from what the code is built from to the memento it ends on: shown section by section in place of the diff. */
+  changes?: PlainChange[];
   /** The module's sections and its functional specs, as they stand after the change. */
-  specifications: Specifications;
+  mementoSections: MementoSections;
   /** The func-ids of its functional specs, in order. */
   funcIds: string[];
   /** Functional specs of the modules this one requires, as they stand after the change. */
   required: BaseSpec[];
   linkedResources: LoadedResource[];
   codebase?: string | null;
-  /** Nothing is built yet: the change is the whole spec. */
+  /** Nothing is built yet: the change is the whole memento. */
   empty: boolean;
   /** What the job does to each functional spec (work.ts): the agent is told case by case. Not given: in general. */
   cases?: JobCases;
@@ -208,15 +208,15 @@ export interface SpecDiffPromptInput {
   base?: { folder: string; files: string[] };
   /** The codebase is a `build-into:` folder - the person's application, built on in place (place.ts). */
   buildInto?: boolean;
-  /** The rest of the specification, up to the end of the chain (`futureOf`): `<future>`. */
-  future?: FutureSpec;
+  /** The rest of the memento, up to the end of the chain (`futureOf`): `<future>`. */
+  future?: FutureMemento;
   /** The scenarios of the functional specs, each marked with the part of the prompt its functional spec is in (`scenarioContext`). */
   scenarios?: ScenarioContext[];
 }
 
 /**
- * The spec of a chain that ends in a last module built on the codebase's (requires.ts `chainsToTheEnd`): that module's
- * name, and the spec of its whole requires chain, scenarios bound.
+ * The memento of a chain that ends in a last module built on the codebase's (requires.ts `chainsToTheEnd`): that module's
+ * name, and the memento of its whole requires chain, scenarios bound.
  */
 export interface ChainEnd {
   module: string;
@@ -224,10 +224,10 @@ export interface ChainEnd {
 }
 
 /**
- * The future: what the specification still holds, up to the end of the chain, that the prompt gives nowhere else - each
+ * The future: what the memento still holds, up to the end of the chain, that the prompt gives nowhere else - each
  * item with the module it belongs to, in the order the modules are built on one another.
  */
-export interface FutureSpec {
+export interface FutureMemento {
   definitions: Array<{ module: string; text: string }>;
   reqs: Array<{ module: string; text: string }>;
   functionalities: Array<{ module: string; funcId: string; spec: string }>;
@@ -250,13 +250,13 @@ function functionalSpecsIn(tree: MarshalledPlainSource, own: string): Array<{ mo
 }
 
 /**
- * The future, from the specification itself - never from the plan: the spec to the end of the chain (`ends`, one a
- * branch) less what the code is built from with this change in it (`step`, the spec the job records). What this module
+ * The future, from the memento itself - never from the plan: the memento to the end of the chain (`ends`, one a
+ * branch) less what the code is built from with this change in it (`step`, the memento the job records). What this module
  * still has to build, whatever order it is done in, and the modules to be built on its code, which are planned only as
  * they are built. A functional spec is in it when its text is not the step's - one still to change, as it will read; a
  * definition or req when the step does not have its text.
  */
-export function futureOf(ends: ChainEnd[], step: MarshalledPlainSource, moduleName: string): FutureSpec {
+export function futureOf(ends: ChainEnd[], step: MarshalledPlainSource, moduleName: string): FutureMemento {
   const section = (key: string): Array<{ module: string; text: string }> => {
     const seen = new Set(itemsIn(step, key).map(textOf));
     const out: Array<{ module: string; text: string }> = [];
@@ -287,7 +287,7 @@ export function futureOf(ends: ChainEnd[], step: MarshalledPlainSource, moduleNa
  * The future in its tag: its definitions, implementation reqs and functional specs, each section grouped by module as
  * the rest of the prompt is, every functional spec marked status="future". Null when nothing is left.
  */
-export function futureBlock(future: FutureSpec | undefined, moduleName: string): string | null {
+export function futureBlock(future: FutureMemento | undefined, moduleName: string): string | null {
   if (future === undefined) return null;
   const grouped = (key: string, items: Array<{ module: string; text: string }>) =>
     moduleSection(
@@ -309,7 +309,7 @@ export function futureBlock(future: FutureSpec | undefined, moduleName: string):
 /**
  * A functional spec's scenarios, shown to the coding agent and its reviewer as context - never as tests to write. Its
  * status is the part of the prompt its functional spec is in: "implemented", in `<already implemented>` and untouched;
- * "now", in `<spec change>`; "future", in `<future>`.
+ * "now", in `<memento change>`; "future", in `<future>`.
  */
 export interface ScenarioContext {
   module: string;
@@ -320,7 +320,7 @@ export interface ScenarioContext {
 }
 
 /** The functional specs a change touches, as `<module>:<func-id>` - the codebase's own are `moduleName`'s; one only moved, none. */
-function touchedBy(changes: SpecChange[], moduleName: string): Set<string> {
+function touchedBy(changes: PlainChange[], moduleName: string): Set<string> {
   return new Set(
     changes
       .filter((change) => (change.section === FUNCTIONAL_REQUIREMENTS || change.section === BASE_FUNCTIONAL_SPECS) && !isMove(change))
@@ -334,9 +334,9 @@ function touchedBy(changes: SpecChange[], moduleName: string): Set<string> {
 /**
  * The scenarios of every functional spec to the end of the chain that has any, in its order, each marked with the part
  * its functional spec is in: touched by this change (`now`), else in the future (`future`), else implemented. A
- * functional spec taken out has none: the spec no longer has it.
+ * functional spec taken out has none: the memento no longer has it.
  */
-export function scenarioContext(ends: ChainEnd[], moduleName: string, now: SpecChange[], future: FutureSpec): ScenarioContext[] {
+export function scenarioContext(ends: ChainEnd[], moduleName: string, now: PlainChange[], future: FutureMemento): ScenarioContext[] {
   const touchedNow = touchedBy(now, moduleName);
   const later = new Set(future.functionalities.map((spec) => `${spec.module}:${spec.funcId}`));
   const seen = new Set<string>();
@@ -368,15 +368,15 @@ export function scenariosSection(scenarios: ScenarioContext[] | undefined, modul
 }
 
 /**
- * The specification a review of some work is given: laid out exactly as the coding agent had it - how to read a
- * ***plain spec, the definitions, the implementation reqs, what was already implemented - and then what is new, in
+ * The memento a review of some work is given: laid out exactly as the coding agent had it - how to read a
+ * ***plain module, the definitions, the implementation reqs, what was already implemented - and then what is new, in
  * a block of its own: the change the work made, section by section - and, apart from it, the future and the scenarios,
  * as the coding agent had them too. The reviewer reads what the coding agent read, and knows
  * exactly what this work was.
  */
-export function reviewedSpec(input: {
+export function reviewedMemento(input: {
   moduleName: string;
-  specifications: Specifications;
+  mementoSections: MementoSections;
   /** The func-ids of its functional specs, in order. */
   funcIds: string[];
   /** Functional specs of the modules this one requires: already in the code. */
@@ -389,26 +389,26 @@ export function reviewedSpec(input: {
   base?: { folder: string; files: string[] };
   /** The codebase is a `build-into:` folder - the person's application, built on in place (place.ts). */
   buildInto?: boolean;
-  /** The rest of the specification, as the coding agent had it: `<future>`. */
-  future?: FutureSpec;
+  /** The rest of the memento, as the coding agent had it: `<future>`. */
+  future?: FutureMemento;
   /** The scenarios, as the coding agent had them: `<scenarios>`. */
   scenarios?: ScenarioContext[];
 }): string {
-  const { specifications } = input;
-  const functionalities = specifications[FUNCTIONAL_REQUIREMENTS] ?? [];
+  const { mementoSections } = input;
+  const functionalities = mementoSections[FUNCTIONAL_REQUIREMENTS] ?? [];
   const required = input.required ?? [];
   const future = futureBlock(input.future, input.moduleName);
   const scenarios = scenariosSection(input.scenarios, input.moduleName);
   return [
-    specPrimer({ testReqs: false, context: future !== null || scenarios !== null }),
+    mementoPrimer({ testReqs: false, context: future !== null || scenarios !== null }),
     "",
-    moduleSection(DEFINITIONS, specifications[DEFINITIONS] ?? [], input.moduleName, input.modules),
-    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS] ?? [], input.moduleName, input.modules),
+    moduleSection(DEFINITIONS, mementoSections[DEFINITIONS] ?? [], input.moduleName, input.modules),
+    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, mementoSections[NON_FUNCTIONAL_REQUIREMENTS] ?? [], input.moduleName, input.modules),
     alreadyImplemented(input.moduleName, functionalities, input.funcIds, required),
     // What came from the base folder is the codebase's start, not this work: kept, it is neither scope crept in nor left over.
-    ...(input.base !== undefined ? [baseFolderBlock(input.base), renderPrompt("regenerate/reviewed-base-folder")] : []),
+    ...(input.base !== undefined ? [baseFolderBlock(input.base), formatPrompt("regenerate/reviewed-base-folder")] : []),
     "<new in this work>",
-    specChangeBlock(input.change ?? "(the change is not known)"),
+    mementoChangeBlock(input.change ?? "(the change is not known)"),
     "</new in this work>",
     future,
     scenarios,
@@ -430,13 +430,13 @@ export function withoutTestPlainFiles(diff: string): string {
 }
 
 /** A change in its tag: told section by section, or - when it could not be - the raw diff, with which tag each heading is. */
-export function specChangeBlock(change: string, scenarios = false): string {
+export function mementoChangeBlock(change: string, scenarios = false): string {
   const raw = /^diff --git |^@@ |^[+-]{3} /m.test(change);
   const shown = raw && !scenarios ? withoutTestPlainFiles(change) : change;
-  return `<spec change>\n${raw ? `${renderPrompt("regenerate/raw-change-note", { scenarios })}\n\n` : ""}${shown.trim()}\n</spec change>`;
+  return `<memento change>\n${raw ? `${formatPrompt("regenerate/raw-change-note", { scenarios })}\n\n` : ""}${shown.trim()}\n</memento change>`;
 }
 
-/** The sections as the change is told, in the order a spec has them. Test reqs are the conformance tests', not the code's. */
+/** The sections as the change is told, in the order a memento has them. Test reqs are the conformance tests', not the code's. */
 const CHANGE_SECTIONS: Array<{ key: string; title: string }> = [
   { key: DEFINITIONS, title: "definitions" },
   { key: NON_FUNCTIONAL_REQUIREMENTS, title: "implementation reqs" },
@@ -480,8 +480,8 @@ interface DisplayItem {
   again: boolean;
 }
 
-/** A revision always carries a label. Additions and removals only need one for specs and inherited items. */
-function displayItem(change: SpecChange, line: string | undefined, moduleName?: string): DisplayItem {
+/** A revision always carries a label. Additions and removals only need one for functional specs and inherited items. */
+function displayItem(change: PlainChange, line: string | undefined, moduleName?: string): DisplayItem {
   const raw = parsed(line) as ChangeItem | string | null | undefined;
   const text = itemText(raw, line);
   const item = typeof raw === "object" && raw !== null ? raw : {};
@@ -529,7 +529,7 @@ function pairDefinitions(group: SectionChanges): void {
   group.removed = unmatched;
 }
 
-function groupChanges(section: string, changes: SpecChange[], moduleName?: string): SectionChanges {
+function groupChanges(section: string, changes: PlainChange[], moduleName?: string): SectionChanges {
   const group: SectionChanges = { added: [], removed: [], changed: [], again: [] };
   for (const change of changes) {
     if (change.kind === "add") {
@@ -566,7 +566,7 @@ const indent = (text: string, by: string) =>
 function revisionLines({ before, after, resources }: Revision, kind: "changed" | "again"): string[] {
   const label = `  ${after.label}`;
   if (kind === "again" && before === after.text) return [`${label}:`, indent(after.text, "    ")];
-  const held = resources.map((target) => `    ${renderPrompt("regenerate/resource-changed", { target })}`);
+  const held = resources.map((target) => `    ${formatPrompt("regenerate/resource-changed", { target })}`);
   if (before === after.text && held.length) return [label, "    its text is as it was:", indent(after.text, "      "), ...held];
   return [label, "    before:", indent(before, "      "), "    now:", indent(after.text, "      "), ...held];
 }
@@ -594,9 +594,9 @@ function sectionChange(title: string, { added, changed, again, removed }: Sectio
   ].join("\n");
 }
 
-/** Show sections in spec order, then any extra sections in the order the diff introduced them. */
-export function describeSpecChange(changes: SpecChange[], moduleName?: string): string {
-  const sections = new Map<string, { title: string; items: SpecChange[] }>(CHANGE_SECTIONS.map(({ key, title }) => [key, { title, items: [] }]));
+/** Show sections in memento order, then any extra sections in the order the diff introduced them. */
+export function describeMementoChange(changes: PlainChange[], moduleName?: string): string {
+  const sections = new Map<string, { title: string; items: PlainChange[] }>(CHANGE_SECTIONS.map(({ key, title }) => [key, { title, items: [] }]));
   for (const change of changes) {
     if (change.section === TEST_REQUIREMENTS) continue;
     const section = sections.get(change.section);
@@ -609,21 +609,21 @@ export function describeSpecChange(changes: SpecChange[], moduleName?: string): 
     const block = sectionChange(title, groupChanges(key, items, moduleName));
     if (block) blocks.push(block);
   }
-  return blocks.length ? blocks.join("\n\n") : renderPrompt("regenerate/spec-change-nothing");
+  return blocks.length ? blocks.join("\n\n") : formatPrompt("regenerate/memento-change-nothing");
 }
 
 /**
- * Build the prompt for rendering a change to the specs.
+ * Build the prompt for regenerating code after a memento change.
  *
- * The change is given as the person made it - a diff of the .plain files - and the specs as
- * they stand after it come with it, so the agent has both what moved and what it must add up
+ * The change is given as the person made it - a diff of the .plain files - and the memento as
+ * it stands after it come with it, so the agent has both what moved and what it must add up
  * to. Additions, changes and removals, in any section, are one task: make the code match.
  */
-export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
-  const { specifications } = input;
+export function buildPlainDiffPrompt(input: PlainDiffPromptInput): string {
+  const { mementoSections } = input;
   const all = [
     ...input.required,
-    ...specifications[FUNCTIONAL_REQUIREMENTS].map((spec, index) => ({
+    ...mementoSections[FUNCTIONAL_REQUIREMENTS].map((spec, index) => ({
       module: input.moduleName,
       funcId: input.funcIds[index] ?? "",
       spec,
@@ -631,34 +631,34 @@ export function buildSpecDiffPrompt(input: SpecDiffPromptInput): string {
   ];
   const future = futureBlock(input.future, input.moduleName);
   const scenarios = scenariosSection(input.scenarios, input.moduleName);
-  const spec = [
-    moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
-    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
+  const memento = [
+    moduleSection(DEFINITIONS, mementoSections[DEFINITIONS], input.moduleName, input.modules),
+    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, mementoSections[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
     all.length === 0 ? null : `<already implemented>\n${functionalitiesByModule(all, input.moduleName, "implemented")}\n</already implemented>`,
     input.codebase ? `<codebase>\n${input.codebase}\n</codebase>` : null,
     baseFolderBlock(input.base),
-    input.takenOut !== undefined ? renderPrompt("regenerate/taken-out", { map: input.takenOut }).trim() : null,
+    input.takenOut !== undefined ? formatPrompt("regenerate/taken-out", { map: input.takenOut }).trim() : null,
     input.codeMap !== undefined ? codeMapBlock(input.codeMap, touchedKeys(input.cases, input.moduleName, ["patch", "again", "delete"])) : null,
     linkedResourcesSection(input.linkedResources),
     input.changes !== undefined && input.changes.length > 0
-      ? specChangeBlock(describeSpecChange(input.changes, input.moduleName))
-      : `<spec change>\n${renderPrompt("regenerate/raw-change-note", { scenarios: false })}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</spec change>`,
+      ? mementoChangeBlock(describeMementoChange(input.changes, input.moduleName))
+      : `<memento change>\n${formatPrompt("regenerate/raw-change-note", { scenarios: false })}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</memento change>`,
     future,
     scenarios,
   ];
-  return renderPrompt("regenerate/coding-agent", {
+  return formatPrompt("regenerate/coding-agent", {
     testReqs: false,
     context: future !== null || scenarios !== null,
     module: input.moduleName,
     empty: input.empty,
     fromBase: input.base !== undefined && input.funcIds.length === 0 && input.required.length === 0,
-    // A folder built into that holds the person's application: what is there is theirs, not built from the specification.
+    // A folder built into that holds the person's application: what is there is theirs, not built from the memento.
     inPlace: input.buildInto === true && !input.empty && input.funcIds.length === 0 && input.required.length === 0,
-    implemented: specifications[DEFINITIONS].length + specifications[NON_FUNCTIONAL_REQUIREMENTS].length + all.length > 0,
-    // With work after this change, this change is not the whole specification, even when nothing is built yet.
+    implemented: mementoSections[DEFINITIONS].length + mementoSections[NON_FUNCTIONAL_REQUIREMENTS].length + all.length > 0,
+    // With work after this change, this change is not the whole memento, even when nothing is built yet.
     future: future !== null,
     scenarios: scenarios !== null,
-    spec: spec.filter((part): part is string => part !== null).join("\n"),
+    memento: memento.filter((part): part is string => part !== null).join("\n"),
     byCase: input.cases !== undefined,
     cases: input.cases !== undefined ? codeCasesBlock(input.cases, input.base !== undefined, input.buildInto === true && !input.empty).join("\n") : "",
     base: input.base !== undefined,
@@ -672,9 +672,9 @@ export interface ConformancePromptInput {
   /** What the job does to each functional spec (work.ts): the agent is told case by case. Not given: in general. */
   cases?: JobCases;
   moduleName: string;
-  /** The functional spec under test, by its func-id; for a spec change, the last there is - none before the first is written. */
+  /** The functional spec under test, by its func-id; for a memento change, the last there is - none before the first is written. */
   funcId?: string;
-  specifications: Specifications;
+  mementoSections: MementoSections;
   /** The func-ids of its functional specs, in order. */
   funcIds: string[];
   linkedResources: LoadedResource[];
@@ -686,15 +686,15 @@ export interface ConformancePromptInput {
   base?: { folder: string; files: string[] };
   /** The codebase is a `build-into:` folder - the person's application, built on in place (place.ts). */
   buildInto?: boolean;
-  /** For a spec change: the functional specs it touches, with their scenarios - each carried out and labelled. */
+  /** For a memento change: the functional specs it touches, with their scenarios - each carried out and labelled. */
   touched?: TestedSpec[];
-  /** Tests already in the conformance directory, from an earlier version of the spec. */
+  /** Tests already in the conformance directory, from an earlier version of the memento. */
   existingTests?: string[];
   /** Functional specs of the modules this one requires, transitively. */
   required?: BaseSpec[];
   /**
-   * A change to the specs, as a diff, instead of one functionality: the tests are brought in
-   * line with the specs as they stand after it.
+   * A change to the memento, as a diff, instead of one functionality: the tests are brought in
+   * line with the memento as it stands after it.
    */
   diff?: string;
   /** The module each definition and req belongs to: see `sectionModules`. */
@@ -706,26 +706,26 @@ export interface ConformancePromptInput {
 /**
  * Build the prompt for the conformance agent: one agent writes the conformance tests and makes the code pass them.
  *
- * The tests are black box: they invoke the built functionality from outside and check it does what the specification
+ * The tests are black box: they invoke the built functionality from outside and check it does what the memento
  * says. The agent reads the code for how it is reached, and changes it where a test shows it does not do what the
- * specification says - but the prompt leads with the specification, because a test written from the code can only
+ * memento says - but the prompt leads with the memento, because a test written from the code can only
  * ever agree with it.
  */
 export function buildConformancePrompt(input: ConformancePromptInput): string {
-  const { specifications } = input;
-  const functionalities = specifications[FUNCTIONAL_REQUIREMENTS];
+  const { mementoSections } = input;
+  const functionalities = mementoSections[FUNCTIONAL_REQUIREMENTS];
   const forChange = input.diff !== undefined;
   const target = functionalities[functionalities.length - 1];
-  if (target === undefined && !forChange) throw new Error(`Functional spec ${input.funcId} has no specification text.`);
+  if (target === undefined && !forChange) throw new Error(`Functional spec ${input.funcId} has no text.`);
 
-  const spec = [
-    moduleSection(DEFINITIONS, specifications[DEFINITIONS], input.moduleName, input.modules),
-    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, specifications[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
-    moduleSection(TEST_REQUIREMENTS, specifications[TEST_REQUIREMENTS], input.moduleName, input.modules),
+  const memento = [
+    moduleSection(DEFINITIONS, mementoSections[DEFINITIONS], input.moduleName, input.modules),
+    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, mementoSections[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
+    moduleSection(TEST_REQUIREMENTS, mementoSections[TEST_REQUIREMENTS], input.moduleName, input.modules),
     // Context, not the subject: what this functionality can rely on already existing - a
     // user registered before one logs in - so its tests can set that up through the same
     // public entry points. Only the functionality below is under test. For a diff, every
-    // functionality is the spec as it now stands.
+    // functionality is the memento as it now stands.
     alreadyImplemented(input.moduleName, input.diff !== undefined ? functionalities : functionalities.slice(0, -1), input.funcIds, input.required ?? []),
     // What came from the base folder the codebase started from: a fix of the code keeps it.
     baseFolderBlock(input.base),
@@ -738,24 +738,24 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
       : null,
     linkedResourcesSection(input.linkedResources),
     input.diff !== undefined
-      ? specChangeBlock(input.diff, true)
+      ? mementoChangeBlock(input.diff, true)
       : `<functionality module="${input.moduleName}" id="${input.funcId}">\n${target}\n</functionality>`,
     input.diff !== undefined
       ? touchedScenarios(input.moduleName, input.touched ?? [])
       : scenariosBlock(input.moduleName, [
-          { funcId: input.funcId!, conformance: specifications[CONFORMANCE_TESTS] ?? [], acceptance: specifications[ACCEPTANCE_TESTS] ?? [] },
+          { funcId: input.funcId!, conformance: mementoSections[CONFORMANCE_TESTS] ?? [], acceptance: mementoSections[ACCEPTANCE_TESTS] ?? [] },
         ]),
     `<files in the build>\n${input.manifest.join("\n")}\n</files in the build>`,
-    input.existingTests && input.existingTests.length > 0 ? renderPrompt("regenerate/conformance-tests-here", { tests: input.existingTests.join("\n") }) : null,
+    input.existingTests && input.existingTests.length > 0 ? formatPrompt("regenerate/conformance-tests-here", { tests: input.existingTests.join("\n") }) : null,
   ];
-  // What the tests are, and how they are labelled (see test-kinds.ts): for a spec change, the functional specs it touches.
+  // What the tests are, and how they are labelled (see test-kinds.ts): for a memento change, the functional specs it touches.
   const labelled = forChange ? "<func-id>" : input.funcId!;
-  return renderPrompt("regenerate/conformance-agent", {
+  return formatPrompt("regenerate/conformance-agent", {
     testReqs: true,
     context: false,
     module: input.moduleName,
     codeDir: input.codeDir,
-    spec: spec.filter((part): part is string => part !== null).join("\n"),
+    memento: memento.filter((part): part is string => part !== null).join("\n"),
     forChange,
     byCase: forChange && input.cases !== undefined,
     cases: forChange && input.cases !== undefined ? conformanceCasesBlock(input.cases, input.moduleName).join("\n") : "",
@@ -788,9 +788,9 @@ export function scenariosBlock(module: string, specs: TestedSpec[]): string | nu
   return blocks.length > 0 ? blocks.join("\n\n") : null;
 }
 
-/** For a spec change: the scenarios of the functional specs it touches - each carried out, and labelled as it is here. */
+/** For a memento change: the scenarios of the functional specs it touches - each carried out, and labelled as it is here. */
 function touchedScenarios(module: string, touched: TestedSpec[]): string | null {
   const block = scenariosBlock(module, touched);
   if (block === null) return null;
-  return renderPrompt("regenerate/touched-scenarios", { scenarios: block });
+  return formatPrompt("regenerate/touched-scenarios", { scenarios: block });
 }

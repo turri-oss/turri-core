@@ -2,7 +2,7 @@ import { listFiles } from "../codebase/index.ts";
 import type { MarshalledPlainSource } from "../plain/index.ts";
 import { type TestedSpec, missingTestLabels, labelsPrompt, testedSpecsOf, labelsPromptFor, orphanedLabels, orphansPrompt } from "../plan/index.ts";
 
-/** A single spec needs its own labels. A diff needs the whole suite, including tests the agent did not change. */
+/** A single functional spec needs its own labels. A diff needs the whole suite, including tests the agent did not change. */
 export function labelIssue(
   dir: string,
   moduleName: string,

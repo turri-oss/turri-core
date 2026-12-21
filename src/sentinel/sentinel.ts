@@ -17,7 +17,7 @@ import {
 } from "../launch/index.ts";
 import { readLedger } from "../ledger/index.ts";
 import { buildIntoOf, ensureInScratch, MODULES_DIR, projectDirOf, readProjectConfig, turriDirOf, type SentinelSetting } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { describePulseView, didNotPass, formatDuration, pulseName, pulseView, type Job } from "../pulses/index.ts";
 import { describeSpecConflict } from "../regenerate/index.ts";
 import { projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
@@ -138,7 +138,7 @@ export function keepGuidance(cwd: string, text: string): void {
  */
 export function pulseEndsBlock(sentinel: boolean, shown = false): string {
   // A front end that shows pulse ends itself: what the sentinel finds is shown to the person there, not said here.
-  return renderPrompt("sentinel/pulse-ends", { sentinel, shown });
+  return formatPrompt("sentinel/pulse-ends", { sentinel, shown });
 }
 
 /**
@@ -148,7 +148,7 @@ export function pulseEndsBlock(sentinel: boolean, shown = false): string {
  */
 export function landedNote(job: Job, options: { shown?: boolean; launching?: boolean } = {}): string {
   // The host showed the person the pulse's end itself: what happened, for when they ask - nobody is told anything now.
-  return renderPrompt("sentinel/landed-note", {
+  return formatPrompt("sentinel/landed-note", {
     id: job.id,
     pulse: pulseName(job),
     duration: formatDuration(job),
@@ -167,7 +167,7 @@ export function sentinelPrompt(cwd: string, options: { extraTools?: string[]; su
   const tools = options.extraTools ?? [];
   const surface = options.surface?.trim() ?? "";
   const theirs = tools.length > 0 ? tools.join(", ") : "the host's tools";
-  return renderPrompt("sentinel/system", {
+  return formatPrompt("sentinel/system", {
     hosted: surface !== "",
     surface,
     hostTools: tools.length > 0,
@@ -190,7 +190,7 @@ export function sentinelBrief(job: Job, context: { project: string; asked?: stri
   })();
   const landed = job.status === "succeeded" && !didNotPass(job);
   const diff = job.diff !== undefined && job.diff.trim() !== "" ? job.diff.trimEnd() : "";
-  return renderPrompt("sentinel/brief", {
+  return formatPrompt("sentinel/brief", {
     id: job.id,
     pulse: pulseName(job),
     succeeded: job.status === "succeeded",
@@ -226,7 +226,7 @@ function launchLines(job: Job, launch: PulseLaunch): string {
   const what = !off && !noCommit && !notAsked && !stopped ? launch.launch : undefined;
   const failed = what?.status === "failed";
   const why = notAsked ? launch.notAsked! : what !== undefined ? launchText(what) : "";
-  return renderPrompt("sentinel/brief-launch", {
+  return formatPrompt("sentinel/brief-launch", {
     off,
     hasCommit: launch.commit !== undefined,
     commit: launch.commit?.slice(0, 7) ?? "",
@@ -272,7 +272,7 @@ export function sentinelCheckBrief(
     return lines.join("\n");
   });
   const failed = context.failed;
-  return renderPrompt("sentinel/check-brief", {
+  return formatPrompt("sentinel/check-brief", {
     id: check.id,
     one: check.funcIds.length === 1,
     count: String(check.funcIds.length),
@@ -444,7 +444,7 @@ export function concludeTool(conclude: (conclusion: Conclusion) => string | unde
 export function concludedNote(conclusion: Conclusion, options: { shown?: boolean } = {}): string {
   // How the person tries it themselves, as the launch the sentinel tested in said it.
   const tryIt = conclusion.tryIt?.trim() ?? "";
-  return renderPrompt("sentinel/concluded-note", {
+  return formatPrompt("sentinel/concluded-note", {
     isCheck: conclusion.check !== undefined,
     hasModule: conclusion.module !== undefined,
     module: conclusion.module ?? "",

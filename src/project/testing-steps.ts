@@ -103,7 +103,7 @@ function withScenarios(tree: MarshalledPlainSource, moduleName: string): string[
   return [...items(BASE_FUNCTIONAL_SPECS), ...items(FUNCTIONAL_REQUIREMENTS)].filter(hasScenarios).map((item) => `${item.module ?? moduleName}:${item.id}`);
 }
 
-/** Specs named in a line: the first three, and how many more. */
+/** Functional specs named in a line: the first three, and how many more. */
 function named(specs: string[]): string {
   return specs.length <= 3 ? specs.join(", ") : `${specs.slice(0, 3).join(", ")} and ${specs.length - 3} more`;
 }
@@ -111,7 +111,7 @@ function named(specs: string[]): string {
 /**
  * The step of adding tests a module skipped, when its functional specs have scenarios: no test reqs - its own or
  * imported - or no conformance testing script. `tree` is what its conformance tests would be written from:
- * the codebase's spec, the module's own sections with its imports in, and the functional specs it inherits. The script
+ * the codebase's memento, the module's own sections with its imports in, and the functional specs it inherits. The script
  * is looked for with the module's config - the one pinned, else the one `configModuleFor` gives it.
  */
 export function testingGap(input: { moduleName: string; plainFile: string; tree: MarshalledPlainSource; buildDir?: string }): TestingGap | undefined {

@@ -160,15 +160,15 @@ describe("a front end with no chats", () => {
     writeFileSync(join(dir, "config.turri.yaml"), "review: false\nsentinel: true\n");
     writeFileSync(join(dir, "base.plain"), "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# base-one\nBase one.\n");
     const app = join(dir, "app.plain");
-    const appSpec = (requires: string) => `${requires}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# app-one\nApp one.\n`;
-    writeFileSync(app, appSpec(""));
+    const appPlain = (requires: string) => `${requires}***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# app-one\nApp one.\n`;
+    writeFileSync(app, appPlain(""));
     // app built before it required base: it can only be started over.
     const built = join(dir, "plain_modules", "app", "code");
     mkdirSync(built, { recursive: true });
     writeFileSync(join(built, "main.py"), "print(1)\n");
     writeCodeRecord(built, chainMemento(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(built, "app pulse 1 landed");
-    writeFileSync(app, appSpec("---\nbase:\n  - base\n---\n\n"));
+    writeFileSync(app, appPlain("---\nbase:\n  - base\n---\n\n"));
 
     const asked: Array<{ title: string; chat?: string }> = [];
     const events: TurriEvent[] = [];

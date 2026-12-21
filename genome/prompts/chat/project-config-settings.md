@@ -7,9 +7,9 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 {{file}}, over {{projectFile}}, for {{fileModule}}.plain and every module built on it that has no file of its own - what it sets itself, and the testing scripts it builds with; the rest is {{projectFile}}'s:
 {{else}}
 {{#if here}}
-{{file}}, for the specs here:
+{{file}}, for the modules here:
 {{else}}
-{{file}}, for the specs in {{folder}} - built in {{modulesDir}}:
+{{file}}, for the modules in {{folder}} - built in {{modulesDir}}:
 {{/if}}
 {{/if}}
 {{#if hasModule}}
@@ -19,7 +19,7 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 - build-into: {{buildInto}} - every module here is built into that folder, on the application already there: the person's,
   built on, never set up anew. A change to it - a feature, a fix - needs no capture first, and is ***plain like any other:
   write only what the change needs - a module when there is none yet, its implementation reqs the application's stack and
-  layout as its code shows them (read it), and a functional spec for the change - then parse and regenerate. What no spec
+  layout as its code shows them (read it), and a functional spec for the change - then parse and regenerate. What no memento
   describes stays as it is. /capture is for writing down what is already there, if the person wants that.
 {{/if}}
 {{#if hasCaptureFrom}}

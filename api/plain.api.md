@@ -113,7 +113,7 @@ export function isStack(template: Pick<StdlibTemplate, "name">): boolean;
 // @public
 export function iterateFunctionalSpecs(tree: MarshalledPlainSource, replaceCodeVariables?: boolean): Generator<{
     funcId: string;
-    specifications: Specifications;
+    mementoSections: MementoSections;
     codeVariables: Record<string, string> | null;
 }>;
 
@@ -127,6 +127,22 @@ export function locateDiffLines(diff: string, files: Array<{
 export interface MarshalledPlainSource {
     // (undocumented)
     [heading: string]: unknown;
+}
+
+// @public (undocumented)
+export interface MementoSections {
+    // (undocumented)
+    [FUNCTIONAL_REQUIREMENTS]: string[];
+    // (undocumented)
+    [NON_FUNCTIONAL_REQUIREMENTS]: string[];
+    // (undocumented)
+    [TEST_REQUIREMENTS]: string[];
+    // (undocumented)
+    [ACCEPTANCE_TESTS]: ScenarioText[];
+    // (undocumented)
+    [CONFORMANCE_TESTS]: ScenarioText[];
+    // (undocumented)
+    [DEFINITIONS]: string[];
 }
 
 // @public
@@ -281,22 +297,6 @@ export interface ScenarioText {
     id: string;
     // (undocumented)
     text: string;
-}
-
-// @public (undocumented)
-export interface Specifications {
-    // (undocumented)
-    [FUNCTIONAL_REQUIREMENTS]: string[];
-    // (undocumented)
-    [NON_FUNCTIONAL_REQUIREMENTS]: string[];
-    // (undocumented)
-    [TEST_REQUIREMENTS]: string[];
-    // (undocumented)
-    [ACCEPTANCE_TESTS]: ScenarioText[];
-    // (undocumented)
-    [CONFORMANCE_TESTS]: ScenarioText[];
-    // (undocumented)
-    [DEFINITIONS]: string[];
 }
 
 // @public

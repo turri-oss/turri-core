@@ -4,7 +4,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import { runStructuredAgent, toolingFileTools } from "../agent/index.ts";
 import { findTestScripts, MODULES_DIR, projectAgentsBlock, projectAgentsFiles, slashed, testingScriptSkill, type ScriptKind } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { projectTooling, TOOLING_CONFIG_KEYS } from "../sandbox/index.ts";
 
 /**
@@ -90,7 +90,7 @@ export async function repairTestingScript(options: {
   /** The pulse that stopped, as it is listed. */
   job: { id: string; summary: string };
   fault: ScriptFault;
-  /** The project: its specs, config, testing scripts and plain_modules. */
+  /** The project: its mementos, config, testing scripts and plain_modules. */
   projectDir: string;
   /** The module the pulse works in: `plain_modules/<module>`. */
   moduleDir?: string;
@@ -146,7 +146,7 @@ export async function repairTestingScript(options: {
       task: repairPrompt({ ...options, kinds, skills, tooling }),
       budget: { calls: REPAIR_CALLS, finish: ["submit_script_repair"] },
     },
-    { received: () => submitted !== undefined, reminder: () => renderPrompt("regenerate/script-repair-no-result") },
+    { received: () => submitted !== undefined, reminder: () => formatPrompt("regenerate/script-repair-no-result") },
   );
   // What changed is the files', whatever the agent says: tooling a changed config names now is looked at too.
   const after = snapshot([...new Set([...tooling, ...projectTooling(projectDir)])]);
@@ -173,7 +173,7 @@ export function repairPrompt(options: {
     const path = options.fault.kind === kind && options.fault.script !== undefined ? options.fault.script : scripts[kind];
     return path !== undefined ? [`- the ${testingScriptSkill(kind).what}: ${path}`] : [];
   });
-  return renderPrompt("regenerate/script-repair", {
+  return formatPrompt("regenerate/script-repair", {
     summary: options.job.summary,
     id: options.job.id,
     projectDir: options.projectDir,

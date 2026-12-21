@@ -12,13 +12,13 @@ import {
   getFridsRange,
   getNextFrid,
   getPreviousFrid,
-  getSpecificationsForFrid,
+  mementoForFunction,
   hasAcceptanceTests,
   isSemanticId,
   iterateFunctionalSpecs,
   type CollectedLinkedResource,
   type MarshalledPlainSource,
-} from "../../src/plain/spec.ts";
+} from "../../src/plain/memento.ts";
 import { InvalidFridArgument } from "../../src/plain/errors.ts";
 
 /** Port of tests/test_plainspec.py. */
@@ -50,7 +50,7 @@ function collectedTargets(tree: MarshalledPlainSource, includeTestScenarios: boo
   return [reached, linkedResources.map((resource) => resource.target)];
 }
 
-describe("plain spec", () => {
+describe("plain memento", () => {
   it("rejects a plain source tree that is not an object", () => {
     expect(() => collectLinkedResources([] as unknown as MarshalledPlainSource, [], null, true)).toThrow("plain_source_tree must be a dictionary.");
   });
@@ -98,12 +98,12 @@ describe("plain spec", () => {
     expect(getPreviousFrid(parseSimple(), "simple-functionality")).toBeNull();
   });
 
-  it("builds the specifications for a func-id", () => {
+  it("builds the mementos for a func-id", () => {
     const tree = parseSimple();
-    expect(() => getSpecificationsForFrid(tree, "a")).toThrow("Functionality a does not exist.");
+    expect(() => mementoForFunction(tree, "a")).toThrow("Functionality a does not exist.");
 
-    const [specifications, codeVariables] = getSpecificationsForFrid(tree, getFirstFrid(tree)!);
-    expect(specifications).toEqual({
+    const [mementoSections, codeVariables] = mementoForFunction(tree, getFirstFrid(tree)!);
+    expect(mementoSections).toEqual({
       definitions: [],
       "implementation reqs": ["- Simple implementation requirement"],
       "test reqs": [],
@@ -123,7 +123,7 @@ describe("plain spec", () => {
   });
 
   it("takes the functional specs up to the func-id, and its scenarios", () => {
-    expect(getSpecificationsForFrid(fourFunctionalities(), "f2")[0]).toEqual({
+    expect(mementoForFunction(fourFunctionalities(), "f2")[0]).toEqual({
       definitions: ["- :Thing: is a thing."],
       "implementation reqs": [],
       "test reqs": [],
@@ -138,8 +138,8 @@ describe("plain spec", () => {
     (tree[FUNCTIONAL_REQUIREMENTS] as Array<Record<string, unknown>>)[0]![CONFORMANCE_TESTS] = [
       { id: "greets", text: "It prints {{ greeting }}.", linked_resources: [], code_variables: [{ name: "greeting", value: "hello" }] },
     ];
-    const [specifications, codeVariables] = getSpecificationsForFrid(tree, "f1");
-    expect(specifications.conformance_tests).toEqual([{ id: "greets", text: "It prints hello." }]);
+    const [mementoSections, codeVariables] = mementoForFunction(tree, "f1");
+    expect(mementoSections.conformance_tests).toEqual([{ id: "greets", text: "It prints hello." }]);
     expect(codeVariables).toEqual({ greeting: "hello" });
   });
 
@@ -199,7 +199,7 @@ describe("functional spec iterator", () => {
   it("iterates every functional spec with its own context", () => {
     const walked = [...iterateFunctionalSpecs(fourFunctionalities())];
     expect(walked.map(({ funcId }) => funcId)).toEqual(["f1", "f2", "f3", "f4"]);
-    expect(walked[2]!.specifications["functional specs"]).toEqual(["Functionality 1.", "Functionality 2.", "Functionality 3."]);
-    expect(walked[2]!.specifications.acceptance_tests).toEqual([{ id: "f3-flow", text: "Functionality 3 flows." }]);
+    expect(walked[2]!.mementoSections["functional specs"]).toEqual(["Functionality 1.", "Functionality 2.", "Functionality 3."]);
+    expect(walked[2]!.mementoSections.acceptance_tests).toEqual([{ id: "f3-flow", text: "Functionality 3 flows." }]);
   });
 });

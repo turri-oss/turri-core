@@ -1,6 +1,13 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildConformancePrompt, buildSpecDiffPrompt, futureOf, reviewedSpec, scenarioContext, type SpecDiffPromptInput } from "../../src/regenerate/prompt.ts";
+import {
+  buildConformancePrompt,
+  buildPlainDiffPrompt,
+  futureOf,
+  reviewedMemento,
+  scenarioContext,
+  type PlainDiffPromptInput,
+} from "../../src/regenerate/prompt.ts";
 import { codeWork } from "../../src/plan/drift.ts";
 import { codeTree } from "../../src/codebase/records.ts";
 import { resolveTemplateDirs } from "../../src/plain/files.ts";
@@ -11,16 +18,16 @@ import {
   FUNCTIONAL_REQUIREMENTS,
   NON_FUNCTIONAL_REQUIREMENTS,
   TEST_REQUIREMENTS,
-} from "../../src/plain/spec.ts";
+} from "../../src/plain/memento.ts";
 
 const SIMPLE = "tests/data/simple.plain";
 
 /** The coding agent's prompt for a change that adds `demo:mine-two`. */
-function codingPrompt(overrides: Partial<SpecDiffPromptInput> = {}): string {
-  return buildSpecDiffPrompt({
+function codingPrompt(overrides: Partial<PlainDiffPromptInput> = {}): string {
+  return buildPlainDiffPrompt({
     moduleName: "demo",
     diff: "@@ -1,2 +1,5 @@\n # mine-one\n Mine one.\n+\n+# mine-two\n+Mine two.",
-    specifications: {
+    mementoSections: {
       [DEFINITIONS]: ["- :App: is a console application."],
       [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: should be in Python."],
       [TEST_REQUIREMENTS]: ["- Tests use unittest."],
@@ -100,7 +107,7 @@ describe("the coding agent's prompt", () => {
 
   it("omits sections that are empty", () => {
     const prompt = codingPrompt({
-      specifications: {
+      mementoSections: {
         [DEFINITIONS]: [],
         [NON_FUNCTIONAL_REQUIREMENTS]: ["- A req."],
         [TEST_REQUIREMENTS]: [],
@@ -185,7 +192,7 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
   const prompt = codingPrompt({
     moduleName: "todo",
     changes: now,
-    specifications: {
+    mementoSections: {
       [DEFINITIONS]: ["- :Task: is a to-do item with a title."],
       [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is in Python."],
       [TEST_REQUIREMENTS]: [],
@@ -200,9 +207,9 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
   });
   const between = (open: string, close: string) => prompt.slice(prompt.indexOf(open), prompt.indexOf(close));
 
-  it("shows the rest of the spec to the last module of the chain as the future, by module - the modules built on this one too", () => {
-    expect(prompt).toContain("The specification reaches you in three parts, kept apart:\n1. Implemented so far");
-    expect(prompt).toContain("3. The future - <future>: the rest of the specification, to the last module to be built on this one");
+  it("shows the rest of the memento to the last module of the chain as the future, by module - the modules built on this one too", () => {
+    expect(prompt).toContain("The memento reaches you in three parts, kept apart:\n1. Implemented so far");
+    expect(prompt).toContain("3. The future - <future>: the rest of the memento, to the last module to be built on this one");
     const later = between("\n<future>\n", "</future>");
     // This module's own still to come, and the module built on it, each under its module.
     expect(later).toContain(
@@ -220,7 +227,7 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
     expect(later).not.toContain("list-tasks");
     expect(later).not.toContain(":Task: is a to-do item");
     expect(later).not.toContain(":Implementation: is in Python.");
-    const thisPulse = between("\n<spec change>\n", "</spec change>");
+    const thisPulse = between("\n<memento change>\n", "</memento change>");
     expect(thisPulse).toContain("functional spec `todo:list-tasks`:\n  List every :Task:, oldest first.");
     expect(thisPulse).not.toContain("tag-task");
     expect(prompt).toContain("- Build nothing of <future>: no code, stub, placeholder or test for it.");
@@ -255,15 +262,13 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
 
   it("is in two parts, with neither block, when nothing is left after the change and no functional spec has scenarios", () => {
     const plain = codingPrompt();
-    expect(plain).toContain("The specification reaches you in two parts, kept apart:");
+    expect(plain).toContain("The memento reaches you in two parts, kept apart:");
     expect(plain).not.toContain("3. The future");
     expect(plain).not.toContain("<future>");
     expect(plain).not.toContain("<scenarios>");
     expect(codingPrompt({ future: futureOf([{ module: "todo", tree: step }], step, "todo") })).not.toContain("<future>");
-    expect(codingPrompt({ empty: true, funcIds: [] })).toContain(
-      "Nothing is built yet: the working directory is empty, and the change is the whole specification.",
-    );
-    // With a future, this change is not the whole specification.
+    expect(codingPrompt({ empty: true, funcIds: [] })).toContain("Nothing is built yet: the working directory is empty, and the change is the whole memento.");
+    // With a future, this change is not the whole memento.
     expect(codingPrompt({ empty: true, funcIds: [], future })).toContain("Nothing is built yet: the working directory is empty.\n");
   });
 
@@ -276,22 +281,22 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
       [CONFORMANCE_TESTS]: [],
       [ACCEPTANCE_TESTS]: [],
     };
-    const spec = reviewedSpec({
+    const memento = reviewedMemento({
       moduleName: "todo",
-      specifications: none,
+      mementoSections: none,
       funcIds: [],
       change: "(a change)",
       future,
       scenarios: scenarioContext(ends, "todo", now, future),
     });
-    expect(spec).toMatch(/<\/new in this work>\n<future>\n[\s\S]*<\/future>\n<scenarios>\n/);
-    expect(spec).toContain("- <future>: ");
-    expect(reviewedSpec({ moduleName: "todo", specifications: none, funcIds: [], change: "(a change)" })).not.toContain("<scenarios>");
+    expect(memento).toMatch(/<\/new in this work>\n<future>\n[\s\S]*<\/future>\n<scenarios>\n/);
+    expect(memento).toContain("- <future>: ");
+    expect(reviewedMemento({ moduleName: "todo", mementoSections: none, funcIds: [], change: "(a change)" })).not.toContain("<scenarios>");
   });
 });
 
 describe("what the other agents are told is already implemented", () => {
-  const specifications = {
+  const mementoSections = {
     [DEFINITIONS]: ["- :App: is a console application."],
     [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: should be in Python."],
     [TEST_REQUIREMENTS]: ["- Tests use unittest."],
@@ -316,7 +321,7 @@ describe("what the other agents are told is already implemented", () => {
     const prompt = buildConformancePrompt({
       moduleName: "demo",
       funcId: "mine-two",
-      specifications,
+      mementoSections,
       funcIds,
       linkedResources: [],
       manifest: ["app.py"],
@@ -330,51 +335,51 @@ describe("what the other agents are told is already implemented", () => {
   });
 });
 
-describe("how to read the specification", () => {
+describe("how to read the memento", () => {
   it("leads every coding prompt: the sections, and the predefined concepts that are never in the definitions", async () => {
-    const { specPrimer } = await import("../../src/regenerate/prompt.ts");
+    const { mementoPrimer } = await import("../../src/regenerate/prompt.ts");
     const prompt = codingPrompt();
-    expect(prompt.startsWith("<how to read the specification>")).toBe(true);
+    expect(prompt.startsWith("<how to read the memento>")).toBe(true);
     expect(prompt).toContain(":Implementation: - the system that implements :plainFunctionality:.");
-    expect(specPrimer({ testReqs: true })).toContain("They carry the same authority as the");
+    expect(mementoPrimer({ testReqs: true })).toContain("They carry the same authority as the");
     // What a concept is, the primer says once: the rules after it do not say it again.
-    expect(prompt).toContain("Predefined concepts - used in every specification without being defined in it:");
+    expect(prompt).toContain("Predefined concepts - used in every memento without being defined in it:");
     expect(prompt).not.toContain("defined in <definitions>, or predefined");
     // Every section is named by its tag, one name each: never by its ***heading*** as well.
-    for (const tag of ["<definitions>", "<implementation reqs>", "<test reqs>", "<functional specs>", "<linked resources>", "<spec change>"]) {
-      expect(specPrimer({ testReqs: false })).toContain(`- ${tag}: `);
+    for (const tag of ["<definitions>", "<implementation reqs>", "<test reqs>", "<functional specs>", "<linked resources>", "<memento change>"]) {
+      expect(mementoPrimer({ testReqs: false })).toContain(`- ${tag}: `);
     }
     // Scenarios are the conformance tests': only the agents that write and judge them are told of them as tests to write.
-    expect(specPrimer({ testReqs: true })).toContain("- <conformance tests> and <acceptance tests>: ");
-    expect(specPrimer({ testReqs: false })).not.toContain("<acceptance tests>");
+    expect(mementoPrimer({ testReqs: true })).toContain("- <conformance tests> and <acceptance tests>: ");
+    expect(mementoPrimer({ testReqs: false })).not.toContain("<acceptance tests>");
     // The coding agent of a pulse, and its reviewer, are told of them as context - and of the work after the pulse.
-    expect(specPrimer({ testReqs: false, context: true })).toContain("- <scenarios>: ");
-    expect(specPrimer({ testReqs: false, context: true })).toContain("They are not unit tests: no unit test carries one out.");
-    expect(specPrimer({ testReqs: false, context: true })).toContain("- <future>: ");
-    expect(specPrimer({ testReqs: false })).not.toContain("<future>");
-    expect(specPrimer({ testReqs: false })).not.toContain("<scenarios>");
+    expect(mementoPrimer({ testReqs: false, context: true })).toContain("- <scenarios>: ");
+    expect(mementoPrimer({ testReqs: false, context: true })).toContain("They are not unit tests: no unit test carries one out.");
+    expect(mementoPrimer({ testReqs: false, context: true })).toContain("- <future>: ");
+    expect(mementoPrimer({ testReqs: false })).not.toContain("<future>");
+    expect(mementoPrimer({ testReqs: false })).not.toContain("<scenarios>");
     // A functional spec is known by its module and func-id, never by a number.
-    expect(specPrimer({ testReqs: false })).toContain("`<module>:<func-id>`");
-    expect(specPrimer({ testReqs: false })).not.toContain("from 1");
-    expect(specPrimer({ testReqs: false })).not.toMatch(/\*\*\*(definitions|implementation reqs|test reqs|functional specs|acceptance tests)\*\*\*/);
+    expect(mementoPrimer({ testReqs: false })).toContain("`<module>:<func-id>`");
+    expect(mementoPrimer({ testReqs: false })).not.toContain("from 1");
+    expect(mementoPrimer({ testReqs: false })).not.toMatch(/\*\*\*(definitions|implementation reqs|test reqs|functional specs|acceptance tests)\*\*\*/);
     expect(prompt).toContain("mock or stub the system under test to hide a failure");
     // The coding agent is told the test reqs exist, and that they are not its.
-    expect(specPrimer({ testReqs: false })).toContain("They are not given to you");
-    expect(specPrimer({ testReqs: true })).not.toContain("They are not given");
+    expect(mementoPrimer({ testReqs: false })).toContain("They are not given to you");
+    expect(mementoPrimer({ testReqs: true })).not.toContain("They are not given");
   });
 });
 
 describe("a linked resource the conformance tests check against", () => {
   it("is the tests' own copy, in the tests folder: the code's copy is under test with the rest of the code", async () => {
-    const { specPrimer } = await import("../../src/regenerate/prompt.ts");
+    const { mementoPrimer } = await import("../../src/regenerate/prompt.ts");
     const { testReviewTask } = await import("../../src/review/conformance-review.ts");
     // The agents that write and judge the conformance tests are told so; the coding agent keeps the one copy the code reads.
-    expect(specPrimer({ testReqs: true })).toContain("That copy is the code's, and under test with the rest of it.");
-    expect(specPrimer({ testReqs: true })).toContain("reads the tests' own copy, in the tests folder, by\n  its path from the test's own file");
-    expect(specPrimer({ testReqs: false })).not.toContain("the tests' own copy");
-    expect(specPrimer({ testReqs: false })).toContain("it keeps exactly one copy, at the path its code-copy names");
+    expect(mementoPrimer({ testReqs: true })).toContain("That copy is the code's, and under test with the rest of it.");
+    expect(mementoPrimer({ testReqs: true })).toContain("reads the tests' own copy, in the tests folder, by\n  its path from the test's own file");
+    expect(mementoPrimer({ testReqs: false })).not.toContain("the tests' own copy");
+    expect(mementoPrimer({ testReqs: false })).toContain("it keeps exactly one copy, at the path its code-copy names");
     // The conformance agent finds the build's files from where the tests run, and its own beside the test file.
-    const specifications = {
+    const mementoSections = {
       definitions: [":HelpText: is the text of [help.txt](resources/help.txt)."],
       "implementation reqs": [],
       "test reqs": ["- pytest."],
@@ -385,7 +390,7 @@ describe("a linked resource the conformance tests check against", () => {
     const conformance = buildConformancePrompt({
       moduleName: "app",
       funcId: "help",
-      specifications: specifications,
+      mementoSections: mementoSections,
       funcIds: ["help"],
       linkedResources: [{ text: "help.txt", target: "resources/help.txt", content: "Usage: calc" }],
       manifest: [],
@@ -396,14 +401,14 @@ describe("a linked resource the conformance tests check against", () => {
     );
     expect(conformance).toContain("reads the tests' own copy, in the tests folder");
     // Its reviewer sends back a test that takes what it expects from the build.
-    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", spec: { moduleName: "app", text: "<spec>" }, functionalities: [] });
+    const review = testReviewTask({ buildDir: "/b", conformanceDir: "/t", memento: { moduleName: "app", text: "<memento>" }, functionalities: [] });
     expect(review).toContain(
       "a linked resource it checks against is read from the tests' own copy, in\n  the tests folder - not from the code's copy or another file of the build.",
     );
   });
 });
 
-describe("the spec, by the module each part belongs to", () => {
+describe("the memento, by the module each part belongs to", () => {
   it("groups every section under the module each item is of - a module below by its name, the current one marked", async () => {
     const { sectionModules } = await import("../../src/regenerate/prompt.ts");
     const tree = {
@@ -412,7 +417,7 @@ describe("the spec, by the module each part belongs to", () => {
     } as never;
     const prompt = codingPrompt({
       moduleName: "app",
-      specifications: {
+      mementoSections: {
         [DEFINITIONS]: ["- :User: is a person.", "- :Comment: is a text."],
         [NON_FUNCTIONAL_REQUIREMENTS]: ["- :Implementation: is Python."],
         [TEST_REQUIREMENTS]: [],
@@ -429,9 +434,9 @@ describe("the spec, by the module each part belongs to", () => {
     expect(prompt).toContain('<implementation reqs>\n<module name="base">\n- :Implementation: is Python.\n</module>\n</implementation reqs>');
   });
 
-  it("says modules are how the spec is written, not how the code is laid out - one codebase, organised as the implementation reqs say", async () => {
-    const { specPrimer } = await import("../../src/regenerate/prompt.ts");
-    const primer = specPrimer({ testReqs: false });
+  it("says modules are how the memento is written, not how the code is laid out - one codebase, organised as the implementation reqs say", async () => {
+    const { mementoPrimer } = await import("../../src/regenerate/prompt.ts");
+    const primer = mementoPrimer({ testReqs: false });
     expect(primer).toContain("Modules are how the");
     expect(primer).toContain("You work only in the codebase of the current module");
     expect(primer).toContain("Organise and write the code as the <implementation reqs> say");
@@ -442,7 +447,7 @@ describe("functional specs, by the module they belong to", () => {
   it("are grouped under their module, in the order the modules are built on each other, the current one marked", async () => {
     const prompt = codingPrompt({
       moduleName: "top",
-      specifications: {
+      mementoSections: {
         [DEFINITIONS]: [],
         [NON_FUNCTIONAL_REQUIREMENTS]: [],
         [TEST_REQUIREMENTS]: [],
@@ -493,16 +498,16 @@ describe("the build's identity, and the code's build files", () => {
     expect(prompts[0]).toContain("run just that test with bash - one file, one case");
     expect(prompts[0]).toContain("then the whole suite with run_unit_tests");
     expect(prompts[0]).toContain("4. Fix the cause, in the code");
-    // The conformance agent fixes whichever is wrong: a test that misreads the spec, or the code - the test when both could be.
+    // The conformance agent fixes whichever is wrong: a test that misreads the memento, or the code - the test when both could be.
     expect(prompts[1]).toContain("in the test and in the code it reaches");
     expect(prompts[1]).toContain("when both could be, it is the test");
-    expect(prompts[1]).toContain("4. Fix the cause where it is: correct a test to what the specification says, or make the code do it");
+    expect(prompts[1]).toContain("4. Fix the cause where it is: correct a test to what the memento says, or make the code do it");
     expect(prompts[1]).toContain("keep the\n   code's unit tests passing with run_unit_tests");
   });
 
   it("never loses why something failed: every agent that writes code keeps the cause - the conformance agent too", async () => {
     const { buildConformancePrompt } = await import("../../src/regenerate/prompt.ts");
-    const specifications = {
+    const mementoSections = {
       definitions: [],
       "implementation reqs": [],
       "test reqs": ["- pytest."],
@@ -516,7 +521,7 @@ describe("the build's identity, and the code's build files", () => {
     const conformance = buildConformancePrompt({
       moduleName: "app",
       funcId: "take-order",
-      specifications: specifications,
+      mementoSections: mementoSections,
       funcIds: ["take-order"],
       linkedResources: [],
       manifest: [],
@@ -528,7 +533,7 @@ describe("the build's identity, and the code's build files", () => {
 
   it("is kept by every agent that writes code - the conformance agent, which fixes the code its tests find wrong, too", async () => {
     const { buildConformancePrompt } = await import("../../src/regenerate/prompt.ts");
-    const specifications = {
+    const mementoSections = {
       definitions: [],
       "implementation reqs": [],
       "test reqs": ["- pytest."],
@@ -541,14 +546,14 @@ describe("the build's identity, and the code's build files", () => {
     const conformance = buildConformancePrompt({
       moduleName: "app",
       funcId: "take-order",
-      specifications: specifications,
+      mementoSections: mementoSections,
       funcIds: ["take-order"],
       linkedResources: [],
       manifest: [],
       codeDir: "/b",
     });
     expect(conformance).toContain(
-      "Keep the build's identity as it is - its name, coordinates,\n  version, package and main class - unless the specification asks for another.",
+      "Keep the build's identity as it is - its name, coordinates,\n  version, package and main class - unless the memento asks for another.",
     );
     // It reads the code's own build files for what its tests' build points at - never a folder or module name.
     expect(conformance).toContain("take the code's exact name,\ncoordinates and version from its own build files, never from a folder or module name.");
@@ -569,7 +574,7 @@ describe("the code map, in the prompts of the agents that change the code", () =
     "demo:mine-two": { "src/mine.py": "the mine-two command" },
     "base:greet": { "src/greet.py": "" },
   };
-  const conformanceSpecs = {
+  const conformanceSections = {
     definitions: [],
     "implementation reqs": [],
     "test reqs": ["- pytest."],
@@ -607,7 +612,7 @@ describe("the code map, in the prompts of the agents that change the code", () =
     const conformance = buildConformancePrompt({
       moduleName: "demo",
       funcId: "mine-one",
-      specifications: conformanceSpecs,
+      mementoSections: conformanceSections,
       funcIds: ["mine-one"],
       linkedResources: [],
       manifest: [],
@@ -623,7 +628,7 @@ describe("the code map, in the prompts of the agents that change the code", () =
     const conformance = buildConformancePrompt({
       moduleName: "demo",
       funcId: "mine-one",
-      specifications: conformanceSpecs,
+      mementoSections: conformanceSections,
       funcIds: ["mine-one"],
       linkedResources: [],
       manifest: [],
@@ -638,7 +643,7 @@ describe("the code map, in the prompts of the agents that change the code", () =
     const conformance = buildConformancePrompt({
       moduleName: "demo",
       funcId: "mine-one",
-      specifications: conformanceSpecs,
+      mementoSections: conformanceSections,
       funcIds: ["mine-one"],
       linkedResources: [],
       manifest: [],

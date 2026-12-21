@@ -35,7 +35,7 @@ function describeDriftOf(state: ModuleState, codebase: ChainEntry[]): DriftRepor
   try {
     memento = chainMemento(codebase);
   } catch (error) {
-    return { ...report, why: `its spec does not parse: ${error instanceof Error ? error.message : String(error)}` };
+    return { ...report, why: `its memento does not parse: ${error instanceof Error ? error.message : String(error)}` };
   }
   // A pure rename is no work: shown as one, and the work worked out as though it were made.
   const record = readRecord(tip.buildDir);

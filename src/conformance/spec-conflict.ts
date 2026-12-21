@@ -1,12 +1,12 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
- * A spec that contradicts itself, as the conformance agent raises it: two functional specs that cannot both hold,
+ * A memento that contradicts itself, as the conformance agent raises it: two functional specs that cannot both hold,
  * whatever the code does. Nothing in the code or the tests can fix it - the person decides which is meant - so the run
  * stops on it once it has been raised SPEC_CONFLICT_RAISES times for the same two, the agent sent back in between to
- * check both against the spec once more.
+ * check both against the memento once more.
  */
 
 /** A functional spec, by the module it is in and its func-id there: a conflict can cross modules. */
@@ -21,16 +21,16 @@ export function refLabel(ref: FunctionalityRef): string {
 }
 
 /**
- * Which functional specs a spec conflict may name: this module's, and those of the modules it requires - its codebase
+ * Which functional specs a memento conflict may name: this module's, and those of the modules it requires - its codebase
  * holds them all, and so does its conformance suite. A functional spec's conformance run can only raise one with the
  * functional spec it tests - a conflict between two earlier ones would have come up when the later of them was tested.
- * A spec diff's run may name any two.
+ * A plain diff's run may name any two.
  */
 export interface ConflictScope {
   functionalities: FunctionalityRef[];
-  /** The functional spec under test, which every conflict raised must include. None for a spec diff. */
+  /** The functional spec under test, which every conflict raised must include. None for a ***plain diff. */
   tested?: FunctionalityRef;
-  /** For a spec diff: the modules whose functional specs it touches - a module below's, tested in the tip, among them. */
+  /** For a ***plain diff: the modules whose functional specs it touches - a module below's, tested in the tip, among them. */
   touchedModules?: string[];
 }
 
@@ -53,11 +53,11 @@ export function parseRef(name: string, moduleName: string): FunctionalityRef {
   return colon === -1 ? { module: moduleName, funcId: given } : { module: given.slice(0, colon).trim(), funcId: given.slice(colon + 1).trim() };
 }
 
-/** Why a spec conflict cannot be raised as given, or nothing when it can. */
+/** Why a memento conflict cannot be raised as given, or nothing when it can. */
 export function specConflictProblem(functionalities: FunctionalityRef[] | undefined, scope: ConflictScope): string | undefined {
   const refs = conflictRefs(functionalities);
   if (refs.length !== 2) {
-    return `A spec conflict names exactly two functional specs, each as module:func-id - it named ${refs.length === 0 ? "none" : refs.map(refLabel).join(", ")}.`;
+    return `A memento conflict names exactly two functional specs, each as module:func-id - it named ${refs.length === 0 ? "none" : refs.map(refLabel).join(", ")}.`;
   }
   const unknown = refs.filter((ref) => !scope.functionalities.some((known) => same(known, ref)));
   if (unknown.length > 0) {
@@ -72,7 +72,7 @@ export function specConflictProblem(functionalities: FunctionalityRef[] | undefi
   return undefined;
 }
 
-/** The two functional specs of a spec conflict, in a fixed order: the same conflict, however it was named. */
+/** The two functional specs of a memento conflict, in a fixed order: the same conflict, however it was named. */
 export function conflictKey(functionalities: FunctionalityRef[]): string {
   return sortedRefs(functionalities).map(refLabel).join(" & ");
 }
@@ -82,19 +82,19 @@ export function sortedRefs(functionalities: FunctionalityRef[]): FunctionalityRe
 }
 
 /**
- * How many times a spec conflict between the same two functional specs is raised before it counts: once, and once more
- * after the agent checked the tests and the code of both against the spec again.
+ * How many times a memento conflict between the same two functional specs is raised before it counts: once, and once more
+ * after the agent checked the tests and the code of both against the memento again.
  */
 export const SPEC_CONFLICT_RAISES = 2;
 
-/** A spec conflict as the agent raised it. */
+/** A memento conflict as the agent raised it. */
 export interface RaisedConflict {
   functionalities: FunctionalityRef[];
   reason: string;
 }
 
 /**
- * report_spec_conflict: the conformance agent says the spec contradicts itself. A conflict it cannot raise - not two
+ * report_spec_conflict: the conformance agent says the memento contradicts itself. A conflict it cannot raise - not two
  * functional specs, one not in the codebase, none the one under test - is sent back at once; one it can ends its turn,
  * and the harness counts it (`onRaise`).
  */
@@ -102,11 +102,11 @@ export function createSpecConflictTool(options: { moduleName: string; scope: Con
   const tested = options.scope.tested;
   return defineTool({
     name: "report_spec_conflict",
-    label: "Report a spec conflict",
+    label: "Report a memento conflict",
     description:
-      "Say that the specification contradicts itself: two functional specs that cannot both hold, so whatever the code " +
-      "does, the tests of one of them fail. Only when the tests and the code both follow the specification and it still " +
-      "cannot be met - never for a failure you have not understood, nor for one the specification leaves open. It ends " +
+      "Say that the memento contradicts itself: two functional specs that cannot both hold, so whatever the code " +
+      "does, the tests of one of them fail. Only when the tests and the code both follow the memento and it still " +
+      "cannot be met - never for a failure you have not understood, nor for one the memento leaves open. It ends " +
       "your turn; the harness sends you back once to check the tests and the code of both again, and stops the run on a " +
       `second report of the same two - the person then decides which is meant.${tested !== undefined ? ` One of the two must be ${refLabel(tested)}, the functional spec under test.` : ""}`,
     promptSnippet: "report_spec_conflict: two functional specs that cannot both hold, whatever the code does",
@@ -129,7 +129,7 @@ export function createSpecConflictTool(options: { moduleName: string; scope: Con
   }) as ToolDefinition;
 }
 
-/** Sent back after a spec conflict is raised and before it counts: check both once more. */
+/** Sent back after a memento conflict is raised and before it counts: check both once more. */
 export function specConflictRecheckPrompt(key: string, reason: string): string {
-  return renderPrompt("regenerate/spec-conflict-recheck", { key, reason: reason.trim() });
+  return formatPrompt("regenerate/spec-conflict-recheck", { key, reason: reason.trim() });
 }

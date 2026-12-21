@@ -25,7 +25,7 @@ Standalone integrations may freely import any third-party library that isn't con
 
 In an embedded integration, the schema feeds the coding agent's code generation; the host codebase consumes the *generated class*. In a standalone integration, the schema is **shipped** to external consumers and the generated implementation is internal to `plain_modules/`.
 
-- **Pick the publication surface and write it into the spec.** Examples (one functional spec per surface):
+- **Pick the publication surface and write it into the memento.** Examples (one functional spec per surface):
   - HTTP service: "served at `/openapi.json` (and a Swagger UI at `/docs`)"
   - npm-published library: "published as `<package>` to npm; `package.json` exports the schema as `./schema.json`"
   - PyPI-published library: "published as `<package>` to PyPI; bundle ships `schema.json` as a package data file"

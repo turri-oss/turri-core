@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
 import { listFiles, readBaseRecord } from "../codebase/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * How the conformance tests are labelled, and how the labels are checked.
@@ -93,7 +93,7 @@ export function missingTestLabels(testsDir: string, codebase: string, spec: Test
 }
 
 /**
- * Sent back when the labels of functional specs are missing - one, or every one a spec change touches: every one that
+ * Sent back when the labels of functional specs are missing - one, or every one a memento change touches: every one that
  * is missing, in one request, so none is asked for in place of another.
  */
 export function labelsPromptFor(codebase: string, items: Array<{ funcId: string; module?: string; missing: string[] }>, empty = false): string {
@@ -102,7 +102,7 @@ export function labelsPromptFor(codebase: string, items: Array<{ funcId: string;
   const module = pending[0]?.module ?? codebase;
   const which = names.length === 1 ? `functional spec ${names[0]}` : `functional specs ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   const first = pending[0]?.funcId ?? "<func-id>";
-  return renderPrompt("regenerate/test-kinds-labels", {
+  return formatPrompt("regenerate/test-kinds-labels", {
     empty,
     which,
     missing: pending.flatMap((item) => item.missing.map((line) => `- ${line}`)).join("\n"),
@@ -159,7 +159,7 @@ export function orphanedLabels(testsDir: string, codebase: string, specs: Tested
 
 /** Sent back when labels name nothing the tests are written for. */
 export function orphansPrompt(orphans: Array<{ file: string; label: string }>): string {
-  return renderPrompt("regenerate/test-kinds-orphans", { orphans: orphans.map((orphan) => `- ${orphan.file}: "${orphan.label}"`).join("\n") });
+  return formatPrompt("regenerate/test-kinds-orphans", { orphans: orphans.map((orphan) => `- ${orphan.file}: "${orphan.label}"`).join("\n") });
 }
 
 /** Sent back when the labels of one functional spec are missing. */
@@ -193,7 +193,7 @@ export function misplacedConformanceTests(codeDir: string): string[] {
 
 /** Sent back when there are: to the agent writing the code, or to the one writing the tests. */
 export function misplacedTestsPrompt(files: string[], codeDir: string, testsDir?: string): string {
-  return renderPrompt("regenerate/test-kinds-misplaced", {
+  return formatPrompt("regenerate/test-kinds-misplaced", {
     codeDir,
     files: files.map((file) => `- ${file}`).join("\n"),
     toTestsDir: testsDir !== undefined,

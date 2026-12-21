@@ -17,7 +17,7 @@ import {
   type UsageReport,
 } from "../context/index.ts";
 import { projectAgentsBlock, projectRootOf, readProjectConfig, roleTurnLimitMs, slashed, subagentAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { formatDuration } from "../pulses/index.ts";
 import { copyCodebase } from "./inventory.ts";
 
@@ -354,7 +354,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
         if (writes !== undefined) mkdirSync(writes, { recursive: true });
         let workdir = folders[0]!;
         // A copy laid out as a coding agent's module, `plain_modules/<name>/code`: what is in it - .plain files among them,
-        // a parser's fixtures - is its own work, never a project's specs that the audit after each command protects.
+        // a parser's fixtures - is its own work, never a project's mementos that the audit after each command protects.
         const moduleDir = runDir !== undefined ? join(runDir, "plain_modules", "subagent") : undefined;
         if (moduleDir !== undefined) {
           workdir = join(moduleDir, "code");
@@ -391,7 +391,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
           rules: true,
           label: `subagent ${name}`,
           system: [fence.note, agentsBlock].filter((part) => part !== "").join("\n\n"),
-          task: renderPrompt("capture/subagent", {
+          task: formatPrompt("capture/subagent", {
             task: params.task.trim(),
             folders: folders.map((folder) => `- ${folder}`).join("\n"),
             shell: runDir !== undefined,
@@ -401,7 +401,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
             writes: writes ?? "",
             submit: SUBMIT_SUBAGENT_RESULT,
           }),
-          compaction: { instructions: renderPrompt("capture/subagent-compaction") },
+          compaction: { instructions: formatPrompt("capture/subagent-compaction") },
         });
         if (tracked !== undefined && session.model !== undefined) {
           const thinking = session.thinkingLevel;
@@ -426,7 +426,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
             async () => {
               await ask(session, BEGIN);
               for (let nudge = 0; result === undefined && nudge < NUDGES && signal?.aborted !== true; nudge += 1) {
-                await ask(session, renderPrompt("capture/subagent-go-on", { submit: SUBMIT_SUBAGENT_RESULT }));
+                await ask(session, formatPrompt("capture/subagent-go-on", { submit: SUBMIT_SUBAGENT_RESULT }));
               }
             },
           );

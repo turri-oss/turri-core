@@ -15,11 +15,11 @@ import { confinedTools } from "../../src/agent/confine.ts";
 import { bubblewrapArgs, sandboxAvailable, seatbeltProfile } from "../../src/sandbox/os-sandbox.ts";
 import { listFiles } from "../../src/codebase/code-files.ts";
 import { checkModule } from "../../src/project/module-check.ts";
-import { createSpecMapSource } from "../../src/pulses/spec-map.ts";
+import { createMementoMapSource } from "../../src/pulses/memento-map.ts";
 import { workspaceBlock } from "../../src/regenerate/workspace.ts";
 import { resolveBaseChain } from "../../src/project/requires-chain.ts";
 import { startFromScratch } from "../../src/codebase/requires.ts";
-import { FUNCTIONAL_REQUIREMENTS } from "../../src/plain/spec.ts";
+import { FUNCTIONAL_REQUIREMENTS } from "../../src/plain/memento.ts";
 import { writePlain } from "../support/index.ts";
 
 /**
@@ -58,7 +58,7 @@ const slug = (text: string) =>
 const module = (specs: string[], requires?: string) =>
   `${requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : ""}***implementation reqs***\n\n- :Implementation: is Python.\n\n***functional specs***\n\n${specs.map((spec) => `# ${slug(spec)}\n${spec}`).join("\n\n")}\n`;
 
-/** A runner that lands what it is given, as a render does: a file of code, the record, committed. */
+/** A runner that lands what it is given, as a pulse does: a file of code, the record, committed. */
 function runner() {
   const ran: Array<{ module: string; buildDir: string; add: string[]; patch: string[] }> = [];
   const run: JobRunner = async (job) => {
@@ -85,7 +85,7 @@ describe("a project built into one folder", () => {
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: project, planner: false, run });
     await loop.bringUp("a.plain");
     await loop.drain();
-    const source = createSpecMapSource({ files: () => [join(project, "a.plain")], plan: () => ({ files: [], codebases: [] }), every: 0 });
+    const source = createMementoMapSource({ files: () => [join(project, "a.plain")], plan: () => ({ files: [], codebases: [] }), every: 0 });
     const states = () =>
       source
         .read()[0]!
@@ -246,7 +246,7 @@ describe("a unit of work in a folder built into", () => {
     writeFileSync(join(app, "src", "main.py"), "print('changed')\n");
     writeFileSync(join(app, "src", "new.py"), "new\n");
     writeFileSync(join(app, "node_modules", "dep", "installed.js"), "installed\n");
-    abandonWork(unit, "c", "the spec change did not pass its unit tests");
+    abandonWork(unit, "c", "the memento change did not pass its unit tests");
 
     expect(readFileSync(join(app, "src", "main.py"), "utf8")).toBe("print('hello')\n");
     expect(existsSync(join(app, "src", "new.py"))).toBe(false);
@@ -374,7 +374,7 @@ describe("an agent in a folder built into", () => {
     expect(existsSync(join(project, ".turri"))).toBe(false);
   });
 
-  it("keeps what its command writes in the folder's own tests/ - the code's - and puts back a spec it changed", async () => {
+  it("keeps what its command writes in the folder's own tests/ - the code's - and puts back a memento it changed", async () => {
     mkdirSync(join(app, "tests", "unit"), { recursive: true });
     const shell = agentShell({ workdir: app }, { wall: { kind: "none", why: "for the test" } });
     const result = await shell.run('mkdir -p tests/unit && echo "def test_x(): pass" > tests/unit/test_x.py; P="pl""ain"; echo changed > "$P/c.plain"');

@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A module of its own functional specs, requiring another or not. */
-function spec(name: string, specs: string[], requires?: string): string {
+function writeModule(name: string, specs: string[], requires?: string): string {
   const file = join(dir, `${name}.plain`);
   const front = requires !== undefined ? `---\nbase:\n  - ${requires}\n---\n\n` : "";
   writeFileSync(
@@ -36,7 +36,7 @@ function spec(name: string, specs: string[], requires?: string): string {
   return file;
 }
 
-/** A codebase built from its chain's spec as it is, but for its own last functional spec. */
+/** A codebase built from its chain's memento as it is, but for its own last functional spec. */
 function build(file: string): void {
   const chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
   const tree = chainMemento(chain).tree;
@@ -53,9 +53,9 @@ function alone(file: string) {
 
 describe("how a project's modules stand", () => {
   it("is what drift and functionalityCompletion say of each module alone, for every module of the project in one call", () => {
-    const base = spec("base", ["Base one.", "Base two."]);
-    const middle = spec("middle", ["Middle one."], "base");
-    const app = spec("app", ["App one.", "App two."], "middle");
+    const base = writeModule("base", ["Base one.", "Base two."]);
+    const middle = writeModule("middle", ["Middle one."], "base");
+    const app = writeModule("app", ["App one.", "App two."], "middle");
     build(base);
     build(app);
 
@@ -73,17 +73,17 @@ describe("how a project's modules stand", () => {
   });
 
   it("sees a change made since the call before", () => {
-    const app = spec("app", ["App one.", "App two."]);
+    const app = writeModule("app", ["App one.", "App two."]);
     build(app);
     expect(projectStanding(dir)[0]!.completion![0]!.modules[0]!.incomplete).toEqual(["app-two"]);
-    spec("app", ["App one, changed.", "App two."]);
+    writeModule("app", ["App one, changed.", "App two."]);
     const after = projectStanding(dir)[0]!;
     expect(after.completion![0]!.modules[0]!.incomplete).toEqual(["app-one", "app-two"]);
     expect(after).toEqual({ ...alone(app), plainFile: app, module: "app" });
   });
 
   it("looks only at the files given, and says what could not be read of one without failing the others", () => {
-    spec("app", ["App one."]);
+    writeModule("app", ["App one."]);
     writeFileSync(
       join(dir, "broken.plain"),
       "---\nbase:\n  - nowhere\n---\n\n***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n",

@@ -40,8 +40,8 @@ async function pulse(module: string, chain: string[]) {
       keepOutput(moduleDir(module), "unit tests", "1 failed\n".repeat(2000));
       mkdirSync(join(scratch(), "tmp", module), { recursive: true });
       writeFileSync(join(scratch(), "tmp", module, "build.o"), "");
-      mkdirSync(join(scratch(), "spec", module), { recursive: true });
-      writeFileSync(join(scratch(), "spec", module, "openapi.yaml"), "");
+      mkdirSync(join(scratch(), "memento", module), { recursive: true });
+      writeFileSync(join(scratch(), "memento", module, "openapi.yaml"), "");
       return { report: "done", details: { passed: true, landed: true } };
     },
   });
@@ -67,7 +67,7 @@ describe("what a pulse writes for a person", () => {
     expect(files(debugDir(project)).filter((name) => name.endsWith(".log"))).toEqual([]);
     expect(files(join(scratch(), "logs"))).toEqual([]);
     expect(existsSync(join(scratch(), "tmp", "app"))).toBe(false);
-    expect(existsSync(join(scratch(), "spec", "app"))).toBe(false);
+    expect(existsSync(join(scratch(), "memento", "app"))).toBe(false);
     expect(finished.logFile).toBeUndefined();
     // The pulse's own module keeps what it installed: its next pulse works in it.
     expect(existsSync(join(app, "code", "node_modules", "left-pad"))).toBe(true);
@@ -81,7 +81,7 @@ describe("what a pulse writes for a person", () => {
     expect(files(debugDir(project)).filter((name) => name.endsWith(".log"))).toHaveLength(1);
     expect(files(join(scratch(), "logs"))).toHaveLength(1);
     expect(existsSync(join(scratch(), "tmp", "app", "build.o"))).toBe(true);
-    expect(existsSync(join(scratch(), "spec", "app", "openapi.yaml"))).toBe(true);
+    expect(existsSync(join(scratch(), "memento", "app", "openapi.yaml"))).toBe(true);
     expect(finished.logFile).toBeDefined();
     expect(existsSync(join(moduleDir("base"), "code", "node_modules"))).toBe(true);
   });

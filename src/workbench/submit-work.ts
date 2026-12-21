@@ -1,7 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { CodeChange } from "../codebase/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * The work, handed over for review: what the agent that did it says it did.
@@ -29,13 +29,13 @@ export interface WorkAccount {
 }
 
 /** What the agent is told, at the end of its task: how it hands its work over. */
-export const SUBMIT_WORK_NOTE = renderPrompt("regenerate/submit-work").split("\n");
+export const SUBMIT_WORK_NOTE = formatPrompt("regenerate/submit-work").split("\n");
 
 /** What the agent is told when its work passes and it handed nothing over: submit_work, now. */
-export const SUBMIT_WORK_MISSING = renderPrompt("regenerate/submit-work-missing");
+export const SUBMIT_WORK_MISSING = formatPrompt("regenerate/submit-work-missing");
 
 /** What the agent is told with a review's problems: how it answers them. */
-export const SUBMIT_AFTER_REVIEW = renderPrompt("regenerate/submit-work-after-review").split("\n");
+export const SUBMIT_AFTER_REVIEW = formatPrompt("regenerate/submit-work-after-review").split("\n");
 
 /** The tool, and what was handed over through it since the harness last took it. */
 export interface WorkLedger {
@@ -129,12 +129,12 @@ export function unanswered(accounts: WorkAccount[], problems: number): number[] 
 
 /** The prompt that sends the agent back once for the problems its account left out. */
 export function unansweredPrompt(numbers: number[]): string {
-  return renderPrompt("regenerate/submit-work-unanswered", { problems: numbers.join(", ") });
+  return formatPrompt("regenerate/submit-work-unanswered", { problems: numbers.join(", ") });
 }
 
 /** The accounts, for the reviewer: labelled as a claim, the problems they answer named. */
 export function describeAccounts(accounts: WorkAccount[], problems?: Array<{ what: string }>): string {
-  if (accounts.length === 0) return renderPrompt("regenerate/submit-work-no-account");
+  if (accounts.length === 0) return formatPrompt("regenerate/submit-work-no-account");
   return accounts
     .map((account) =>
       [

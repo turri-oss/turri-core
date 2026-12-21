@@ -36,7 +36,7 @@ describe("what the person is told", () => {
 });
 
 describe("how to run it again", () => {
-  it("names the spec the person ran, when the pulse knows it - not the module's own name", async () => {
+  it("names the memento the person ran, when the pulse knows it - not the module's own name", async () => {
     const registry = createJobRegistry({ retries: 1, diagnose: async () => undefined });
     const job = registry.start({
       kind: "regenerate",
@@ -114,9 +114,9 @@ describe("a pulse the environment stops", () => {
     let runs = 0;
     const diagnose = vi.fn(async () => "a diagnosis");
     const registry = createJobRegistry({ retries: 1, diagnose });
-    const first = registry.start({ kind: "render", summary: "d365 fs 1", lanes: ["d365"], run: async () => ((runs += 1), Promise.reject(jdk("agent"))) });
-    const later = registry.start({ kind: "render", summary: "d365 fs 2", lanes: ["d365"], run: async () => ({ report: "built" }) });
-    const other = registry.start({ kind: "render", summary: "web fs 1", lanes: ["web"], run: async () => ({ report: "built" }) });
+    const first = registry.start({ kind: "regenerate", summary: "d365 fs 1", lanes: ["d365"], run: async () => ((runs += 1), Promise.reject(jdk("agent"))) });
+    const later = registry.start({ kind: "regenerate", summary: "d365 fs 2", lanes: ["d365"], run: async () => ({ report: "built" }) });
+    const other = registry.start({ kind: "regenerate", summary: "web fs 1", lanes: ["web"], run: async () => ({ report: "built" }) });
 
     const done = await registry.wait(first.id);
     expect(runs).toBe(1);
@@ -134,7 +134,7 @@ describe("a pulse the environment stops", () => {
     let runs = 0;
     const diagnose = vi.fn(async () => "To fix - in the environment:\n  1. brew install openjdk@21");
     const registry = createJobRegistry({ retries: 1, diagnose });
-    const job = registry.start({ kind: "render", summary: "d365 fs 1", lanes: ["d365"], run: async () => ((runs += 1), Promise.reject(jdk("harness"))) });
+    const job = registry.start({ kind: "regenerate", summary: "d365 fs 1", lanes: ["d365"], run: async () => ((runs += 1), Promise.reject(jdk("harness"))) });
     const done = await registry.wait(job.id);
     expect(runs).toBe(1);
     expect(diagnose).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe("a credential agent-env names that is not there", () => {
     let ran = false;
     const registry = createJobRegistry({ retries: 1, diagnose: async () => undefined });
     const job = registry.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "d365 fs 1",
       lanes: [join(project, "plain_modules", "d365")],
       run: async () => ((ran = true), { report: "built" }),

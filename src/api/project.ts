@@ -33,7 +33,7 @@ export {
   commandTimeoutMs,
   CONFIG_FILE,
   configFilesOf,
-  configForSpec,
+  configForPlainFile,
   configLines,
   configSettings,
   configuredModel,

@@ -1,5 +1,5 @@
 {{!-- The grouping planner's task: which new functional specs are built together. `maxSpecs`: the most a job builds;
-`titleWords`, `titleChars`: how long a title may be. `again`: some are marked to regenerate again. `specs`: each new
+`titleWords`, `titleChars`: how long a title may be. `again`: some are marked to regenerate again. `functional specs`: each new
 functional spec in its tag. `built`: the same work changes what is built already, `changes` each in its tag. --}}
 You plan how new work on a codebase is built: which of its new functional specs are built together, in one job.
 
@@ -9,13 +9,13 @@ its edge cases, and the functional specs that build on it - up to {{maxSpecs}}: 
 (a timeout handler, a retry handler and the executor that runs a function through both), an endpoint and the one
 that undoes it, a record, the list of it and its filters. Keep a functional spec alone only when it is truly
 independent - nothing next to it builds on it or is part of the same thing - or when it is very large on its own.
-Never group specs only because they are of the same kind.
+Never group functional specs only because they are of the same kind.
 
 Only functional specs next to each other in the same module - one in the place after the other there - go together, and they stay in the order given: the
 order is what each is built on. Give each group a title that says what it builds - at most {{titleWords}} words and {{titleChars}}
 characters: it heads the group's pulse where the person watches the work, and a longer one is cut short there.
 
-The specification is split into modules - a ***plain matter, not how the code is laid out. A functional spec has a
+The memento is split into modules - a ***plain matter, not how the code is laid out. A functional spec has a
 func-id, unique in its module: each below is given with its module, its func-id, its place among the module's functional specs, and a number of its own to answer with.
 
 {{#if again}}

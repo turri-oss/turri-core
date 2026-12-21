@@ -3,11 +3,11 @@ import { Type } from "typebox";
 import { confinedTools, runStructuredAgent } from "../agent/index.ts";
 import { debugDir } from "../ledger/index.ts";
 import { debugMode } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * Why a job failed twice, and what has to be done about it - worked out by an agent that can read
- * everything the job depended on: the project's specs, code, tests and testing scripts, the job's
+ * everything the job depended on: the project's mementos, code, tests and testing scripts, the job's
  * log and its agents' logs, and turri itself - its source, its skills and its rules. Read only.
  *
  * A job is retried once; failing again, it and every job queued behind it fail, and this is what the
@@ -17,8 +17,8 @@ import { renderPrompt } from "../prompts/index.ts";
 export interface Diagnosis {
   whatHappened: string;
   cause: string;
-  /** Where the fix belongs: the spec, the environment, the code, a testing script of the project's, or turri itself. */
-  whose: "spec" | "environment" | "code" | "testing-script" | "harness";
+  /** Where the fix belongs: the memento, the environment, the code, a testing script of the project's, or turri itself. */
+  whose: "memento" | "environment" | "code" | "testing-script" | "harness";
   todo: string[];
 }
 
@@ -27,7 +27,7 @@ export const DIAGNOSIS_CALLS = 40;
 
 export function describeDiagnosis(diagnosis: Diagnosis): string {
   const whose = {
-    spec: "the spec",
+    memento: "the memento",
     environment: "the environment",
     code: "the code",
     "testing-script": "the project's testing scripts",
@@ -46,7 +46,7 @@ export async function diagnoseFailure(options: {
   job: { id: string; kind: string; summary: string };
   /** What each attempt ended with - its report or its error. */
   failures: string[];
-  /** The project: its specs, config, testing scripts and plain_modules. */
+  /** The project: its mementos, config, testing scripts and plain_modules. */
   projectDir: string;
   /** turri's own folder: its source, skills, rules and docs. */
   harnessDir: string;
@@ -63,9 +63,9 @@ export async function diagnoseFailure(options: {
     parameters: Type.Object({
       what_happened: Type.String({ description: "What the job did and where it failed, both times - in a few sentences" }),
       cause: Type.String({ description: "The root cause, as the logs, the code, the tests or turri's source show it - quote what shows it" }),
-      whose: Type.Union([Type.Literal("spec"), Type.Literal("environment"), Type.Literal("code"), Type.Literal("testing-script"), Type.Literal("harness")], {
+      whose: Type.Union([Type.Literal("memento"), Type.Literal("environment"), Type.Literal("code"), Type.Literal("testing-script"), Type.Literal("harness")], {
         description:
-          "Where the fix belongs: the spec, the environment (a service, a credential, a toolchain), the code, the project's testing scripts " +
+          "Where the fix belongs: the memento, the environment (a service, a credential, a toolchain), the code, the project's testing scripts " +
           "(a run_*.sh or prepare_environment*.sh that is itself wrong - a flag its tool does not take, a command under another name here - " +
           "or where config.turri.yaml says they are), or turri itself",
       }),
@@ -90,7 +90,7 @@ export async function diagnoseFailure(options: {
       task: diagnosisPrompt(options),
       budget: { calls: DIAGNOSIS_CALLS, finish: ["submit_diagnosis"] },
     },
-    { received: () => diagnosis !== undefined, reminder: () => renderPrompt("regenerate/diagnose-no-diagnosis"), acceptAfterError: true },
+    { received: () => diagnosis !== undefined, reminder: () => formatPrompt("regenerate/diagnose-no-diagnosis"), acceptAfterError: true },
   );
   return diagnosis;
 }
@@ -102,7 +102,7 @@ export function diagnosisPrompt(options: {
   harnessDir: string;
   jobLog?: string;
 }): string {
-  return renderPrompt("regenerate/diagnose", {
+  return formatPrompt("regenerate/diagnose", {
     kind: options.job.kind,
     summary: options.job.summary,
     id: options.job.id,

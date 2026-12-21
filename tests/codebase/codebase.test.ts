@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { codebaseMap, diffFiles, digestFiles } from "../../src/codebase/codebase.ts";
-import { buildSpecDiffPrompt } from "../../src/regenerate/prompt.ts";
+import { buildPlainDiffPrompt } from "../../src/regenerate/prompt.ts";
 
 let dir: string;
 let build: string;
@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-describe("what a render did to the files", () => {
+describe("what a pulse did to the files", () => {
   it("is told by content: added, changed and removed", () => {
     write("a.py", "a");
     write("b.py", "b");
@@ -51,14 +51,14 @@ describe("the codebase map", () => {
   });
 
   it("goes into the coding agent's prompt, with the instruction to start from it", () => {
-    const prompt = buildSpecDiffPrompt({
+    const prompt = buildPlainDiffPrompt({
       moduleName: "app",
       diff: "+Two.",
       linkedResources: [],
       codebase: "Files (1):\n  app/main.py",
       required: [],
       empty: false,
-      specifications: {
+      mementoSections: {
         definitions: [],
         "implementation reqs": [],
         "test reqs": [],

@@ -10,7 +10,7 @@ import { testPlainFile, writePlain } from "../support/index.ts";
 /** tests/data/simple.plain, copied into the project with its test plain file. */
 let SIMPLE: string;
 
-/** Conformance needs test reqs, so the prompt tests use a spec that has them. */
+/** Conformance needs test reqs, so the prompt tests use a memento that has them. */
 const WITH_TEST_REQS = `***implementation reqs***
 
 - Simple implementation requirement
@@ -176,7 +176,7 @@ describe("regenerateConformanceTests", () => {
     it("frames the task as black box", () => {
       expect(prompt).toContain("Conformance tests are black box");
       // The agent may read the code to learn how to call it, but every assertion still
-      // comes from the specification - a test written from the code cannot catch the code.
+      // comes from the memento - a test written from the code cannot catch the code.
       expect(prompt).toContain("Every assertion comes");
       expect(prompt).toContain("the test follows the");
     });
@@ -186,7 +186,7 @@ describe("regenerateConformanceTests", () => {
       expect(prompt).not.toContain("SECRET_INTERNAL_HELPER");
     });
 
-    it("carries the functionality and the specification sections", () => {
+    it("carries the functionality and the sections", () => {
       expect(prompt).toContain('<functionality module="withreqs" id="simple-functionality">\nSimple functionality\n</functionality>');
       expect(prompt).toContain("<test reqs>");
       expect(prompt).toContain("- Simple implementation requirement");
@@ -202,9 +202,9 @@ describe("regenerateConformanceTests", () => {
   });
 });
 
-describe("the functionalities a spec change touches", () => {
+describe("the functionalities a memento change touches", () => {
   it("are those with scenarios whose functional spec or scenarios have a line the diff adds or removes", async () => {
-    const { touchedFunctionalities } = await import("../../src/conformance/conformance-spec.ts");
+    const { touchedFunctionalities } = await import("../../src/conformance/conformance-memento.ts");
     const { plainFileParser } = await import("../../src/plain/parser.ts");
     const dir = mkdtempSync(join(tmpdir(), "turri-touched-"));
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
@@ -226,8 +226,8 @@ describe("the functionalities a spec change touches", () => {
     );
     const [, tree] = plainFileParser("app.plain", [dir], { testDir: join(dir, "tests") });
     const funcIds = ["print-hello", "print-version", "print-help"];
-    const specDiff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n";
-    expect(touchedFunctionalities(tree, funcIds, specDiff)).toEqual([
+    const plainDiff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n";
+    expect(touchedFunctionalities(tree, funcIds, plainDiff)).toEqual([
       { funcId: "print-hello", conformance: [], acceptance: [{ id: "hello", text: expect.stringContaining("prints hello and exits 0") }] },
     ]);
     // One with no scenarios is never touched: it has no tests.
@@ -244,7 +244,7 @@ describe("the functionalities a spec change touches", () => {
       add: [{ funcId: "print-hello", text: "", module: "base" }],
       delete: [{ funcId: "print-hello", text: "" }],
     };
-    expect(touchedFunctionalities(tree, funcIds, specDiff, "app", cases).map((item) => item.funcId)).toEqual(["print-version"]);
+    expect(touchedFunctionalities(tree, funcIds, plainDiff, "app", cases).map((item) => item.funcId)).toEqual(["print-version"]);
     rmSync(dir, { recursive: true, force: true });
   });
 });
@@ -252,8 +252,8 @@ describe("the functionalities a spec change touches", () => {
 describe("why conformance tests did not land", () => {
   it("says the tests were never labelled, not that they failed, when labelling is what stopped them", async () => {
     const { notLandedWhy } = await import("../../src/conformance/conformance.ts");
-    expect(notLandedWhy("for the spec change")).toBe("the conformance tests for the spec change do not pass");
-    const why = notLandedWhy("for the spec change", ["conformance tests of todo:add-task"]);
+    expect(notLandedWhy("for the memento change")).toBe("the conformance tests for the memento change do not pass");
+    const why = notLandedWhy("for the memento change", ["conformance tests of todo:add-task"]);
     expect(why).toContain("were not written and labelled after 3 requests");
     expect(why).toContain("conformance tests of todo:add-task");
     expect(why).not.toContain("do not pass");

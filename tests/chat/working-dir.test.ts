@@ -12,8 +12,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe("a render tool's working_dir", () => {
-  it("renders as if turri had been started there: the file and build folder are relative to it", () => {
+describe("a regeneration tool's working_dir", () => {
+  it("regenerates as if turri had been started there: the file and build folder are relative to it", () => {
     expect(fromWorkingDir(root, { working_dir: "plain", plain_file: "hubspot.plain", build_dir: "plain_modules/hubspot/code" })).toEqual({
       working_dir: "plain",
       base: join(root, "plain"),

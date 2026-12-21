@@ -9,14 +9,14 @@ import {
   inheritModel,
   isTurriError,
   modelOnly,
-  modelSpec,
+  formatModelChoice,
   MODULES_DIR,
   projectDirOf,
   projectModels,
   readProjectConfig,
   refuseTestPlainFile,
   ROLE_THINKING,
-  splitModelSpec,
+  parseModelChoice,
   TurriError,
   type ProjectConfig,
 } from "../project/index.ts";
@@ -37,7 +37,7 @@ export interface WorkRequest {
   /** The module's .plain file, absolute or from the session's folder. */
   plainFile: string;
   /**
-   * regenerate: functional specs already built, each `module:func-id`, regenerated though their spec did not change.
+   * regenerate: functional specs already built, each `module:func-id`, regenerated though their memento did not change.
    * conform: the functional specs to test (each with scenarios); one whose tests are written has them written again.
    */
   funcIds?: string[];
@@ -163,13 +163,13 @@ export interface WorkRun {
 
 /** How a run of work ended. */
 export interface WorkResult {
-  /** `completed`: nothing failed and every codebase is regenerated from the spec as it is, its conformance tests too. */
+  /** `completed`: nothing failed and every codebase is regenerated from the memento as it is, its conformance tests too. */
   status: "completed" | "failed" | "incomplete" | "stopped";
   plainFile: string;
   /** Every job of the session's registry, in the order they were queued. */
   jobs: Job[];
   failed: Job[];
-  /** The codebases not regenerated from the spec as it is, its conformance tests too - and why. */
+  /** The codebases not regenerated from the memento as it is, its conformance tests too - and why. */
   unfinished: ModuleState[];
   /** Why the run ended before it was drained: a start over nobody agreed to. */
   reason?: string;
@@ -201,12 +201,12 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
       ? startRunReport({
           file: request.report,
           command: request.command ?? [kind, plainFile],
-          specFile: plainFile,
+          plainFile: plainFile,
           projectDir,
           ...(exportTo !== undefined ? { buildDir: exportTo } : {}),
           review: project.review === true,
           mutationTesting: project.mutationTesting !== false,
-          models: reportModels(project, request.model ?? modelSpec(projectModels(project).coding)),
+          models: reportModels(project, request.model ?? formatModelChoice(projectModels(project).coding)),
         })
       : undefined;
   let exported: ExportResult | undefined;
@@ -333,7 +333,7 @@ export function moduleStates(reports: DriftReport[]): ModuleState[] {
           : `built without ${report.startOver!.base.join(", ")}, which it now builds on: start it over`
         : state === "incomplete"
           ? report.code !== null && report.code !== undefined
-            ? "its code is not regenerated from the spec as it is"
+            ? "its code is not regenerated from the memento as it is"
             : "its conformance tests are not written for what is built"
           : report.why;
     return { module: report.module, state, ...(why !== undefined ? { why } : {}) };
@@ -370,7 +370,7 @@ export function exportCode(plainFile: string, dir: string): ExportResult {
 
 /** The models of the three roles as a run uses them: the coding model given, the others as they fall back - each with the level it thinks at. */
 export function reportModels(project: ProjectConfig, model: string | undefined): Record<"harness" | "coding" | "judge", { model?: string; thinking?: string }> {
-  const coding = splitModelSpec(model);
+  const coding = parseModelChoice(model);
   const harness = projectModels(project).harness ?? modelOnly(model);
   // judge-model as the reviews find it: its own, else the coding model's.
   const judge = inheritModel(project.judgeModel, modelOnly(model)) ?? {};

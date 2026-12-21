@@ -5,7 +5,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import { confinedTools, runStructuredAgent, createWebTools, WEB_TOOLS } from "../agent/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { recordNote, runTiming, type ScriptRun } from "../workbench/index.ts";
 
 /**
@@ -39,7 +39,7 @@ export interface DebugInput {
   failure: string;
   /** How many times in a row it has failed this way. */
   times: number;
-  /** What the change is meant to do: the spec as the coding agent has it. */
+  /** What the change is meant to do: the memento as the coding agent has it. */
   task: string;
   /** The testing script that decides pass or fail, with its path: how the tests are run, and where. */
   script?: string;
@@ -75,7 +75,7 @@ function debugPrompt(input: DebugInput): string {
   const script = input.script !== undefined && existsSync(input.script) ? readFileSync(input.script, "utf8") : undefined;
   const timedOut = input.run?.timedOut === true;
   const conformance = input.testsDir !== undefined;
-  return renderPrompt("regenerate/debugger", {
+  return formatPrompt("regenerate/debugger", {
     timedOut,
     conformance,
     buildDir: input.buildDir,
@@ -153,7 +153,7 @@ export async function debugFailure(input: DebugInput): Promise<Diagnosis | undef
       task: debugPrompt(input),
       budget: { calls: DEBUGGER_CALLS, finish: ["submit_diagnosis"] },
     },
-    { received: () => found !== undefined, reminder: () => renderPrompt("regenerate/debugger-no-diagnosis"), onDelta: input.onDelta },
+    { received: () => found !== undefined, reminder: () => formatPrompt("regenerate/debugger-no-diagnosis"), onDelta: input.onDelta },
   );
   return found;
 }

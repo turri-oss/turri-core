@@ -3,31 +3,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile, writePlain } from "../support/index.ts";
-import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../../src/plain/spec.ts";
+import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../../src/plain/memento.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { createWorkLoop, type JobRunner, type MapCodebase, type MapPlan, type MapPulse } from "../../src/pulses/loop.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
 import { writeCodeRecord } from "../../src/codebase/records.ts";
 import {
-  createSpecMapSource,
+  createMementoMapSource,
   defaultMapFiles,
   focusOf,
   importLabel,
   layOut,
   lineDiff,
-  markSpecMap,
+  markMementoMap,
   pageItems,
-  readSpecMap,
+  readMementoMap,
   rungOf,
   type MapItem,
   type MapPage,
   type MarkedPage,
-} from "../../src/pulses/spec-map.ts";
+} from "../../src/pulses/memento-map.ts";
 
 let dir: string;
 let cwd: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "turri-spec-map-"));
+  dir = mkdtempSync(join(tmpdir(), "turri-memento-map-"));
   cwd = process.cwd();
   process.chdir(dir);
   writeFileSync(join(dir, "config.yaml"), "conformance-tests: true\n");
@@ -63,14 +63,14 @@ const tree = (sections: Record<string, Array<string | [string, string]>>): Marsh
   );
 const noPlan: MapPlan = { files: [], codebases: [] };
 
-/** The page of one module built from `record`, its spec now `spec`. */
-function page(spec: MarshalledPlainSource, record: MarshalledPlainSource | null, tested?: MarshalledPlainSource): MapPage {
+/** The page of one module built from `record`, its memento now `memento`. */
+function page(memento: MarshalledPlainSource, record: MarshalledPlainSource | null, tested?: MarshalledPlainSource): MapPage {
   return {
     module: "app",
     plainFile: join(dir, "app.plain"),
     buildDir: join(dir, "code"),
     imports: [],
-    items: pageItems({ module: "app", own: true, spec, record, tested: tested ?? null }),
+    items: pageItems({ module: "app", own: true, memento, record, tested: tested ?? null }),
   };
 }
 
@@ -116,7 +116,7 @@ describe("the regeneration from the files", () => {
     expect(items[2]!.was).toBe("- A user can log in with a passphrase.");
   });
 
-  it("shows a spec taken out only while the code still has it - one never built is simply gone", () => {
+  it("shows a memento taken out only while the code still has it - one never built is simply gone", () => {
     const items = page(tree({ [FUNCTIONAL_REQUIREMENTS]: ["- A user can register."] }), tree({ [FUNCTIONAL_REQUIREMENTS]: ["- A user can register."] })).items;
     expect(items.map((entry) => entry.state)).toEqual(["built"]);
   });
@@ -141,20 +141,20 @@ describe("the regeneration from the files", () => {
       [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", markdown: "Say hello.", acceptance_tests: [{ id: "greets", text }] }],
     });
     const record = tree({ [FUNCTIONAL_REQUIREMENTS]: [["say-hello", "Say hello."]] });
-    const testsOf = (spec: MarshalledPlainSource) => page(spec, record, withScenario("It says hello.")).items.map((entry) => [entry.funcId, entry.tests]);
+    const testsOf = (memento: MarshalledPlainSource) => page(memento, record, withScenario("It says hello.")).items.map((entry) => [entry.funcId, entry.tests]);
     expect(testsOf(withScenario("It says hello."))).toEqual([["say-hello", "now"]]);
     expect(testsOf(withScenario("It says hello loudly."))).toEqual([["say-hello", "older"]]);
   });
 
   it("marks the conformance tests of a functional spec regenerated again as written for an earlier build until they are written again", () => {
-    const spec = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Say hello.", "- Say goodbye."] });
+    const memento = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Say hello.", "- Say goodbye."] });
     const tested: MarshalledPlainSource = {
       [FUNCTIONAL_REQUIREMENTS]: [
         { id: "say-hello", markdown: "- Say hello.", regenerate_again: true },
         { id: "say-goodbye", markdown: "- Say goodbye." },
       ],
     };
-    const items = page(spec, spec, tested).items.filter((entry) => entry.section === FUNCTIONAL_REQUIREMENTS);
+    const items = page(memento, memento, tested).items.filter((entry) => entry.section === FUNCTIONAL_REQUIREMENTS);
     expect(items.map((entry) => [entry.text, entry.tests])).toEqual([
       ["- Say hello.", "older"],
       ["- Say goodbye.", "now"],
@@ -195,7 +195,7 @@ describe("the regeneration from the files", () => {
       ...tree({ [NON_FUNCTIONAL_REQUIREMENTS]: ["- Use Python."] }),
       [FUNCTIONAL_REQUIREMENTS]: [{ id: "say-hello", linked_resources: [], markdown: "Say hello." }],
     });
-    const [only] = markSpecMap(readSpecMap([join(dir, "app.plain")]), noPlan);
+    const [only] = markMementoMap(readMementoMap([join(dir, "app.plain")]), noPlan);
     expect(only!.items.map((entry) => [entry.mark, entry.text])).toEqual([
       ["built", "- Use Python."],
       ["built", "Say hello."],
@@ -207,9 +207,9 @@ describe("the regeneration from the files", () => {
   it("says on a module's row which step of adding tests it skipped - the test reqs, then the script - and nothing where it has no scenarios", () => {
     const plain = (testReqs: boolean) =>
       `***implementation reqs***\n\n- Use Python.\n\n${testReqs ? "***test reqs***\n\n- Use pytest.\n\n" : ""}***functional specs***\n\n# say-hello\nSay hello.\n`;
-    const row = () => markSpecMap(readSpecMap([join(dir, "app.plain")]), noPlan)[0]!;
+    const row = () => markMementoMap(readMementoMap([join(dir, "app.plain")]), noPlan)[0]!;
     writePlain(dir, "app.plain", plain(false));
-    expect(readSpecMap([join(dir, "app.plain")])[0]!.testingMissing).toBeUndefined();
+    expect(readMementoMap([join(dir, "app.plain")])[0]!.testingMissing).toBeUndefined();
     expect(row().status).toBe("not asked to build - regenerate plans it");
     // A scenario: its tests wait for the test reqs.
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
@@ -243,7 +243,7 @@ describe("the regeneration from the files", () => {
       "base functional specs": [{ id: "put-a-value", linked_resources: [], markdown: "Put a value in the :Store:.", module: "base" }],
     });
     writeFileSync(join(code, "main.py"), "");
-    const pages = markSpecMap(readSpecMap([join(dir, "top.plain")]), noPlan);
+    const pages = markMementoMap(readMementoMap([join(dir, "top.plain")]), noPlan);
     expect(pages.map((entry) => [entry.module, entry.buildDir, entry.items.map((each) => each.state)])).toEqual([
       ["base", code, ["built", "built", "built"]],
       ["top", code, ["new", "new"]],
@@ -265,7 +265,7 @@ describe("the regeneration from the files", () => {
   it("reads the files again only once a while has passed, or when asked to", () => {
     writePlain(dir, "app.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n");
     let at = 0;
-    const source = createSpecMapSource({ files: () => [join(dir, "app.plain")], plan: () => noPlan, every: 1000, now: () => at });
+    const source = createMementoMapSource({ files: () => [join(dir, "app.plain")], plan: () => noPlan, every: 1000, now: () => at });
     const specs = () => source.read()[0]!.items.filter((entry) => entry.section === FUNCTIONAL_REQUIREMENTS);
     expect(specs()).toHaveLength(1);
     writePlain(
@@ -284,13 +284,13 @@ describe("the regeneration from the files", () => {
 });
 
 describe("the plan laid over the map", () => {
-  const spec = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in.", "- Follow someone.", "- Post a photo."] });
+  const memento = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in.", "- Follow someone.", "- Post a photo."] });
   const record = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Search for others."] });
 
   it("marks the items of the running pulse regenerating and those planned with their pulse's number, the rest waiting", () => {
-    const first = page(spec, record);
+    const first = page(memento, record);
     const [login, follow] = [first.items.find((entry) => entry.text === "- Log in.")!, first.items.find((entry) => entry.text === "- Follow someone.")!];
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [pulseOf([login], 3, true), pulseOf([follow], 4, false)] })] });
+    const [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { pulses: [pulseOf([login], 3, true), pulseOf([follow], 4, false)] })] });
     expect(marked!.items.map((entry) => [entry.text, entry.mark, entry.pulse?.number])).toEqual([
       ["- Register.", "built", undefined],
       ["- Search for others.", "waiting", undefined],
@@ -304,29 +304,29 @@ describe("the plan laid over the map", () => {
   });
 
   it("marks a ghost with the pulse that takes it out", () => {
-    const first = page(spec, record);
+    const first = page(memento, record);
     const search = first.items.find((entry) => entry.state === "removed")!;
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [pulseOf([search], 5, false)] })] });
+    const [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { pulses: [pulseOf([search], 5, false)] })] });
     expect(marked!.items.find((entry) => entry.state === "removed")).toMatchObject({ mark: "planned", pulse: { number: 5 } });
   });
 
   it("marks what differs and has no pulse as being planned while the planner runs", () => {
-    const first = page(spec, record);
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { planning: "code" })] });
+    const first = page(memento, record);
+    const [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { planning: "code" })] });
     expect(marked!.items.filter((entry) => entry.state !== "built").every((entry) => entry.mark === "planning")).toBe(true);
     expect(marked!.status).toBe("planning");
   });
 
   it("marks the items of a pulse that did not land stuck and rolled back, the rest waiting, and says what the module needs the person for", () => {
-    const first = page(spec, record);
+    const first = page(memento, record);
     const login = first.items.find((entry) => entry.text === "- Log in.")!;
     const failed = pulseOf([login], 3, false);
-    const [marked] = markSpecMap([first], {
+    const [marked] = markMementoMap([first], {
       files: [],
       codebases: [
         codebase(first, {
           stuck: {
-            why: `pulse abc ("log in") did not land - it runs again once the spec changes`,
+            why: `pulse abc ("log in") did not land - it runs again once the memento changes`,
             pulse: { number: 3, before: failed.before, after: failed.after },
           },
         }),
@@ -338,8 +338,8 @@ describe("the plan laid over the map", () => {
   });
 
   it("marks every item that differs stuck when the planner found no plan", () => {
-    const first = page(spec, record);
-    const [marked] = markSpecMap([first], {
+    const first = page(memento, record);
+    const [marked] = markMementoMap([first], {
       files: [],
       codebases: [codebase(first, { stuck: { why: "the planner found no way to cut the work into pulses that hold together" } })],
     });
@@ -348,15 +348,15 @@ describe("the plan laid over the map", () => {
   });
 
   it("says what went wrong in the pulse that did not land, when the loop knows", () => {
-    const first = page(spec, record);
+    const first = page(memento, record);
     const login = first.items.find((entry) => entry.text === "- Log in.")!;
     const failed = pulseOf([login], 3, false);
     const stuck = {
-      why: `pulse abc ("log in") did not land - it runs again once the spec changes`,
+      why: `pulse abc ("log in") did not land - it runs again once the memento changes`,
       pulse: { number: 3, before: failed.before, after: failed.after },
       cause: "its unit tests never passed",
     };
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { stuck })] });
+    const [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { stuck })] });
     expect(marked!.status).toBe("pulse 3 didn't land - its unit tests never passed");
   });
 
@@ -378,7 +378,7 @@ describe("the plan laid over the map", () => {
       [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Wrong password gives 401."])],
       [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Wrong password gives 403."])],
     );
-    let [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [changed] })] });
+    let [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { pulses: [changed] })] });
     expect(marked!.items.map((entry) => [entry.text, entry.testing === true])).toEqual([
       ["- Register.", false],
       ["- Log in.", true],
@@ -392,11 +392,11 @@ describe("the plan laid over the map", () => {
       [spec("- Register.", "register", ["Signs up."]), spec("- Log in.", "log-in", ["Logs in."])],
       `{"markdown":"- :User: is a person."}\n`,
     );
-    [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [definitions] })] });
+    [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { pulses: [definitions] })] });
     expect(marked!.items.every((entry) => entry.testing === true)).toBe(true);
   });
 
-  it("knows the conformance pulse planned to write each functional spec's tests - planned from trees, or following the code still to build - and draws the spec regenerated, unnumbered", () => {
+  it("knows the conformance pulse planned to write each functional spec's tests - planned from trees, or following the code still to build - and draws the memento regenerated, unnumbered", () => {
     const first = page(
       tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in.\n  - With a password.", "- Log out."] }),
       tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in.\n  - With a password.", "- Log out."] }),
@@ -422,7 +422,7 @@ describe("the plan laid over the map", () => {
       after: "",
       specs: ["app:log-in"],
     };
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [planned, scheduled] })] });
+    const [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { pulses: [planned, scheduled] })] });
     expect(marked!.items.map((entry) => [entry.text.split("\n")[0], entry.testsPulse?.number])).toEqual([
       ["- Register.", 4],
       ["- Log in.", 12],
@@ -431,15 +431,15 @@ describe("the plan laid over the map", () => {
   });
 
   it("marks a test req from the conformance track: followed by the tests, being written for, or not yet - none where nothing is tested", () => {
-    const spec = tree({ [TEST_REQUIREMENTS]: ["- Use pytest.", "- Run against the sandbox."], [FUNCTIONAL_REQUIREMENTS]: ["- Say hello."] });
+    const memento = tree({ [TEST_REQUIREMENTS]: ["- Use pytest.", "- Run against the sandbox."], [FUNCTIONAL_REQUIREMENTS]: ["- Say hello."] });
     const record = tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Say hello."] });
     const reqs = (marked: MarkedPage) => marked.items.filter((entry) => entry.section === TEST_REQUIREMENTS).map((entry) => entry.mark);
     // No conformance test written anywhere: test reqs carry no mark.
-    expect(reqs(markSpecMap([page(spec, record)], noPlan)[0]!)).toEqual(["none", "none"]);
+    expect(reqs(markMementoMap([page(memento, record)], noPlan)[0]!)).toEqual(["none", "none"]);
     // The tests follow the first; the second waits for its conformance pulse - and, running, spins.
     const tested = tree({ [TEST_REQUIREMENTS]: ["- Use pytest."], [FUNCTIONAL_REQUIREMENTS]: ["- Say hello."] });
-    const first = page(spec, record, tested);
-    expect(reqs(markSpecMap([first], noPlan)[0]!)).toEqual(["built", "waiting"]);
+    const first = page(memento, record, tested);
+    expect(reqs(markMementoMap([first], noPlan)[0]!)).toEqual(["built", "waiting"]);
     const pulse: MapPulse = {
       number: 3,
       title: "conformance",
@@ -449,13 +449,13 @@ describe("the plan laid over the map", () => {
       before: `["${TEST_REQUIREMENTS}"]\n{"markdown":"- Use pytest."}\n`,
       after: `["${TEST_REQUIREMENTS}"]\n{"markdown":"- Use pytest."}\n{"markdown":"- Run against the sandbox."}\n`,
     };
-    expect(reqs(markSpecMap([first], { files: [], codebases: [codebase(first, { pulses: [pulse] })] })[0]!)).toEqual(["built", "regenerating"]);
+    expect(reqs(markMementoMap([first], { files: [], codebases: [codebase(first, { pulses: [pulse] })] })[0]!)).toEqual(["built", "regenerating"]);
   });
 
   it("always shows the test reqs - as not used, and saying so once, where no functional spec of the module has scenarios", () => {
-    const spec = tree({ [TEST_REQUIREMENTS]: ["- Use pytest.", "- Run in a container."], [FUNCTIONAL_REQUIREMENTS]: ["- Say hello."] });
-    const unused = { ...page(spec, null), conformance: false };
-    const [marked] = markSpecMap([unused], noPlan);
+    const memento = tree({ [TEST_REQUIREMENTS]: ["- Use pytest.", "- Run in a container."], [FUNCTIONAL_REQUIREMENTS]: ["- Say hello."] });
+    const unused = { ...page(memento, null), conformance: false };
+    const [marked] = markMementoMap([unused], noPlan);
     const reqs = marked!.items.filter((entry) => entry.section === TEST_REQUIREMENTS);
     expect(reqs.map((entry) => [entry.mark, entry.unused])).toEqual([
       ["none", true],
@@ -463,15 +463,15 @@ describe("the plan laid over the map", () => {
     ]);
     // Used where one has scenarios: marked from the conformance track.
     expect(
-      markSpecMap([{ ...page(spec, null), conformance: true }], noPlan)[0]!
+      markMementoMap([{ ...page(memento, null), conformance: true }], noPlan)[0]!
         .items.filter((entry) => entry.section === TEST_REQUIREMENTS)
         .every((entry) => entry.unused === undefined),
     ).toBe(true);
   });
 
   it("says what a module waits for", () => {
-    const first = page(spec, record);
-    const [marked] = markSpecMap([first], { files: [], codebases: [codebase(first, { waitsFor: "base" })] });
+    const first = page(memento, record);
+    const [marked] = markMementoMap([first], { files: [], codebases: [codebase(first, { waitsFor: "base" })] });
     expect(marked!.status).toBe("waits for base");
   });
 });
@@ -481,11 +481,11 @@ describe("the regeneration drawn", () => {
     const base = { ...page(tree({ [FUNCTIONAL_REQUIREMENTS]: ["- One."] }), null), module: "base", plainFile: join(dir, "base.plain") };
     const top = { ...page(tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Two."] }), null), module: "top", plainFile: join(dir, "top.plain") };
     // The chain's codebase is asked for: the module at its top is in focus.
-    const asked = markSpecMap([base, top], { files: [], codebases: [codebase(base)] });
+    const asked = markMementoMap([base, top], { files: [], codebases: [codebase(base)] });
     expect(focusOf(asked)?.module).toBe("top");
     // A pulse regenerates the module below: that one is.
     const one = base.items[0]!;
-    const regenerating = markSpecMap([base, top], { files: [], codebases: [codebase(base, { pulses: [pulseOf([one], 1, true)] })] });
+    const regenerating = markMementoMap([base, top], { files: [], codebases: [codebase(base, { pulses: [pulseOf([one], 1, true)] })] });
     expect(focusOf(regenerating)?.module).toBe("base");
   });
 
@@ -505,7 +505,7 @@ describe("the side panel's two views", () => {
       tree({ [DEFINITIONS]: ["- :User: is a person."], [FUNCTIONAL_REQUIREMENTS]: ["- Register.", "- Log in.", "- Log out."] }),
       tree({ [FUNCTIONAL_REQUIREMENTS]: ["- Register."] }),
     );
-    const rungs = (conformance: boolean) => markSpecMap([{ ...first, conformance }], noPlan)[0]!.items.map((entry) => [entry.text, rungOf(entry)]);
+    const rungs = (conformance: boolean) => markMementoMap([{ ...first, conformance }], noPlan)[0]!.items.map((entry) => [entry.text, rungOf(entry)]);
     expect(rungs(true)).toEqual([
       ["- :User: is a person.", "regenerated"],
       ["- Register.", "conform"],
@@ -518,7 +518,7 @@ describe("the side panel's two views", () => {
 
   it("reads a plan that fails as a page saying so", () => {
     writePlain(dir, "app.plain", "***implementation reqs***\n\n- Use Python.\n\n***functional specs***\n\n# say-hello\nSay hello.\n");
-    const source = createSpecMapSource({
+    const source = createMementoMapSource({
       files: () => [join(dir, "app.plain")],
       plan: () => {
         throw new Error("no plan");
@@ -560,14 +560,14 @@ describe("the work loop's plan for the map", () => {
     expect(only!.pulses[0]!.rowId).toBe(registry.list()[0]!.id);
     expect(loop.planned().map((row) => row.id)).toContain(only!.pulses[1]!.rowId);
 
-    const [marked] = markSpecMap(readSpecMap(plan.files), plan);
+    const [marked] = markMementoMap(readMementoMap(plan.files), plan);
     expect(marked!.items.filter((entry) => entry.section === FUNCTIONAL_REQUIREMENTS).map((entry) => [entry.text, entry.mark])).toEqual([
       ["Say hello.", "regenerating"],
       ["Say goodbye.", "planned"],
     ]);
     release();
     await loop.drain();
-    const [done] = markSpecMap(readSpecMap(plan.files), loop.mapPlan());
+    const [done] = markMementoMap(readMementoMap(plan.files), loop.mapPlan());
     expect(done!.items.every((entry) => entry.mark === "built")).toBe(true);
     expect(done!.status).toBe("all built");
   });
@@ -579,7 +579,7 @@ describe("the work loop's plan for the map", () => {
     await loop.drain();
     const plan = loop.mapPlan();
     expect(plan.codebases[0]!.stuck).toMatchObject({ pulse: { number: 1 } });
-    const [marked] = markSpecMap(readSpecMap(plan.files), plan);
+    const [marked] = markMementoMap(readMementoMap(plan.files), plan);
     expect(marked!.items.find((entry) => entry.text === "Say hello.")).toMatchObject({ mark: "stuck", rolledBack: 1 });
     expect(marked!.status).toMatch(/^pulse 1 didn't land/);
   });

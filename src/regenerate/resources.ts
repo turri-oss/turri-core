@@ -4,7 +4,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import { collectLinkedResources, resourceFile, type MarshalledPlainSource } from "../plain/index.ts";
 import { ensureInScratch, isWithin, modulesScratchDir, scriptKind, slashed } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 export interface LoadedResource {
   text: string;
@@ -19,7 +19,7 @@ export interface LoadedResource {
   inCodebase?: string;
   /** Its text was cut for the prompt: how long it is whole. */
   cutFrom?: number;
-  /** Where the agent reads it whole - its file tools and its shell, read only: its copy in the module's spec folder. */
+  /** Where the agent reads it whole - its file tools and its shell, read only: its copy in the module's resource folder. */
   whole?: string;
 }
 
@@ -32,7 +32,7 @@ export interface ResourceImage {
 
 const MAX_RESOURCE_CHARS = 8000;
 
-/** The images a spec can link, by extension: a model reading images is sent them as they are. */
+/** The images a memento can link, by extension: a model reading images is sent them as they are. */
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
 
 /** The largest image a model provider takes in one piece. */
@@ -47,20 +47,20 @@ export function imageTypeOf(target: string): string | undefined {
 export class LinkedImageError extends Error {}
 
 /**
- * Where a module's agents read its linked files whole: `plain_modules/.turri/spec/<module>`, beside turri's other scratch
+ * Where a module's agents read its linked files whole: `plain_modules/.turri/memento/<module>`, beside turri's other scratch
  * for the module, and outside every folder an agent writes - made, the scratch ignoring itself. Its agents' fences read
  * it, never write it.
  */
-export function specFolderOf(buildDir: string): string {
+export function resourceFolderOf(buildDir: string): string {
   const moduleDir = dirname(resolve(buildDir));
-  return ensureInScratch(modulesScratchDir(moduleDir), join(modulesScratchDir(moduleDir), "spec", basename(moduleDir)));
+  return ensureInScratch(modulesScratchDir(moduleDir), join(modulesScratchDir(moduleDir), "memento", basename(moduleDir)));
 }
 
 /**
- * Load the resources linked from the specifications in scope for one functionality.
+ * Load the resources linked from the memento sections in scope for one functionality.
  *
  * `collectLinkedResources` stops at the requested functional spec, so a resource introduced by a
- * later one is not pulled into this prompt. Each text file is copied whole into `specFolder`, at its code-copy
+ * later one is not pulled into this prompt. Each text file is copied whole into `resourceFolder`, at its code-copy
  * path - the folder emptied first, so it holds the job's files and no others - for the agent to read and search: the
  * prompt shows a long one cut short, and says where the rest is.
  */
@@ -69,13 +69,13 @@ export function loadLinkedResources(
   /** Up to and including this functionality. Null: the whole module. */
   funcId: string | null,
   templateDirs: string[],
-  /** Where its text files are copied whole, for the agent to read (`specFolderOf`). */
-  specFolder: string,
+  /** Where its text files are copied whole, for the agent to read (`resourceFolderOf`). */
+  resourceFolder: string,
 ): LoadedResource[] {
   const collected: Array<{ text: string; target: string; sections: string[] }> = [];
   collectLinkedResources(tree, collected, null, true, funcId);
-  rmSync(specFolder, { recursive: true, force: true });
-  mkdirSync(specFolder, { recursive: true });
+  rmSync(resourceFolder, { recursive: true, force: true });
+  mkdirSync(resourceFolder, { recursive: true });
 
   const loaded: LoadedResource[] = [];
   for (const resource of collected) {
@@ -87,18 +87,18 @@ export function loadLinkedResources(
       const image = loadImage(templateDirs, resource.target, mimeType);
       if (image === undefined) continue;
       const number = loaded.filter((other) => other.image !== undefined).length + 1;
-      loaded.push({ text: resource.text, target: resource.target, content: renderPrompt("regenerate/resources-image", { number: String(number) }), image });
+      loaded.push({ text: resource.text, target: resource.target, content: formatPrompt("regenerate/resources-image", { number: String(number) }), image });
       continue;
     }
     const source = resourceFile(resource.target, templateDirs);
     if (source === null) continue;
-    const whole = join(specFolder, ...codeCopyOf(resource.target).split("/"));
+    const whole = join(resourceFolder, ...codeCopyOf(resource.target).split("/"));
     mkdirSync(dirname(whole), { recursive: true });
     copyFileSync(source, whole);
     let content = readFileSync(source, "utf8");
     const length = content.length;
     if (length > MAX_RESOURCE_CHARS) {
-      content = `${content.slice(0, MAX_RESOURCE_CHARS)}\n${renderPrompt("regenerate/resources-cut", {
+      content = `${content.slice(0, MAX_RESOURCE_CHARS)}\n${formatPrompt("regenerate/resources-cut", {
         whole: String(length),
         at: slashed(whole),
         code: isCodeResource(resource.target),
@@ -169,7 +169,7 @@ const MANIFESTS =
   /^(requirements[\w.-]*\.txt|pyproject\.toml|setup\.cfg|pipfile(\.lock)?|poetry\.lock|package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|go\.(mod|sum)|cargo\.(toml|lock)|gemfile(\.lock)?|composer\.(json|lock)|[\w.-]+\.csproj|makefile|dockerfile)$/i;
 
 /**
- * A linked resource that is code - a source file, or a build manifest: the specification points at code that lives
+ * A linked resource that is code - a source file, or a build manifest: the memento points at code that lives
  * elsewhere, a host's module the code plugs into, for the code to build on as it says. It is never copied into the
  * codebase, nor recreated there; a resource that is data - a fixture, a schema, a sample - is.
  */
@@ -188,8 +188,8 @@ export function codeCopyOf(target: string): string {
 
 /**
  * `copy_resource`: a linked resource copied whole into the agent's own folder - at its code-copy path, or where it
- * says - by the harness, byte for byte - for the code or the tests to use. The agent reads a resource whole in the spec
- * folder (`specFolderOf`), read only; a copy is one the code or the tests keep.
+ * says - by the harness, byte for byte - for the code or the tests to use. The agent reads a resource whole in the memento
+ * folder (`resourceFolderOf`), read only; a copy is one the code or the tests keep.
  */
 export function createCopyResourceTool(options: { resources: LoadedResource[]; dir: string }): ToolDefinition {
   const root = resolve(options.dir);
@@ -224,7 +224,7 @@ export function createCopyResourceTool(options: { resources: LoadedResource[]; d
               type: "text" as const,
               text:
                 `Not copied: ${resource.target} is code - a source file or a build manifest that lives outside your codebase, linked ` +
-                "so you know what your code plugs into. Build on it as the specification says - import it, call it, depend on " +
+                "so you know what your code plugs into. Build on it as the memento says - import it, call it, depend on " +
                 "what it lists - and never copy it, nor recreate it or what it belongs to in your codebase.",
             },
           ],

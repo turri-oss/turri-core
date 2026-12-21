@@ -5,7 +5,7 @@ import { reportActivity, reportStage, withPlace } from "../context/index.ts";
 import type { MarshalledPlainSource } from "../plain/index.ts";
 import {
   codeWork,
-  type SpecChange,
+  type PlainChange,
   stillWanted,
   changesBetween,
   serializeTree,
@@ -22,7 +22,7 @@ import {
   casesOf,
   parseTree,
 } from "../plan/index.ts";
-import { slashed, projectDirOf, configForSpec } from "../project/index.ts";
+import { slashed, projectDirOf, configForPlainFile } from "../project/index.ts";
 import { type MementoSnapshot, waitingSteer, MAX_STEERS, steer, markTold } from "../regenerate/index.ts";
 import { type JobRegistry, pulseModule } from "./jobs.ts";
 import type { Track, PlannedJob } from "./loop-types.ts";
@@ -58,12 +58,12 @@ export const waitingOn = (
 };
 
 /**
- * Steer the running code job when the spec moved on inside what it regenerates: its target moved to the spec as it
+ * Steer the running code job when the memento moved on inside what it regenerates: its target moved to the memento as it
  * now is there, its agent told - now, in its turn, or when the step it is at ends - its view in the panel moved too.
  * Whatever else changed is the next job's. True when it was steered: not a third time, unless into a steer still
  * waiting.
  */
-const trySteer = (registry: JobRegistry, state: ModuleState, memento: MementoSnapshot, own: SpecChange[], work: SpecChange[]): boolean => {
+const trySteer = (registry: JobRegistry, state: ModuleState, memento: MementoSnapshot, own: PlainChange[], work: PlainChange[]): boolean => {
   const running = state.running;
   const steering = running?.steering;
   if (running === undefined || steering === undefined || running.planned.track !== "code") return false;
@@ -106,18 +106,18 @@ const plan = async (
 ): Promise<{ jobs: PlannedJob[]; notes: string[] }> => {
   const tip = tipEntry(state);
   const current = track === "code" ? codeTree(memento.tree) : conformanceOf(state, memento, from);
-  const specFile = slashed(relative(options.cwd, tip.plainFile));
-  let specText = "";
+  const plainFile = slashed(relative(options.cwd, tip.plainFile));
+  let plainSourceText = "";
   try {
-    specText = readFileSync(tip.plainFile, "utf8");
+    plainSourceText = readFileSync(tip.plainFile, "utf8");
   } catch {
     /* the layout is only for how the diffs read */
   }
   const separately = track === "conformance" && state.conformanceSeparately === true;
   // How big a pulse may be: the module's config, else the defaults.
-  const config = configForSpec(tip.plainFile);
+  const config = configForPlainFile(tip.plainFile);
   const limits = { specs: config.maxSpecsPerPulse ?? MAX_SPECS_PER_JOB, lines: config.maxLinesPerPulse ?? MAX_LINES_PER_JOB };
-  const testPlainPath = track === "conformance" ? testPlainPathOf(memento.tree, tip.moduleName, tip.plainFile, dirname(specFile)) : undefined;
+  const testPlainPath = track === "conformance" ? testPlainPathOf(memento.tree, tip.moduleName, tip.plainFile, dirname(plainFile)) : undefined;
   // A pure rename is turri's to make before the next pulse, not a delete and an add: the work is planned from the code as renamed.
   const renamed = track === "code" ? pureRenames(from, readRecord(testsDirOf(state)), memento.tree, tip.moduleName) : undefined;
   const base = renamed !== undefined && renamed.renames.length > 0 && renamed.code !== null ? codeTree(renamed.code) : from;
@@ -125,8 +125,8 @@ const plan = async (
   const input: PlanInput = {
     base,
     current,
-    specFile,
-    specText,
+    plainFile,
+    plainSourceText,
     track,
     moduleName: tip.moduleName,
     limits,
@@ -147,7 +147,7 @@ const plan = async (
   const draft = await withPlace({ project, module: tip.moduleName }, () => planChunks(input, agents, notes));
   const fresh = tip.base === null && (track === "code" ? !started(tip) : readRecord(testsDirOf(state)) === null);
   const jobs = stepsOf(input, draft).map((job, index) => {
-    // Its cases from its own change: the spec before it to the spec after it - the plan's changes are numbered from where the plan starts.
+    // Its cases from its own change: the memento before it to the memento after it - the plan's changes are numbered from where the plan starts.
     const cases = casesOf(parseTree(job.step.before), changesBetween(job.step.before, job.step.after), {
       fresh: fresh && index === 0,
       module: tip.moduleName,
@@ -178,13 +178,13 @@ export const planIdle = async (
   }
 };
 
-/** A running pulse may still fit, be steered, finish on the old spec, or be stopped. Replan only what follows it. */
+/** A running pulse may still fit, be steered, finish on the old memento, or be stopped. Replan only what follows it. */
 export async function reconcileRunning(
   options: LoopOptions,
   state: ModuleState,
   running: NonNullable<ModuleState["running"]>,
   memento: MementoSnapshot,
-  specKey: string,
+  mementoKey: string,
 ) {
   const tip = tipEntry(state);
   if (running.stopping === true) return;
@@ -200,7 +200,7 @@ export async function reconcileRunning(
   if (!stillWanted(own, work)) {
     const why = whyNotWanted(own, work);
     // The project may have it run to its end instead: what it lands, the next job regenerates the change on top of.
-    if (configForSpec(tip.plainFile).allowToStopJobs === false) {
+    if (configForPlainFile(tip.plainFile).allowToStopJobs === false) {
       if (running.keptDespite !== why) {
         running.keptDespite = why;
         reportActivity(
@@ -214,18 +214,18 @@ export async function reconcileRunning(
       reportActivity(`  ${tip.moduleName}: ${state.why}`);
       options.registry.stop(
         running.jobId,
-        `Stopped by turri, not by you: ${why}, which it was regenerating from. What it had done is rolled back, and the spec as it is now is regenerated instead. To have a running pulse finish first and the change regenerated on top of it, set allow-to-stop-jobs: false in config.turri.yaml.`,
+        `Stopped by turri, not by you: ${why}, which it was regenerating from. What it had done is rolled back, and the memento as it is now is regenerated instead. To have a running pulse finish first and the change regenerated on top of it, set allow-to-stop-jobs: false in config.turri.yaml.`,
       );
       return;
     }
   }
   const previous = track === "code" ? state.plan : state.conformancePlan;
-  if (previous?.specKey === specKey) return;
+  if (previous?.mementoKey === mementoKey) return;
   const rest =
     workOf(track, running.after, state, memento).length === 0 ? { jobs: [], notes: [] } : await planIdle(options, state, memento, running.after, track);
   // The pulse may have settled while the planner was working.
   if (state.running !== running) return;
-  const next = { specKey, from: serializeTree(running.from), jobs: [running.planned, ...rest.jobs] };
+  const next = { mementoKey, from: serializeTree(running.from), jobs: [running.planned, ...rest.jobs] };
   if (track === "code") state.plan = { ...next, notes: rest.notes };
   else state.conformancePlan = { ...next, codeKey: codeKeyOf(state) };
 }

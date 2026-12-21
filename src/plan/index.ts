@@ -14,14 +14,14 @@ export {
   layoutOf,
   parseTree,
   resourcesChanged,
-  sameSpec,
+  sameMemento,
   scenarioLines,
   sectionTag,
   serializeTree,
   summarizeDiff,
-  type SpecChange,
-  type SpecStep,
-} from "./spec-steps.ts";
+  type PlainChange,
+  type PlainStep,
+} from "./plain-steps.ts";
 export {
   conformanceLabel,
   labelsPrompt,

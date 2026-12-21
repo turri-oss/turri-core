@@ -8,9 +8,9 @@ You title the pulses that build a codebase. Each group below is a pulse: a codin
 {{/if}}
 
 {{#if conformance}}
-Give each group a title that says what its pulse tests - the behaviour, not the spec's wording.
+Give each group a title that says what its pulse tests - the behaviour, not the memento's wording.
 {{else}}
-Give each group a title that says what its pulse builds - the feature, not the spec's wording.
+Give each group a title that says what its pulse builds - the feature, not the memento's wording.
 {{/if}}
 At most {{titleWords}} words and {{titleChars}} characters: it heads the pulse where the person watches the work, and a longer one is cut short there.
 {{#if changes}}

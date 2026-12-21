@@ -13,7 +13,7 @@ import {
 /**
  * How hard each role thinks when nothing names a level - not the config's `models:`, nor a `:level` on the model it is
  * given. The agents that do the work - write the code and the tests, launch - think little: they work from a
- * spec that leaves little to guess, and every turn of theirs is many. The ones that judge - review, weigh, plan, find a
+ * memento that leaves little to guess, and every turn of theirs is many. The ones that judge - review, weigh, plan, find a
  * cause - think more: a wrong call there costs pulses. The conversation keeps its own level, pi's.
  */
 export const ROLE_THINKING: Partial<Record<AgentRole, ThinkingLevel>> = {
@@ -41,14 +41,14 @@ function isThinkingLevel(value: unknown): value is ThinkingLevel {
  * A model choice as the one string every agent is given, in pi's own form: "provider/id", with
  * ":level" when it names how hard to think - ":level" alone for the default model thinking so.
  */
-export function modelSpec(choice: ModelChoice | undefined): string | undefined {
+export function formatModelChoice(choice: ModelChoice | undefined): string | undefined {
   if (choice === undefined || (choice.model === undefined && choice.thinking === undefined)) return undefined;
   return `${choice.model ?? ""}${choice.thinking !== undefined ? `:${choice.thinking}` : ""}`;
 }
 
-/** A model spec back into its model and thinking level - "provider/id:high", "provider/id", ":high". */
-export function splitModelSpec(spec: string | undefined): ModelChoice {
-  const given = spec?.trim() ?? "";
+/** A model choice back into its model and thinking level - "provider/id:high", "provider/id", ":high". */
+export function parseModelChoice(modelId: string | undefined): ModelChoice {
+  const given = modelId?.trim() ?? "";
   if (given === "") return {};
   const colon = given.lastIndexOf(":");
   const level = colon === -1 ? undefined : given.slice(colon + 1);
@@ -60,11 +60,11 @@ export function splitModelSpec(spec: string | undefined): ModelChoice {
 }
 
 /**
- * A model spec's model alone, its thinking left behind: what a judging role falls back on when it runs on the coding
+ * A model choice's model alone, its thinking left behind: what a judging role falls back on when it runs on the coding
  * model - the model, not how hard the coding agent was told to think. Its role's level (ROLE_THINKING) applies instead.
  */
-export function modelOnly(spec: string | undefined): ModelChoice {
-  const { model } = splitModelSpec(spec);
+export function modelOnly(modelId: string | undefined): ModelChoice {
+  const { model } = parseModelChoice(modelId);
   return model !== undefined ? { model } : {};
 }
 
@@ -138,7 +138,7 @@ export function roleTurnLimitMs(config: Pick<ProjectConfig, "models" | "turnLimi
 
 /** A model as the config gives it: a string, or `model:` and `thinking:`. */
 export function modelChoice(value: unknown): ModelChoice | undefined {
-  if (typeof value === "string") return text(value) !== undefined ? splitModelSpec(value) : undefined;
+  if (typeof value === "string") return text(value) !== undefined ? parseModelChoice(value) : undefined;
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
   const model = text(raw.model) ?? text(raw.name) ?? text(raw.ref);

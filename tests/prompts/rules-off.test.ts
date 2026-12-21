@@ -16,6 +16,13 @@ describe("rules a project leaves out", () => {
     expect(readProjectConfig(dir).rulesOff).toEqual(["integrations", "integration-standalone.md"]);
   });
 
+  it("honours existing exclusions after the concision rules moved", () => {
+    const dir = join(process.cwd(), "genome", "rules");
+    const current = loadRules(dir, ["concise-memento", "concise-memento-examples"]);
+    expect(loadRules(dir, ["concise-specs.md", "concise-specs-examples"])).toEqual(current);
+    expect(current.map((rule) => rule.name)).not.toContain("concise-memento");
+  });
+
   it("are left out of the rules, by name with or without .md, and the rest stay", () => {
     const all = loadRules(join(process.cwd(), "genome", "rules")).map((rule) => rule.name);
     const kept = loadRules(join(process.cwd(), "genome", "rules"), ["integrations", "integration-standalone.md"]).map((rule) => rule.name);

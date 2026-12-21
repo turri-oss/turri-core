@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import { confinedTools } from "../agent/index.ts";
 import { conformanceReviewCasesBlock, scenariosOf, scenarioText, type JobCases, type TestedSpec } from "../plan/index.ts";
 import { openReviewer, type ReviewSubmission } from "./reviewer-session.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { REVIEW_LESSON, SUBMIT_AFTER_REVIEW } from "../workbench/index.ts";
 
 /**
@@ -13,10 +13,10 @@ import { REVIEW_LESSON, SUBMIT_AFTER_REVIEW } from "../workbench/index.ts";
  * second review that sends them back (arbiter.ts).
  */
 
-/** What the test reviewer, and the debugger of a conformance run, are told the spec says. */
-export interface SpecContext {
+/** What the test reviewer, and the debugger of a conformance run, are told the memento says. */
+export interface MementoContext {
   moduleName: string;
-  /** The spec, as its agents are shown it: the definitions, the reqs, the functional specs, the scenarios. */
+  /** The memento, as its agents are shown it: the definitions, the reqs, the functional specs, the scenarios. */
   text: string;
 }
 
@@ -55,7 +55,7 @@ export interface ReviewProblem {
  * The review gate, after the conformance suite and the unit tests pass: do the tests this run added
  * or changed test the software black box, and do they carry out the scenarios as they say - every
  * step, every expectation. Passing tests prove nothing when they assert nothing, mock the software
- * they test, or skip what the spec asks for. It reads the tests and the code and changes neither.
+ * they test, or skip what the memento asks for. It reads the tests and the code and changes neither.
  * No verdict is no pass: a gate that cannot say yes stays shut.
  */
 export interface TestReviewer {
@@ -74,8 +74,8 @@ export async function createTestReviewer(options: {
   cases?: JobCases;
   buildDir: string;
   conformanceDir: string;
-  spec: SpecContext;
-  /** The functionality under test - or, for a spec change, those it touches - with their scenarios. */
+  memento: MementoContext;
+  /** The functionality under test - or, for a memento change, those it touches - with their scenarios. */
   functionalities: TestedSpec[];
   forChange?: boolean;
   label: string;
@@ -96,10 +96,10 @@ export async function createTestReviewer(options: {
           test: Type.Optional(Type.String({ description: "The test in it, when it is one test" })),
           kind: Type.String({
             description:
-              '"missing" when a test the specification calls for is not there at all; "bad" when a test is there but weak, wrong or ' +
+              '"missing" when a test the memento calls for is not there at all; "bad" when a test is there but weak, wrong or ' +
               'not black box. Any other word is read as one of the two - one starting with "missing" as missing, the rest as bad',
           }),
-          what: Type.String({ description: "Exactly what is missing or bad, and what the specification says instead" }),
+          what: Type.String({ description: "Exactly what is missing or bad, and what the memento says instead" }),
           blocking: Type.Boolean({
             description:
               "True when the functionality is not yet tested black box because of it: a scenario's test missing, cut down or " +
@@ -146,12 +146,12 @@ export function testReviewTask(options: {
   cases?: JobCases;
   buildDir: string;
   conformanceDir: string;
-  spec: SpecContext;
+  memento: MementoContext;
   functionalities: TestedSpec[];
   forChange?: boolean;
 }): string {
   const scenarios = options.functionalities.flatMap((item) =>
-    scenariosOf(item).map((scenario) => ({ module: item.module ?? options.spec.moduleName, funcId: item.funcId, scenario })),
+    scenariosOf(item).map((scenario) => ({ module: item.module ?? options.memento.moduleName, funcId: item.funcId, scenario })),
   );
   const mechanical = options.cases !== undefined && options.cases.mechanical;
   const cases =
@@ -159,11 +159,11 @@ export function testReviewTask(options: {
       ? []
       : mechanical
         ? conformanceReviewCasesBlock(options.cases)
-        : conformanceReviewCasesBlock(options.cases, options.spec.moduleName);
-  return renderPrompt("regenerate/conformance-review", {
+        : conformanceReviewCasesBlock(options.cases, options.memento.moduleName);
+  return formatPrompt("regenerate/conformance-review", {
     testReqs: true,
     context: false,
-    module: options.spec.moduleName,
+    module: options.memento.moduleName,
     conformanceDir: options.conformanceDir,
     buildDir: options.buildDir,
     mechanical,
@@ -171,10 +171,10 @@ export function testReviewTask(options: {
     cases: cases.join("\n"),
     anyScenarios: scenarios.length > 0,
     forChange: options.forChange === true,
-    touched: options.functionalities.map((item) => `${item.module ?? options.spec.moduleName}:${item.funcId}`).join(", ") || "none",
-    functionality: `${options.spec.moduleName}:${options.functionalities[0]?.funcId ?? ""}`,
+    touched: options.functionalities.map((item) => `${item.module ?? options.memento.moduleName}:${item.funcId}`).join(", ") || "none",
+    functionality: `${options.memento.moduleName}:${options.functionalities[0]?.funcId ?? ""}`,
     scenarios: scenarios.map(({ module, funcId, scenario }) => `<scenario>\n${scenarioText(module, funcId, scenario)}\n</scenario>`).join("\n"),
-    spec: options.spec.text.trim(),
+    memento: options.memento.text.trim(),
   });
 }
 
@@ -194,7 +194,7 @@ export function testReviewRequest(options: {
   const again = options.earlier !== undefined;
   const earlier = again ? options.earlier! : [];
   const letGo = options.letGo ?? [];
-  return renderPrompt("regenerate/conformance-review-request", {
+  return formatPrompt("regenerate/conformance-review-request", {
     again,
     anyDiff: diff !== "",
     diff,
@@ -209,7 +209,7 @@ export function testReviewRequest(options: {
 
 /** The review's problems, for the conformance agent to fix. */
 export function reviewFeedbackPrompt(problems: ReviewProblem[]): string {
-  return renderPrompt("regenerate/conformance-review-feedback", {
+  return formatPrompt("regenerate/conformance-review-feedback", {
     problems: problems.map((problem, index) => `${index + 1}. ${problemText(problem)}`).join("\n"),
     submitAfterReview: SUBMIT_AFTER_REVIEW.join("\n"),
     reviewLesson: REVIEW_LESSON.join("\n"),

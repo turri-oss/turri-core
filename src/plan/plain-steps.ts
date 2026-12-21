@@ -28,7 +28,7 @@ export interface DiffStyle {
 
 const PLAIN_DIFF: DiffStyle = { added: (text) => text, removed: (text) => text };
 
-/** One line saying what a spec change does: the files, the lines added and removed, and the first line it adds. */
+/** One line saying what a memento change does: the files, the lines added and removed, and the first line it adds. */
 export function summarizeDiff(diff: string, style: DiffStyle = PLAIN_DIFF): string {
   const files = new Set<string>();
   let added = 0;
@@ -57,19 +57,19 @@ export function summarizeDiff(diff: string, style: DiffStyle = PLAIN_DIFF): stri
 }
 
 /**
- * The steps from one spec to another: a sequence of spec diffs that, rendered one after the
- * other, take code built from the first spec to code built from the second.
+ * The steps from one memento to another: a sequence of ***plain diffs that, regenerated one after the
+ * other, take code built from the first memento to code built from the second.
  *
- * Both specs are marshalled trees, written out as text with one JSON value per line - a
+ * Both mementos are marshalled trees, written out as text with one JSON value per line - a
  * section's name, then each of its items on a line of its own - and compared with git. So an
  * item is the unit of change: a functional spec with its scenarios and linked resources,
- * a definition, a req. Git lines them up, so a spec inserted in the middle is one addition and
- * the specs after it are untouched. A functional spec is known by its func-id: one taken out and
+ * a definition, a req. Git lines them up, so a functional spec inserted in the middle is one addition and
+ * the functional specs after it are untouched. A functional spec is known by its func-id: one taken out and
  * one put in with the same func-id are the same functional spec, changed - or, the same text, moved.
  *
  * The planner (`chunk-plan.ts`) cuts the changes into steps - which go together, which go first. It
  * picks changes by id; it never writes a diff. `makeStep` applies what it picked, and `inconsistencies`
- * checks that each step leaves a spec that holds together - no concept used before a step defines it.
+ * checks that each step leaves a memento that holds together - no concept used before a step defines it.
  */
 
 /** The sections of a tree, in the order they are written. Written even when empty, so they never change. */
@@ -120,17 +120,17 @@ export function serializeTree(tree: MarshalledPlainSource): string {
 }
 
 /**
- * Whether two trees are the same spec, however it is laid out across files: the definitions, the
+ * Whether two trees are the same memento, however it is laid out across files: the definitions, the
  * implementation and test reqs the same - in any order, from the module's own file or an imported
  * one - and the functional specs the same, in order, those it inherits then its own, whichever
- * module each is written in. Specs moved between a module and the ones it requires are the same
- * spec: the code holds them all. But a module required now that was not before is not - its code
+ * module each is written in. Functional specs moved between a module and the ones it requires are the same
+ * memento: the code holds them all. But a module required now that was not before is not - its code
  * is not in this codebase - so `after` may only drop required modules, never gain one.
  *
- * What it takes to tell a restructuring of the specs - definitions moved to a common module,
- * sections reordered - from a change: one of these has nothing to render.
+ * What it takes to tell a restructuring of the memento - definitions moved to a common module,
+ * sections reordered - from a change: one of these has nothing to regenerate.
  */
-export function sameSpec(before: MarshalledPlainSource, after: MarshalledPlainSource): boolean {
+export function sameMemento(before: MarshalledPlainSource, after: MarshalledPlainSource): boolean {
   const modulesOf = (tree: MarshalledPlainSource) => new Set(getInheritedFunctionalSpecs(tree).map((spec) => spec.module));
   const had = modulesOf(before);
   if ([...modulesOf(after)].some((module) => !had.has(module))) return false;
@@ -185,7 +185,7 @@ export function parseTree(text: string): MarshalledPlainSource {
 
 /** git's diff of two serialized trees, with `context` lines around each change. */
 export function diffTrees(before: string, after: string, context = 3): string {
-  return gitDiff(before, after, context, ["spec.before", "spec.after"]);
+  return gitDiff(before, after, context, ["plain.before", "plain.after"]);
 }
 
 /** git's diff of two texts, written to files of the names given. */
@@ -207,9 +207,9 @@ const keptDiffs = new Map<string, string>();
 const KEPT_DIFFS = 200;
 
 function gitDiffNow(before: string, after: string, context: number, [from, to]: [string, string]): string {
-  const dir = mkdtempSync(join(tmpdir(), "turri-spec-steps-"));
+  const dir = mkdtempSync(join(tmpdir(), "turri-plain-steps-"));
   try {
-    // The names are paths - "plain/hubspot.plain" for a spec in a folder of the project: their folders first.
+    // The names are paths - "plain/hubspot.plain" for a memento in a folder of the project: their folders first.
     mkdirSync(dirname(join(dir, "a", from)), { recursive: true });
     mkdirSync(dirname(join(dir, "b", to)), { recursive: true });
     writeFileSync(join(dir, "a", from), before);
@@ -220,7 +220,7 @@ function gitDiffNow(before: string, after: string, context: number, [from, to]: 
     });
     // 1 means the two differ: that is the diff, not a failure.
     if (run.status !== 0 && run.status !== 1) throw new Error(`git diff failed: ${run.stderr}`);
-    // As a spec diff written in the interview reads: no index line, and no heading git guesses
+    // As a ***plain diff written in the interview reads: no index line, and no heading git guesses
     // for a hunk - in a .plain file that is whatever line above it starts with a letter.
     return run.stdout
       .split("\n")
@@ -237,7 +237,7 @@ function gitDiffNow(before: string, after: string, context: number, [from, to]: 
  * goes is given in the lines of the tree it applies to, so any selection of changes applies to
  * that tree on its own, in any order.
  */
-export interface SpecChange {
+export interface PlainChange {
   id: string;
   /** The section the item is in. */
   section: string;
@@ -309,11 +309,11 @@ function insertedHunks(before: string, after: string): string[] | undefined {
 }
 
 /** The changes that take one serialized tree to another, in the order git lists them. */
-export function changesBetween(before: string, after: string): SpecChange[] {
+export function changesBetween(before: string, after: string): PlainChange[] {
   const lines = before.split("\n").slice(0, -1);
   const where = sectionsOfLines(lines);
   const whereAfter = sectionsOfLines(after.split("\n").slice(0, -1));
-  const changes: SpecChange[] = [];
+  const changes: PlainChange[] = [];
   let order = 0;
   // From nothing - a module not built yet - every line is added: the one hunk git would give, with no git run.
   const hunks = hunksOf(before, after);
@@ -336,7 +336,7 @@ export function changesBetween(before: string, after: string): SpecChange[] {
     i -= 1;
 
     // An item replaced by one like it is a change to it; one replaced by something else is a
-    // removal and an addition - a spec taken out and another put where it was are two changes,
+    // removal and an addition - a functional spec taken out and another put where it was are two changes,
     // not one. Pairs keep their order on both sides, and a section's name is never paired.
     const pairs = pairItems(removed, added);
     const pairOfRemoved = new Map(pairs.map(([r, a]) => [r, a]));
@@ -405,10 +405,10 @@ function identityOfLine(line: string | undefined): string | undefined {
  * and changed where its text differs. git lines up a move as a removal and an addition, in hunks of their own; the change
  * takes the line out where it was and puts it in where it now is.
  */
-function mergeMoves(changes: SpecChange[]): SpecChange[] {
-  // Paired first, whichever comes first: a spec moved up is added before it is removed.
-  const pairs = new Map<SpecChange, SpecChange>();
-  const used = new Set<SpecChange>();
+function mergeMoves(changes: PlainChange[]): PlainChange[] {
+  // Paired first, whichever comes first: a functional spec moved up is added before it is removed.
+  const pairs = new Map<PlainChange, PlainChange>();
+  const used = new Set<PlainChange>();
   for (const change of changes) {
     const identity = change.kind === "remove" && FUNCTIONAL_SECTIONS.includes(change.section) ? identityOfLine(change.before) : undefined;
     const added =
@@ -419,7 +419,7 @@ function mergeMoves(changes: SpecChange[]): SpecChange[] {
     used.add(added);
     pairs.set(change, added);
   }
-  const merged: SpecChange[] = [];
+  const merged: PlainChange[] = [];
   for (const change of changes) {
     if (used.has(change)) continue;
     const added = pairs.get(change);
@@ -429,7 +429,7 @@ function mergeMoves(changes: SpecChange[]): SpecChange[] {
 }
 
 /** Whether a change moves a functional spec and leaves what it says as it was. */
-export function isMove(change: SpecChange): boolean {
+export function isMove(change: PlainChange): boolean {
   return change.kind === "change" && change.before === change.after;
 }
 
@@ -486,7 +486,7 @@ function pairItems(removed: string[], added: string[]): Array<[number, number]> 
 }
 
 /** A selection of changes, applied to the serialized tree they were found in. */
-export function applyChanges(before: string, changes: SpecChange[]): string {
+export function applyChanges(before: string, changes: PlainChange[]): string {
   const lines = before.split("\n").slice(0, -1);
   const removed = new Set(changes.flatMap((change) => (change.removes === undefined ? [] : [change.removes])));
   const inserts = changes.filter((change) => change.inserts !== undefined).sort((a, b) => a.inserts!.order - b.inserts!.order);
@@ -598,7 +598,7 @@ export function diffTestPlainFiles(before: string, after: string, module: string
 /** A serialized tree as a person reads it, section by section. */
 export function treeText(serialized: string): string {
   const out: string[] = [];
-  // Each section in its tag, as every agent is shown a spec (see specPrimer).
+  // Each section in its tag, as every agent is shown a memento (see mementoPrimer).
   let open: string | undefined;
   for (const line of serialized.split("\n")) {
     if (line === "") continue;
@@ -632,7 +632,7 @@ function changedParts(before: string, after: string): string {
 }
 
 /** A functional spec a change is to, by its func-id - `module:func-id` for one of a module below - or nothing for another item. */
-function funcSpecOf(change: SpecChange): string | undefined {
+function funcSpecOf(change: PlainChange): string | undefined {
   if (!FUNCTIONAL_SECTIONS.includes(change.section)) return undefined;
   try {
     const item = JSON.parse(change.after ?? change.before ?? "") as { id?: string; module?: string };
@@ -644,7 +644,7 @@ function funcSpecOf(change: SpecChange): string | undefined {
 }
 
 /** A change as the planning agent is shown it. */
-export function describeChange(change: SpecChange): string {
+export function describeChange(change: PlainChange): string {
   const spec = funcSpecOf(change);
   const what =
     spec !== undefined
@@ -666,21 +666,21 @@ export function describeChange(change: SpecChange): string {
   return [`${change.id}: ${what}`, ...body].join("\n");
 }
 
-/** One step of the sequence: a spec diff, and the spec before and after it. */
-export interface SpecStep {
+/** One step of the sequence: a ***plain diff, and the memento before and after it. */
+export interface PlainStep {
   title: string;
   reason: string;
   /** The changes it makes. */
-  changes: SpecChange[];
-  /** The spec before and after it, serialized. */
+  changes: PlainChange[];
+  /** The memento before and after it, serialized. */
   before: string;
   after: string;
-  /** The spec after it, as a tree: what a render of this step builds from. */
+  /** The memento after this step, as a tree. */
   tree: MarshalledPlainSource;
   /** git's diff of `before` to `after`, as serialized. */
   diff: string;
   /**
-   * The same change as a person - or a coding agent - reads a spec change: git's diff of the spec
+   * The same change as a person - or a coding agent - reads a memento change: git's diff of the memento
    * before and after, written out as ***plain text, section by section.
    */
   textDiff: string;
@@ -691,7 +691,7 @@ export interface SpecStep {
 }
 
 /**
- * What makes a spec not hold together that neither end already has: a concept used before any
+ * What makes a memento not hold together that neither end already has: a concept used before any
  * step defines it, or defined twice - the parser's own concept checks.
  */
 export function inconsistencies(tree: MarshalledPlainSource, endpoints: Set<string>): string[] {
@@ -699,7 +699,7 @@ export function inconsistencies(tree: MarshalledPlainSource, endpoints: Set<stri
 }
 
 /** How the module's `.plain` file is laid out, for writing a tree out as that file would have it. */
-export interface SpecLayout {
+export interface PlainLayout {
   /** Everything before the first section: the frontmatter, imports and requires. */
   preamble: string;
   /** The sections, in the order the file has them. */
@@ -713,7 +713,7 @@ export interface SpecLayout {
 const SECTION_HEADING = /^\*\*\*\s*(.+?)\s*\*\*\*\s*$/;
 const CONCEPT = /^- :([^:\s]+):/;
 
-export function layoutOf(text: string): SpecLayout {
+export function layoutOf(text: string): PlainLayout {
   const lines = text.split("\n");
   const first = lines.findIndex((line) => SECTION_HEADING.test(line));
   const sections: string[] = [];
@@ -745,9 +745,9 @@ export function layoutOf(text: string): SpecLayout {
  * - `required functional specs` is the parser's key for them, not a section anyone writes. With
  * the file's layout, it is written as the file is: its preamble, its sections in its order, a
  * blank line between items, and the definitions in the file's order rather than the parser's -
- * so a spec diff reads as an edit to the file, at the file's line numbers.
+ * so a ***plain diff reads as an edit to the file, at the file's line numbers.
  */
-export function plainText(serialized: string, layout?: SpecLayout): string {
+export function plainText(serialized: string, layout?: PlainLayout): string {
   const sections: Array<{ key: string; items: string[] }> = [];
   for (const line of serialized.split("\n")) {
     if (line === "") continue;
@@ -778,7 +778,7 @@ export function plainText(serialized: string, layout?: SpecLayout): string {
 }
 
 /** git's diff of two serialized trees, as ***plain text - see plainText. */
-export function diffSpecText(before: string, after: string, file = "spec.plain", layout?: SpecLayout): string {
+export function diffPlainText(before: string, after: string, file = "module.plain", layout?: PlainLayout): string {
   return gitDiff(`${plainText(before, layout)}\n`, `${plainText(after, layout)}\n`, 3, [file, file]);
 }
 
@@ -786,7 +786,7 @@ export function diffSpecText(before: string, after: string, file = "spec.plain",
  * The functional specs of the modules below that a change between two serialized trees touches, each module's as a diff
  * of its own file's `***functional specs***`: the tip is built with them, but its own file does not hold them.
  */
-export function diffRequiredSpecs(before: string, after: string, file = "spec.plain"): string {
+export function diffRequiredSpecs(before: string, after: string, file = "module.plain"): string {
   const byModule = (serialized: string): Map<string, string[]> => {
     const found = new Map<string, string[]>();
     let section: string | undefined;
@@ -836,12 +836,12 @@ export function resourcesChanged(before: string | undefined, after: string | und
 }
 
 /**
- * The linked resources a step's changes find changed, as a diff of their own beside the spec's: a file the spec links
- * holds something else now, though the spec's text may read as it did. The trees keep each one's hash, not what it
+ * The linked resources a step's changes find changed, as a diff of their own beside the memento's: a file the memento links
+ * holds something else now, though the memento's text may read as it did. The trees keep each one's hash, not what it
  * held before - so the hunk says that it changed, and what it holds now is the file itself.
  */
-export function resourceDiff(changes: SpecChange[], file = "spec.plain"): string {
-  // Each resource once, with every item that links it: which spec file, and what in it.
+export function resourceDiff(changes: PlainChange[], file = "module.plain"): string {
+  // Each resource once, with every item that links it: which .plain file, and what in it.
   const byTarget = new Map<string, { was?: string; now?: string; links: string[] }>();
   for (const change of changes.filter((entry) => entry.kind === "change")) {
     for (const resource of resourcesChanged(change.before, change.after)) {
@@ -870,8 +870,8 @@ export function resourceDiff(changes: SpecChange[], file = "spec.plain"): string
     .join("");
 }
 
-/** The item a change is to, as the person finds it: its concept, its func-id or its number, in the spec file it is in - a module below's by its name. */
-function linkedBy(change: SpecChange, file: string): string {
+/** The item a change is to, as the person finds it: its concept, its func-id or its number, in the .plain file it is in - a module below's by its name. */
+function linkedBy(change: PlainChange, file: string): string {
   let item: { id?: string; markdown?: string; module?: string } = {};
   try {
     item = JSON.parse(change.after ?? change.before ?? "") as typeof item;
@@ -895,13 +895,13 @@ function linkedBy(change: SpecChange, file: string): string {
 export function makeStep(
   title: string,
   reason: string,
-  changes: SpecChange[],
+  changes: PlainChange[],
   before: string,
   after: string,
   file: string,
-  layout?: SpecLayout,
+  layout?: PlainLayout,
   testPlain?: { module: string; pathOf: TestPlainPath },
-): SpecStep {
+): PlainStep {
   return {
     title,
     reason,
@@ -910,8 +910,8 @@ export function makeStep(
     after,
     tree: parseTree(after),
     diff: diffTrees(before, after),
-    // What a linked resource holds changed shows in the step's diff, after the spec's own.
-    textDiff: `${diffSpecText(before, after, file, layout)}${diffRequiredSpecs(before, after, file)}${testPlain !== undefined ? diffTestPlainFiles(before, after, testPlain.module, testPlain.pathOf) : ""}${resourceDiff(changes, file)}`,
+    // What a linked resource holds changed shows in the step's diff, after the memento's own.
+    textDiff: `${diffPlainText(before, after, file, layout)}${diffRequiredSpecs(before, after, file)}${testPlain !== undefined ? diffTestPlainFiles(before, after, testPlain.module, testPlain.pathOf) : ""}${resourceDiff(changes, file)}`,
     sections: [...new Set(changes.map((change) => change.section))],
   };
 }

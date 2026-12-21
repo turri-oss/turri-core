@@ -1,6 +1,6 @@
 /**
  * `@turri-dev/core/models`: the models turri runs on - each vendor's pair, Amazon Bedrock's makers and geographies, pi's
- * catalogue of models, model specs as config.turri.yaml writes them - and the providers signed in to.
+ * catalogue of models, model choices as config.turri.yaml writes them - and the providers signed in to.
  */
 export {
   BEDROCK_DEFAULT,
@@ -48,9 +48,9 @@ export {
 } from "../models/index.ts";
 export {
   AGENT_ROLES,
-  modelSpec,
+  formatModelChoice,
   projectModels,
-  splitModelSpec,
+  parseModelChoice,
   THINKING_LEVELS,
   type AgentRole,
   type ModelChoice,

@@ -66,7 +66,7 @@ function project(): { dir: string; launch: Launch; code: ExportedCode } {
     buildDir: join(dir, "plain_modules", "app", "code"),
     commit: "abcdef0123456789",
     short: "abcdef0",
-    subject: "spec diff: say hello",
+    subject: "plain diff: say hello",
     when: "a minute ago",
     unfinished: false,
   };

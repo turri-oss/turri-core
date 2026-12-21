@@ -6,7 +6,7 @@ import matter from "gray-matter";
  * The gate syntax.
  *
  * Everything below lives under `metadata:` in SKILL.md frontmatter, which the
- * Agent Skills spec reserves for arbitrary key-values. A harness that does not
+ * Agent Skills standard reserves for arbitrary key-values. A harness that does not
  * understand it ignores it and the skill degrades to plain prose. Ours parses
  * it and turns each gate into an edge in the graph, so the gate is enforced by
  * code rather than by the model deciding to honour a paragraph.
@@ -14,7 +14,7 @@ import matter from "gray-matter";
 export type OnFail = "retry" | "escalate" | "abort";
 export type Quorum = "all" | "majority" | "any";
 
-export interface ReviewSpec {
+export interface ReviewDefinition {
   /** Path to the rubric, relative to the skill directory. */
   rubric: string;
   /** Independent judge sessions. Separate sessions, not n samples of one. */
@@ -46,7 +46,7 @@ export interface ReviewSpec {
  * It only works for a step that *adds*: every pass reviews what appeared since the last
  * clean one, and earlier work is not rewritten underneath it.
  */
-export interface ContinuousSpec {
+export interface ContinuousReview {
   /** Rubric for the live pass. Checks what is on disk, not the phase record. */
   rubric: string;
   /** Judges per pass. One by default: this runs many times, the final gate runs once. */
@@ -55,21 +55,21 @@ export interface ContinuousSpec {
   judgeTools: string[];
 }
 
-export interface GateSpec {
+export interface GateDefinition {
   /** Name of the step this gate guards. */
   after: string;
-  review: ReviewSpec;
+  review: ReviewDefinition;
   /** Reviews the work as it is written, rather than waiting for the step to end. */
-  continuous?: ContinuousSpec;
+  continuous?: ContinuousReview;
 }
 
-export interface StepSpec {
+export interface StepDefinition {
   name: string;
   /** Prose under the step's heading - this is what the executor is told to do. */
   instructions: string;
   /** What the step does, in a short line for the person - shown under the skill's progress while it runs. */
   about?: string;
-  gate?: GateSpec;
+  gate?: GateDefinition;
 }
 
 export interface Skill {
@@ -77,7 +77,7 @@ export interface Skill {
   description: string;
   dir: string;
   allowedTools: string[];
-  steps: StepSpec[];
+  steps: StepDefinition[];
   /**
    * The phases the questioning level caps (`metadata.questioning`, questioning.ts): when there are any, the harness asks
    * the level first, and each of them asks at most as many questions as it allows. Empty: no level is asked.
@@ -111,7 +111,7 @@ interface RawContinuous {
 interface RawGate {
   after?: string;
   continuous?: RawContinuous;
-  review?: Partial<ReviewSpec> & { max_retries?: number; on_fail?: OnFail };
+  review?: Partial<ReviewDefinition> & { max_retries?: number; on_fail?: OnFail };
 }
 
 const REVIEW_DEFAULTS = {
@@ -164,11 +164,11 @@ export function loadSkill(skillDir: string): Skill {
   const name = String(data.name ?? "");
   const description = String(data.description ?? "");
   if (!name || !description) {
-    throw new Error(`${join(dir, "SKILL.md")}: 'name' and 'description' are required by the Agent Skills spec`);
+    throw new Error(`${join(dir, "SKILL.md")}: 'name' and 'description' are required by the Agent Skills standard`);
   }
 
   const rawGates: RawGate[] = data.metadata?.gates ?? [];
-  const gatesByStep = new Map<string, GateSpec>();
+  const gatesByStep = new Map<string, GateDefinition>();
   for (const g of rawGates) {
     if (!g.after) throw new Error(`${name}: every gate needs an 'after: <step>'`);
     if (!g.review?.rubric) throw new Error(`${name}: gate after '${g.after}' has no 'review.rubric'`);
@@ -209,7 +209,7 @@ export function loadSkill(skillDir: string): Skill {
   }
   const abouts = new Map(Object.entries(rawPhases as Record<string, unknown>).map(([step, about]) => [step, String(about ?? "").trim()]));
 
-  const steps = parseSteps(name, content).map<StepSpec>((s) => {
+  const steps = parseSteps(name, content).map<StepDefinition>((s) => {
     const about = abouts.get(s.name);
     return { ...s, ...(about !== undefined && about !== "" ? { about } : {}), gate: gatesByStep.get(s.name) };
   });

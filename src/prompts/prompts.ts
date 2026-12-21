@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /**
  * What turri's agents are told - their tasks, the notes they are sent as they work, the instructions their compaction
  * follows - is written in `genome/prompts`, one Markdown file a prompt, and never in the code. A prompt is named by its
- * path there without `.md`: `regenerate/spec-primer`, `capture/subagent`. The code decides what an agent is told and
+ * path there without `.md`: `regenerate/memento-primer`, `capture/subagent`. The code decides what an agent is told and
  * works out the values; the files say it.
  *
  * A prompt is a template in a small subset of Handlebars, so a prompt file reads as the text the agent gets:
@@ -127,7 +127,7 @@ export function promptLibrary(dir: string | URL): PromptLibrary {
 const library = promptLibrary(PROMPTS_URL);
 
 /** The prompt `name` in `genome/prompts`, rendered with `values`: every value it uses, and none it does not. */
-export function renderPrompt(name: string, values?: PromptValues): string {
+export function formatPrompt(name: string, values?: PromptValues): string {
   return library.render(name, values);
 }
 

@@ -1,7 +1,7 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { ask, BEGIN, createJudge } from "../agent/index.ts";
-import type { ContinuousSpec } from "./skill.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import type { ContinuousReview } from "./skill.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { createVerdictTool, type Verdict } from "./tools.ts";
 
 /**
@@ -11,13 +11,13 @@ import { createVerdictTool, type Verdict } from "./tools.ts";
  * reviewer wakes on that same tick, reads what is now on disk, and either says nothing or
  * reports what is wrong with it. Findings come back through the next tool result the
  * interviewer gets, so they arrive between questions - the user is never left waiting on a
- * review, and a spec that is wrong is caught before four more are built on top of it.
+ * review, and a memento that is wrong is caught before four more are built on top of it.
  *
  * Two rules keep this honest:
  *
  * - The reviewer is read-only. It reports; the interviewer owns the file. Two agents
  *   editing the same `.plain` mid-interview would produce a file neither of them wrote.
- * - Passes are serial and coalesced. Ten specs written while one pass runs produce one
+ * - Passes are serial and coalesced. Ten mementos written while one pass runs produce one
  *   further pass, not ten, and no two reviewers ever read the file at once.
  */
 
@@ -57,7 +57,7 @@ interface LiveVerdict extends Verdict {
 }
 
 function livePrompt(opts: { rubric: string; scope: string; cleared: string[]; replies: string[] }): string {
-  return renderPrompt("skills/live", {
+  return formatPrompt("skills/live", {
     hasRubric: opts.rubric !== "",
     rubric: opts.rubric,
     scope: opts.scope,
@@ -71,7 +71,7 @@ function livePrompt(opts: { rubric: string; scope: string; cleared: string[]; re
 /** One review pass. Replaceable so the loop around it can be tested without a model. */
 export type JudgePass = (prompt: string) => Promise<LiveVerdict | undefined>;
 
-function defaultJudge(opts: { cwd: string; spec: ContinuousSpec; executor: AgentSession; defaultModel?: string }): JudgePass {
+function defaultJudge(opts: { cwd: string; policy: ContinuousReview; executor: AgentSession; defaultModel?: string }): JudgePass {
   return async (prompt) => {
     let captured: LiveVerdict | undefined;
     const { session } = await createJudge({
@@ -79,9 +79,9 @@ function defaultJudge(opts: { cwd: string; spec: ContinuousSpec; executor: Agent
       verdictTool: createVerdictTool((v) => {
         captured = v;
       }),
-      modelSpec: opts.spec.model ?? opts.defaultModel,
+      modelChoiceText: opts.policy.model ?? opts.defaultModel,
       borrowAuthFrom: opts.executor,
-      extraTools: opts.spec.judgeTools,
+      extraTools: opts.policy.judgeTools,
       task: prompt,
     });
     try {
@@ -95,7 +95,7 @@ function defaultJudge(opts: { cwd: string; spec: ContinuousSpec; executor: Agent
 
 export function createLiveReviewer(opts: {
   cwd: string;
-  spec: ContinuousSpec;
+  policy: ContinuousReview;
   rubric: string;
   /** Auth and the default model come from the session running the interview. */
   executor?: AgentSession;
@@ -108,7 +108,7 @@ export function createLiveReviewer(opts: {
     opts.judge ??
     defaultJudge({
       cwd: opts.cwd,
-      spec: opts.spec,
+      policy: opts.policy,
       executor: opts.executor!,
       defaultModel: opts.defaultModel,
     });
@@ -201,10 +201,10 @@ export function createLiveReviewer(opts: {
 
 export function describeFindings(findings: LiveFinding[]): string {
   const lines = findings.map((f) => `- [${f.scope}] ${f.criterion}: ${f.evidence} -> ${f.fix}`);
-  return renderPrompt("skills/live-findings", { one: findings.length === 1, count: String(findings.length), findings: lines.join("\n") });
+  return formatPrompt("skills/live-findings", { one: findings.length === 1, count: String(findings.length), findings: lines.join("\n") });
 }
 
 export function describeQuestions(questions: LiveQuestion[]): string {
   const lines = questions.map((q) => `- (${q.id}) ${q.question}`);
-  return renderPrompt("skills/live-questions", { questions: lines.join("\n") });
+  return formatPrompt("skills/live-questions", { questions: lines.join("\n") });
 }

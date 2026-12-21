@@ -1,6 +1,6 @@
 import { investigateFailure, recordDiagnosis, diagnosisText, type DebugDiagnosis } from "../healing/index.ts";
 import { record, signatureHash } from "../ledger/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { type EnvironmentError, toolchainError, timeLimitError, scriptFaultError } from "../sandbox/index.ts";
 import { type createLoopWatch, failureSignature, STUCK_ROUNDS } from "../workbench/index.ts";
 import type { WorkVerdict } from "./unit-gate.ts";
@@ -115,7 +115,7 @@ async function debugUnit(
     task: changeForReview() ?? "",
     script: verdict.script,
     run: verdict.run,
-    label: `${moduleName} spec change`,
+    label: `${moduleName} memento change`,
     ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
     onDelta,
   });
@@ -123,8 +123,8 @@ async function debugUnit(
   if (!found) return { prompt: verdict.prompt };
   const blocked = unitBlock(context, verdict, found);
   if (blocked) return { blocked };
-  const cause = recordDiagnosis(buildDir, `${moduleName} spec change`, times, found);
-  const prompt = renderPrompt("regenerate/regenerate-debugged", {
+  const cause = recordDiagnosis(buildDir, `${moduleName} memento change`, times, found);
+  const prompt = formatPrompt("regenerate/regenerate-debugged", {
     failure: verdict.prompt,
     circling,
     times: String(times),

@@ -906,7 +906,7 @@ it("keeps a typed command through refusals and the interrupted-run choice, then 
       [
         "probe: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.",
         "It changed 1 file in the project: app.plain.",
-        "app.plain changed, and nothing is regenerated from that yet: call regenerate for its module, and the code and its conformance tests are brought up to the spec.",
+        "app.plain changed, and nothing is regenerated from that yet: call regenerate for its module, and the code and its conformance tests are brought up to the memento.",
         "",
         "While it ran, the person said to it - its agent read and acted on each:",
         "- add details",
@@ -938,7 +938,7 @@ it("keeps a review gate without a UI and reports the trace without disclosing a 
   const { pi, tools } = recordingPi();
   try {
     await session.extension(pi);
-    const result = await tools.get("cultivate")!.execute("id", { skill: "debug-specs" }, undefined, undefined, contextOf(false));
+    const result = await tools.get("cultivate")!.execute("id", { skill: "debug-memento" }, undefined, undefined, contextOf(false));
     expect(result.details).toEqual({ ok: false, artifacts: {} });
     expect(result.content[0]!.text).toContain("stopped at a gate. No approved artifact.");
     expect(result.content[0]!.text).toContain("  no UI available for human review - gate stands\n</trace>");
@@ -1259,7 +1259,7 @@ describe("a question in a chat with a screen", () => {
     await session.open({ hidden: true });
     const result = await pis[0]!.tools
       .get("cultivate")!
-      .execute("id", { skill: "debug-specs", context: "The specs disagree." }, undefined, undefined, withPiDialogs(events));
+      .execute("id", { skill: "debug-memento", context: "The mementos disagree." }, undefined, undefined, withPiDialogs(events));
     expect(result.content[0]!.text).toContain("<artifact>\nDjango\n</artifact>");
     expect(events).toEqual(["front end asked Which stack?"]);
   });

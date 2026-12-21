@@ -8,8 +8,8 @@ const asked = vi.hoisted(() => ({ models: [] as string[] }));
 vi.mock("../../src/models/model-check.ts", async (original) => ({
   ...(await original<typeof import("../../src/models/model-check.ts")>()),
   piModelAccess: async () => ({}),
-  checkModels: async (used: Array<{ spec: string; usedBy: string[] }>) => {
-    asked.models.push(...used.map((model) => model.spec));
+  checkModels: async (used: Array<{ modelId: string; usedBy: string[] }>) => {
+    asked.models.push(...used.map((model) => model.modelId));
     return used.map((model) => ({ ...model, ok: true, ms: 100 }));
   },
 }));

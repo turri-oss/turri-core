@@ -5,7 +5,7 @@ import { connect } from "node:net";
 import { join, relative } from "node:path";
 import type { ExportedCode } from "../codebase/index.ts";
 import { ensureInScratch, projectDirOf, turriDirOf } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * Launch: a codebase's code, as one of its commits has it, put out in `dist/<module>` for the person and the sentinel
@@ -29,7 +29,7 @@ export function shortPath(path: string): string {
 
 /** What was exported, in a line or three. */
 export function describeExport(code: ExportedCode): string {
-  return renderPrompt("launch/launch-export", {
+  return formatPrompt("launch/launch-export", {
     inPlace: code.inPlace === true,
     module: code.moduleName,
     short: code.short,

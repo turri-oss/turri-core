@@ -157,7 +157,7 @@ describe("checkPlainFile", () => {
     expect(result.ok).toBe(false);
     expect(result.errorType).toBe("PlainSyntaxError");
     expect(result.error).toContain("Syntax error at line 3 in module 'broken'");
-    expect(result.error).toContain("Invalid specification heading");
+    expect(result.error).toContain("Invalid section heading");
     expect(result.nextStep).toBeUndefined();
   });
 

@@ -48,7 +48,7 @@ export type { ModuleState } from "./run-report.ts";
 export { scriptsBeingWrittenIn, scriptsWritten, testingScriptChanged, writingScript } from "./scripts-being-written.ts";
 export {
   countOf,
-  createSpecMapSource,
+  createMementoMapSource,
   defaultMapFiles,
   focusOf,
   hasScenarioViews,
@@ -62,6 +62,6 @@ export {
   type MarkedItem,
   type MarkedPage,
   type Rung,
-} from "./spec-map.ts";
+} from "./memento-map.ts";
 export { projectStanding, projectStandingAt, readDrift, type ModuleStanding } from "./standing.ts";
 export { exportCode, planWork, runWork, type ExportResult, type StartOverQuestion, type WorkRequest, type WorkResult, type WorkRunOptions } from "./work.ts";

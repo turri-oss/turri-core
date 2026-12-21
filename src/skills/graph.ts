@@ -5,8 +5,8 @@ import { Annotation, END, START, StateGraph, interrupt } from "@langchain/langgr
 import { runGate, type GateOutcome } from "./judge.ts";
 import { ask } from "../agent/index.ts";
 import { describeFindings, type LiveReviewer } from "./live-review.ts";
-import { renderPrompt } from "../prompts/index.ts";
-import { readRubric, type Skill, type StepSpec } from "./skill.ts";
+import { formatPrompt } from "../prompts/index.ts";
+import { readRubric, type Skill, type StepDefinition } from "./skill.ts";
 
 export type Decision = "advance" | "retry" | "escalate" | "abort";
 
@@ -47,15 +47,15 @@ const gateNode = (s: string) => `gate.${s}`;
 const escalateNode = (s: string) => `escalate.${s}`;
 
 /** Where the executor is required to put this step's deliverable. */
-const artifactPath = (step: StepSpec) => `${step.name}.md`;
+const artifactPath = (step: StepDefinition) => `${step.name}.md`;
 
 /**
  * The prompt for a step picked up after the run was interrupted part-way through it. The
  * session is the one that was running, so the step's instructions and everything said so far
  * are already in it; what the agent needs is to know it stopped, and to look before it acts.
  */
-function resumePrompt(step: StepSpec): string {
-  return renderPrompt("skills/graph-resume", { step: step.name, gate: Boolean(step.gate), artifact: artifactPath(step) });
+function resumePrompt(step: StepDefinition): string {
+  return formatPrompt("skills/graph-resume", { step: step.name, gate: Boolean(step.gate), artifact: artifactPath(step) });
 }
 
 /** How many times a step whose turn ends on a question in its reply is sent back to carry on. */
@@ -73,13 +73,13 @@ export function endsOnQuestion(reply: string): boolean {
 }
 
 /** Sent when a step's turn ended on a question in its reply: no one reads it, and the step is not done. */
-function unansweredQuestionPrompt(step: StepSpec): string {
-  return renderPrompt("skills/graph-question", { step: step.name });
+function unansweredQuestionPrompt(step: StepDefinition): string {
+  return formatPrompt("skills/graph-question", { step: step.name });
 }
 
-function stepPrompt(skill: Skill, step: StepSpec, critique: string, context?: string): string {
-  if (critique) return renderPrompt("skills/graph-rejected", { step: step.name, critique });
-  return renderPrompt("skills/graph-step", {
+function stepPrompt(skill: Skill, step: StepDefinition, critique: string, context?: string): string {
+  if (critique) return formatPrompt("skills/graph-rejected", { step: step.name, critique });
+  return formatPrompt("skills/graph-step", {
     step: step.name,
     skill: skill.name,
     // A skill runs in its own session and has never seen the conversation that led here.
@@ -178,7 +178,7 @@ export function compileSkill(opts: {
       const artifact = state.artifacts[step.name] ?? "";
 
       // A reviewer that has been reading along all phase gets the last word before the
-      // judges are spent: it has seen every spec as it landed, and anything it is still
+      // judges are spent: it has seen every memento as it landed, and anything it is still
       // unhappy about is a violation the step has to fix whatever the record says.
       const live = opts.liveReviewers?.get(step.name);
       if (live !== undefined) {

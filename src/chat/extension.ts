@@ -68,7 +68,7 @@ import { diagnoseFailure, describeDiagnosis, type ScriptFault, repairTestingScri
 import { createSessionLaunches, runningLaunched, launchText, launchedDir, type Launch } from "../launch/index.ts";
 import { ledgerWanted, startLedger } from "../ledger/index.ts";
 import {
-  modelSpec,
+  formatModelChoice,
   modelOnly,
   projectModels,
   readProjectConfig,
@@ -238,7 +238,7 @@ export function createTurriCore(
         harnessDir: PACKAGE_ROOT,
         jobLog,
         // The coding model the job ran on - its model alone: the diagnosis thinks as its role has it.
-        model: modelSpec(modelOnly(job.model ?? modelSpec(projectModels(readProjectConfig(cwd)).coding))),
+        model: formatModelChoice(modelOnly(job.model ?? formatModelChoice(projectModels(readProjectConfig(cwd)).coding))),
       });
       return diagnosis !== undefined ? describeDiagnosis(diagnosis) : undefined;
     },
@@ -254,7 +254,7 @@ export function createTurriCore(
               projectDir: cwd,
               ...(moduleDir !== undefined ? { moduleDir } : {}),
               harnessDir: PACKAGE_ROOT,
-              model: modelSpec(projectModels(readProjectConfig(cwd)).harness),
+              model: formatModelChoice(projectModels(readProjectConfig(cwd)).harness),
             }),
         }
       : {}),
@@ -331,7 +331,7 @@ export function createTurriCore(
       const live = target?.instance?.context()?.model;
       if (live !== undefined) return `${live.provider}/${live.id}`;
       try {
-        return modelSpec(projectModels(readProjectConfig(cwd, job.configModule)).harness);
+        return formatModelChoice(projectModels(readProjectConfig(cwd, job.configModule)).harness);
       } catch {
         return undefined;
       }
@@ -543,7 +543,7 @@ function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, 
   // pi's skills that turri has already - its own and the project's, run with cultivate, and any about ***plain from
   // another tool - are left out of the list the conversation is offered (chat-skills.ts); the person is told once.
   const turriRuns = new Set(discoveredSkills.skills.map((skill) => skill.name));
-  // What the modules need of this machine: worked out when a turn first asks, and after a turn when a spec changed - never
+  // What the modules need of this machine: worked out when a turn first asks, and after a turn when a memento changed - never
   // as the session starts, which a host would wait on, and never while a message waits to be sent once it is known.
   const machine = machineNeeds(cwd);
   pi.on("agent_settled", () => machine.refreshSoon());
@@ -658,7 +658,7 @@ function pulseMessages(pi: ExtensionAPI, session: TurriCore) {
     announceJob(pi, job);
     // A pulse a call of this chat waits for is told in that call's reply: a turn of its own would say it again.
     if (toldByWaitingCall(jobs, job) && job.specConflict === undefined) return;
-    // A spec that contradicts itself is the person's to settle, now: the agent is started on it.
+    // A memento that contradicts itself is the person's to settle, now: the agent is started on it.
     if (job.specConflict !== undefined) {
       sendChatMessage(
         pi,

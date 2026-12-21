@@ -143,7 +143,7 @@ describe.runIf(wall.kind !== "none")(`behind ${wall.kind === "none" ? "no wall" 
     mkdirSync(code, { recursive: true });
     mkdirSync(join(project, "plain_modules", "web", "code"), { recursive: true });
     writeFileSync(join(project, "plain_modules", "web", "code", "app.py"), "theirs\n");
-    writeFileSync(join(project, "app.plain"), "the spec\n");
+    writeFileSync(join(project, "app.plain"), "the memento\n");
     writeFileSync(join(code, ".turri.json"), "{}\n");
     env = agentEnvironment(moduleDir).env;
     fence = {
@@ -185,7 +185,7 @@ describe.runIf(wall.kind !== "none")(`behind ${wall.kind === "none" ? "no wall" 
     }
   });
 
-  it("cannot read the spec, a sibling module or the code record, nor write the sibling", async () => {
+  it("cannot read the memento, a sibling module or the code record, nor write the sibling", async () => {
     for (const command of [
       `cat ${project}/app.plain`,
       `cat ${project}/plain_modules/web/code/app.py`,

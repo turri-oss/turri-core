@@ -356,7 +356,7 @@ export function isSealed(codeDir: string): boolean {
 }
 
 /**
- * What an agent working in these roots may not reach inside them: a `build-into:` folder's project - the specs, the
+ * What an agent working in these roots may not reach inside them: a `build-into:` folder's project - the mementos, the
  * config - and turri's own `.turri`, the records among it, each when it is inside the folder (`closed`), and the
  * folder's own `.git`, which it reads but never writes (`readOnly`): the person's repository is theirs. While the folder
  * is built again from scratch, its `.git` and its ignored build outputs are closed too (`sealed`): they hold the code

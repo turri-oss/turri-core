@@ -151,16 +151,16 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
 });
 
 describe("when a build stops", () => {
-  it("says where, why and what to change in the spec, for each gate", () => {
+  it("says where, why and what to change in the memento, for each gate", () => {
     const unit = describeStop({ moduleName: "app", funcId: "add-task", at: "unit tests", runs: [{ command: "pytest", exitCode: 1 }] });
     expect(unit).toContain("Stopped at functional spec app:add-task: after 20 attempts it still could not be built");
-    expect(unit).toContain("What to change in the spec:");
+    expect(unit).toContain("What to change in the memento:");
     expect(unit).toContain("break-down-func-spec");
     expect(unit).toContain("implementation reqs");
     expect(unit).toContain("it picks up here");
 
     const conformance = describeStop({ moduleName: "app", funcId: "add-task", at: "conformance" });
-    expect(conformance).toContain("still disagree about what the spec means");
+    expect(conformance).toContain("still disagree about what the memento means");
     expect(conformance).toContain("add scenarios to its test plain file");
     expect(conformance).toContain("test reqs");
     // The whole suite is the conformance gate's: an earlier functional spec's tests failing with it is one of its stops.
@@ -197,7 +197,7 @@ describe("when a build stops", () => {
     }
   });
 
-  it("names a spec change for what it is", () => {
-    expect(describeStop({ moduleName: "app", at: "unit tests" })).toContain("Stopped at the spec change in app:");
+  it("names a memento change for what it is", () => {
+    expect(describeStop({ moduleName: "app", at: "unit tests" })).toContain("Stopped at the memento change in app:");
   });
 });

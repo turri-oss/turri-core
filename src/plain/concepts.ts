@@ -6,10 +6,10 @@ import {
   FUNCTIONAL_REQUIREMENTS,
   NON_FUNCTIONAL_REQUIREMENTS,
   TEST_REQUIREMENTS,
-  getSpecificationItems,
+  getSectionItems,
   type MarshalledPlainSource,
-  type SpecificationItem,
-} from "./spec.ts";
+  type MementoItem,
+} from "./memento.ts";
 
 /** Port of concept_utils.py. */
 
@@ -42,7 +42,7 @@ const VALID_CONCEPT_PATTERN = new RegExp(`^:[${CONCEPT_CHARACTERS}]+:`);
 const SPEC_CONCEPT_PATTERN = new RegExp(`:[${CONCEPT_CHARACTERS}]+:`, "g");
 const TYPED_CONCEPT_PATTERN = new RegExp(`:[${CONCEPT_CHARACTERS}]*$`);
 
-/** Every concept written in a piece of text - `:User:` - with where it is, as the parser reads concepts in a spec. */
+/** Every concept written in a piece of text - `:User:` - with where it is, as the parser reads concepts in a memento. */
 export function findConcepts(text: string): Array<{ concept: string; start: number; end: number }> {
   return [...text.matchAll(SPEC_CONCEPT_PATTERN)].map((match) => ({ concept: match[0], start: match.index, end: match.index + match[0].length }));
 }
@@ -67,10 +67,7 @@ export function extractConceptsFromDefinition(text: string): [string[], string[]
   if (!match) {
     return [
       [],
-      [
-        `Syntax error: Invalid definition specification text: ${text}. Should start with \`- :<concept>:\` ` +
-          "(where <concept> is any string that does not contain `:`).",
-      ],
+      [`Syntax error: Invalid definition text: ${text}. Should start with \`- :<concept>:\` ` + "(where <concept> is any string that does not contain `:`)."],
     ];
   }
 
@@ -87,12 +84,12 @@ export function extractConceptsFromDefinition(text: string): [string[], string[]
   return [valid, errors];
 }
 
-export function extractConceptsFromSpecText(text: string): string[] {
+export function extractConceptsFromText(text: string): string[] {
   return text.match(SPEC_CONCEPT_PATTERN) ?? [];
 }
 
 export function collectConcepts(plainSource: MarshalledPlainSource): [string[], string[]] {
-  const definitions = getSpecificationItems(plainSource, DEFINITIONS);
+  const definitions = getSectionItems(plainSource, DEFINITIONS);
   if (definitions === undefined) return [[], []];
 
   const concepts: string[] = [];
@@ -105,20 +102,20 @@ export function collectConcepts(plainSource: MarshalledPlainSource): [string[], 
   return [concepts, errors];
 }
 
-function validateConceptsInSpec(spec: SpecificationItem, concepts: Set<string>, specGroup: string): string[] {
+function validateConceptsInItem(item: MementoItem, concepts: Set<string>, sectionName: string): string[] {
   const errors: string[] = [];
-  for (const used of extractConceptsFromSpecText(spec.markdown)) {
+  for (const used of extractConceptsFromText(item.markdown)) {
     if (!concepts.has(used) && !DEFAULT_CONCEPTS.has(used)) {
-      errors.push(`Syntax error: Concept ${used} is not defined in the definitions. ${specGroup}: ${spec.markdown}`);
+      errors.push(`Syntax error: Concept ${used} is not defined in the definitions. ${sectionName}: ${item.markdown}`);
     }
   }
   return errors;
 }
 
-function validateConceptsInSpecGroup(specGroup: string, plainSource: MarshalledPlainSource, concepts: Set<string>): string[] {
-  const specs = getSpecificationItems(plainSource, specGroup);
-  if (specs === undefined) return [];
-  return specs.flatMap((spec) => validateConceptsInSpec(spec, concepts, specGroup));
+function validateConceptsInSection(sectionName: string, plainSource: MarshalledPlainSource, concepts: Set<string>): string[] {
+  const items = getSectionItems(plainSource, sectionName);
+  if (items === undefined) return [];
+  return items.flatMap((item) => validateConceptsInItem(item, concepts, sectionName));
 }
 
 export function validateConcepts(marshalled: MarshalledPlainSource): string[] {
@@ -139,8 +136,8 @@ export function validateConcepts(marshalled: MarshalledPlainSource): string[] {
 
   const treeBasedConcepts = new Set([...DEFAULT_CONCEPTS, ...uniqueNewConcepts]);
 
-  for (const specGroup of [NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS, DEFINITIONS]) {
-    errors.push(...validateConceptsInSpecGroup(specGroup, marshalled, treeBasedConcepts));
+  for (const sectionName of [NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS, DEFINITIONS]) {
+    errors.push(...validateConceptsInSection(sectionName, marshalled, treeBasedConcepts));
   }
 
   return errors;
@@ -156,7 +153,7 @@ export function findConceptDefinitionsInPlainSource(concept: string, definitions
     if (!definedConcepts.includes(concept)) continue;
 
     found.push(definition);
-    const usedConcepts = extractConceptsFromSpecText(rendered).filter((used) => used !== concept && !DEFAULT_CONCEPTS.has(used));
+    const usedConcepts = extractConceptsFromText(rendered).filter((used) => used !== concept && !DEFAULT_CONCEPTS.has(used));
     for (const used of usedConcepts) {
       found.push(...findConceptDefinitionsInPlainSource(used, definitions));
     }
@@ -165,14 +162,14 @@ export function findConceptDefinitionsInPlainSource(concept: string, definitions
   return found;
 }
 
-function buildAdjacencyList(definitions: SpecificationItem[]): [Map<string, string[]>, Map<string, SpecificationItem>] {
+function buildAdjacencyList(definitions: MementoItem[]): [Map<string, string[]>, Map<string, MementoItem>] {
   const adjacency = new Map<string, string[]>();
-  const conceptDefinitions = new Map<string, SpecificationItem>();
+  const conceptDefinitions = new Map<string, MementoItem>();
 
   for (const definition of definitions) {
     const text = definition.markdown;
     const [newConcepts] = extractConceptsFromDefinition(text);
-    const usedConcepts = new Set(extractConceptsFromSpecText(text).filter((used) => !newConcepts.includes(used) && !DEFAULT_CONCEPTS.has(used)));
+    const usedConcepts = new Set(extractConceptsFromText(text).filter((used) => !newConcepts.includes(used) && !DEFAULT_CONCEPTS.has(used)));
 
     for (const newConcept of newConcepts) {
       if (!adjacency.has(newConcept)) adjacency.set(newConcept, []);
@@ -238,7 +235,7 @@ export const MAX_REPORTED_CYCLES = 10;
  * earliest-defined concept, and cycles are ordered by definition position, so the report reads top to bottom like
  * the file. At most MAX_REPORTED_CYCLES are listed; the search stops once one more than that is found.
  */
-export function formatCyclesError(adjacency: Map<string, string[]>, conceptDefinitions: Map<string, SpecificationItem>): string {
+export function formatCyclesError(adjacency: Map<string, string[]>, conceptDefinitions: Map<string, MementoItem>): string {
   const position = new Map([...conceptDefinitions.keys()].map((concept, index) => [concept, index]));
   const at = (concept: string) => position.get(concept)!;
   // Keyed in definition order, so a search cut short by the limit has found the earliest cycles.
@@ -282,7 +279,7 @@ export function formatCyclesError(adjacency: Map<string, string[]>, conceptDefin
   return lines.join("\n");
 }
 
-export function sortDefinitions(definitions: SpecificationItem[]): void {
+export function sortDefinitions(definitions: MementoItem[]): void {
   if (definitions.length <= 1) return;
 
   const [adjacency, conceptDefinitions] = buildAdjacencyList(definitions);
@@ -292,7 +289,7 @@ export function sortDefinitions(definitions: SpecificationItem[]): void {
 
   if (order.length === 0) return;
 
-  const definitionOrder = new Map<SpecificationItem, number>();
+  const definitionOrder = new Map<MementoItem, number>();
   order.forEach((concept, index) => {
     // Python keys this map by definition and lets later concepts overwrite, so a
     // definition that introduces several concepts takes the index of its last one.

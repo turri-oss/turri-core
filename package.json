@@ -10,7 +10,7 @@
   },
   "homepage": "https://github.com/turri-oss/turri-core#readme",
   "bugs": "https://github.com/turri-oss/turri-core/issues",
-  "description": "turri's core: the harness that builds code from ***plain specifications, with harness-enforced review and conformance gates - its sessions, chats, work loop and agents, without the terminal UI or the command line.",
+  "description": "turri's core: the harness that regenerates code from mementos written in ***plain, with harness-enforced review and conformance gates - its sessions, chats, work loop and agents, without the terminal UI or the command line.",
   "engines": {
     "node": ">=22.19"
   },

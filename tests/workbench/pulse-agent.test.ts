@@ -21,7 +21,7 @@ const { createCopyResourceTool } = await import("../../src/regenerate/resources.
 it("stops services after disposing the executor even if reviewer cleanup throws", async () => {
   const root = mkdtempSync(join(tmpdir(), "turri-pulse-agent-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-  const session = new PulseAgentSession({ role: "coding", buildDir: root, specFolder: root, label: "app" });
+  const session = new PulseAgentSession({ role: "coding", buildDir: root, resourceFolder: root, label: "app" });
   await session.open({
     task: "hello",
     workspace: "app",

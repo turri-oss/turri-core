@@ -7,7 +7,7 @@ import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { codeReviewCasesBlock, type JobCases } from "../plan/index.ts";
 import { openReviewer, type ReviewSubmission } from "./reviewer-session.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import {
   createCanItFailTool,
   readNotes,
@@ -28,15 +28,15 @@ import { reviewKind, reviewReply } from "./conformance-review.ts";
 export const REVIEWER_CAN_IT_FAIL_RUNS = 3;
 
 /**
- * The review of the work: once its unit tests pass, does the code do what the spec says, and do the tests test it?
+ * The review of the work: once its unit tests pass, does the code do what the memento says, and do the tests test it?
  *
  * A passing unit suite proves only what its tests check, and a coding agent is quick to write tests
  * that check next to nothing - that a function exists, that it returns something, that a status is
  * 200 - and pass whatever the code does, or none at all. So once the unit testing script passes, a
- * reviewer reads what the work wrote - the code and the unit tests, as a diff - beside the spec, and says
- * where the code does not do what the spec says, and which tests are missing or weak. It changes nothing. Its problems go back to the coding agent, the unit testing script
+ * reviewer reads what the work wrote - the code and the unit tests, as a diff - beside the memento, and says
+ * where the code does not do what the memento says, and which tests are missing or weak. It changes nothing. Its problems go back to the coding agent, the unit testing script
  * runs again, and the review looks again. It optimises the tests, it is not a gate: a problem that
- * leaves a behaviour of the spec untested is worked on first, the rest - ways to make tests that
+ * leaves a behaviour of the memento untested is worked on first, the rest - ways to make tests that
  * already test it better - are let go after UNIT_REVIEW_ROUNDS reviews, and after UNIT_REVIEW_LIMIT
  * whatever is left is let go too, kept in the notes, and the work goes on.
  */
@@ -45,11 +45,11 @@ export const REVIEWER_CAN_IT_FAIL_RUNS = 3;
 export interface UnitReviewProblem {
   file: string;
   test?: string;
-  /** "wrong": the code does not do what the spec says. "missing", "bad": a unit test not there, or weak. */
+  /** "wrong": the code does not do what the memento says. "missing", "bad": a unit test not there, or weak. */
   kind: "missing" | "bad" | "wrong";
   what: string;
   /**
-   * A behaviour the spec states is not implemented, or implemented wrong, or not yet tested: no test for it, or
+   * A behaviour the memento states is not implemented, or implemented wrong, or not yet tested: no test for it, or
    * one that cannot fail - it only checks that something exists, asserts nothing, mocks the unit it tests, is skipped.
    */
   blocking?: boolean;
@@ -74,16 +74,16 @@ export function changedUnitTests(buildDir: string, atStart: Map<string, string>)
 }
 
 /**
- * The reviewer's task, for its instructions: what it reviews, against which specification, and how. It stays word for
+ * The reviewer's task, for its instructions: what it reviews, against which memento, and how. It stays word for
  * word through every review of the loop; what each review is shown comes as a message (`unitReviewRequest`).
  */
 export function unitReviewTask(options: {
   buildDir: string;
-  /** What the work built: "functional spec `m:add-task`", "the spec change to module `m`". */
+  /** What the work built: "functional spec `m:add-task`", "the memento change to module `m`". */
   what: string;
-  /** The specification it built, as the coding agent had it, what is new in this work apart (`reviewedSpec`). */
-  spec: string;
-  /** The work is a spec change, not a functionality. */
+  /** The memento it built, as the coding agent had it, what is new in this work apart (`reviewedMemento`). */
+  memento: string;
+  /** The work is a memento change, not a functionality. */
   forChange?: boolean;
   /** What the work does to each functional spec (work.ts): each part held to its own case. */
   cases?: JobCases;
@@ -92,10 +92,10 @@ export function unitReviewTask(options: {
   /** The unit testing script, word for word: how the unit tests are run, and so which of them run at all. */
   testingScript?: { path: string; content: string };
 }): string {
-  return renderPrompt("regenerate/unit-review", {
+  return formatPrompt("regenerate/unit-review", {
     what: options.what,
     buildDir: options.buildDir,
-    spec: options.spec.trim(),
+    memento: options.memento.trim(),
     testingScript: options.testingScript !== undefined,
     scriptPath: options.testingScript?.path ?? "",
     script: options.testingScript?.content.trimEnd() ?? "",
@@ -126,7 +126,7 @@ export function unitReviewRequest(options: {
   // The problems it raised last are its own submit_review, in its session: named, not sent again.
   const earlier = again ? options.earlier!.length : 0;
   const letGo = options.letGo ?? [];
-  return renderPrompt("regenerate/unit-review-request", {
+  return formatPrompt("regenerate/unit-review-request", {
     again,
     anyDiff: diff !== "",
     diff,
@@ -157,7 +157,7 @@ export async function createUnitReviewer(options: {
   cases?: JobCases;
   buildDir: string;
   what: string;
-  spec: string;
+  memento: string;
   forChange?: boolean;
   label: string;
   model?: string;
@@ -174,7 +174,7 @@ export async function createUnitReviewer(options: {
     description: "Say whether the code and its unit tests pass the review, and if not, every problem with them. Call this once, when you are done.",
     executionMode: "sequential",
     parameters: Type.Object({
-      pass: Type.Boolean({ description: "True only when the code does what the specification says and no test is missing or weak" }),
+      pass: Type.Boolean({ description: "True only when the code does what the memento says and no test is missing or weak" }),
       problems: Type.Array(
         Type.Object({
           file: Type.String({
@@ -183,14 +183,14 @@ export async function createUnitReviewer(options: {
           test: Type.Optional(Type.String({ description: "The test or the function in it, when it is one" })),
           kind: Type.String({
             description:
-              '"wrong" when the code does not do what the specification says - or does not do it at all; "missing" when a test the specification' +
+              '"wrong" when the code does not do what the memento says - or does not do it at all; "missing" when a test the memento' +
               ' calls for is not there; "bad" when a test is there but weak or wrong. Any other word is read as one of these - one starting with' +
               ' "wrong" as wrong, with "missing" as missing, the rest as bad',
           }),
-          what: Type.String({ description: "Exactly what is wrong, missing or weak, and what the specification says instead" }),
+          what: Type.String({ description: "Exactly what is wrong, missing or weak, and what the memento says instead" }),
           blocking: Type.Boolean({
             description:
-              "True when because of it a behaviour the specification states is not implemented, implemented wrong, or not tested - no test, or one that cannot fail." +
+              "True when because of it a behaviour the memento states is not implemented, implemented wrong, or not tested - no test, or one that cannot fail." +
               " False for a way to make code or a test that already does it better",
           }),
         }),
@@ -225,14 +225,14 @@ export async function createUnitReviewer(options: {
     {
       file: "(all)",
       kind: "bad",
-      what: "The review gave no verdict. Check the code and every unit test you added or changed against the specification yourself.",
+      what: "The review gave no verdict. Check the code and every unit test you added or changed against the memento yourself.",
     },
   );
 }
 
 /** The review's problems, for the coding agent. */
 export function unitReviewFeedbackPrompt(problems: UnitReviewProblem[]): string {
-  return renderPrompt("regenerate/unit-review-feedback", {
+  return formatPrompt("regenerate/unit-review-feedback", {
     problems: problems.map((problem, index) => `${index + 1}. ${problemLine(problem)}`).join("\n"),
     submitAfterReview: SUBMIT_AFTER_REVIEW.join("\n"),
     reviewLesson: REVIEW_LESSON.join("\n"),
@@ -253,8 +253,8 @@ export async function untilUnitTestsReviewed(options: {
   /** The code folder's files when the work started, to see which unit tests it added or changed. */
   atStart: Map<string, string>;
   what: string;
-  /** The specification it built, what is new in this work apart (`reviewedSpec`). */
-  spec: string;
+  /** The memento it built, what is new in this work apart (`reviewedMemento`). */
+  memento: string;
   forChange?: boolean;
   label: string;
   model?: string;
@@ -292,7 +292,7 @@ async function reviewLoop(
     const code = workDiff(options.buildDir);
     const request = unitReviewRequest(history.prepare(options.buildDir, changed, options.work, code));
     options.stage(
-      `reviewing the code and its unit tests (review ${reviews + 1}): does the code do what the spec says, and does each test fail when that breaks`,
+      `reviewing the code and its unit tests (review ${reviews + 1}): does the code do what the memento says, and does each test fail when that breaks`,
     );
     const review = await reviewer.review(request);
     record({ kind: "review.verdict", reviewer: "unit", review: reviews + 1, pass: review.pass, problems: review.pass ? 0 : review.problems.length });
@@ -304,9 +304,9 @@ async function reviewLoop(
       subject: `the code and unit tests of ${options.what}`,
       workdir: options.buildDir,
       read: [options.buildDir],
-      uphold: renderPrompt("regenerate/unit-review-uphold"),
+      uphold: formatPrompt("regenerate/unit-review-uphold"),
       changed,
-      spec: `<specification>\n${options.spec.trim()}\n</specification>`,
+      memento: `<memento>\n${options.memento.trim()}\n</memento>`,
       code,
       label: `${options.label} unit test`,
       ...(options.model !== undefined ? { model: options.model } : {}),
@@ -332,9 +332,9 @@ function unitFeedbackStage(problems: UnitReviewProblem[]) {
   const wrong = problems.filter((problem) => problem.kind === "wrong");
   reportActivity(`  the review found ${problems.length} problem${problems.length === 1 ? "" : "s"}: ${problems[0]!.what.slice(0, 140)}`);
   return wrong.length > 0
-    ? `the review found ${wrong.length} place${wrong.length === 1 ? "" : "s"} where the code does not do what the spec says - the coding agent fixes the code${problems.length > wrong.length ? " and its tests" : ""}`
+    ? `the review found ${wrong.length} place${wrong.length === 1 ? "" : "s"} where the code does not do what the memento says - the coding agent fixes the code${problems.length > wrong.length ? " and its tests" : ""}`
     : blocking.length > 0
-      ? `the review found ${blocking.length} behaviour${blocking.length === 1 ? "" : "s"} of the spec not yet tested - the coding agent completes the unit tests`
+      ? `the review found ${blocking.length} behaviour${blocking.length === 1 ? "" : "s"} of the memento not yet tested - the coding agent completes the unit tests`
       : `the review found ${problems.length} way${problems.length === 1 ? "" : "s"} to make the unit tests test more - the coding agent improves them`;
 }
 

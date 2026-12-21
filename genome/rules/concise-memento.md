@@ -4,7 +4,7 @@ description: Conciseness and plain-language rules that keep ***plain reviewable 
 
 # Rules for keeping `.plain` files concise
 
-These rules apply to every section, to concept explanations, and to scenarios in test plain files. `concise-specs-examples.md` holds a worked BAD to GOOD pair for each failure mode named here, and `concise-specs-integration-examples.md` covers the failure modes specific to integration specs.
+These rules apply to every section, to concept explanations, and to scenarios in test plain files. `concise-memento-examples.md` holds a worked BAD to GOOD pair for each failure mode named here, and `concise-memento-integration-examples.md` covers the failure modes specific to integration modules.
 
 ## Why this matters
 
@@ -25,9 +25,9 @@ Do not write:
 - Standard behavior of a technology already named in `***implementation reqs***` (an HTTP framework parses HTTP; a database driver opens connections)
 - Restatements of a nearby bullet in different words, or of anything already stated in an `import`ed or `require`d module
 - Anything about work the ***plain is not about ("no changes to the existing UI")
-- Meta-commentary about the ***plain itself ("this spec is intentionally small", "as described above")
+- Meta-commentary about the ***plain itself ("this memento is intentionally small", "as described above")
 
-Worked pairs for every item above — padding, rationale, defaults, technology behavior, meta-commentary, and duplication of an `import` — are in `concise-specs-examples.md`.
+Worked pairs for every item above — padding, rationale, defaults, technology behavior, meta-commentary, and duplication of an `import` — are in `concise-memento-examples.md`.
 
 ## Use plain words
 
@@ -55,9 +55,9 @@ Worked pairs for every item above — padding, rationale, defaults, technology b
 - The bullet rules here apply to `***definitions***`, `***implementation reqs***`, and `***test reqs***`; the body of a functional spec and of a scenario is free text
 - One statement per bullet, one bullet per fact (see `bullet-continuation.md`)
 - Nest a sub-bullet only to remove a real ambiguity; a sub-bullet that merely elaborates is filler
-- Consecutive functional specs that share a subject are usually one: if a functional spec only tells part of the story of one operation, merge the set, lead with the operation's result, and demote the steps and failure modes to detail under it (see *One operation fragmented into several functional specs* in `concise-specs-integration-examples.md`)
+- Consecutive functional specs that share a subject are usually one: if a functional spec only tells part of the story of one operation, merge the set, lead with the operation's result, and demote the steps and failure modes to detail under it (see *One operation fragmented into several functional specs* in `concise-memento-integration-examples.md`)
 - Tables, prose paragraphs, and code blocks do not belong in a section; external artifacts are linked from `resources/` (see `linked-resources.md`)
-- A bullet that answers more than one of *what is it*, *what does it do*, *how is it built*, and *how is it tested* is not one fact — split it across the sections that own those facts, which reads better and is the only way each part is read where it belongs (see `module-structure.md`, and *Split one crowded bullet across its owning sections* in `concise-specs-examples.md`)
+- A bullet that answers more than one of *what is it*, *what does it do*, *how is it built*, and *how is it tested* is not one fact — split it across the sections that own those facts, which reads better and is the only way each part is read where it belongs (see `module-structure.md`, and *Split one crowded bullet across its owning sections* in `concise-memento-examples.md`)
 
 ## Terse is not a defect
 
@@ -77,4 +77,4 @@ Read the drafted lines once more and apply, in order:
 3. **The duplication test** — cut anything already stated in this file, an `import`, or a `requires` chain
 4. **The read-aloud test** — a line you cannot read aloud in one breath is either two facts or one padded one
 
-If a cut would remove an interface detail, a boundary case, or a disambiguation, keep the fact and shorten the wording instead — see *Do not over-cut* in `concise-specs-examples.md` for what ***plain cut past its content looks like.
+If a cut would remove an interface detail, a boundary case, or a disambiguation, keep the fact and shorten the wording instead — see *Do not over-cut* in `concise-memento-examples.md` for what ***plain cut past its content looks like.

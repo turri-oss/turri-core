@@ -75,7 +75,7 @@ export interface RunReporter {
 export interface RunReportOptions {
   file: string;
   command: string[];
-  specFile: string;
+  plainFile: string;
   projectDir: string;
   buildDir?: string;
   /** Whether the code and its tests are reviewed once they pass. */
@@ -256,11 +256,11 @@ export function startRunReport(options: RunReportOptions): RunReporter {
     };
   };
 
-  /** The spec gaps the pulses' agents met, in the order the pulses started: questions a person would want to decide. */
-  const specGapsOf = (jobs: Job[]) =>
+  /** The memento gaps the pulses' agents met, in the order the pulses started: questions a person would want to decide. */
+  const mementoGapsOf = (jobs: Job[]) =>
     jobs.flatMap((job) => {
       const details = job.details;
-      return (details?.specGaps ?? []).map((gap) => ({
+      return (details?.mementoGaps ?? []).map((gap) => ({
         module: job.module ?? null,
         pulse: job.pulse ?? null,
         pulse_id: job.id,
@@ -343,7 +343,7 @@ export function startRunReport(options: RunReportOptions): RunReporter {
       schema_version: REPORT_SCHEMA_VERSION,
       turri: identity,
       command: options.command,
-      spec_file: resolve(options.specFile),
+      plain_file: resolve(options.plainFile),
       project_dir: projectRoot,
       build_dir: options.buildDir !== undefined ? resolve(options.buildDir) : null,
       review: options.review ?? null,
@@ -371,7 +371,7 @@ export function startRunReport(options: RunReportOptions): RunReporter {
       usage: usageOf(jobs),
       pulses: pulsesOf(jobs, now),
       functionalities: functionalitiesOf(attempt(sources.completion)),
-      spec_gaps: specGapsOf(jobs),
+      memento_gaps: mementoGapsOf(jobs),
       script_repairs: scriptRepairsOf(jobs),
       turn_incidents: turnIncidentsOf(),
       ...(exitParts ?? {}),

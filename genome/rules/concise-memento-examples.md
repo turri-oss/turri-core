@@ -4,13 +4,13 @@ description: Worked BAD to GOOD examples of concise ***plain, one pair per conci
 
 # Worked examples of concise ***plain
 
-`concise-specs.md` is the rule; this file is the example bank behind it. Every entry names one failure mode, shows the padded version, and shows the rewrite that carries the same information.
+`concise-memento.md` is the rule; this file is the example bank behind it. Every entry names one failure mode, shows the padded version, and shows the rewrite that carries the same information.
 
 Read the pairs, not the prose: in each one, the GOOD block says everything the BAD block said, and usually pins down an interface detail the BAD block left open. Conciseness is what makes room for that detail — it is never a licence to drop it. The last section, *Do not over-cut*, shows the failure in the other direction.
 
 The BAD blocks intentionally demonstrate the mistakes they name, including invalid syntax. Copy only from GOOD blocks.
 
-Integration ***plain fails in its own ways — over-precision, inlined contract data, and edge cases the provider's documentation invites. Those examples are in `concise-specs-integration-examples.md`.
+Integration ***plain fails in its own ways — over-precision, inlined contract data, and edge cases the provider's documentation invites. Those examples are in `concise-memento-integration-examples.md`.
 
 ## Padding around one fact
 
@@ -242,7 +242,7 @@ GOOD:
 :ReportGenerator: builds a :Report: from one or more :DataSource: items, then validates it.
 ```
 
-Same sequence, plain words. See the substitution table in `concise-specs.md`.
+Same sequence, plain words. See the substitution table in `concise-memento.md`.
 
 ## Detail that elaborates instead of disambiguating
 
@@ -332,7 +332,7 @@ BAD:
 ***functional specs***
 
 # export-csv-size-note
-This spec is intentionally kept small so that it stays within the complexity limit.
+This memento is intentionally kept small so that it stays within the complexity limit.
 
 # export-csv-reference
 As described above, :ExportService: writes a :CsvFile:.
@@ -341,7 +341,7 @@ As described above, :ExportService: writes a :CsvFile:.
 No changes are made to the existing :ImportService: or to the user interface.
 
 # export-csv-future
-Future specs will extend this behavior with additional formats.
+Future functional specs will extend this behavior with additional formats.
 ```
 
 GOOD:
@@ -434,7 +434,7 @@ Each section now answers one question, and the definition, the mechanism, and th
 
 Use `resolve-section-ownership` to perform the split. It is not the same as splitting a functional spec that is simply too large — for that, use `break-down-func-spec`.
 
-The most common single case of this is a functional spec that states a mechanism rather than a result — a retry schedule, a cache, a token refresh. `impl-reqs.md` owns HOW; a functional spec keeps what a caller observes. `concise-specs-integration-examples.md` works through several.
+The most common single case of this is a functional spec that states a mechanism rather than a result — a retry schedule, a cache, a token refresh. `impl-reqs.md` owns HOW; a functional spec keeps what a caller observes. `concise-memento-integration-examples.md` works through several.
 
 ## Narrated scenarios
 

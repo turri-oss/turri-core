@@ -11,5 +11,5 @@ that does not finish. Most often a test waits for something that never comes:
 - a network call that never answers - a service on localhost that is not running, a host that is down;
 - a lock, a queue or a thread nothing releases, or a loop that never ends.
 Find it - run the tests on their own with bash, under `timeout`, a file or a case at a time - and fix what is wrong,
-in the test or in the code, against the specification. If the tests are only slow, make them faster: every run has
+in the test or in the code, against the memento. If the tests are only slow, make them faster: every run has
 the same {{limit}} seconds, and a skipped or deleted test does not count as a fix.

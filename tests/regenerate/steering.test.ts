@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSteering, markTold, steer, steerableChanges, waitingSteer } from "../../src/regenerate/steering.ts";
-import { changesBetween, serializeTree, type SpecChange } from "../../src/plan/spec-steps.ts";
+import { changesBetween, serializeTree, type PlainChange } from "../../src/plan/plain-steps.ts";
 
 const item = (markdown: string) => JSON.stringify({ markdown });
-const change = (section: string, before: string, after: string, position = 1): SpecChange => ({
+const change = (section: string, before: string, after: string, position = 1): PlainChange => ({
   id: `${section}-${position}`,
   section,
   kind: "change",
@@ -24,7 +24,7 @@ describe("what steers a running job", () => {
   });
 
   it("is never an item added or removed", () => {
-    const added: SpecChange = { id: "d", section: "definitions", kind: "add", after: item("- :B: is a letter."), position: 2 };
+    const added: PlainChange = { id: "d", section: "definitions", kind: "add", after: item("- :B: is a letter."), position: 2 };
     expect(steerableChanges([added], new Set(), []).steer).toEqual([]);
   });
 
@@ -34,7 +34,7 @@ describe("what steers a running job", () => {
     const unshared = steerableChanges([definition, req], new Set(), []);
     expect(unshared.steer).toHaveLength(2);
     expect(unshared.shared).toEqual([]);
-    // Built before the job: a spec that uses :A:.
+    // Built before the job: a memento that uses :A:.
     const shared = steerableChanges([definition, req], new Set(), [item("- Write :A: twice.")]);
     expect(shared.steer).toHaveLength(2);
     expect(shared.shared).toEqual([definition, req]);
@@ -55,8 +55,8 @@ describe("steering a running job", () => {
   const implOf = (one: unknown) => ((one as { "implementation reqs"?: Array<{ markdown: string }> })["implementation reqs"] ?? []).map((req) => req.markdown);
 
   /**
-   * A job that regenerates `target` from its record `from`, steered towards `spec` - as the work loop steers one: the job's own
-   * changes from its record to what it regenerates, and the work from a tree to the spec.
+   * A job that regenerates `target` from its record `from`, steered towards `memento` - as the work loop steers one: the job's own
+   * changes from its record to what it regenerates, and the work from a tree to the memento.
    */
   function steered(from: unknown, target: unknown, spec: unknown) {
     const steering = createSteering(target as never);
@@ -136,7 +136,7 @@ describe("a steer waiting for the agent", () => {
     steering.agent = { "functional specs": [{ id: "say-hello", markdown: "Say hello loudly." }] };
     const text = waitingSteer(steering)!;
     expect(text).toContain("functional spec `app:say-hello`");
-    expect(text).toContain("Make the code and its unit tests match the spec as it is now");
+    expect(text).toContain("Make the code and its unit tests match the memento as it is now");
   });
 
   it("waits until it is told, and is gone once it is", () => {
@@ -145,7 +145,7 @@ describe("a steer waiting for the agent", () => {
     const steering = createSteering(before);
     expect(waitingSteer(steering)).toBeUndefined();
     steering.agent = after;
-    expect(waitingSteer(steering)).toContain("The spec changed while you work");
+    expect(waitingSteer(steering)).toContain("The memento changed while you work");
     expect(waitingSteer(steering)).toContain("In French.");
     markTold(steering);
     expect(waitingSteer(steering)).toBeUndefined();

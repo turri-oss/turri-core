@@ -44,7 +44,7 @@ export interface ExportedCode {
   when: string;
   /** Work under way in the module - changes nobody committed yet - left out; in place, launched with the rest. */
   unfinished: boolean;
-  /** The module the spec's code lives in had nothing committed yet: the nearest one below it that had, instead. */
+  /** The module the memento's code lives in had nothing committed yet: the nearest one below it that had, instead. */
   instead?: string;
 }
 
@@ -121,7 +121,7 @@ export function holdsAcross(from: { codebase: string; commit: string }, to: { co
 }
 
 /**
- * Which codebase to launch for a spec, and at which commit: the tip of its codebase - code accumulates up a requires
+ * Which codebase to launch for a memento, and at which commit: the tip of its codebase - code accumulates up a requires
  * chain, so the top module holds everything below it - at `commit`, or its last. Before the tip has anything committed,
  * the nearest module below it that has.
  */

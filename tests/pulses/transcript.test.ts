@@ -4,7 +4,7 @@ import { createJobRegistry, describeJob } from "../../src/pulses/jobs.ts";
 
 async function jobWith(run: () => void) {
   const jobs = createJobRegistry();
-  const job = jobs.start({ kind: "render", summary: "app.plain fs 1", run: async () => (run(), { report: "" }) });
+  const job = jobs.start({ kind: "regenerate", summary: "app.plain fs 1", run: async () => (run(), { report: "" }) });
   await jobs.wait(job.id);
   return job;
 }
@@ -63,11 +63,11 @@ describe("the functional spec a job is building", () => {
     text: "A :Tuple: supports arithmetic.\n  - Adding two tuples adds each component.\n\nacceptance tests:\n- (3, -2, 5, 1) + (-2, 3, 1, 0) is (1, 1, 6, 1).",
   };
 
-  it("names the spec it is building and records the full text in its transcript", async () => {
+  it("names the memento it is building and records the full text in its transcript", async () => {
     const jobs = createJobRegistry();
     let release = () => {};
     const job = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "rt_tuples.plain module",
       run: async () => {
         reportSpec(spec);
@@ -91,15 +91,15 @@ describe("the functional spec a job is building", () => {
   });
 });
 
-describe("the spec text shown for a functionality", () => {
+describe("the memento text shown for a functionality", () => {
   it("names its module and func-id as data, and carries its scenarios of both kinds, each under its id, which the conformance tests carry out", async () => {
-    const { buildingSpec } = await import("../../src/conformance/conformance-spec.ts");
-    const specifications = {
+    const { buildingSpec } = await import("../../src/conformance/conformance-memento.ts");
+    const mementoSections = {
       "functional specs": ["One.", "A :Tuple: supports arithmetic."],
       conformance_tests: [{ id: "subtracts", text: "2 - 1 is 1." }],
       acceptance_tests: [{ id: "adds", text: "1 + 1 is 2." }],
     };
-    expect(buildingSpec("rt_tuples", "tuple-arithmetic", 5, specifications)).toEqual({
+    expect(buildingSpec("rt_tuples", "tuple-arithmetic", 5, mementoSections)).toEqual({
       spec: { module: "rt_tuples", funcId: "tuple-arithmetic" },
       label: "rt_tuples:tuple-arithmetic, functional spec of 5",
       text: "A :Tuple: supports arithmetic.\n\nconformance tests:\n# subtracts\n2 - 1 is 1.\n\nacceptance tests:\n# adds\n1 + 1 is 2.",

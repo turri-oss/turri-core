@@ -1,12 +1,12 @@
 import { reportActivity } from "../context/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { type TestReviewer, type ReviewProblem, REVIEW_LIMIT, createTestReviewer, testReviewRequest, ReviewHistory, reviewSummary } from "../review/index.ts";
 import { type WorkLedger, recordNote } from "../workbench/index.ts";
 
 /** Keep one reviewer and its history for this run. Only the caller can run the tests or decide to land. */
 export function suiteReview(options: Parameters<typeof createTestReviewer>[0], stage: (message: string) => void) {
-  const { buildDir, conformanceDir, spec: specContext, forChange, label, model: judgeModel, onDelta } = options;
-  const { moduleName } = specContext;
+  const { buildDir, conformanceDir, memento: mementoContext, forChange, label, model: judgeModel, onDelta } = options;
+  const { moduleName } = mementoContext;
   let reviewer: TestReviewer | undefined;
   const history = new ReviewHistory<ReviewProblem>();
   async function assess(changedTests: string[], work: WorkLedger): Promise<ReviewProblem[] | undefined> {
@@ -20,12 +20,12 @@ export function suiteReview(options: Parameters<typeof createTestReviewer>[0], s
       return undefined;
     }
     const problems = await history.assess(review.problems, "conformance", stage, () => ({
-      subject: `the conformance tests of ${forChange ? `the spec change in module \`${moduleName}\`` : `functional spec ${moduleName}:${options.functionalities[0]!.funcId}`}`,
+      subject: `the conformance tests of ${forChange ? `the memento change in module \`${moduleName}\`` : `functional spec ${moduleName}:${options.functionalities[0]!.funcId}`}`,
       workdir: conformanceDir,
       read: [conformanceDir, buildDir],
-      uphold: renderPrompt("regenerate/conformance-uphold"),
+      uphold: formatPrompt("regenerate/conformance-uphold"),
       changed: changedTests,
-      spec: `<specification>\n${specContext.text.trim()}\n</specification>`,
+      memento: `<memento>\n${mementoContext.text.trim()}\n</memento>`,
       label: `${label} conformance`,
       ...(judgeModel !== undefined ? { model: judgeModel } : {}),
       ...(onDelta !== undefined ? { onDelta: onDelta } : {}),

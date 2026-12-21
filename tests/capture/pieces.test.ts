@@ -40,10 +40,10 @@ describe("/capture's words", () => {
   });
 
   it("takes the first word for the codebase when it is written as a path, and the options wherever they are", () => {
-    expect(captureTarget("../other --guide notes/guide.md the authoring of specs --into ../other-plain", at("app"))).toEqual({
+    expect(captureTarget("../other --guide notes/guide.md the authoring of mementos --into ../other-plain", at("app"))).toEqual({
       root: at("other"),
       plainDir: at("other-plain"),
-      what: "the authoring of specs",
+      what: "the authoring of mementos",
       guide: { file: "notes/guide.md", path: at("app", "notes", "guide.md") },
     });
     expect(captureTarget("./app --into=out", at())).toEqual({ root: at("app"), plainDir: at("out") });

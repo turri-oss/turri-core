@@ -23,7 +23,7 @@ _Not yet run at these commits._ The comparison is run outside this repository - 
 | `src/plain/frontmatter.ts`, `src/plain/sections.ts` | directives, list normalisation and source lines; section and functional spec boundaries (`readSections`) |
 | `src/plain/linked-resources.ts`, `src/plain/marshall.ts` | resolve and track linked files; turn parsed sections into the marshalled tree and expand code variables |
 | `src/plain/parse-cache.ts` | per-request reuse and cross-request validation of cached module trees and errors |
-| `src/plain/spec.ts` | `plain_spec.py` - func-ids, the per-functional-spec context with its scenarios, linked resources, ranges |
+| `src/plain/memento.ts` | `plain_spec.py` - func-ids, the per-functional-spec context with its scenarios, linked resources, ranges |
 | `src/plain/test-plain-file.ts` | `test_plain_file.py` - a test plain file: its binding, its two sections and their scenarios |
 | `src/plain/project.ts`, `src/plain/test-bindings.ts` | `project.py` - parse a project, find test plain files, bind them to the chain and check completeness |
 | `src/plain/concepts.ts` | `concept_utils.py` - concept extraction, validation, topological ordering, the cycle report |
@@ -34,7 +34,7 @@ _Not yet run at these commits._ The comparison is run outside this repository - 
 | `src/plain/module-concepts.ts`, `src/plain/graph.ts` | nothing - turri's own, for a host: the concepts a module can name and where each is defined, and a project's \*\*\*plain as a graph of modules, items and concepts (see [hosting](core.md)). The parser keeps, beside the reference's result, which module each item an import brought is written in (`importedFrom`) |
 | `src/plain/stdlib.ts` | nothing - turri's own: `stdlib/` is a reserved import prefix, read from turri's standard library only, and a project module at such a path is an error (see [the standard library](authoring-plain.md#the-standard-library)) |
 
-The ported functions keep the reference's names where it keeps them: `getFrids`, `getSpecificationsForFrid`, `getFridsRange` - a frid there is a functional spec's func-id.
+The relevant functions are: `getFrids`, `mementoForFunction`, `getFridsRange` - a frid there is a functional spec's func-id.
 
 ## Test plain files
 
@@ -80,7 +80,7 @@ PASS  todo.plain  3 functional specs, base core
         delete-task  tests/todo/delete-task.plain  no scenarios - not tested
 
 FAIL  broken.plain  PlainSyntaxError
-        Plain syntax error: Syntax error at line 3 in module 'broken': Invalid specification heading
+        Plain syntax error: Syntax error at line 3 in module 'broken': Invalid section heading
         (`Nope:`). Allowed headings: definitions, implementation reqs, test reqs, functional specs
 ```
 
@@ -103,17 +103,17 @@ The exit code is 0 only when every file passed. In a conversation the same check
 
 ## The functional-spec iterator
 
-`getFrids` walks the functional specs in file order, by func-id; `getSpecificationsForFrid` builds what a single functional spec is regenerated with. `iterateFunctionalSpecs` pairs them:
+`getFrids` walks the functional specs in file order, by func-id; `mementoForFunction` builds what a single functional spec is regenerated with. `iterateFunctionalSpecs` pairs them:
 
 ```ts
 import { plainFileParser, iterateFunctionalSpecs } from "./src/plain/index.ts";
 
 const [moduleName, tree] = plainFileParser("my_app.plain", ["."], { testDir: "tests" });
 
-for (const { funcId, specifications, codeVariables } of iterateFunctionalSpecs(tree)) {
+for (const { funcId, mementoSections, codeVariables } of iterateFunctionalSpecs(tree)) {
   // definitions and reqs in scope, every functional spec up to and including this one,
   // and only this one's conformance and acceptance scenarios
-  console.log(funcId, specifications["functional specs"].length, specifications.conformance_tests.length);
+  console.log(funcId, mementoSections["functional specs"].length, mementoSections.conformance_tests.length);
 }
 ```
 

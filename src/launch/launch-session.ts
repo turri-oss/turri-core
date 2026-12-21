@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 import { holdsAcross } from "../codebase/index.ts";
-import { configForSpec, distDirFor, projectDirOf, readProjectConfig } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { configForPlainFile, distDirFor, projectDirOf, readProjectConfig } from "../project/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import type { PulseSpec } from "../ledger/index.ts";
 import { pulseName, type Job, type JobRegistry } from "../pulses/index.ts";
 import { runLaunchAgent } from "./launch-agent.ts";
@@ -171,7 +171,7 @@ export function createSessionLaunches(options: {
     track,
     landed({ job, plainFile, moduleName, commit, title }) {
       const landing: Landed = { commit, plainFile, codebase: moduleName };
-      if (configForSpec(plainFile).launchAfterPulse === true) {
+      if (configForPlainFile(plainFile).launchAfterPulse === true) {
         try {
           const { launch } = track.request({ plainFile, commit, cause: { pulse: job.id, title } });
           landing.codebase = launch.codebase;
@@ -254,7 +254,7 @@ export function createSessionLaunches(options: {
         if (landing === undefined) throw new Error(`turri has no commit for pulse ${work.job.id}.`);
         const launch = mustHold(work.job, landing);
         const why = launchText(launch);
-        return renderPrompt("sentinel/resumed-pulse", {
+        return formatPrompt("sentinel/resumed-pulse", {
           codebase: launch.codebase,
           short: launch.short,
           id: launch.id,
@@ -271,7 +271,7 @@ export function createSessionLaunches(options: {
       const runs = track.runs(work.check.module);
       const running = runningLaunched(runs?.codebase ?? work.check.module);
       if (runs === undefined && running.length === 0) throw new Error(`nothing of ${work.check.module} runs any more to test check ${work.check.id} in.`);
-      return renderPrompt("sentinel/resumed-check", {
+      return formatPrompt("sentinel/resumed-check", {
         hasRuns: runs !== undefined,
         codebase: runs?.codebase ?? "",
         short: runs?.short ?? "",
@@ -293,7 +293,7 @@ function specsOf(job: Job): PulseSpec[] {
  * What the sentinel tests in, whatever is launched: what turri launched, and nothing it starts itself. Said in every
  * brief - a server it starts from plain_modules would pass on code nobody launched.
  */
-export const LAUNCHED_ONLY = renderPrompt("sentinel/launched-only");
+export const LAUNCHED_ONLY = formatPrompt("sentinel/launched-only");
 
 /** The folder a launch's code is in: dist/<module>, where it is tried from. */
 export function launchedDir(launch: Pick<Launch, "code" | "plainFile" | "codebase">): string {
@@ -306,7 +306,7 @@ export function launchedDir(launch: Pick<Launch, "code" | "plainFile" | "codebas
  */
 export function whatRuns(running: LaunchedProcess[], from?: string): string[] {
   if (running.length === 0) {
-    return [renderPrompt("sentinel/nothing-running", { hasFrom: from !== undefined, from: from ?? "" })];
+    return [formatPrompt("sentinel/nothing-running", { hasFrom: from !== undefined, from: from ?? "" })];
   }
   return running.map((item) => `  ${item.name}: ${item.url ?? item.command} - in ${item.dir}, its output in ${item.log}`);
 }
@@ -323,7 +323,7 @@ const afterPulse = (launch: Launch, job?: Job) => ({
  */
 export function replacedNote(launch: Launch, next: Launch, job?: Job): string {
   const { afterPulse: after, pulse } = afterPulse(next, job);
-  return renderPrompt("chat/launch-replaced", {
+  return formatPrompt("chat/launch-replaced", {
     codebase: launch.codebase,
     short: launch.short,
     id: launch.id,
@@ -339,7 +339,7 @@ export function replacedNote(launch: Launch, next: Launch, job?: Job): string {
 /** What a chat is told of a launch that ended - one it asked for, or one after a pulse with the sentinel off. */
 export function launchedNote(launch: Launch, job?: Job): string {
   const { afterPulse: after, pulse } = afterPulse(launch, job);
-  return renderPrompt("chat/launched", {
+  return formatPrompt("chat/launched", {
     stopped: launch.status === "stopped",
     launched: launch.status === "launched",
     codebase: launch.codebase,

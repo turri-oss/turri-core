@@ -1,8 +1,8 @@
 import { ask, BEGIN, confinedTools, createDeleteTool, createExecutor, stopTurn } from "../agent/index.ts";
 import { byFileText, type CodeMap } from "../codebase/index.ts";
 import { reportStage, unitOf } from "../context/index.ts";
-import { modelOnly, modelSpec } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { modelOnly, formatModelChoice } from "../project/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * The take-out: the first half of building a `build-into:` folder's functional specs again from scratch
@@ -27,7 +27,7 @@ export interface TakeOutResult {
 /** The take-out agent's task: the functional specs, and the code map of them file by file. */
 export function takeOutTask(input: { folder: string; specs: string[]; map: CodeMap }): string {
   const map = byFileText(input.map, input.specs);
-  return renderPrompt("regenerate/take-out", {
+  return formatPrompt("regenerate/take-out", {
     folder: input.folder,
     specs: input.specs.map((spec) => `- ${spec}`).join("\n"),
     map: map !== "" ? map : "(the code map names no file for them)",
@@ -48,7 +48,7 @@ export async function takeOut(input: {
   const fence = confinedTools({ workdir: input.buildDir, read: [input.buildDir], write: [input.buildDir], noBash: true });
   const remove = createDeleteTool(input.buildDir, [input.buildDir]);
   // Its own model's - the job's - thinking low, whatever the coding role is set to: it only decides what to delete.
-  const model = modelSpec({ ...modelOnly(input.model), thinking: "low" });
+  const model = formatModelChoice({ ...modelOnly(input.model), thinking: "low" });
   const executor = await createExecutor({
     cwd: input.buildDir,
     customTools: [...fence.tools, remove],

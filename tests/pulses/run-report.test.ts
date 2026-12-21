@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "../support/index.ts";
 import { setConfigOverrides, readProjectConfig, booleanOption } from "../../src/project/config.ts";
-import { projectModels, roleModel, splitModelSpec } from "../../src/project/config-models.ts";
+import { projectModels, roleModel, parseModelChoice } from "../../src/project/config-models.ts";
 import { reportModelEvent, reportUsage } from "../../src/context/activity.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { conformanceDirFor } from "../../src/conformance/conformance.ts";
@@ -34,7 +34,7 @@ function report(file = join(dir, "report.json")) {
   return startRunReport({
     file,
     command: ["regenerate", "app.plain"],
-    specFile: join(dir, "app.plain"),
+    plainFile: join(dir, "app.plain"),
     projectDir: dir,
     models: { harness: { model: "p/big", thinking: "medium" }, coding: { model: "p/small", thinking: "low" }, judge: { model: "p/big", thinking: "medium" } },
     onExit: false,
@@ -109,7 +109,7 @@ describe("the run report's time to first regeneration", () => {
 
     const code = registry.start({
       kind: "regenerate",
-      summary: "the first spec",
+      summary: "the first functional spec",
       module: "app",
       run: async () => ({ report: "done", details: { landed: true } }),
     });
@@ -121,32 +121,32 @@ describe("the run report's time to first regeneration", () => {
   });
 });
 
-describe("the run report's spec gaps", () => {
+describe("the run report's memento gaps", () => {
   it("lists each gap a pulse's agents met, with its pulse and whether that pulse landed", async () => {
     const reporter = report();
     const registry = createJobRegistry();
     reporter.attach({ jobs: () => registry.list() });
-    const pulse = (pulse: number, landed: boolean, specGaps?: Array<{ question: string; assumption: string }>) =>
+    const pulse = (pulse: number, landed: boolean, mementoGaps?: Array<{ question: string; assumption: string }>) =>
       registry.start({
         kind: "regenerate",
         summary: "app",
         module: "app",
         pulse,
-        run: async () => ({ report: "done", details: { landed, ...(specGaps !== undefined ? { specGaps } : {}) } }),
+        run: async () => ({ report: "done", details: { landed, ...(mementoGaps !== undefined ? { mementoGaps } : {}) } }),
       });
     const first = pulse(1, true, [{ question: "Are names case-sensitive?", assumption: "Names are case-sensitive" }]);
     const quiet = pulse(2, true);
     const second = pulse(3, false, [{ question: "What happens to an archived contact?", assumption: "It is left as synced" }]);
     for (const job of [first, quiet, second]) await registry.wait(job.id);
 
-    expect((reporter.build() as { spec_gaps: unknown }).spec_gaps).toEqual([
+    expect((reporter.build() as { memento_gaps: unknown }).memento_gaps).toEqual([
       { module: "app", pulse: 1, pulse_id: first.id, landed: true, question: "Are names case-sensitive?", assumption: "Names are case-sensitive" },
       { module: "app", pulse: 3, pulse_id: second.id, landed: false, question: "What happens to an archived contact?", assumption: "It is left as synced" },
     ]);
   });
 
   it("is an empty list when no agent met one", () => {
-    expect((report().build() as { spec_gaps: unknown }).spec_gaps).toEqual([]);
+    expect((report().build() as { memento_gaps: unknown }).memento_gaps).toEqual([]);
   });
 });
 
@@ -186,7 +186,7 @@ describe("how the run report says the run ended", () => {
       child,
       [
         `import { startRunReport } from ${JSON.stringify(pathToFileURL(resolve("src/pulses/run-report.ts")).href)};`,
-        `startRunReport({ file: ${JSON.stringify(file)}, command: ["regenerate"], specFile: "app.plain", projectDir: ${JSON.stringify(dir)}, models: { harness: {}, coding: {}, judge: {} } });`,
+        `startRunReport({ file: ${JSON.stringify(file)}, command: ["regenerate"], plainFile: "app.plain", projectDir: ${JSON.stringify(dir)}, models: { harness: {}, coding: {}, judge: {} } });`,
         `process.on("SIGTERM", () => process.exit(143));`,
         `console.log("ready");`,
         `setInterval(() => {}, 1000);`,
@@ -239,8 +239,8 @@ const idOf = (text: string) =>
     .slice(0, 2)
     .join("-");
 
-/** A spec of its own functional specs, requiring another or not. */
-function spec(name: string, specs: string[], requires?: string): string {
+/** A memento of its own functional specs, requiring another or not. */
+function writeModule(name: string, specs: string[], requires?: string): string {
   const file = join(dir, `${name}.plain`);
   writeFileSync(
     file,
@@ -253,12 +253,12 @@ function spec(name: string, specs: string[], requires?: string): string {
 const item = (text: string, extra: object = {}) => ({ id: idOf(text), markdown: text, ...extra });
 
 describe("the functional specs completed", () => {
-  it("counts each module's in the furthest-built codebase - what its record has as the spec has it now - and those with scenarios, which are tested", () => {
-    spec("base", ["Base one.", "Base two."]);
+  it("counts each module's in the furthest-built codebase - what its record has as the memento has it now - and those with scenarios, which are tested", () => {
+    writeModule("base", ["Base one.", "Base two."]);
     // app's first has a scenario: it is the one tested.
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
     writeFileSync(join(dir, "tests", "app", "app-one.plain"), testPlainFile("app", "app-one", { acceptance: ["# works\nIt works."] }));
-    const app = spec("app", ["App one.", "App two.", "App three."], "base");
+    const app = writeModule("app", ["App one.", "App two.", "App three."], "base");
     const chain = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     // app's codebase: built on all of base, and its own first two - the third not landed yet.
     const tree = chainMemento(chain).tree;
@@ -280,13 +280,13 @@ describe("the functional specs completed", () => {
     writeFileSync(join(dir, "tests", "app", "app-one.plain"), testPlainFile("app", "app-one", { acceptance: ["# works\nIt works well."] }));
     expect(functionalityCompletion(app)[0]!.modules[1]).toMatchObject({ withScenarios: 1, conformanceTested: 0, tested: [] });
 
-    // base's second spec says something else now: what app's code has of it is not what the spec says.
-    spec("base", ["Base one.", "Base two, changed."]);
+    // base's second functional spec says something else now: what app's code has of it is not what the memento says.
+    writeModule("base", ["Base one.", "Base two, changed."]);
     expect(functionalityCompletion(app)[0]!.modules[0]).toMatchObject({ completed: 1, incomplete: ["base-two"] });
   });
 
   it("counts nothing completed where nothing is built", () => {
-    const app = spec("app", ["App one."]);
+    const app = writeModule("app", ["App one."]);
     expect(functionalityCompletion(app)[0]!.modules).toEqual([
       { module: "app", specified: 1, withScenarios: 0, completed: 0, conformanceTested: 0, tested: [], incomplete: ["app-one"] },
     ]);
@@ -313,17 +313,17 @@ function testedOf(app: string): Record<string, string[]> {
 }
 
 describe("the functional specs conformance tested", () => {
-  it("lists exactly the completed ones its conformance tests are written for, in the spec's order", () => {
-    const app = spec("app", ["App one.", "App two.", "App three.", "App four."]);
+  it("lists exactly the completed ones its conformance tests are written for, in the memento's order", () => {
+    const app = writeModule("app", ["App one.", "App two.", "App three.", "App four."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
-    // Recorded out of order: the spec's order is what is listed.
+    // Recorded out of order: the memento's order is what is listed.
     testsFor("app", [item("App three."), item("App one.")]);
     expect(testedOf(app)).toEqual({ app: ["app-one", "app-three"] });
   });
 
   it("leaves out a functional spec that is not completed - not built yet, changed since, or marked to regenerate again", () => {
-    const app = spec("app", ["App one.", "App two.", "App three."]);
+    const app = writeModule("app", ["App one.", "App two.", "App three."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     const tree = chainMemento([entry!]).tree;
     const own = tree["functional specs"] as Array<{ markdown: string }>;
@@ -333,13 +333,13 @@ describe("the functional specs conformance tested", () => {
     expect(testedOf(app)).toEqual({ app: ["app-one"] });
 
     // The first changed since it was built, its conformance tests already written for the new text.
-    spec("app", ["App one, changed.", "App two.", "App three."]);
+    writeModule("app", ["App one, changed.", "App two.", "App three."]);
     testsFor("app", [item("App one, changed."), item("App two."), item("App three.")]);
     expect(testedOf(app)).toEqual({ app: [] });
   });
 
   it("leaves out a completed functional spec whose conformance tests were written for other text", () => {
-    const app = spec("app", ["App one.", "App two."]);
+    const app = writeModule("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     testsFor("app", [item("App one."), item("App two, as it was.")]);
@@ -347,7 +347,7 @@ describe("the functional specs conformance tested", () => {
   });
 
   it("is empty for a module with no conformance record", () => {
-    const app = spec("app", ["App one.", "App two."]);
+    const app = writeModule("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     expect(existsSync(conformanceDirFor("app", modulesRoot(dir)))).toBe(false);
@@ -355,7 +355,7 @@ describe("the functional specs conformance tested", () => {
   });
 
   it("leaves out a functional spec regenerated again until its conformance tests are written again for the new code", () => {
-    const app = spec("app", ["App one.", "App two."]);
+    const app = writeModule("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     testsFor("app", [item("App one."), item("App two.", { regenerate_again: true })]);
@@ -363,8 +363,8 @@ describe("the functional specs conformance tested", () => {
   });
 
   it("reads each module's from the tests record of the codebase that holds the chain, by module", () => {
-    spec("base", ["Base one.", "Base two."]);
-    const app = spec("app", ["App one.", "App two."], "base");
+    writeModule("base", ["Base one.", "Base two."]);
+    const app = writeModule("app", ["App one.", "App two."], "base");
     const chain = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     writeCodeRecord(chain[1]!.buildDir, chainMemento(chain).tree);
     // base's own codebase, left behind: what its tests record says no longer counts.
@@ -375,8 +375,8 @@ describe("the functional specs conformance tested", () => {
   });
 
   it("is empty for every module where nothing is built", () => {
-    spec("base", ["Base one."]);
-    const app = spec("app", ["App one."], "base");
+    writeModule("base", ["Base one."]);
+    const app = writeModule("app", ["App one."], "base");
     testsFor("base", [item("Base one.")]);
     testsFor("app", [item("App one.")]);
     expect(testedOf(app)).toEqual({ base: [], app: [] });
@@ -391,9 +391,9 @@ describe("a headless run's options", () => {
     );
     // A session's own models and review, as an unattended run is opened with them.
     setConfigOverrides(dir, {
-      harnessModel: splitModelSpec("p/harness"),
-      codingModel: splitModelSpec("p/coding:low"),
-      judgeModel: splitModelSpec("p/judge"),
+      harnessModel: parseModelChoice("p/harness"),
+      codingModel: parseModelChoice("p/coding:low"),
+      judgeModel: parseModelChoice("p/judge"),
       review: false,
     });
     const config = readProjectConfig(dir);

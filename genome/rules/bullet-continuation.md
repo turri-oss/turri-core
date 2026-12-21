@@ -11,7 +11,7 @@ These rules apply to `***definitions***`, `***implementation reqs***`, and `***t
 - `.plain` does not impose a maximum number of characters per line
 - Do not split a valid line merely to satisfy an arbitrary formatting width
 - Prefer clear, precise wording; concision must never remove required detail
-- Length is bounded by content, not by width: say everything required, in the fewest plain words that stay exact (see `concise-specs.md`)
+- Length is bounded by content, not by width: say everything required, in the fewest plain words that stay exact (see `concise-memento.md`)
 
 ## One statement per line
 

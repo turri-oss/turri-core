@@ -161,7 +161,7 @@ function newSpecProblems(specs: NewSpec[], answer: GroupAnswer, maxSpecs: number
   const given = answer.groups.flatMap((group) => group.specs);
   if (given.join(",") !== numbers.join(","))
     problems.push(
-      `The groups must hold every new functional spec once, in the order the spec has them: ${numbers.join(", ")}. They hold ${given.join(", ") || "none"}.`,
+      `The groups must hold every new functional spec once, in the order the memento has them: ${numbers.join(", ")}. They hold ${given.join(", ") || "none"}.`,
     );
   // Next to each other: in the same module, one in the place after the other there.
   const byNumber = new Map(specs.map((spec) => [spec.number, spec]));

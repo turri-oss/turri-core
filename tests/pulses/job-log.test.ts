@@ -24,7 +24,7 @@ describe("a job's log", () => {
     const jobs = createJobRegistry();
     const job = jobs.start({
       kind: "regenerate",
-      summary: "app.plain render spec diff",
+      summary: "app.plain regenerate ***plain diff",
       lanes: [lane],
       run: async () => {
         reportNote("  commands on this machine behind the command check, Seatbelt and the audit");
@@ -32,7 +32,7 @@ describe("a job's log", () => {
         reportTranscript({ kind: "thinking", text: "First the folders." });
         reportNote("  an agent's command changed app.plain - put back");
         reportTranscript({ kind: "thinking", text: "Now the code." });
-        return { report: "Rendered the spec change." };
+        return { report: "Regenerated the change." };
       },
     });
     await jobs.wait(job.id);
@@ -50,7 +50,7 @@ describe("a job's log", () => {
     const jobs = createJobRegistry();
     const spent = { input: 1000, output: 200, cacheRead: 5000, cacheWrite: 0, cost: 0.05 };
     const job = jobs.start({
-      kind: "render",
+      kind: "regenerate",
       summary: "app.plain fs 1",
       lanes: [lane],
       run: async () => {
@@ -79,20 +79,20 @@ describe("a job's log", () => {
     const longResult = `${"x".repeat(5000)}\nFAILED test_app.py`;
     const job = jobs.start({
       kind: "regenerate",
-      summary: "app.plain render spec diff",
+      summary: "app.plain regenerate ***plain diff",
       diff: "+- Say hello.",
       model: "anthropic/claude-sonnet-5",
-      lanes: ["render-queue:abc", lane],
+      lanes: ["regeneration-queue:abc", lane],
       run: async () => {
-        reportStage("app: turri is implementing the spec change");
-        reportTranscript({ kind: "prompt", text: "Make the code match the spec change." });
-        reportTranscript({ kind: "thinking", text: "The spec wants " });
+        reportStage("app: turri is implementing the memento change");
+        reportTranscript({ kind: "prompt", text: "Make the code match the memento change." });
+        reportTranscript({ kind: "thinking", text: "The memento wants " });
         reportTranscript({ kind: "thinking", text: "hello." });
         reportTranscript({ kind: "tool", text: "run_unit_tests {}", full: "run_unit_tests {}" });
         reportTranscript({ kind: "result", text: "clipped…", full: longResult, error: true });
         reportTranscript({ kind: "text", text: "Fixed " });
         reportTranscript({ kind: "text", text: "it." });
-        return { report: "Rendered the spec change." };
+        return { report: "Regenerated the change." };
       },
     });
     await jobs.wait(job.id);
@@ -101,23 +101,23 @@ describe("a job's log", () => {
     const [file] = readdirSync(dir);
     expect(file).toMatch(new RegExp(`-${job.id}-regenerate\\.log$`));
     const text = readFileSync(join(dir, file!), "utf8");
-    expect(text).toContain(`turri job ${job.id} · regenerate · app.plain render spec diff`);
-    expect(text).toContain("── the spec change\n+- Say hello.");
-    expect(text).toMatch(/\] ── app: turri is implementing the spec change\n/);
-    expect(text).toMatch(/\] harness ▸\nMake the code match the spec change\.\n/);
-    expect(text).toMatch(/\] thinking ▸\nThe spec wants hello\./);
+    expect(text).toContain(`turri job ${job.id} · regenerate · app.plain regenerate ***plain diff`);
+    expect(text).toContain("── the memento change\n+- Say hello.");
+    expect(text).toMatch(/\] ── app: turri is implementing the memento change\n/);
+    expect(text).toMatch(/\] harness ▸\nMake the code match the memento change\.\n/);
+    expect(text).toMatch(/\] thinking ▸\nThe memento wants hello\./);
     expect(text).toMatch(/\] ⚙ run_unit_tests \{\}\n/);
     // Whole, where the screen keeps a clip.
     expect(text).toContain(`    ${"x".repeat(5000)}\n    FAILED test_app.py\n`);
     expect(text).toMatch(/\] agent ▸\nFixed it\./);
-    expect(text).toMatch(/\] ── finished\nRendered the spec change\.\n$/);
+    expect(text).toMatch(/\] ── finished\nRegenerated the change\.\n$/);
     // The screen's transcript keeps the clip, and not the whole.
     expect(jobs.get(job.id)!.transcript.find((entry) => entry.kind === "result")).toEqual({ kind: "result", text: "clipped…", error: true });
   });
 
   it("is not written for a job that writes no module", async () => {
     const jobs = createJobRegistry();
-    const job = jobs.start({ kind: "render", summary: "x", run: async () => ({ report: "" }) });
+    const job = jobs.start({ kind: "regenerate", summary: "x", run: async () => ({ report: "" }) });
     await jobs.wait(job.id);
     expect(() => readdirSync(join(root, ".turri", "jobs"))).toThrow();
   });

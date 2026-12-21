@@ -4,7 +4,7 @@ import { createLiveReviewer, type JudgePass } from "../../src/skills/live-review
 const SPEC = { rubric: "live.md", judges: 1, judgeTools: ["read"] };
 
 function reviewer(judge: JudgePass, onPass?: (r: { scope: string; findings: number }) => void) {
-  return createLiveReviewer({ cwd: "/tmp", spec: SPEC, rubric: "RUBRIC", judge, onPass });
+  return createLiveReviewer({ cwd: "/tmp", policy: SPEC, rubric: "RUBRIC", judge, onPass });
 }
 
 const pass: JudgePass = async () => ({ verdict: "pass", violations: [] });

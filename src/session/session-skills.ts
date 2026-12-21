@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { runAsk } from "../agent/index.ts";
 import { type TurriCore, type SkillProgress, sessionLoop } from "../chat/index.ts";
-import { TurriError, projectModels, readProjectConfig, modelSpec, skillRunDir } from "../project/index.ts";
+import { TurriError, projectModels, readProjectConfig, formatModelChoice, skillRunDir } from "../project/index.ts";
 import { type Skill, discoverSkills, loadSkill, runSkill } from "../skills/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
 import type { SkillStep, SkillRunOptions, Frontend, SkillResult, SkillReport } from "./contracts.ts";
@@ -61,7 +61,7 @@ export async function runSkillOutsideChats(
   const skill = skillAsked(cwd, which);
   const phases = skill.steps.map((step) => step.name);
   const models = projectModels(readProjectConfig(cwd));
-  const model = options.model ?? modelSpec(skill.model === "coding" ? models.coding : models.harness);
+  const model = options.model ?? formatModelChoice(skill.model === "coding" ? models.coding : models.harness);
   const io = ask !== undefined ? frontendDialogs(ask, undefined) : undefined;
   const runDir = skillRunDir(cwd, skill.name);
   // What the run says, to the caller as it says it: a caller's throw is a warning, never the run's end.
@@ -85,7 +85,7 @@ export async function runSkillOutsideChats(
       ...(options.signal !== undefined ? { signal: options.signal } : {}),
       ...(options.context !== undefined ? { context: options.context } : {}),
       ...(model !== undefined ? { model } : {}),
-      renderQueue: sessionLoop(core),
+      regenerationQueue: sessionLoop(core),
       report: {
         step: (step, attempt) => {
           stepping = step;

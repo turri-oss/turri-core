@@ -43,7 +43,7 @@ When writing or editing a `***test reqs***` section in a `.plain` file, always f
 - All other referenced `:Concepts:` must be defined in `***definitions***`
 
 ## Conciseness
-- State each req in the fewest plain words that stay exact — see `concise-specs.md`
+- State each req in the fewest plain words that stay exact — see `concise-memento.md`
 - Do not restate the default behavior of the test framework this section already names
 
 ## Format

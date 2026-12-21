@@ -9,7 +9,7 @@ export function namedReExport(node: ts.Statement): boolean {
 }
 
 /** Imports, re-exports and literal dynamic and type imports, for both sides of the test boundary. */
-export function visitImports(source: ts.SourceFile, check: (node: ts.Node, spec: string | undefined) => void): void {
+export function visitImports(source: ts.SourceFile, check: (node: ts.Node, importPath: string | undefined) => void): void {
   const visit = (node: ts.Node): void => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined) {
       check(node, stringOf(node.moduleSpecifier));

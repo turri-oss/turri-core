@@ -132,7 +132,7 @@ interface PromptCall {
   values: string[] | null;
 }
 
-/** Every call to renderPrompt in src/, and every string in src/ that names a prompt. */
+/** Every call to formatPrompt in src/, and every string in src/ that names a prompt. */
 function promptUses(): { calls: PromptCall[]; strings: Set<string> } {
   const calls: PromptCall[] = [];
   const strings = new Set<string>();
@@ -140,7 +140,7 @@ function promptUses(): { calls: PromptCall[]; strings: Set<string> } {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const visit = (node: ts.Node): void => {
       if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) strings.add(node.text);
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "renderPrompt") {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "formatPrompt") {
         const [nameArg, valuesArg] = node.arguments;
         const where = `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
         const dynamic = nameArg === undefined || !(ts.isStringLiteral(nameArg) || ts.isNoSubstitutionTemplateLiteral(nameArg));
@@ -182,7 +182,7 @@ describe("the prompts in genome/prompts", () => {
     const wrong: string[] = [];
     for (const call of calls) {
       if (call.values === null) {
-        wrong.push(`${call.where}: give renderPrompt its values as an object written out, so they can be checked against ${call.name}`);
+        wrong.push(`${call.where}: give formatPrompt its values as an object written out, so they can be checked against ${call.name}`);
         continue;
       }
       // A name made as the code runs - `capture/${name}` - can be any prompt of its folder whose name in it the code

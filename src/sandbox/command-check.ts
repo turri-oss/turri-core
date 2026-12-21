@@ -768,7 +768,7 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
           "history",
           `${why} reads the git history, and this pulse builds the functional specs again from scratch: the code it replaces - ` +
             "in the history, and in the build outputs the folder's .gitignore keeps out - is out of reach, so no git command " +
-            "that reads or puts back history runs. Write the code from the spec in your prompt.",
+            "that reads or puts back history runs. Write the code from the memento in your prompt.",
         );
       }
     }
@@ -802,7 +802,7 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
     if (target !== undefined && paths.inside(target, fence.sealed ?? []) && !paths.inside(target, fence.writable ?? [])) {
       return refusal(
         "path",
-        `\`${word}\` holds the code this pulse replaces (${target}) - the person's git history, or a build output the folder's .gitignore keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from the spec in your prompt.`,
+        `\`${word}\` holds the code this pulse replaces (${target}) - the person's git history, or a build output the folder's .gitignore keeps out - and this pulse builds the functional specs again from scratch: none of it is read. Write the code from the memento in your prompt.`,
       );
     }
     if (target !== undefined && paths.inside(target, fence.closed ?? []) && !paths.inside(target, fence.writable ?? [])) {

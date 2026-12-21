@@ -6,7 +6,7 @@ import { copyBaseCode, newlyBased } from "../../src/codebase/requires.ts";
 import { resolveBaseChain } from "../../src/project/requires-chain.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
 import { readRecord, writeCodeRecord } from "../../src/codebase/records.ts";
-import { getFrids, getInheritedFunctionalSpecs, getSpecificationItems } from "../../src/plain/spec.ts";
+import { getFrids, getInheritedFunctionalSpecs, getSectionItems } from "../../src/plain/memento.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
 import { resolveTemplateDirs } from "../../src/plain/files.ts";
 
@@ -135,7 +135,7 @@ describe("the parser's two inheritance rules", () => {
       "---\nimports:\n  - shared\n---\n\n***implementation reqs***\n\n- Own req.\n\n***functional specs***\n\n# use-thing\nUse :Thing:.\n",
     );
     const [, tree] = plainFileParser("user.plain", resolveTemplateDirs(join(dir, "user.plain")));
-    const md = (heading: string) => (getSpecificationItems(tree, heading) ?? []).map((item) => item.markdown);
+    const md = (heading: string) => (getSectionItems(tree, heading) ?? []).map((item) => item.markdown);
 
     expect(md("definitions")).toContain("- :Thing: is a thing.");
     expect(md("implementation reqs")).toEqual(expect.arrayContaining(["- Shared req.", "- Own req."]));
@@ -207,7 +207,7 @@ describe("a module required that the code was not built on", () => {
     expect(newlyBased(resolveBaseChain(join(dir, "middle.plain"), [], build))).toBeUndefined();
   });
 
-  it("is a module below that nothing is built of - the specs split into a new module - with the built ones above to start again", () => {
+  it("is a module below that nothing is built of - the mementos split into a new module - with the built ones above to start again", () => {
     // middle was built on its own; now it requires base, which is new.
     built("middle", { "functional specs": [thing] });
     const chain = resolveBaseChain(join(dir, "top.plain"), [], build);

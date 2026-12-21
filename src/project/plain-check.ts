@@ -5,7 +5,7 @@ import { projectDirOf, projectFileName } from "./paths.ts";
 import { testPlainFileRefusal, projectTestFiles } from "./test-plain-files.ts";
 import {
   ACCEPTANCE_TESTS,
-  ALLOWED_SPECIFICATION_HEADINGS,
+  ALLOWED_SECTION_HEADINGS,
   CONFORMANCE_TESTS,
   FUNCTIONAL_REQUIREMENTS,
   getFunctionalSpecs,
@@ -61,9 +61,7 @@ export interface CheckResult {
 
 /** Whether a parser error is one the previous ***plain syntax makes. */
 export function isPreviousSyntaxError(message: string): boolean {
-  return (
-    message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes("is not allowed in a spec plain file; test scenarios live in test plain files")
-  );
+  return message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes("is not allowed in a module file; test scenarios live in test plain files");
 }
 
 /** turri's next step for a module in the previous ***plain syntax. */
@@ -152,7 +150,7 @@ export function sharedLinkTexts(tree: MarshalledPlainSource): string[] {
       targets.set(resource.text, seen);
     }
   };
-  for (const heading of ALLOWED_SPECIFICATION_HEADINGS) {
+  for (const heading of ALLOWED_SECTION_HEADINGS) {
     for (const item of (tree[heading] as Array<{ linked_resources?: LinkedResource[] } & Partial<FunctionalSpecItem>> | undefined) ?? []) {
       add(item);
       if (heading !== FUNCTIONAL_REQUIREMENTS) continue;

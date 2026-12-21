@@ -166,7 +166,7 @@ describe("the ledger", () => {
     const [halted, bare, turris] = [pulse(1), pulse(2), pulse(3)];
     registry.stop(halted.id, "Halted by you: what it had done is rolled back.", "person");
     registry.stop(bare.id);
-    registry.stop(turris.id, "Stopped by turri, not by you: the spec changed.");
+    registry.stop(turris.id, "Stopped by turri, not by you: the memento changed.");
     await Promise.all([halted, bare, turris].map((job) => registry.wait(job.id)));
 
     const stoppedBy = (id: string) => readLedger(project, { job: id, kinds: ["job.finished"] })[0];
@@ -224,7 +224,7 @@ describe("the ledger", () => {
     startWork([code], "app");
     writeFileSync(join(code, "app.py"), "print('landed')\n");
     writeFileSync(join(project, "plain_modules", "app", ".plaingit", "index.lock"), "");
-    expect(() => landWork(code, "spec diff: landed")).toThrow();
+    expect(() => landWork(code, "plain diff: landed")).toThrow();
     expect(readLedger(project, { kinds: ["history.failed"] })).toMatchObject([{ module: "app", landing: true, said: expect.stringContaining("index.lock") }]);
   });
 

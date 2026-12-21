@@ -1,7 +1,7 @@
 import { RESOURCE_MARKER } from "./markdown.ts";
 
 /**
- * Where a spec diff's lines are in the .plain files - what the ledger, a job and a host keep of a pulse's diff. The
+ * Where a ***plain diff's lines are in the .plain files - what the ledger, a job and a host keep of a pulse's diff. The
  * panels' drawing of the diff is the terminal's.
  */
 
@@ -16,20 +16,20 @@ export type DiffWhere = Record<number, { file: string; line: number; section?: s
 /** A section's header: `***functional specs***`. */
 export const SECTION = /^\*\*\*[^*].*\*\*\*$/;
 
-/** A line of a .plain file as the spec reads it: its links as the parser renders them (markdown.ts). */
+/** A line of a .plain file as the memento reads it: its links as the parser renders them (markdown.ts). */
 function asRead(line: string): string {
   return line.replace(/\[([^\]]*)\]\([^)]*\)/g, (_, text: string) => `\`${RESOURCE_MARKER}${text}\``);
 }
 
 /**
- * Place a spec diff's lines in the .plain files they come from - `files`, the module's and every one it
- * reads, named as they are to be shown. A spec diff is of the spec as read, the files it imports laid into
+ * Place a ***plain diff's lines in the .plain files they come from - `files`, the module's and every one it
+ * reads, named as they are to be shown. A plain diff is of the memento as read, the files it imports laid into
  * it, so its own line numbers are not the file's: each line is found where it is written, the file a line
  * before it was found in first, from there on, and each place once.
  */
 export function locateDiffLines(diff: string, files: Array<{ name: string; text: string }>): DiffWhere {
   const where: DiffWhere = {};
-  // Each line as the parser renders it: a link `[text](path)` is the span `` `[resource]text` `` in the spec as read.
+  // Each line as the parser renders it: a link `[text](path)` is the span `` `[resource]text` `` in the memento as read.
   const texts = files.map((file) => {
     const written = file.text.split("\n").map((line) => line.trimEnd());
     return { name: file.name, written, lines: written.map(asRead) };
@@ -67,7 +67,7 @@ export function locateDiffLines(diff: string, files: Array<{ name: string; text:
       if (line.startsWith("diff --git ")) only = undefined;
       if (DIFF_HEADER.test(line) || line.startsWith("@@") || line.startsWith("\\")) return;
       if (line.startsWith("-")) {
-        // A removed line still written in a file - taken out of what is compared, not out of the spec - is that file's.
+        // A removed line still written in a file - taken out of what is compared, not out of the memento - is that file's.
         const removed = asRead(line.slice(1).trimEnd());
         if (removed.trim() === "" || SECTION.test(removed.trim())) return;
         // In a test plain file a removed line is gone: no line of it is that line any more.
@@ -110,5 +110,5 @@ export function locateDiffLines(diff: string, files: Array<{ name: string; text:
   return where;
 }
 
-/** git's own header lines of a file's part of a diff - not the spec's. */
+/** git's own header lines of a file's part of a diff - not the memento's. */
 export const DIFF_HEADER = /^(diff --git |index |--- |new file mode |deleted file mode )/;

@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { join, resolve, isAbsolute, extname, basename } from "node:path";
 import { PlainSyntaxError } from "./errors.ts";
 import { type AnyNode, traverse, type LinkedResource } from "./markdown.ts";
-import { LIST_SECTION_HEADINGS } from "./spec.ts";
+import { LIST_SECTION_HEADINGS } from "./memento.ts";
 
 import { type ParsedPlainSource, sectionOf, functionalitiesOf } from "./sections.ts";
 
@@ -12,8 +12,8 @@ export function hasScheme(target: string): boolean {
 
 /**
  * Port of loaders.resolve_linked_resource: a link's file, in the first of the folders resources are loaded from - the
- * spec's own folder first, then the other template folders - where it exists, or null. Existence, not being a file,
- * decides the match, as in `open_from`'s search. Links are relative to the spec, so a spec in a subfolder is checked
+ * memento's own folder first, then the other template folders - where it exists, or null. Existence, not being a file,
+ * decides the match, as in `open_from`'s search. Links are relative to the memento, so a memento in a subfolder is checked
  * where it is, wherever turri was started.
  */
 export function resolveLinkedResource(dirs: string[], target: string): string | null {

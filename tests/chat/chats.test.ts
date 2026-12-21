@@ -141,7 +141,7 @@ describe("the chats of a session", () => {
     await core.open();
     await core.open();
     const [asker] = links;
-    inChat(asker!.scope, () => jobs.start({ kind: "render", summary: "app pulse 1", run: async () => ({ report: "done" }) }));
+    inChat(asker!.scope, () => jobs.start({ kind: "regenerate", summary: "app pulse 1", run: async () => ({ report: "done" }) }));
     await settled();
     expect(told.get(asker!.id)).toEqual(["app pulse 1"]);
     expect(told.get(links[1]!.id)).toBeUndefined();
@@ -155,7 +155,7 @@ describe("the chats of a session", () => {
     const [asker, other] = links;
     let finish: () => void = () => {};
     inChat(asker!.scope, () =>
-      jobs.start({ kind: "render", summary: "app pulse 2", run: () => new Promise((resolve) => (finish = () => resolve({ report: "done" }))) }),
+      jobs.start({ kind: "regenerate", summary: "app pulse 2", run: () => new Promise((resolve) => (finish = () => resolve({ report: "done" }))) }),
     );
     await core.close(asker!.id);
     finish();

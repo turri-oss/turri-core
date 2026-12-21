@@ -123,7 +123,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-describe("conformance for a spec diff", () => {
+describe("conformance for a ***plain diff", () => {
   it("applies the diff and brings the tests of the latest codebase in line with it, even for a change to a module it requires", async () => {
     for (const name of ["base", "top"]) built(name);
     const diff = diffOf(
@@ -141,7 +141,7 @@ describe("conformance for a spec diff", () => {
     expect(result.diff).toBe("applied");
     expect(conformanceRuns).toHaveLength(1);
     expect(conformanceRuns[0]).toMatchObject({ plainFile: file("top"), buildDir: buildOf("top"), conformanceDir: testsOf("top"), diff, module: "top" });
-    // Given the spec as it stands with the change in.
+    // Given the memento as it stands with the change in.
     expect(conformanceRuns[0]!.memento).toContain("now with a limit of ten");
     // The conformance run - the whole suite, with the unit tests - passed; top's labelled functionality is recorded as passing.
     expect(result.passed).toBe(true);
@@ -152,7 +152,7 @@ describe("conformance for a spec diff", () => {
     expect(inherited.find((spec) => spec.module === "base" && spec.id === "base-two")!.markdown).toBe("Base two.");
     // The tests it wrote are committed.
     expect(existsSync(join(testsOf("top"), "check_1.sh"))).toBe(true);
-    expect(describePlainDiffConformance(result)).toContain("in line with the spec change");
+    expect(describePlainDiffConformance(result)).toContain("in line with the memento change");
   });
 
   it("runs no suite of its own after the conformance run - that run was the whole suite, with the unit tests, and no repair agent follows it", async () => {
@@ -252,7 +252,7 @@ describe("the work loop's conformance jobs", () => {
     await loop.drain();
 
     // One conformance job once the module's code is built - both code jobs landed: the conformance agent given the
-    // spec whole - its test reqs with it.
+    // memento whole - its test reqs with it.
     expect(conformanceRuns).toHaveLength(1);
     expect(conformanceRuns[0]!.memento).toContain("Shell scripts.");
     expect(conformanceRuns[0]).toMatchObject({ buildDir: buildOf("base"), conformanceDir: testsOf("base") });

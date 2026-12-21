@@ -23,7 +23,7 @@ async function pickPiSettings(openPiMenu?: SettingsOptions["openPiMenu"]) {
     registerTool: () => {},
   };
   const live = { chatModel: async () => undefined, codingModel: () => undefined, parallelJobs: () => undefined };
-  registerSettings(pi as never, { cwd: dir, rules: () => [], chatSpec: () => undefined, live, ...(openPiMenu !== undefined ? { openPiMenu } : {}) });
+  registerSettings(pi as never, { cwd: dir, rules: () => [], chatModelChoice: () => undefined, live, ...(openPiMenu !== undefined ? { openPiMenu } : {}) });
   const said: string[] = [];
   const ctx = {
     hasUI: true,

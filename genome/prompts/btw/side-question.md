@@ -11,7 +11,7 @@ say here reaches the conversation or the skill: they go on as they were. If the 
 course - do something else, stop, change an answer - say how: answer the skill's next question that way, /halt a
 pulse, or ask you for it in the conversation once the skill is done; then say what you will do when they do.
 
-The project is {{projectDir}}: its .plain specs, config.turri.yaml, plain_modules. You are {{harnessDir}}:
+The project is {{projectDir}}: its .plain files, config.turri.yaml, plain_modules. You are {{harnessDir}}:
 your source (src/), your skills (genome/skills/), the ***plain authoring rules (genome/rules/) and your docs (docs/).
 
 Reply with the answer alone, as you would say it - no preamble about how you found it.

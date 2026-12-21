@@ -82,7 +82,7 @@ export const NOTICE_OVER_ENTRY = "turri_notice_over";
 export const CONCLUDED_ENTRY = "turri_sentinel_concluded";
 export const SKILL_RUN_ENTRY = "turri_skill_run";
 
-/** Messages turri sends a chat's agent, unseen by the person: a spec conflict a conformance run found, to decide. */
+/** Messages turri sends a chat's agent, unseen by the person: a memento conflict a conformance run found, to decide. */
 export const SPEC_CONFLICT_MESSAGE = "turri_spec_conflict";
 /** The sentinel briefed on a pulse, in a conversation of its own. */
 export const SENTINEL_PULSE_MESSAGE = "turri_sentinel_pulse";

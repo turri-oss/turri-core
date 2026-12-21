@@ -90,7 +90,7 @@ While a skill runs in the chat, `cultivate`'s output leads with what its agent i
 
 A project can have skills of its own, in the same format: a folder a skill, with its `SKILL.md` - steps, gates, rubrics in its `references/` - in `.turri/skills/` or `.agents/skills/` of the project's folder (`src/skills.ts`). turri finds them as it starts, beside its own, and `cultivate` lists each as the project's, with where it is; `turri cultivate <name>` runs one by name, as it does turri's own. They are run as turri's own are: the harness owns their steps and gates, and their agents get the tools their frontmatter names.
 
-A name is one skill. turri's own come first, then `.turri/skills/`, then `.agents/skills/`; a skill whose name is taken already is left out, and the list says so - a project's `debug-specs` never quietly stands in for turri's. A skill that does not parse is said to have failed to load, by its folder.
+A name is one skill. turri's own come first, then `.turri/skills/`, then `.agents/skills/`; a skill whose name is taken already is left out, and the list says so - a project's `debug-memento` never quietly stands in for turri's. A skill that does not parse is said to have failed to load, by its folder.
 
 `.turri/` is turri's scratch folder and ignores what is this machine's alone: its `.gitignore` lets `skills/` through, with the records of a `build-into:` folder and the `.gitignore` itself, and one an earlier turri wrote is brought up to date. [pi](https://pi.dev) reads `.agents/skills/` too, as skills of its own the chat could follow by hand - the chat is told to run any `cultivate` lists with `cultivate`, so its gates still run.
 

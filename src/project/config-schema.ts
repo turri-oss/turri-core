@@ -48,7 +48,7 @@ export interface ProjectConfig {
   module?: string;
   /** The model `turri` starts with: the one the person talks to. */
   harnessModel?: ModelChoice;
-  /** The model the rendering agents run on - every render, conformance, repair and spec change. Unset: the harness model. */
+  /** The model the regeneration agents run on - every regeneration, conformance, repair and memento change. Unset: the harness model. */
   codingModel?: ModelChoice;
   /**
    * The model of the agents that look over the work rather than do it: the reviews - of the code and of the conformance
@@ -66,8 +66,8 @@ export interface ProjectConfig {
    */
   mutationTesting?: boolean;
   /**
-   * Whether turri stops a running job the spec has moved on from - a spec change, or a file it links edited - and
-   * regenerates the spec as it now is instead. false: the job runs to its end and lands what it was regenerating, and
+   * Whether turri stops a running job the memento has moved on from - a memento change, or a file it links edited - and
+   * regenerates the memento as it now is instead. false: the job runs to its end and lands what it was regenerating, and
    * what changed since is regenerated on top of it by the next job: something lands as soon as it can, the software
    * evolving job by job. The person's own halt stops a job either way. Unset: true.
    */
@@ -134,7 +134,7 @@ export interface ProjectConfig {
   /** How many jobs run at once in the chat - modules that share nothing build side by side up to it. Unset: from the machine's memory. */
   parallelJobs?: number;
   /**
-   * The ***plain authoring rules (genome/rules/<name>.md) left out of the conversation's prompt and every spec-writing
+   * The ***plain authoring rules (genome/rules/<name>.md) left out of the conversation's prompt and every memento-writing
    * agent's, by name: a rule a project's own skills or AGENTS.md replace. The project's alone.
    */
   rulesOff?: string[];
@@ -147,7 +147,7 @@ export interface ProjectConfig {
   /** How work is cut into pulses: `auto` (default) or `module` (one whole pulse per module, skipping the planner). */
   pulseMode?: PulseMode;
   maxSpecsPerPulse?: number;
-  /** The most lines of spec - its functional specs and the definitions they bring - in one pulse; past it, split. Unset: 120. */
+  /** The most lines of memento - its functional specs and the definitions they bring - in one pulse; past it, split. Unset: 120. */
   maxLinesPerPulse?: number;
   /**
    * What passes through to the agents' commands beside the scrubbed environment: every variable of the dotenv `files`
@@ -179,7 +179,7 @@ export interface ProjectConfig {
   cacheKeep?: number;
   /** Each agent role's own model, thinking and turn limit; `default` for every role not named. */
   models?: Partial<Record<AgentRole | "default", RoleChoice>>;
-  /** Seconds each turn of an agent a render starts has, for every role without its own. Unset: 120. 0: none. */
+  /** Seconds each turn of an agent a pulse starts has, for every role without its own. Unset: 120. 0: none. */
   turnLimit?: number;
   /**
    * Seconds a command may run before it is stopped - an agent's own, and each run of a testing script, which counts as

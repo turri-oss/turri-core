@@ -1,6 +1,6 @@
 {{!-- The debugger's task: a fresh look at a failure the agent at work keeps hitting. `conformance`: it is the conformance
 suite's, whose tests are in `testsDir`, else the unit tests'. `timedOut`: the time limit stopped the run, else it failed
-the same way `times` times in a row. `task`: the specification, or what the change is meant to do. `hasScript`: the
+the same way `times` times in a row. `task`: the memento, or what the change is meant to do. `hasScript`: the
 testing script is given, `scriptPath` and `script`. `hasRun`: how the run ended against its time limit, `timing`.
 `failure`: the end of the failing run's output. --}}
 {{#if timedOut}}
@@ -20,7 +20,7 @@ Look the error up on the web when it is one a library or tool is known for. Thin
 missed rather than what it has already tried: a test runner that does not put the code on its import path, an
 in-memory database that every connection opens empty, a name that shadows another, a configuration a tool needs.
 {{#if conformance}}
-The specification below decides which is wrong: a test that asserts what it does not say, or code that does not
+The memento below decides which is wrong: a test that asserts what it does not say, or code that does not
 do what it says. Say which in fix - the conformance agent fixes either.
 {{/if}}
 
@@ -44,7 +44,7 @@ at_fault when no code and no tests could pass it, and the work stops for the per
 {{#if conformance}}
 - environment: what the run is given, which only the person can provide - a credential the run reads missing, empty
   or rejected (a 401 or 403 from a provider for a token no test made up), an account, plan or quota a service
-  refuses, a service the specification names that cannot be reached at all. Not what a test sets up itself - a
+  refuses, a service the memento names that cannot be reached at all. Not what a test sets up itself - a
   credential, a variable or a fixture: that is the tests'. Say in root_cause what the person has to provide, and
   where the run reads it from.
 {{/if}}
@@ -64,13 +64,13 @@ printed, is what did not finish. Find what kept it:
 {{/if}}
 
 {{#if conformance}}
-<specification>
+<memento>
 {{else}}
 <what the change is meant to do>
 {{/if}}
 {{task}}
 {{#if conformance}}
-</specification>
+</memento>
 {{else}}
 </what the change is meant to do>
 {{/if}}

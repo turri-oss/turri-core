@@ -13,7 +13,7 @@ import {
   LEGACY_CONFIG_FILE,
   usesLegacyConfig,
 } from "./config-files.ts";
-import { modelSpec, projectModels, modelChoice, modelsSetting } from "./config-models.ts";
+import { formatModelChoice, projectModels, modelChoice, modelsSetting } from "./config-models.ts";
 import { readProjectConfig, withSessionOverrides, withoutUndefined } from "./config.ts";
 
 /** Keys a config file is read for besides CONFIG_KEYS: the older spellings turri still takes. */
@@ -85,11 +85,11 @@ export function configLines(root: string): ConfigLine[] {
       then = `nothing is regenerated, and module ${module} is read with ${projectFile}'s settings alone`;
     } else {
       // The chat never falls to pi's own choice of model: it runs on the one the file still names for certain, or on none.
-      const spec = chatHarnessModel(root).spec;
+      const modelId = chatHarnessModel(root).modelId;
       then =
         "nothing is regenerated, every other setting is at its default, and the chat " +
-        (spec !== undefined
-          ? `talks to ${spec}, the harness-model the file still names for certain, so it can put the file right`
+        (modelId !== undefined
+          ? `talks to ${modelId}, the harness-model the file still names for certain, so it can put the file right`
           : "sends nothing, as the file names no harness-model for certain - put it right by hand");
     }
     return { kind: "broken", file: problem.file, text: `${problem.text} - so none of ${problem.file} applies: ${then}. Set each key once.` };
@@ -118,7 +118,7 @@ export function configLines(root: string): ConfigLine[] {
 /** The model a person's chat runs on, as the project names it - see `chatHarnessModel`. */
 export interface ChatModelNamed {
   /** provider/model-id[:thinking] - none when the project names none, and the chat is on pi's own choice. */
-  spec?: string;
+  modelId?: string;
   /** Why config.turri.yaml does not parse, while it does not: the chat runs only on a model the file still names for certain. */
   problem?: string;
 }
@@ -133,11 +133,11 @@ export function chatHarnessModel(root: string): ChatModelNamed {
   const file = join(root, projectConfigFile(root));
   const problem = configFileProblem(file);
   if (problem === undefined) {
-    const spec = modelSpec(projectModels(readProjectConfig(root)).harness);
-    return spec !== undefined ? { spec } : {};
+    const modelId = formatModelChoice(projectModels(readProjectConfig(root)).harness);
+    return modelId !== undefined ? { modelId } : {};
   }
-  const spec = harnessNamedIn(root, file);
-  return { ...(spec !== undefined ? { spec } : {}), problem };
+  const modelId = harnessNamedIn(root, file);
+  return { ...(modelId !== undefined ? { modelId } : {}), problem };
 }
 
 /** The top-level keys that name the chat's model. */
@@ -177,7 +177,7 @@ function harnessNamedIn(root: string, path: string): string | undefined {
     raw = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key.replace(/_/g, "-"), value]));
   }
   const named: ProjectConfig = { harnessModel: modelChoice(raw[CONFIG_KEYS.harnessModel]), models: modelsSetting(raw[CONFIG_KEYS.models]) };
-  return modelSpec(projectModels(withSessionOverrides(root, withoutUndefined(named))).harness);
+  return formatModelChoice(projectModels(withSessionOverrides(root, withoutUndefined(named))).harness);
 }
 
 /**

@@ -5,9 +5,9 @@ import { listFiles } from "./code-files.ts";
 import { NOTES_FILE, RECORD_FILE } from "../project/index.ts";
 
 /**
- * What a render agent is told about the code before it starts.
+ * What a regeneration agent is told about the code before it starts.
  *
- * Every render is a fresh session, and without this each one begins by rediscovering the
+ * Every regeneration is a fresh session, and without this each one begins by rediscovering the
  * codebase - listing directories, grepping for where things are - which on a long module is
  * the same exploration repeated once per functionality, getting longer as the code does. The
  * harness already knows the answers, and knows them exactly: the files, which

@@ -49,7 +49,7 @@ describe("a testing script that cannot find its toolchain", () => {
     expect(missingToolchain({ exitCode: 0, output: "bash: cargo: command not found\n" })).toBeUndefined();
   });
 
-  it("tells the person what is missing - on this machine, where the testing scripts run - not to split the spec", () => {
+  it("tells the person what is missing - on this machine, where the testing scripts run - not to split the memento", () => {
     const told = describeStop({ moduleName: "game2048", at: "unit tests", attempts: 1, missingToolchain: { command: "flutter" } });
     expect(told).toContain("`flutter` is not installed on this machine");
     expect(told).toContain("Install flutter on this machine");

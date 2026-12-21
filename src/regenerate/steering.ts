@@ -1,10 +1,10 @@
 import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
-import { describeSpecChange } from "./prompt.ts";
-import { renderPrompt } from "../prompts/index.ts";
-import { applyChanges, changesBetween, parseTree, serializeTree, type SpecChange } from "../plan/index.ts";
+import { describeMementoChange } from "./prompt.ts";
+import { formatPrompt } from "../prompts/index.ts";
+import { applyChanges, changesBetween, parseTree, serializeTree, type PlainChange } from "../plan/index.ts";
 
 /**
- * JobSteering a running code job: the spec changed while it regenerates, inside what it is regenerating - a functional
+ * JobSteering a running code job: the memento changed while it regenerates, inside what it is regenerating - a functional
  * spec it builds reworded, a sub-bullet added under one, a definition or an implementation req it is given edited, a
  * file one links edited - and the coding agent is told, rather than the job stopped or the change left to the next
  * one. A new or removed item is not a steer: the work changes shape, and that is the next job's. At most MAX_STEERS a
@@ -29,7 +29,7 @@ export interface JobSteering {
   notes: string[];
   /** Set by the running job while its coding agent can be reached: tells it now, in its turn, and says whether it could. */
   deliver?: (text: string) => boolean;
-  /** The module whose codebase it regenerates: the change is told with each item's module (`describeSpecChange`). */
+  /** The module whose codebase it regenerates: the change is told with each item's module (`describeMementoChange`). */
   module?: string;
 }
 
@@ -49,8 +49,8 @@ export function markTold(steering: JobSteering): void {
 }
 
 /** The message a steer is: the change since it was last told, as its first one was - and to make the code match. */
-export function steerText(changes: SpecChange[], moduleName?: string): string {
-  return renderPrompt("regenerate/steering", { change: describeSpecChange(changes, moduleName) });
+export function steerText(changes: PlainChange[], moduleName?: string): string {
+  return formatPrompt("regenerate/steering", { change: describeMementoChange(changes, moduleName) });
 }
 
 /** A definition's concept: `:User:` of `- :User: is a person.`. */
@@ -80,14 +80,14 @@ function functionalSpecs(tree: MarshalledPlainSource): string[] {
 }
 
 /**
- * The part of `changes` - from a tree the job regenerates towards, to the spec - that steers it: changes to items it
+ * The part of `changes` - from a tree the job regenerates towards, to the memento - that steers it: changes to items it
  * already has, never one added or removed. A functional spec only when it is one of the job's own (`mine`, as the job
  * regenerates it); a definition or an implementation req always. `shared`: those of them that functional specs built
  * before the job (`built`) use too - the agent is told, but they stay out of the record.
  */
-export function steerableChanges(changes: SpecChange[], mine: Set<string>, built: string[]): { steer: SpecChange[]; shared: SpecChange[] } {
-  const steer: SpecChange[] = [];
-  const shared: SpecChange[] = [];
+export function steerableChanges(changes: PlainChange[], mine: Set<string>, built: string[]): { steer: PlainChange[]; shared: PlainChange[] } {
+  const steer: PlainChange[] = [];
+  const shared: PlainChange[] = [];
   for (const change of changes) {
     if (change.kind !== "change") continue;
     if (change.section === FUNCTIONAL_REQUIREMENTS) {
@@ -105,25 +105,25 @@ export function steerableChanges(changes: SpecChange[], mine: Set<string>, built
 }
 
 /**
- * Steer a job, when the spec moved on inside what it regenerates: the trees it moves to, or undefined when nothing in
- * the change steers it. `toSpec(tree)` is the work from a tree to the spec, as the job's track sees it; `own` the job's
+ * Steer a job, when the memento moved on inside what it regenerates: the trees it moves to, or undefined when nothing in
+ * the change steers it. `toMemento(tree)` is the work from a tree to the memento, as the job's track sees it; `own` the job's
  * changes, from its record `from` to what it regenerates towards now.
  */
 export function steer(
   steering: JobSteering,
   from: MarshalledPlainSource,
-  own: SpecChange[],
-  toSpec: (tree: MarshalledPlainSource) => SpecChange[],
-): { target: MarshalledPlainSource; agent: MarshalledPlainSource; steered: SpecChange[] } | undefined {
+  own: PlainChange[],
+  toMemento: (tree: MarshalledPlainSource) => PlainChange[],
+): { target: MarshalledPlainSource; agent: MarshalledPlainSource; steered: PlainChange[] } | undefined {
   // The job's own functional specs, as it regenerates them; those built before it that it does not touch.
   const mine = new Set(own.filter((change) => change.section === FUNCTIONAL_REQUIREMENTS && change.after !== undefined).map((change) => change.after!));
   const patched = new Set(own.filter((change) => change.section === FUNCTIONAL_REQUIREMENTS && change.kind === "change").map((change) => change.before ?? ""));
   const built = functionalSpecs(from).filter((spec) => !patched.has(spec));
 
-  const forAgent = steerableChanges(toSpec(steering.agent), mine, built);
+  const forAgent = steerableChanges(toMemento(steering.agent), mine, built);
   if (forAgent.steer.length === 0) return undefined;
   // The record takes what the agent is told but what was built before it uses too.
-  const forRecord = steerableChanges(toSpec(steering.target), mine, built);
+  const forRecord = steerableChanges(toMemento(steering.target), mine, built);
   const recordChanges = forRecord.steer.filter((change) => !forRecord.shared.includes(change));
   return {
     target: parseTree(applyChanges(serializeTree(steering.target), recordChanges)),

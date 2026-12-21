@@ -134,7 +134,7 @@ export const CONFIG_FILE = "config.turri.yaml";
 export function configFilesOf(root: string): string[];
 
 // @public
-export function configForSpec(plainFile: string): ProjectConfig;
+export function configForPlainFile(plainFile: string): ProjectConfig;
 
 // @public (undocumented)
 export interface ConfigLine {
@@ -410,10 +410,10 @@ interface JobCases {
 interface JobDetails {
     commit?: string;
     landed?: boolean;
+    mementoGaps?: MementoGap[];
     notBuilt?: string;
     passed?: boolean;
     skipped?: boolean;
-    specGaps?: SpecGap[];
     stoppedAt?: "unit tests" | "conformance";
     story?: string;
 }
@@ -852,6 +852,14 @@ export interface LoginGiven {
 export interface LoginQuestions {
     // (undocumented)
     choose(question: string, choices: LoginChoice[]): Promise<number | undefined>;
+}
+
+// @public
+interface MementoGap {
+    // (undocumented)
+    assumption: string;
+    // (undocumented)
+    question: string;
 }
 
 // @public
@@ -1342,14 +1350,6 @@ interface SpecConflict {
         plainFile: string;
         text: string;
     }>;
-}
-
-// @public
-interface SpecGap {
-    // (undocumented)
-    assumption: string;
-    // (undocumented)
-    question: string;
 }
 
 // @public

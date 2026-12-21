@@ -6,4 +6,4 @@ func_id: add-task
 ***conformance tests***
 
 # works
-See [the spec](valid.plain).
+See [the module](valid.plain).

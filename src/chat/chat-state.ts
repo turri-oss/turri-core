@@ -5,15 +5,15 @@ import { CAPTURE_MESSAGE, isChatEntryOf, type ChatMessageMap } from "./chat-entr
 import type { TurriCore, TurriHost } from "./chat-contracts.ts";
 import {
   CONFIG_FILE,
-  configForSpec,
+  configForPlainFile,
   configModuleOf,
   configOverrides,
   isWithin,
-  modelSpec,
+  formatModelChoice,
   projectDirOf,
   projectModels,
   readProjectConfig,
-  splitModelSpec,
+  parseModelChoice,
 } from "../project/index.ts";
 import type { SessionLaunches } from "../launch/index.ts";
 import { createWorkLoop, type Job, type JobRegistry, type WorkLoop } from "../pulses/index.ts";
@@ -43,7 +43,7 @@ const jobModels = new Set<string>();
 let lastChatModel: string | undefined;
 
 export function configOf(plainFile?: string) {
-  return plainFile !== undefined ? configForSpec(resolve(process.cwd(), plainFile)) : readProjectConfig(process.cwd(), configModuleOf(process.cwd()));
+  return plainFile !== undefined ? configForPlainFile(resolve(process.cwd(), plainFile)) : readProjectConfig(process.cwd(), configModuleOf(process.cwd()));
 }
 
 export function conversationModel(ctx: ExtensionContext, override?: string): string | undefined {
@@ -67,26 +67,26 @@ export function launchModel(ctx: ExtensionContext | undefined, plainFile: string
   } catch {
     /* a name the chat cannot resolve: the config's, as it is */
   }
-  return modelSpec(projectModels(configForSpec(plainFile)).coding);
+  return formatModelChoice(projectModels(configForPlainFile(plainFile)).coding);
 }
 
 export function codingModelDefault(plainFile?: string): { named: string; from: string } | undefined {
-  const named = modelSpec(projectModels(configOf(plainFile)).coding);
+  const named = formatModelChoice(projectModels(configOf(plainFile)).coding);
   if (named === undefined) return undefined;
-  const given = modelSpec(configOverrides(plainFile !== undefined ? dirname(resolve(process.cwd(), plainFile)) : process.cwd()).codingModel);
+  const given = formatModelChoice(configOverrides(plainFile !== undefined ? dirname(resolve(process.cwd(), plainFile)) : process.cwd()).codingModel);
   return { named, from: given === named ? "the coding model this session was opened with" : CONFIG_FILE };
 }
 
 export function projectModel(ctx: ExtensionContext, plainFile?: string): string | undefined {
   const given = codingModelDefault(plainFile);
   if (given === undefined) return undefined;
-  const { model, thinking } = splitModelSpec(given.named);
-  if (model === undefined) return modelSpec({ thinking });
+  const { model, thinking } = parseModelChoice(given.named);
+  if (model === undefined) return formatModelChoice({ thinking });
   const resolved = resolveModel(model, ctx.modelRegistry);
   if (!resolved.ok) {
     throw new Error(`${given.from} names the coding model "${model}", which cannot be used here.\n\n${describeResolution(resolved)}`);
   }
-  return modelSpec({ model: resolved.model, thinking });
+  return formatModelChoice({ model: resolved.model, thinking });
 }
 
 export function jobModel(ctx: ExtensionContext, named?: string, plainFile?: string): string | undefined {
@@ -113,7 +113,7 @@ export function workLoopFor(jobs: JobRegistry, cwd: string, ctx?: ExtensionConte
       registry: jobs,
       cwd,
       modelFor: (plainFile) => (from.ctx !== undefined ? (projectModel(from.ctx, plainFile) ?? chatModelOf(from.ctx)) : codingModelDefault(plainFile)?.named),
-      plannerModel: (plainFile) => (from.ctx !== undefined ? chatModelOf(from.ctx) : modelSpec(projectModels(configOf(plainFile)).harness)),
+      plannerModel: (plainFile) => (from.ctx !== undefined ? chatModelOf(from.ctx) : formatModelChoice(projectModels(configOf(plainFile)).harness)),
       landed: (input) => sessionLaunches.get(jobs)?.landed(input),
     });
     shared = { loop, from };

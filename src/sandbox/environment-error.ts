@@ -153,7 +153,7 @@ export function sandboxGapOf(
 
 /**
  * What the person is told, in the chat, at the end of `turri regenerate`, and in the job's log. `rerun`: the command that runs
- * the work again, as the pulse knows it - the spec the person ran; without it, the module's own spec by its name.
+ * the work again, as the pulse knows it - the memento the person ran; without it, the module's own memento by its name.
  */
 export function describeEnvironmentError(error: EnvironmentError, rerun?: string): string {
   const again = `Then re-run: \`${rerun ?? `turri regenerate ${error.moduleName}.plain`}\`, or say "resume" in the chat.`;

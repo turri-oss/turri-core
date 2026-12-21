@@ -3,7 +3,7 @@ import { createExecutor } from "../../src/agent/pi.ts";
 
 /**
  * A sub-agent is built from exactly what it needs. With turri installed globally, pi
- * would otherwise load a second copy of it into every render agent - tools, hooks and a
+ * would otherwise load a second copy of it into every regeneration agent - tools, hooks and a
  * 160,000-character rules block included - bound to a session thrown away minutes later.
  */
 describe("sub-agent sessions", () => {
@@ -18,7 +18,7 @@ describe("sub-agent sessions", () => {
     }
   });
 
-  it("carry the ***plain rules when they work on specs", async () => {
+  it("carry the ***plain rules when they work on mementos", async () => {
     const session = await createExecutor({ cwd: process.cwd(), customTools: [], tools: ["read"], rules: true });
     try {
       expect(session.systemPrompt).toContain("***plain");

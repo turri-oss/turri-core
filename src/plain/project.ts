@@ -1,5 +1,5 @@
 import { parseModuleChain } from "./parser.ts";
-import type { MarshalledPlainSource } from "./spec.ts";
+import type { MarshalledPlainSource } from "./memento.ts";
 import { type BoundTestPlainFile, bindTestPlainFiles, checkTestPlainFiles } from "./test-bindings.ts";
 
 export interface ProjectParseResult {

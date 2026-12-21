@@ -137,6 +137,9 @@ export const EXTENSION_PROVIDERS: Record<string, {
 }>;
 
 // @public
+export function formatModelChoice(choice: ModelChoice | undefined): string | undefined;
+
+// @public
 export function hasBedrockPreset(choice: BedrockChoice): choice is {
     maker?: PresetMaker;
     region: string;
@@ -174,7 +177,7 @@ export interface ModelSet {
 }
 
 // @public
-export function modelSpec(choice: ModelChoice | undefined): string | undefined;
+export function parseModelChoice(modelId: string | undefined): ModelChoice;
 
 // @public
 export function piModelCatalogue(): Promise<ModelCatalogue>;
@@ -305,9 +308,6 @@ export interface SignInWay {
     // (undocumented)
     type: "oauth" | "api_key" | "environment";
 }
-
-// @public
-export function splitModelSpec(spec: string | undefined): ModelChoice;
 
 // @public (undocumented)
 export const THINKING_LEVELS: readonly ["off", "minimal", "low", "medium", "high", "xhigh", "max"];

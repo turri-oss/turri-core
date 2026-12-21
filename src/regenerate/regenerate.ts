@@ -4,8 +4,8 @@ import {
   getFrids,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
-  type Specifications,
-  getSpecificationsForFrid,
+  type MementoSections,
+  mementoForFunction,
   FUNCTIONAL_REQUIREMENTS,
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
@@ -41,7 +41,7 @@ import {
   diffFiles,
 } from "../codebase/index.ts";
 import { reportStage, unitOf, reportLogNote } from "../context/index.ts";
-import { type JobCases, sameSpec, summarizeDiff, changesBetween, serializeTree, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
+import { type JobCases, sameMemento, summarizeDiff, changesBetween, serializeTree, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
 import {
   projectRootFor,
   type TestScripts,
@@ -52,8 +52,8 @@ import {
   placeOfCode,
   sealOldCode,
   isWithin,
-  configForSpec,
-  modelSpec,
+  configForPlainFile,
+  formatModelChoice,
   inheritModel,
   modelOnly,
 } from "../project/index.ts";
@@ -83,15 +83,15 @@ import {
   passedOutcome,
   gapsSince,
 } from "../workbench/index.ts";
-import { describeSpecChange, futureOf, scenarioContext, buildSpecDiffPrompt, sectionModules, reviewedSpec } from "./prompt.ts";
-import { specFolderOf, loadLinkedResources, resourceImages, createCopyResourceTool } from "./resources.ts";
+import { describeMementoChange, futureOf, scenarioContext, buildPlainDiffPrompt, sectionModules, reviewedMemento } from "./prompt.ts";
+import { resourceFolderOf, loadLinkedResources, resourceImages, createCopyResourceTool } from "./resources.ts";
 import { type JobSteering, waitingSteer, markTold } from "./steering.ts";
 import { ATTEMPTS } from "./stop-report.ts";
 import { takeOut } from "./take-out.ts";
 import { unitFailures, type UnitBlock } from "./unit-failures.ts";
 import { createUnitGate } from "./unit-gate.ts";
 import { workspaceBlock } from "./workspace.ts";
-import { type PlainDiffInput, type MementoSnapshot, preparePlainDiff } from "./spec-diff.ts";
+import { type PlainDiffInput, type MementoSnapshot, preparePlainDiff } from "./plain-diff.ts";
 import type { regeneratePlainDiffResult } from "./plain-diff-result.ts";
 import { landChange } from "./land-change.ts";
 
@@ -108,7 +108,7 @@ export interface regeneratePlainDiffOptions extends PlainDiffInput {
   /** The unit test review's model. Default: the project's judge-model, else `model`. */
   judgeModel?: string;
   onDelta?: (delta: string) => void;
-  /** The loop's: steers the coding agent when the spec changes inside what it regenerates, and holds the record it lands. */
+  /** The loop's: steers the coding agent when the memento changes inside what it regenerates, and holds the record it lands. */
   steering?: JobSteering;
 }
 
@@ -159,7 +159,7 @@ async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array
 
   const brief = codingBrief(options, target, seen, source, rebuild);
   const digestsBefore = digestFiles(buildDir);
-  // The spec gaps its agents report from here on are told with the result.
+  // The memento gaps its agents report from here on are told with the result.
   const gapsFrom = gapMark();
   const agent = codingAgent(options, target, brief, scripts, root);
   const { task, work, runs } = agent;
@@ -197,7 +197,7 @@ async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array
     files,
     ...(steering !== undefined && steering.steers > 0 ? { steered: [...steering.notes] } : {}),
     // A gap the agent met is the person's to decide, whether it landed or not.
-    specGaps: gapsSince(gapsFrom, [buildDir]),
+    mementoGaps: gapsSince(gapsFrom, [buildDir]),
     diagnosed,
   };
 
@@ -247,13 +247,13 @@ async function implementChange(job: CodingJob): Promise<CodeOutcome> {
   try {
     const executor = await agent.open();
     const turns = codingTurns(executor, agent.session, steering, stage);
-    stage("turri is implementing the spec change");
+    stage("turri is implementing the memento change");
     const draft = draftChecks(buildDir, digestsBefore, options.cases?.again ?? [], stage);
     await turns.send(BEGIN);
     const checks = unitChecks(job, turns, draft);
     let verified = await checks.untilPassing();
     let unitReviewStopped = false;
-    if (verified && (options.unitReview ?? configForSpec(tip.plainFile).review) === true) {
+    if (verified && (options.unitReview ?? configForPlainFile(tip.plainFile).review) === true) {
       verified = await reviewCode(job, turns.send, checks.untilPassing);
       unitReviewStopped = !verified;
     }
@@ -286,19 +286,19 @@ function recordRestructure(target: CodeTarget, diff: string): regeneratePlainDif
     stage,
     applied,
   } = target;
-  // Only laid out differently - definitions moved to a common module, specs moved between modules
-  // of the chain: the code already is what the spec says. Nothing to regenerate; the spec is recorded
+  // Only laid out differently - definitions moved to a common module, functional specs moved between modules
+  // of the chain: the code already is what the memento says. Nothing to regenerate; the memento is recorded
   // as it is now laid out.
   const builtBefore = readRecord(tip.buildDir, { onDisk: true });
-  if (builtBefore !== null && sameSpec(builtBefore, codeTree(tree)) && !dryRun) {
-    stage("the specs were only restructured - nothing to regenerate; recording the spec as it is now laid out");
+  if (builtBefore !== null && sameMemento(builtBefore, codeTree(tree)) && !dryRun) {
+    stage("the memento was only restructured - nothing to regenerate; recording the memento as it is now laid out");
     writeCodeRecord(tip.buildDir, tree);
-    landWork(tip.buildDir, `spec restructured: ${summarizeDiff(diff)}`, diff);
+    landWork(tip.buildDir, `memento restructured: ${summarizeDiff(diff)}`, diff);
     return {
       moduleName,
       buildDir: tip.buildDir,
       diff: applied,
-      response: "The specs were only restructured: the code is already built from the same spec, so nothing was regenerated.",
+      response: "The memento was only restructured: the code is already built from the same memento, so nothing was regenerated.",
       runs: [],
       attempts: 0,
       testRemovals: [],
@@ -320,7 +320,7 @@ function codingTurns(executor: Executor, session: PulseAgentSession, steering: J
     steering.deliver = (text) => {
       if (!executor.isStreaming) return false;
       void Promise.resolve(executor.steer(text)).catch(() => undefined);
-      stage("the spec changed inside what it regenerates - the coding agent is told, in its turn");
+      stage("the memento changed inside what it regenerates - the coding agent is told, in its turn");
       return true;
     };
   }
@@ -329,7 +329,7 @@ function codingTurns(executor: Executor, session: PulseAgentSession, steering: J
     const text = steering !== undefined ? waitingSteer(steering) : undefined;
     if (text === undefined) return false;
     markTold(steering!);
-    stage("the spec changed inside what it regenerates - the coding agent is told");
+    stage("the memento changed inside what it regenerates - the coding agent is told");
     await send(text);
     return true;
   };
@@ -403,8 +403,8 @@ function unitChecks({ options, target, agent, brief }: CodingJob, turns: ReturnT
   } = target;
   // The debugger's model: its own role's, when the config names one, else a stronger one than the agent it helps -
   // the judge model when the config sets it, else the harness model.
-  const projectConfig = configForSpec(tip.plainFile);
-  const debuggerModel = modelSpec(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
+  const projectConfig = configForPlainFile(tip.plainFile);
+  const debuggerModel = formatModelChoice(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
 
   const failures = unitFailures({
     moduleName,
@@ -465,10 +465,10 @@ async function reviewCode(input: CodingJob, send: Send, untilPassing: () => Prom
   const reviewed = await untilUnitTestsReviewed({
     buildDir,
     atStart: digestsBefore,
-    what: `the spec change to module \`${moduleName}\``,
+    what: `the memento change to module \`${moduleName}\``,
     // As the coding agent had it: the memento the code was built from, and the change.
     // Steered before the review, the change as the agent has it now.
-    spec: reviewedSpec({
+    memento: reviewedMemento({
       moduleName,
       ...reviewContext,
       change: changeForReview(),
@@ -476,10 +476,10 @@ async function reviewCode(input: CodingJob, send: Send, untilPassing: () => Prom
     }),
     forChange: true,
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
-    label: `${moduleName} spec change`,
+    label: `${moduleName} memento change`,
     ...(mutationTesting ? { unitScript: script } : {}),
     testingScript: { path: slashed(relative(root, script)), content: readFileSync(script, "utf8") },
-    model: options.judgeModel ?? modelSpec(inheritModel(configForSpec(tip.plainFile).judgeModel, modelOnly(options.model))),
+    model: options.judgeModel ?? formatModelChoice(inheritModel(configForPlainFile(tip.plainFile).judgeModel, modelOnly(options.model))),
     send,
     untilPassing,
     stage,
@@ -501,7 +501,7 @@ function undoCode(target: CodeTarget, outcome: CodeOutcome) {
     stage(unitReviewStopped ? "the unit tests pass but still leave the change untested - undoing the change" : "unit tests NOT passing - undoing the change");
   const why = unchanged
     ? "regenerating again, the coding agent built nothing anew"
-    : (blocked?.why ?? (staticOnly ? "the spec change did not pass its static checks" : "the spec change did not pass its unit tests"));
+    : (blocked?.why ?? (staticOnly ? "the memento change did not pass its static checks" : "the memento change did not pass its unit tests"));
   abandonWork(unit, moduleName, why);
   if (blocked) throw blocked.error;
 }
@@ -536,7 +536,7 @@ function startingRecord(buildDir: string, seen: string, source: MementoSnapshot[
   return below === null ? {} : inheritedRecord(below, source.moduleName);
 }
 
-/** Read the old map before removing anything. Show the coder only the specs this pulse will rebuild. */
+/** Read the old map before removing anything. Show the coder only the functional specs this pulse will rebuild. */
 function rebuildOf(buildDir: string, moduleName: string, cases: JobCases | undefined) {
   const place = placeOfCode(buildDir);
   if (!place) return undefined;
@@ -580,16 +580,16 @@ function codingContext(memento: MementoSnapshot, builtNow: MarshalledPlainSource
   // The change as it is to the code - from what it is built from to the memento this job records - section by section:
   // what every agent of this change is shown, in place of the raw diff.
   const changes = changesBetween(serializeTree(builtNow), serializeTree(tree));
-  const changeText = changes.length > 0 ? describeSpecChange(changes, moduleName) : undefined;
+  const changeText = changes.length > 0 ? describeMementoChange(changes, moduleName) : undefined;
   // The coding agent's view of the change leaves its test reqs out: they say how the conformance tests are written -
   // the conformance job's to read, from the whole change (`changeText`), not the code's.
   const codingChanges = changes.filter((change) => change.section !== TEST_REQUIREMENTS);
-  const codingText = codingChanges.length > 0 ? describeSpecChange(codingChanges, moduleName) : undefined;
+  const codingText = codingChanges.length > 0 ? describeMementoChange(codingChanges, moduleName) : undefined;
   /** Steered, the change as its agent has it now: from what the code is built from to what it was steered to. */
   const steeredChange = (): string | undefined => {
     if (options.steering === undefined || options.steering.steers === 0) return undefined;
     const now = changesBetween(serializeTree(builtNow), serializeTree(options.steering.agent)).filter((change) => change.section !== TEST_REQUIREMENTS);
-    return now.length > 0 ? describeSpecChange(now, moduleName) : undefined;
+    return now.length > 0 ? describeMementoChange(now, moduleName) : undefined;
   };
   // The future - the memento to the end of the chain, less what the code is built from with this change in it - and the
   // scenarios of every functional spec: context for the coding agent and its reviewer, kept apart from the change.
@@ -597,15 +597,15 @@ function codingContext(memento: MementoSnapshot, builtNow: MarshalledPlainSource
   const future = futureOf(ahead, tree, moduleName);
   const scenarios = scenarioContext(ahead, moduleName, codingChanges, future);
   const builtFuncIds = [...getFrids(builtNow)];
-  const specificationsBefore: Specifications =
+  const sectionsBefore: MementoSections =
     builtFuncIds.length > 0
-      ? getSpecificationsForFrid(builtNow, builtFuncIds.at(-1)!)[0]
+      ? mementoForFunction(builtNow, builtFuncIds.at(-1)!)[0]
       : { ...sectionsOf(builtNow), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
   return {
     codingChanges,
     changeForReview: () => steeredChange() ?? codingText ?? changeText ?? options.diff,
     reviewContext: {
-      specifications: specificationsBefore,
+      mementoSections: sectionsBefore,
       funcIds: builtFuncIds,
       modules: sectionModules(builtNow, moduleName),
       required: getInheritedFunctionalSpecs(builtNow),
@@ -624,13 +624,13 @@ function regenerationTarget(options: regeneratePlainDiffOptions) {
   const fresh = newlyBased(chain);
   if (fresh !== undefined) {
     throw new Error(
-      `${tip.moduleName} now builds on ${fresh.modules.join(", ")}, which its code was not built on, so a spec diff cannot bring the change in. ` +
+      `${tip.moduleName} now builds on ${fresh.modules.join(", ")}, which its code was not built on, so a ***plain diff cannot bring the change in. ` +
         `Its code has to be started over on it - ${fresh.rebuild.map((entry) => entry.moduleName).join(", ")} taken out, kept in the history, and built ` +
         `again from the bottom of the chain: regenerate it from scratch in the chat, once the user agrees, or turri regenerate ${relative(cwd, tip.plainFile)} --start-over.`,
     );
   }
   stage(
-    `the spec diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - regenerating it in ${moduleName}'s codebase`,
+    `the ***plain diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - regenerating it in ${moduleName}'s codebase`,
   );
   // The change is made to the codebase's last known good state, not to what an interrupted
   // run left half-written.
@@ -661,14 +661,14 @@ function codingBrief(
   const resourceDirs = resolveTemplateDirs(tip.plainFile, templateDirs);
   // A linked file the base folder held, in the codebase still, is used from there: its path is said, and it is not copied.
   // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
-  const specFolder = specFolderOf(buildDir);
-  const linkedResources = loadLinkedResources(tree, lastFuncId ?? null, resourceDirs, specFolder).map((resource) => {
+  const resourceFolder = resourceFolderOf(buildDir);
+  const linkedResources = loadLinkedResources(tree, lastFuncId ?? null, resourceDirs, resourceFolder).map((resource) => {
     const file = resourceFile(resource.target, resourceDirs);
     const inCodebase = file === null ? undefined : inCodebaseOf(file, seen, tip.plainFile);
     return inCodebase !== undefined ? { ...resource, inCodebase } : resource;
   });
   const startedFrom = baseOfCodebase(seen);
-  const prompt = buildSpecDiffPrompt({
+  const prompt = buildPlainDiffPrompt({
     moduleName,
     diff: options.diff,
     // The change as it is to the code: from what it is built from to the memento this job records, section by section.
@@ -685,7 +685,7 @@ function codingBrief(
     ...(placeOfCode(seen) !== undefined ? { buildInto: true } : {}),
   });
 
-  return { builtNow, reviewContext, changeForReview, specFolder, linkedResources, startedFrom, prompt };
+  return { builtNow, reviewContext, changeForReview, resourceFolder, linkedResources, startedFrom, prompt };
 }
 
 function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, brief: CodingBrief, scripts: TestScripts & { unit: string }, root: string) {
@@ -695,14 +695,14 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
     memento: { moduleName },
   } = target;
   const { buildDir } = tip;
-  const { specFolder, linkedResources, prompt } = brief;
+  const { resourceFolder, linkedResources, prompt } = brief;
   const runs: TestRun[] = [];
-  const session = new PulseAgentSession({ role: "coding", buildDir, specFolder, label: `${moduleName} spec change` });
+  const session = new PulseAgentSession({ role: "coding", buildDir, resourceFolder, label: `${moduleName} memento change` });
   const { work, loop, notes } = session;
   // What it checks its own work with: the diff its reviewer is shown, and whether a test catches a bug - neither decides anything.
   const gate = createUnitGate(buildDir, scripts.unit);
   // can_it_fail, for the coding agent and its reviewer: on unless mutation-testing says otherwise.
-  const mutationTesting = configForSpec(tip.plainFile).mutationTesting !== false;
+  const mutationTesting = configForPlainFile(tip.plainFile).mutationTesting !== false;
   const selfChecks = [createMyDiffTool({ dir: buildDir, what: "code" }), ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit })] : [])];
   // The script its work is judged by.
   const task = [

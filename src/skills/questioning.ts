@@ -1,11 +1,11 @@
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * How many questions an interview may put to the person in each phase it caps, and how broad each is - the
  * questioning level, the first thing a skill with `metadata.questioning` asks. Light, medium and thorough cap each such
  * phase at 3, 5 and 10 questions; best judgement leaves it to the agent, which says when it has asked enough. Every
  * level covers the same ground: fewer questions are broader ones, and what they leave open the agent decides itself.
- * The level limits the questions, never the spec changes. The phase's closing confirmation, asked with
+ * The level limits the questions, never the memento changes. The phase's closing confirmation, asked with
  * `confirms_phase`, is never counted.
  */
 
@@ -24,24 +24,24 @@ export const QUESTIONING_LEVELS: QuestioningLevel[] = [
     name: "light",
     cap: 3,
     option: "Light - at most 3 broad questions a phase, turri decides the details",
-    breadth: renderPrompt("questioning/light"),
+    breadth: formatPrompt("questioning/light"),
   },
   {
     name: "medium",
     cap: 5,
     option: "Medium - at most 5 questions a phase, each a feature or topic",
-    breadth: renderPrompt("questioning/medium"),
+    breadth: formatPrompt("questioning/medium"),
   },
   {
     name: "thorough",
     cap: 10,
     option: "Thorough - at most 10 narrow questions a phase, edge cases included",
-    breadth: renderPrompt("questioning/thorough"),
+    breadth: formatPrompt("questioning/thorough"),
   },
   {
     name: "best judgement",
     option: "Best judgement - turri decides how much each phase asks",
-    breadth: renderPrompt("questioning/best-judgement"),
+    breadth: formatPrompt("questioning/best-judgement"),
   },
 ];
 
@@ -109,7 +109,7 @@ export function createQuestioning(options: {
   const capped = () => phases.includes(phase);
   const state = (): QuestioningState => ({ level: level.name, asked: { ...asked }, over: [...over] });
   const changed = () => options.onChange?.(state());
-  const decideTheRest = renderPrompt("questioning/decide-the-rest");
+  const decideTheRest = formatPrompt("questioning/decide-the-rest");
 
   return {
     level,
@@ -139,7 +139,7 @@ export function createQuestioning(options: {
     note(next, first) {
       const capped = phases.includes(next);
       if (!capped && !first) return undefined;
-      return renderPrompt("questioning/note", {
+      return formatPrompt("questioning/note", {
         level: level.name,
         first,
         capped,

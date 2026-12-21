@@ -49,7 +49,7 @@ import {
   testPlainFilesOf,
   type ChainEntry,
 } from "../project/index.ts";
-import { regeneratePlainDiff, specFilesOf, type ChainEnd, type MementoSnapshot } from "../regenerate/index.ts";
+import { regeneratePlainDiff, plainFilesForModule, type ChainEnd, type MementoSnapshot } from "../regenerate/index.ts";
 import { FunctionalSpecNotFound, TestingStepsMissing, type ModuleCompletion, type PlannedJob } from "./loop-types.ts";
 
 export const tipOf = (chain: ChainEntry[]): ChainEntry => chain.at(-1)!;
@@ -96,7 +96,7 @@ export function mementoToTheEnd(memento: MementoSnapshot): ChainEnd[] {
         return moduleTree(entry);
       } catch (error) {
         throw new Error(
-          `${entry.moduleName} is to be built on ${memento.moduleName}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`,
+          `${entry.moduleName} is to be built on ${memento.moduleName}, and its memento does not parse: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     });
@@ -170,9 +170,9 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
     if (delivered === -1) return { codebase: tipOf(chain).buildDir, modules: counts };
     const codebase = chain.slice(0, delivered + 1);
     const tip = tipOf(codebase);
-    const spec = chainMemento(codebase).tree;
+    const memento = chainMemento(codebase).tree;
     const record = readRecord(tip.buildDir);
-    const changes = codeWork(record, spec);
+    const changes = codeWork(record, memento);
     const cases = casesOf(codeTree(record ?? {}), changes, { module: tip.moduleName });
     const touched = new Set([...cases.add, ...cases.patch, ...cases.again].map((spec) => `${spec.module ?? tip.moduleName}:${spec.funcId}`));
     for (const change of changes) {
@@ -190,14 +190,14 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
         ((item[key] as Array<{ id?: string; text?: string }> | undefined) ?? []).map((scenario) => [scenario.id, scenario.text]);
       return JSON.stringify([String(item.markdown ?? "").trim(), scenarios(CONFORMANCE_TESTS), scenarios(ACCEPTANCE_TESTS)]);
     };
-    const specText = (module: string, funcId: string): string | undefined =>
-      reads(ownItems(spec, module, module === tip.moduleName).find((item) => item.id === funcId));
+    const plainSourceText = (module: string, funcId: string): string | undefined =>
+      reads(ownItems(memento, module, module === tip.moduleName).find((item) => item.id === funcId));
     const testsRecord = readRecord(conformanceDirOf(tip));
     codebase.forEach((entry, index) => {
       const count = counts[index]!;
       const completed = entry.funcIds.filter((funcId) => !touched.has(`${entry.moduleName}:${funcId}`));
       const tested = ownItems(testsRecord ?? undefined, entry.moduleName, entry.moduleName === tip.moduleName).filter(
-        (item) => item.id !== undefined && !marksTestsAgain(item) && reads(item) === specText(entry.moduleName, item.id),
+        (item) => item.id !== undefined && !marksTestsAgain(item) && reads(item) === plainSourceText(entry.moduleName, item.id),
       );
       count.completed = completed.length;
       count.tested = completed.filter((funcId) => tested.some((item) => item.id === funcId));
@@ -235,7 +235,7 @@ export function testPlainPathOf(tree: MarshalledPlainSource, moduleName: string,
 
 export function whereInFiles(diff: string, chain: ChainEntry[]): DiffWhere {
   try {
-    const files = [...chain].reverse().flatMap((entry) => [...specFilesOf(entry.plainFile), ...testPlainFilesOf(entry.plainFile)]);
+    const files = [...chain].reverse().flatMap((entry) => [...plainFilesForModule(entry.plainFile), ...testPlainFilesOf(entry.plainFile)]);
     const nameOf = (path: string) => {
       if (isWithin(path, STDLIB_DIR)) return slashed(relative(PACKAGE_ROOT, path));
       const project = projectDirOf(chain.at(-1)!.plainFile);
@@ -279,12 +279,12 @@ export function funcIdsNamed(module: string, names: string[], funcIds: string[] 
 export function conformanceAskedIn(
   own: ChainEntry[],
   funcIds: string[] | undefined,
-): { named: string[] | undefined; spec: MarshalledPlainSource; withScenarios: string[] } {
+): { named: string[] | undefined; memento: MarshalledPlainSource; withScenarios: string[] } {
   const self = tipOf(own);
   const named = funcIds === undefined ? undefined : funcIdsNamed(self.moduleName, [...new Set(funcIds)], self.funcIds);
-  const spec = chainMemento(own).tree;
-  const withScenarios = testedFuncIds(spec);
-  const toScenarios = () => stepsToScenarios({ moduleName: self.moduleName, plainFile: self.plainFile, tree: spec, buildDir: self.buildDir });
+  const memento = chainMemento(own).tree;
+  const withScenarios = testedFuncIds(memento);
+  const toScenarios = () => stepsToScenarios({ moduleName: self.moduleName, plainFile: self.plainFile, tree: memento, buildDir: self.buildDir });
   if (withScenarios.length === 0) {
     const { steps, text } = toScenarios();
     throw new TestingStepsMissing(
@@ -295,7 +295,7 @@ export function conformanceAskedIn(
     );
   }
   if (named !== undefined && named.length > 0) {
-    const items = (spec[FUNCTIONAL_REQUIREMENTS] as Array<{ id: string }> | undefined) ?? [];
+    const items = (memento[FUNCTIONAL_REQUIREMENTS] as Array<{ id: string }> | undefined) ?? [];
     const unknown = named.filter((funcId) => !items.some((item) => item.id === funcId));
     if (unknown.length > 0)
       throw new FunctionalSpecNotFound(`${self.moduleName} has no functional spec ${namesOf(self.moduleName, unknown)}. Nothing was started.`);
@@ -310,9 +310,9 @@ export function conformanceAskedIn(
       );
     }
   }
-  const gap = testingGap({ moduleName: self.moduleName, plainFile: self.plainFile, tree: spec, buildDir: self.buildDir });
+  const gap = testingGap({ moduleName: self.moduleName, plainFile: self.plainFile, tree: memento, buildDir: self.buildDir });
   if (gap !== undefined) throw new TestingStepsMissing(`${gap.text} Nothing was started.`, self.moduleName, gap.steps);
-  return { named, spec, withScenarios };
+  return { named, memento, withScenarios };
 }
 
 export function conformanceRefusal(plainFile: string, funcIds?: string[]): { text: string; stepsMissing: boolean } | undefined {

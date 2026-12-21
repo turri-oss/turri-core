@@ -10,7 +10,7 @@
  */
 
 import { createBashToolDefinition, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { machineChange, machineChangeReason } from "../sandbox/index.ts";
 
 /** The tool that does what a turri subcommand does, from inside the conversation. */
@@ -103,7 +103,7 @@ export function refusal(what: string): string {
 }
 
 /** The instruction that goes into the conversation's system prompt. */
-export const TOOLS_NOT_CLI = renderPrompt("chat/tools-not-cli");
+export const TOOLS_NOT_CLI = formatPrompt("chat/tools-not-cli");
 
 type AnyTool = ToolDefinition<any, any, any>;
 

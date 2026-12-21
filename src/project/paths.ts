@@ -18,13 +18,13 @@ export const HISTORY_DIR = ".plaingit";
 /**
  * Where a module's generated code and tests live.
  *
- * Everything a module produces sits under `plain_modules/<module>/`, next to the specs it
+ * Everything a module produces sits under `plain_modules/<module>/`, next to the mementos it
  * came from and inside the project's own repository: `code/` holds the implementation and
  * its unit tests, `tests/` the black-box conformance tests - of every functionality built so
  * far, the required modules' included, organised however suits them.
  * The build state is written into `code/`, so what a codebase contains travels with that
  * codebase instead of living in a scratch directory that can be cleared without anyone
- * noticing the specs and the code have drifted apart.
+ * noticing the mementos and the code have drifted apart.
  */
 
 /**
@@ -164,12 +164,12 @@ export function defaultBuildDir(moduleName: string, cwd: string = process.cwd())
  * layout underneath it stays the same.
  */
 /**
- * The project a spec belongs to: the nearest folder, from the spec's own up, that holds a
+ * The project a memento belongs to: the nearest folder, from the memento's own up, that holds a
  * `config.turri.yaml`, a module's `config.turri.<module>.yaml`, the `config.yaml` turri read before it had a file of
  * its own, or a `plain_modules` - where its code is built, its config read, its testing scripts found. Without any, the
- * spec's own folder. So `plain/hubspot.plain`, beside `plain/config.turri.yaml` and `plain/plain_modules`, is built there,
+ * memento's own folder. So `plain/hubspot.plain`, beside `plain/config.turri.yaml` and `plain/plain_modules`, is built there,
  * wherever turri was started;
- * specs at the root of their project are built where they always were.
+ * mementos at the root of their project are built where they always were.
  */
 export function projectDirOf(plainFile: string): string {
   const start = dirname(resolve(plainFile));

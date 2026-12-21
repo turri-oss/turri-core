@@ -5,7 +5,7 @@ export {
   DEFAULT_CONCEPTS,
   definitionText,
   extractConceptsFromDefinition,
-  extractConceptsFromSpecText,
+  extractConceptsFromText,
   findConcepts,
   validateConcepts,
 } from "./concepts.ts";
@@ -23,7 +23,7 @@ export { discoverTestPlainFiles, readTestPlainFileText } from "./test-bindings.t
 export {
   ACCEPTANCE_TEST_HEADING,
   ACCEPTANCE_TESTS,
-  ALLOWED_SPECIFICATION_HEADINGS,
+  ALLOWED_SECTION_HEADINGS,
   BASE_FUNCTIONAL_SPECS,
   collectLinkedResources,
   CONFORMANCE_TEST_HEADING,
@@ -33,7 +33,7 @@ export {
   getFrids,
   getFunctionalSpecs,
   getInheritedFunctionalSpecs,
-  getSpecificationsForFrid,
+  mementoForFunction,
   hasScenarios,
   iterateFunctionalSpecs,
   NON_FUNCTIONAL_REQUIREMENTS,
@@ -44,9 +44,9 @@ export {
   type FunctionalSpecItem,
   type MarshalledPlainSource,
   type ScenarioText,
-  type SpecificationItem,
-  type Specifications,
+  type MementoItem,
+  type MementoSections,
   type TestPlainFileBinding,
-} from "./spec.ts";
+} from "./memento.ts";
 export { isStdlibModule, STDLIB_DIR } from "./stdlib.ts";
 export { FUNC_ID_KEY, loadFrontmatter, MODULE_KEY, parseTestPlainFileSource, type Scenario } from "./test-plain-file.ts";

@@ -22,7 +22,7 @@ What a testing script must do is the skill above, and its reference scripts are 
 
 The scripts are at fault when they fail whatever the code and its tests are: a tool called with a flag it does not take,
 a command under another name on this machine, the wrong folder, an exit code lost, a dependency they are to install and
-do not. A failure of the code, the tests or the spec is not theirs - the agents that write those go on with it.
+do not. A failure of the code, the tests or the memento is not theirs - the agents that write those go on with it.
 
 The script decides whether the work passes, so it is fixed, never loosened: every check the skill asks for stays - the
 static checks with the flags their tool takes, the guard against no tests discovered, the exit codes. Change the least

@@ -52,7 +52,7 @@ export function startJobLog(job: { id: string; kind: string; summary: string; mo
           `turri job ${job.id} · ${job.kind} · ${job.summary}`,
           `started   ${new Date().toISOString()}`,
           ...(job.model !== undefined ? [`model     ${job.model}`] : []),
-          ...(job.diff !== undefined ? ["", "── the spec change", job.diff.trimEnd()] : []),
+          ...(job.diff !== undefined ? ["", "── the memento change", job.diff.trimEnd()] : []),
           "",
         ].join("\n"),
       ),
@@ -94,7 +94,7 @@ export function startJobLog(job: { id: string; kind: string; summary: string; mo
           break;
         }
         case "diff":
-          write(`\n\n${at} ── the spec change\n${text.trimEnd()}\n`);
+          write(`\n\n${at} ── the memento change\n${text.trimEnd()}\n`);
           break;
         case "prompt":
           write(`\n\n${at} harness ▸\n${text.trimEnd()}\n`);

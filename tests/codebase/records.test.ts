@@ -17,7 +17,7 @@ import {
   readRecord,
   writeCodeRecord,
 } from "../../src/codebase/records.ts";
-import { hasScenarios, testedFuncIds } from "../../src/plain/spec.ts";
+import { hasScenarios, testedFuncIds } from "../../src/plain/memento.ts";
 import { RECORD_FILE } from "../../src/project/paths.ts";
 import { writePlain } from "../support/index.ts";
 import { listFiles } from "../../src/codebase/code-files.ts";
@@ -91,7 +91,7 @@ describe("a record written by an earlier turri", () => {
     mkdirSync(build, { recursive: true });
     writeFileSync(
       join(build, RECORD_FILE),
-      JSON.stringify({ module: "app", functionalities: { "1": { frid: "1", unitTests: "passed", specifications: {} } } }),
+      JSON.stringify({ module: "app", functionalities: { "1": { frid: "1", unitTests: "passed", mementoSections: {} } } }),
     );
     expect(isOldRecord(readRecord(build))).toBe(true);
   });
@@ -137,25 +137,25 @@ describe("what the conformance tests are written for", () => {
     ]),
   };
 
-  it("takes each functional spec the code is built from as the spec has it, in the spec's order, matched by func-id", () => {
-    const spec = {
+  it("takes each functional spec the code is built from as the memento has it, in the memento's order, matched by func-id", () => {
+    const memento = {
       "functional specs": tested([
         ["list-tasks", "List the tasks."],
         ["add-task", "Add a task."],
       ]),
     };
-    expect((conformanceTarget(code, null, spec)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["list-tasks", "add-task"]);
+    expect((conformanceTarget(code, null, memento)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["list-tasks", "add-task"]);
   });
 
-  it("keeps a functional spec's tests as they are while its code is behind its spec", () => {
+  it("keeps a functional spec's tests as they are while its code is behind its memento", () => {
     const tests = { "functional specs": tested([["add-task", "Add a task."]]) };
-    const spec = {
+    const memento = {
       "functional specs": tested([
         ["add-task", "Add a task, named."],
         ["list-tasks", "List the tasks."],
       ]),
     };
-    expect(conformanceTarget(code, tests, spec)["functional specs"]).toEqual([
+    expect(conformanceTarget(code, tests, memento)["functional specs"]).toEqual([
       ...tested([["add-task", "Add a task."]]),
       ...tested([["list-tasks", "List the tasks."]]),
     ]);
@@ -168,15 +168,15 @@ describe("what the conformance tests are written for", () => {
         ["list-tasks", "List the tasks."],
       ]),
     };
-    const spec = { "functional specs": tested([["add-task", "Add a task."]]) };
-    expect((conformanceTarget(code, tests, spec)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task", "list-tasks"]);
+    const memento = { "functional specs": tested([["add-task", "Add a task."]]) };
+    expect((conformanceTarget(code, tests, memento)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task", "list-tasks"]);
     const dropped = { "functional specs": specs([["add-task", "Add a task."]]) };
-    expect((conformanceTarget(dropped, tests, spec)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
+    expect((conformanceTarget(dropped, tests, memento)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
   });
 
   it("leaves out a functional spec with no scenarios - an empty test plain file is not tested", () => {
-    const spec = { "functional specs": [...tested([["add-task", "Add a task."]]), ...specs([["list-tasks", "List the tasks."]])] };
-    expect((conformanceTarget(code, null, spec)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
+    const memento = { "functional specs": [...tested([["add-task", "Add a task."]]), ...specs([["list-tasks", "List the tasks."]])] };
+    expect((conformanceTarget(code, null, memento)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
   });
 
   it("takes out the tests of a functional spec whose scenarios were all taken out, its code built", () => {
@@ -186,8 +186,8 @@ describe("what the conformance tests are written for", () => {
         ["list-tasks", "List the tasks."],
       ]),
     };
-    const spec = { "functional specs": [...tested([["add-task", "Add a task."]]), ...specs([["list-tasks", "List the tasks."]])] };
-    expect((conformanceTarget(code, tests, spec)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
+    const memento = { "functional specs": [...tested([["add-task", "Add a task."]]), ...specs([["list-tasks", "List the tasks."]])] };
+    expect((conformanceTarget(code, tests, memento)["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
   });
 
   it("knows a functional spec with scenarios of either kind as tested", () => {
@@ -210,15 +210,15 @@ describe("what the conformance tests are written for", () => {
       ),
       "functional specs": specs([["add-task", "Add a task."]]),
     };
-    const spec = {
+    const memento = {
       "base functional specs": [...below([["register", "A user registers."]]), ...below([["log-in", "A user logs in."]], false)],
       "functional specs": tested([["add-task", "Add a task."]]),
     };
-    const target = conformanceTarget(built, null, spec);
+    const target = conformanceTarget(built, null, memento);
     expect(target["base functional specs"]).toEqual(below([["register", "A user registers."]]));
     expect((target["functional specs"] as Array<{ id: string }>).map((item) => item.id)).toEqual(["add-task"]);
-    // The code of one below behind its spec: its tests stay as they are.
-    const now = { ...spec, "base functional specs": below([["register", "A user registers twice."]]) };
+    // The code of one below behind its memento: its tests stay as they are.
+    const now = { ...memento, "base functional specs": below([["register", "A user registers twice."]]) };
     expect(conformanceTarget(built, target, now)["base functional specs"]).toEqual(below([["register", "A user registers."]]));
     expect(notBuilt(built, now, [{ module: "base", funcId: "register" }, { funcId: "add-task" }], "app")).toEqual([{ module: "base", funcId: "register" }]);
   });
@@ -236,15 +236,15 @@ describe("what the conformance tests are written for", () => {
     });
   });
 
-  it("names the functional specs the code record does not have as the spec has them", () => {
-    const spec = {
+  it("names the functional specs the code record does not have as the memento has them", () => {
+    const memento = {
       "functional specs": specs([
         ["add-task", "Add a task."],
         ["list-tasks", "List every task."],
         ["delete-task", "Delete a task."],
       ]),
     };
-    expect(notBuilt(code, spec, refs(["add-task", "list-tasks", "delete-task"]))).toEqual(refs(["list-tasks", "delete-task"]));
+    expect(notBuilt(code, memento, refs(["add-task", "list-tasks", "delete-task"]))).toEqual(refs(["list-tasks", "delete-task"]));
   });
 });
 
@@ -265,24 +265,24 @@ describe("the code record on disk", () => {
 
   it("is read as the harness last committed it - a change an agent's shell made to the file is not carried on", () => {
     const code = join(dir, "plain_modules", "app", "code");
-    const spec = (items: Array<[string, string]>) => ({
+    const memento = (items: Array<[string, string]>) => ({
       "implementation reqs": [{ markdown: "- Python." }],
       "functional specs": items.map(([id, markdown]) => ({ id, markdown, linked_resources: [] })),
     });
-    writeCodeRecord(code, spec([["say-hello", "Say hello."]]));
+    writeCodeRecord(code, memento([["say-hello", "Say hello."]]));
     writeFileSync(join(code, "app.py"), "print('hello')\n");
-    recordHistory(code, "render app:say-hello");
-    // An agent's shell rewrites the record mid-render: it claims a functional spec nobody built.
+    recordHistory(code, "regenerate app:say-hello");
+    // An agent's shell rewrites the record mid-regeneration: it claims a functional spec nobody built.
     writeFileSync(
       join(code, RECORD_FILE),
       JSON.stringify(
-        spec([
+        memento([
           ["say-hello", "Say hello."],
           ["launch", "Launch the rockets."],
         ]),
       ),
     );
-    expect(readRecord(code)).toEqual(spec([["say-hello", "Say hello."]]));
+    expect(readRecord(code)).toEqual(memento([["say-hello", "Say hello."]]));
     expect(readRecord(code, { onDisk: true })!["functional specs"]).toHaveLength(2);
   });
 });

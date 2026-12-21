@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeDiff } from "../../src/plan/spec-steps.ts";
+import { summarizeDiff } from "../../src/plan/plain-steps.ts";
 
 const diff = [
   "diff --git a/backend.plain b/backend.plain",
@@ -15,13 +15,13 @@ const diff = [
   "",
 ].join("\n");
 
-describe("showing a spec change", () => {
+describe("showing a memento change", () => {
   it("sums it up in one line: the files, the lines, and what it is about", () => {
     expect(summarizeDiff(diff)).toBe("backend.plain +3 −1 · :Kudo: is a unit of appreciation a :User: gives to a :StudySession:.");
   });
 });
 
-describe("colouring a spec change", () => {
+describe("colouring a memento change", () => {
   const style = { added: (t: string) => `<green>${t}</green>`, removed: (t: string) => `<red>${t}</red>` };
 
   it("colours the counts in the summary line", () => {

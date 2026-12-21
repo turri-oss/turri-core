@@ -1,5 +1,5 @@
 ---
-name: debug-specs
+name: debug-memento
 description: >-
   Investigate a bug observed in the running application by reading the generated
   code in plain_modules/, tracing the issue back to the ***plain, and fixing only
@@ -8,7 +8,7 @@ description: >-
 allowed-tools: [read, write, edit, bash, ls, grep, find]
 ---
 
-# Debug Specs
+# Debug the Memento
 
 ## When to Use
 

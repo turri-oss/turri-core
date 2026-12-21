@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MarshalledPlainSource } from "../../src/plain/spec.ts";
+import type { MarshalledPlainSource } from "../../src/plain/memento.ts";
 import { codeTree } from "../../src/codebase/records.ts";
 import { pureRenames, relabelled, renameText } from "../../src/plan/renames.ts";
 

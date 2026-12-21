@@ -4,6 +4,11 @@ import type { Job } from "../../src/pulses/jobs.ts";
 import { TURRI_IDENTITY } from "../../src/chat/chat-context.ts";
 
 describe("what the chat is told it is", () => {
+  it("distinguishes the shared memento from one implementation and a functional spec", () => {
+    expect(TURRI_IDENTITY).toContain("Code is one implementation. The memento defines the set of valid implementations.");
+    expect(TURRI_IDENTITY).toContain("***plain is the language you write the memento in.");
+    expect(TURRI_IDENTITY).toContain("preserve what it changes and why it matters");
+  });
   it("knows a job is a pulse - whatever a project's files still call them - and names no front end's views of its own", () => {
     expect(TURRI_IDENTITY).toContain("A pulse is one unit of work regenerating the code");
     expect(TURRI_IDENTITY).toContain("the job_id a tool takes is a pulse's id");

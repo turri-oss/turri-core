@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { afterCommand, beforeCommand, type AuditScope } from "../../src/sandbox/audit.ts";
 import { conversationCommand, conversationWriting, resetConversationWrites } from "../../src/sandbox/conversation-writes.ts";
-import { applySpecDiff } from "../../src/regenerate/spec-diff.ts";
+import { applyPlainDiff } from "../../src/regenerate/plain-diff.ts";
 
 /**
  * The audit after every agent command, on every platform: what the role may not change inside the project is put
@@ -45,7 +45,7 @@ afterEach(() => {
 const coder = (): AuditScope => ({ project, module: app, write: [join(app, "code")], readOnly: [] });
 
 describe("what the role may not change", () => {
-  it("puts back the specs, the config and the testing scripts - changed, deleted or added to", () => {
+  it("puts back the mementos, the config and the testing scripts - changed, deleted or added to", () => {
     const before = beforeCommand(coder());
     writeFileSync(join(project, "app.plain"), "***definitions***\n- :App: is something else.\n");
     unlinkSync(join(project, "config.yaml"));
@@ -133,8 +133,8 @@ describe("what the role may not change", () => {
     expect(readFileSync(join(app, "tests", "test_app.py"), "utf8")).toBe("def test(): pass\n");
   });
 
-  it("leaves the specs where they are when the role writes the project's own folder, and still puts back a change to them", () => {
-    // A folder that is both the project and what the role writes: each spec seen once, as the project's, never as new.
+  it("leaves the mementos where they are when the role writes the project's own folder, and still puts back a change to them", () => {
+    // A folder that is both the project and what the role writes: each functional spec seen once, as the project's, never as new.
     const before = beforeCommand({ project, module: app, write: [project], readOnly: [] });
     writeFileSync(join(project, "notes.txt"), "mine\n");
     expect(afterCommand(before).putBack).toEqual([]);
@@ -156,9 +156,9 @@ describe("what the role may not change", () => {
 });
 
 describe("what the conversation changes while an agent's command runs", () => {
-  it("leaves a spec the conversation edited meanwhile, and still puts back what the command changed", () => {
+  it("leaves a memento the conversation edited meanwhile, and still puts back what the command changed", () => {
     const before = beforeCommand(coder());
-    // The person's model edits the spec while the agent's command runs - and the command changes the config.
+    // The person's model edits the memento while the agent's command runs - and the command changes the config.
     const done = conversationWriting([join(project, "app.plain")]);
     writeFileSync(join(project, "app.plain"), "***definitions***\n- :App: is an app the person changed.\n");
     done();
@@ -171,7 +171,7 @@ describe("what the conversation changes while an agent's command runs", () => {
 
   // The clock's millisecond is all the audit orders them by: what the conversation did that ended in the millisecond the
   // command began may have come after it, and the person's edit is never undone on a guess.
-  it("leaves a spec the conversation edited in the millisecond the command began", () => {
+  it("leaves a memento the conversation edited in the millisecond the command began", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
     try {
       const before = beforeCommand(coder());
@@ -199,7 +199,7 @@ describe("what the conversation changes while an agent's command runs", () => {
     }
   });
 
-  it("puts back a spec the conversation wrote before the command began, as the command's change", () => {
+  it("puts back a memento the conversation wrote before the command began, as the command's change", () => {
     conversationWriting([join(project, "app.plain")])();
     // A moment later: the command begins after the conversation's write has ended.
     const ended = Date.now();
@@ -222,10 +222,10 @@ describe("what the conversation changes while an agent's command runs", () => {
     expect(readFileSync(join(project, "test_scripts", "run_unittests_python.sh"), "utf8")).toBe("python3 -m pytest\n");
   });
 
-  it("leaves a spec diff the conversation applied meanwhile", () => {
+  it("leaves a ***plain diff the conversation applied meanwhile", () => {
     execFileSync("git", ["init", "-q"], { cwd: project });
     const before = beforeCommand(coder());
-    applySpecDiff("--- a/app.plain\n+++ b/app.plain\n@@ -1,2 +1,2 @@\n ***definitions***\n-- :App: is an app.\n+- :App: is a better app.\n", project);
+    applyPlainDiff("--- a/app.plain\n+++ b/app.plain\n@@ -1,2 +1,2 @@\n ***definitions***\n-- :App: is an app.\n+- :App: is a better app.\n", project);
     const result = afterCommand(before);
     expect(result.conversation).toEqual(["app.plain"]);
     expect(readFileSync(join(project, "app.plain"), "utf8")).toContain("a better app");
@@ -238,7 +238,7 @@ describe("what changes where the OS sandbox let the command write nothing", () =
 
   it("leaves a person's ***plain edit made in an editor while the command ran, and still puts back what the command could reach", () => {
     const before = beforeCommand(walled());
-    // The person saves the spec in an editor - no chat, so nothing marks it - and the command touches the code record.
+    // The person saves the memento in an editor - no chat, so nothing marks it - and the command touches the code record.
     writeFileSync(join(project, "app.plain"), "***definitions***\n- :App: is an app the person changed in an editor.\n");
     writeFileSync(join(app, "code", ".turri.json"), '{"frids":["2"]}\n');
     const result = afterCommand(before);

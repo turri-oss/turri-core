@@ -1,5 +1,5 @@
 import { load as loadYaml } from "js-yaml";
-import { extractConceptsFromSpecText, DEFAULT_CONCEPTS } from "./concepts.ts";
+import { extractConceptsFromText, DEFAULT_CONCEPTS } from "./concepts.ts";
 import { PlainSyntaxError } from "./errors.ts";
 import { getLoadedTemplates } from "./files.ts";
 import { renderPlainSource } from "./liquid.ts";
@@ -7,7 +7,7 @@ import { parseMarkdown, type LinkedResource } from "./markdown.ts";
 import { findLinkedResources } from "./linked-resources.ts";
 import { normalizeLineEndings, restoreStrippedLines } from "./frontmatter.ts";
 import { processSectionCodeVariables } from "./marshall.ts";
-import { ACCEPTANCE_TEST_HEADING, CONFORMANCE_TEST_HEADING, isSemanticId, type CodeVariable, type ScenarioItem } from "./spec.ts";
+import { ACCEPTANCE_TEST_HEADING, CONFORMANCE_TEST_HEADING, isSemanticId, type CodeVariable, type ScenarioItem } from "./memento.ts";
 
 /**
  * Port of test_plain_file.py: test plain files, the conformance and acceptance scenarios of one functionality.
@@ -220,7 +220,7 @@ export function findScenarioLinkedResources(scenario: Scenario, templateDirs: st
 }
 
 /**
- * Parse the text of a test plain file. Liquid runs as on a spec plain file, with the same template folders; every
+ * Parse the text of a test plain file. Liquid runs as on a module file, with the same template folders; every
  * link in a scenario is resolved against them. Concepts are not checked here, see `validateScenarioConcepts`.
  */
 export function parseTestPlainFileSource(
@@ -257,7 +257,7 @@ export function parseTestPlainFileSource(
 export function validateScenarioConcepts(file: TestPlainFile, concepts: Set<string>): string[] {
   const errors: string[] = [];
   for (const scenario of scenariosOf(file)) {
-    for (const concept of new Set(extractConceptsFromSpecText(scenario.text))) {
+    for (const concept of new Set(extractConceptsFromText(scenario.text))) {
       if (!concepts.has(concept) && !DEFAULT_CONCEPTS.has(concept)) {
         errors.push(`${at(scenario.lineNumber, file.name)}: Concept ${concept} used in scenario \`${scenario.id}\` is not defined in module '${file.module}'.`);
       }

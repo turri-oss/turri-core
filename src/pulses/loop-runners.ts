@@ -1,7 +1,7 @@
 import { describePlainDiffConformance, regeneratePlainDiffConformance } from "../conformance/index.ts";
 import { landWork, writeTestsRecord } from "../codebase/index.ts";
 import type { JobCases, TouchedSpec } from "../plan/index.ts";
-import { describeSpecChange, describePlainDiff, regeneratePlainDiff } from "../regenerate/index.ts";
+import { describeMementoChange, describePlainDiff, regeneratePlainDiff } from "../regenerate/index.ts";
 import type { PulseCases } from "../ledger/index.ts";
 import type { JobRunner } from "./loop-types.ts";
 
@@ -9,7 +9,7 @@ export const defaultConformanceRunner: JobRunner = async (job, onDelta) => {
   const result = await regeneratePlainDiffConformance({
     plainFile: job.plainFile,
     diff: job.planned.step.textDiff,
-    change: describeSpecChange(job.planned.step.changes, job.moduleName),
+    change: describeMementoChange(job.planned.step.changes, job.moduleName),
     cwd: job.cwd,
     applied: "already applied",
     memento: job.memento,
@@ -25,12 +25,12 @@ export const defaultConformanceRunner: JobRunner = async (job, onDelta) => {
   return {
     landed: result.passed,
     report: describePlainDiffConformance(result),
-    ...(result.specGaps !== undefined ? { specGaps: result.specGaps } : {}),
+    ...(result.mementoGaps !== undefined ? { mementoGaps: result.mementoGaps } : {}),
     ...(result.stoppedAt !== null ? { stoppedAt: result.stoppedAt } : {}),
   };
 };
 
-/** The functional specs a pulse covers, by case, each with the module whose spec it is: a host's to light and mark. */
+/** The functional specs a pulse covers, by case, each with the module whose memento it is: a host's to light and mark. */
 export function pulseCases(cases: JobCases, moduleName: string): PulseCases {
   const of = (specs: TouchedSpec[]) => specs.map((spec) => ({ module: spec.module ?? moduleName, funcId: spec.funcId }));
   return { add: of(cases.add), patch: of(cases.patch), again: of(cases.again), delete: of(cases.delete) };
@@ -57,7 +57,7 @@ export const defaultRunner: JobRunner = async (job, onDelta) => {
     landed: result.passed,
     report: describePlainDiff(result),
     story: codeStory(result),
-    ...(result.specGaps !== undefined ? { specGaps: result.specGaps } : {}),
+    ...(result.mementoGaps !== undefined ? { mementoGaps: result.mementoGaps } : {}),
     ...(result.stoppedAt !== null ? { stoppedAt: result.stoppedAt } : {}),
   };
 };

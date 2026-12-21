@@ -69,7 +69,7 @@ describe("a coding agent that has written nothing", () => {
     expect(result.passed).toBe(true);
   });
 
-  it("making a spec change is asked once - for a draft, or why the change needs no code", async () => {
+  it("making a memento change is asked once - for a draft, or why the change needs no code", async () => {
     silent = true;
     writePlain(dir, "app.plain", plain(["# one\nOne."]));
     const diff = ["diff --git a/app.plain b/app.plain", "--- a/app.plain", "+++ b/app.plain", "@@ -8 +8,4 @@", " One.", "+", "+# two", "+Two.", ""].join("\n");

@@ -1,7 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { confinedTools, runStructuredAgent } from "../agent/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { REVIEWER_CALLS } from "./reviewer-session.ts";
 
 /**
@@ -9,7 +9,7 @@ import { REVIEWER_CALLS } from "./reviewer-session.ts";
  * opinionated, hard to satisfy - sends them back with everything it finds; after the first review that sends
  * them back, the arbiter weighs what each one found before any of it goes back. It is the distinguished engineer
  * who balances the trade-offs: the tests have to be good, and time lost chasing perfect ones is lost too. It
- * upholds a problem when the reviewer is right - a behaviour the spec states is untested, or a test cannot
+ * upholds a problem when the reviewer is right - a behaviour the memento states is untested, or a test cannot
  * fail - and dismisses it when it is out of scope or a nitpick. Only what it upholds goes back; when it upholds
  * nothing, the tests are approved as they are. Read-only, like the reviewer.
  */
@@ -29,7 +29,7 @@ export const REVIEW_LIMIT = 2;
 export interface ReviewedProblem {
   file: string;
   test?: string;
-  /** "wrong" is the code's: it does not do what the spec says. The unit review raises it; the conformance review does not. */
+  /** "wrong" is the code's: it does not do what the memento says. The unit review raises it; the conformance review does not. */
   kind: "missing" | "bad" | "wrong";
   what: string;
   blocking?: boolean;
@@ -42,7 +42,7 @@ export interface ArbiterRuling<P extends ReviewedProblem = ReviewedProblem> {
 }
 
 export interface ArbiterOptions<P extends ReviewedProblem> {
-  /** "the unit tests of functionality 3", "the conformance tests of the spec change". */
+  /** "the unit tests of functionality 3", "the conformance tests of the memento change". */
   subject: string;
   /** Where it works, and what it may read: the tests and the code. */
   workdir: string;
@@ -51,8 +51,8 @@ export interface ArbiterOptions<P extends ReviewedProblem> {
   uphold: string;
   /** The test files the work added or changed. */
   changed: string[];
-  /** The specification the work built, as the reviewer had it - shown as it is given. */
-  spec: string;
+  /** The memento the work built, as the reviewer had it - shown as it is given. */
+  memento: string;
   /** What the work wrote: the diff of its folder from where it started (`workDiff`). */
   code?: string;
   /** The problems the latest review raised. */
@@ -68,10 +68,10 @@ export function problemLine(problem: ReviewedProblem): string {
   return `${problem.blocking === true ? "BLOCKING · " : ""}${problem.kind.toUpperCase()} · ${problem.file}${problem.test ? ` · ${problem.test}` : ""}: ${problem.what.trim()}`;
 }
 
-/** The arbiter's prompt: the spec, the reviews so far, and the latest one's problems, numbered. */
+/** The arbiter's prompt: the memento, the reviews so far, and the latest one's problems, numbered. */
 export function arbiterPrompt<P extends ReviewedProblem>(options: Omit<ArbiterOptions<P>, "label" | "model" | "onDelta">): string {
   const code = options.code?.trim() ?? "";
-  return renderPrompt("regenerate/arbiter", {
+  return formatPrompt("regenerate/arbiter", {
     subject: options.subject,
     firstTime: options.history.length === 0,
     once: options.history.length === 1,
@@ -85,7 +85,7 @@ export function arbiterPrompt<P extends ReviewedProblem>(options: Omit<ArbiterOp
     problems: options.problems.map((problem, index) => `${index + 1}. ${problemLine(problem)}`).join("\n"),
     anyChanged: options.changed.length > 0,
     changed: options.changed.join("\n"),
-    spec: options.spec.trim(),
+    memento: options.memento.trim(),
     hasCode: options.code !== undefined,
     anyCode: code !== "",
     code,
@@ -142,7 +142,7 @@ export async function arbitrateReview<P extends ReviewedProblem>(options: Arbite
       task: arbiterPrompt(options),
       budget: { calls: REVIEWER_CALLS, finish: ["submit_ruling"] },
     },
-    { received: () => ruling !== undefined, reminder: () => renderPrompt("regenerate/arbiter-no-ruling"), onDelta: options.onDelta },
+    { received: () => ruling !== undefined, reminder: () => formatPrompt("regenerate/arbiter-no-ruling"), onDelta: options.onDelta },
   );
   return ruling;
 }

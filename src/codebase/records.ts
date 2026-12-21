@@ -13,14 +13,14 @@ import {
   TEST_PLAIN_FILES,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
-  type SpecificationItem,
+  type MementoItem,
 } from "../plain/index.ts";
 import { committedText } from "./lineage.ts";
 
 /**
  * What a module is built from, in two records - see docs/regenerating.md.
  *
- * - The code record, `code/.turri.json`: the spec the code is built from, without what is only
+ * - The code record, `code/.turri.json`: the memento the code is built from, without what is only
  *   for conformance - the test reqs, the test plain files, and each functional spec's scenarios.
  * - The tests record, `tests/.turri.json`: the functional specs the conformance tests are
  *   written for - a subset of the code record's, each with its func-id and its scenarios - the
@@ -39,7 +39,7 @@ import { readTakeOut, writeTakeOut, type TakeOut } from "./code-map.ts";
 
 /**
  * A functional spec in the code record marked to regenerate again: its code is built, and is to be regenerated again
- * all the same - `regenerate` with functionalities named. The mark makes the record differ from the spec at that item,
+ * all the same - `regenerate` with functionalities named. The mark makes the record differ from the memento at that item,
  * so the work loop plans it as it plans any change, and the job that regenerates it writes the item back without it.
  */
 export const REGENERATE_AGAIN = "regenerate_again";
@@ -67,7 +67,7 @@ export function marksTestsAgain(item: unknown): boolean {
   return marksRegenerateAgain(item) || marksConformAgain(item);
 }
 
-type Item = SpecificationItem & { id?: string; module?: string; [CONFORMANCE_TESTS]?: unknown[]; [ACCEPTANCE_TESTS]?: unknown[] };
+type Item = MementoItem & { id?: string; module?: string; [CONFORMANCE_TESTS]?: unknown[]; [ACCEPTANCE_TESTS]?: unknown[] };
 
 const itemsOf = (tree: MarshalledPlainSource | null | undefined, heading: string): Item[] => ((tree?.[heading] as Item[] | undefined) ?? []).slice();
 
@@ -82,7 +82,7 @@ function withoutScenarios(item: Item): Item {
   return rest;
 }
 
-/** The spec as the code is built from it: no test reqs, no test plain files, and no scenarios on the functional specs. */
+/** The memento as the code is built from it: no test reqs, no test plain files, and no scenarios on the functional specs. */
 export function codeTree(tree: MarshalledPlainSource): MarshalledPlainSource {
   const { [TEST_REQUIREMENTS]: _testReqs, [TEST_PLAIN_FILES]: _testPlainFiles, ...rest } = tree;
   return withoutEmpty({
@@ -131,9 +131,9 @@ export function digestOf(bytes: Buffer): string {
 }
 
 /**
- * A module's tree with the hash of each linked resource's content beside its link: the file is part of the spec,
+ * A module's tree with the hash of each linked resource's content beside its link: the file is part of the memento,
  * so a change to what it holds is a change to the item that links it - and, a definition linking it, to every
- * functional spec using the concept. Found as the parser finds it: the spec's own folder first, then the other
+ * functional spec using the concept. Found as the parser finds it: the memento's own folder first, then the other
  * template folders, then the current directory.
  */
 export function withResourceDigests(tree: MarshalledPlainSource, dirs: string[]): MarshalledPlainSource {
@@ -154,13 +154,13 @@ export function withResourceDigests(tree: MarshalledPlainSource, dirs: string[])
 }
 
 /**
- * A record written before linked resources were hashed, with the hashes of `spec` where its links are the same:
+ * A record written before linked resources were hashed, with the hashes of `memento` where its links are the same:
  * what it was built from is taken to be the resource as it is now, rather than every item linking one built again.
  */
-export function adoptDigests(record: MarshalledPlainSource | null, spec: MarshalledPlainSource): MarshalledPlainSource | null {
+export function adoptDigests(record: MarshalledPlainSource | null, memento: MarshalledPlainSource): MarshalledPlainSource | null {
   if (record === null) return null;
   const digests = new Map<string, string>();
-  mapResources(spec, (resource) => {
+  mapResources(memento, (resource) => {
     if (resource.digest !== undefined) digests.set(`${resource.text}\n${resource.target}`, resource.digest);
     return resource;
   });
@@ -175,7 +175,7 @@ export function adoptDigests(record: MarshalledPlainSource | null, spec: Marshal
 const taggedWith = (items: Item[], module: string): Item[] => items.map((item) => (item.module !== undefined ? item : { ...item, module }));
 
 /**
- * The spec a codebase is built from: the spec of its whole requires chain, as its code holds it. A
+ * The memento a codebase is built from: the memento of its whole requires chain, as its code holds it. A
  * codebase is built on the code of the modules below it, so its code implements their definitions and
  * implementation reqs too: those come tagged with their module, bottom of the chain first, and the
  * module's own untagged after them. An item a lower module already has - the same text, from an import
@@ -252,24 +252,28 @@ export function rerootedRecord(source: MarshalledPlainSource, oldTop: string, ne
 
 /**
  * What the conformance tests are to be written for, now: of the functional specs the code is built
- * from, those with scenarios, each as the spec has it now with its scenarios - and the code's
- * definitions and implementation reqs, with the test reqs as the spec has them now. In the spec's order, a functional
+ * from, those with scenarios, each as the memento has it now with its scenarios - and the code's
+ * definitions and implementation reqs, with the test reqs as the memento has them now. In the memento's order, a functional
  * spec matched to the code and the tests by its func-id. One whose scenarios are all taken out loses its tests.
  *
  * Conformance follows the code, never goes ahead of it: a functional spec whose code is not caught up
- * with the spec - its text in the code record is not the spec's, the code record does not have it at
+ * with the memento - its text in the code record is not the memento's, the code record does not have it at
  * all, or has it marked to regenerate again - stays as the tests record has it, until the code lands. Its tests are
- * taken out only once the spec and the code have both dropped it. Tests marked to regenerate again with their code
+ * taken out only once the memento and the code have both dropped it. Tests marked to regenerate again with their code
  * (`regenerateAgain`) differ from the target once the code lands: written against the code it replaced, they are
- * conformance work again, though the spec's text never changed.
+ * conformance work again, though the memento's text never changed.
  */
-export function conformanceTarget(code: MarshalledPlainSource | null, tests: MarshalledPlainSource | null, spec: MarshalledPlainSource): MarshalledPlainSource {
+export function conformanceTarget(
+  code: MarshalledPlainSource | null,
+  tests: MarshalledPlainSource | null,
+  memento: MarshalledPlainSource,
+): MarshalledPlainSource {
   // The codebase's own functional specs, and - in their own section - those of the modules below it: the tip's
   // conformance suite holds the tests of the whole chain.
   const section = (heading: string): Item[] => {
     const built = new Map(itemsOf(code, heading).map((item) => [identityOf(item), item]));
-    const now = itemsOf(spec, heading);
-    const inSpec = new Set(now.map(identityOf));
+    const now = itemsOf(memento, heading);
+    const inMemento = new Set(now.map(identityOf));
     const tested = itemsOf(tests, heading);
     const testedById = new Map(tested.map((item) => [identityOf(item), item]));
     const specs: Item[] = [];
@@ -279,19 +283,19 @@ export function conformanceTarget(code: MarshalledPlainSource | null, tests: Mar
         if (hasScenarios(current)) specs.push(current);
         continue;
       }
-      // The code is behind the spec here - built from other text, not built, or being regenerated again: its tests stay
+      // The code is behind the memento here - built from other text, not built, or being regenerated again: its tests stay
       // as they are until it catches up.
       const kept = testedById.get(identityOf(current));
       if (kept !== undefined) specs.push(kept);
     }
-    // Taken out of the spec, its tests go once the code has dropped it too.
-    for (const kept of tested) if (!inSpec.has(identityOf(kept)) && built.has(identityOf(kept))) specs.push(kept);
+    // Taken out of the memento, its tests go once the code has dropped it too.
+    for (const kept of tested) if (!inMemento.has(identityOf(kept)) && built.has(identityOf(kept))) specs.push(kept);
     return specs;
   };
   return withoutEmpty({
     [DEFINITIONS]: itemsOf(code, DEFINITIONS),
     [NON_FUNCTIONAL_REQUIREMENTS]: itemsOf(code, NON_FUNCTIONAL_REQUIREMENTS),
-    [TEST_REQUIREMENTS]: itemsOf(spec, TEST_REQUIREMENTS),
+    [TEST_REQUIREMENTS]: itemsOf(memento, TEST_REQUIREMENTS),
     [FUNCTIONAL_REQUIREMENTS]: section(FUNCTIONAL_REQUIREMENTS),
     [BASE_FUNCTIONAL_SPECS]: section(BASE_FUNCTIONAL_SPECS),
   });
@@ -305,7 +309,7 @@ export interface SpecRef {
 
 /**
  * Of the functional specs given, those the code record does not have as `tree` has them - not built, or built from
- * other text: no conformance test can be written for them yet. `tree` is a spec, or what conformance tests are written
+ * other text: no conformance test can be written for them yet. `tree` is a memento, or what conformance tests are written
  * for; `module` the codebase's own, whose functional specs carry no module of their own.
  */
 export function notBuilt(code: MarshalledPlainSource | null, tree: MarshalledPlainSource, specs: SpecRef[], module?: string): SpecRef[] {

@@ -620,10 +620,10 @@ export interface JobCases {
 export interface JobDetails {
     commit?: string;
     landed?: boolean;
+    mementoGaps?: MementoGap[];
     notBuilt?: string;
     passed?: boolean;
     skipped?: boolean;
-    specGaps?: SpecGap[];
     stoppedAt?: "unit tests" | "conformance";
     story?: string;
 }
@@ -1162,6 +1162,14 @@ export interface MarkedPage extends MapPage {
 
 // @public
 export const MAX_CHATS = 9;
+
+// @public
+export interface MementoGap {
+    // (undocumented)
+    assumption: string;
+    // (undocumented)
+    question: string;
+}
 
 // @public (undocumented)
 export const MILESTONE_ENTRY = "turri_milestone";
@@ -1822,14 +1830,6 @@ export interface SpecConflict {
         plainFile: string;
         text: string;
     }>;
-}
-
-// @public
-export interface SpecGap {
-    // (undocumented)
-    assumption: string;
-    // (undocumented)
-    question: string;
 }
 
 // @public

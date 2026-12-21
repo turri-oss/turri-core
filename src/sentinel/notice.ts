@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Job } from "../pulses/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 
 /**
  * The sentinel's name and its notices - what it puts to the person - with nothing else: the session's chats (chats.ts)
@@ -94,10 +94,10 @@ export function noticeTask(notice: Notice, answer: NoticeAnswer): string | undef
   if ("dismiss" in answer || "ignore" in answer) return undefined;
   const about = notice.module !== undefined ? `${notice.module}${notice.pulse !== undefined ? ` pulse ${notice.pulse}` : ""}` : "the work";
   if ("steer" in answer)
-    return renderPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: true, steer: answer.steer.trim(), label: "", task: "" });
+    return formatPrompt("chat/notice-answer", { about, notice: describeNotice(notice), steered: true, steer: answer.steer.trim(), label: "", task: "" });
   const action = typeof answer.action === "number" ? notice.actions[answer.action] : notice.actions.find((candidate) => candidate.label === answer.action);
   if (action === undefined) return undefined;
-  return renderPrompt("chat/notice-answer", {
+  return formatPrompt("chat/notice-answer", {
     about,
     notice: describeNotice(notice),
     steered: false,
@@ -114,7 +114,7 @@ export function noticeTask(notice: Notice, answer: NoticeAnswer): string | undef
 export function ignoredGuidance(notice: Notice): string {
   const about = notice.module !== undefined ? ` in ${notice.module}` : "";
   const shows = notice.evidence.length > 0 ? ` (${notice.evidence.join("; ")})` : "";
-  return renderPrompt("sentinel/ignored-guidance", { about, summary: notice.summary, shows });
+  return formatPrompt("sentinel/ignored-guidance", { about, summary: notice.summary, shows });
 }
 
 /** A notice in words: its summary, its evidence and what can be done - for the agent, the log and a chat without a card. */

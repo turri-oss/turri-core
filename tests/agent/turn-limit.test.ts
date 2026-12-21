@@ -66,12 +66,12 @@ describe("an agent's turn", () => {
     expect(reply).toContain("[the turn was stopped: its 1 second were up]");
   });
 
-  it("is not timed for a session a render did not start - the conversation, a skill's agent", async () => {
+  it("is not timed for a session a pulse did not start - the conversation, a skill's agent", async () => {
     const { session, prompts, aborted } = slowSession();
-    const reply = ask(session, "Write the spec.");
+    const reply = ask(session, "Write the memento.");
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(aborted()).toBe(0);
-    expect(prompts[0]).toBe("Write the spec.");
+    expect(prompts[0]).toBe("Write the memento.");
     await session.abort();
     await reply;
   });

@@ -11,7 +11,7 @@ import {
   EFFECT_TEXT,
   globalConfigDir,
   LEGACY_CONFIG_FILE,
-  modelSpec,
+  formatModelChoice,
   moduleConfigFile,
   moduleConfigsOf,
   overriddenBy,
@@ -25,7 +25,7 @@ import {
   settingTakes,
   shownGlobalConfigFile,
   shownValue,
-  splitModelSpec,
+  parseModelChoice,
   THINKING_LEVELS,
   TurriError,
   usesLegacyConfig,
@@ -51,7 +51,7 @@ import { loadRules } from "../prompts/index.ts";
 /** What a change does to turri as it runs, beside the file: each says what it did, or nothing. */
 export interface LiveHooks {
   /** The chat's model is now this - provider/id:thinking - or, undefined, no longer set in the file. */
-  chatModel(spec: string | undefined, ctx: ExtensionContext): Promise<string | undefined>;
+  chatModel(modelId: string | undefined, ctx: ExtensionContext): Promise<string | undefined>;
   /** How many pulses run at once: the number, or the machine's default. */
   parallelJobs(count: number | undefined): string | undefined;
   /** harness-model changed: every chat of the person's put on it. */
@@ -61,7 +61,7 @@ export interface LiveHooks {
 /** What a written setting changes as turri runs, outside any chat: the session's. */
 export interface WriteHooks {
   /** The chat that changed it switches to its model - provider/id:thinking - or, undefined, no longer set in the file. */
-  chatModel?(spec: string | undefined): Promise<string | undefined>;
+  chatModel?(modelId: string | undefined): Promise<string | undefined>;
   /** harness-model changed: every chat of the person's put on it, not only the one that changed it. */
   harnessChanged?(): Promise<void>;
   /** How many pulses run at once: the number, or the machine's default. */
@@ -77,14 +77,14 @@ const globalRefusal = (setting: Setting): string | undefined =>
  * Write a setting - or unset it, `value` undefined - into config.turri.yaml, `module`'s own file, or (`options.global`)
  * the person's ~/.turri/config.turri.yaml, and change live what turri fixed at its start: the AWS region a Bedrock model
  * needs, a model the session was opened with giving way to the file's, the chat's model, how many pulses run at once.
- * Says what it did and when it takes effect. `chatSpec`: the chat's model as the file has it now.
+ * Says what it did and when it takes effect. `chatModelChoice`: the chat's model as the file has it now.
  */
 export async function changeSetting(
   cwd: string,
   setting: Setting,
   value: unknown,
   module: string | undefined,
-  hooks: WriteHooks & { chatSpec?: () => string | undefined },
+  hooks: WriteHooks & { chatModelChoice?: () => string | undefined },
   options: { global?: boolean } = {},
 ): Promise<{ file: string; said: string }> {
   const global = options.global === true;
@@ -110,7 +110,7 @@ export async function changeSetting(
   if ((setting.key === "harness-model" || setting.key === "models.chat") && !projectOverrides) {
     const gave = givenWay(cwd, "harnessModel", "the harness model");
     if (gave !== undefined) notes.push(gave);
-    const said = await hooks.chatModel?.(hooks.chatSpec?.());
+    const said = await hooks.chatModel?.(hooks.chatModelChoice?.());
     if (said !== undefined) notes.push(said);
     await hooks.harnessChanged?.();
   }
@@ -139,7 +139,7 @@ export async function changeSetting(
 
 /** A model this session was opened with, given way to the file's: said, or nothing when there was none. */
 export function givenWay(cwd: string, which: "codingModel" | "harnessModel", what: string): string | undefined {
-  const given = modelSpec(configOverrides(cwd)[which]);
+  const given = formatModelChoice(configOverrides(cwd)[which]);
   if (given === undefined) return undefined;
   dropConfigOverride(cwd, which);
   return `Chosen this session, and given way to the config: ${what} this session was opened with, ${given}.`;
@@ -181,7 +181,7 @@ export interface SettingsOptions {
   /** The ***plain rules there are, by name - what rules-off takes. */
   rules: () => string[];
   /** The chat's model, provider/id:thinking, after a change - read as the file has it now. */
-  chatSpec: () => string | undefined;
+  chatModelChoice: () => string | undefined;
   live: LiveHooks;
   /** pi's own settings menu opened, where the screen has one: true once opened - absent, there is none. */
   openPiMenu?: () => boolean;
@@ -283,8 +283,8 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
         value,
         module,
         {
-          chatModel: (spec) => options.live.chatModel(spec, ctx),
-          chatSpec: options.chatSpec,
+          chatModel: (modelId) => options.live.chatModel(modelId, ctx),
+          chatModelChoice: options.chatModelChoice,
           parallelJobs: options.live.parallelJobs,
           ...(options.live.harnessChanged !== undefined ? { harnessChanged: options.live.harnessChanged } : {}),
         },
@@ -328,7 +328,7 @@ export function registerSettings(pi: ExtensionAPI, options: SettingsOptions): vo
       case "model": {
         const model = await pick(reachable(ctx));
         // Typed with its level - provider/id:low - it is whole already.
-        if (model === undefined || model === "unset" || splitModelSpec(model).thinking !== undefined) return model;
+        if (model === undefined || model === "unset" || parseModelChoice(model).thinking !== undefined) return model;
         const level = await ctx.ui.select(`${model} - how hard it thinks`, [...THINKING_LEVELS, "the role's own level"]);
         if (level === undefined) return undefined;
         return level === "the role's own level" ? model : `${model}:${level}`;

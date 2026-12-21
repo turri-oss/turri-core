@@ -8,7 +8,7 @@ description: >-
 allowed-tools: [read, write, edit, ls, grep, find]
 ---
 
-# Resolve Spec Conflict
+# Resolve Memento Conflict
 
 ## When This Applies
 
@@ -94,7 +94,7 @@ Before adding a new functional spec, run through this quick conflict check:
 - [ ] Root cause diagnosed (implementation / tests / true conflict)
 - [ ] Resolution strategy chosen and applied
 - [ ] Revised functional specs are language-agnostic
-- [ ] Revised functional specs trimmed per `concise-specs.md` — added disambiguation stays as short as it can be
+- [ ] Revised functional specs trimmed per `concise-memento.md` — added disambiguation stays as short as it can be
 - [ ] Revised functional specs each imply ≤ 200 LOC
 - [ ] No new conflicts introduced by the fix
 - [ ] Chronological ordering preserved

@@ -1,6 +1,6 @@
 # Take out the code of these functional specs
 
-`{{folder}}` is the person's application, and turri builds part of it from a ***plain spec. That part is to be built
+`{{folder}}` is the person's application, and turri builds part of it from a ***plain module. That part is to be built
 again from scratch: the next agent writes the code of every functional spec below anew. Before it does, you take
 their code out - and nothing else.
 

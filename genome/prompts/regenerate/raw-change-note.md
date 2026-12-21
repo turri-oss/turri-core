@@ -1,4 +1,4 @@
-{{!-- Said above a spec change given as the raw diff of the .plain files. `scenarios`: the agent is the conformance
+{{!-- Said above a memento change given as the raw diff of the .plain files. `scenarios`: the agent is the conformance
 agent, whose diff has the test plain files in it too. --}}
 The change could not be told section by section, so it is the diff of the .plain files, as the person made it. There,
 each section is headed by its name in stars: ***definitions*** is <definitions>, ***implementation reqs*** is

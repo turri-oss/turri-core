@@ -96,22 +96,22 @@ function haltAfterFailure(state: ModuleState, running: RunningPulse, job: Job | 
   const scripts = scriptsKey(state);
   if (track === "conformance")
     state.conformanceHalted = {
-      why: `${why} - its conformance tests are written again once the spec, the code or its testing scripts change, or they are asked for again`,
+      why: `${why} - its conformance tests are written again once the memento, the code or its testing scripts change, or they are asked for again`,
       key: conformanceKey(state),
       scripts,
     };
-  let specKey = "";
+  let mementoKey = "";
   try {
-    specKey = keyOf(chainMemento(state.chain));
+    mementoKey = keyOf(chainMemento(state.chain));
   } catch {
-    /* A broken spec halts it all the same. */
+    /* A broken memento halts it all the same. */
   }
   state.halted = {
     why:
       track === "conformance"
         ? `${why} - nothing more is built on it until its conformance tests pass`
-        : `${why} - it runs again once the spec or its testing scripts change, or the module is asked for again`,
-    specKey,
+        : `${why} - it runs again once the memento or its testing scripts change, or the module is asked for again`,
+    mementoKey,
     scripts,
     pulse: pulseOf(running),
     ...(job?.status === "stopped" ? {} : causeOf(job)),
@@ -174,7 +174,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
     }
     const tip = tipEntry(state);
     const conformance = planned.track === "conformance";
-    // A code job can be steered while it regenerates: its target moves with the spec, inside what it regenerates.
+    // A code job can be steered while it regenerates: its target moves with the memento, inside what it regenerates.
     const steering = conformance ? undefined : createSteering(planned.step.tree, tip.moduleName);
     // Shown as its agent is given it: the job's own items, from whichever file they are written in - its imports too, and
     // for the conformance tests the test plain files of the functional specs whose scenarios it carries out.
@@ -215,7 +215,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
             return {
               report:
                 `Not started: this conformance pulse is to test ${refsOf(tip.moduleName, testing)}, and ${notBuiltText} - ` +
-                `${record} does not have ${missing.length === 1 ? "it" : "them"} as the spec has ${missing.length === 1 ? "it" : "them"}. ` +
+                `${record} does not have ${missing.length === 1 ? "it" : "them"} as the memento has ${missing.length === 1 ? "it" : "them"}. ` +
                 "No conformance test is written for code that is not built. Tell the user, and see with drift which code pulse regenerates it.",
               details: { passed: false, landed: false, notBuilt: notBuiltText },
             };
@@ -233,8 +233,8 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
         }
         // Nothing here yet, and nothing below: the codebase starts from its base folder, when the config names one.
         if (tip.base === null && !started(tip)) withModuleConfig(state, () => seedFromBaseFolder(tip.buildDir, tip.plainFile, tip.moduleName));
-        // A conformance job is shown the spec whole - its test reqs and scenarios are its to write from. A code job works
-        // to its step of it, and keeps the spec to the end of the chain the look read (`ahead`): the future, and the scenarios.
+        // A conformance job is shown the memento whole - its test reqs and scenarios are its to write from. A code job works
+        // to its step of it, and keeps the memento to the end of the chain the look read (`ahead`): the future, and the scenarios.
         // A rebuild from scratch under way in a `build-into:` folder: the old code is out of every pulse's reach, the
         // conformance agent's too, until its last pulse lands (a code pulse seals it itself, as it builds).
         const unseal =
@@ -260,8 +260,8 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
             passed: result.landed,
             landed: result.landed,
             ...(result.story !== undefined ? { story: result.story } : {}),
-            // The spec gaps its agents met, for a headless run to say - in the chat the report puts them to the person.
-            ...(result.specGaps !== undefined && result.specGaps.length > 0 ? { specGaps: result.specGaps } : {}),
+            // The memento gaps its agents met, for a headless run to say - in the chat the report puts them to the person.
+            ...(result.mementoGaps !== undefined && result.mementoGaps.length > 0 ? { mementoGaps: result.mementoGaps } : {}),
             // Where its gate stopped it - the cause said of a pulse that did not land.
             ...(result.stoppedAt !== undefined ? { stoppedAt: result.stoppedAt } : {}),
           } satisfies JobDetails,

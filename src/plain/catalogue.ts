@@ -4,14 +4,14 @@ import { IMPORTS_DIRECTIVE, readPlainSourceMetadata } from "./frontmatter.ts";
 import { STDLIB_DIR } from "./stdlib.ts";
 
 /**
- * The ***plain standard library, as the agents that write specs are told it: every stack's import name,
+ * The ***plain standard library, as the agents that write mementos are told it: every stack's import name,
  * its conformance template and what it is, and where the files are - read from `stdlib/` each time, so
  * what they are told is what is there. Sorted, so the rules block it goes into is the same every turn and
  * stays cached.
  */
 
 export interface StdlibTemplate {
-  /** What a spec imports it as: `stdlib/backend/python-fastapi`. */
+  /** What a module imports it as: `stdlib/backend/python-fastapi`. */
   name: string;
   /** Where it is: turri's `stdlib/backend/python-fastapi.plain`. */
   file: string;
@@ -113,7 +113,7 @@ export function stdlibCatalogue(templates: StdlibTemplate[] = stdlibTemplates(),
   return [
     "## What there is",
     "",
-    `Every template is a file in ${dir}: \`stdlib/backend/python-fastapi\` is \`${dir}/backend/python-fastapi.plain\`. Read the ones a module imports - the stack, its language, its kind's \`common\`, and their conformance templates - before writing its specs.`,
+    `Every template is a file in ${dir}: \`stdlib/backend/python-fastapi\` is \`${dir}/backend/python-fastapi.plain\`. Read the ones a module imports - the stack, its language, its kind's \`common\`, and their conformance templates - before writing its functional specs.`,
     "",
     ...STDLIB_KINDS.flatMap(({ kind, title }) => {
       const stacks = templates.filter((template) => isStack(template) && template.name.startsWith(`stdlib/${kind}/`));
@@ -139,13 +139,13 @@ export function describeStdlib(templates: StdlibTemplate[] = stdlibTemplates(), 
   if (templates.length === 0) return "The standard library is empty: turri's stdlib/ folder holds no templates.";
   const width = Math.max(...templates.filter(isStack).map((template) => template.name.length));
   return [
-    `The ***plain standard library - ${stdlibStackCount(templates)} stacks a spec can import instead of writing its implementation reqs:`,
+    `The ***plain standard library - ${stdlibStackCount(templates)} stacks a module can import instead of writing its implementation reqs:`,
     ...STDLIB_KINDS.flatMap(({ kind, title }) => {
       const stacks = templates.filter((template) => isStack(template) && template.name.startsWith(`stdlib/${kind}/`));
       return stacks.length === 0 ? [] : ["", `${title}:`, ...stacks.map((template) => `  ${template.name.padEnd(width)}  ${template.description}`)];
     }),
     "",
-    "Import one in a spec's frontmatter, and its conformance tests beside it when you want them:",
+    "Import one in a module's frontmatter, and its conformance tests beside it when you want them:",
     "  imports:",
     "    - stdlib/backend/python-flask",
     "    - stdlib/backend/conformance/python-flask",

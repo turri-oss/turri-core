@@ -8,8 +8,8 @@ import {
   CONFORMANCE_TEST_HEADING,
   ACCEPTANCE_TEST_HEADING,
   isSemanticId,
-  ALLOWED_SPECIFICATION_HEADINGS,
-} from "./spec.ts";
+  ALLOWED_SECTION_HEADINGS,
+} from "./memento.ts";
 import { OUTDATED_FUNCTIONALITY_SYNTAX_HINT } from "./frontmatter.ts";
 
 /** A functional spec as it is read: its func-id and the blocks of its body. */
@@ -80,14 +80,14 @@ export function syntaxErrorAt(line: number | null | undefined, moduleName: strin
 
 export const TEST_PLAIN_FILE_SECTION_HEADINGS = [CONFORMANCE_TEST_HEADING, ACCEPTANCE_TEST_HEADING];
 
-/** Throw when a `***conformance tests***` or `***acceptance tests***` marker is anywhere in a spec plain file. */
+/** Throw when a `***conformance tests***` or `***acceptance tests***` marker is anywhere in a module file. */
 export function checkNoTestSections(plainSourceFullText: string, moduleName?: string | null): void {
   plainSourceFullText.split("\n").forEach((line, index) => {
     for (const heading of TEST_PLAIN_FILE_SECTION_HEADINGS) {
       if (line.trim() === `***${heading}***`) {
         throw new PlainSyntaxError(
           `Plain syntax error: ${syntaxErrorAt(index + 1, moduleName)}: The \`${heading}\` section is not ` +
-            "allowed in a spec plain file; test scenarios live in test plain files.",
+            "allowed in a module file; test scenarios live in test plain files.",
         );
       }
     }
@@ -109,16 +109,16 @@ function isAtxHeading(token: AnyNode): boolean {
 }
 
 /**
- * Add the sections of the rendered spec plain file to `plainSource`.
+ * Add the sections of the rendered module file to `plainSource`.
  *
  * A list section holds a section whose children are its list items; `functional specs` holds a list of
  * functionalities, one per `# <func-id>` heading, each with every block up to the next heading or section marker.
  * Throw on the first structural error.
  */
 export function readSections(plainSource: ParsedPlainSource, document: AnyNode, moduleName?: string | null): void {
-  let currentSpecificationHeading: string | null = null;
+  let currentSectionHeading: string | null = null;
   let currentFunctionality: Functionality | null = null;
-  const processedSpecificationHeadings = new Set<string>();
+  const processedSectionHeadings = new Set<string>();
   // Func-id to the line of its heading.
   const functionalityLines = new Map<string, number>();
 
@@ -133,7 +133,7 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
   for (const token of document.children ?? []) {
     const tokenText = getRawText(token).trim();
     const where = syntaxErrorAt(lineNumber(token), moduleName);
-    const inFunctionalSpecs = currentSpecificationHeading === FUNCTIONAL_REQUIREMENTS;
+    const inFunctionalSpecs = currentSectionHeading === FUNCTIONAL_REQUIREMENTS;
     if (isAtxHeading(token)) {
       if (!inFunctionalSpecs) {
         throw new PlainSyntaxError(
@@ -160,10 +160,10 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
       currentFunctionality = { id: tokenText, lineNumber: lineNumber(token), body: [], linkedResources: [] };
       functionalitiesOf(plainSource).push(currentFunctionality);
     } else if (token.type === "paragraph") {
-      const specificationHeading = sectionMarker(token);
-      if (specificationHeading === null) {
+      const sectionHeading = sectionMarker(token);
+      if (sectionHeading === null) {
         if (!inFunctionalSpecs) {
-          throw new PlainSyntaxError(`Plain syntax error: ${where}: Invalid specification (\`${tokenText}\`)`);
+          throw new PlainSyntaxError(`Plain syntax error: ${where}: Invalid section (\`${tokenText}\`)`);
         }
         if (currentFunctionality === null) {
           throw new PlainSyntaxError(
@@ -175,38 +175,35 @@ export function readSections(plainSource: ParsedPlainSource, document: AnyNode, 
         continue;
       }
 
-      if (!ALLOWED_SPECIFICATION_HEADINGS.includes(specificationHeading)) {
+      if (!ALLOWED_SECTION_HEADINGS.includes(sectionHeading)) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Invalid specification heading (\`${specificationHeading}\`). ` +
-            `Allowed headings: ${ALLOWED_SPECIFICATION_HEADINGS.join(", ")}`,
+          `Plain syntax error: ${where}: Invalid section heading (\`${sectionHeading}\`). ` + `Allowed headings: ${ALLOWED_SECTION_HEADINGS.join(", ")}`,
         );
       }
 
-      if (processedSpecificationHeadings.has(specificationHeading)) {
-        throw new PlainSyntaxError(`Plain syntax error: ${where}: Duplicate specification heading (\`${specificationHeading}\`)`);
+      if (processedSectionHeadings.has(sectionHeading)) {
+        throw new PlainSyntaxError(`Plain syntax error: ${where}: Duplicate section heading (\`${sectionHeading}\`)`);
       }
 
-      if (specificationHeading === DEFINITIONS && currentSpecificationHeading !== null) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Definitions specification must be the first specification in ` + `the section (\`${tokenText}\`)`,
-        );
+      if (sectionHeading === DEFINITIONS && currentSectionHeading !== null) {
+        throw new PlainSyntaxError(`Plain syntax error: ${where}: Definitions must be the first section (\`${tokenText}\`)`);
       }
 
       closeFunctionality();
       currentFunctionality = null;
-      currentSpecificationHeading = specificationHeading;
-      if (specificationHeading === FUNCTIONAL_REQUIREMENTS) {
-        plainSource[specificationHeading] = [];
-      } else if (plainSource[specificationHeading] == null) {
-        plainSource[specificationHeading] = { children: [] };
+      currentSectionHeading = sectionHeading;
+      if (sectionHeading === FUNCTIONAL_REQUIREMENTS) {
+        plainSource[sectionHeading] = [];
+      } else if (plainSource[sectionHeading] == null) {
+        plainSource[sectionHeading] = { children: [] };
       }
 
-      processedSpecificationHeadings.add(specificationHeading);
+      processedSectionHeadings.add(sectionHeading);
     } else if (token.type === "list" && !inFunctionalSpecs) {
-      if (currentSpecificationHeading === null) {
-        throw new PlainSyntaxError(`Plain syntax error: ${where}: Missing specification heading (\`${tokenText}\`)`);
+      if (currentSectionHeading === null) {
+        throw new PlainSyntaxError(`Plain syntax error: ${where}: Missing section heading (\`${tokenText}\`)`);
       }
-      sectionOf(plainSource, currentSpecificationHeading)!.children.push(...(token.children ?? []));
+      sectionOf(plainSource, currentSectionHeading)!.children.push(...(token.children ?? []));
     } else if (inFunctionalSpecs) {
       // The body of a functionality is free text: a list at any indentation, a code block, or any other block.
       if (currentFunctionality === null) {

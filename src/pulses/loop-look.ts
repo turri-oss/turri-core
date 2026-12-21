@@ -31,8 +31,8 @@ function readMemento(state: ModuleState): MementoSnapshot | undefined {
   try {
     memento = chainMemento(state.chain);
   } catch (error) {
-    state.why = `its spec does not parse: ${error instanceof Error ? error.message : String(error)}`;
-    // Not planned from a spec that does not parse: what it waited for, and the plan, were the spec's before.
+    state.why = `its memento does not parse: ${error instanceof Error ? error.message : String(error)}`;
+    // Not planned from a memento that does not parse: what it waited for, and the plan, were the memento's before.
     state.waitsFor = undefined;
     if (state.running === undefined) {
       state.plan = undefined;
@@ -41,8 +41,8 @@ function readMemento(state: ModuleState): MementoSnapshot | undefined {
     return;
   }
   // The future its coding agents are shown, to the end of the chain: a module to be built on it that does not parse
-  // holds it as its own spec would - nothing planned or started here until it parses, a running pulse left to finish.
-  // Its plan is kept: the codebase's own spec did not change, and what was planned starts once the module parses.
+  // holds it as its own memento would - nothing planned or started here until it parses, a running pulse left to finish.
+  // Its plan is kept: the codebase's own memento did not change, and what was planned starts once the module parses.
   try {
     memento = { ...memento, ahead: mementoToTheEnd(memento) };
   } catch (error) {
@@ -52,16 +52,16 @@ function readMemento(state: ModuleState): MementoSnapshot | undefined {
   return memento;
 }
 
-function heldOrHalted(state: ModuleState, specKey: string): boolean {
+function heldOrHalted(state: ModuleState, mementoKey: string): boolean {
   if (state.held !== undefined) {
     state.why = state.held.why;
     state.waitsFor = undefined;
     return true;
   }
   if (state.halted !== undefined) {
-    // Held while neither the spec nor - for a pulse's halt - the testing scripts it ran have changed: a script fixed after
-    // the pulse stopped for it lifts the halt, as a spec change does.
-    if (state.halted.specKey === specKey && (state.halted.scripts === undefined || state.halted.scripts === scriptsKey(state))) {
+    // Held while neither the memento nor - for a pulse's halt - the testing scripts it ran have changed: a script fixed after
+    // the pulse stopped for it lifts the halt, as a memento change does.
+    if (state.halted.mementoKey === mementoKey && (state.halted.scripts === undefined || state.halted.scripts === scriptsKey(state))) {
       state.why = state.halted.why;
       return true;
     }
@@ -93,7 +93,7 @@ function needsRestart(state: ModuleState): boolean {
 }
 
 /** The starting tree after any pure renames, or no starting point if the rename failed. */
-function afterRenames(state: ModuleState, memento: MementoSnapshot, specKey: string): MarshalledPlainSource | undefined {
+function afterRenames(state: ModuleState, memento: MementoSnapshot, mementoKey: string): MarshalledPlainSource | undefined {
   const tip = tipEntry(state);
   // A func-id or a scenario-id renamed, and nothing else with it: turri renames it in the records and relabels the tests
   // itself, as one unit of work - no pulse, the code untouched. Failing, it is rolled back whole, and the codebase halts
@@ -112,8 +112,8 @@ function afterRenames(state: ModuleState, memento: MementoSnapshot, specKey: str
   });
   if (!made) {
     state.halted = {
-      why: `renaming ${renamed.renames.map(renameText).join(", ")} failed, and was rolled back - it is tried again once the spec changes, or the module is asked for again`,
-      specKey,
+      why: `renaming ${renamed.renames.map(renameText).join(", ")} failed, and was rolled back - it is tried again once the memento changes, or the module is asked for again`,
+      mementoKey,
     };
     state.why = state.halted.why;
     record({ kind: "loop.halted", why: firstLine(state.halted.why, 300), track: "code" }, { project: projectRootOf(tip.buildDir), module: tip.moduleName });
@@ -136,19 +136,19 @@ function codeBuilt(state: ModuleState, memento: MementoSnapshot) {
         : `waiting for its ${gap.step}: ${gap.text}`);
 }
 
-type NextPulse = { state: ModuleState; memento: MementoSnapshot; specKey: string; mayPlan: boolean };
+type NextPulse = { state: ModuleState; memento: MementoSnapshot; mementoKey: string; mayPlan: boolean };
 type StartJob = ReturnType<typeof pulseStarter>;
 
-async function planCode(options: LoopOptions, startJob: StartJob, { state, memento, specKey, mayPlan }: NextPulse, from: MarshalledPlainSource) {
+async function planCode(options: LoopOptions, startJob: StartJob, { state, memento, mementoKey, mayPlan }: NextPulse, from: MarshalledPlainSource) {
   const fromKey = serializeTree(from);
-  if (state.plan === undefined || state.plan.specKey !== specKey || state.plan.from !== fromKey || state.plan.jobs.length === 0) {
+  if (state.plan === undefined || state.plan.mementoKey !== mementoKey || state.plan.from !== fromKey || state.plan.jobs.length === 0) {
     if (!mayPlan) {
       state.plan = undefined;
       state.why = LOOK_AGAIN;
       return;
     }
     const { jobs, notes } = await planIdle(options, state, memento, from, "code");
-    state.plan = { specKey, from: fromKey, jobs, notes };
+    state.plan = { mementoKey, from: fromKey, jobs, notes };
     if (jobs.length === 0) {
       state.why = NO_PLAN;
       return;
@@ -167,7 +167,7 @@ async function planCode(options: LoopOptions, startJob: StartJob, { state, memen
   startJob(state, memento, from, state.plan.jobs[0]!);
 }
 
-async function planConformance(options: LoopOptions, startJob: StartJob, { state, memento, specKey, mayPlan }: NextPulse) {
+async function planConformance(options: LoopOptions, startJob: StartJob, { state, memento, mementoKey, mayPlan }: NextPulse) {
   if (!conformanceWanted(state, memento) || state.conformanceHalted !== undefined) return codeBuilt(state, memento);
   const tested = testedOf(state);
   if (workOf("conformance", tested, state, memento).length === 0) {
@@ -176,11 +176,11 @@ async function planConformance(options: LoopOptions, startJob: StartJob, { state
   }
   const testedKey = serializeTree(tested);
   const existing = state.conformancePlan;
-  // Made again when the spec, the tests or the code it was planned against moved: what the tests are written for
+  // Made again when the memento, the tests or the code it was planned against moved: what the tests are written for
   // follows the code, and a plan made before a code pulse landed would test it as it was.
   if (
     existing === undefined ||
-    existing.specKey !== specKey ||
+    existing.mementoKey !== mementoKey ||
     existing.from !== testedKey ||
     existing.codeKey !== codeKeyOf(state) ||
     existing.jobs.length === 0
@@ -191,7 +191,7 @@ async function planConformance(options: LoopOptions, startJob: StartJob, { state
       return;
     }
     state.conformancePlan = {
-      specKey,
+      mementoKey,
       from: testedKey,
       codeKey: codeKeyOf(state),
       jobs: (await planIdle(options, state, memento, tested, "conformance")).jobs,
@@ -209,23 +209,23 @@ export function moduleLook(options: LoopOptions, modules: ReadonlyMap<string, Mo
     const tip = tipEntry(state);
     const memento = readMemento(state);
     if (memento === undefined) return;
-    const specKey = keyOf(memento);
+    const mementoKey = keyOf(memento);
     state.seen = memento;
 
-    if (state.running !== undefined) return reconcileRunning(options, state, state.running, memento, specKey);
+    if (state.running !== undefined) return reconcileRunning(options, state, state.running, memento, mementoKey);
     // Built in one folder, its records follow the chain's last module: nothing is regenerated for a module put on top.
     const moved = followLastModule(state.chain);
     if (moved !== undefined)
       reportActivity(`  ${tip.moduleName}: the last module of the chain now, not ${moved.from} - the records say so, nothing regenerated for it`);
     hashResources(state, memento);
-    if (heldOrHalted(state, specKey) || needsRestart(state)) return;
+    if (heldOrHalted(state, mementoKey) || needsRestart(state)) return;
     const below = waitingOn(state, modules, looking);
     state.waitsFor = below?.module;
     if (below !== undefined) {
       state.why = below.why;
       return;
     }
-    const from = afterRenames(state, memento, specKey);
+    const from = afterRenames(state, memento, mementoKey);
     if (from === undefined) return;
     // The module's code first, every job of it; then its conformance tests - once, for the module as built, with one
     // conformance agent and one run of the whole suite - and only then is anything built on it (waitingOn).
@@ -237,7 +237,7 @@ export function moduleLook(options: LoopOptions, modules: ReadonlyMap<string, Mo
       (state.conformanceHalted.key !== conformanceKey(state) || state.conformanceHalted.scripts !== scriptsKey(state))
     )
       state.conformanceHalted = undefined;
-    const next = { state, memento, specKey, mayPlan };
+    const next = { state, memento, mementoKey, mayPlan };
     return codeLeft ? planCode(options, startJob, next, from) : planConformance(options, startJob, next);
   };
 }

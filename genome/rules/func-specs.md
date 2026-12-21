@@ -50,7 +50,7 @@ A :User: can add a :Task:. Only valid :Task: items are added.
 ```
 
 ## Conciseness
-- A functional spec that a human will not read is not reviewed, so every one must be as short as its content allows — see `concise-specs.md`
+- A functional spec that a human will not read is not reviewed, so every one must be as short as its content allows — see `concise-memento.md`
 - Cut anything obvious, any rationale, and every uncheckable adjective; keep every interface detail, boundary case, and disambiguation
 - Shorten the wording, never the facts: the rules below always win over brevity
 
@@ -95,7 +95,7 @@ A :User: can add a :Task:. Only valid :Task: items are added.
 
 ## Adding a functional spec
 Every new functional spec - one or a batch - is checked before it is written into the file:
-1. Draft it, then trim it per `concise-specs.md` to the shortest wording that keeps every fact
+1. Draft it, then trim it per `concise-memento.md` to the shortest wording that keeps every fact
 2. Judge its size against the complexity limit; when it is too big, split it with `break-down-func-spec` and check each part from step 1
 3. Check it for conflicts with **one** `analyze-func-specs` call over the new functional spec and every existing one in the file and its `base` chain - never pair by pair. Resolve each conflicting pair it reports with `resolve-spec-conflict`, then run it again over what changed until it is compatible
 4. Pick its func-id per `semantic-ids.md`, unique in the module - and in the batch

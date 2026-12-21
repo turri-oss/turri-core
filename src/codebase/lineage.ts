@@ -39,8 +39,8 @@ function firstLineText(text: string, max: number): string {
  * project's own, so the generated code stays plain files to the outer repo. Only the harness
  * writes it: the agents' fences cover `code/` and `tests/`, and `.plaingit` sits beside them.
  *
- * A commit is made after every step that changes the module - a render, a regeneration, a
- * conformance run, a spec change, a start from the module below - with
+ * A commit is made after every step that changes the module - a regeneration, a
+ * conformance run, a memento change, a start from the module below - with
  * a message saying what it was. History is a record of the work, never a gate on it: a git
  * failure is swallowed, not raised - except landing work (`landWork`), whose commit the next
  * start would otherwise undo.
@@ -236,7 +236,7 @@ export function commitNotes(dir: string, file: string, subject: string, landedSi
  *
  * Every step commits what it did, so a module with changes nobody committed is one whose last
  * step never finished - turri was stopped or restarted mid-job - and holds half-written
- * code the next render would build on. Its last commit is the last known good state, so the
+ * code the next regeneration would build on. Its last commit is the last known good state, so the
  * working tree is reset to it: changed files restored, files nothing committed removed. What
  * history does not track stays - installed dependencies, caches - so nothing needs installing
  * again. A module with no commit yet has no good state to go back to and is left alone -

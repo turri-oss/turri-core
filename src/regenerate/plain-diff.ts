@@ -21,13 +21,13 @@ import type { ChainEnd } from "./prompt.ts";
 /**
  * Bring the .plain files to the state the diff describes, with git. A diff that is already
  * applied is fine - the person may have made the edit themselves and sent its diff - but
- * one that fits neither way is refused: rendering it would mean guessing.
+ * one that fits neither way is refused: regenerating it would mean guessing.
  */
-export function applySpecDiff(diff: string, cwd: string): "applied" | "already applied" {
+export function applyPlainDiff(diff: string, cwd: string): "applied" | "already applied" {
   // What it writes is the person's side's, not an agent command's: the audit leaves it.
   const written = conversationWriting(plainFilesOf(diff).map((file) => resolve(cwd, file)));
   const dir = mkdtempSync(join(tmpdir(), "turri-diff-"));
-  const patch = join(dir, "spec.diff");
+  const patch = join(dir, "plain.diff");
   writeFileSync(patch, diff.endsWith("\n") ? diff : `${diff}\n`);
   // --recount: a diff written by hand, or by a model, rarely has its hunk line counts right,
   // and they carry no information the hunk itself does not.
@@ -40,7 +40,7 @@ export function applySpecDiff(diff: string, cwd: string): "applied" | "already a
       return "applied";
     }
     if (git("--reverse", "--check").status === 0) return "already applied";
-    throw new Error(`The spec diff does not apply to the .plain files here, and is not already applied: ${forward.stderr.trim()}`);
+    throw new Error(`The ***plain diff does not apply to the .plain files here, and is not already applied: ${forward.stderr.trim()}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     written();
@@ -57,8 +57,8 @@ export function plainFilesOf(diff: string): string[] {
   return [...files];
 }
 
-/** A module's .plain file and every one it imports, transitively - the files its spec is read from. */
-export function specFilesOf(plainFile: string, templateDirs: string[] = []): string[] {
+/** A module's .plain file and every one it imports, transitively - the files its memento is read from. */
+export function plainFilesForModule(plainFile: string, templateDirs: string[] = []): string[] {
   const dirs = resolveTemplateDirs(resolve(plainFile), templateDirs);
   const files: string[] = [];
   const visit = (path: string) => {
@@ -66,7 +66,7 @@ export function specFilesOf(plainFile: string, templateDirs: string[] = []): str
     files.push(path);
     const imports = namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]);
     for (const name of imports) {
-      // A standard library template is turri's own, wherever the spec is (see plain/stdlib.ts).
+      // A standard library template is turri's own, wherever the memento is (see plain/stdlib.ts).
       const from = isStdlibModule(name) ? [PACKAGE_ROOT] : [dirname(path), ...dirs];
       const found = from.map((dir) => join(dir, `${name.replace(/^\.\//, "")}.plain`)).find((candidate) => existsSync(candidate));
       if (found !== undefined) visit(resolve(found));
@@ -150,7 +150,7 @@ export interface PlainDiffInput {
 export function preparePlainDiff(options: PlainDiffInput) {
   const cwd = resolve(options.cwd ?? process.cwd());
   const templateDirs = options.templateDirs ?? [];
-  const applied = options.applied ?? applySpecDiff(options.diff, cwd);
+  const applied = options.applied ?? applyPlainDiff(options.diff, cwd);
   const memento = options.memento ?? snapshotMemento(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
   return { cwd, templateDirs, applied, memento, tip: memento.chain.at(-1)! };
 }

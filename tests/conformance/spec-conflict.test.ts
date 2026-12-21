@@ -6,7 +6,7 @@ const app = (funcId: string) => ({ module: "app", funcId });
 const base = (funcId: string) => ({ module: "base", funcId });
 const scope = { functionalities: [base("store"), base("load"), app("log-in"), app("show-feed"), app("post")], tested: app("post") };
 
-describe("a spec conflict", () => {
+describe("a memento conflict", () => {
   it("names exactly two functional specs, each by its module and a func-id that exists there", () => {
     expect(specConflictProblem(undefined, scope)).toMatch(/exactly two functional specs/);
     expect(specConflictProblem([app("post")], scope)).toMatch(/exactly two functional specs/);
@@ -25,7 +25,7 @@ describe("a spec conflict", () => {
   it("raised while testing a functional spec, must include that one - two earlier ones were for their own run", () => {
     expect(specConflictProblem([app("log-in"), app("show-feed")], scope)).toMatch(/Only a conflict with app:post/);
     expect(specConflictProblem([base("store"), base("load")], scope)).toMatch(/Only a conflict with app:post/);
-    // A spec diff's run tests no one functional spec: any two will do.
+    // A plain diff's run tests no one functional spec: any two will do.
     expect(specConflictProblem([base("store"), app("show-feed")], { functionalities: scope.functionalities })).toBeUndefined();
   });
 

@@ -37,7 +37,7 @@ const { subagentTool, SUBMIT_SUBAGENT_RESULT } = await import("../../src/capture
 const { createScriptTool } = await import("../../src/workbench/test-scripts.ts");
 const { createCanItFailTool, createMyDiffTool } = await import("../../src/workbench/self-check.ts");
 const { createWorkLedger } = await import("../../src/workbench/submit-work.ts");
-const { createNotesTool, createSpecGapTool } = await import("../../src/workbench/notes.ts");
+const { createNotesTool, createMementoGapTool } = await import("../../src/workbench/notes.ts");
 const { createServiceTools } = await import("../../src/agent/services.ts");
 const { createWebTools } = await import("../../src/agent/web.ts");
 const { readOutputTool } = await import("../../src/agent/outputs.ts");
@@ -249,7 +249,7 @@ describe("tool execution mode declarations", () => {
       createCanItFailTool({ buildDir: codeDir, script: join(project, "run_unittests.sh") }),
       createWorkLedger().tool,
       createNotesTool(codeDir, () => {}) as ToolDefinition,
-      createSpecGapTool(codeDir) as ToolDefinition,
+      createMementoGapTool(codeDir) as ToolDefinition,
       services.tools.find((t) => t.name === "start_service")!,
       services.tools.find((t) => t.name === "stop_service")!,
       environmentErrorTool(() => {}),
@@ -298,11 +298,11 @@ describe("tool execution mode declarations", () => {
     mkdirSync(codeDir, { recursive: true });
     mkdirSync(testsDir, { recursive: true });
 
-    await createUnitReviewer({ buildDir: codeDir, what: "add", spec: "spec", label: "app" });
+    await createUnitReviewer({ buildDir: codeDir, what: "add", memento: "memento", label: "app" });
     await createTestReviewer({
       buildDir: codeDir,
       conformanceDir: testsDir,
-      spec: { moduleName: "app", text: "spec", definitions: [], implementationReqs: [], testReqs: [], resources: [] } as never,
+      memento: { moduleName: "app", text: "memento", definitions: [], implementationReqs: [], testReqs: [], resources: [] } as never,
       functionalities: [],
       label: "app",
     });
@@ -312,12 +312,12 @@ describe("tool execution mode declarations", () => {
       read: [codeDir],
       uphold: "unit test rule",
       changed: ["a.py"],
-      spec: "spec",
+      memento: "memento",
       problems: [{ file: "a.py", kind: "bad", what: "weak", blocking: true }],
       history: [],
       label: "app",
     });
-    await debugFailure({ buildDir: codeDir, task: "spec", times: 3, script: "run_unittests.sh", failure: "boom", label: "app" });
+    await debugFailure({ buildDir: codeDir, task: "memento", times: 3, script: "run_unittests.sh", failure: "boom", label: "app" });
     await diagnoseFailure({ job: { id: "j1", kind: "regenerate", summary: "app" }, failures: ["boom"], projectDir: project, harnessDir: project });
     await repairTestingScript({ job: { id: "j1", summary: "app" }, fault: { why: "boom" }, projectDir: project, harnessDir: PACKAGE_ROOT });
     await chooseTestsFolder({ place: { code: codeDir, plain: project, state: join(project, ".turri", "place") } as never, label: "app" });
@@ -458,7 +458,7 @@ describe("single-turn write + verification/submission batches under pi's default
     expect(parseResult?.role === "toolResult" && parseResult.isError).toBe(false);
     const parseText = parseResult?.role === "toolResult" && parseResult.content[0]?.type === "text" ? parseResult.content[0].text : "";
     expect(parseText).toContain("PASS  foo.plain");
-    expect(parseText).toContain("All specs valid.");
+    expect(parseText).toContain("All functional specs valid.");
   });
 
   it("completes write(report.md) before submit_capture(...) in the same assistant batch without racing", async () => {

@@ -4,7 +4,7 @@ description: Worked BAD to GOOD examples of concise integration ***plain, where 
 
 # Worked examples of concise integration ***plain
 
-`concise-specs.md` is the rule and `concise-specs-examples.md` is the general example bank. This file covers integration ***plain only, because it fails differently.
+`concise-memento.md` is the rule and `concise-memento-examples.md` is the general example bank. This file covers integration ***plain only, because it fails differently.
 
 An integration is technically demanding, the provider's contract is large, and the author has the provider's documentation open while writing. The result is ***plain that is *too precise*: status codes, field lists, retry arithmetic, and every edge case the API can produce, written out as prose bullets. It reads as rigorous and is unreviewable.
 
@@ -142,7 +142,7 @@ Note where the links hang: both artifacts attach to the :ProviderApi: concept, a
 
 ## One operation fragmented into several functional specs
 
-Integration work invites this: the author walks through the request lifecycle — credential check, discovery call, request shape, paging — and each step becomes its own spec.
+Integration work invites this: the author walks through the request lifecycle — credential check, discovery call, request shape, paging — and each step becomes its own functional spec.
 
 BAD — four functional specs, one operation:
 

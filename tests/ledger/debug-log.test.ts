@@ -76,12 +76,12 @@ describe("an agent's debug log", () => {
   it("starts with what the agent is: its job, model, folder, saved session, tools and system prompt", async () => {
     const sink = { stage() {}, activity: (line: string) => activity.push(line), now() {}, usage() {}, transcript() {} };
     const activity: string[] = [];
-    await withActivity({ ...sink, job: { id: "3f2a1b9c", kind: "render", summary: "app.plain functionality 1" } }, async () => {
+    await withActivity({ ...sink, job: { id: "3f2a1b9c", kind: "regenerate", summary: "app.plain functionality 1" } }, async () => {
       startDebugLog(fakeSession(), { cwd: codeDir, label: "app 1 coding agent", tools: ["read", "write", "run_unit_tests"] });
     });
     const text = onlyLog();
     expect(text).toContain("turri debug log · app 1 coding agent");
-    expect(text).toContain("job       3f2a1b9c · render · app.plain functionality 1");
+    expect(text).toContain("job       3f2a1b9c · regenerate · app.plain functionality 1");
     expect(text).toContain("model     anthropic/claude-sonnet-5 · thinking medium");
     expect(text).toContain(`cwd       ${codeDir}`);
     expect(text).toContain("session   /sessions/one.jsonl");
@@ -97,7 +97,7 @@ describe("an agent's debug log", () => {
     const longOutput = `${"x".repeat(5000)}\nFAILED test_app.py::test_hello`;
     const session = fakeSession([
       update({ type: "thinking_start" }),
-      update({ type: "thinking_delta", delta: "The spec wants hello." }),
+      update({ type: "thinking_delta", delta: "The memento wants hello." }),
       update({ type: "thinking_end" }),
       update({ type: "text_start" }),
       update({ type: "text_delta", delta: "Writing " }),
@@ -126,7 +126,7 @@ describe("an agent's debug log", () => {
 
     const text = onlyLog();
     expect(text).toMatch(/=+ prompt 1 · \[\d\d:\d\d:\d\d\.\d{3}\] =+\nImplement functionality 1\.\n/);
-    expect(text).toMatch(/\] thinking\nThe spec wants hello\.\n/);
+    expect(text).toMatch(/\] thinking\nThe memento wants hello\.\n/);
     expect(text).toMatch(/\] reply\nWriting app\.py\.\n/);
     // A file's content is shown as the file.
     expect(text).toMatch(/\] → #1 write\n  path: app\.py\n  content:\n    print\('hello'\)\n    print\('bye'\)\n/);
@@ -266,7 +266,7 @@ describe("an agent's debug log", () => {
     expect(existsSync(debugDir(root))).toBe(false);
   });
 
-  it("never fails the render: a log that cannot be started or written is given up on", async () => {
+  it("never fails the regeneration: a log that cannot be started or written is given up on", async () => {
     const activity: string[] = [];
     const sink = { stage() {}, activity: (line: string) => activity.push(line), now() {}, usage() {}, transcript() {} };
 

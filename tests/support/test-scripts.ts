@@ -15,7 +15,7 @@ function unittest(command: string): string[] {
 }
 
 /**
- * Testing scripts for a test project, in `test_scripts/` beside its specs - as the
+ * Testing scripts for a test project, in `test_scripts/` beside its mementos - as the
  * implement-*-testing-script skills write them, cut down: stage the build in a fresh temp folder, run the suite.
  */
 function testingScript(command: string): string {

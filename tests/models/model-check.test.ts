@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setConfigOverrides, readProjectConfig } from "../../src/project/config.ts";
-import { splitModelSpec } from "../../src/project/config-models.ts";
+import { parseModelChoice } from "../../src/project/config-models.ts";
 import { checkModels, fixFor, modelsInUse, type ModelAccess } from "../../src/models/model-check.ts";
 import { checkProjectModels } from "../../src/doctor/setup.ts";
 
@@ -43,10 +43,10 @@ describe("the models a config uses", () => {
       "harness-model: anthropic/claude-opus-5-5:medium\ncoding-model: anthropic/claude-haiku-5-5:low\nmodels:\n  planner: anthropic/claude-opus-5-5\n  test-reviewer: openai/gpt-6.1-sol\n  reviewer: { thinking: medium }\n",
     );
     expect(modelsInUse(readProjectConfig(dir))).toEqual([
-      { spec: "anthropic/claude-opus-5-5", usedBy: ["harness-model", "models.planner"], thinking: "medium" },
+      { modelId: "anthropic/claude-opus-5-5", usedBy: ["harness-model", "models.planner"], thinking: "medium" },
       // The reviewer names only how it thinks: it runs on the coding model, already there.
-      { spec: "anthropic/claude-haiku-5-5", usedBy: ["coding-model"], thinking: "low" },
-      { spec: "openai/gpt-6.1-sol", usedBy: ["models.test-reviewer"] },
+      { modelId: "anthropic/claude-haiku-5-5", usedBy: ["coding-model"], thinking: "low" },
+      { modelId: "openai/gpt-6.1-sol", usedBy: ["models.test-reviewer"] },
     ]);
   });
 });
@@ -54,8 +54,8 @@ describe("the models a config uses", () => {
 describe("checking the models answer", () => {
   it("asks each model once, and says it answered", async () => {
     const access = provider({ "amazon-bedrock": ["global.openai.gpt-6-astra"] });
-    const [verdict] = await checkModels([{ spec: "amazon-bedrock/global.openai.gpt-6-astra", usedBy: ["harness-model"] }], access);
-    expect(verdict).toMatchObject({ ok: true, spec: "amazon-bedrock/global.openai.gpt-6-astra" });
+    const [verdict] = await checkModels([{ modelId: "amazon-bedrock/global.openai.gpt-6-astra", usedBy: ["harness-model"] }], access);
+    expect(verdict).toMatchObject({ ok: true, modelId: "amazon-bedrock/global.openai.gpt-6-astra" });
     expect(access.asked).toEqual(["amazon-bedrock/global.openai.gpt-6-astra"]);
   });
 
@@ -63,8 +63,8 @@ describe("checking the models answer", () => {
     const access = provider({ "claude-code": ["claude-opus-5-5", "claude-sonnet-5"] });
     await checkModels(
       [
-        { spec: "claude-code/claude-opus-5-5", usedBy: ["harness-model"], thinking: "medium" },
-        { spec: "claude-code/claude-sonnet-5", usedBy: ["coding-model"] },
+        { modelId: "claude-code/claude-opus-5-5", usedBy: ["harness-model"], thinking: "medium" },
+        { modelId: "claude-code/claude-sonnet-5", usedBy: ["coding-model"] },
       ],
       access,
     );
@@ -73,14 +73,14 @@ describe("checking the models answer", () => {
 
   it("says what the provider said, and to check the credentials pi reads for it, when it refuses them", async () => {
     const access = provider({ openai: ["gpt-6-astra"] }, { "openai/gpt-6-astra": 'OpenAI API error (401): {"message":"Incorrect API key provided"}\nmore' });
-    const [verdict] = await checkModels([{ spec: "openai/gpt-6-astra", usedBy: ["harness-model"] }], access);
+    const [verdict] = await checkModels([{ modelId: "openai/gpt-6-astra", usedBy: ["harness-model"] }], access);
     expect(verdict).toMatchObject({ ok: false, problem: 'OpenAI API error (401): {"message":"Incorrect API key provided"}' });
     expect(verdict!.ok === false && verdict!.fix).toContain("OPENAI_API_KEY");
   });
 
   it("names the closest models pi knows for one it does not, asking nothing", async () => {
     const access = provider({ anthropic: ["claude-fable-5", "claude-haiku-4-5", "claude-haiku-5-5", "claude-opus-5-5"] });
-    const [verdict] = await checkModels([{ spec: "anthropic/claude-haiku-9-9", usedBy: ["coding-model"] }], access);
+    const [verdict] = await checkModels([{ modelId: "anthropic/claude-haiku-9-9", usedBy: ["coding-model"] }], access);
     expect(verdict).toMatchObject({ ok: false, problem: "pi knows no model claude-haiku-9-9 at anthropic" });
     expect(verdict!.ok === false && verdict!.fix).toMatch(/^did you mean anthropic\/claude-haiku-/);
     expect(verdict!.ok === false && verdict!.fix).not.toContain("fable");
@@ -91,8 +91,8 @@ describe("checking the models answer", () => {
     const access = provider({});
     const verdicts = await checkModels(
       [
-        { spec: "nobody/model", usedBy: ["harness-model"] },
-        { spec: "gpt-6-astra", usedBy: ["coding-model"] },
+        { modelId: "nobody/model", usedBy: ["harness-model"] },
+        { modelId: "gpt-6-astra", usedBy: ["coding-model"] },
       ],
       access,
     );
@@ -100,7 +100,7 @@ describe("checking the models answer", () => {
   });
 
   it("says to install the pi extension a provider comes with, when it is not there - a Claude subscription through Claude Code", async () => {
-    const [verdict] = await checkModels([{ spec: "claude-code/claude-sonnet-5", usedBy: ["coding-model"] }], provider({}));
+    const [verdict] = await checkModels([{ modelId: "claude-code/claude-sonnet-5", usedBy: ["coding-model"] }], provider({}));
     expect(verdict).toMatchObject({
       ok: false,
       problem: "claude-code - Claude subscription (Claude Code) - is not there",
@@ -148,9 +148,9 @@ describe("turri doctor, in a project", () => {
     writeFileSync(join(dir, "config.yaml"), "unittests-script: run_unittests.sh\nmodels:\n  test-reviewer: amazon-bedrock/eu.anthropic.claude-opus-5\n");
     // A session's own models, as an unattended run is opened with them.
     setConfigOverrides(dir, {
-      harnessModel: splitModelSpec("amazon-bedrock/eu.anthropic.claude-opus-5-5"),
-      codingModel: splitModelSpec("amazon-bedrock/eu.anthropic.claude-sonnet-5-5:low"),
-      judgeModel: splitModelSpec("amazon-bedrock/eu.anthropic.claude-haiku-5-5"),
+      harnessModel: parseModelChoice("amazon-bedrock/eu.anthropic.claude-opus-5-5"),
+      codingModel: parseModelChoice("amazon-bedrock/eu.anthropic.claude-sonnet-5-5:low"),
+      judgeModel: parseModelChoice("amazon-bedrock/eu.anthropic.claude-haiku-5-5"),
     });
     const access = provider({
       "amazon-bedrock": ["eu.anthropic.claude-opus-5-5", "eu.anthropic.claude-sonnet-5-5", "eu.anthropic.claude-opus-5", "eu.anthropic.claude-haiku-5-5"],

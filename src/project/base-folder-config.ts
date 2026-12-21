@@ -3,7 +3,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { isFileAt, spawnAsync } from "../system/index.ts";
 import { CONFIG_KEYS } from "./config-schema.ts";
-import { configForSpec } from "./config.ts";
+import { configForPlainFile } from "./config.ts";
 import { projectDirOf } from "./paths.ts";
 import { buildsIntoCapturedCodebase } from "./place.ts";
 
@@ -36,7 +36,7 @@ export class MissingBaseFolderError extends Error {
  * the code is regenerated there, on the files the base folder holds copies of, so it is ignored.
  */
 export function baseFolderOf(plainFile: string): { named: string; path: string } | undefined {
-  const named = configForSpec(plainFile).baseFolder;
+  const named = configForPlainFile(plainFile).baseFolder;
   if (named === undefined) return undefined;
   const project = projectDirOf(resolve(plainFile));
   if (buildsIntoCapturedCodebase(project)) return undefined;

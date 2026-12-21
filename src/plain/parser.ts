@@ -13,20 +13,20 @@ import { isStdlibModule, stdlibModuleFile, readStdlibModule } from "./stdlib.ts"
 import { type AnyNode, parseMarkdown, removeQuotes, renderToMarkdown } from "./markdown.ts";
 import {
   LIST_SECTION_HEADINGS,
-  ALLOWED_IMPORT_SPECIFICATION_HEADINGS,
+  ALLOWED_IMPORT_SECTION_HEADINGS,
   DEFINITIONS,
   type MarshalledPlainSource,
   type FunctionalSpecItem,
   getFunctionalSpecs,
   BASE_FUNCTIONAL_SPECS,
-  type InheritedSpecificationItem,
+  type InheritedFunctionalSpecItem,
   CONFORMANCE_TESTS,
   ACCEPTANCE_TESTS,
   TEST_PLAIN_FILES,
   type TestPlainFileBinding,
   FUNCTIONAL_REQUIREMENTS,
-  getSpecificationItems,
-} from "./spec.ts";
+  getSectionItems,
+} from "./memento.ts";
 import { bindTestPlainFiles, checkTestPlainFiles } from "./test-bindings.ts";
 import {
   type ParsedPlainSource,
@@ -103,9 +103,9 @@ function processImports(
     }
 
     for (const heading of Object.keys(result.plainSource)) {
-      if (!ALLOWED_IMPORT_SPECIFICATION_HEADINGS.includes(heading)) {
+      if (!ALLOWED_IMPORT_SECTION_HEADINGS.includes(heading)) {
         throw new PlainSyntaxError(
-          `Plain syntax error: Invalid specification heading (\`${heading}\`). ` + `Allowed headings: ${ALLOWED_IMPORT_SPECIFICATION_HEADINGS.join(", ")}`,
+          `Plain syntax error: Invalid section heading (\`${heading}\`). ` + `Allowed headings: ${ALLOWED_IMPORT_SECTION_HEADINGS.join(", ")}`,
         );
       }
 
@@ -240,9 +240,9 @@ export function readModulePlainSource(moduleName: string, templateDirs: string[]
   if (blob !== null) {
     throw new UnsupportedBase64Content(
       `Module '${moduleName}' contains a base64-encoded blob (${blob.length} characters) ` +
-        "inlined in the specification. This is not supported. " +
+        "inlined in the memento. This is not supported. " +
         "Remove the base64 data from the .plain file or if necessary, " +
-        "include the binary file path in the specification.",
+        "include the binary file path in the memento.",
     );
   }
 
@@ -397,8 +397,8 @@ export function processExportedDefinitions(plainSource: ParsedPlainSource, expor
  */
 export interface ParseOptions {
   /**
-   * Accept a module with no functional specs yet. Not renderable one functionality at a
-   * time - there is none - but a spec change can already be built from it: a module whose
+   * Accept a module with no functional specs yet. Not regenerable one functionality at a
+   * time - there is none - but a memento change can already be built from it: a module whose
    * product interview has so far given it definitions and reqs.
    */
   allowNoFunctionalities?: boolean;
@@ -419,7 +419,7 @@ export interface ParseOptions {
 
 export function plainFileParser(plainSourceFileName: string, templateDirs: string[], options: ParseOptions = {}): [string, MarshalledPlainSource, string[]] {
   const tests = options.testDir === undefined ? "" : `${resolve(options.testDir)}${options.requireTestPlainFiles === true ? "!" : ""}`;
-  const key = `${options.allowNoFunctionalities ? "any" : "renderable"}\0${process.cwd()}\0${templateDirs.join("\0")}\0${plainSourceFileName}\0${tests}`;
+  const key = `${options.allowNoFunctionalities ? "any" : "regenerable"}\0${process.cwd()}\0${templateDirs.join("\0")}\0${plainSourceFileName}\0${tests}`;
   return cachedModule(key, templateDirs, options.testDir, (modules) => parseWithTestPlainFiles(plainSourceFileName, templateDirs, modules, options));
 }
 
@@ -485,7 +485,7 @@ function parseWithTestPlainFiles(plainSourceFileName: string, templateDirs: stri
   // What the module inherits carries the scenarios bound in the module it is written in.
   const boundItems = new Map<string, FunctionalSpecItem>();
   for (const [name, chainTree] of chain) for (const item of getFunctionalSpecs(chainTree)) boundItems.set(`${name}\0${item.id}`, item);
-  const inherited = own[BASE_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined;
+  const inherited = own[BASE_FUNCTIONAL_SPECS] as InheritedFunctionalSpecItem[] | undefined;
   if (inherited !== undefined) {
     own[BASE_FUNCTIONAL_SPECS] = inherited.map((item) => {
       const boundItem = boundItems.get(`${item.module}\0${item.id}`);
@@ -504,13 +504,13 @@ function parseWithTestPlainFiles(plainSourceFileName: string, templateDirs: stri
  * This is what `base` means: the base module's code is this module's starting
  * point, so its functional specs - and, transitively, its ancestors' - are previous
  * functional specs here. Each base module's own tree already carries what it inherits,
- * so taking that and then its own specs walks the whole chain; a module reached twice, as
+ * so taking that and then its own functional specs walks the whole chain; a module reached twice, as
  * when `base` lists ancestors for their exported concepts, is counted once.
  */
-function inheritFunctionalSpecs(baseModules: string[], templateDirs: string[], cache: Map<string, ParsedModule>): InheritedSpecificationItem[] {
-  const inherited: InheritedSpecificationItem[] = [];
+function inheritFunctionalSpecs(baseModules: string[], templateDirs: string[], cache: Map<string, ParsedModule>): InheritedFunctionalSpecItem[] {
+  const inherited: InheritedFunctionalSpecItem[] = [];
   const seen = new Set<string>();
-  const add = (item: InheritedSpecificationItem) => {
+  const add = (item: InheritedFunctionalSpecItem) => {
     const key = `${item.module}/${item.id}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -524,7 +524,7 @@ function inheritFunctionalSpecs(baseModules: string[], templateDirs: string[], c
       cache.set(name, parsed);
     }
     const [moduleName, tree] = parsed;
-    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as InheritedSpecificationItem[] | undefined) ?? []) add(item);
+    for (const item of (tree[BASE_FUNCTIONAL_SPECS] as InheritedFunctionalSpecItem[] | undefined) ?? []) add(item);
     for (const item of getFunctionalSpecs(tree)) add({ ...item, module: moduleName });
   }
   return inherited;
@@ -570,9 +570,9 @@ function parseModule(plainSourceFileName: string, templateDirs: string[], cache:
   }
 
   if (!options.allowNoFunctionalities && !hasFunctionalSpecsSection(result.plainSource)) {
-    // Valid as an imported module, but not renderable.
+    // Valid as an imported module, but not regenerable.
     throw new MissingFunctionalitiesError(
-      `Module '${moduleName}' does not have any functionality specified. ` + "At least one functionality is required for rendering.",
+      `Module '${moduleName}' does not have any functionality specified. ` + "At least one functionality is required for regeneration.",
     );
   }
 
@@ -598,7 +598,7 @@ function parseModule(plainSourceFileName: string, templateDirs: string[], cache:
     throw new PlainSyntaxError(`Plain syntax error: ${msg}`);
   }
 
-  const definitions = getSpecificationItems(marshalled, DEFINITIONS);
+  const definitions = getSectionItems(marshalled, DEFINITIONS);
   if (definitions !== undefined) sortDefinitions(definitions);
 
   // What `imports` brings - definitions, implementation reqs, test reqs - is already merged

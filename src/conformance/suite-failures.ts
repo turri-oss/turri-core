@@ -1,7 +1,7 @@
 import { truncateOutput } from "../agent/index.ts";
 import { abandonWork, type WorkStart } from "../codebase/index.ts";
 import { investigateFailure, recordDiagnosis, diagnosisText, type DebugDiagnosis } from "../healing/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { timeLimitError, runEnvironmentError, scriptFaultError } from "../sandbox/index.ts";
 import { recordNote, STUCK_ROUNDS, type ScriptRun, type createLoopWatch } from "../workbench/index.ts";
 
@@ -138,7 +138,7 @@ export async function debugSuite(
   if (found === undefined) return failure;
   checkDiagnosis(context, recheck, found);
   diagnosed.push(recordDiagnosis(conformanceDir, `${label} conformance`, times, found));
-  return renderPrompt("regenerate/conformance-debugged", {
+  return formatPrompt("regenerate/conformance-debugged", {
     failure,
     circling,
     timedOut,

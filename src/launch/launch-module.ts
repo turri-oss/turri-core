@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { applyBedrockRegion } from "../models/index.ts";
-import { configForSpec, modelSpec, projectDirOf, projectModels, refuseTestPlainFile } from "../project/index.ts";
+import { configForPlainFile, formatModelChoice, projectDirOf, projectModels, refuseTestPlainFile } from "../project/index.ts";
 import { runLaunchAgent } from "./launch-agent.ts";
 import { createLaunchTrack, type Launch } from "./launch-track.ts";
 
@@ -15,7 +15,7 @@ export async function launchModule(
   const cwd = options.cwd ?? process.cwd();
   const file = resolve(cwd, plainFile);
   refuseTestPlainFile(file);
-  const model = options.model ?? modelSpec(projectModels(configForSpec(file)).coding);
+  const model = options.model ?? formatModelChoice(projectModels(configForPlainFile(file)).coding);
   // The AWS region its Bedrock model needs, set as a session sets it as it opens: this launch has none open.
   applyBedrockRegion(projectDirOf(file), model !== undefined ? { also: [model] } : {});
   const track = createLaunchTrack({

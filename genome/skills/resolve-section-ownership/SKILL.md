@@ -21,7 +21,7 @@ This is the ownership counterpart to `break-down-func-spec`. That skill splits o
 
 - The functional spec is correctly placed but too large → `break-down-func-spec`.
 - Two functional specs contradict each other → `analyze-func-specs`, then `resolve-spec-conflict`.
-- The wording is merely verbose → trim per `concise-specs.md`; no fact changes section.
+- The wording is merely verbose → trim per `concise-memento.md`; no fact changes section.
 
 ## Input
 
@@ -37,7 +37,7 @@ The bullet, section, or `.plain` file to resolve.
 6. **Give each moved fact a subject that exists in the built system.** A fact leaving a functional spec often loses its subject: name the component that owns the behavior, and add it to `***definitions***` if it is not defined yet. `:Implementation:` is the whole codebase — use it only for a fact that holds everywhere.
 7. **Write each fact into its owning section** by that section's rule — `definitions.md`, `impl-reqs.md`, `test-reqs.md`, and for a test scenario its functional spec's test plain file, by *Writing scenarios* in `test-plain-files.md`. A fact moving *into* `***functional specs***` goes through `func-specs.md` (*Adding a functional spec*): its complexity and conflict checks run before it is written in.
 8. **Remove each fact from where it no longer belongs.** If a bullet is left stating nothing observable, delete the bullet; do not leave a stub. Deleting the last bullet of a section deletes the section.
-9. **Verify nothing was lost and nothing was duplicated.** Walk every fact from the original text and confirm it appears in exactly one section. A fact that now reads as obvious in its new home is still a cut decision — make it deliberately, per `concise-specs.md`.
+9. **Verify nothing was lost and nothing was duplicated.** Walk every fact from the original text and confirm it appears in exactly one section. A fact that now reads as obvious in its new home is still a cut decision — make it deliberately, per `concise-memento.md`.
 10. **Run `parse`** on the module. Moving facts changes what is regenerated; do not finish while it reports errors.
 11. **Read the file again** to confirm canonical section order (`***definitions***` → `***implementation reqs***` → `***test reqs***` → `***functional specs***`), correct syntax, and that every referenced concept is still defined before use.
 
@@ -51,7 +51,7 @@ The bullet, section, or `.plain` file to resolve.
 
 ## Worked examples
 
-`concise-specs-examples.md` (*Split one crowded bullet across its owning sections*) shows one bullet carrying four kinds of fact. `concise-specs-integration-examples.md` works through the mechanism-versus-result cases — retry policy, idempotency, auth — which are where this comes up most.
+`concise-memento-examples.md` (*Split one crowded bullet across its owning sections*) shows one bullet carrying four kinds of fact. `concise-memento-integration-examples.md` works through the mechanism-versus-result cases — retry policy, idempotency, auth — which are where this comes up most.
 
 ## Validation Checklist
 

@@ -88,8 +88,8 @@ describe("gates", () => {
 
 describe("what each step does", () => {
   it("comes from metadata.phases, a line a step by its name", () => {
-    const s = skill("## Steps\n\n### first\n\nDo it.\n\n### second\n\nThen this.\n", 'metadata:\n  phases:\n    first: "reads the spec"\n');
-    expect(s.steps.map((step) => step.about)).toEqual(["reads the spec", undefined]);
+    const s = skill("## Steps\n\n### first\n\nDo it.\n\n### second\n\nThen this.\n", 'metadata:\n  phases:\n    first: "reads the memento"\n');
+    expect(s.steps.map((step) => step.about)).toEqual(["reads the memento", undefined]);
   });
 
   it("is rejected when it describes a step that does not exist", () => {
@@ -160,7 +160,7 @@ describe("a skill's tools", () => {
     const { mkdtempSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    expect(loadSkill("genome/skills/debug-specs").allowedTools).toEqual(["read", "write", "edit", "bash", "ls", "grep", "find"]);
+    expect(loadSkill("genome/skills/debug-memento").allowedTools).toEqual(["read", "write", "edit", "bash", "ls", "grep", "find"]);
     const dir = mkdtempSync(join(tmpdir(), "turri-skill-"));
     writeFileSync(join(dir, "SKILL.md"), "---\nname: none\ndescription: nothing\n---\n\nDo nothing.\n");
     expect(loadSkill(dir).allowedTools).toEqual([]);

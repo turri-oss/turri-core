@@ -89,10 +89,10 @@ function scenarioKeys(item: Item | undefined): string {
 const sectionOf = (tree: MarshalledPlainSource | null, heading: string): Item[] => ((tree?.[heading] as Item[] | undefined) ?? []).slice();
 
 /**
- * The pure renames from what the code and its tests are built for to the spec now, in the codebase of `module`. `code`
- * and `tests` are its records, `spec` its chain's spec with the scenarios on each functional spec.
+ * The pure renames from what the code and its tests are built for to the memento now, in the codebase of `module`. `code`
+ * and `tests` are its records, `memento` its chain's memento with the scenarios on each functional spec.
  */
-export function pureRenames(code: MarshalledPlainSource | null, tests: MarshalledPlainSource | null, spec: MarshalledPlainSource, module: string): Renamed {
+export function pureRenames(code: MarshalledPlainSource | null, tests: MarshalledPlainSource | null, memento: MarshalledPlainSource, module: string): Renamed {
   const renames: PureRename[] = [];
   let codeNow = code;
   let testsNow = tests;
@@ -101,14 +101,14 @@ export function pureRenames(code: MarshalledPlainSource | null, tests: Marshalle
     const moduleOf = (item: Item) => (own ? module : (item.module ?? ""));
     const key = (item: Item) => `${moduleOf(item)}:${item.id ?? ""}`;
     const built = sectionOf(codeNow, heading);
-    const now = sectionOf(spec, heading);
+    const now = sectionOf(memento, heading);
     const tested = sectionOf(testsNow, heading);
-    const inSpec = new Set(now.map(key));
+    const inMemento = new Set(now.map(key));
     const inCode = new Set(built.map(key));
     const fresh = now.filter((item) => !inCode.has(key(item)));
     const taken = new Set<Item>();
     const renamed = new Map<string, string>();
-    for (const gone of built.filter((item) => !inSpec.has(key(item)) && !marksRegenerateAgain(item))) {
+    for (const gone of built.filter((item) => !inMemento.has(key(item)) && !marksRegenerateAgain(item))) {
       const testedItem = tested.find((item) => key(item) === key(gone));
       // Its tests, when it has them, written for it as it is built: the same text, not marked to be written again.
       if (testedItem !== undefined && (marksTestsAgain(testedItem) || codeOf(testedItem) !== codeOf(gone))) continue;
