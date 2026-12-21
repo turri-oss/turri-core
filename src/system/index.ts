@@ -20,3 +20,4 @@ export {
 } from "./toolchains.ts";
 export { checkNode, describeChecks, verdictOf, type Check, type Level } from "./checks.ts";
 export { ConcurrencyGate } from "./concurrency.ts";
+export { writeAtomically } from "./atomic-write.ts";

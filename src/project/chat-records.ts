@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { writeAtomically } from "../system/index.ts";
+import { join } from "node:path";
 import { isProjectDir, turriDirOf } from "./paths.ts";
 
 /**
@@ -57,11 +58,7 @@ function write(project: string, file: ChatsFile): void {
     }
     // Kept in a turri project only: a folder that is not one - a codebase a session was opened on to capture it - is left as it was.
     if (!isProjectDir(project)) return;
-    mkdirSync(dirname(path), { recursive: true });
-    // Whole or not at all: two turris may write it.
-    const partial = `${path}.${process.pid}.tmp`;
-    writeFileSync(partial, `${JSON.stringify(file, null, 2)}\n`);
-    renameSync(partial, path);
+    writeAtomically(path, `${JSON.stringify(file, null, 2)}\n`);
   } catch {
     // A chat not recorded is not reopened; nothing else is lost.
   }

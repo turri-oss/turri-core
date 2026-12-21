@@ -1,5 +1,5 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { writeAtomically } from "../system/index.ts";
+import { join, relative, resolve } from "node:path";
 import { clientIdentity, onModelEvent, type ModelEvent, type UsageReport } from "../context/index.ts";
 import { debugMode, turriDirOf } from "../project/index.ts";
 import { firstRegeneration, type Job } from "./jobs.ts";
@@ -143,19 +143,6 @@ const firstLines = (text: string | undefined): string | null => {
   const trimmed = text?.trim();
   return trimmed === undefined || trimmed === "" ? null : trimmed.length > 1000 ? `${trimmed.slice(0, 1000)}…` : trimmed;
 };
-
-/** Write a file whole or not at all: beside it first, then renamed over it. */
-export function writeAtomically(file: string, text: string): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const temporary = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
-  try {
-    writeFileSync(temporary, text);
-    renameSync(temporary, file);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
-}
 
 export function startRunReport(options: RunReportOptions): RunReporter {
   const file = resolve(options.file);

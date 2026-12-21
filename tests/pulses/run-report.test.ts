@@ -14,7 +14,8 @@ import { chainMemento, functionalityCompletion } from "../../src/pulses/loop.ts"
 import { modulesRoot } from "../../src/project/paths.ts";
 import { writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
 import { resolveBaseChain } from "../../src/project/requires-chain.ts";
-import { startRunReport, writeAtomically, type UsageTotals } from "../../src/pulses/run-report.ts";
+import { writeAtomically } from "../../src/system/atomic-write.ts";
+import { startRunReport, type UsageTotals } from "../../src/pulses/run-report.ts";
 
 let dir: string;
 
@@ -213,6 +214,13 @@ describe("how the run report says the run ended", () => {
 });
 
 describe("writing the run report", () => {
+  it("cleans up its temporary file if the destination cannot be replaced", () => {
+    const folder = join(dir, "existing");
+    mkdirSync(folder);
+    const before = readdirSync(dir);
+    expect(() => writeAtomically(folder, "not a directory")).toThrow();
+    expect(readdirSync(dir)).toEqual(before);
+  });
   it("replaces the file whole, leaving nothing beside it", () => {
     const file = join(dir, "deep", "report.json");
     writeAtomically(file, '{"a":1}\n');
