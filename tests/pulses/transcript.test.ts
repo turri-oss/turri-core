@@ -93,7 +93,7 @@ describe("the functional spec a job is building", () => {
 
 describe("the spec text shown for a functionality", () => {
   it("names its module and func-id as data, and carries its scenarios of both kinds, each under its id, which the conformance tests carry out", async () => {
-    const { buildingSpec } = await import("../../src/conformance/conformance.ts");
+    const { buildingSpec } = await import("../../src/conformance/conformance-spec.ts");
     const specifications = {
       "functional specs": ["One.", "A :Tuple: supports arithmetic."],
       conformance_tests: [{ id: "subtracts", text: "2 - 1 is 1." }],

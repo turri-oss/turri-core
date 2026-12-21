@@ -1,157 +1,124 @@
 import { mkdirSync } from "node:fs";
-import { basename, extname, relative, resolve } from "node:path";
+import { extname, basename, resolve, relative } from "node:path";
 import {
-  ask,
-  BEGIN,
-  confinedTools,
-  createExecutor,
-  createServiceTools,
-  createWebTools,
   refuseIfModelIsBlind,
-  truncateOutput,
+  confinedTools,
+  createServiceTools,
+  createExecutor,
+  createWebTools,
   WEB_TOOLS,
   type TurnOptions,
+  ask,
+  BEGIN,
+  truncateOutput,
 } from "../agent/index.ts";
 import {
-  abandonWork,
-  baseOfCodebase,
-  diffFiles,
-  diffSinceSnapshot,
-  digestFiles,
-  landWork,
-  listFiles,
-  readCodeMap,
-  sameHistories,
-  sectionsOf,
-  startWork,
-  workDiff,
-  workSnapshot,
-  type BaseSpec,
   type WorkStart,
+  startWork,
+  listFiles,
+  sectionsOf,
+  baseOfCodebase,
+  readCodeMap,
+  digestFiles,
+  diffFiles,
+  abandonWork,
+  landWork,
+  sameHistories,
 } from "../codebase/index.ts";
-import { reportActivity, reportLogNote, reportSpec, reportSpecConflict, reportStage, unitOf, type BuildingSpec } from "../context/index.ts";
+import { reportStage, unitOf, reportSpec, reportLogNote, reportActivity, reportSpecConflict } from "../context/index.ts";
 import { debugFailure, diagnosisText } from "../healing/index.ts";
-import { healing, record, signatureHash } from "../ledger/index.ts";
+import { record, signatureHash, healing } from "../ledger/index.ts";
 import {
-  ACCEPTANCE_TESTS,
-  CONFORMANCE_TESTS,
-  DEFINITIONS,
-  FUNCTIONAL_REQUIREMENTS,
-  getFrids,
-  getInheritedFunctionalSpecs,
-  getSpecificationsForFrid,
-  NON_FUNCTIONAL_REQUIREMENTS,
-  PLAIN_SOURCE_FILE_EXTENSION,
-  plainFileParser,
-  resolveTemplateDirs,
-  TEST_REQUIREMENTS,
   type MarshalledPlainSource,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  resolveTemplateDirs,
+  plainFileParser,
+  getFrids,
+  getSpecificationsForFrid,
   type Specifications,
+  FUNCTIONAL_REQUIREMENTS,
+  CONFORMANCE_TESTS,
+  ACCEPTANCE_TESTS,
+  TEST_REQUIREMENTS,
+  getInheritedFunctionalSpecs,
 } from "../plain/index.ts";
+import { type JobCases, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
 import {
-  labelsPrompt,
-  labelsPromptFor,
-  misplacedConformanceTests,
-  misplacedTestsPrompt,
-  missingTestLabels,
-  orphanedLabels,
-  orphansPrompt,
-  testedSpecsOf,
-  type JobCases,
-  type TestedSpec,
-} from "../plan/index.ts";
-import {
-  configForSpec,
-  defaultBuildDir,
-  findTestScripts,
-  inheritModel,
-  modelOnly,
-  modelSpec,
+  testsDirUnder,
   modulesRoot,
   placeOfCode,
-  projectAgentsBlock,
-  projectAgentsFiles,
   projectDirOf,
+  testDirOf,
+  defaultBuildDir,
+  modelSpec,
+  inheritModel,
+  configForSpec,
+  modelOnly,
+  findTestScripts,
   projectRootFor,
   requireTestScripts,
-  resolveBaseChain,
   slashed,
+  projectAgentsBlock,
+  projectAgentsFiles,
   staticChecksOnly,
-  testDirOf,
-  testsDirUnder,
 } from "../project/index.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import {
   ATTEMPTS,
-  buildConformancePrompt,
-  createCopyResourceTool,
-  functionalitiesByModule,
-  loadLinkedResources,
-  moduleSection,
-  resourceImages,
-  scenariosBlock,
-  section,
-  sectionModules,
-  specChangeBlock,
   specFolderOf,
+  loadLinkedResources,
+  resourceImages,
+  buildConformancePrompt,
+  sectionModules,
+  createCopyResourceTool,
   workspaceBlock,
-  type SectionModules,
 } from "../regenerate/index.ts";
+import { type ReviewProblem, type SpecContext, reviewFeedbackPrompt } from "../review/index.ts";
+import { missingToolchainError, timeLimitError, runEnvironmentError, scriptFaultError, toolchainError } from "../sandbox/index.ts";
 import {
-  ARBITER_AFTER,
-  arbitrateReview,
-  createTestReviewer,
-  dismissedNote,
-  REVIEW_LIMIT,
-  reviewFeedbackPrompt,
-  testReviewRequest,
-  type ReviewProblem,
-  type SpecContext,
-  type TestReviewer,
-} from "../review/index.ts";
-import { missingToolchainError, runEnvironmentError, scriptFaultError, timeLimitError, toolchainError } from "../sandbox/index.ts";
-import {
-  CONFORMANCE_COMPACTION,
-  createLoopWatch,
-  createMyDiffTool,
-  createScriptTool,
-  createWorkLedger,
-  describeAccounts,
-  failureSignature,
-  findTestRemovals,
-  inventoryTests,
-  NOTES_TURN,
-  notesForSession,
-  notesToRead,
-  passedOutcome,
-  readNotes,
-  recordNote,
-  reflectOnReview,
-  removalChallengePrompt,
-  runConformanceScript,
-  runUnitScript,
-  scriptFailure,
-  STUCK_ROUNDS,
-  SUBMIT_WORK_NOTE,
-  unanswered,
-  unansweredPrompt,
-  verifyUnitSuite,
-  withNotes,
+  type TestRun,
+  type TestRemoval,
   withTestingScripts,
   type ScriptRun,
-  type TestRemoval,
-  type TestRun,
+  recordNote,
+  notesForSession,
+  createLoopWatch,
+  createWorkLedger,
+  notesToRead,
+  withNotes,
+  SUBMIT_WORK_NOTE,
+  createScriptTool,
+  runConformanceScript,
+  runUnitScript,
+  createMyDiffTool,
+  CONFORMANCE_COMPACTION,
+  inventoryTests,
+  findTestRemovals,
+  removalChallengePrompt,
+  failureSignature,
+  STUCK_ROUNDS,
+  scriptFailure,
+  verifyUnitSuite,
+  readNotes,
+  unanswered,
+  unansweredPrompt,
+  reflectOnReview,
+  NOTES_TURN,
+  passedOutcome,
 } from "../workbench/index.ts";
 import {
-  conflictKey,
-  createSpecConflictTool,
-  sortedRefs,
-  SPEC_CONFLICT_RAISES,
-  specConflictRecheckPrompt,
   type ConflictScope,
   type RaisedConflict,
+  createSpecConflictTool,
+  sortedRefs,
+  conflictKey,
+  SPEC_CONFLICT_RAISES,
+  specConflictRecheckPrompt,
 } from "./spec-conflict.ts";
 import { chooseTestsFolder } from "./tests-folder.ts";
+import { buildingSpec, touchedFunctionalities, testedSpecOf, specText, plainFilesOf } from "./conformance-spec.ts";
+import { suiteReview } from "./suite-review.ts";
+import { labelIssue } from "./test-labels.ts";
 
 const DEFAULT_MAX_ROUNDS = ATTEMPTS.conformance;
 
@@ -248,7 +215,7 @@ export interface RenderConformanceTestsResult {
   stuck?: { failure: string; rounds: number; error: string; times: number; changedNothing?: boolean };
   /** The tests were sent back to be written and labelled, and never were: what was missing the last time. */
   unlabelled?: string[];
-  /** The tests were optimised as far as REVIEW_ROUNDS reviews could take them: what the last one still suggested. */
+  /** The tests were optimised as far as the allowed reviews could take them: what the last one still suggested. */
   reviewWaived?: ReviewProblem[];
   /** The suite passed, but the tests never passed review: what the review last found. */
   review?: Array<{ file: string; test?: string; kind: "missing" | "bad"; what: string }>;
@@ -267,25 +234,8 @@ export interface RenderConformanceTestsResult {
  * and this refuses to start without one.
  */
 export async function renderConformanceTests(options: RenderConformanceTestsOptions): Promise<RenderConformanceTestsResult> {
-  if (extname(options.plainFile) !== PLAIN_SOURCE_FILE_EXTENSION) {
-    throw new Error(`Expected a ${PLAIN_SOURCE_FILE_EXTENSION} file, got '${options.plainFile}'.`);
-  }
-
-  const templateDirs = resolveTemplateDirs(options.plainFile, options.templateDirs);
-  const [moduleName, tree] = options.spec
-    ? [options.spec.moduleName, options.spec.tree]
-    : plainFileParser(basename(options.plainFile), templateDirs, { testDir: testDirOf(options.plainFile) });
-
-  // For a spec change, the tests follow the change, whatever it touches - a definition, a req -
-  // with or without a functional spec yet; for one functionality, they are that functionality's.
-  const forChange = options.diff !== undefined;
-  const funcIds = [...getFrids(tree)];
-  const funcId = options.funcId ?? (forChange ? funcIds.at(-1) : funcIds[0]);
-  if (funcId === undefined && !forChange) throw new Error(`Module '${moduleName}' has no functionalities.`);
-  if (funcId !== undefined && !funcIds.includes(funcId)) {
-    throw new Error(`Functionality ${funcId} does not exist. Available: ${funcIds.join(", ")}.`);
-  }
-
+  const target = conformanceTargetOf(options);
+  const { templateDirs, moduleName, tree, forChange, funcId, funcIds } = target;
   const buildDir = resolve(options.buildDir ?? defaultBuildDir(moduleName, projectDirOf(options.plainFile)));
   // The review gives a verdict, and may run on a stronger model than the agent.
   const judgeModel = options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
@@ -322,30 +272,7 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
     );
   }
 
-  // The spec as it stands: every section, and the functional specs - none, for a change made
-  // before any was written.
-  const specifications: Specifications =
-    funcId !== undefined
-      ? getSpecificationsForFrid(tree, funcId)[0]
-      : { ...sectionsOf(tree), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
-
-  // Conformance tests are written from the test reqs: they say how the suite is built and
-  // run. Without them there is nothing to write tests against, and an agent asked anyway
-  // would invent a convention that nothing else in the project shares.
-  if (specifications[TEST_REQUIREMENTS].length === 0) {
-    throw new Error(
-      `Module '${moduleName}' has no ${TEST_REQUIREMENTS}, so conformance tests cannot be written. ` +
-        `Add a ${TEST_REQUIREMENTS} section saying how conformance tests are written and run, or render ` +
-        "with conformance turned off.",
-    );
-  }
-
-  // A functional spec's tests are its scenarios': one with none - no test plain file - has nothing to test.
-  if (!forChange && (specifications[CONFORMANCE_TESTS] ?? []).length + (specifications[ACCEPTANCE_TESTS] ?? []).length === 0) {
-    throw new Error(
-      `${moduleName}:${funcId} has no scenarios - no test plain file - so there is nothing to test: write its conformance or ` + "acceptance scenarios first.",
-    );
-  }
+  const specifications = specificationsToTest(target);
 
   // Whether the tests pass is the project's conformance testing script - and, as the code may change, its unit testing
   // script: without them, nothing is written.
@@ -450,17 +377,24 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
   let stuck: RenderConformanceTestsResult["stuck"];
   /** What the review last found, while it has not passed. */
   let lastReview: ReviewProblem[] | undefined;
-  /** The run's test reviewer, made at its first review and kept; what it saw last; what the arbiter let go of its last review. */
-  let reviewer: TestReviewer | undefined;
-  let reviewSeen: string | undefined;
-  let reviewLetGo: ReviewProblem[] = [];
-  let failedReviews = 0;
-  let reviewWaived: ReviewProblem[] | undefined;
-  // The config's `review:` - off unless it says true: the tests are not reviewed.
   const projectConfig = configForSpec(options.plainFile);
-  const reviewOn = projectConfig.review === true;
-  /** What each review that sent the tests back found, oldest first: what the arbiter weighs the next one against. */
-  const reviewHistory: ReviewProblem[][] = [];
+  const review =
+    projectConfig.review === true
+      ? suiteReview(
+          {
+            ...(options.cases !== undefined ? { cases: options.cases } : {}),
+            buildDir,
+            conformanceDir,
+            spec: specContext,
+            functionalities: carriedOut,
+            forChange,
+            label,
+            model: judgeModel,
+            onDelta: options.onDelta,
+          },
+          stage,
+        )
+      : undefined;
   let specConflict: RenderConformanceTestsResult["specConflict"];
   /** How many fixes in a row changed no file, in the code or the tests: an agent that will not, or cannot, act on the failure. */
   let idleFixes = 0;
@@ -579,12 +513,7 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
   };
 
   try {
-    let inventory = inventoryTests(conformanceDir);
-    // What the tests were when this run began: what it adds or changes is what the review reads.
-    const testsAtStart = digestFiles(conformanceDir);
-    let unitInventory = inventoryTests(buildDir);
-    /** Conformance tests found in the code folder, which the agent is sent to move: gone from there, no unit test was removed. */
-    const movedOut = new Set<string>();
+    const { testsAtStart, missingTests, movedOut } = watchTestFiles(conformanceDir, buildDir);
     const scenarios = carriedOut.reduce((count, item) => count + item.conformance.length + item.acceptance.length, 0);
     stage(
       options.diff !== undefined
@@ -639,87 +568,28 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
         continue;
       }
 
-      const current = inventoryTests(conformanceDir);
-      const removals = findTestRemovals(inventory, current);
-      if (removals.length > 0) {
-        stage(`justifying ${removals.length} removed conformance test${removals.length === 1 ? "" : "s"}`);
+      const removed = missingTests();
+      if (removed) {
+        const { kind, removals } = removed;
+        stage(`justifying ${removals.length} removed ${kind} test${removals.length === 1 ? "" : "s"}`);
         testRemovals.push(...removals);
-        inventory = current;
-        await askAgent(removalChallengePrompt(removals, "conformance tests"));
-        continue;
-      }
-      // The code's unit tests are kept too: one removed is justified as a conformance test is - but not a conformance
-      // test the agent was sent to move out of the code folder, which was never a unit test.
-      const unitNow = inventoryTests(buildDir);
-      const unitRemovals = findTestRemovals(unitInventory, unitNow).filter((removal) => !movedOut.has(removal.file));
-      unitInventory = unitNow;
-      if (unitRemovals.length > 0) {
-        stage(`justifying ${unitRemovals.length} removed unit test${unitRemovals.length === 1 ? "" : "s"}`);
-        testRemovals.push(...unitRemovals);
-        await askAgent(removalChallengePrompt(unitRemovals, "unit tests"));
+        await askAgent(removalChallengePrompt(removals, `${kind} tests`));
         continue;
       }
 
-      // A test for each scenario has to be there, and labelled as the scenario it carries out, before anything else counts.
-      if (options.diff === undefined) {
-        const missing = missingTestLabels(conformanceDir, moduleName, carriedOut[0]!);
-        if (missing.length > 0) {
-          if (labelAsks >= LABEL_ASKS) {
-            stage(`the tests were sent back ${LABEL_ASKS} times to be written and labelled, and still are not - stopping`);
-            unlabelled = missing;
-            break;
-          }
-          labelAsks += 1;
-          stage(
-            listFiles(conformanceDir).length === 0
-              ? "no tests in the tests folder - the conformance agent writes them"
-              : "labelling the tests of the scenarios",
-          );
-          await askAgent(labelsPrompt(moduleName, funcId!, missing, listFiles(conformanceDir).length === 0));
-          continue;
+      // All kinds of label repair share one retry budget, checked before the suite runs.
+      const issue = labelIssue(conformanceDir, moduleName, carriedOut, forChange ? undefined : funcId, options.recorded);
+      if (issue !== undefined) {
+        if (labelAsks >= LABEL_ASKS) {
+          stage(`the tests were sent back ${LABEL_ASKS} times to be written and labelled, and still are not - stopping`);
+          unlabelled = issue.problems;
+          break;
         }
-      } else {
-        // A spec change: every functionality it touches, as a functionality's own run would have it - every one missing
-        // asked for in one request, checked whole again after each answer, so none is asked for in place of another.
-        // And every other functional spec the tests are written for: each of its scenarios has its labelled test too.
-        const touchedKeys = new Set(touched.map((item) => `${item.module ?? moduleName}:${item.funcId}`));
-        const others = testedSpecsOf(options.recorded).filter((item) => !touchedKeys.has(`${item.module ?? moduleName}:${item.funcId}`));
-        const pending = [...touched, ...others]
-          .map((item) => ({
-            funcId: item.funcId,
-            ...(item.module !== undefined ? { module: item.module } : {}),
-            missing: missingTestLabels(conformanceDir, moduleName, item),
-          }))
-          .filter((item) => item.missing.length > 0);
-        if (pending.length > 0) {
-          if (labelAsks >= LABEL_ASKS) {
-            stage(`the tests were sent back ${LABEL_ASKS} times to be written and labelled, and still are not - stopping`);
-            unlabelled = pending.flatMap((item) => item.missing);
-            break;
-          }
-          labelAsks += 1;
-          stage(
-            `labelling the tests of the scenarios of ${pending.map((item) => `${item.module ?? moduleName}:${item.funcId}`).join(", ")}, which the change touches`,
-          );
-          await askAgent(labelsPromptFor(moduleName, pending, listFiles(conformanceDir).length === 0));
-          continue;
-        }
-        // A label that names nothing the tests are written for - a scenario or a functional spec taken out, a label
-        // mistyped, a test invented beside the scenarios: sent back to be removed or relabelled.
-        const orphans = options.recorded !== undefined ? orphanedLabels(conformanceDir, moduleName, testedSpecsOf(options.recorded)) : [];
-        if (orphans.length > 0) {
-          if (labelAsks >= LABEL_ASKS) {
-            stage(`the tests were sent back ${LABEL_ASKS} times to be written and labelled, and still are not - stopping`);
-            unlabelled = orphans.map((orphan) => `${orphan.file} is labelled "${orphan.label}", which names nothing the tests are written for.`);
-            break;
-          }
-          labelAsks += 1;
-          stage(
-            `${orphans.length} label${orphans.length === 1 ? "" : "s"} in the tests name${orphans.length === 1 ? "s" : ""} nothing they are written for - the conformance agent removes or relabels them`,
-          );
-          await askAgent(orphansPrompt(orphans));
-          continue;
-        }
+        labelAsks += 1;
+        const repair = issue.repair();
+        stage(repair.stage);
+        await askAgent(repair.prompt);
+        continue;
       }
 
       // The suite is the tests folder: a conformance test in the code folder is in the wrong place.
@@ -891,106 +761,12 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
       }
       stage("unit tests pass too");
       green = { code: digestFiles(buildDir), tests: digestFiles(conformanceDir) };
-      // The review: passing tests prove nothing when they assert nothing, mock the software, or leave out
-      // what the spec asks for.
-      const testChanges = diffFiles(testsAtStart, digestFiles(conformanceDir));
-      const changedTests = [...testChanges.added, ...testChanges.changed];
-      // After the last review's problems were worked on, the tests go on once they pass: not reviewed again. With
-      // the review off in the config, they go on once they pass from the first.
-      if (reviewOn && changedTests.length > 0 && failedReviews < REVIEW_LIMIT) {
-        stage(`optimising the tests (review ${failedReviews + 1} of at most ${REVIEW_LIMIT}): black box, and every scenario carried out`);
-        // One reviewer for the run, made the first time the tests are reviewed.
-        reviewer ??= await createTestReviewer({
-          ...(options.cases !== undefined ? { cases: options.cases } : {}),
-          buildDir,
-          conformanceDir,
-          spec: specContext,
-          functionalities: carriedOut,
-          forChange,
-          label,
-          model: judgeModel,
-          onDelta: options.onDelta,
-        });
-        const account = describeAccounts(work.take(), lastReview);
-        const request =
-          reviewSeen === undefined || lastReview === undefined
-            ? testReviewRequest({ diff: workDiff(conformanceDir), changed: changedTests, account })
-            : testReviewRequest({
-                diff: diffSinceSnapshot(conformanceDir, reviewSeen),
-                changed: changedTests,
-                account,
-                earlier: lastReview,
-                letGo: reviewLetGo,
-              });
-        reviewSeen = workSnapshot(conformanceDir);
-        reviewLetGo = [];
-        const review = await reviewer.review(request);
-        if (!review.pass) {
-          failedReviews += 1;
-          let problems = review.problems;
-          const letGo = (why: string, waived: ReviewProblem[]) => {
-            stage(why);
-            reviewWaived = [...(reviewWaived ?? []), ...waived];
-            lastReview = undefined;
-            verified = true;
-          };
-          // After the first REVIEW_ROUNDS reviews that send them back, the arbiter weighs each: only what it upholds goes to the conformance agent.
-          if (failedReviews > REVIEW_ROUNDS) {
-            stage(`the review sent the tests back ${failedReviews === 1 ? "once" : `${failedReviews} times`} - the arbiter weighs what it found`);
-            const ruling = await arbitrateReview({
-              subject: `the conformance tests of ${forChange ? `the spec change in module \`${moduleName}\`` : `functional spec ${moduleName}:${funcId}`}`,
-              workdir: conformanceDir,
-              read: [conformanceDir, buildDir],
-              uphold: renderPrompt("regenerate/conformance-uphold"),
-              changed: changedTests,
-              spec: `<specification>\n${specContext.text.trim()}\n</specification>`,
-              problems: review.problems,
-              history: reviewHistory,
-              label: `${label} conformance`,
-              ...(judgeModel !== undefined ? { model: judgeModel } : {}),
-              ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
-            });
-            // No ruling: the review stands.
-            if (ruling !== undefined) {
-              if (ruling.dismissed.length > 0) recordNote(conformanceDir, "pitfalls", dismissedNote(ruling, "conformance test"), `${label} conformance`);
-              if (ruling.upheld.length === 0) {
-                letGo(
-                  "the arbiter approved the tests as they are - what the review still raised is let go, and in the notes",
-                  ruling.dismissed.map((entry) => entry.problem),
-                );
-                break;
-              }
-              reviewWaived = [...(reviewWaived ?? []), ...ruling.dismissed.map((entry) => entry.problem)];
-              stage(
-                `the arbiter upheld ${ruling.upheld.length} of the review's ${review.problems.length} problem${review.problems.length === 1 ? "" : "s"} - the conformance agent fixes ${ruling.upheld.length === 1 ? "it" : "those"}`,
-              );
-              problems = ruling.upheld.map((entry) => entry.problem);
-              reviewLetGo = ruling.dismissed.map((entry) => entry.problem);
-            }
-          }
-          // An optimiser, not a gate: what the last review sends back goes to the conformance agent once more, and the
-          // tests go on once the suite and the unit tests pass - they are not reviewed again.
-          if (failedReviews >= REVIEW_LIMIT) {
-            recordNote(
-              conformanceDir,
-              "pitfalls",
-              `the conformance tests went on after ${REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again: ${problems
-                .map((problem) => `${problem.file}${problem.test ? ` ${problem.test}` : ""}: ${problem.what.trim()}`)
-                .join("; ")
-                .slice(0, 600)}`,
-              `${label} conformance`,
-            );
-            stage(`the last of ${REVIEW_LIMIT} reviews sends the tests back once more - after that they go on once they pass, without another review`);
-          }
-          reviewHistory.push(review.problems);
-          lastReview = problems;
-          const blocking = problems.filter((problem) => problem.blocking === true);
-          reportActivity(`  the review found ${problems.length} problem${problems.length === 1 ? "" : "s"}: ${problems[0]!.what.slice(0, 140)}`);
-          stage(
-            blocking.length > 0
-              ? `the review found the functionality not yet tested black box (${blocking.length} of ${problems.length} problem${problems.length === 1 ? "" : "s"}) - the conformance agent completes the tests`
-              : `the review found ${problems.length} way${problems.length === 1 ? "" : "s"} to improve the tests - the conformance agent improves them`,
-          );
+      // Reviews can request fixes, but never substitute for a green run of both suites.
+      if (review) {
+        const { added, changed } = diffFiles(testsAtStart, digestFiles(conformanceDir));
+        lastReview = await review.assess([...added, ...changed], work);
+        if (lastReview !== undefined) {
+          const problems = lastReview;
           const pitfalls = readNotes(conformanceDir).pitfalls;
           const fixed = await changing(async () => {
             const answered = await askAgent(reviewFeedbackPrompt(problems));
@@ -1011,9 +787,7 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
           );
           continue;
         }
-        stage("the review has nothing left to improve in the tests");
       }
-      lastReview = undefined;
       verified = true;
       break;
     }
@@ -1037,6 +811,7 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
     }
 
     // The report is what the agent said it did, handed over with submit_work - not what it said along the way.
+    const reviewWaived = review?.waived();
     const account = work.last()?.summary.trim();
     return {
       moduleName,
@@ -1061,7 +836,7 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
     };
   } finally {
     executor.dispose();
-    reviewer?.dispose();
+    review?.dispose();
     await services.stopAll();
   }
 }
@@ -1074,60 +849,6 @@ export function notLandedWhy(what: string, unlabelled?: string[]): string {
   if (unlabelled === undefined) return `the conformance tests ${what} do not pass`;
   return `the conformance tests ${what} were not written and labelled after ${LABEL_ASKS} requests - still missing: ${unlabelled.join("; ")} - whatever the test runs said`;
 }
-
-/** Each module of the chain, by name, and its .plain file - for a conflict that crosses modules. */
-function plainFilesOf(plainFile: string, templateDirs: string[]): Map<string, string> {
-  try {
-    return new Map(resolveBaseChain(plainFile, templateDirs).map((entry) => [entry.moduleName, entry.plainFile]));
-  } catch {
-    return new Map();
-  }
-}
-
-/**
- * The functionalities with scenarios a spec change touches - by the job's cases, else those whose functional spec, or one of
- * whose scenarios, has a line the change adds or removes - with their scenarios: what a spec diff's
- * conformance run labels, checks and reviews, as a functionality's run does for its one.
- */
-export function touchedFunctionalities(tree: MarshalledPlainSource, funcIds: string[], diff: string, moduleName?: string, cases?: JobCases): TestedSpec[] {
-  const tested = (funcId: string): TestedSpec | undefined => {
-    const spec = testedSpecOf(getSpecificationsForFrid(tree, funcId)[0], funcId);
-    return spec.conformance.length + spec.acceptance.length > 0 ? spec : undefined;
-  };
-  // The job's cases say which: what it adds, changes or regenerates again - the modules' below first, in the chain's
-  // order, as the tip's suite holds their tests too, then the module's own.
-  if (cases !== undefined) {
-    const own = (touched: { module?: string }) => touched.module === undefined || touched.module === moduleName;
-    const touched = [...cases.add, ...cases.patch, ...cases.again];
-    const named = new Set(touched.filter(own).map((spec) => spec.funcId));
-    const below = new Set(touched.filter((spec) => !own(spec)).map((spec) => `${spec.module}:${spec.funcId}`));
-    const inherited = getInheritedFunctionalSpecs(tree)
-      .filter((spec) => below.has(`${spec.module}:${spec.funcId}`) && spec.conformanceTests.length + spec.acceptanceTests.length > 0)
-      .map((spec): TestedSpec => ({ funcId: spec.funcId, module: spec.module, conformance: spec.conformanceTests, acceptance: spec.acceptanceTests }));
-    return [...inherited, ...funcIds.filter((funcId) => named.has(funcId)).flatMap((funcId) => tested(funcId) ?? [])];
-  }
-  // Else what the diff's lines touch: a functional spec's text, or one of its scenarios'.
-  const bare = (line: string) => line.trim().replace(/^-\s+/, "").replace(/\s+/g, " ");
-  const changed = new Set(
-    diff
-      .split("\n")
-      .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---)/.test(line))
-      .map((line) => bare(line.slice(1)))
-      .filter((line) => line.length > 12),
-  );
-  return funcIds.flatMap((funcId) => {
-    const spec = tested(funcId);
-    if (spec === undefined) return [];
-    const text = getSpecificationsForFrid(tree, funcId)[0][FUNCTIONAL_REQUIREMENTS].at(-1) ?? "";
-    const lines = [text, ...spec.conformance.map((scenario) => scenario.text), ...spec.acceptance.map((scenario) => scenario.text)]
-      .flatMap((item) => item.split("\n"))
-      .map(bare);
-    return lines.some((line) => changed.has(line)) ? [spec] : [];
-  });
-}
-
-/** From the how-manieth review that sends the tests back the arbiter weighs each one (see arbiter.ts). */
-export const REVIEW_ROUNDS = ARBITER_AFTER;
 
 /** How many times the tests are sent back to be written and labelled before the run stops. */
 export const LABEL_ASKS = 3;
@@ -1149,69 +870,76 @@ export function failureLine(run: ScriptRun): string {
   return picked.map((line) => `"${line.length > 160 ? `${line.slice(0, 159)}…` : line}"`).join(" and ");
 }
 
-/**
- * The spec as the reviewer and the debugger are shown it - its functional specs named by their func-ids, and the
- * scenarios the run carries out labelled as their tests are, so a finding can quote them.
- */
-function specText(
-  specifications: Specifications,
-  moduleName: string,
-  funcIds: string[],
-  required: BaseSpec[],
-  carriedOut: TestedSpec[],
-  diff?: string,
-  modules?: SectionModules,
-): string {
-  // Every functionality in the codebase, each with its module: the required modules' first, then this one's.
-  const numbered = (key: string, items: string[]) =>
-    key === FUNCTIONAL_REQUIREMENTS
-      ? [
-          functionalitiesByModule(
-            [...required, ...items.map((item, index) => ({ module: moduleName, funcId: funcIds[index] ?? String(index + 1), spec: item }))],
-            moduleName,
-          ),
-        ]
-      : items;
-  // Each section in its tag, as every agent is shown it (see specPrimer).
-  const sections = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS]
-    .map((key) => [key, (specifications as unknown as Record<string, string[] | undefined>)[key] ?? []] as const)
-    .filter(([, items]) => items.length > 0)
-    .map(([key, items]) => (key === FUNCTIONAL_REQUIREMENTS ? section(key, numbered(key, items)) : moduleSection(key, items, moduleName, modules))!);
-  // Not only the last functionality's: a spec change's run carries out the scenarios of every one it touches.
-  const scenarios = scenariosBlock(moduleName, carriedOut);
-  if (scenarios !== null) sections.push(scenarios);
-  if (diff !== undefined) sections.push(specChangeBlock(diff, true));
-  return sections.join("\n\n");
+/** Resolve the module and check the requested id before touching a codebase. */
+function conformanceTargetOf(options: RenderConformanceTestsOptions) {
+  if (extname(options.plainFile) !== PLAIN_SOURCE_FILE_EXTENSION) {
+    throw new Error(`Expected a ${PLAIN_SOURCE_FILE_EXTENSION} file, got '${options.plainFile}'.`);
+  }
+
+  const templateDirs = resolveTemplateDirs(options.plainFile, options.templateDirs);
+  const [moduleName, tree] = options.spec
+    ? [options.spec.moduleName, options.spec.tree]
+    : plainFileParser(basename(options.plainFile), templateDirs, { testDir: testDirOf(options.plainFile) });
+
+  // For a spec change, the tests follow the change, whatever it touches - a definition, a req -
+  // with or without a functional spec yet; for one functionality, they are that functionality's.
+  const forChange = options.diff !== undefined;
+  const funcIds = [...getFrids(tree)];
+  const funcId = options.funcId ?? (forChange ? funcIds.at(-1) : funcIds[0]);
+  if (funcId === undefined && !forChange) throw new Error(`Module '${moduleName}' has no functionalities.`);
+  if (funcId !== undefined && !funcIds.includes(funcId)) {
+    throw new Error(`Functionality ${funcId} does not exist. Available: ${funcIds.join(", ")}.`);
+  }
+
+  return { templateDirs, moduleName, tree, forChange, funcId, funcIds };
 }
 
-/** A functional spec's scenarios, as its specifications carry them: those its conformance tests carry out. */
-function testedSpecOf(specifications: Specifications, funcId: string): TestedSpec {
-  return { funcId, conformance: specifications[CONFORMANCE_TESTS] ?? [], acceptance: specifications[ACCEPTANCE_TESTS] ?? [] };
+function specificationsToTest({ funcId, tree, forChange, moduleName }: ReturnType<typeof conformanceTargetOf>) {
+  // The spec as it stands: every section, and the functional specs - none, for a change made
+  // before any was written.
+  const specifications: Specifications =
+    funcId !== undefined
+      ? getSpecificationsForFrid(tree, funcId)[0]
+      : { ...sectionsOf(tree), [FUNCTIONAL_REQUIREMENTS]: [], [CONFORMANCE_TESTS]: [], [ACCEPTANCE_TESTS]: [] };
+
+  // Conformance tests are written from the test reqs: they say how the suite is built and
+  // run. Without them there is nothing to write tests against, and an agent asked anyway
+  // would invent a convention that nothing else in the project shares.
+  if (specifications[TEST_REQUIREMENTS].length === 0) {
+    throw new Error(
+      `Module '${moduleName}' has no ${TEST_REQUIREMENTS}, so conformance tests cannot be written. ` +
+        `Add a ${TEST_REQUIREMENTS} section saying how conformance tests are written and run, or render ` +
+        "with conformance turned off.",
+    );
+  }
+
+  // A functional spec's tests are its scenarios': one with none - no test plain file - has nothing to test.
+  if (!forChange && (specifications[CONFORMANCE_TESTS] ?? []).length + (specifications[ACCEPTANCE_TESTS] ?? []).length === 0) {
+    throw new Error(
+      `${moduleName}:${funcId} has no scenarios - no test plain file - so there is nothing to test: write its conformance or ` + "acceptance scenarios first.",
+    );
+  }
+
+  return specifications;
 }
 
-/**
- * The functional spec a conformance run writes tests for, for the person watching: which one of how
- * many, and its text as the spec has it, with its scenarios after it.
- */
-export function buildingSpec(
-  moduleName: string,
-  funcId: string,
-  total: number,
-  specifications: {
-    "functional specs": string[];
-    [CONFORMANCE_TESTS]?: Array<{ id: string; text: string }>;
-    [ACCEPTANCE_TESTS]?: Array<{ id: string; text: string }>;
-  },
-): BuildingSpec {
-  const kind = (name: string, scenarios: Array<{ id: string; text: string }> | undefined) =>
-    (scenarios ?? []).length > 0 ? ["", `${name}:`, ...(scenarios ?? []).map((scenario) => `# ${scenario.id}\n${scenario.text.trim()}`)] : [];
-  return {
-    spec: { module: moduleName, funcId },
-    label: `${moduleName}:${funcId}, functional spec of ${total}`,
-    text: [
-      (specifications["functional specs"].at(-1) ?? "").trim(),
-      ...kind("conformance tests", specifications[CONFORMANCE_TESTS]),
-      ...kind("acceptance tests", specifications[ACCEPTANCE_TESTS]),
-    ].join("\n"),
-  };
+/** Challenge conformance removals first. A test moved out of code on our request was never a unit test. */
+function watchTestFiles(conformanceDir: string, buildDir: string) {
+  let inventory = inventoryTests(conformanceDir);
+  const testsAtStart = digestFiles(conformanceDir);
+  let unitInventory = inventoryTests(buildDir);
+  const movedOut = new Set<string>();
+  function missingTests(): { kind: "conformance" | "unit"; removals: TestRemoval[] } | undefined {
+    const current = inventoryTests(conformanceDir);
+    const removals = findTestRemovals(inventory, current);
+    if (removals.length) {
+      inventory = current;
+      return { kind: "conformance", removals };
+    }
+    const unitNow = inventoryTests(buildDir);
+    const unitRemovals = findTestRemovals(unitInventory, unitNow).filter((removal) => !movedOut.has(removal.file));
+    unitInventory = unitNow;
+    return unitRemovals.length ? { kind: "unit", removals: unitRemovals } : undefined;
+  }
+  return { testsAtStart, missingTests, movedOut };
 }

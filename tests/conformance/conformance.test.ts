@@ -204,7 +204,7 @@ describe("renderConformanceTests", () => {
 
 describe("the functionalities a spec change touches", () => {
   it("are those with scenarios whose functional spec or scenarios have a line the diff adds or removes", async () => {
-    const { touchedFunctionalities } = await import("../../src/conformance/conformance.ts");
+    const { touchedFunctionalities } = await import("../../src/conformance/conformance-spec.ts");
     const { plainFileParser } = await import("../../src/plain/parser.ts");
     const dir = mkdtempSync(join(tmpdir(), "turri-touched-"));
     mkdirSync(join(dir, "tests", "app"), { recursive: true });
