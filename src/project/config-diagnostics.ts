@@ -1,6 +1,6 @@
 import { readFileSync, statSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
-import { load as loadYaml } from "js-yaml";
+import { readConfigMapping, parseConfigDocument } from "./config-mapping.ts";
 import { CONFIG_KEYS, type ProjectConfig } from "./config-schema.ts";
 import {
   namesIn,
@@ -30,13 +30,8 @@ function projectConfigMappings(root: string) {
   for (const file of namesIn(root)
     .filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name))
     .sort()) {
-    let parsed: unknown;
-    try {
-      parsed = loadYaml(readFileSync(join(root, file), "utf8"));
-    } catch {
-      continue;
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const parsed = readConfigMapping(join(root, file))?.values;
+    if (!parsed) continue;
     files.push({ file, parsed });
   }
   return files;
@@ -176,13 +171,9 @@ function harnessNamedIn(root: string, path: string): string | undefined {
   if ([...seen.values()].some((count) => count > 1)) return undefined;
   let raw: Record<string, unknown> = {};
   if (kept.length > 0) {
-    let parsed: unknown;
-    try {
-      parsed = loadYaml(kept.join("\n"));
-    } catch {
-      return undefined;
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const doc = parseConfigDocument(kept.join("\n"));
+    if (doc.kind !== "mapping") return undefined;
+    const parsed = doc.values;
     raw = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key.replace(/_/g, "-"), value]));
   }
   const named: ProjectConfig = { harnessModel: modelChoice(raw[CONFIG_KEYS.harnessModel]), models: modelsSetting(raw[CONFIG_KEYS.models]) };
@@ -256,19 +247,16 @@ function textIfThere(path: string): string | undefined {
 
 /** Why a config file's text - `file` by name - does not parse, as `configFileProblem` says it, or undefined when it does. */
 export function configTextProblem(file: string, text: string): string | undefined {
-  try {
-    const parsed = loadYaml(text);
-    if (parsed !== null && parsed !== undefined && (typeof parsed !== "object" || Array.isArray(parsed)))
-      return `${file} is not a list of settings, a key and its value a line`;
-    return undefined;
-  } catch (error) {
-    const reason = (error as { reason?: unknown }).reason;
-    const line = (error as { mark?: { line?: unknown } }).mark?.line;
-    const at = typeof line === "number" ? `, line ${line + 1}` : "";
-    const key = typeof line === "number" ? /^\s*([\w.-]+)\s*:/.exec(text.split("\n")[line] ?? "")?.[1] : undefined;
-    if (reason === "duplicated mapping key") return `${file}${at}: ${key !== undefined ? `${key} is` : "a key is"} set twice`;
-    return `${file}${at} does not parse: ${typeof reason === "string" ? reason : error instanceof Error ? error.message.split("\n")[0] : String(error)}`;
-  }
+  const doc = parseConfigDocument(text);
+  if (doc.kind === "non-mapping") return `${file} is not a list of settings, a key and its value a line`;
+  if (doc.kind !== "invalid") return undefined;
+  const { error } = doc;
+  const reason = (error as { reason?: unknown }).reason;
+  const line = (error as { mark?: { line?: unknown } }).mark?.line;
+  const at = typeof line === "number" ? `, line ${line + 1}` : "";
+  const key = typeof line === "number" ? /^\s*([\w.-]+)\s*:/.exec(text.split("\n")[line] ?? "")?.[1] : undefined;
+  if (reason === "duplicated mapping key") return `${file}${at}: ${key !== undefined ? `${key} is` : "a key is"} set twice`;
+  return `${file}${at} does not parse: ${typeof reason === "string" ? reason : error instanceof Error ? error.message.split("\n")[0] : String(error)}`;
 }
 
 /** The config files of a project folder that do not parse - config.turri.yaml and each module's own - each with why. */

@@ -1,5 +1,5 @@
-import { statSync, readFileSync } from "node:fs";
-import { load as loadYaml } from "js-yaml";
+import { statSync } from "node:fs";
+import { readConfigMapping } from "./config-mapping.ts";
 import { type ProjectConfig, text, CONFIG_KEYS, type SentinelSetting, type PulseMode } from "./config-schema.ts";
 import { RACY_MS } from "./config-files.ts";
 import { modelChoice, modelsSetting, turnLimitSetting } from "./config-models.ts";
@@ -57,13 +57,8 @@ export function readConfigFile(path: string): ProjectConfig {
 const keptConfigs = new Map<string, { stamp: string; config: ProjectConfig; readAt: number }>();
 
 function readConfigFileNow(path: string): ProjectConfig {
-  let parsed: unknown;
-  try {
-    parsed = loadYaml(readFileSync(path, "utf8"));
-  } catch {
-    return {};
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const parsed = readConfigMapping(path)?.values;
+  if (!parsed) return {};
   const raw = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key.replace(/_/g, "-"), value]));
   return {
     module: text(raw[CONFIG_KEYS.module]),

@@ -1,7 +1,7 @@
-import { statSync, readdirSync, existsSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { statSync, readdirSync, existsSync, writeFileSync, copyFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { load as loadYaml } from "js-yaml";
+import { readConfigMapping } from "./config-mapping.ts";
 import { isWithin } from "./paths.ts";
 
 /** turri's settings for a project, in a file of its own: a `config.yaml` beside it may be another tool's. */
@@ -148,6 +148,19 @@ export interface RenamedKey {
 /** The projects whose config files were looked at for old keys this process, and what was renamed in each - for the banner. */
 const renamedKeys = new Map<string, RenamedKey[]>();
 
+function updatedKeys(file: string, text: string, parsed: Record<string, unknown>) {
+  let changed = text;
+  const now: RenamedKey[] = [];
+  for (const [from, to] of Object.entries(RENAMED_KEYS)) {
+    if (!(from in parsed) || to in parsed) continue;
+    const line = new RegExp(`^${from.replace(/[-]/g, "\\-")}(?=[ \\t]*:)`, "m");
+    if (!line.test(changed)) continue;
+    changed = changed.replace(line, to);
+    now.push({ file, from, to });
+  }
+  return { changed, now };
+}
+
 /**
  * Rename the old keys of `RENAMED_KEYS` in the project's config.turri*.yaml files - once a process, or again with `again`
  * (a file just copied from its old name). A top-level key alone, its line kept but for the key's name; a file that also
@@ -162,24 +175,9 @@ export function renameOldKeys(root: string, options: { again?: boolean } = {}): 
   renamedKeys.set(dir, renamed);
   for (const file of namesIn(dir).filter((name) => /^config\.turri(\.[^.]+)?\.yaml$/.test(name))) {
     const path = join(dir, file);
-    let text: string;
-    let parsed: unknown;
-    try {
-      text = readFileSync(path, "utf8");
-      parsed = loadYaml(text);
-    } catch {
-      continue;
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
-    let changed = text;
-    const now: RenamedKey[] = [];
-    for (const [from, to] of Object.entries(RENAMED_KEYS)) {
-      if (!(from in parsed) || to in parsed) continue;
-      const line = new RegExp(`^${from.replace(/[-]/g, "\\-")}(?=[ \\t]*:)`, "m");
-      if (!line.test(changed)) continue;
-      changed = changed.replace(line, to);
-      now.push({ file, from, to });
-    }
+    const document = readConfigMapping(path);
+    if (!document) continue;
+    const { changed, now } = updatedKeys(file, document.text, document.values);
     if (now.length === 0) continue;
     try {
       writeFileSync(path, changed);

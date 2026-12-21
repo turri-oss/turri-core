@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
-import { load as loadYaml } from "js-yaml";
+import { readConfigMapping } from "./config-mapping.ts";
 import { adoptLegacyConfig, CONFIG_FILE, globalConfigDir, globalConfigFile, LEGACY_CONFIG_FILE, shownGlobalConfigFile } from "./config-files.ts";
 import { CONFIG_KEYS, type AgentRole, type ProjectConfig } from "./config-schema.ts";
 import { DEFAULT_COMMAND_TIMEOUT_S } from "./config.ts";
@@ -244,19 +244,13 @@ export function formatQuickStartConfig(models: ModelSet): string {
  */
 function sharedWithLegacy(folder: string): { carried: Array<[string, unknown]>; left: string[] } {
   const path = join(folder, LEGACY_CONFIG_FILE);
-  if (!existsSync(path)) return { carried: [], left: [] };
-  let raw: unknown;
-  try {
-    raw = loadYaml(readFileSync(path, "utf8"));
-  } catch {
-    return { carried: [], left: [] };
-  }
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return { carried: [], left: [] };
+  const raw = readConfigMapping(path)?.values;
+  if (!raw) return { carried: [], left: [] };
   const known = new Set<string>(Object.values(CONFIG_KEYS));
   const models = new Set<string>([CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel, "model"]);
   const carried: Array<[string, unknown]> = [];
   const left: string[] = [];
-  for (const [written, value] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [written, value] of Object.entries(raw)) {
     const key = written.replace(/_/g, "-");
     if (models.has(key) || value === null || value === undefined) continue;
     if (known.has(key)) carried.push([key, value]);

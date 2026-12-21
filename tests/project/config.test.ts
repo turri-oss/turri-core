@@ -513,6 +513,18 @@ describe("keys turri does not read", () => {
 });
 
 describe("a config that does not parse", () => {
+  it("distinguishes a missing document, an explicit null and a list even though none supplies settings", () => {
+    const path = join(root, "config.turri.yaml");
+    expect(configFileProblem(path)).toBeUndefined();
+    writeFileSync(path, "# no settings yet\n");
+    expect(configFileProblem(path)).toContain("does not parse");
+    writeFileSync(path, "null\n");
+    expect(configFileProblem(path)).toBeUndefined();
+    expect(readProjectConfig(root)).toEqual({});
+    writeFileSync(path, "- review: true\n");
+    expect(configFileProblem(path)).toContain("is not a list of settings");
+    expect(readProjectConfig(root)).toEqual({});
+  });
   it("is read as empty, and said - the file, its line and the key set twice - first among what turri says of the config", () => {
     writeFileSync(
       join(root, "config.turri.yaml"),
