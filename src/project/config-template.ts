@@ -113,6 +113,17 @@ export function formatQuickStartConfig(models: ModelSet): string {
     "# built: change one to change it. The optional ones, which have no value of their own, are commented out - uncomment",
     "# one to use it. docs/config.md has them all.",
     "",
+    ...regenerationDefaults(),
+    "",
+    ...projectPaths,
+    "",
+    ...modelOverrides(harness, coding, strong),
+    "",
+  ].join("\n");
+}
+
+function regenerationDefaults(): string[] {
+  return [
     "# Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of",
     "# their test plain files, run with the whole suite as more lands. They make each change take about twice as long.",
     "# false: none - no scenarios written or tested. /conform in the chat turns them on, or true here.",
@@ -185,35 +196,41 @@ export function formatQuickStartConfig(models: ModelSet): string {
     "# Whether turri keeps what it writes for debugging it: every agent's whole log and session, each pulse's log, the",
     "# test runs' outputs, the agents' temporary files. Off, only what turri reads to work is kept. TURRI_DEBUG=1 for one run.",
     `debug: ${DEFAULTS.debug}`,
-    "",
-    "# The testing scripts, by path from the project root - written here by the skill that writes them. One not named is",
-    "# looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the",
-    "# linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare",
-    "# script, optional, runs on the build before every conformance testing script run.",
-    "# unittests-script: test_scripts/run_unittests_python.sh",
-    "# conformance-tests-script: test_scripts/run_conformance_tests_python.sh",
-    "# prepare-environment-script: test_scripts/prepare_environment_python.sh",
-    "",
-    "# Optional: the .plain file turri regenerate builds when none is named.",
-    "# module: app.plain",
-    "",
-    "# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder",
-    "# per module in it: tests/<module>/<func-id>.plain. Without it, tests.",
-    "# test-dir: tests",
-    "",
-    "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is",
-    "# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.",
-    "# base-folder: existing-app",
-    "",
-    "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
-    "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in",
-    "# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.",
-    "# build-into: ..",
-    "",
-    "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures",
-    "# it, and capture copies what of it is not code or tests into base/, named as base-folder.",
-    "# capture-from: ..",
-    "",
+  ];
+}
+
+const projectPaths = [
+  "# The testing scripts, by path from the project root - written here by the skill that writes them. One not named is",
+  "# looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the",
+  "# linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare",
+  "# script, optional, runs on the build before every conformance testing script run.",
+  "# unittests-script: test_scripts/run_unittests_python.sh",
+  "# conformance-tests-script: test_scripts/run_conformance_tests_python.sh",
+  "# prepare-environment-script: test_scripts/prepare_environment_python.sh",
+  "",
+  "# Optional: the .plain file turri regenerate builds when none is named.",
+  "# module: app.plain",
+  "",
+  "# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder",
+  "# per module in it: tests/<module>/<func-id>.plain. Without it, tests.",
+  "# test-dir: tests",
+  "",
+  "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is",
+  "# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.",
+  "# base-folder: existing-app",
+  "",
+  "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
+  "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in",
+  "# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.",
+  "# build-into: ..",
+  "",
+  "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures",
+  "# it, and capture copies what of it is not code or tests into base/, named as base-folder.",
+  "# capture-from: ..",
+];
+
+function modelOverrides(harness: string, coding: string, strong: string): string[] {
+  return [
     "# Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,",
     "# provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max.",
     `# judge-model: ${strong}:high`,
@@ -233,8 +250,7 @@ export function formatQuickStartConfig(models: ModelSet): string {
     role("test-reviewer", strong, "reviews the conformance tests - unnamed, on judge-model"),
     role("arbiter", strong, "weighs a second review"),
     role("debugger", strong, "a fresh look at tests that keep failing the same way"),
-    "",
-  ].join("\n");
+  ];
 }
 
 /**

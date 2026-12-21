@@ -79,7 +79,6 @@
   "src/project/config-edit.ts::parseValue": {"cyclomatic":33,"cognitive":34},
   "src/project/config-edit.ts::withSetting": {"cognitive":24},
   "src/project/config-edit.ts::valueOfKind": {"cyclomatic":22,"cognitive":22},
-  "src/project/config-template.ts::formatQuickStartConfig": {"lines":135},
   "src/project/config-template.ts::writeQuickStartConfig": {"cognitive":21},
   "src/project/open-project.ts::projectPlaceFor": {"cognitive":17},
   "src/project/open-project.ts::openProject": {"cyclomatic":25,"cognitive":40},
