@@ -13,11 +13,11 @@ import {
   moduleConfigsOf,
   findTestScripts,
 } from "../project/index.ts";
-import type { JobSteering, SpecSnapshot } from "../regenerate/index.ts";
+import type { JobSteering, MementoSnapshot } from "../regenerate/index.ts";
 import type { JobRegistry, Job } from "./jobs.ts";
 import { scriptBeingWritten } from "./scripts-being-written.ts";
 import type { PlannedJob, Track, ModuleStatus, JobRunner } from "./loop-types.ts";
-import { tipOf, chainSpec } from "./loop-chain.ts";
+import { tipOf, chainMemento } from "./loop-chain.ts";
 import { NO_OWN_SCRIPT } from "./loop-describe.ts";
 
 export interface ModuleState {
@@ -81,7 +81,7 @@ export interface ModuleState {
   /** How many pulses have started here this session: the next is numbered one more. */
   pulses?: number;
   /** The spec as the last look read it. */
-  seen?: SpecSnapshot;
+  seen?: MementoSnapshot;
   /** Why the last look started nothing here. */
   why?: string;
   /** The module below it that it waits for, while it does: not planned until that one is built. */
@@ -122,7 +122,7 @@ export const loopPlace = (state: ModuleState, job: string) => {
 export const withModuleConfig = <T>(state: ModuleState, work: () => T): T =>
   state.configModule !== undefined ? withConfigModule(state.configModule.name, work) : work();
 
-export const keyOf = (spec: SpecSnapshot) => serializeTree(codeTree(spec.tree));
+export const keyOf = (memento: MementoSnapshot) => serializeTree(codeTree(memento.tree));
 
 /** What a codebase is built from: its record, or - nothing built - what it starts from, the code of the module it requires. */
 export const builtOf = (state: ModuleState): MarshalledPlainSource => {
@@ -175,13 +175,13 @@ export const lacksOwnScript = (state: ModuleState): string | undefined => {
  * A record written before linked resources were hashed has the hashes of the files as they are now - committed, with
  * nothing running there - so the code is taken to be built from them, rather than everything linking one built again.
  */
-export const hashResources = (state: ModuleState, spec: SpecSnapshot) => {
+export const hashResources = (state: ModuleState, memento: MementoSnapshot) => {
   // A look ahead only reads.
   if (state.lookedAhead === true) return;
   const code = tipEntry(state).buildDir;
   for (const dir of [code, testsDirOf(state)]) {
     const record = readRecord(dir);
-    const hashed = adoptDigests(record, spec.tree);
+    const hashed = adoptDigests(record, memento.tree);
     if (record === null || hashed === null || serializeTree(hashed) === serializeTree(record)) continue;
     (dir === code ? writeCodeRecord : writeTestsRecord)(dir, hashed);
     recordHistory(dir, "the record's linked resources hashed, as their files are now");
@@ -207,7 +207,7 @@ export const scriptsKey = (state: ModuleState): string => {
 /** What a conformance halt holds for: the spec and what the code is built from, as they are. */
 export const conformanceKey = (state: ModuleState): string => {
   try {
-    return `${serializeTree(chainSpec(state.chain).tree)}\n${serializeTree(readRecord(tipEntry(state).buildDir) ?? {})}`;
+    return `${serializeTree(chainMemento(state.chain).tree)}\n${serializeTree(readRecord(tipEntry(state).buildDir) ?? {})}`;
   } catch {
     return "";
   }

@@ -10,7 +10,7 @@ import {
   withParseCache,
 } from "../plain/index.ts";
 import { isImportModule, projectPlainFiles, resolveBaseChain, type ChainEntry } from "../project/index.ts";
-import { chainSpec, codebaseCompletion } from "../pulses/index.ts";
+import { chainMemento, codebaseCompletion } from "../pulses/index.ts";
 import type { SentinelCheck } from "./notice.ts";
 
 /**
@@ -107,7 +107,7 @@ export interface CheckedSpec {
 
 /** The check's functional specs as the module's ***plain has them now, with their scenarios - in the brief. */
 export function checkedSpecs(check: SentinelCheck): CheckedSpec[] {
-  const tree = chainSpec(resolveBaseChain(check.plainFile, [], undefined, { allowNoFunctionalities: true })).tree;
+  const tree = chainMemento(resolveBaseChain(check.plainFile, [], undefined, { allowNoFunctionalities: true })).tree;
   type Item = {
     id?: string;
     markdown?: string;

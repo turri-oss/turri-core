@@ -80,7 +80,7 @@ describe("the model a job runs on", () => {
         ranOn.push(job.model);
         mkdirSync(job.buildDir, { recursive: true });
         writeFileSync(join(job.buildDir, "app.py"), "\n");
-        writeCodeRecord(job.buildDir, job.spec.tree);
+        writeCodeRecord(job.buildDir, job.memento.tree);
         return { landed: true, report: "done" };
       };
       const registry = createJobRegistry();

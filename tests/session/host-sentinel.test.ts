@@ -612,13 +612,13 @@ describe("a check a host asks of the sentinel", () => {
   /** app built from its ***plain as it is, its code landed: committed in its history. */
   async function built(specs: string[], code = "print(1)\n") {
     const { resolveBaseChain } = await import("../../src/project/requires-chain.ts");
-    const { chainSpec } = await import("../../src/pulses/loop.ts");
+    const { chainMemento } = await import("../../src/pulses/loop.ts");
     const { writeCodeRecord } = await import("../../src/codebase/records.ts");
     const { landWork } = await import("../../src/codebase/lineage.ts");
     writeFileSync("app.plain", APP(specs));
     const chain = resolveBaseChain(join(process.cwd(), "app.plain"), [], undefined, { allowNoFunctionalities: true });
     const buildDir = chain.at(-1)!.buildDir;
-    writeCodeRecord(buildDir, chainSpec(chain).tree);
+    writeCodeRecord(buildDir, chainMemento(chain).tree);
     writeFileSync(join(buildDir, "app.py"), code);
     landWork(buildDir, "a pulse landed");
   }
@@ -702,7 +702,7 @@ describe("a check a host asks of the sentinel", () => {
 
   it("tests a functional spec of a module the chain builds on in what is launched of the module asked for - and refuses a name outside that chain, saying which", async () => {
     const { resolveBaseChain } = await import("../../src/project/requires-chain.ts");
-    const { chainSpec } = await import("../../src/pulses/loop.ts");
+    const { chainMemento } = await import("../../src/pulses/loop.ts");
     const { writeCodeRecord } = await import("../../src/codebase/records.ts");
     const { landWork } = await import("../../src/codebase/lineage.ts");
     writeFileSync("depths.plain", APP(["gene-fragments"]));
@@ -710,7 +710,7 @@ describe("a check a host asks of the sentinel", () => {
     writeFileSync("arena.plain", APP(["waves"]));
     // predators built on depths, in its own codebase: its code holds both.
     const chain = resolveBaseChain(join(process.cwd(), "predators.plain"), [], undefined, { allowNoFunctionalities: true });
-    writeCodeRecord(chain.at(-1)!.buildDir, chainSpec(chain).tree);
+    writeCodeRecord(chain.at(-1)!.buildDir, chainMemento(chain).tree);
     writeFileSync(join(chain.at(-1)!.buildDir, "game.py"), "print(1)\n");
     landWork(chain.at(-1)!.buildDir, "a pulse landed");
     const { turri } = await host();

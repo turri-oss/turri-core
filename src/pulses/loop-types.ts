@@ -1,6 +1,6 @@
 import type { JobCases, SpecStep } from "../plan/index.ts";
 import type { TestingStep } from "../project/index.ts";
-import type { JobSteering, SpecSnapshot } from "../regenerate/index.ts";
+import type { JobSteering, MementoSnapshot } from "../regenerate/index.ts";
 import type { SpecGap } from "../workbench/index.ts";
 import type { Job, JobDetails } from "./jobs.ts";
 
@@ -17,13 +17,13 @@ export interface PlannedJob {
 /** The two things a codebase is brought up in: its code, and - on the code as built - its conformance tests. */
 export type Track = "code" | "conformance";
 
-/** What renders a job. Injectable, so the loop can be tested without a model. */
+/** What runs a regeneration job. Injectable, so the loop can be tested without a model. */
 export type JobRunner = (
   job: {
     plainFile: string;
     moduleName: string;
     buildDir: string;
-    spec: SpecSnapshot;
+    memento: MementoSnapshot;
     planned: PlannedJob;
     model?: string;
     cwd: string;

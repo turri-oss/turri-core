@@ -67,7 +67,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   };
 });
 
-const { applySpecDiff, snapshotSpec } = await import("../../src/regenerate/spec-diff.ts");
+const { applySpecDiff, snapshotMemento } = await import("../../src/regenerate/spec-diff.ts");
 const { describePlainDiff } = await import("../../src/regenerate/plain-diff-result.ts");
 const { regeneratePlainDiff } = await import("../../src/regenerate/regenerate.ts");
 const { buildSpecDiffPrompt } = await import("../../src/regenerate/prompt.ts");
@@ -223,8 +223,8 @@ describe("regenerating code from a ***plain diff", () => {
 
   it("rechecks a steer received during review before landing the newer spec", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
-    const spec = snapshotSpec("app.plain", { cwd: dir });
-    const steering = createSteering(spec.tree);
+    const memento = snapshotMemento("app.plain", { cwd: dir });
+    const steering = createSteering(memento.tree);
     writePlain(dir, "app.plain", plain(["One.\n  - Twice."]));
     const newer = parsed();
     const { ask } = await import("../../src/agent/pi.ts");
@@ -241,7 +241,7 @@ describe("regenerating code from a ***plain diff", () => {
       diff: diffOf(plain(["One."]), plain(["One."])),
       cwd: dir,
       applied: "already applied",
-      spec,
+      memento,
       steering,
       unitReview: true,
     });
@@ -636,7 +636,7 @@ describe("regenerating code from a ***plain diff", () => {
   it("gives a steer that came between turns as the agent's next turn, runs the tests again, and lands the spec as it was steered to", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
-    const regenerated = snapshotSpec("app.plain", { cwd: dir });
+    const regenerated = snapshotMemento("app.plain", { cwd: dir });
     // While it works, the spec gains a sub-bullet under what it regenerates: the loop steered it, the agent not yet told.
     writePlain(dir, "app.plain", plain(["One.", "Two.\n  - Twice."]));
     const steered = parsed();
@@ -646,7 +646,7 @@ describe("regenerating code from a ***plain diff", () => {
     steering.steers = 1;
     steering.notes.push("functional spec two reads otherwise now");
 
-    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir, applied: "already applied", spec: regenerated, steering });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir, applied: "already applied", memento: regenerated, steering });
 
     expect(result.passed).toBe(true);
     expect(prompts.some((prompt) => prompt.includes("The spec changed while you work") && prompt.includes("Twice."))).toBe(true);
@@ -658,7 +658,7 @@ describe("regenerating code from a ***plain diff", () => {
     expect(steering.deliver).toBeUndefined();
   });
 
-  it("from scratch: applies the diff, regenerates the code, and records the current spec", async () => {
+  it("from scratch: applies the diff, regenerates the code, and records the current memento", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
@@ -834,7 +834,7 @@ describe("conformance for a spec change", () => {
 
 describe("the work loop regenerating code from ***plain diffs", () => {
   it("builds the spec as the files have it, a job at a time - what is built changed first, then a functional spec a job - each told only its own part", async () => {
-    const { createWorkLoop, chainSpec } = await import("../../src/pulses/loop.ts");
+    const { createWorkLoop, chainMemento } = await import("../../src/pulses/loop.ts");
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
     const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
     const { resolveBaseChain } = await import("../../src/project/requires-chain.ts");
@@ -851,7 +851,7 @@ describe("the work loop regenerating code from ***plain diffs", () => {
     await loop.drain();
 
     const built = readRecord(join(dir, "plain_modules", "app", "code"));
-    expect(built).toEqual(codeTree(chainSpec(resolveBaseChain(join(dir, "app.plain"))).tree));
+    expect(built).toEqual(codeTree(chainMemento(resolveBaseChain(join(dir, "app.plain"))).tree));
     const changes = prompts.flatMap((prompt) => [...prompt.matchAll(/<spec change>\n([\s\S]*?)<\/spec change>/g)].map((match) => match[1]!));
     expect(changes).toHaveLength(3);
     expect(changes[0]).toContain("Say one number, loudly.");
@@ -899,15 +899,15 @@ describe("the work loop regenerating code from ***plain diffs", () => {
     writePlain(dir, "app.plain", one);
     const change = diffOf(one, two);
     expect(applySpecDiff(change, dir)).toBe("applied");
-    const spec = snapshotSpec("app.plain", { cwd: dir });
+    const memento = snapshotMemento("app.plain", { cwd: dir });
     // A later change goes into the file before this one's render starts.
     writePlain(dir, "app.plain", three);
 
-    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: change, cwd: dir, applied: "applied", spec });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: change, cwd: dir, applied: "applied", memento });
 
     expect(result.diff).toBe("applied");
     // The spec as it stood with this change in - not the file as it is now.
-    expect(readRecord(result.buildDir)).toEqual(codeTree(spec.tree));
+    expect(readRecord(result.buildDir)).toEqual(codeTree(memento.tree));
     expect((readRecord(result.buildDir)!["functional specs"] as Array<{ markdown: string }>).map((f) => f.markdown)).toEqual(["One.", ":User: signs in."]);
   });
 
@@ -954,8 +954,8 @@ describe("the history of a regenerated codebase", () => {
   });
 });
 
-describe("a ***plain diff that only restructures the spec", () => {
-  it("regenerates no code - a definition moved to a common module - and records the spec as it is now laid out", async () => {
+describe("a ***plain diff that only restructures the memento", () => {
+  it("regenerates no code - a definition moved to a common module - and records the memento as it is now laid out", async () => {
     const withUser = (fs: string[]) => `***definitions***\n\n- :User: is a person.\n\n${plain(fs)}`;
     writePlain(dir, "app.plain", withUser(["A :User: can register."]));
     const first = await regeneratePlainDiff({

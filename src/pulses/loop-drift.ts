@@ -2,9 +2,9 @@ import { readRecord, codeTree, baseFolderDrift, conformanceTarget, readCodeMap, 
 import { withParseCache, keptForParse } from "../plain/index.ts";
 import { pureRenames, renameText, codeWork, casesOf, changesBetween, serializeTree } from "../plan/index.ts";
 import { type ChainEntry, conformanceTestsOn, placeOfCode } from "../project/index.ts";
-import type { SpecSnapshot } from "../regenerate/index.ts";
+import type { MementoSnapshot } from "../regenerate/index.ts";
 import type { DriftReport } from "./loop-types.ts";
-import { chainsFor, toBuild, tipOf, chainSpec, started, oldCodebases } from "./loop-chain.ts";
+import { chainsFor, toBuild, tipOf, chainMemento, started, oldCodebases } from "./loop-chain.ts";
 import { type ModuleState, withModuleConfig, testsDirOf, builtOf, testedOf } from "./loop-state.ts";
 import { conformanceWanted, workOf, gapOf } from "./loop-conformance.ts";
 
@@ -31,30 +31,30 @@ function describeDriftOf(state: ModuleState, codebase: ChainEntry[]): DriftRepor
     conformance: undefined,
     ...(conformanceTestsOn(tip.plainFile) ? {} : { conformanceOff: true as const }),
   };
-  let spec: SpecSnapshot;
+  let memento: MementoSnapshot;
   try {
-    spec = chainSpec(codebase);
+    memento = chainMemento(codebase);
   } catch (error) {
     return { ...report, why: `its spec does not parse: ${error instanceof Error ? error.message : String(error)}` };
   }
   // A pure rename is no work: shown as one, and the work worked out as though it were made.
   const record = readRecord(tip.buildDir);
-  const renamed = record === null ? undefined : pureRenames(record, readRecord(testsDirOf(state)), spec.tree, tip.moduleName);
+  const renamed = record === null ? undefined : pureRenames(record, readRecord(testsDirOf(state)), memento.tree, tip.moduleName);
   if (renamed !== undefined && renamed.renames.length > 0) report.renames = renamed.renames.map(renameText);
   const from = renamed?.code !== undefined && renamed.code !== null ? codeTree(renamed.code) : builtOf(state);
   const fresh = tip.base === null && !started(tip);
   // A codebase with no base module starts from its base folder: one changed since, or missing, is said.
   const base = tip.base === null ? baseFolderDrift(tip.buildDir, tip.plainFile) : undefined;
   if (base !== undefined) report.baseFolder = base;
-  const code = codeWork(from, spec.tree);
+  const code = codeWork(from, memento.tree);
   report.code = code.length === 0 ? null : casesOf(from, code, { fresh, module: tip.moduleName });
-  if (conformanceWanted(state, spec)) {
+  if (conformanceWanted(state, memento)) {
     const tested = renamed?.tests ?? testedOf(state);
     // Against the code record as renamed, when a rename is to be made: the tests follow it.
     const tests =
       renamed !== undefined && renamed.renames.length > 0
-        ? changesBetween(serializeTree(tested), serializeTree(conformanceTarget(renamed.code, tested, spec.tree)))
-        : workOf("conformance", tested, state, spec, false);
+        ? changesBetween(serializeTree(tested), serializeTree(conformanceTarget(renamed.code, tested, memento.tree)))
+        : workOf("conformance", tested, state, memento, false);
     report.conformance = tests.length === 0 ? null : casesOf(tested, tests, { module: tip.moduleName });
     // Narrowed by conform to the functional specs it named: the others wait, and why is said.
     const only = state.conformanceOnly;
@@ -73,7 +73,7 @@ function describeDriftOf(state: ModuleState, codebase: ChainEntry[]): DriftRepor
   if (halted !== undefined) report.why = halted;
   else {
     // Its scenarios untested for a step of adding tests it skipped: said, as the loop says it.
-    const gap = gapOf(state, spec);
+    const gap = gapOf(state, memento);
     if (gap !== undefined) report.why = `waiting for its ${gap.step}: ${gap.text}`;
   }
   if (state.startOver !== undefined) report.startOver = state.startOver;

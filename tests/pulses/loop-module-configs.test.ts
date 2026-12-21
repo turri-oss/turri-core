@@ -65,7 +65,7 @@ function runner() {
     if (hold !== undefined) await hold;
     mkdirSync(job.buildDir, { recursive: true });
     writeFileSync(join(job.buildDir, `${job.moduleName}.txt`), `${job.planned.title}\n`, { flag: "a" });
-    writeCodeRecord(job.buildDir, job.spec.tree);
+    writeCodeRecord(job.buildDir, job.memento.tree);
     recordHistory(job.buildDir, job.planned.title);
     return { landed: true, report: "landed" };
   };

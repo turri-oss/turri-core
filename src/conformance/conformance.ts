@@ -168,10 +168,10 @@ export interface RegenerateConformanceTestsOptions {
   /** That change section by section, as the agent is shown it in place of the diff. */
   change?: string;
   /**
-   * The spec parsed when that change was written. The file may already contain later changes by the time
+   * The memento parsed when that change was written. The file may already contain later changes by the time
    * the conformance tests are regenerated.
    */
-  spec?: { moduleName: string; tree: MarshalledPlainSource };
+  memento?: { moduleName: string; tree: MarshalledPlainSource };
   /**
    * This is a later step of work already under way, whose changes are not committed yet - a
    * spec diff's conformance step - so the module is not put back to its last commit first.
@@ -754,8 +754,8 @@ function conformanceTargetOf(options: RegenerateConformanceTestsOptions) {
   }
 
   const templateDirs = resolveTemplateDirs(options.plainFile, options.templateDirs);
-  const [moduleName, tree] = options.spec
-    ? [options.spec.moduleName, options.spec.tree]
+  const [moduleName, tree] = options.memento
+    ? [options.memento.moduleName, options.memento.tree]
     : plainFileParser(basename(options.plainFile), templateDirs, { testDir: testDirOf(options.plainFile) });
 
   // For a spec change, the tests follow the change, whatever it touches - a definition, a req -

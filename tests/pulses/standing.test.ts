@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
-import { chainSpec, createWorkLoop, functionalityCompletion } from "../../src/pulses/loop.ts";
+import { chainMemento, createWorkLoop, functionalityCompletion } from "../../src/pulses/loop.ts";
 import { writeCodeRecord } from "../../src/codebase/records.ts";
 import { baseOrder, resolveBaseChain } from "../../src/project/requires-chain.ts";
 import { projectStanding } from "../../src/pulses/standing.ts";
@@ -39,7 +39,7 @@ function spec(name: string, specs: string[], requires?: string): string {
 /** A codebase built from its chain's spec as it is, but for its own last functional spec. */
 function build(file: string): void {
   const chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
-  const tree = chainSpec(chain).tree;
+  const tree = chainMemento(chain).tree;
   writeCodeRecord(chain.at(-1)!.buildDir, { ...tree, "functional specs": (tree["functional specs"] as unknown[]).slice(0, -1) });
   mkdirSync(join(chain.at(-1)!.buildDir, "src"), { recursive: true });
   writeFileSync(join(chain.at(-1)!.buildDir, "src", "app.py"), "print(1)\n");

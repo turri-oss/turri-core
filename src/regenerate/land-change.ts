@@ -14,7 +14,7 @@ import {
   landWork,
 } from "../codebase/index.ts";
 import { type JobCases, summarizeDiff } from "../plan/index.ts";
-import type { SpecSnapshot } from "./spec-diff.ts";
+import type { MementoSnapshot } from "./spec-diff.ts";
 
 /** The functional specs a change touches - added, changed or taken out of `before` to `after` - as `module:func-id`. */
 function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSource, moduleName: string): { built: string[]; taken: string[] } {
@@ -53,7 +53,7 @@ export function landChange({
   claims: Parameters<typeof mapPulse>[1]["claims"];
   cases?: JobCases;
   diff: string;
-  ahead?: SpecSnapshot["ahead"];
+  ahead?: MementoSnapshot["ahead"];
   rebuilding: ReturnType<typeof readTakeOut>;
   takeOut?: { account: string; tests: string };
 }) {

@@ -55,7 +55,7 @@ function runner(touch?: (buildDir: string) => void) {
     ran.push({ module: job.moduleName, files: listFiles(job.buildDir).sort() });
     touch?.(job.buildDir);
     writeFileSync(join(job.buildDir, `${job.moduleName}.py`), `# ${job.planned.title}\n`, { flag: "a" });
-    writeCodeRecord(job.buildDir, job.spec.tree);
+    writeCodeRecord(job.buildDir, job.memento.tree);
     recordHistory(job.buildDir, job.planned.title);
     return { landed: true, report: "landed" };
   };

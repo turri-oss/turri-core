@@ -158,7 +158,7 @@ describe("the coding agent's prompt, in parts: implemented so far, now, and the 
     item("list-tasks", "List every :Task:, oldest first.", [["in-order", "After adding a then b, the list is a, b."]]),
     item("tag-task", "Give a :Task: a :Tag:.", [["tags", "Tagging milk with shop shows milk [shop]."]]),
   ];
-  // ui's chain, as chainSpec lays it out: todo's items below it, tagged with their module.
+  // ui's chain, as chainMemento lays it out: todo's items below it, tagged with their module.
   const uiChain = {
     [DEFINITIONS]: [
       { markdown: "- :Task: is a to-do item with a title.", module: "todo" },

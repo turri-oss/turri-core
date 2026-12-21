@@ -94,28 +94,28 @@ export function diffByFile(diff: string): Array<{ file: string; diff: string }> 
 }
 
 /**
- * The spec as it stands with a change in: the codebase the change is rendered in, and that
- * module parsed - its sections, the functional specs it inherits and its own.
+ * The parsed memento at the time of a change, including the codebase's base chain and
+ * the functional specs it inherits.
  */
-export interface SpecSnapshot {
+export interface MementoSnapshot {
   moduleName: string;
   plainFile: string;
   tree: MarshalledPlainSource;
   /** The codebase's requires chain, bottom first; the last entry is the codebase itself. */
   chain: ChainEntry[];
   /**
-   * The spec to the end of the chain - for the last module of each branch to be built on this codebase's, its chain's
-   * spec, scenarios bound (loop.ts `specToTheEnd`). Its coding agent is shown the future, and every functional spec's
+   * The memento to the end of the chain - for the last module of each branch to be built on this codebase's, its chain's
+   * memento, scenarios bound (loop.ts `mementoToTheEnd`). Its coding agent is shown the future, and every functional spec's
    * scenarios, from it. Not given: `tree` is all there is.
    */
   ahead?: ChainEnd[];
 }
 
-/** Parse the spec as it stands now, for a change to `plainFile`'s module. */
-export function snapshotSpec(plainFile: string, options: { cwd?: string; templateDirs?: string[]; inModule?: string } = {}): SpecSnapshot {
+/** Snapshot the current memento, for a change to `plainFile`'s module. */
+export function snapshotMemento(plainFile: string, options: { cwd?: string; templateDirs?: string[]; inModule?: string } = {}): MementoSnapshot {
   const cwd = resolve(options.cwd ?? process.cwd());
   const templateDirs = options.templateDirs ?? [];
-  // The change lands in the chain's current codebase. A spec change is built whatever it
+  // The change lands in the chain's current codebase. A ***plain change is built whatever it
   // touches - a definition, a req, a functional spec - so a module with no functional specs
   // yet is still a module to build.
   const { tip, chain } = withParseCache(() =>
@@ -123,6 +123,6 @@ export function snapshotSpec(plainFile: string, options: { cwd?: string; templat
   );
   const dirs = resolveTemplateDirs(tip.plainFile, templateDirs);
   const [moduleName, parsed] = plainFileParser(basename(tip.plainFile), dirs, { allowNoFunctionalities: true, testDir: testDirOf(tip.plainFile) });
-  // What a linked resource holds is part of the spec: hashed beside its link, as the work loop has it.
+  // What a linked resource holds is part of the memento: hashed beside its link, as the work loop has it.
   return { moduleName, plainFile: tip.plainFile, tree: withResourceDigests(parsed, dirs), chain };
 }

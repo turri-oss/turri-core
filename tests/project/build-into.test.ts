@@ -69,7 +69,7 @@ function runner() {
       patch: job.planned.cases.patch.map((spec) => `${spec.module ?? job.moduleName}:${spec.funcId}`),
     });
     writeFileSync(join(job.buildDir, "src", "built.py"), `# ${job.planned.title}\n`, { flag: "a" });
-    writeCodeRecord(job.buildDir, job.spec.tree);
+    writeCodeRecord(job.buildDir, job.memento.tree);
     recordHistory(job.buildDir, job.planned.title);
     return { landed: true, report: "landed" };
   };

@@ -19,7 +19,7 @@ import { record, firstLine } from "../ledger/index.ts";
 import { withParseCache, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS } from "../plain/index.ts";
 import { serializeTree, pureRenames, makeRenames, renameText, codeWork } from "../plan/index.ts";
 import { type ChainEntry, placeOfCode, projectRootOf, configModuleFor, resolveBaseChain, conformanceTestsOn } from "../project/index.ts";
-import type { SpecSnapshot, ChainEnd } from "../regenerate/index.ts";
+import type { MementoSnapshot, ChainEnd } from "../regenerate/index.ts";
 import { onScriptRunEnded } from "./scripts-being-written.ts";
 import {
   FunctionalSpecNotFound,
@@ -37,14 +37,14 @@ import {
   type WorkLoop,
 } from "./loop-types.ts";
 import {
-  chainSpec,
+  chainMemento,
   codebaseCompletion,
   conformanceRefusal,
   funcIdsNamed,
   functionalityCompletion,
   futureDoesNotParse,
   namesOf,
-  specToTheEnd,
+  mementoToTheEnd,
   chainsFor,
   toBuild,
   oldCodebases,
@@ -92,7 +92,7 @@ import { driftFor } from "./loop-drift.ts";
 
 export {
   bringUpOrRegenerateAgain,
-  chainSpec,
+  chainMemento,
   codebaseCompletion,
   codeStory,
   conformanceRefusal,
@@ -106,7 +106,7 @@ export {
   namesOf,
   pulseCases,
   skipsReview,
-  specToTheEnd,
+  mementoToTheEnd,
   takeOutNote,
   TestingStepsMissing,
   UP_TO_DATE,
@@ -204,9 +204,9 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
 
   const look = async (state: ModuleState) => {
     const tip = tipEntry(state);
-    let spec: SpecSnapshot;
+    let memento: MementoSnapshot;
     try {
-      spec = chainSpec(state.chain);
+      memento = chainMemento(state.chain);
     } catch (error) {
       state.why = `its spec does not parse: ${error instanceof Error ? error.message : String(error)}`;
       // Not planned from a spec that does not parse: what it waited for, and the plan, were the spec's before.
@@ -221,20 +221,20 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
     // holds it as its own spec would - nothing planned or started here until it parses, a running pulse left to finish.
     // Its plan is kept: the codebase's own spec did not change, and what was planned starts once the module parses.
     try {
-      spec = { ...spec, ahead: specToTheEnd(spec) };
+      memento = { ...memento, ahead: mementoToTheEnd(memento) };
     } catch (error) {
       state.why = futureDoesNotParse(error instanceof Error ? error.message : String(error));
       return;
     }
-    const specKey = keyOf(spec);
-    state.seen = spec;
+    const specKey = keyOf(memento);
+    state.seen = memento;
 
-    if (state.running !== undefined) return reconcileRunning(options, state, state.running, spec, specKey);
+    if (state.running !== undefined) return reconcileRunning(options, state, state.running, memento, specKey);
     // Built in one folder, its records follow the chain's last module: nothing is regenerated for a module put on top.
     const moved = followLastModule(state.chain);
     if (moved !== undefined)
       reportActivity(`  ${tip.moduleName}: the last module of the chain now, not ${moved.from} - the records say so, nothing regenerated for it`);
-    hashResources(state, spec);
+    hashResources(state, memento);
     if (state.held !== undefined) {
       state.why = state.held.why;
       state.waitsFor = undefined;
@@ -277,7 +277,7 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
     // rather than build the functional spec anew.
     // Looked ahead, they are not made - a look ahead writes nothing - and the code is planned from as they would leave it.
     const built = readRecord(tip.buildDir);
-    const renamed = built === null ? undefined : pureRenames(built, readRecord(testsDirOf(state)), spec.tree, tip.moduleName);
+    const renamed = built === null ? undefined : pureRenames(built, readRecord(testsDirOf(state)), memento.tree, tip.moduleName);
     const pending = state.lookedAhead === true && renamed !== undefined && renamed.renames.length > 0 && renamed.code !== null ? renamed.code : undefined;
     if (renamed !== undefined && renamed.renames.length > 0 && state.lookedAhead !== true) {
       const made = makeRenames({
@@ -300,7 +300,7 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
     // The module's code first, every job of it; then its conformance tests - once, for the module as built, with one
     // conformance agent and one run of the whole suite - and only then is anything built on it (waitingOn).
     const from = pending !== undefined ? codeTree(pending) : builtOf(state);
-    const codeLeft = codeWork(from, spec.tree).length > 0;
+    const codeLeft = codeWork(from, memento.tree).length > 0;
     // Held for a look ahead, a codebase is planned by a look ahead alone: a plan that no longer fits is dropped, not made again.
     const mayPlan = state.lookedAhead !== true || planningAhead.has(state);
     if (
@@ -308,9 +308,9 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
       (state.conformanceHalted.key !== conformanceKey(state) || state.conformanceHalted.scripts !== scriptsKey(state))
     )
       state.conformanceHalted = undefined;
-    if (!codeLeft && conformanceWanted(state, spec) && state.conformanceHalted === undefined) {
+    if (!codeLeft && conformanceWanted(state, memento) && state.conformanceHalted === undefined) {
       const tested = testedOf(state);
-      if (workOf("conformance", tested, state, spec).length > 0) {
+      if (workOf("conformance", tested, state, memento).length > 0) {
         const testedKey = serializeTree(tested);
         const existing = state.conformancePlan;
         // Made again when the spec, the tests or the code it was planned against moved: what the tests are written for
@@ -331,13 +331,13 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
             specKey,
             from: testedKey,
             codeKey: codeKeyOf(state),
-            jobs: (await planIdle(options, state, spec, tested, "conformance")).jobs,
+            jobs: (await planIdle(options, state, memento, tested, "conformance")).jobs,
           };
         }
         const next = state.conformancePlan!.jobs[0];
         if (next !== undefined) {
           state.why = undefined;
-          startJob(state, spec, tested, next);
+          startJob(state, memento, tested, next);
           return;
         }
       } else {
@@ -347,7 +347,7 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
     if (!codeLeft) {
       state.plan = undefined;
       // Its scenarios untested for a step of adding tests it skipped: no conformance pulse starts - it waits on that step.
-      const gap = state.conformanceHalted === undefined && readRecord(tip.buildDir) !== null ? gapOf(state, spec) : undefined;
+      const gap = state.conformanceHalted === undefined && readRecord(tip.buildDir) !== null ? gapOf(state, memento) : undefined;
       state.why =
         state.conformanceHalted?.why ??
         (gap === undefined
@@ -364,7 +364,7 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
         state.why = LOOK_AGAIN;
         return;
       }
-      const { jobs, notes } = await planIdle(options, state, spec, from, "code");
+      const { jobs, notes } = await planIdle(options, state, memento, from, "code");
       state.plan = { specKey, from: fromKey, jobs, notes };
       if (jobs.length === 0) {
         state.why = NO_PLAN;
@@ -381,7 +381,7 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
       return;
     }
     state.why = undefined;
-    startJob(state, spec, from, state.plan.jobs[0]!);
+    startJob(state, memento, from, state.plan.jobs[0]!);
   };
 
   const startJob = pulseStarter(options, discard, tick);
@@ -488,22 +488,22 @@ export function createWorkLoop(options: LoopOptions): WorkLoop {
       if (job.track === "conformance")
         return why("A conformance pulse's prompt is built from what the code it tests holds once it is built: it is not shown before.");
       // The plan as kept, and only while it fits the ***plain as it is now - else regenerate would plan again.
-      let spec: SpecSnapshot;
+      let memento: MementoSnapshot;
       try {
-        spec = chainSpec(state.chain);
+        memento = chainMemento(state.chain);
       } catch (error) {
         return why(`Its ***plain does not parse now: ${error instanceof Error ? error.message : String(error)}`);
       }
-      if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.specKey !== keyOf(spec)) {
+      if (state.plan === undefined || !state.plan.jobs.includes(job) || state.plan.specKey !== keyOf(memento)) {
         return why("The ***plain changed since it was planned: regenerate would plan it again. Look ahead again to see the new plan.");
       }
       let ahead: ChainEnd[];
       try {
-        ahead = specToTheEnd(spec);
+        ahead = mementoToTheEnd(memento);
       } catch (error) {
         return why(`Its codebase is ${futureDoesNotParse(error instanceof Error ? error.message : String(error))}`);
       }
-      const task = await withModuleConfig(state, () => promptOf({ plainFile: tip.plainFile, spec: { ...spec, tree: job.step.tree, ahead }, planned: job }));
+      const task = await withModuleConfig(state, () => promptOf({ ...memento, tree: job.step.tree, ahead }, job));
       return task !== undefined ? { ...pulse, task } : why("It has no prompt to show.");
     },
     async regenerateAgain(plainFile, given, request = {}) {

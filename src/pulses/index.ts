@@ -29,7 +29,7 @@ export {
   type PulseView,
   type RunView,
 } from "./ledger-view.ts";
-export { chainSpec, codebaseCompletion, conformanceRefusal } from "./loop-chain.ts";
+export { chainMemento, codebaseCompletion, conformanceRefusal } from "./loop-chain.ts";
 export { bringUpOrRegenerateAgain, describeDrift, describeModules, isUpToDate, takeOutNote } from "./loop-describe.ts";
 export {
   TestingStepsMissing,

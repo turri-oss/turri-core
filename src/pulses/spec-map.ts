@@ -32,7 +32,7 @@ import {
   type ChainEntry,
 } from "../project/index.ts";
 import { specFilesOf } from "../regenerate/index.ts";
-import { chainSpec, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
+import { chainMemento, type MapCodebase, type MapPlan, type MapPulse } from "./loop.ts";
 
 /**
  * The regeneration: the spec itself, with the build drawn onto it - see docs/using.md.
@@ -395,7 +395,7 @@ export function readSpecMapWithDeps(files: string[]): { pages: MapPage[]; deps: 
       const specOf = (at: number) => {
         if (!specs.has(at)) {
           try {
-            specs.set(at, chainSpec(chain.slice(0, at + 1)).tree);
+            specs.set(at, chainMemento(chain.slice(0, at + 1)).tree);
           } catch (error) {
             specs.set(at, error instanceof Error ? error : new Error(String(error)));
           }

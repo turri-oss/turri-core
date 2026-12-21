@@ -57,7 +57,7 @@ vi.mock("../../src/pulses/run-report.ts", async (importOriginal) => {
 const { runWork } = await import("../../src/pulses/work.ts");
 const { isTurriError, TurriError } = await import("../../src/project/errors.ts");
 const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
-const { createWorkLoop, chainSpec } = await import("../../src/pulses/loop.ts");
+const { createWorkLoop, chainMemento } = await import("../../src/pulses/loop.ts");
 const { recordHistory } = await import("../../src/codebase/lineage.ts");
 const { writeCodeRecord } = await import("../../src/codebase/records.ts");
 const { resolveBaseChain } = await import("../../src/project/requires-chain.ts");
@@ -198,7 +198,7 @@ describe("a run of work", () => {
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "main.py"), "print(1)\n");
-    writeCodeRecord(code, chainSpec(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
+    writeCodeRecord(code, chainMemento(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(code, "app pulse 1 landed");
     spec("app", "App one.", "base");
 
@@ -228,7 +228,7 @@ describe("a run of work", () => {
     const code = join(dir, "plain_modules", "app", "code");
     mkdirSync(code, { recursive: true });
     writeFileSync(join(code, "main.py"), "print(1)\n");
-    writeCodeRecord(code, chainSpec(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
+    writeCodeRecord(code, chainMemento(resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true })).tree);
     recordHistory(code, "app pulse 1 landed");
     spec("app", "App one.", "base");
     const said: StartOverQuestion[] = [];

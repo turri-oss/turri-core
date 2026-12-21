@@ -4,7 +4,7 @@ import { reportLogNote, reportStage, unitOf } from "../context/index.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { missingTestLabels, type JobCases } from "../plan/index.ts";
 import { findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
-import { applySpecDiff, describeStop, snapshotSpec, specGapsText, type SpecSnapshot } from "../regenerate/index.ts";
+import { applySpecDiff, describeStop, snapshotMemento, specGapsText, type MementoSnapshot } from "../regenerate/index.ts";
 import { gapMark, gapsSince, type SpecGap } from "../workbench/index.ts";
 import { conformanceDirOf, notLandedWhy, regenerateConformanceTests, type RegenerateConformanceTestsResult } from "./conformance.ts";
 
@@ -45,8 +45,8 @@ export interface RegeneratePlainDiffConformanceOptions {
   inModule?: string;
   /** The diff was already put in when the job was asked for, and how that went. */
   applied?: "applied" | "already applied";
-  /** The spec parsed with the diff applied. If omitted, snapshot it after applying the diff. */
-  spec?: SpecSnapshot;
+  /** The memento parsed with the diff applied. If omitted, snapshot it after applying the diff. */
+  memento?: MementoSnapshot;
   /** What the tests are written for once the job lands - the tests record it writes: its labels are checked against it. */
   recorded?: MarshalledPlainSource;
   model?: string;
@@ -72,8 +72,8 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   const cwd = resolve(options.cwd ?? process.cwd());
   const templateDirs = options.templateDirs ?? [];
   const applied = options.applied ?? applySpecDiff(options.diff, cwd);
-  const spec = options.spec ?? snapshotSpec(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
-  const { moduleName, tree, chain } = spec;
+  const memento = options.memento ?? snapshotMemento(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
+  const { moduleName, tree, chain } = memento;
   const tip = chain.at(-1)!;
   const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
   stage(
@@ -115,7 +115,7 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
     ...(options.change !== undefined ? { change: options.change } : {}),
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     ...(options.recorded !== undefined ? { recorded: options.recorded } : {}),
-    spec: { moduleName, tree },
+    memento: { moduleName, tree },
     model: options.model,
     onDelta: options.onDelta,
   });

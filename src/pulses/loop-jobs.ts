@@ -15,12 +15,12 @@ import { record, firstLine } from "../ledger/index.ts";
 import type { MarshalledPlainSource } from "../plain/index.ts";
 import { serializeTree, changeDiffInFiles, agentChanges } from "../plan/index.ts";
 import { projectDirOf, NOTES_FILE, type ChainEntry, slashed, recordDirOf, RECORD_FILE, placeOfCode, sealOldCode } from "../project/index.ts";
-import { type SpecSnapshot, createSteering } from "../regenerate/index.ts";
+import { type MementoSnapshot, createSteering } from "../regenerate/index.ts";
 import { recordPulse } from "../workbench/index.ts";
 import { type Job, formatDuration, pulseModule, type JobDetails } from "./jobs.ts";
 import { moduleLanes } from "./lanes.ts";
 import type { JobRunner, PlannedJob } from "./loop-types.ts";
-import { chainSpec, whereInFiles, testPlainPathOf, refsOf, started } from "./loop-chain.ts";
+import { chainMemento, whereInFiles, testPlainPathOf, refsOf, started } from "./loop-chain.ts";
 import { LOOKED_AHEAD } from "./loop-describe.ts";
 import { defaultConformanceRunner, defaultRunner, pulseCases } from "./loop-runners.ts";
 import { type ModuleState, tipEntry, testsDirOf, type LoopOptions, scriptsKey, conformanceKey, keyOf, loopPlace, withModuleConfig } from "./loop-state.ts";
@@ -102,7 +102,7 @@ function haltAfterFailure(state: ModuleState, running: RunningPulse, job: Job | 
     };
   let specKey = "";
   try {
-    specKey = keyOf(chainSpec(state.chain));
+    specKey = keyOf(chainMemento(state.chain));
   } catch {
     /* A broken spec halts it all the same. */
   }
@@ -161,7 +161,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
     void tick();
   };
 
-  return (state: ModuleState, spec: SpecSnapshot, from: MarshalledPlainSource, planned: PlannedJob) => {
+  return (state: ModuleState, memento: MementoSnapshot, from: MarshalledPlainSource, planned: PlannedJob) => {
     // Halted while it was being planned: the plan is made, nothing starts.
     if (state.held !== undefined) {
       state.why = state.held.why;
@@ -187,7 +187,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
       agentChanges(planned.step.changes, planned.track),
       moduleFile,
       (diff) => whereInFiles(diff, state.chain),
-      conformance ? { module: tip.moduleName, pathOf: testPlainPathOf(spec.tree, tip.moduleName, tip.plainFile, dirname(tipFile)) } : undefined,
+      conformance ? { module: tip.moduleName, pathOf: testPlainPathOf(memento.tree, tip.moduleName, tip.plainFile, dirname(tipFile)) } : undefined,
     );
     const job: Job = options.registry.start({
       kind: conformance ? "conformance" : "regenerate",
@@ -246,7 +246,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
             plainFile: tip.plainFile,
             moduleName: tip.moduleName,
             buildDir: tip.buildDir,
-            spec: conformance ? spec : { ...spec, tree: planned.step.tree },
+            memento: conformance ? memento : { ...memento, tree: planned.step.tree },
             planned,
             model: state.model,
             cwd: options.cwd,

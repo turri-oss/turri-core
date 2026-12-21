@@ -49,7 +49,7 @@ import {
   testPlainFilesOf,
   type ChainEntry,
 } from "../project/index.ts";
-import { regeneratePlainDiff, specFilesOf, type ChainEnd, type SpecSnapshot } from "../regenerate/index.ts";
+import { regeneratePlainDiff, specFilesOf, type ChainEnd, type MementoSnapshot } from "../regenerate/index.ts";
 import { FunctionalSpecNotFound, TestingStepsMissing, type ModuleCompletion, type PlannedJob } from "./loop-types.ts";
 
 export const tipOf = (chain: ChainEntry[]): ChainEntry => chain.at(-1)!;
@@ -69,8 +69,8 @@ export const modifiedAt = (path: string): string => {
 /** Whether a module's codebase has been started: code in it, or a record. */
 export const started = (entry: ChainEntry) => readRecord(entry.buildDir) !== null || hasFiles(entry.buildDir);
 
-/** The spec a codebase is built from, as the .plain files have it now: its whole requires chain's. */
-export function chainSpec(chain: ChainEntry[]): SpecSnapshot {
+/** The current memento for the codebase and its whole base chain. */
+export function chainMemento(chain: ChainEntry[]): MementoSnapshot {
   const tip = tipOf(chain);
   return { moduleName: tip.moduleName, plainFile: tip.plainFile, tree: chainTree(chain.map(moduleTree)), chain };
 }
@@ -89,14 +89,14 @@ function moduleTree(entry: ChainEntry): { module: string; tree: MarshalledPlainS
   });
 }
 
-export function specToTheEnd(spec: SpecSnapshot): ChainEnd[] {
-  return chainsToTheEnd(spec.plainFile).map((chain) => {
+export function mementoToTheEnd(memento: MementoSnapshot): ChainEnd[] {
+  return chainsToTheEnd(memento.plainFile).map((chain) => {
     const trees = chain.map((entry) => {
       try {
         return moduleTree(entry);
       } catch (error) {
         throw new Error(
-          `${entry.moduleName} is to be built on ${spec.moduleName}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`,
+          `${entry.moduleName} is to be built on ${memento.moduleName}, and its spec does not parse: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     });
@@ -150,7 +150,7 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
     });
     let whole: MarshalledPlainSource | undefined;
     try {
-      whole = chainSpec(chain).tree;
+      whole = chainMemento(chain).tree;
     } catch {
       whole = undefined;
     }
@@ -170,7 +170,7 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
     if (delivered === -1) return { codebase: tipOf(chain).buildDir, modules: counts };
     const codebase = chain.slice(0, delivered + 1);
     const tip = tipOf(codebase);
-    const spec = chainSpec(codebase).tree;
+    const spec = chainMemento(codebase).tree;
     const record = readRecord(tip.buildDir);
     const changes = codeWork(record, spec);
     const cases = casesOf(codeTree(record ?? {}), changes, { module: tip.moduleName });
@@ -282,7 +282,7 @@ export function conformanceAskedIn(
 ): { named: string[] | undefined; spec: MarshalledPlainSource; withScenarios: string[] } {
   const self = tipOf(own);
   const named = funcIds === undefined ? undefined : funcIdsNamed(self.moduleName, [...new Set(funcIds)], self.funcIds);
-  const spec = chainSpec(own).tree;
+  const spec = chainMemento(own).tree;
   const withScenarios = testedFuncIds(spec);
   const toScenarios = () => stepsToScenarios({ moduleName: self.moduleName, plainFile: self.plainFile, tree: spec, buildDir: self.buildDir });
   if (withScenarios.length === 0) {
@@ -324,14 +324,14 @@ export function conformanceRefusal(plainFile: string, funcIds?: string[]): { tex
   }
 }
 
-export async function promptOf(next: { plainFile: string; spec: SpecSnapshot; planned: PlannedJob }): Promise<string | undefined> {
-  if (next.planned.track !== "code") return undefined;
+export async function promptOf(memento: MementoSnapshot, planned: PlannedJob): Promise<string | undefined> {
+  if (planned.track !== "code") return undefined;
   const result = await regeneratePlainDiff({
-    plainFile: next.plainFile,
-    diff: next.planned.step.textDiff,
+    plainFile: memento.plainFile,
+    diff: planned.step.textDiff,
     applied: "already applied",
-    spec: next.spec,
-    cases: next.planned.cases,
+    memento,
+    cases: planned.cases,
     dryRun: true,
   });
   return result.task;

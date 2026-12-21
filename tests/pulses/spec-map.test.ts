@@ -540,7 +540,7 @@ describe("the work loop's plan for the map", () => {
     const run: JobRunner = async (job) => {
       await hold;
       mkdirSync(job.buildDir, { recursive: true });
-      writeCodeRecord(job.buildDir, job.spec.tree);
+      writeCodeRecord(job.buildDir, job.memento.tree);
       recordHistory(job.buildDir, job.planned.title);
       return { landed: true, report: "landed" };
     };

@@ -14,7 +14,7 @@ const conformanceRuns: Array<{
   conformanceDir: string;
   diff?: string;
   module?: string;
-  spec?: string;
+  memento?: string;
 }> = [];
 let passing = true;
 vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
@@ -28,7 +28,7 @@ vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
         buildDir: string;
         conformanceDir: string;
         diff?: string;
-      } & Pick<RegenerateConformanceTestsOptions, "spec">,
+      } & Pick<RegenerateConformanceTestsOptions, "memento">,
     ) => {
       conformanceRuns.push({
         plainFile: options.plainFile,
@@ -36,13 +36,13 @@ vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
         buildDir: options.buildDir,
         conformanceDir: options.conformanceDir,
         diff: options.diff,
-        module: options.spec?.moduleName,
-        spec: JSON.stringify(options.spec?.tree),
+        module: options.memento?.moduleName,
+        memento: JSON.stringify(options.memento?.tree),
       });
       mkdirSync(options.conformanceDir, { recursive: true });
       writeFileSync(join(options.conformanceDir, "check_1.sh"), "# conformance tests of top:top-one\n# conformance tests of base:base-one\nexit 0\n");
       return {
-        moduleName: options.spec?.moduleName ?? "x",
+        moduleName: options.memento?.moduleName ?? "x",
         funcId: options.funcId,
         buildDir: options.buildDir,
         conformanceDir: options.conformanceDir,
@@ -142,7 +142,7 @@ describe("conformance for a spec diff", () => {
     expect(conformanceRuns).toHaveLength(1);
     expect(conformanceRuns[0]).toMatchObject({ plainFile: file("top"), buildDir: buildOf("top"), conformanceDir: testsOf("top"), diff, module: "top" });
     // Given the spec as it stands with the change in.
-    expect(conformanceRuns[0]!.spec).toContain("now with a limit of ten");
+    expect(conformanceRuns[0]!.memento).toContain("now with a limit of ten");
     // The conformance run - the whole suite, with the unit tests - passed; top's labelled functionality is recorded as passing.
     expect(result.passed).toBe(true);
     expect(result.stoppedAt).toBeNull();
@@ -238,10 +238,10 @@ describe("the work loop's conformance jobs", () => {
     const { readRecord, writeCodeRecord } = await import("../../src/codebase/records.ts");
     const { recordHistory, historyLog } = await import("../../src/codebase/lineage.ts");
     // The code, as a coding pulse lands it: its record, committed.
-    const run = async (job: { buildDir: string; spec: { tree: object }; planned: { title: string } }) => {
+    const run = async (job: { buildDir: string; memento: { tree: object }; planned: { title: string } }) => {
       mkdirSync(job.buildDir, { recursive: true });
       writeFileSync(join(job.buildDir, "app.sh"), "echo base\n", { flag: "a" });
-      writeCodeRecord(job.buildDir, job.spec.tree as never);
+      writeCodeRecord(job.buildDir, job.memento.tree as never);
       recordHistory(job.buildDir, job.planned.title);
       return { landed: true, report: "built" };
     };
@@ -254,7 +254,7 @@ describe("the work loop's conformance jobs", () => {
     // One conformance job once the module's code is built - both code jobs landed: the conformance agent given the
     // spec whole - its test reqs with it.
     expect(conformanceRuns).toHaveLength(1);
-    expect(conformanceRuns[0]!.spec).toContain("Shell scripts.");
+    expect(conformanceRuns[0]!.memento).toContain("Shell scripts.");
     expect(conformanceRuns[0]).toMatchObject({ buildDir: buildOf("base"), conformanceDir: testsOf("base") });
     const tested = JSON.stringify(readRecord(testsOf("base")));
     expect(tested).toContain("Base one.");
@@ -272,11 +272,11 @@ describe("the work loop's conformance jobs", () => {
     const { recordHistory } = await import("../../src/codebase/lineage.ts");
     passing = false;
     const built: string[] = [];
-    const run = async (job: { buildDir: string; spec: { tree: object }; planned: { title: string } }) => {
+    const run = async (job: { buildDir: string; memento: { tree: object }; planned: { title: string } }) => {
       built.push(job.planned.title);
       mkdirSync(job.buildDir, { recursive: true });
       writeFileSync(join(job.buildDir, "app.sh"), "echo base\n", { flag: "a" });
-      writeCodeRecord(job.buildDir, job.spec.tree as never);
+      writeCodeRecord(job.buildDir, job.memento.tree as never);
       recordHistory(job.buildDir, job.planned.title);
       return { landed: true, report: "built" };
     };

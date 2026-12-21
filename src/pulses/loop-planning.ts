@@ -23,10 +23,10 @@ import {
   parseTree,
 } from "../plan/index.ts";
 import { slashed, projectDirOf, configForSpec } from "../project/index.ts";
-import { type SpecSnapshot, waitingSteer, MAX_STEERS, steer, markTold } from "../regenerate/index.ts";
+import { type MementoSnapshot, waitingSteer, MAX_STEERS, steer, markTold } from "../regenerate/index.ts";
 import { type JobRegistry, pulseModule } from "./jobs.ts";
 import type { Track, PlannedJob } from "./loop-types.ts";
-import { belowOf, chainSpec, whereInFiles, testPlainPathOf, started } from "./loop-chain.ts";
+import { belowOf, chainMemento, whereInFiles, testPlainPathOf, started } from "./loop-chain.ts";
 import { firstLine, record } from "../ledger/index.ts";
 import { codeKeyOf, loopPlace, type ModuleState, builtOf, testedOf, tipEntry, type LoopOptions, testsDirOf } from "./loop-state.ts";
 import { conformanceWanted, workOf, conformanceOf } from "./loop-conformance.ts";
@@ -48,10 +48,10 @@ export const waitingOn = (
     if (below.running !== undefined)
       return waiting(below.running.planned.track === "conformance" ? "its conformance tests are being written" : "the code it is built on is not built yet");
     if (below.held !== undefined) return waiting("you halted it - nothing is built on it until it is asked for again");
-    const spec = chainSpec(below.chain);
-    if (codeWork(builtOf(below), spec.tree).length > 0) return waiting("the code it is built on is not built yet");
+    const memento = chainMemento(below.chain);
+    if (codeWork(builtOf(below), memento.tree).length > 0) return waiting("the code it is built on is not built yet");
     if (below.conformanceHalted !== undefined) return waiting(`its conformance tests did not pass - ${below.conformanceHalted.why}`);
-    if (conformanceWanted(below, spec) && workOf("conformance", testedOf(below), below, spec).length > 0)
+    if (conformanceWanted(below, memento) && workOf("conformance", testedOf(below), below, memento).length > 0)
       return waiting("its conformance tests are not written yet");
   }
   return undefined;
@@ -63,13 +63,13 @@ export const waitingOn = (
  * Whatever else changed is the next job's. True when it was steered: not a third time, unless into a steer still
  * waiting.
  */
-const trySteer = (registry: JobRegistry, state: ModuleState, spec: SpecSnapshot, own: SpecChange[], work: SpecChange[]): boolean => {
+const trySteer = (registry: JobRegistry, state: ModuleState, memento: MementoSnapshot, own: SpecChange[], work: SpecChange[]): boolean => {
   const running = state.running;
   const steering = running?.steering;
   if (running === undefined || steering === undefined || running.planned.track !== "code") return false;
   const waiting = waitingSteer(steering) !== undefined;
   if (steering.steers >= MAX_STEERS && !waiting) return false;
-  const moved = steer(steering, running.from, own, (tree) => workOf("code", tree, state, spec));
+  const moved = steer(steering, running.from, own, (tree) => workOf("code", tree, state, memento));
   if (moved === undefined) return false;
   // Steered, everything it regenerates is wanted - else something it regenerates was taken out, and that is no steer.
   if (!stillWanted(changesBetween(serializeTree(running.from), serializeTree(moved.target)), work)) return false;
@@ -100,12 +100,12 @@ const trySteer = (registry: JobRegistry, state: ModuleState, spec: SpecSnapshot,
 const plan = async (
   options: Pick<LoopOptions, "cwd" | "planner" | "plannerModel">,
   state: ModuleState,
-  spec: SpecSnapshot,
+  memento: MementoSnapshot,
   from: MarshalledPlainSource,
   track: Track = "code",
 ): Promise<{ jobs: PlannedJob[]; notes: string[] }> => {
   const tip = tipEntry(state);
-  const current = track === "code" ? codeTree(spec.tree) : conformanceOf(state, spec, from);
+  const current = track === "code" ? codeTree(memento.tree) : conformanceOf(state, memento, from);
   const specFile = slashed(relative(options.cwd, tip.plainFile));
   let specText = "";
   try {
@@ -117,9 +117,9 @@ const plan = async (
   // How big a pulse may be: the module's config, else the defaults.
   const config = configForSpec(tip.plainFile);
   const limits = { specs: config.maxSpecsPerPulse ?? MAX_SPECS_PER_JOB, lines: config.maxLinesPerPulse ?? MAX_LINES_PER_JOB };
-  const testPlainPath = track === "conformance" ? testPlainPathOf(spec.tree, tip.moduleName, tip.plainFile, dirname(specFile)) : undefined;
+  const testPlainPath = track === "conformance" ? testPlainPathOf(memento.tree, tip.moduleName, tip.plainFile, dirname(specFile)) : undefined;
   // A pure rename is turri's to make before the next pulse, not a delete and an add: the work is planned from the code as renamed.
-  const renamed = track === "code" ? pureRenames(from, readRecord(testsDirOf(state)), spec.tree, tip.moduleName) : undefined;
+  const renamed = track === "code" ? pureRenames(from, readRecord(testsDirOf(state)), memento.tree, tip.moduleName) : undefined;
   const base = renamed !== undefined && renamed.renames.length > 0 && renamed.code !== null ? codeTree(renamed.code) : from;
   const pulseMode = config.pulseMode;
   const input: PlanInput = {
@@ -161,7 +161,7 @@ const plan = async (
 export const planIdle = async (
   options: Pick<LoopOptions, "cwd" | "planner" | "plannerModel" | "registry">,
   state: ModuleState,
-  spec: SpecSnapshot,
+  memento: MementoSnapshot,
   from: MarshalledPlainSource,
   track: Track,
 ): Promise<{ jobs: PlannedJob[]; notes: string[] }> => {
@@ -170,7 +170,7 @@ export const planIdle = async (
   // Planning takes a while - the planner is an agent: what shows the work says so at once, not when the first pulse starts.
   options.registry.notify?.();
   try {
-    return await plan(options, state, spec, from, track);
+    return await plan(options, state, memento, from, track);
   } finally {
     state.planning = undefined;
     state.planningSince = undefined;
@@ -183,7 +183,7 @@ export async function reconcileRunning(
   options: LoopOptions,
   state: ModuleState,
   running: NonNullable<ModuleState["running"]>,
-  spec: SpecSnapshot,
+  memento: MementoSnapshot,
   specKey: string,
 ) {
   const tip = tipEntry(state);
@@ -191,10 +191,10 @@ export async function reconcileRunning(
   // The stop rule: every change the running job makes is still part of the work, measured from the same record.
   const track = running.planned.track;
   let own = changesBetween(serializeTree(running.from), serializeTree(running.after));
-  let work = workOf(track, running.from, state, spec);
+  let work = workOf(track, running.from, state, memento);
   // A change inside what it regenerates steers it, rather than stopping it or leaving it to the next job.
-  if (!stillWanted(own, work) && trySteer(options.registry, state, spec, own, work)) {
-    work = workOf(track, running.from, state, spec);
+  if (!stillWanted(own, work) && trySteer(options.registry, state, memento, own, work)) {
+    work = workOf(track, running.from, state, memento);
     own = changesBetween(serializeTree(running.from), serializeTree(running.after));
   }
   if (!stillWanted(own, work)) {
@@ -221,7 +221,8 @@ export async function reconcileRunning(
   }
   const previous = track === "code" ? state.plan : state.conformancePlan;
   if (previous?.specKey === specKey) return;
-  const rest = workOf(track, running.after, state, spec).length === 0 ? { jobs: [], notes: [] } : await planIdle(options, state, spec, running.after, track);
+  const rest =
+    workOf(track, running.after, state, memento).length === 0 ? { jobs: [], notes: [] } : await planIdle(options, state, memento, running.after, track);
   // The pulse may have settled while the planner was working.
   if (state.running !== running) return;
   const next = { specKey, from: serializeTree(running.from), jobs: [running.planned, ...rest.jobs] };

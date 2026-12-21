@@ -10,7 +10,7 @@ import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, ski
 import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
 import { historyLog, lastCommit, recordHistory } from "../../src/codebase/lineage.ts";
 import { copyBaseCode } from "../../src/codebase/requires.ts";
-import { snapshotSpec } from "../../src/regenerate/spec-diff.ts";
+import { snapshotMemento } from "../../src/regenerate/spec-diff.ts";
 import { testPlainFile, writePlain, writeTestScripts } from "../support/index.ts";
 
 let dir: string;
@@ -77,7 +77,7 @@ function runner() {
     mkdirSync(job.buildDir, { recursive: true });
     writeFileSync(join(job.buildDir, `${job.moduleName}.py`), `# ${job.planned.title}\n`, { flag: "a" });
     // Steered while it ran, it lands what it was steered to - as a render does.
-    writeCodeRecord(job.buildDir, job.steering?.target ?? job.spec.tree);
+    writeCodeRecord(job.buildDir, job.steering?.target ?? job.memento.tree);
     recordHistory(job.buildDir, job.planned.title);
     return { landed: true, report: "landed" };
   };
@@ -175,7 +175,7 @@ describe("the work loop", () => {
     await loop.drain();
     expect(ran.map((job) => job.add)).toEqual([["say-hello"], ["say-goodbye"], ["count-to-ten"]]);
     expect(ran.map((job) => job.fresh)).toEqual([true, false, false]);
-    expect(readRecord(codeDir())).toEqual(codeTree(snapshotSpec(join(dir, "app.plain"), { cwd: dir }).tree));
+    expect(readRecord(codeDir())).toEqual(codeTree(snapshotMemento(join(dir, "app.plain"), { cwd: dir }).tree));
     expect(loop.status()[0]).toMatchObject({ module: "app", planned: [], why: "built from the ***plain as it is" });
     expect(describeModules(loop.status())).toBe(
       "app is up to date: its code is built from the ***plain as it is now in app.plain, so there is nothing to regenerate.",
@@ -1324,7 +1324,7 @@ describe("the work loop", () => {
       await loop.drain();
       // The tests record as a conformance pulse writes it: its keys are not in the order the parser gives them.
       expect(Object.keys((readRecord(testsDir())!["functional specs"] as object[])[0]!)).not.toEqual(
-        Object.keys((snapshotSpec(join(dir, "app.plain"), { cwd: dir }).tree["functional specs"] as object[])[0]!),
+        Object.keys((snapshotMemento(join(dir, "app.plain"), { cwd: dir }).tree["functional specs"] as object[])[0]!),
       );
 
       writePlain(dir, "app.plain", app([["say-hello", "Say hello loudly."], "Say goodbye."]));

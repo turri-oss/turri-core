@@ -2,6 +2,13 @@
 
 turri regenerates code, and the conformance tests that check it, from \*\*\*plain. This is the language its code, records, docs and rules share.
 
+**Memento**:
+The description of what the software should do. Use **\*\*\*plain** when referring specifically to the language in which it is written.
+_Avoid_: spec, specification
+
+**Memento snapshot**:
+The memento for a codebase and its base chain at a particular point in time. A pulse can work from that snapshot even after the `.plain` files change again.
+
 ## \*\*\*plain
 
 **Module**:

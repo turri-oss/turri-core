@@ -10,7 +10,7 @@ import { projectModels, roleModel, splitModelSpec } from "../../src/project/conf
 import { reportModelEvent, reportUsage } from "../../src/context/activity.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { conformanceDirFor } from "../../src/conformance/conformance.ts";
-import { chainSpec, functionalityCompletion } from "../../src/pulses/loop.ts";
+import { chainMemento, functionalityCompletion } from "../../src/pulses/loop.ts";
 import { modulesRoot } from "../../src/project/paths.ts";
 import { writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
 import { resolveBaseChain } from "../../src/project/requires-chain.ts";
@@ -253,7 +253,7 @@ describe("the functional specs completed", () => {
     const app = spec("app", ["App one.", "App two.", "App three."], "base");
     const chain = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
     // app's codebase: built on all of base, and its own first two - the third not landed yet.
-    const tree = chainSpec(chain).tree;
+    const tree = chainMemento(chain).tree;
     const own = tree["functional specs"] as unknown[];
     writeCodeRecord(chain[1]!.buildDir, { ...tree, "functional specs": own.slice(0, 2) });
     mkdirSync(join(chain[1]!.buildDir, "src"), { recursive: true });
@@ -308,7 +308,7 @@ describe("the functional specs conformance tested", () => {
   it("lists exactly the completed ones its conformance tests are written for, in the spec's order", () => {
     const app = spec("app", ["App one.", "App two.", "App three.", "App four."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
-    writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
+    writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     // Recorded out of order: the spec's order is what is listed.
     testsFor("app", [item("App three."), item("App one.")]);
     expect(testedOf(app)).toEqual({ app: ["app-one", "app-three"] });
@@ -317,7 +317,7 @@ describe("the functional specs conformance tested", () => {
   it("leaves out a functional spec that is not completed - not built yet, changed since, or marked to regenerate again", () => {
     const app = spec("app", ["App one.", "App two.", "App three."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
-    const tree = chainSpec([entry!]).tree;
+    const tree = chainMemento([entry!]).tree;
     const own = tree["functional specs"] as Array<{ markdown: string }>;
     // The first built, the second marked to regenerate again, the third not built.
     writeCodeRecord(entry!.buildDir, { ...tree, "functional specs": [own[0]!, { ...own[1]!, regenerate_again: true }] });
@@ -333,7 +333,7 @@ describe("the functional specs conformance tested", () => {
   it("leaves out a completed functional spec whose conformance tests were written for other text", () => {
     const app = spec("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
-    writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
+    writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     testsFor("app", [item("App one."), item("App two, as it was.")]);
     expect(testedOf(app)).toEqual({ app: ["app-one"] });
   });
@@ -341,7 +341,7 @@ describe("the functional specs conformance tested", () => {
   it("is empty for a module with no conformance record", () => {
     const app = spec("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
-    writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
+    writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     expect(existsSync(conformanceDirFor("app", modulesRoot(dir)))).toBe(false);
     expect(testedOf(app)).toEqual({ app: [] });
   });
@@ -349,7 +349,7 @@ describe("the functional specs conformance tested", () => {
   it("leaves out a functional spec regenerated again until its conformance tests are written again for the new code", () => {
     const app = spec("app", ["App one.", "App two."]);
     const [entry] = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
-    writeCodeRecord(entry!.buildDir, chainSpec([entry!]).tree);
+    writeCodeRecord(entry!.buildDir, chainMemento([entry!]).tree);
     testsFor("app", [item("App one."), item("App two.", { regenerate_again: true })]);
     expect(testedOf(app)).toEqual({ app: ["app-one"] });
   });
@@ -358,7 +358,7 @@ describe("the functional specs conformance tested", () => {
     spec("base", ["Base one.", "Base two."]);
     const app = spec("app", ["App one.", "App two."], "base");
     const chain = resolveBaseChain(app, [], undefined, { allowNoFunctionalities: true });
-    writeCodeRecord(chain[1]!.buildDir, chainSpec(chain).tree);
+    writeCodeRecord(chain[1]!.buildDir, chainMemento(chain).tree);
     // base's own codebase, left behind: what its tests record says no longer counts.
     testsFor("base", [item("Base one.")]);
     // app's suite holds base's second too: it is base's, not app's.

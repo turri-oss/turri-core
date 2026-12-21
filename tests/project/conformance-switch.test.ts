@@ -47,7 +47,7 @@ function loop() {
     (track: string): JobRunner =>
     async (job) => {
       ran.push(track);
-      if (track === "code") writeCodeRecord(job.buildDir, job.spec.tree);
+      if (track === "code") writeCodeRecord(job.buildDir, job.memento.tree);
       else {
         mkdirSync(join(dir, "plain_modules", "app", "tests"), { recursive: true });
         writeTestsRecord(join(dir, "plain_modules", "app", "tests"), job.planned.step.tree);

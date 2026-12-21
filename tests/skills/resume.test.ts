@@ -122,11 +122,11 @@ describe("the builds after a restart", () => {
   it("build what the spec holds that is not built, and nothing twice", async () => {
     writePlain(dir, "app.plain", "***implementation reqs***\n\n- Python.\n\n***functional specs***\n\n# one\nOne.\n\n# two\nTwo.\n");
     const ran: string[][] = [];
-    const run = async (job: { buildDir: string; spec: { tree: object }; planned: { cases: { add: Array<{ funcId: string }> } } }) => {
+    const run = async (job: { buildDir: string; memento: { tree: object }; planned: { cases: { add: Array<{ funcId: string }> } } }) => {
       ran.push(job.planned.cases.add.map((spec) => spec.funcId));
       mkdirSync(job.buildDir, { recursive: true });
       writeFileSync(join(job.buildDir, "app.py"), "\n");
-      writeCodeRecord(job.buildDir, job.spec.tree as never);
+      writeCodeRecord(job.buildDir, job.memento.tree as never);
       return { landed: true, report: "" };
     };
     const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: run });
