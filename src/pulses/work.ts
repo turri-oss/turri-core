@@ -179,36 +179,16 @@ export interface WorkResult {
 
 export type ExportResult = { exported: true; dir: string; module: string; commit: string; files: number } | { exported: false; dir: string; why: string };
 
+type RunVerdict = Omit<WorkResult, "plainFile" | "exported">;
+
 /**
  * Start a run of work: ask the loop, settle a start over, and drain - the work run until nothing more can start, the
  * verdict in `done`. What the session's chats ask meanwhile runs in the same loop and drains with it.
  */
 export async function runWork(context: WorkContext, kind: WorkKind, request: WorkRequest & WorkRunOptions): Promise<WorkRun> {
   const plainFile = resolve(request.plainFile);
-  const projectDir = projectDirOf(plainFile);
-  // A config that does not parse is read as empty: refused, rather than every pulse run on defaults - pi's model among them.
-  const broken = brokenConfig(projectDir);
-  if (broken !== undefined) throw new TurriError("config-invalid", `Nothing was started: ${broken}`);
-  const exportTo = request.exportTo !== undefined ? resolve(request.exportTo) : undefined;
-  if (exportTo !== undefined) {
-    const problem = exportDirProblem(exportTo, projectDir);
-    if (problem !== undefined) throw new TurriError("refused", problem);
-  }
+  const { report, exportTo } = prepareRun(plainFile, kind, request);
   const { loop, jobs } = context;
-  const project = readProjectConfig(projectDir);
-  const report =
-    request.report !== undefined
-      ? startRunReport({
-          file: request.report,
-          command: request.command ?? [kind, plainFile],
-          plainFile: plainFile,
-          projectDir,
-          ...(exportTo !== undefined ? { buildDir: exportTo } : {}),
-          review: project.review === true,
-          mutationTesting: project.mutationTesting !== false,
-          models: reportModels(project, request.model ?? formatModelChoice(projectModels(project).coding)),
-        })
-      : undefined;
   let exported: ExportResult | undefined;
   /** Planned and not finished: what a signal ends. */
   let underWay = false;
@@ -225,7 +205,7 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
     },
   });
   const stopHearing = report !== undefined ? context.onFinish(() => report.write()) : () => {};
-  const finish = (result: Omit<WorkResult, "plainFile" | "exported">): WorkResult => {
+  const finish = (result: RunVerdict): WorkResult => {
     stopHearing();
     underWay = false;
     if (exportTo !== undefined) exported = exportCode(plainFile, exportTo);
@@ -249,29 +229,11 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
   }
 
   // A codebase built without a base module it now builds on is started over only when the person says so.
-  const toStartOver = planned.filter((status) => status.startOver !== undefined);
-  if (toStartOver.length > 0) {
-    const why = toStartOver
-      .map(({ startOver }) =>
-        startOver!.old === true
-          ? `${startOver!.codebases.join(", ")} was built when functional specs were numbered, before they had func-ids: nothing more can be built on it.`
-          : `${startOver!.codebases.join(", ")} was built without ${startOver!.base.join(", ")}, which it now builds on: no change to its code can bring it in.`,
-      )
-      .join("\n");
-    const question: StartOverQuestion = {
-      title: "Start over?",
-      body: `${why}\nStarting over takes its code and conformance tests out - they stay in its history - and builds it again from the bottom of the chain.`,
-      codebases: [...new Set(toStartOver.flatMap(({ startOver }) => startOver!.codebases))],
-    };
-    const answer = request.startOver;
-    const agreed =
-      typeof answer === "boolean"
-        ? answer
-        : typeof answer === "function"
-          ? await answer(question)
-          : answer === "ask" && context.ask !== undefined
-            ? await context.ask(question.title, question.body)
-            : undefined;
+  const proposal = startOverProposal(planned);
+  if (proposal !== undefined) {
+    const { why, question } = proposal;
+    const answer = startOverAnswer(context, request.startOver, question);
+    const agreed = answer === undefined || typeof answer === "boolean" ? answer : await answer;
     if (agreed === true) planned = await loop.startOver(plainFile, request.model !== undefined ? { model: request.model } : {});
     else if (agreed === undefined) {
       const reason = `${why}\nNobody answered whether to start over: run again with startOver true to start over, or false to regenerate the rest of the chain without it.`;
@@ -282,6 +244,68 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
     }
   }
 
+  return { planned, done: drainRun({ loop, jobs }, plainFile, planned, request, finish) };
+}
+
+/** Validate the project and export destination before opening a report or asking the loop. */
+function prepareRun(plainFile: string, kind: WorkKind, request: WorkRequest & WorkRunOptions) {
+  const projectDir = projectDirOf(plainFile);
+  // A config that does not parse is read as empty: refused, rather than every pulse run on defaults - pi's model among them.
+  const broken = brokenConfig(projectDir);
+  if (broken !== undefined) throw new TurriError("config-invalid", `Nothing was started: ${broken}`);
+  const exportTo = request.exportTo !== undefined ? resolve(request.exportTo) : undefined;
+  if (exportTo !== undefined) {
+    const problem = exportDirProblem(exportTo, projectDir);
+    if (problem !== undefined) throw new TurriError("refused", problem);
+  }
+  const project = readProjectConfig(projectDir);
+  const report =
+    request.report !== undefined
+      ? startRunReport({
+          file: request.report,
+          command: request.command ?? [kind, plainFile],
+          plainFile,
+          projectDir,
+          ...(exportTo !== undefined ? { buildDir: exportTo } : {}),
+          review: project.review === true,
+          mutationTesting: project.mutationTesting !== false,
+          models: reportModels(project, request.model ?? formatModelChoice(projectModels(project).coding)),
+        })
+      : undefined;
+  return { report, exportTo };
+}
+
+function startOverProposal(planned: ModuleStatus[]) {
+  const toStartOver = planned.map((status) => status.startOver).filter((change) => change !== undefined);
+  if (toStartOver.length === 0) return undefined;
+  const why = toStartOver
+    .map((startOver) =>
+      startOver.old === true
+        ? `${startOver.codebases.join(", ")} was built when functional specs were numbered, before they had func-ids: nothing more can be built on it.`
+        : `${startOver.codebases.join(", ")} was built without ${startOver.base.join(", ")}, which it now builds on: no change to its code can bring it in.`,
+    )
+    .join("\n");
+  const question: StartOverQuestion = {
+    title: "Start over?",
+    body: `${why}\nStarting over takes its code and conformance tests out - they stay in its history - and builds it again from the bottom of the chain.`,
+    codebases: [...new Set(toStartOver.flatMap((startOver) => startOver.codebases))],
+  };
+  return { why, question };
+}
+
+function startOverAnswer(context: WorkContext, answer: WorkRunOptions["startOver"], question: StartOverQuestion) {
+  if (typeof answer === "function") return answer(question);
+  if (answer === "ask") return context.ask?.(question.title, question.body);
+  return answer;
+}
+
+async function drainRun(
+  { loop, jobs }: Pick<WorkContext, "loop" | "jobs">,
+  plainFile: string,
+  planned: ModuleStatus[],
+  request: WorkRunOptions,
+  finish: (result: RunVerdict) => WorkResult,
+): Promise<WorkResult> {
   // Stopped from outside: the run's modules halted, so the drain ends with what was running rolled back.
   let stopped = false;
   const halt = () => {
@@ -297,20 +321,17 @@ export async function runWork(context: WorkContext, kind: WorkKind, request: Wor
   if (request.signal?.aborted === true) halt();
   else request.signal?.addEventListener("abort", halt, { once: true });
 
-  const done = (async (): Promise<WorkResult> => {
-    try {
-      // Until nothing more starts: a choice is made inside the pulse it follows, so draining waits for it.
-      await loop.drain();
-    } finally {
-      request.signal?.removeEventListener("abort", halt);
-    }
-    const ended = jobs.list();
-    const failed = ended.filter((job) => job.status === "failed");
-    const unfinished = moduleStates(loop.drift(plainFile)).filter((module) => module.state !== "complete");
-    const status = stopped ? "stopped" : failed.length > 0 ? "failed" : unfinished.length > 0 ? "incomplete" : "completed";
-    return finish({ status, jobs: ended, failed, unfinished });
-  })();
-  return { planned, done };
+  try {
+    // Until nothing more starts: a choice is made inside the pulse it follows, so draining waits for it.
+    await loop.drain();
+  } finally {
+    request.signal?.removeEventListener("abort", halt);
+  }
+  const ended = jobs.list();
+  const failed = ended.filter((job) => job.status === "failed");
+  const unfinished = moduleStates(loop.drift(plainFile)).filter((module) => module.state !== "complete");
+  const status = stopped ? "stopped" : failed.length > 0 ? "failed" : unfinished.length > 0 ? "incomplete" : "completed";
+  return finish({ status, jobs: ended, failed, unfinished });
 }
 
 /** How each codebase stands, from what is left to regenerate there. */

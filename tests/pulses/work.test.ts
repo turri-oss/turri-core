@@ -93,12 +93,102 @@ function session(ask?: (title: string, body: string) => Promise<boolean | undefi
   return {
     loop,
     jobs,
+    finished,
     onFinish: (listener: (job: Job) => void) => (finished.add(listener), () => void finished.delete(listener)),
     ...(ask !== undefined ? { ask } : {}),
   };
 }
 
 describe("a run of work", () => {
+  it("reports a planning fault, detaches from the session and rethrows the same error without exporting", async () => {
+    const plainFile = writeModule("app", "Print one.");
+    const context = session();
+    const fault = new TypeError("planner fault");
+    const report = join(dir, "report.json");
+    vi.spyOn(context.loop, "bringUp").mockRejectedValue(fault);
+    await expect(runWork(context, "regenerate", { plainFile, report, exportTo: join(dir, "out") })).rejects.toBe(fault);
+    expect(context.finished.size).toBe(0);
+    expect(reports.sources?.atExit?.()).toBeUndefined();
+    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({ outcome: { status: "crashed", error: fault.message } });
+  });
+
+  it("asks once in plan order and returns every module without draining when nobody answers", async () => {
+    const plainFile = writeModule("app", "Print one.");
+    const context = session();
+    const drain = vi.spyOn(context.loop, "drain");
+    vi.spyOn(context.loop, "bringUp").mockResolvedValue([
+      { module: "lib", plainFile, planned: [], startOver: { base: [], codebases: ["lib"], old: true } },
+      { module: "app", plainFile, planned: [], startOver: { base: ["core"], codebases: ["app", "lib"] } },
+    ]);
+    vi.spyOn(context.loop, "drift").mockReturnValue([
+      { module: "core", plainFile, code: null, conformance: null },
+      { module: "app", plainFile, code: undefined, conformance: undefined, why: "waiting" },
+    ]);
+    const why =
+      "lib was built when functional specs were numbered, before they had func-ids: nothing more can be built on it.\n" +
+      "app, lib was built without core, which it now builds on: no change to its code can bring it in.";
+    const startOver = vi.fn(async (_question: StartOverQuestion) => undefined);
+    const run = await runWork(context, "regenerate", { plainFile, startOver, report: join(dir, "report.json") });
+    expect(startOver.mock.calls).toEqual([
+      [
+        {
+          title: "Start over?",
+          codebases: ["lib", "app"],
+          body: `${why}\nStarting over takes its code and conformance tests out - they stay in its history - and builds it again from the bottom of the chain.`,
+        },
+      ],
+    ]);
+    expect(await run.done).toEqual({
+      plainFile,
+      status: "incomplete",
+      jobs: [],
+      failed: [],
+      unfinished: [
+        { module: "core", state: "complete" },
+        { module: "app", state: "halted", why: "waiting" },
+      ],
+      reason: `${why}\nNobody answered whether to start over: run again with startOver true to start over, or false to regenerate the rest of the chain without it.`,
+    });
+    expect(drain).not.toHaveBeenCalled();
+    expect(context.finished.size).toBe(0);
+  });
+
+  it("halts the replacement plan before draining if aborted while starting over, even if one halt fails", async () => {
+    const plainFile = writeModule("app", "Print one.");
+    const context = session();
+    const controller = new AbortController();
+    const report = join(dir, "report.json");
+    const events: string[] = [];
+    const replacement = ["base", "app"].map((module) => ({ module, plainFile, planned: [] }));
+    vi.spyOn(context.loop, "bringUp").mockResolvedValue([{ module: "app", plainFile, planned: [], startOver: { base: ["base"], codebases: ["app"] } }]);
+    const restart = vi.spyOn(context.loop, "startOver").mockImplementation(async () => {
+      controller.abort();
+      return replacement;
+    });
+    vi.spyOn(context.loop, "halt").mockImplementation((name, reason) => {
+      events.push(`${name}: ${reason}`);
+      if (name === "base") throw new Error("nothing to halt");
+      return name;
+    });
+    let release!: () => void;
+    const drain = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(context.loop, "drain").mockImplementation(() => {
+      events.push("drain");
+      return drain;
+    });
+    const run = await runWork(context, "regenerate", { plainFile, report, signal: controller.signal, startOver: true, model: "vendor/model" });
+    expect(restart).toHaveBeenCalledWith(plainFile, { model: "vendor/model" });
+    expect(run.planned).toEqual(replacement);
+    expect(events).toEqual(["base: stopped", "app: stopped", "drain"]);
+    expect(context.finished.size).toBe(1);
+    release();
+    expect((await run.done).status).toBe("stopped");
+    expect(context.finished.size).toBe(0);
+    expect(JSON.parse(readFileSync(report, "utf8"))).toMatchObject({ outcome: { status: "interrupted" } });
+  });
+
   it("lands its pulse and ends completed, its report and export written", async () => {
     const app = writeModule("app", "Print one.");
     const run = await runWork(session(), "regenerate", { plainFile: app, report: join(dir, "out", "report.json"), exportTo: join(dir, "out", "build") });

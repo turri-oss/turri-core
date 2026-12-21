@@ -98,7 +98,6 @@
   "src/pulses/memento-map.ts::markMementoMap::map()": {"cyclomatic":24,"cognitive":40},
   "src/pulses/memento-map.ts::markMementoMap::map()::map()": {"cyclomatic":21,"cognitive":16},
   "src/pulses/work.ts::askLoop": {"cognitive":16},
-  "src/pulses/work.ts::runWork": {"lines":114,"cyclomatic":27,"cognitive":32},
   "src/pulses/work.ts::moduleStates::map()": {"cognitive":21},
   "src/regenerate/steering.ts::steerableChanges": {"cognitive":17},
   "src/regenerate/stop-report.ts::describeStop": {"lines":102,"cyclomatic":31,"cognitive":28},
