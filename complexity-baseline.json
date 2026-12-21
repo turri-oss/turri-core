@@ -25,7 +25,6 @@
   "src/chat/background-runner.ts::backgroundRunner": {"lines":124},
   "src/chat/background-runner.ts::backgroundRunner::startInBackground": {"lines":115,"cyclomatic":24,"cognitive":27},
   "src/chat/btw.ts::transcriptOf": {"cognitive":24},
-  "src/chat/chat-commands-capture.ts::registerCapture": {"lines":257},
   "src/chat/chat-commands-work.ts::registerRegenerate::regenerate.handler": {"cognitive":18},
   "src/chat/chat-commands-work.ts::shownAfterCommand": {"params":7},
   "src/chat/chat-commands-work.ts::registerBind::conform.handler": {"cyclomatic":21,"cognitive":24},

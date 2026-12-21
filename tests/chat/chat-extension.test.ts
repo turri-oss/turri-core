@@ -731,6 +731,58 @@ describe("/capture", () => {
     }
   });
 
+  it("resumes the brief's saved plan when the chat last showed another capture", async () => {
+    const root = codebase();
+    const { session, chat, capture, briefs, progress } = await captureChat();
+    try {
+      await capture("./app");
+      const branch = [{ type: "custom_message", ...briefs()[0]!.message }];
+      const ctx = { ...contextOf(true), sessionManager: { getBranch: () => branch, getEntries: () => branch } };
+      const update = (params: object) => chat.tools.get("capture_progress")!.execute("id", params, undefined, undefined, ctx);
+      await update({ phases: [{ title: "Write" }], phase: 1, total: 4, done: 1 });
+      mkdirSync(join(project, "other"));
+      writeFileSync(join(project, "other", "main.py"), "print(1)\n");
+      await capture("./other");
+      expect(progress.at(-1)).toMatchObject({ root: join(project, "other"), phases: [] });
+      expect((await update({ done: 2 })).content[0]!.text).toBe("Shown to the person: phase 1 of 1, Write - 2 of 4 - 50% of the capture.");
+      expect(progress.at(-1)).toMatchObject({ root, fraction: 0.5, working: true });
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("reports an interrupted wait for a testing script without ending the capture", async () => {
+    const { writingScript } = await import("../../src/pulses/scripts-being-written.ts");
+    const plainDir = join(codebase(), "plain");
+    const { session, chat, capture, briefs, progress, done } = await captureChat();
+    const stop = writingScript({ project: plainDir, kind: "unit" });
+    try {
+      await capture("./app");
+      const branch = [{ type: "custom_message", ...briefs()[0]!.message }];
+      const ctx = { ...contextOf(true), sessionManager: { getBranch: () => branch, getEntries: () => branch } };
+      const controller = new AbortController();
+      const update = vi.fn();
+      const waiting = chat.tools.get("submit_capture")!.execute("id", { summary: "App" }, controller.signal, update, ctx);
+      controller.abort();
+      expect(await waiting).toEqual({
+        content: [
+          { type: "text", text: "Stopped while the unit testing script was being written: the capture is not done. Call submit_capture again to wait for it." },
+        ],
+        details: { failed: true },
+      });
+      expect(update).toHaveBeenCalledWith({
+        content: [{ type: "text", text: "Waiting for the unit testing script, being written in the background." }],
+        details: {},
+      });
+      for (const handler of chat.handlers.get("agent_settled") ?? []) await handler({}, ctx);
+      expect(progress.at(-1)).toMatchObject({ plainDir, fraction: 0, working: false });
+      expect(done).toEqual([]);
+    } finally {
+      stop();
+      await session.dispose();
+    }
+  });
+
   it("ends only once the testing scripts being written are on disk and the project checks out - this run's report written - then tells the front ends", async () => {
     const root = codebase();
     const { session, chat, capture, briefs, progress, done } = await captureChat();
