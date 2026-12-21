@@ -37,8 +37,7 @@ type HeldWork = { pulse: Job; announced?: true } | { check: SentinelCheck };
 export function createChats(options: CoreOptions): TurriCore {
   const { cwd, host, jobs } = options;
   const spending = options.spending ?? createSessionSpending();
-  const chats: ChatState[] = [];
-  const listeners = new Set<() => void>();
+  const { chats, listeners, run, changed, titleFor, sentinelChat, people, persist, newChat, nextAfter } = chatRoster(options);
   let driver: ChatDriver | undefined;
   let shownId: string | undefined;
   const opening = chatOpenings();
@@ -62,12 +61,9 @@ export function createChats(options: CoreOptions): TurriCore {
   let checking: { work: SentinelWork; concluded?: true } | undefined;
   /** Its check paused while its codebase is launched again: carried on once the codebase's launches are settled. */
   let paused: { work: SentinelWork } | undefined;
-  /** Pulses that finished, and checks asked for, while the sentinel was at work: each taken in turn, in a conversation of its own. */
-  const waiting: SentinelWork[] = [];
+  const { toSentinel, takeWork, nextWork, drain } = sentinelQueue(chats, () => paused !== undefined, begin, sentinelMessage);
   /** The checks hosts asked for this session, by id: what a notice or a conclusion about one is about. */
   const checks = new Map<string, SentinelCheck>();
-  /** What the sentinel is given is given one at a time: its conversations made, and its pulses and checks put to them, in order. */
-  let sentinelWork: Promise<unknown> = Promise.resolve();
   /**
    * Under `sentinel: ask`, whether the person said to start the sentinel this session: asked - the notice `asking` open,
    * the pulses that ended meanwhile `held` - started, or not this session.
@@ -75,23 +71,6 @@ export function createChats(options: CoreOptions): TurriCore {
   let consent: "unasked" | "asking" | "given" | "declined" = "unasked";
   let asking: Notice | undefined;
   const held: HeldWork[] = [];
-  const run: RunRecord = { run: randomUUID().slice(0, 8), pid: process.pid, started: new Date().toISOString(), chats: [] };
-
-  const changed = () => {
-    for (const listener of listeners) {
-      try {
-        listener();
-      } catch {
-        /* a listener that fails is left out of this change */
-      }
-    }
-  };
-
-  /** A chat nothing was said in yet is a new chat: its number is beside it already, in the strip and the picker. */
-  const titleFor = (chat: ChatState) => (chat.role === SENTINEL ? SENTINEL : (titleOf(chat.session) ?? chat.recordedTitle ?? NEW_CHAT_TITLE));
-  const sentinelChat = () => chats.find((chat) => chat.role === SENTINEL);
-  /** The person's chats: all but the sentinel. */
-  const people = () => chats.filter((chat) => chat.role !== SENTINEL);
   const setting = (): SentinelSetting => {
     try {
       return options.sentinel?.() ?? false;
@@ -113,34 +92,6 @@ export function createChats(options: CoreOptions): TurriCore {
 
   // A question turri asks in it waits for the person - whatever front end shows it.
   const statusOf = (chat: ChatState): ChatStatus => (chat.scope.asking.size > 0 ? "question" : chat.working ? "working" : chat.unread ? "unread" : "idle");
-
-  /** What the session keeps of its chats on disk: those with something said in them, in order. */
-  const persist = () => {
-    if (options.persist !== true) return;
-    // The sentinel last: `--continue` opens the first as pi's own chat, and that is the person's.
-    run.chats = [...people(), ...chats.filter((chat) => chat.role === SENTINEL)].flatMap((chat): ChatRecord[] => {
-      const file = chat.session?.sessionFile;
-      return file !== undefined && existsSync(file)
-        ? [{ id: chat.id, title: titleFor(chat), sessionFile: file, ...(chat.role !== undefined ? { role: chat.role } : {}) }]
-        : [];
-    });
-    recordRun(cwd, run, { keep: debugMode(cwd) });
-  };
-
-  const newChat = (title?: string, role?: ChatRole): ChatState => {
-    const id = randomUUID().slice(0, 8);
-    const chat: ChatState = {
-      id,
-      scope: { id, asking: watchedQuestions(() => changed()) },
-      ...(title !== undefined ? { recordedTitle: title } : {}),
-      ...(role !== undefined ? { role } : {}),
-      working: false,
-      unread: false,
-    };
-    chat.dialogs = options.dialogs?.(id);
-    chats.push(chat);
-    return chat;
-  };
 
   /** What the chat's session does, as the session follows it: its turns, its name. */
   const follow = (chat: ChatState) => {
@@ -252,9 +203,7 @@ export function createChats(options: CoreOptions): TurriCore {
       if (index === -1) return;
       const chat = chats[index]!;
       if (shownId === id) {
-        const others = chats.filter((other) => other !== chat);
-        const next =
-          others.find((other, at) => other.role !== SENTINEL && at >= index) ?? [...others].reverse().find((other) => other.role !== SENTINEL) ?? others[0];
+        const next = nextAfter(index);
         if (next !== undefined) await core.show(next.id);
         else shownId = undefined;
       }
@@ -265,7 +214,7 @@ export function createChats(options: CoreOptions): TurriCore {
         checking = undefined;
         paused = undefined;
         // A check a host asked for ends all the same: it is told it was not done.
-        for (const work of waiting.splice(0)) if ("check" in work) unchecked(work.check, "the sentinel was closed before it got to it");
+        for (const work of drain()) if ("check" in work) unchecked(work.check, "the sentinel was closed before it got to it");
       }
       // The question whether to start the sentinel was in it: put again in the chat the person looks at now.
       if (asking?.chat === id) askAgain();
@@ -757,32 +706,6 @@ export function createChats(options: CoreOptions): TurriCore {
     core.notify(message, level);
   }
 
-  /** The sentinel's work, after what it was given before. */
-  function toSentinel(work: () => Promise<void> | void): void {
-    sentinelWork = sentinelWork.then(work).catch((error: unknown) => {
-      sentinelMessage(`The sentinel: ${error instanceof Error ? error.message : String(error)}`, "warning");
-    });
-  }
-
-  /**
-   * Whether the sentinel is at work: on a pulse - its turn starts as it is told of one - or on what the person said to it;
-   * or its check is paused while its codebase is launched again.
-   */
-  const sentinelBusy = (sentinel: ChatState) => sentinel.session?.isStreaming === true || paused !== undefined;
-
-  /** A finished pulse or a host's check, for the sentinel: taken now when it is free, else after what waits - every one, in order. */
-  function takeWork(sentinel: ChatState, work: SentinelWork): Promise<void> | void {
-    if (!sentinelBusy(sentinel)) return begin(sentinel, work);
-    waiting.push(work);
-  }
-
-  /** The sentinel free again: the next pulse or check that waits, taken. */
-  function nextWork(sentinel: ChatState): Promise<void> | void {
-    if (!chats.includes(sentinel) || sentinelBusy(sentinel)) return;
-    const work = waiting.shift();
-    if (work !== undefined) return begin(sentinel, work);
-  }
-
   function begin(sentinel: ChatState, work: SentinelWork): Promise<void> {
     return "pulse" in work ? check(sentinel, work.pulse) : checkSpecs(sentinel, work.check);
   }
@@ -1008,4 +931,103 @@ export function scopedToChat(pi: ExtensionAPI, scope: ChatScope): ExtensionAPI {
       return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
     },
   });
+}
+
+function chatRoster(options: CoreOptions) {
+  const { cwd } = options;
+  const chats: ChatState[] = [];
+  const listeners = new Set<() => void>();
+
+  const run: RunRecord = { run: randomUUID().slice(0, 8), pid: process.pid, started: new Date().toISOString(), chats: [] };
+
+  const changed = () => {
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch {
+        /* a listener that fails is left out of this change */
+      }
+    }
+  };
+
+  /** A chat nothing was said in yet is a new chat: its number is beside it already, in the strip and the picker. */
+  const titleFor = (chat: ChatState) => (chat.role === SENTINEL ? SENTINEL : (titleOf(chat.session) ?? chat.recordedTitle ?? NEW_CHAT_TITLE));
+  const sentinelChat = () => chats.find((chat) => chat.role === SENTINEL);
+  /** The person's chats: all but the sentinel. */
+  const people = () => chats.filter((chat) => chat.role !== SENTINEL);
+
+  /** What the session keeps of its chats on disk: those with something said in them, in order. */
+  const persist = () => {
+    if (options.persist !== true) return;
+    // The sentinel last: `--continue` opens the first as pi's own chat, and that is the person's.
+    run.chats = [...people(), ...chats.filter((chat) => chat.role === SENTINEL)].flatMap((chat): ChatRecord[] => {
+      const file = chat.session?.sessionFile;
+      return file !== undefined && existsSync(file)
+        ? [{ id: chat.id, title: titleFor(chat), sessionFile: file, ...(chat.role !== undefined ? { role: chat.role } : {}) }]
+        : [];
+    });
+    recordRun(cwd, run, { keep: debugMode(cwd) });
+  };
+
+  const newChat = (title?: string, role?: ChatRole): ChatState => {
+    const id = randomUUID().slice(0, 8);
+    const chat: ChatState = {
+      id,
+      scope: { id, asking: watchedQuestions(() => changed()) },
+      ...(title !== undefined ? { recordedTitle: title } : {}),
+      ...(role !== undefined ? { role } : {}),
+      working: false,
+      unread: false,
+    };
+    chat.dialogs = options.dialogs?.(id);
+    chats.push(chat);
+    return chat;
+  };
+
+  function nextAfter(index: number) {
+    const others = chats.filter((_, at) => at !== index);
+    return others.find((other, at) => other.role !== SENTINEL && at >= index) ?? [...others].reverse().find((other) => other.role !== SENTINEL) ?? others[0];
+  }
+  return { chats, listeners, run, changed, titleFor, sentinelChat, people, persist, newChat, nextAfter };
+}
+
+function sentinelQueue(
+  chats: ChatState[],
+  paused: () => boolean,
+  begin: (sentinel: ChatState, work: SentinelWork) => Promise<void>,
+  sentinelMessage: (message: string, level: "warning") => void,
+) {
+  /** Pulses that finished, and checks asked for, while the sentinel was at work: each taken in turn, in a conversation of its own. */
+  const waiting: SentinelWork[] = [];
+
+  /** What the sentinel is given is given one at a time: its conversations made, and its pulses and checks put to them, in order. */
+  let sentinelWork: Promise<unknown> = Promise.resolve();
+
+  /** The sentinel's work, after what it was given before. */
+  function toSentinel(work: () => Promise<void> | void): void {
+    sentinelWork = sentinelWork.then(work).catch((error: unknown) => {
+      sentinelMessage(`The sentinel: ${error instanceof Error ? error.message : String(error)}`, "warning");
+    });
+  }
+
+  /**
+   * Whether the sentinel is at work: on a pulse - its turn starts as it is told of one - or on what the person said to it;
+   * or its check is paused while its codebase is launched again.
+   */
+  const sentinelBusy = (sentinel: ChatState) => sentinel.session?.isStreaming === true || paused();
+
+  /** A finished pulse or a host's check, for the sentinel: taken now when it is free, else after what waits - every one, in order. */
+  function takeWork(sentinel: ChatState, work: SentinelWork): Promise<void> | void {
+    if (!sentinelBusy(sentinel)) return begin(sentinel, work);
+    waiting.push(work);
+  }
+
+  /** The sentinel free again: the next pulse or check that waits, taken. */
+  function nextWork(sentinel: ChatState): Promise<void> | void {
+    if (!chats.includes(sentinel) || sentinelBusy(sentinel)) return;
+    const work = waiting.shift();
+    if (work !== undefined) return begin(sentinel, work);
+  }
+
+  return { toSentinel, takeWork, nextWork, drain: () => waiting.splice(0) };
 }

@@ -465,46 +465,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       quiet ? { triggerTurn: false } : { triggerTurn: true, deliverAs: "followUp" },
     );
   };
-  // The sentinel's: what a pulse that ended is, told to its agent in a conversation of its own for the pulse. The hidden
-  // message is the conversation's first entry - a host splits the sentinel's work by pulse on it - so the pulse's end is
-  // not drawn above it here: the person's chat shows it. Told once what runs holds its commit (chats.ts readyFor).
-  const brief = async (job: Job, context: { asked?: string; focused?: string }) => {
-    const launch = sessionLaunches.get(jobs)?.forPulse(job) ?? { later: [], laterSpecs: [], running: [] };
-    const content = sentinelBrief(job, {
-      project: cwd,
-      ...(context.asked !== undefined ? { asked: context.asked } : {}),
-      ...(context.focused !== undefined ? { focused: context.focused } : {}),
-      launch,
-      reaction: JOB_FINISHED_REACTION,
-    });
-    sendChatMessage(pi, { customType: SENTINEL_PULSE_MESSAGE, content, display: false, details: { jobId: job.id, status: job.status } }, { triggerTurn: true });
-  };
-  // The sentinel's: functional specs a host asked it to check, in what is launched of the module - told, in a
-  // conversation of its own for the check, its hidden first message `turri_sentinel_check`. It launches nothing.
-  const briefCheck = async (check: SentinelCheck, context: { focused?: string }): Promise<void> => {
-    const current = sessionLaunches.get(jobs)?.track.current(check.module);
-    const commit = current?.short;
-    const content = sentinelCheckBrief(check, {
-      specs: checkedSpecs(check),
-      running: runningLaunched(check.module),
-      ...(commit !== undefined ? { commit } : {}),
-      ...(current?.status === "failed" ? { failed: { id: current.id, ...(launchText(current) !== "" ? { summary: launchText(current) } : {}) } } : {}),
-      ...(current !== undefined ? { dir: launchedDir(current) } : {}),
-      ...(context.focused !== undefined ? { focused: context.focused } : {}),
-    });
-    sendChatMessage(
-      pi,
-      { customType: SENTINEL_CHECK_MESSAGE, content, display: false, details: { checkId: check.id, module: check.module, funcIds: check.funcIds } },
-      { triggerTurn: true },
-    );
-  };
-  // The sentinel's: its check carried on in the conversation it was in, once its codebase was launched again.
-  const resume = async (work: { job: Job } | { check: SentinelCheck }): Promise<void> => {
-    const launches = sessionLaunches.get(jobs);
-    if (launches === undefined) return;
-    const content = launches.resumeText(work);
-    sendChatMessage(pi, { customType: SENTINEL_RESUME_MESSAGE, content, display: false }, { triggerTurn: true });
-  };
+  const { brief, briefCheck, resume } = sentinelMessages(pi, session);
   // A launch this chat is to hear of ended: its agent told how it went, to tell the person.
   const launched = (launch: Launch) => tellLaunch(pi, jobs, launch);
   // A pulse ended, with the sentinel on: said in the chat. One that landed is told to its agent too, to tell the person
@@ -678,6 +639,130 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
     if (event.source === "interactive" && skillMessage !== undefined && !event.text.startsWith("/")) skillMessage(event.text);
     return { action: "continue" as const };
   });
+  observeChatTools(pi, cwd, isSentinel, sentinelAllowed, () => lastUserMessage);
+
+  // A turn's own model calls happen inside pi's agent loop, outside any tool, so the
+  // capture is bracketed around the turn itself. Without this, every model call writes
+  // through the terminal the TUI is drawing on and strands a frame in the scrollback.
+  let turnCapture: { end: () => string[] } | undefined;
+  pi.on("agent_start", () => {
+    turnCapture?.end();
+    turnCapture = beginCapture();
+  });
+  const endTurnCapture = () => {
+    turnCapture?.end();
+    turnCapture = undefined;
+  };
+  pi.on("agent_end", endTurnCapture);
+  pi.on("agent_settled", endTurnCapture);
+
+  registerBranding(pi, discoveredSkills);
+  registerJobTools(pi, session);
+  // The skills the person starts themselves - a project's, marked command-only: each has its command, and cultivate starts it only
+  // once its command is typed, or picked among the options the conversation offers with ask_user.
+  const gate = createCommandGate();
+  // A skill picked is started at once, with what the person asked for: they never type its command after picking it.
+  registerCheckPlain(pi, cwd, dialogs, (answer) => {
+    const chosen = chosenCommand(answer, discoveredSkills.skills);
+    if (chosen === undefined) return undefined;
+    gate.typed(chosen);
+    return startPicked(chosen, lastUserMessage);
+  });
+  registerRegenerate(pi, cwd, jobs);
+  registerDrift(pi, cwd, jobs);
+  registerBind(pi, cwd, jobs, (plainFile) => turnOnConformance(session, plainFile));
+  registerLaunch(pi, cwd, jobs);
+  registerSideQuestions(pi, cwd, jobs);
+  // An existing codebase captured into ***plain by this chat's agent: the person starts it, never the agent.
+  registerCapture(pi, session, link);
+  // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
+  // codebase, as the chat tasks them: a capture's writers, and any chat's.
+  pi.registerTool(subagentTool({ cwd, model: chatModelOf, ...(session.subagents !== undefined ? { registry: session.subagents } : {}) }));
+
+  registerCultivate(pi, session, link, {
+    discoveredSkills,
+    gate,
+    contextNow,
+    onMessage(tell) {
+      skillMessage = tell;
+    },
+  });
+}
+
+function sentinelMessages(pi: ExtensionAPI, session: TurriCore) {
+  const { cwd, jobs } = session;
+  // The sentinel's: what a pulse that ended is, told to its agent in a conversation of its own for the pulse. The hidden
+  // message is the conversation's first entry - a host splits the sentinel's work by pulse on it - so the pulse's end is
+  // not drawn above it here: the person's chat shows it. Told once what runs holds its commit (chats.ts readyFor).
+  const brief = async (job: Job, context: { asked?: string; focused?: string }) => {
+    const launch = sessionLaunches.get(jobs)?.forPulse(job) ?? { later: [], laterSpecs: [], running: [] };
+    const content = sentinelBrief(job, {
+      project: cwd,
+      ...(context.asked !== undefined ? { asked: context.asked } : {}),
+      ...(context.focused !== undefined ? { focused: context.focused } : {}),
+      launch,
+      reaction: JOB_FINISHED_REACTION,
+    });
+    sendChatMessage(pi, { customType: SENTINEL_PULSE_MESSAGE, content, display: false, details: { jobId: job.id, status: job.status } }, { triggerTurn: true });
+  };
+  // The sentinel's: functional specs a host asked it to check, in what is launched of the module - told, in a
+  // conversation of its own for the check, its hidden first message `turri_sentinel_check`. It launches nothing.
+  const briefCheck = async (check: SentinelCheck, context: { focused?: string }): Promise<void> => {
+    const current = sessionLaunches.get(jobs)?.track.current(check.module);
+    const commit = current?.short;
+    const content = sentinelCheckBrief(check, {
+      specs: checkedSpecs(check),
+      running: runningLaunched(check.module),
+      ...(commit !== undefined ? { commit } : {}),
+      ...(current?.status === "failed" ? { failed: { id: current.id, ...(launchText(current) !== "" ? { summary: launchText(current) } : {}) } } : {}),
+      ...(current !== undefined ? { dir: launchedDir(current) } : {}),
+      ...(context.focused !== undefined ? { focused: context.focused } : {}),
+    });
+    sendChatMessage(
+      pi,
+      { customType: SENTINEL_CHECK_MESSAGE, content, display: false, details: { checkId: check.id, module: check.module, funcIds: check.funcIds } },
+      { triggerTurn: true },
+    );
+  };
+  // The sentinel's: its check carried on in the conversation it was in, once its codebase was launched again.
+  const resume = async (work: { job: Job } | { check: SentinelCheck }): Promise<void> => {
+    const launches = sessionLaunches.get(jobs);
+    if (launches === undefined) return;
+    const content = launches.resumeText(work);
+    sendChatMessage(pi, { customType: SENTINEL_RESUME_MESSAGE, content, display: false }, { triggerTurn: true });
+  };
+
+  return { brief, briefCheck, resume };
+}
+
+function commandRefusal(command: string, toolName: string, isSentinel: boolean, lastUserMessage: string) {
+  // turri changes nothing of the machine's - no install, no system setting - asked or not, through any tool that runs a
+  // command: its own bash, and a host's - a terminal in its window. The person does that.
+
+  const changes = machineChange(command);
+  if (changes !== undefined) return { block: true, reason: machineChangeReason(changes) };
+  // The sentinel's write and edit reach its tooling alone: a host's command does not write ***plain for it.
+  const plain = isSentinel ? writesPlain(command) : undefined;
+  if (plain !== undefined)
+    return { block: true, reason: `${plain} is ***plain: the sentinel never changes it - put what it needs to the person with notify_person.` };
+  // Nor does a host's terminal start the code in plain_modules for it: what it tests is what is launched.
+  const built = isSentinel && toolName !== "bash" ? runsBuiltCode(command) : undefined;
+  if (built !== undefined) {
+    return {
+      block: true,
+      reason: `${built} is in plain_modules - the code a pulse may be writing, which nobody launched: the sentinel never runs it, nor starts a server of its own. Test what is launched, from where its brief says; a server that should run and does not is your finding.`,
+    };
+  }
+
+  if (toolName === "bash") {
+    const what = selfInvocation(command);
+    if (what !== undefined && !askedForCommandLine(lastUserMessage)) return { block: true, reason: refusal(what) };
+  }
+
+  return undefined;
+}
+
+function observeChatTools(pi: ExtensionAPI, cwd: string, isSentinel: boolean, sentinelAllowed: ReadonlySet<string>, lastMessage: () => string) {
   pi.on("tool_call", (event) => {
     // The sentinel reads, and puts what it finds to the person: whatever else it calls is refused.
     if (isSentinel && !sentinelAllowed.has(event.toolName)) {
@@ -687,27 +772,10 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       };
     }
     const command = (event.input as { command?: unknown }).command;
-    // turri changes nothing of the machine's - no install, no system setting - asked or not, through any tool that runs a
-    // command: its own bash, and a host's - a terminal in its window. The person does that.
+
     if (typeof command === "string") {
-      const changes = machineChange(command);
-      if (changes !== undefined) return { block: true, reason: machineChangeReason(changes) };
-      // The sentinel's write and edit reach its tooling alone: a host's command does not write ***plain for it.
-      const plain = isSentinel ? writesPlain(command) : undefined;
-      if (plain !== undefined)
-        return { block: true, reason: `${plain} is ***plain: the sentinel never changes it - put what it needs to the person with notify_person.` };
-      // Nor does a host's terminal start the code in plain_modules for it: what it tests is what is launched.
-      const built = isSentinel && event.toolName !== "bash" ? runsBuiltCode(command) : undefined;
-      if (built !== undefined) {
-        return {
-          block: true,
-          reason: `${built} is in plain_modules - the code a pulse may be writing, which nobody launched: the sentinel never runs it, nor starts a server of its own. Test what is launched, from where its brief says; a server that should run and does not is your finding.`,
-        };
-      }
-    }
-    if (event.toolName === "bash" && typeof command === "string") {
-      const what = selfInvocation(command);
-      if (what !== undefined && !askedForCommandLine(lastUserMessage)) return { block: true, reason: refusal(what) };
+      const blocked = commandRefusal(command, event.toolName, isSentinel, lastMessage());
+      if (blocked) return blocked;
     }
     // A config.turri*.yaml that parses is never written so it does not: read as empty, none of it would apply.
     const path = (event.input as { path?: unknown }).path;
@@ -751,46 +819,4 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
     conversationSettled();
   };
   pi.on("agent_end", settleConversation);
-
-  // A turn's own model calls happen inside pi's agent loop, outside any tool, so the
-  // capture is bracketed around the turn itself. Without this, every model call writes
-  // through the terminal the TUI is drawing on and strands a frame in the scrollback.
-  let turnCapture: { end: () => string[] } | undefined;
-  pi.on("agent_start", () => {
-    turnCapture?.end();
-    turnCapture = beginCapture();
-  });
-  const endTurnCapture = () => {
-    turnCapture?.end();
-    turnCapture = undefined;
-  };
-  pi.on("agent_end", endTurnCapture);
-  pi.on("agent_settled", endTurnCapture);
-
-  registerBranding(pi, discoveredSkills);
-  registerJobTools(pi, session);
-  // The skills the person starts themselves - a project's, marked command-only: each has its command, and cultivate starts it only
-  // once its command is typed, or picked among the options the conversation offers with ask_user.
-  const gate = createCommandGate();
-  // A skill picked is started at once, with what the person asked for: they never type its command after picking it.
-  registerCheckPlain(pi, cwd, dialogs, (answer) => {
-    const chosen = chosenCommand(answer, discoveredSkills.skills);
-    if (chosen === undefined) return undefined;
-    gate.typed(chosen);
-    return startPicked(chosen, lastUserMessage);
-  });
-  registerRegenerate(pi, cwd, jobs);
-  registerDrift(pi, cwd, jobs);
-  registerBind(pi, cwd, jobs, (plainFile) => turnOnConformance(session, plainFile));
-  registerLaunch(pi, cwd, jobs);
-  registerSideQuestions(pi, cwd, jobs);
-  // An existing codebase captured into ***plain by this chat's agent: the person starts it, never the agent.
-  registerCapture(pi, session, link);
-  // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
-  // codebase, as the chat tasks them: a capture's writers, and any chat's.
-  pi.registerTool(subagentTool({ cwd, model: chatModelOf, ...(session.subagents !== undefined ? { registry: session.subagents } : {}) }));
-
-  registerCultivate(pi, session, link, discoveredSkills, gate, contextNow, (tell) => {
-    skillMessage = tell;
-  });
 }

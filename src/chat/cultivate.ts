@@ -41,16 +41,14 @@ import { checkPlainTool } from "./parse-tool.ts";
 import { type SkillProgress, emitSessionEvent } from "./events.ts";
 import { backgroundRunner } from "./background-runner.ts";
 
+interface CultivateOptions {
+  discoveredSkills: SkillCatalogue;
+  gate: ReturnType<typeof createCommandGate>;
+  contextNow: () => ExtensionContext | undefined;
+  onMessage: (tell: ((text: string) => void) | undefined) => void;
+}
 /** Register the person's skill commands and the chat's cultivate tool together so they share one command gate. */
-export function registerCultivate(
-  pi: ExtensionAPI,
-  session: TurriCore,
-  link: ChatLink,
-  discoveredSkills: SkillCatalogue,
-  gate: ReturnType<typeof createCommandGate>,
-  contextNow: () => ExtensionContext | undefined,
-  onMessage: (tell: ((text: string) => void) | undefined) => void,
-) {
+export function registerCultivate(pi: ExtensionAPI, session: TurriCore, link: ChatLink, { discoveredSkills, gate, contextNow, onMessage }: CultivateOptions) {
   const { host, cwd, jobs } = session;
   const dialogs = link.dialogs ?? host.dialogs;
   const { skills } = discoveredSkills;
@@ -192,69 +190,12 @@ export function registerCultivate(
           });
         },
       };
-      const trace: string[] = [`skill: ${skill.name}`, ...describeGates(skill).map((l) => `  ${l}`)];
-      // While it runs, what its agent is doing leads: pi shows a running tool's first lines, and the trace's first
-      // lines are the gates, which say nothing about now. The result keeps the trace alone.
-      const live = { started: Date.now(), step: "", stepStarted: Date.now(), recent: [] as string[], saying: "" };
-      const show = () => {
-        const elapsed = (since: number) => {
-          const s = Math.round((Date.now() - since) / 1000);
-          return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-        };
-        const words = live.saying.replace(/\s+/g, " ").trim();
-        const view = [
-          `${skill.name}${live.step !== "" ? ` · ${live.step}, ${elapsed(live.stepStarted)}` : ""} · ${elapsed(live.started)} in all`,
-          ...live.recent.map((line) => `  ${line}`),
-          ...(words !== "" ? [`  says: ${words.length > 160 ? `…${words.slice(-159)}` : words}`] : []),
-          "",
-        ];
-        onUpdate?.({ content: [{ type: "text" as const, text: [...view, ...trace].join("\n") }], details: {} });
-      };
-      const push = (line: string) => {
-        trace.push(line);
-        show();
-      };
-      const ticker = setInterval(show, 5000);
-      ticker.unref?.();
-
-      // Above the input, while it runs: every phase by name, the one it is in, and how far through - and under it, what that phase does.
-      const phases = skill.steps.map((step) => step.name);
       const progressChanged = (progress: SkillProgress | null) => {
         emitSessionEvent(host, { type: "skillProgress", chat: link.id, progress });
       };
-
-      const report: Reporter = {
-        step: (name, attempt) => {
-          const current = phases.indexOf(name);
-          progressChanged({ skill: skill.name, phases, current, attempt, about: skill.steps[current]?.about });
-          live.step = skillStatus(skill, name, attempt).slice(skill.name.length + 2);
-          live.stepStarted = Date.now();
-          push(`step ${name} (attempt ${attempt})`);
-        },
-        activity: (line) => {
-          live.recent = [...live.recent, line].slice(-6);
-          show();
-        },
-        said: (delta, fresh) => {
-          live.saying = fresh ? "" : live.saying + delta;
-          show();
-        },
-        artifact: (path, body) => push(`  ${path}: ${body.split("\n")[0]}${body.includes("\n") ? " ..." : ""}`),
-        gate: (name, judges) => push(judges === 0 ? `gate ${name}: no artifact` : `gate ${name}: ${judges} judges`),
-        livePass: (step, scope, findings) => push(`  review ${step}: ${scope} - ${findings === 0 ? "clean" : `${findings} to fix`}`),
-        liveReview: (name, passes, findings) =>
-          push(
-            findings === 0
-              ? `gate ${name}: reviewer read along in ${passes} passes, nothing outstanding`
-              : `gate ${name}: ${findings} unresolved from the reviewer`,
-          ),
-        judge: (index, model, verdict, violations) => push(`  judge ${index + 1} (${model}): ${verdict}${violations ? ` (${violations} violations)` : ""}`),
-        outcome: (name, decision, critique) => {
-          push(`  ${decision} <- gate ${name}`);
-          if (critique) for (const line of critique.split("\n")) push(`    ${line}`);
-        },
-      };
-
+      const { trace, live, push, ticker, phases, report } = skillReporter(skill, progressChanged, (text) =>
+        onUpdate?.({ content: [{ type: "text", text }], details: {} }),
+      );
       // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
       // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
       // files while it runs, and they are not its doing.
@@ -432,4 +373,68 @@ export function registerCultivate(
       return { content: [{ type: "text" as const, text }], details: { ok: result.ok, artifacts: result.artifacts } };
     },
   });
+}
+
+function skillReporter(skill: SkillCatalogue["skills"][number], progressChanged: (progress: SkillProgress | null) => void, update: (text: string) => void) {
+  const trace: string[] = [`skill: ${skill.name}`, ...describeGates(skill).map((l) => `  ${l}`)];
+  // While it runs, what its agent is doing leads: pi shows a running tool's first lines, and the trace's first
+  // lines are the gates, which say nothing about now. The result keeps the trace alone.
+  const live = { started: Date.now(), step: "", stepStarted: Date.now(), recent: [] as string[], saying: "" };
+  const show = () => {
+    const elapsed = (since: number) => {
+      const s = Math.round((Date.now() - since) / 1000);
+      return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+    };
+    const words = live.saying.replace(/\s+/g, " ").trim();
+    const view = [
+      `${skill.name}${live.step !== "" ? ` · ${live.step}, ${elapsed(live.stepStarted)}` : ""} · ${elapsed(live.started)} in all`,
+      ...live.recent.map((line) => `  ${line}`),
+      ...(words !== "" ? [`  says: ${words.length > 160 ? `…${words.slice(-159)}` : words}`] : []),
+      "",
+    ];
+    update([...view, ...trace].join("\n"));
+  };
+  const push = (line: string) => {
+    trace.push(line);
+    show();
+  };
+  const ticker = setInterval(show, 5000);
+  ticker.unref?.();
+
+  // Above the input, while it runs: every phase by name, the one it is in, and how far through - and under it, what that phase does.
+  const phases = skill.steps.map((step) => step.name);
+
+  const report: Reporter = {
+    step: (name, attempt) => {
+      const current = phases.indexOf(name);
+      progressChanged({ skill: skill.name, phases, current, attempt, about: skill.steps[current]?.about });
+      live.step = skillStatus(skill, name, attempt).slice(skill.name.length + 2);
+      live.stepStarted = Date.now();
+      push(`step ${name} (attempt ${attempt})`);
+    },
+    activity: (line) => {
+      live.recent = [...live.recent, line].slice(-6);
+      show();
+    },
+    said: (delta, fresh) => {
+      live.saying = fresh ? "" : live.saying + delta;
+      show();
+    },
+    artifact: (path, body) => push(`  ${path}: ${body.split("\n")[0]}${body.includes("\n") ? " ..." : ""}`),
+    gate: (name, judges) => push(judges === 0 ? `gate ${name}: no artifact` : `gate ${name}: ${judges} judges`),
+    livePass: (step, scope, findings) => push(`  review ${step}: ${scope} - ${findings === 0 ? "clean" : `${findings} to fix`}`),
+    liveReview: (name, passes, findings) =>
+      push(
+        findings === 0
+          ? `gate ${name}: reviewer read along in ${passes} passes, nothing outstanding`
+          : `gate ${name}: ${findings} unresolved from the reviewer`,
+      ),
+    judge: (index, model, verdict, violations) => push(`  judge ${index + 1} (${model}): ${verdict}${violations ? ` (${violations} violations)` : ""}`),
+    outcome: (name, decision, critique) => {
+      push(`  ${decision} <- gate ${name}`);
+      if (critique) for (const line of critique.split("\n")) push(`    ${line}`);
+    },
+  };
+
+  return { trace, live, push, ticker, phases, report };
 }
