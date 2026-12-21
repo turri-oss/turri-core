@@ -8,7 +8,7 @@ import type { JobCases } from "../../src/plan/drift.ts";
 import { moduleLanes } from "../../src/pulses/lanes.ts";
 import { conformanceRefusal, createWorkLoop, describeDrift, describeModules, skipsReview, UP_TO_DATE, type JobRunner } from "../../src/pulses/loop.ts";
 import { codeTree, readRecord, writeCodeRecord, writeTestsRecord } from "../../src/codebase/records.ts";
-import { historyLog, lastCommit, recordHistory } from "../../src/codebase/lineage.ts";
+import { historyLog, lastCommit, recordHistory, startWork } from "../../src/codebase/lineage.ts";
 import { copyBaseCode } from "../../src/codebase/requires.ts";
 import { snapshotMemento } from "../../src/regenerate/plain-diff.ts";
 import { testPlainFile, writePlain, writeTestScripts } from "../support/index.ts";
@@ -85,6 +85,28 @@ function runner() {
 }
 
 describe("a pulse that lands", () => {
+  it("keeps the amended commit and starts the next pulse even if the landing callback throws", async () => {
+    writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye."]));
+    const commits: Array<[string, string | undefined, string | undefined]> = [];
+    const loop = createWorkLoop({
+      registry: createJobRegistry(),
+      cwd: dir,
+      planner: false,
+      run: runner().run,
+      landed: ({ title, job }) => {
+        commits.push([title, job.details?.commit, lastCommit(codeDir())]);
+        throw new Error("launch unavailable");
+      },
+    });
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    expect(commits.map(([title]) => title)).toEqual(["Say hello.", "Say goodbye."]);
+    for (const [, commit, head] of commits) {
+      expect(commit).toBeDefined();
+      expect(commit).toBe(head);
+    }
+  });
+
   it("says the commit it ended on - its line in the notes amended in - before the codebase's next pulse starts, and nothing waits on what is done with it", async () => {
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Count to ten."]));
     const { ran, run } = runner();
@@ -1562,6 +1584,37 @@ describe("the work loop", () => {
       // Regenerated again, it is built and tested as the memento says it: the mark is gone from both records.
       expect(JSON.stringify(readRecord(codeDir()))).not.toContain("regenerate_again");
       expect(JSON.stringify(readRecord(testsDir()))).not.toContain("regenerate_again");
+    });
+
+    it("roll back a rejected runner's edits to both folders and keep the failure in the tests' notes alone", async () => {
+      writePlain(dir, "app.plain", app(["Say hello."]));
+      scenariosIn("say-hello");
+      const landed = vi.fn();
+      const source = join(codeDir(), "app.py");
+      const test = join(testsDir(), "test_app.py");
+      const loop = createWorkLoop({
+        registry: createJobRegistry(),
+        cwd: dir,
+        planner: false,
+        run: runner().run,
+        landed,
+        runConformance: async () => {
+          mkdirSync(testsDir(), { recursive: true });
+          startWork([codeDir(), testsDir()], "app");
+          writeFileSync(source, "unfinished fix");
+          writeFileSync(test, "unfinished test");
+          throw new Error("runner failed");
+        },
+      });
+      await loop.bringUp("app.plain");
+      await loop.drain();
+      const { readNotes } = await import("../../src/workbench/notes.ts");
+      expect(readFileSync(source, "utf8")).toBe("# Say hello.\n");
+      expect(existsSync(test)).toBe(false);
+      expect(landed).toHaveBeenCalledTimes(1);
+      expect(readNotes(codeDir()).pulses).toHaveLength(1);
+      expect(readNotes(testsDir()).pulses).toEqual([expect.stringContaining("did not pass - rolled back")]);
+      expect(loop.status()[0]?.why).toContain("did not pass");
     });
 
     it("do not start when the code record does not have a functional spec they test, as they test it - checked as the job starts", async () => {
