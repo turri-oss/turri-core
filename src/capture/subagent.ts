@@ -1,3 +1,4 @@
+import { ConcurrencyGate } from "../system/index.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -249,34 +250,7 @@ export function listSubagents(registry: SubagentRegistry | undefined): string {
     .join("\n");
 }
 
-let running = 0;
-const waiting: Array<() => void> = [];
-
-async function slot(signal: AbortSignal | undefined): Promise<() => void> {
-  if (running >= MAX_AT_ONCE) {
-    await new Promise<void>((started, stopped) => {
-      const go = () => {
-        signal?.removeEventListener("abort", gone);
-        started();
-      };
-      const gone = () => {
-        const at = waiting.indexOf(go);
-        if (at >= 0) waiting.splice(at, 1);
-        stopped(new Error("stopped before it started"));
-      };
-      signal?.addEventListener("abort", gone, { once: true });
-      waiting.push(go);
-    });
-  }
-  running += 1;
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    running -= 1;
-    waiting.shift()?.();
-  };
-}
+const slots = new ConcurrencyGate(MAX_AT_ONCE);
 
 export interface SubagentDeps {
   /** The chat's folder: folders and files given relative resolve from it. */
@@ -355,7 +329,7 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
 
       let release: () => void;
       try {
-        release = await slot(signal);
+        release = await slots.acquire(signal);
       } catch {
         if (tracked !== undefined) deps.registry?.finish(tracked.id, "stopped", `Sub-agent ${name} was stopped before it started.`);
         return failed(`Sub-agent ${name} was stopped before it started.`);

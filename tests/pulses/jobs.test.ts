@@ -23,6 +23,33 @@ describe("shouldWait", () => {
 });
 
 describe("the job registry", () => {
+  it("drains down to a reduced limit before granting the next slot", async () => {
+    const jobs = createJobRegistry({ maxRunning: 3 });
+    const started: number[] = [];
+    const release: Array<() => void> = [];
+    const pulses = [0, 1, 2, 3].map((index) => {
+      const wait = new Promise<void>((resolve) => release.push(resolve));
+      return jobs.start({
+        kind: "regenerate",
+        summary: String(index),
+        run: async () => {
+          started.push(index);
+          await wait;
+          return outcome("done");
+        },
+      });
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(started).toEqual([0, 1, 2]);
+    jobs.setMaxRunning(1);
+    for (const index of [0, 1, 2, 3]) {
+      release[index]!();
+      await jobs.wait(pulses[index]!.id);
+      if (index < 2) expect(started).toEqual([0, 1, 2]);
+    }
+    expect(started).toEqual([0, 1, 2, 3]);
+  });
+
   it("joins reply fragments within a stage and keeps a new stage separate", async () => {
     const registry = createJobRegistry();
     const job = registry.start({

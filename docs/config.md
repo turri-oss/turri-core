@@ -178,7 +178,7 @@ The thinking level reaches the model as each provider takes it. OpenAI's models 
 
 When a job ends, it releases its lanes even if recording the result fails. The caller waiting on that job still receives the error.
 
-Jobs on the same module, or on modules of one `base` chain, always run one after another. Modules that share nothing - a backend, a frontend, a worker, ten of them - build side by side, each pulse's builds and tests running on this machine beside your own work. So the chat runs at most `parallel-jobs` jobs at once; a job whose turn has come waits for a free slot past that, and its line says so. Unset, it is half this machine's cores, at least one and at most four. The config is the only place it is set. It is the project's alone, never read from a module's file.
+Jobs on the same module, or on modules of one `base` chain, always run one after another. Modules that share nothing - a backend, a frontend, a worker, ten of them - build side by side, each pulse's builds and tests running on this machine beside your own work. So the chat runs at most `parallel-jobs` jobs at once; a job whose turn has come waits for a free slot past that, and its line says so. Lowering the limit lets running pulses finish and holds waiting pulses until the number running falls below the new limit. Unset, it is half this machine's cores, at least one and at most four. The config is the only place it is set. It is the project's alone, never read from a module's file.
 
 The testing scripts all run on this machine, each on a copy of its module's code, so they never share files - but they do share its network: two modules whose conformance scripts start a server on the same port collide when they run at once. Give each its own.
 

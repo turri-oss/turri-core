@@ -1,3 +1,4 @@
+import { ConcurrencyGate } from "../system/index.ts";
 import { randomUUID } from "node:crypto";
 import {
   addAgentReport,
@@ -251,7 +252,7 @@ interface Cancellation {
 
 export function createJobRegistry(options: JobRegistryOptions = {}): JobRegistry {
   const jobs = new Map<string, Job>();
-  const slots = jobSlots(options.maxRunning);
+  const slots = new ConcurrencyGate(options.maxRunning);
   const settled = new Map<string, Promise<Job>>();
   const tailChars = options.tailChars ?? DEFAULT_TAIL_CHARS;
   // Each lane names only its latest claimant. A stopped waiter still holds its place until it settles.
@@ -262,13 +263,13 @@ export function createJobRegistry(options: JobRegistryOptions = {}): JobRegistry
   let sequence = 0;
 
   return {
-    setMaxRunning: slots.setMaxRunning,
+    setMaxRunning: (count) => slots.resize(count),
     start(input) {
       const claimed = [...new Set(input.lanes ?? [])];
       const ahead = [...new Set(claimed.map((lane) => lanes.get(lane)).filter((other) => other !== undefined))];
       const blockers = ahead.map((other) => other.id);
       const configModule = pinnedConfigModule();
-      const job = newJob(input, ++sequence, blockers, configModule, slots.full());
+      const job = newJob(input, ++sequence, blockers, configModule, slots.full);
       const { id } = job;
       for (const lane of claimed) lanes.set(lane, job);
       jobs.set(job.id, job);
@@ -413,7 +414,7 @@ function checkPredecessors(job: Job, ahead: Job[]) {
 }
 
 /** Wait for predecessors before taking a slot. Release the slot before notifying the host; the registry releases lanes after settlement. */
-function scheduleJob(entry: QueuedJob, options: JobRegistryOptions, slots: ReturnType<typeof jobSlots>, ahead: Job[], turn: Promise<unknown>): Promise<Job> {
+function scheduleJob(entry: QueuedJob, options: JobRegistryOptions, slots: ConcurrencyGate, ahead: Job[], turn: Promise<unknown>): Promise<Job> {
   const { job, input, claimed, configModule, place, cancellation, changed, tailChars } = entry;
   const { id } = job;
   const { controller } = cancellation;
@@ -423,7 +424,7 @@ function scheduleJob(entry: QueuedJob, options: JobRegistryOptions, slots: Retur
   let log: JobLog | undefined;
   const sink = jobActivity(job, place, controller.signal, changed, () => log);
   /** It holds one of the run slots, to give back when it ends. */
-  let holding = false;
+  let releaseSlot: (() => void) | undefined;
   /** It started, holding its lanes: what it wrote, and what its chain installed, are its to clear as it ends. */
   let ran = false;
   return turn
@@ -432,14 +433,13 @@ function scheduleJob(entry: QueuedJob, options: JobRegistryOptions, slots: Retur
       if (controller.signal.aborted) throw new JobStoppedError();
       if (retries !== undefined) checkPredecessors(job, ahead);
       // Its lanes are free; it still needs one of the run slots.
-      if (slots.full()) {
+      if (slots.full) {
         job.status = "queued";
         job.waitingOn = [];
-        job.stage = slots.waitingStage();
+        job.stage = `waiting for a free slot - ${slots.active} of ${slots.limit} pulses running at once (parallel-jobs)`;
         changed();
       }
-      await slots.takeSlot();
-      holding = true;
+      releaseSlot = await slots.acquire();
       if (controller.signal.aborted) throw new JobStoppedError();
       if (job.status === "queued") {
         job.status = "running";
@@ -479,7 +479,7 @@ function scheduleJob(entry: QueuedJob, options: JobRegistryOptions, slots: Retur
       },
     )
     .then((finished) => {
-      if (holding) slots.giveSlot();
+      releaseSlot?.();
       finishJob(entry, log, ran);
       // A failing listener must not take the job down with it; the result is
       // already recorded and can still be collected by asking.
@@ -630,36 +630,6 @@ export function describeJob(job: Job): string {
  */
 export function shouldWait(mode: string, wait: boolean | undefined): boolean {
   return wait ?? mode !== "tui";
-}
-
-function jobSlots(maxRunning?: number) {
-  // The slots: how many jobs run, and the ones whose lanes are free waiting for one, in the order they got there.
-  let limit = maxRunning !== undefined && maxRunning >= 1 ? Math.floor(maxRunning) : undefined;
-  let active = 0;
-  const waiters: Array<() => void> = [];
-  const takeSlot = () =>
-    new Promise<void>((resolve) => {
-      if (limit === undefined || active < limit) {
-        active += 1;
-        resolve();
-      } else waiters.push(() => ((active += 1), resolve()));
-    });
-  const giveSlot = () => {
-    active -= 1;
-    waiters.shift()?.();
-  };
-
-  return {
-    takeSlot,
-    giveSlot,
-    full: () => limit !== undefined && active >= limit,
-    waitingStage: () => `waiting for a free slot - ${active} of ${limit} pulses running at once (parallel-jobs)`,
-    setMaxRunning(count: number | undefined) {
-      limit = count !== undefined && count >= 1 ? Math.floor(count) : undefined;
-      // Raised: the jobs waiting for a slot that now has room start.
-      while (waiters.length > 0 && (limit === undefined || active < limit)) waiters.shift()!();
-    },
-  };
 }
 
 function jobActivity(job: Job, place: LedgerPlace, signal: AbortSignal, changed: () => void, log: () => JobLog | undefined) {
