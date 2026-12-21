@@ -1,8 +1,8 @@
 import type { TestRun, TestRemoval, MissingToolchain, SpecGap } from "../workbench/index.ts";
 import { describeStop } from "./stop-report.ts";
 
-export interface RenderSpecDiffResult {
-  /** The codebase the change was rendered in. */
+export interface regeneratePlainDiffResult {
+  /** The codebase regenerated for this change. */
   moduleName: string;
   buildDir: string;
   diff: "applied" | "already applied";
@@ -20,7 +20,7 @@ export interface RenderSpecDiffResult {
   staticChecks?: boolean;
   /** What the spec changed while it regenerated that its agent was told - a line each. */
   steered?: string[];
-  /** The specs were only restructured: nothing was rendered, the spec as now laid out was recorded. */
+  /** The specs were only restructured: the new layout was recorded without regenerating code. */
   restructured?: boolean;
   /** A dry run: the task the coding agent would be given. */
   task?: string;
@@ -42,15 +42,15 @@ export function specGapsText(gaps: SpecGap[] | undefined): string[] {
   ];
 }
 
-/** What a rendered spec change did, for the agent and the person. */
-export function describeSpecDiff(result: RenderSpecDiffResult): string {
+/** What regeneration did, for the agent and the person. */
+export function describePlainDiff(result: regeneratePlainDiffResult): string {
   const { added, changed, removed } = result.files;
   if (result.restructured === true) {
-    return `The specs were only restructured: ${result.moduleName}'s code (${result.buildDir}) is already built from the same spec, so nothing was rendered - the spec is recorded as it is now laid out.`;
+    return `The specs were only restructured: ${result.moduleName}'s code (${result.buildDir}) is already built from the same spec, so nothing was regenerated - the spec is recorded as it is now laid out.`;
   }
   return [
     result.passed
-      ? `Rendered the spec change in ${result.moduleName}'s codebase (${result.buildDir}).`
+      ? `Regenerated ${result.moduleName}'s codebase for the spec change (${result.buildDir}).`
       : describeStop({
           moduleName: result.moduleName,
           at: result.stoppedAt!,

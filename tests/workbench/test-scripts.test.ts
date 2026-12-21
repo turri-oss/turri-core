@@ -5,7 +5,7 @@ import { slashed } from "../../src/project/paths.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "../support/index.ts";
 import { regenerateConformanceTests } from "../../src/conformance/conformance.ts";
-import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
+import { regeneratePlainDiff } from "../../src/regenerate/regenerate.ts";
 import { findTestScripts, projectRootFor, requireTestScripts } from "../../src/project/test-script-files.ts";
 import { onThisMachine } from "../../src/system/process.ts";
 import { withTestingScripts } from "../../src/workbench/test-scripts.ts";
@@ -158,7 +158,7 @@ describe("the testing scripts, in an agent's prompt", () => {
     const buildDir = join(root, "plain_modules", "app", "code");
 
     const coding = (
-      await renderSpecDiff({ plainFile: join(root, "app.plain"), diff: "+It prints hello.", applied: "already applied", cwd: root, dryRun: true })
+      await regeneratePlainDiff({ plainFile: join(root, "app.plain"), diff: "+It prints hello.", applied: "already applied", cwd: root, dryRun: true })
     ).task!;
     expect(coding).toContain("echo unit-script");
     expect(coding).not.toContain("conformance-script");

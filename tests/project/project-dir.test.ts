@@ -6,7 +6,7 @@ import { writePlain, writeTestScripts } from "../support/index.ts";
 import { plainFileParser } from "../../src/plain/parser.ts";
 import { projectDirOf } from "../../src/project/paths.ts";
 import { resolveTemplateDirs } from "../../src/plain/files.ts";
-import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
+import { regeneratePlainDiff } from "../../src/regenerate/regenerate.ts";
 
 let root: string;
 let cwd: string;
@@ -43,7 +43,7 @@ describe("a spec kept in a folder of its own, named from the one above", () => {
   });
 
   it("is built in that project's plain_modules", async () => {
-    const result = await renderSpecDiff({ plainFile: "plain/hubspot.plain", diff: "+- It prints hello.", applied: "already applied", dryRun: true });
+    const result = await regeneratePlainDiff({ plainFile: "plain/hubspot.plain", diff: "+- It prints hello.", applied: "already applied", dryRun: true });
     expect(result.buildDir).toBe(join(root, "plain", "plain_modules", "hubspot", "code"));
     // Its own testing scripts, and nothing about plain/ in the prompt is missing.
     expect(result.task).toContain("test_scripts/run_unittests_python.sh");

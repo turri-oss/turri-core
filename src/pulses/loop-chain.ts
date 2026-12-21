@@ -49,7 +49,7 @@ import {
   testPlainFilesOf,
   type ChainEntry,
 } from "../project/index.ts";
-import { renderSpecDiff, specFilesOf, type ChainEnd, type SpecSnapshot } from "../regenerate/index.ts";
+import { regeneratePlainDiff, specFilesOf, type ChainEnd, type SpecSnapshot } from "../regenerate/index.ts";
 import { FunctionalSpecNotFound, TestingStepsMissing, type ModuleCompletion, type PlannedJob } from "./loop-types.ts";
 
 export const tipOf = (chain: ChainEntry[]): ChainEntry => chain.at(-1)!;
@@ -326,7 +326,7 @@ export function conformanceRefusal(plainFile: string, funcIds?: string[]): { tex
 
 export async function promptOf(next: { plainFile: string; spec: SpecSnapshot; planned: PlannedJob }): Promise<string | undefined> {
   if (next.planned.track !== "code") return undefined;
-  const result = await renderSpecDiff({
+  const result = await regeneratePlainDiff({
     plainFile: next.plainFile,
     diff: next.planned.step.textDiff,
     applied: "already applied",

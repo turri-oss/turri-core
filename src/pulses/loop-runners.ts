@@ -1,7 +1,7 @@
 import { describePlainDiffConformance, regeneratePlainDiffConformance } from "../conformance/index.ts";
 import { landWork, writeTestsRecord } from "../codebase/index.ts";
 import type { JobCases, TouchedSpec } from "../plan/index.ts";
-import { describeSpecChange, describeSpecDiff, renderSpecDiff } from "../regenerate/index.ts";
+import { describeSpecChange, describePlainDiff, regeneratePlainDiff } from "../regenerate/index.ts";
 import type { PulseCases } from "../ledger/index.ts";
 import type { JobRunner } from "./loop-types.ts";
 
@@ -41,7 +41,7 @@ export function skipsReview(cases: JobCases): boolean {
 }
 
 export const defaultRunner: JobRunner = async (job, onDelta) => {
-  const result = await renderSpecDiff({
+  const result = await regeneratePlainDiff({
     plainFile: job.plainFile,
     diff: job.planned.step.textDiff,
     cwd: job.cwd,
@@ -55,7 +55,7 @@ export const defaultRunner: JobRunner = async (job, onDelta) => {
   });
   return {
     landed: result.passed,
-    report: describeSpecDiff(result),
+    report: describePlainDiff(result),
     story: codeStory(result),
     ...(result.specGaps !== undefined ? { specGaps: result.specGaps } : {}),
     ...(result.stoppedAt !== null ? { stoppedAt: result.stoppedAt } : {}),

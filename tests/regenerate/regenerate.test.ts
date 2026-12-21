@@ -68,8 +68,8 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 });
 
 const { applySpecDiff, snapshotSpec } = await import("../../src/regenerate/spec-diff.ts");
-const { describeSpecDiff } = await import("../../src/regenerate/render-result.ts");
-const { renderSpecDiff } = await import("../../src/regenerate/regenerate.ts");
+const { describePlainDiff } = await import("../../src/regenerate/plain-diff-result.ts");
+const { regeneratePlainDiff } = await import("../../src/regenerate/regenerate.ts");
 const { buildSpecDiffPrompt } = await import("../../src/regenerate/prompt.ts");
 const { codeTree, readRecord } = await import("../../src/codebase/records.ts");
 const { createSteering } = await import("../../src/regenerate/steering.ts");
@@ -130,7 +130,7 @@ afterEach(() => {
  */
 const specText = (file: string) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 
-describe("applying the spec diff with git", () => {
+describe("applying the ***plain diff with git", () => {
   it("applies it, accepts it already applied, and refuses one that fits neither way", () => {
     const before = plain(["One."]);
     const after = plain(["One.", "Two."]);
@@ -192,11 +192,82 @@ describe("the change agent's prompt", () => {
   });
 });
 
-describe("rendering a spec diff", () => {
+describe("regenerating code from a ***plain diff", () => {
+  it.each([
+    { failures: ["alpha", "beta", "alpha", "beta", "alpha"], visits: [] },
+    { failures: ["alpha", "alpha", "alpha", "alpha", "alpha", "alpha"], visits: [3, 6] },
+  ])("asks the debugger after each consecutive streak, not across different failures: $failures", async ({ failures, visits }) => {
+    writePlain(dir, "app.plain", plain(["One."]));
+    writeTestScripts(dir, { unit: `#!/bin/bash\ngrep -q '^ok' "$1/state.txt" && exit 0\ncat "$1/state.txt"\nexit 1\n` });
+    const { ask } = await import("../../src/agent/pi.ts");
+    const debuggedAt: number[] = [];
+    let turns = 0;
+    vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
+      const diagnosis = session.tools.find((tool) => tool.name === "submit_diagnosis");
+      if (diagnosis) {
+        debuggedAt.push(turns);
+        await diagnosis.execute("id", { root_cause: "Wrong state.", fix: "Write ok." });
+        return "Diagnosed.";
+      }
+      if (prompt.includes("call update_notes") || prompt.startsWith("The work passes.")) return agentRunning("", session, prompt);
+      const failure = failures[turns++];
+      await session.tools.find((tool) => tool.name === "write")!.execute("id", { path: "state.txt", content: failure ? `error: ${failure}\n` : "ok\n" });
+      return "Updated.";
+    }) as never);
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["Two."])), cwd: dir, unitReview: false });
+    expect(result.passed).toBe(true);
+    expect(result.attempts).toBe(failures.length + 1);
+    expect(debuggedAt).toEqual(visits);
+    expect(result.diagnosed).toEqual(visits.map(() => "Wrong state."));
+  });
+
+  it("rechecks a steer received during review before landing the newer spec", async () => {
+    writePlain(dir, "app.plain", plain(["One."]));
+    const spec = snapshotSpec("app.plain", { cwd: dir });
+    const steering = createSteering(spec.tree);
+    writePlain(dir, "app.plain", plain(["One.\n  - Twice."]));
+    const newer = parsed();
+    const { ask } = await import("../../src/agent/pi.ts");
+    vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
+      if (session.tools.some((tool) => tool.name === "submit_review")) {
+        steering.target = steering.agent = newer;
+        steering.steers = 1;
+        steering.notes.push("changed during review");
+      }
+      return passingAgent(session, prompt);
+    }) as never);
+    const result = await regeneratePlainDiff({
+      plainFile: "app.plain",
+      diff: diffOf(plain(["One."]), plain(["One."])),
+      cwd: dir,
+      applied: "already applied",
+      spec,
+      steering,
+      unitReview: true,
+    });
+    expect(result).toMatchObject({ passed: true, attempts: 2, steered: ["changed during review"] });
+    expect(steering.told).toBe(newer);
+    expect(readRecord(result.buildDir)).toEqual(codeTree(newer));
+  });
+
+  it("disconnects steering when the coding agent throws before its first unit run", async () => {
+    writePlain(dir, "app.plain", plain(["One."]));
+    const steering = createSteering(parsed());
+    const { ask } = await import("../../src/agent/pi.ts");
+    vi.mocked(ask).mockImplementationOnce(async () => {
+      expect(steering.deliver).toBeDefined();
+      throw new Error("coding turn interrupted");
+    });
+    await expect(regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["Two."])), cwd: dir, steering })).rejects.toThrow(
+      "coding turn interrupted",
+    );
+    expect(steering.deliver).toBeUndefined();
+  });
+
   it("has a debugger look at a failure that repeats 3 times running, and gives the coding agent its root cause and fix", async () => {
     writeFileSync(join(dir, "config.yaml"), "review: false\n");
     writePlain(dir, "app.plain", plain(["One."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     const failing = "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        raise RuntimeError('no such table: users')\n";
     const passing = "import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_two(self):\n        self.assertEqual(2, 1 + 1)\n";
     const debuggerSaw: string[] = [];
@@ -221,7 +292,7 @@ describe("rendering a spec diff", () => {
       return agentRunning("python3 -m unittest discover", session, prompt);
     }) as never);
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
 
     expect(result.passed).toBe(true);
     // Once, after the third failure in a row: the run it saw, and the testing script that decides.
@@ -254,7 +325,7 @@ describe("rendering a spec diff", () => {
     const setUp = async (diagnosis: Record<string, unknown>) => {
       writeFileSync(join(dir, "config.yaml"), "review: false\n");
       writePlain(dir, "app.plain", plain(["One."]));
-      await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+      await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
       writeTestScripts(dir, { unit: SLOW_SCRIPT });
       const { setScriptTimeoutForTests } = await import("../../src/workbench/test-scripts.ts");
       setScriptTimeoutForTests(2000);
@@ -280,7 +351,7 @@ describe("rendering a spec diff", () => {
 
     it("is looked at by the debugger at once, told how long it ran against its limit, and fixed when something hangs", async () => {
       const debuggerSaw = await setUp({ root_cause: "the test waits on a marker that never clears", fix: "drop the HANG marker" });
-      const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+      const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
       expect(result.passed).toBe(true);
       // At the first timeout, not the third.
       expect(debuggerSaw).toHaveLength(1);
@@ -291,7 +362,7 @@ describe("rendering a spec diff", () => {
     it("stops the pulse, rolled back, when the debugger finds nothing hangs and the suite only needs more time", async () => {
       const debuggerSaw = await setUp({ root_cause: "two tests passed and it was still going: the suite needs longer than 2s", fix: "none", too_slow: true });
       const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
-      const stopped = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir }).then(
+      const stopped = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir }).then(
         () => undefined,
         (error: unknown) => error,
       );
@@ -313,7 +384,7 @@ describe("rendering a spec diff", () => {
     const setUp = async (diagnosis: Record<string, unknown>) => {
       writeFileSync(join(dir, "config.yaml"), "review: false\n");
       writePlain(dir, "app.plain", plain(["One."]));
-      await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+      await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
       writeTestScripts(dir, { unit: BROKEN_SCRIPT });
       const seen = { debugger: [] as string[], coderTurns: 0 };
       const { ask } = await import("../../src/agent/pi.ts");
@@ -333,7 +404,7 @@ describe("rendering a spec diff", () => {
       return seen;
     };
     const stop = () =>
-      renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir }).then(
+      regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir }).then(
         () => undefined,
         (error: unknown) => error,
       );
@@ -378,7 +449,7 @@ describe("rendering a spec diff", () => {
   it("ends the coding agent's turn when it goes round in circles in its own runs, and has a debugger on the harness model look at it", async () => {
     writeFileSync(join(dir, "config.yaml"), "review: false\nharness-model: test/strong\n");
     writePlain(dir, "app.plain", plain(["One."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     const variant = (signature: string) =>
       `import unittest\n\nclass AppTest(unittest.TestCase):\n    def test_ok(self):\n        def mock_get(${signature}): pass\n        mock_get(self, 'url', params={})\n`;
     const variants = ["url, params=None", "url, **kwargs", "url, params=None, **kwargs"];
@@ -411,7 +482,7 @@ describe("rendering a spec diff", () => {
       return "Done.";
     }) as never);
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
 
     expect(result.passed).toBe(true);
     // Told once at the first state it had failed in before, its turn ended at the second - not 40 runs later.
@@ -424,28 +495,43 @@ describe("rendering a spec diff", () => {
     expect(told).toContain("<fix>\ntake self first\n</fix>");
   });
 
+  it("previews the coding task without starting a turn or reporting any files changed", async () => {
+    writePlain(dir, "app.plain", plain(["One."]));
+    const count = prompts.length;
+    const result = await regeneratePlainDiff({
+      plainFile: "app.plain",
+      diff: diffOf(plain(["One."]), plain(["One."])),
+      cwd: dir,
+      applied: "already applied",
+      dryRun: true,
+    });
+    expect(result).toMatchObject({ attempts: 0, runs: [], passed: false, files: { added: [], changed: [], removed: [] } });
+    expect(result.task).toContain("One.");
+    expect(prompts).toHaveLength(count);
+  });
+
   it("says the spec gaps its agent met in its report, for the conversation to put to the person", async () => {
     writeFileSync(join(dir, "config.yaml"), "review: false\n");
     writePlain(dir, "app.plain", plain(["One."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     const { ask } = await import("../../src/agent/pi.ts");
     vi.mocked(ask).mockImplementation((async (session: StubSession, prompt: string) => {
       const own = (name: string) => session.tools.find((tool) => tool.name === name);
       if (prompt === BEGIN) await own("report_spec_gap")!.execute("id", { question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" });
       return passingAgent(session, prompt);
     }) as never);
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
     expect(result.specGaps).toEqual([{ question: "Should Two be case-sensitive?", assumption: "Two is case-sensitive" }]);
-    expect(describeSpecDiff(result)).toContain("Put each to the user");
-    expect(describeSpecDiff(result)).toContain("- Should Two be case-sensitive? Meanwhile: Two is case-sensitive");
+    expect(describePlainDiff(result)).toContain("Put each to the user");
+    expect(describePlainDiff(result)).toContain("- Should Two be case-sensitive? Meanwhile: Two is case-sensitive");
   });
 
   it("gives the agent the spec the code is built from - the state before the change - and the change, never the spec after it", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     prompts.length = 0;
     const diff = diffOf(plain(["One."]), plain(["One, loudly.", "Two."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
     expect(prompts[0]).toContain('<already implemented>\n<module name="app" role="current">');
     expect(prompts[0]).toContain('<functionality module="app" id="one" status="implemented">\nOne.');
     expect(prompts[0]).not.toContain('<functionality module="app" id="two">');
@@ -462,7 +548,7 @@ describe("rendering a spec diff", () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two, as [the mockup](mockup.png) shows."]));
 
-    await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
 
     const coder = imagesGiven.find((agent) => agent.label?.endsWith("coding agent"));
     expect(coder?.images).toEqual([{ type: "image", data: png.toString("base64"), mimeType: "image/png" }]);
@@ -490,7 +576,7 @@ describe("rendering a spec diff", () => {
       }
       return passingAgent(session, prompt);
     }) as never);
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
     expect(task).toContain("check with can_it_fail that a test fails when it breaks");
     expect(checked).toContain("The unit tests fail with app.py changed: something catches it.");
     expect(result.passed).toBe(true);
@@ -507,7 +593,7 @@ describe("rendering a spec diff", () => {
         coders.push({ tools: session.tools.map((tool) => tool.name), task: session.task ?? "" });
       return passingAgent(session, prompt);
     }) as never);
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
     expect(result.passed).toBe(true);
     expect(coders.length).toBeGreaterThan(0);
     for (const coder of coders) {
@@ -519,7 +605,7 @@ describe("rendering a spec diff", () => {
   it("tells the coding agent up front about its folder and this machine, beside its walls", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
     const coder = imagesGiven.find((agent) => agent.label?.endsWith("coding agent"))!;
     expect(coder.system).toContain("<sandbox>");
     expect(coder.system).toContain("<your folder and this machine>");
@@ -533,7 +619,7 @@ describe("rendering a spec diff", () => {
     vi.mocked(ask).mockClear();
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
-    const stopped = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir }).then(
+    const stopped = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir }).then(
       () => undefined,
       (error: unknown) => error,
     );
@@ -560,23 +646,23 @@ describe("rendering a spec diff", () => {
     steering.steers = 1;
     steering.notes.push("functional spec two reads otherwise now");
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir, applied: "already applied", spec: regenerated, steering });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir, applied: "already applied", spec: regenerated, steering });
 
     expect(result.passed).toBe(true);
     expect(prompts.some((prompt) => prompt.includes("The spec changed while you work") && prompt.includes("Twice."))).toBe(true);
     expect(result.steered).toEqual(["functional spec two reads otherwise now"]);
-    expect(describeSpecDiff(result)).toContain("Steered while it ran - the spec changed inside what it was regenerating");
+    expect(describePlainDiff(result)).toContain("Steered while it ran - the spec changed inside what it was regenerating");
     expect(JSON.stringify(readRecord(result.buildDir))).toContain("Twice.");
     // Told, nothing waits; and the job no longer reaches its agent once it is done.
     expect(steering.told).toBe(steered);
     expect(steering.deliver).toBeUndefined();
   });
 
-  it("from scratch: applies the diff, renders it, and records the specs as they now stand", async () => {
+  it("from scratch: applies the diff, regenerates the code, and records the current spec", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
 
     expect(result.diff).toBe("applied");
     expect(result.passed).toBe(true);
@@ -600,12 +686,12 @@ describe("rendering a spec diff", () => {
     }) as never);
     writePlain(dir, "app.plain", plain(["One."]));
     writeFileSync(join(dir, "config.yaml"), "review: false\n");
-    const off = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const off = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
     expect(off.passed).toBe(true);
     expect(reviews).toBe(0);
 
     writeFileSync(join(dir, "config.yaml"), "review: true\n");
-    const on = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One.", "Two."]), plain(["One.", "Two.", "Three."])), cwd: dir });
+    const on = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One.", "Two."]), plain(["One.", "Two.", "Three."])), cwd: dir });
     expect(on.passed).toBe(true);
     expect(reviews).toBeGreaterThan(0);
     // Which tests the script runs, and how, is part of whether they test anything: the reviewer reads it word for word.
@@ -620,7 +706,7 @@ describe("rendering a spec diff", () => {
     mkdirSync(tests, { recursive: true });
     writeFileSync(join(tests, "test_conformance_one.py"), "import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail()\n");
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(withTests(["One."]), withTests(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(withTests(["One."]), withTests(["One.", "Two."])), cwd: dir });
 
     expect(prompts[0]).toContain('<script kind="unit tests"');
     expect(prompts[0]).not.toContain('conformance tests" path=');
@@ -637,10 +723,10 @@ describe("rendering a spec diff", () => {
       // Its words came before its last tool calls: a plan, not an account.
       return "I'll set the package up.\n\nNext I'll check that a test catches a broken behaviour.";
     }) as never);
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One.", "Two."])), cwd: dir });
     expect(result.passed).toBe(true);
-    expect(describeSpecDiff(result)).toContain("Built Two, with a unit test for it.");
-    expect(describeSpecDiff(result)).not.toContain("Next I'll check");
+    expect(describePlainDiff(result)).toContain("Built Two, with a unit test for it.");
+    expect(describePlainDiff(result)).not.toContain("Next I'll check");
   });
 
   it("starts from the notes earlier agents left, and leaves its own, labelled as the spec change - told first that its unit tests passed", async () => {
@@ -652,7 +738,7 @@ describe("rendering a spec diff", () => {
     writeFileSync(join(code, NOTES_FILE), "# Working notes\n\n## Assumptions\n\n- [2026-09-24 09:00 · app 1] One means exactly one\n");
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
-    await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
 
     expect(prompts[0]).toContain("<notes from earlier agents>");
     expect(prompts[0]).toContain("- [2026-09-24 09:00 · app 1] One means exactly one");
@@ -676,7 +762,7 @@ describe("rendering a spec diff", () => {
         await session.tools.find((tool) => tool.name === "write")!.execute("id", { path: "app.py", content: "print('uno')\n" });
       return agentRunning("false", session, prompt);
     }) as never);
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["Uno."])), cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["Uno."])), cwd: dir });
     expect(result.stoppedAt).toBe("unit tests");
     expect(readRecord(result.buildDir)).toBeNull();
     expect(listFiles(result.buildDir)).toEqual([]);
@@ -699,13 +785,13 @@ const addUserDefinition = [
   "",
 ].join("\n");
 
-describe("rendering a spec diff before any functional spec exists", () => {
-  it("renders a change that only adds definitions, and records the sections", async () => {
+describe("regenerating code from a ***plain diff before any functional spec exists", () => {
+  it("regenerates code for a change that only adds definitions, and records the sections", async () => {
     const before = "***implementation reqs***\n\n- Python.\n";
     const after = "***definitions***\n\n- :User: is a person.\n\n***implementation reqs***\n\n- Python.\n";
     writePlain(dir, "app.plain", before);
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: addUserDefinition, cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: addUserDefinition, cwd: dir });
 
     expect(specText(join(dir, "app.plain"))).toBe(after);
     expect(prompts.at(-1)).toContain('<definitions change="1 added">\nAdded:\n  - :User: is a person.\n</definitions>');
@@ -727,7 +813,7 @@ describe("conformance for a spec change", () => {
     // The code first, then its conformance job - given the change section by section, as the work loop gives it.
     const treeOf = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")), { allowNoFunctionalities: true })[1];
     const treeBefore = treeOf();
-    expect((await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir })).passed).toBe(true);
+    expect((await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir })).passed).toBe(true);
     const { regeneratePlainDiffConformance } = await import("../../src/conformance/conform.ts");
     const { changesBetween, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const { describeSpecChange } = await import("../../src/regenerate/prompt.ts");
@@ -746,7 +832,7 @@ describe("conformance for a spec change", () => {
   });
 });
 
-describe("the work loop rendering spec diffs", () => {
+describe("the work loop regenerating code from ***plain diffs", () => {
   it("builds the spec as the files have it, a job at a time - what is built changed first, then a functional spec a job - each told only its own part", async () => {
     const { createWorkLoop, chainSpec } = await import("../../src/pulses/loop.ts");
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
@@ -817,7 +903,7 @@ describe("the work loop rendering spec diffs", () => {
     // A later change goes into the file before this one's render starts.
     writePlain(dir, "app.plain", three);
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: change, cwd: dir, applied: "applied", spec });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: change, cwd: dir, applied: "applied", spec });
 
     expect(result.diff).toBe("applied");
     // The spec as it stood with this change in - not the file as it is now.
@@ -825,7 +911,7 @@ describe("the work loop rendering spec diffs", () => {
     expect((readRecord(result.buildDir)!["functional specs"] as Array<{ markdown: string }>).map((f) => f.markdown)).toEqual(["One.", ":User: signs in."]);
   });
 
-  it("leave each spec diff in the history, oldest first - and the tree as the last one left it", async () => {
+  it("leave each ***plain diff in the history, oldest first - and the tree as the last one left it", async () => {
     const one = plain(["One."]);
     const two = plain(["One.", "Two."]);
     const three = plain(["One.", "Two.", "Three."]);
@@ -833,8 +919,8 @@ describe("the work loop rendering spec diffs", () => {
     const first = diffOf(one, two);
     const second = diffOf(two, three);
 
-    await renderSpecDiff({ plainFile: "app.plain", diff: first, cwd: dir });
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff: second, cwd: dir });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff: first, cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff: second, cwd: dir });
 
     const { historyLog } = await import("../../src/codebase/lineage.ts");
     expect(
@@ -846,13 +932,13 @@ describe("the work loop rendering spec diffs", () => {
   });
 });
 
-describe("the history of a rendered spec change", () => {
-  it("commits the change with the diff it rendered", async () => {
+describe("the history of a regenerated codebase", () => {
+  it("commits the change with the ***plain diff it regenerated from", async () => {
     const { head, historyLog, historyShow } = await import("../../src/codebase/lineage.ts");
     writePlain(dir, "app.plain", plain(["One."]));
     const diff = diffOf(plain(["One."]), plain(["One.", "Two."]));
 
-    const result = await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+    const result = await regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
     writeFileSync(join(result.buildDir, "app.py"), "x\n"); // what an agent would have written
     const { recordHistory } = await import("../../src/codebase/lineage.ts");
     recordHistory(result.buildDir, "render app:two");
@@ -868,11 +954,11 @@ describe("the history of a rendered spec change", () => {
   });
 });
 
-describe("a spec diff that only restructures the specs", () => {
-  it("renders nothing - a definition moved to a common module - and records the spec as it is now laid out", async () => {
+describe("a ***plain diff that only restructures the spec", () => {
+  it("regenerates no code - a definition moved to a common module - and records the spec as it is now laid out", async () => {
     const withUser = (fs: string[]) => `***definitions***\n\n- :User: is a person.\n\n${plain(fs)}`;
     writePlain(dir, "app.plain", withUser(["A :User: can register."]));
-    const first = await renderSpecDiff({
+    const first = await regeneratePlainDiff({
       plainFile: "app.plain",
       diff: diffOf(withUser(["A :User: can register."]), withUser(["A :User: can register."])),
       cwd: dir,
@@ -885,7 +971,7 @@ describe("a spec diff that only restructures the specs", () => {
     writePlain(dir, "common.plain", "***definitions***\n\n- :User: is a person.\n");
     const moved = `---\nimports:\n  - common\n---\n\n${plain(["A :User: can register."])}`;
     writePlain(dir, "app.plain", moved);
-    const result = await renderSpecDiff({
+    const result = await regeneratePlainDiff({
       plainFile: "app.plain",
       diff: diffOf(withUser(["A :User: can register."]), moved),
       cwd: dir,
@@ -899,11 +985,11 @@ describe("a spec diff that only restructures the specs", () => {
 
   it("is refused when the module now requires one its code was not built on - that takes a rebuild from scratch", async () => {
     writePlain(dir, "app.plain", plain(["One."]));
-    await renderSpecDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
+    await regeneratePlainDiff({ plainFile: "app.plain", diff: diffOf(plain(["One."]), plain(["One."])), cwd: dir, applied: "already applied" });
     // One moves into a new module that app now requires.
     writePlain(dir, "accounts.plain", plain(["One."]));
     writePlain(dir, "app.plain", `---\nbase:\n  - accounts\n---\n\n${plain(["Two."])}`);
-    await expect(renderSpecDiff({ plainFile: "app.plain", diff: "+Two.", cwd: dir, applied: "already applied" })).rejects.toThrow(
+    await expect(regeneratePlainDiff({ plainFile: "app.plain", diff: "+Two.", cwd: dir, applied: "already applied" })).rejects.toThrow(
       /app now builds on accounts, which its code was not built on[\s\S]*regenerate it from scratch in the chat[\s\S]*--start-over/,
     );
   });

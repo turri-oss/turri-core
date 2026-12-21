@@ -25,7 +25,6 @@ import {
   copyBaseCode,
   seedFromBaseFolder,
   readTakeOut,
-  type WorkStart,
   readCodeMap,
   specKey,
   ignoredOutputs,
@@ -41,12 +40,11 @@ import {
   wroteNothing,
   diffFiles,
 } from "../codebase/index.ts";
-import { reportStage, unitOf, reportLogNote, reportActivity } from "../context/index.ts";
-import { debugFailure, diagnosisText } from "../healing/index.ts";
-import { healing, record, signatureHash } from "../ledger/index.ts";
+import { reportStage, unitOf, reportLogNote } from "../context/index.ts";
 import { type JobCases, sameSpec, summarizeDiff, changesBetween, serializeTree, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
 import {
   projectRootFor,
+  type TestScripts,
   withoutConformance,
   findTestScripts,
   requireTestScripts,
@@ -61,9 +59,7 @@ import {
   inheritModel,
   modelOnly,
 } from "../project/index.ts";
-import { renderPrompt } from "../prompts/index.ts";
 import { untilUnitTestsReviewed } from "../review/index.ts";
-import { type EnvironmentError, timeLimitError, scriptFaultError, toolchainError } from "../sandbox/index.ts";
 import {
   gapMark,
   type TestRun,
@@ -79,7 +75,6 @@ import {
   createScriptTool,
   runUnitScript,
   CODER_COMPACTION,
-  type MissingToolchain,
   type TestRemoval,
   inventoryTests,
   findTestRemovals,
@@ -88,9 +83,6 @@ import {
   againPrompt,
   DRAFT_ASKS,
   draftPrompt,
-  failureSignature,
-  STUCK_ROUNDS,
-  recordNote,
   SUBMIT_WORK_MISSING,
   NOTES_TURN,
   passedOutcome,
@@ -101,57 +93,38 @@ import { specFolderOf, loadLinkedResources, resourceImages, createCopyResourceTo
 import { type JobSteering, waitingSteer, markTold } from "./steering.ts";
 import { ATTEMPTS } from "./stop-report.ts";
 import { takeOut } from "./take-out.ts";
+import { unitFailures, type UnitBlock } from "./unit-failures.ts";
 import { createUnitGate } from "./unit-gate.ts";
 import { workspaceBlock } from "./workspace.ts";
 import { type SpecSnapshot, applySpecDiff, snapshotSpec } from "./spec-diff.ts";
-import type { RenderSpecDiffResult } from "./render-result.ts";
+import type { regeneratePlainDiffResult } from "./plain-diff-result.ts";
 import { landChange } from "./land-change.ts";
-
-/**
- * Render a change to the specs, given as a git diff of the .plain files.
- *
- * The change is whatever the person made - specs added, changed or removed, in any section,
- * across any number of them - and it is rendered the way a developer would take a spec
- * change: one agent, given the diff and every spec it touches as it now stands, makes the
- * code match. Starting from nothing is the same operation, with a diff that adds everything.
- *
- * It is given two things: the diff, and the whole spec as parsed right after the diff went in.
- * The render works from that parse and the build record is written from it - every section,
- * not only the functional specs - because that is what the codebase holds once the change is
- * built. A change rendered from a queue runs after later ones have gone into the files, so
- * the files are not what it is about; the parse taken with the diff is.
- *
- * After it, the order that makes the result trustworthy: the conformance tests are brought
- * in line with the change, the whole suite runs with repairs, and the build record is
- * rewritten.
- */
 
 const MAX_FOLLOW_UPS = ATTEMPTS["unit tests"];
 
-export interface RenderSpecDiffOptions {
-  /** A .plain file of the module the change is rendered for. */
+export interface regeneratePlainDiffOptions {
+  /** A .plain file of the module the change regenerates code for. */
   plainFile: string;
   /** The change, as a git diff of the .plain files. */
   diff: string;
   /** Where the diff's paths are relative to. Default: the working directory. */
   cwd?: string;
   templateDirs?: string[];
-  /** The codebase to render in, when modules built on this one branch. */
+  /** The codebase to regenerate, when modules built on this one branch. */
   inModule?: string;
   /**
    * The diff was already put in when it was written - how that went - and is not to be applied
-   * again. A render queued behind the interview runs after later changes have gone on top of
-   * it, so its diff no longer fits the file either way - but it is in, and that is what matters.
+   * again. Later changes may already be in the file, so the diff may no longer apply.
    */
   applied?: "applied" | "already applied";
-  /** The spec as parsed with the diff in. Taken now, after applying it, when not given. */
+  /** The spec parsed with the diff applied. If omitted, snapshot it after applying the diff. */
   spec?: SpecSnapshot;
   model?: string;
   /** Review the code and unit tests once they pass - that they do what the change says. Default: the config's `review:`, else false. */
   unitReview?: boolean;
   /** What the job does to each functional spec (work.ts): its agents are told case by case. Not given: in general. */
   cases?: JobCases;
-  /** Build the coding agent's task and stop there: nothing is started, and what the render did is rolled back. */
+  /** Build the coding agent's task and stop there: no agent is started. */
   dryRun?: boolean;
   /** The unit test review's model. Default: the project's judge-model, else `model`. */
   judgeModel?: string;
@@ -160,138 +133,57 @@ export interface RenderSpecDiffOptions {
   steering?: JobSteering;
 }
 
-export async function renderSpecDiff(options: RenderSpecDiffOptions): Promise<RenderSpecDiffResult> {
+/**
+ * Regenerate code from one ***plain diff. Starting from nothing is a diff that adds everything.
+ * The code record follows the spec parsed with the diff, plus any steers, even if the files
+ * have since changed again. The pulse lands on its unit tests; conformance is a separate job.
+ */
+export async function regeneratePlainDiff(options: regeneratePlainDiffOptions): Promise<regeneratePlainDiffResult> {
   // What a from-scratch rebuild sealed is opened again however the pulse ends.
   const unseal: Array<() => void> = [];
   try {
-    return await render(options, unseal);
+    return await regenerateCode(options, unseal);
   } finally {
     for (const open of unseal) open();
   }
 }
 
-async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>): Promise<RenderSpecDiffResult> {
-  const cwd = resolve(options.cwd ?? process.cwd());
-  const templateDirs = options.templateDirs ?? [];
-  const applied = options.applied ?? applySpecDiff(options.diff, cwd);
-  const spec = options.spec ?? snapshotSpec(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
-  const { moduleName, tree, chain } = spec;
-  const tip = chain.at(-1)!;
-  const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
-  // A base module added now that the code was not built on is not something a change to the code can
-  // bring in: the code has to start again, on that module's.
-  const fresh = newlyBased(chain);
-  if (fresh !== undefined) {
-    throw new Error(
-      `${tip.moduleName} now builds on ${fresh.modules.join(", ")}, which its code was not built on, so a spec diff cannot bring the change in. ` +
-        `Its code has to be started over on it - ${fresh.rebuild.map((entry) => entry.moduleName).join(", ")} taken out, kept in the history, and built ` +
-        `again from the bottom of the chain: regenerate it from scratch in the chat, once the user agrees, or turri regenerate ${relative(cwd, tip.plainFile)} --start-over.`,
-    );
-  }
-  stage(`the spec diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - rendering it in ${moduleName}'s codebase`);
-  // The change is made to the codebase's last known good state, not to what an interrupted
-  // run left half-written.
-  // A dry run only reads: another job may be at work in the codebase.
-  const dryRun = options.dryRun === true;
-  if (!dryRun) stage("starting from the codebase's last commit");
-  // The change is one unit - its code and its unit tests - landed whole, with the spec it was built from, or
-  // undone whole. Its conformance tests are a job of their own, after it (docs/regenerating.md).
-  const unit = dryRun ? undefined : startWork([tip.buildDir], moduleName);
-  // Only laid out differently - definitions moved to a common module, specs moved between modules
-  // of the chain: the code already is what the spec says. Nothing to render; the spec is recorded
-  // as it is now laid out.
-  const builtBefore = readRecord(tip.buildDir, { onDisk: true });
-  if (builtBefore !== null && sameSpec(builtBefore, codeTree(tree)) && !dryRun) {
-    stage("the specs were only restructured - nothing to render; recording the spec as it is now laid out");
-    writeCodeRecord(tip.buildDir, tree);
-    landWork(tip.buildDir, `spec restructured: ${summarizeDiff(options.diff)}`, options.diff);
-    return {
-      moduleName,
-      buildDir: tip.buildDir,
-      diff: applied,
-      response: "The specs were only restructured: the code is already built from the same spec, so nothing was rendered.",
-      runs: [],
-      attempts: 0,
-      testRemovals: [],
-      files: { added: [], changed: [], removed: [] },
-      passed: true,
-      stoppedAt: null,
-      restructured: true,
-    };
-  }
+type CodeTarget = ReturnType<typeof regenerationTarget>;
+type CodingAgent = ReturnType<typeof codingAgent>;
+type CodingBrief = ReturnType<typeof codingBrief>;
+type Executor = Awaited<ReturnType<typeof createExecutor>>;
+type Send = (text: string) => Promise<void>;
+
+/** One coding pulse. Keep the starting record, the tests that justify landing and the final target together. */
+async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array<() => void>): Promise<regeneratePlainDiffResult> {
+  const target = regenerationTarget(options);
+  const { applied, spec, tip, stage, dryRun } = target;
+  const { moduleName, tree } = spec;
+  const { buildDir } = tip;
+  const restructured = recordRestructure(target, options.diff);
+  if (restructured) return restructured;
   // Whether the change is done is the project's testing scripts: without them, nothing is built.
   stage("finding the project's testing scripts");
-  const root = projectRootFor(tip.plainFile, tip.buildDir);
+  const root = projectRootFor(tip.plainFile, buildDir);
   // The code is judged by its unit tests alone: the conformance testing script is the conformance job's.
-  const scripts = withoutConformance(findTestScripts(root, tip.plainFile, tip.buildDir));
+  const scripts = withoutConformance(findTestScripts(root, tip.plainFile, buildDir));
   requireTestScripts(moduleName, scripts, { conformance: false });
   reportLogNote(`  unit testing script: ${slashed(relative(root, scripts.unit))}`);
-  const lastFuncId = [...getFrids(tree)].at(-1);
-  const buildDir = tip.buildDir;
+
   const { seen, source } = initialCodebase(spec, dryRun, stage);
   const rebuild = rebuildOf(buildDir, moduleName, options.cases);
   let takenOut: { account: string; tests: string } | undefined;
   if (rebuild && !dryRun) {
     unseal.push(sealOldCode(buildDir, ignoredOutputs(buildDir)));
-    if (!rebuild.marker.takenOut) takenOut = await removeOldCode(buildDir, moduleName, rebuild, options, unit, stage);
+    if (!rebuild.marker.takenOut) takenOut = await removeOldCode(target, rebuild, options);
   }
 
-  stage("mapping the codebase and writing the prompt");
-  const builtNow = startingRecord(buildDir, seen, source);
-  const { codingChanges, reviewContext, changeForReview } = codingContext(spec, builtNow, options);
-  const resourceDirs = resolveTemplateDirs(tip.plainFile, templateDirs);
-  // A linked file the base folder held, in the codebase still, is used from there: its path is said, and it is not copied.
-  // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
-  const specFolder = specFolderOf(buildDir);
-  const linkedResources = loadLinkedResources(tree, lastFuncId ?? null, resourceDirs, specFolder).map((resource) => {
-    const file = resourceFile(resource.target, resourceDirs);
-    const inCodebase = file === null ? undefined : inCodebaseOf(file, seen, tip.plainFile);
-    return inCodebase !== undefined ? { ...resource, inCodebase } : resource;
-  });
-  const startedFrom = baseOfCodebase(seen);
-  const prompt = buildSpecDiffPrompt({
-    moduleName,
-    diff: options.diff,
-    // The change as it is to the code: from what it is built from to the spec this job records, section by section.
-    changes: codingChanges,
-    ...reviewContext,
-    linkedResources,
-    codebase: codebaseMap(seen),
-    empty: listFiles(seen).length === 0,
-    ...(rebuild?.description ? { takenOut: rebuild.description } : {}),
-    // Where each functional spec's code is - a rebuild's taken out already, and shown apart as taken out.
-    codeMap: withoutSpecs(readCodeMap(seen), rebuild?.marker.specs ?? []),
-    ...(options.cases !== undefined ? { cases: options.cases } : {}),
-    ...(startedFrom !== undefined ? { base: startedFrom } : {}),
-    ...(placeOfCode(seen) !== undefined ? { buildInto: true } : {}),
-  });
-
+  const brief = codingBrief(options, target, seen, source, rebuild);
   const digestsBefore = digestFiles(buildDir);
   // The spec gaps its agents report from here on are told with the result.
   const gapsFrom = gapMark();
-  /** What the debugger found, each time it was asked: the pulse's line in the notes says it. */
-  const diagnosed: string[] = [];
-  const runs: TestRun[] = [];
-  // Its own runs of the unit tests, watched for a loop - edits that go back and forth while the failure stays.
-  const loop = createLoopWatch(buildDir);
-  const fence = confinedTools({ workdir: buildDir, read: [buildDir, specFolder], write: [buildDir], reportsEnvironment: true });
-  const notes = notesForSession(buildDir, `${moduleName} spec change`);
-  // What it hands over at the end of a turn, for its reviewer.
-  const work = createWorkLedger();
-  // What it checks its own work with: the diff its reviewer is shown, and whether a test catches a bug - neither decides anything.
-  const gate = createUnitGate(buildDir, scripts.unit);
-  // can_it_fail, for the coding agent and its reviewer: on unless mutation-testing says otherwise.
-  const mutationTesting = scripts.unit !== undefined && configForSpec(tip.plainFile).mutationTesting !== false;
-  const selfChecks = [createMyDiffTool({ dir: buildDir, what: "code" }), ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit })] : [])];
-  // A server it built, it can start and try from outside - stopped when it is done.
-  const services = createServiceTools({ dir: buildDir });
-  // The script its work is judged by.
-  const task = [
-    withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
-    "",
-    ...selfCheckNote([...selfChecks.map((tool) => tool.name), "start_service"]),
-    ...SUBMIT_WORK_NOTE,
-  ].join("\n");
+  const agent = codingAgent(options, target, brief, scripts, root);
+  const { task, work, runs } = agent;
   if (dryRun) {
     return {
       moduleName,
@@ -307,310 +199,10 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
       task,
     };
   }
-  // The spec's images need a model that reads them: refused before the agent starts.
-  await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
-  stage(`starting the coding agent${options.model ? ` (${options.model})` : ""}`);
-  // One session for the whole change: its task is its instructions, its work compacted as it gets longer.
-  const executor = await createExecutor({
-    cwd: buildDir,
-    customTools: [
-      notes.tool,
-      notes.gapTool,
-      work.tool,
-      ...createWebTools(),
-      createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit), runs, watch: loop }),
-      ...selfChecks,
-      ...services.tools,
-      ...fence.tools,
-      createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
-    ],
-    tools: [
-      ...fence.names,
-      "run_unit_tests",
-      ...selfChecks.map((tool) => tool.name),
-      ...services.names,
-      "update_notes",
-      "report_spec_gap",
-      "submit_work",
-      "copy_resource",
-      ...WEB_TOOLS,
-    ],
-    model: options.model,
-    label: `${moduleName} spec change coding agent`,
-    role: "coding",
-    system: [fence.note, workspaceBlock({ dir: buildDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(buildDir), { code: true })]
-      .filter((part) => part !== "")
-      .join("\n\n"),
-    task,
-    compaction: { instructions: CODER_COMPACTION },
-    images: resourceImages(linkedResources),
-    checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit), script: scripts.unit, kind: "unit" },
-  });
 
-  let response: string;
-  let verified = false;
-  let unitReviewStopped = false;
-  let followUp = 0;
-  /** The harness's runs of the unit testing script: each is an attempt it judged. */
-  let attempts = 0;
-  /** How many times the agent, having written nothing, was asked for a draft. */
-  let draftAsks = 0;
-  /** The functional specs this job regenerates again: their code is to be built anew, never left as it was. */
-  const again = options.cases?.again ?? [];
-  /** Regenerating again, the agent wrote nothing however it was asked. */
-  let unchanged = false;
-  /** What the unit testing script needs and does not find, last run. */
-  let missing: MissingToolchain | undefined;
-  /**
-   * What no round could change, as the debugger found it - the unit testing script needs more time than a test run may
-   * take, the script itself is wrong, this machine lacks what it runs: the pulse stops on it.
-   */
-  let blocked: { error: EnvironmentError; why: string } | undefined;
-  /** The last round failed on the script's static checks alone: the unit tests passed. */
-  let staticOnly = false;
-  const testRemovals: TestRemoval[] = [];
-  const steering = options.steering;
-  // The loop reaches the agent in its turn while there is one; between turns a steer waits for the next.
-  if (steering !== undefined) {
-    steering.deliver = (text) => {
-      if (!executor.isStreaming) return false;
-      void Promise.resolve(executor.steer(text)).catch(() => undefined);
-      stage("the spec changed inside what it regenerates - the coding agent is told, in its turn");
-      return true;
-    };
-  }
-  /** A steer the agent has not had yet, given as its next turn: true when there was one. */
-  const steerIfWaiting = async (): Promise<boolean> => {
-    const text = steering !== undefined ? waitingSteer(steering) : undefined;
-    if (text === undefined) return false;
-    markTold(steering!);
-    stage("the spec changed inside what it regenerates - the coding agent is told");
-    response = await ask(executor, text, options.onDelta);
-    return true;
-  };
-  try {
-    stage("turri is implementing the spec change");
-    let inventory = inventoryTests(buildDir);
-    response = await ask(executor, BEGIN, options.onDelta);
-    // Back and forth until the harness's run of the unit testing script passes - whatever the
-    // agent ran, and whether it ran anything - or the rounds run out. Picks up where it left off
-    // when called again.
-    // The same failure, round after round: how many times each has been seen running.
-    const seenFailures = new Map<string, number>();
-    // The debugger's model: its own role's, when the config names one, else a stronger one than the agent it helps -
-    // the judge model when the config sets it, else the harness model.
-    const projectConfig = configForSpec(tip.plainFile);
-    const debuggerModel = modelSpec(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
-    const untilPassing = async (): Promise<boolean> => {
-      for (; followUp < MAX_FOLLOW_UPS; followUp += 1) {
-        // A steer that came between its turns: its own turn, then the tests run again.
-        if (await steerIfWaiting()) continue;
-        const current = inventoryTests(buildDir);
-        const removals = findTestRemovals(inventory, current);
-        if (removals.length > 0) {
-          // A removed spec takes its tests with it; the agent says which and why, as always.
-          testRemovals.push(...removals);
-          inventory = current;
-          stage(`justifying ${removals.length} removed test${removals.length === 1 ? "" : "s"}`);
-          response = await ask(executor, removalChallengePrompt(removals, "unit tests"), options.onDelta);
-          continue;
-        }
-        // Conformance tests are the conformance step's, in the tests folder: none of them here.
-        const misplaced = misplacedConformanceTests(buildDir);
-        if (misplaced.length > 0) {
-          stage(`conformance tests in the code folder - sending ${misplaced.length === 1 ? "it" : "them"} back`);
-          response = await ask(executor, misplacedTestsPrompt(misplaced, buildDir), options.onDelta);
-          continue;
-        }
-        // Regenerating functional specs again, nothing written is never the answer: sent back to build them anew, and
-        // still nothing, the work does not land.
-        if (again.length > 0 && wroteNothing(buildDir, digestsBefore)) {
-          if (draftAsks >= AGAIN_ASKS) {
-            unchanged = true;
-            stage("the coding agent regenerated nothing again - undoing the change");
-            return false;
-          }
-          draftAsks += 1;
-          stage("the coding agent has changed nothing yet - sending it back to build what it regenerates again anew");
-          response = await ask(executor, againPrompt(again), options.onDelta);
-          continue;
-        }
-        // Nothing written - a turn spent planning - leaves nothing to test or review: ask for a best-guess draft, or why none.
-        if (draftAsks < DRAFT_ASKS && wroteNothing(buildDir, digestsBefore)) {
-          draftAsks += 1;
-          stage("the coding agent has changed nothing yet - asking for a best-guess draft, or why the change needs no code");
-          response = await ask(executor, draftPrompt(), options.onDelta);
-          continue;
-        }
-
-        stage(`running the unit testing script (attempt ${attempts + 1})`);
-        attempts += 1;
-        const verdict = await gate.verify(runs);
-        if (verdict.ok) stage(`unit tests pass (attempt ${attempts})`);
-        staticOnly = !verdict.ok && verdict.staticOnly;
-        // A toolchain the script cannot find is no failure of the code, and the agents install nothing: the person installs
-        // it on this machine, so the job stops now and asks them.
-        missing = verdict.ok ? undefined : verdict.missing;
-        if (missing !== undefined) {
-          stage(`the unit testing script cannot run: ${missing.command ?? "a toolchain it needs"} is not installed on this machine - stopping`);
-          return false;
-        }
-        if (!verdict.ok) {
-          // Failing the same way STUCK_ROUNDS times running, or the agent stopped for going round in circles in its own
-          // runs: a debugger looks at it with fresh eyes, on a stronger model, and the coding agent is given what it found
-          // with the failure. The rounds go on as before - and it looks again if it repeats.
-          const key = failureSignature(verdict.run);
-          const seen = key !== undefined ? (seenFailures.get(key) ?? 0) + 1 : 0;
-          seenFailures.clear();
-          if (key !== undefined) seenFailures.set(key, seen);
-          let prompt = verdict.prompt;
-          const circling = loop.stuck;
-          // A run the time limit stopped is looked at at once: whether something hangs, or the suite only needs more time.
-          const timedOut = verdict.run.timedOut === true;
-          if (circling || timedOut || (key !== undefined && seen >= STUCK_ROUNDS)) {
-            if (key !== undefined) seenFailures.delete(key);
-            const times = circling ? Math.max(seen, loop.failing) : seen;
-            loop.reset();
-            stage(
-              circling
-                ? `the coding agent is going round in circles - ${times} failing runs - a debugger looks at it with fresh eyes`
-                : timedOut && seen < STUCK_ROUNDS
-                  ? `the unit testing script did not finish in ${Math.round(verdict.run.timeoutMs / 1000)}s - a debugger works out whether something hangs`
-                  : `the same failure ${seen} times - a debugger looks at it with fresh eyes`,
-            );
-            const found = await healing(
-              "debugger",
-              () =>
-                debugFailure({
-                  buildDir,
-                  failure: verdict.run.output,
-                  times,
-                  task: changeForReview() ?? "",
-                  script: verdict.script,
-                  run: verdict.run,
-                  label: `${moduleName} spec change`,
-                  ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
-                  onDelta: options.onDelta,
-                }),
-              (finding) => finding?.rootCause,
-            );
-            // Nothing hangs: the suite needs more time than a test run may take, and no agent can give it that.
-            if (found?.tooSlow === true) {
-              stage(`the unit testing script needs more than the ${Math.round(verdict.run.timeoutMs / 1000)}s a test run may take - stopping`);
-              blocked = {
-                error: timeLimitError(verdict.run, { moduleName, script: verdict.script, kind: "unit", reason: found.rootCause }),
-                why: "the unit testing script needs more time than a test run may take",
-              };
-              return false;
-            }
-            // Not the code's: no round would pass the script, the coding agent may change neither it nor this machine.
-            // What a run is given is the conformance suite's alone: the debugger is never asked about it here.
-            if (found?.atFault === "script" || found?.atFault === "machine") {
-              stage(
-                found.atFault === "script"
-                  ? "the debugger finds the unit testing script itself is wrong - no change to the code would pass it - stopping"
-                  : "the debugger finds this machine lacks what the unit testing script runs - stopping",
-              );
-              const error = scriptFaultError(found.atFault, { moduleName, script: verdict.script, kind: "unit", reason: found.rootCause, fix: found.fix });
-              blocked = {
-                error,
-                why: found.atFault === "script" ? "the unit testing script itself is wrong" : "this machine lacks what the unit testing script runs",
-              };
-              return false;
-            }
-            if (found !== undefined) {
-              const cause = found.rootCause.split("\n")[0]!.slice(0, 240);
-              reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
-              diagnosed.push(cause);
-              // A lesson that cost a debugger to learn is kept for every agent after - not left to the coding agent to write down.
-              recordNote(
-                buildDir,
-                "pitfalls",
-                `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`,
-                `${moduleName} spec change`,
-              );
-              prompt = renderPrompt("regenerate/regenerate-debugged", {
-                failure: verdict.prompt,
-                circling,
-                times: String(times),
-                seen: String(seen),
-                diagnosis: diagnosisText(found),
-              });
-            }
-          }
-          record({
-            kind: "gate.round",
-            gate: "unit tests",
-            round: followUp + 1,
-            of: MAX_FOLLOW_UPS,
-            ...(key !== undefined ? { signature: signatureHash(key) } : {}),
-          });
-          stage(`${verdict.staticOnly ? "static checks" : "unit tests"} not passing - fixing (round ${followUp + 1} of ${MAX_FOLLOW_UPS})`);
-          response = await ask(executor, prompt, options.onDelta);
-          continue;
-        }
-        // Passing on what it was told before - a steer since, and they run again.
-        if (await steerIfWaiting()) continue;
-        return true;
-      }
-      return false;
-    };
-    verified = await untilPassing();
-
-    // The unit tests pass - now whether they test what the change says, so they fail when it breaks.
-    if (verified && (options.unitReview ?? configForSpec(tip.plainFile).review) === true) {
-      const reviewed = await untilUnitTestsReviewed({
-        buildDir,
-        atStart: digestsBefore,
-        what: `the spec change to module \`${moduleName}\``,
-        // As the coding agent had it: the spec the code was built from, and the change.
-        // Steered before the review, the change as the agent has it now.
-        spec: reviewedSpec({
-          moduleName,
-          ...reviewContext,
-          change: changeForReview(),
-          ...(startedFrom !== undefined ? { base: startedFrom } : {}),
-        }),
-        forChange: true,
-        ...(options.cases !== undefined ? { cases: options.cases } : {}),
-        label: `${moduleName} spec change`,
-        ...(mutationTesting ? { unitScript: scripts.unit } : {}),
-        testingScript: { path: slashed(relative(root, scripts.unit)), content: readFileSync(scripts.unit, "utf8") },
-        model: options.judgeModel ?? modelSpec(inheritModel(configForSpec(tip.plainFile).judgeModel, modelOnly(options.model))),
-        send: async (next) => {
-          response = await ask(executor, next, options.onDelta);
-        },
-        untilPassing,
-        stage,
-        onDelta: options.onDelta,
-        work,
-      });
-      stage(`the review took ${reviewed.reviews} review${reviewed.reviews === 1 ? "" : "s"}`);
-      verified = reviewed.passed;
-      if (!reviewed.passed) unitReviewStopped = true;
-    }
-    // A steer that came during the review: the agent's turn, and the tests until they pass - within its rounds.
-    while (verified && steering !== undefined && waitingSteer(steering) !== undefined) verified = await untilPassing();
-
-    // The code map is the account's: work that lands has handed one over - asked for once, when it has not.
-    if (verified && work.count() === 0) {
-      stage("asking the coding agent to hand the work over");
-      response = await ask(executor, SUBMIT_WORK_MISSING, options.onDelta);
-    }
-
-    // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
-    if (verified) {
-      stage("checking the working notes were left");
-      await notes.ensureWritten((next) => ask(executor, next, options.onDelta, NOTES_TURN), passedOutcome("unit testing script"));
-    }
-  } finally {
-    if (steering !== undefined) steering.deliver = undefined;
-    executor.dispose();
-    await services.stopAll();
-  }
-
-  // Passing means the harness's own run of the unit testing script passed, last.
-  const unitPassed = verified;
+  const outcome = await implementChange({ options, target, brief, agent, digestsBefore, root, script: scripts.unit });
+  const { steering } = options;
+  const { verified, response, attempts, testRemovals, diagnosed } = outcome;
   const files = diffFiles(digestsBefore, digestFiles(buildDir));
   // The report is what the agent said it did, handed over with submit_work - not what it said along the way, which reads
   // as a plan ("next I'll check...") when its last words came before its last tool calls. Without an account, its words.
@@ -630,36 +222,16 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     diagnosed,
   };
 
-  if (!unitPassed) {
-    if (!unchanged)
-      stage(unitReviewStopped ? "the unit tests pass but still leave the change untested - undoing the change" : "unit tests NOT passing - undoing the change");
-    abandonWork(
-      unit,
-      moduleName,
-      missing !== undefined
-        ? "the unit testing script could not run"
-        : unchanged
-          ? "regenerating again, the coding agent built nothing anew"
-          : blocked !== undefined
-            ? blocked.why
-            : staticOnly
-              ? "the spec change did not pass its static checks"
-              : "the spec change did not pass its unit tests",
-    );
-    // The environment lacks what the testing script needs: the pulse stops, rolled back, and the person is told.
-    if (missing !== undefined) {
-      throw toolchainError(missing, { moduleName, script: scripts.unit, kind: "unit" });
-    }
-    if (blocked !== undefined) throw blocked.error;
-    return { ...base, passed: false, stoppedAt: "unit tests", ...(staticOnly && !unitReviewStopped ? { staticChecks: true } : {}) };
+  if (!verified) {
+    undoCode(target, outcome);
+    return { ...base, passed: false, stoppedAt: "unit tests", ...(outcome.staticOnly && !outcome.unitReviewStopped ? { staticChecks: true } : {}) };
   }
-
   stage("unit tests pass - landing the change on them");
   stage("recording what the code is built from, and committing it");
   landChange({
     buildDir,
     moduleName,
-    before: builtNow,
+    before: brief.builtNow,
     target: steering?.target ?? tree,
     files,
     claims: work.changes(),
@@ -670,6 +242,293 @@ async function render(options: RenderSpecDiffOptions, unseal: Array<() => void>)
     takeOut: takenOut,
   });
   return { ...base, passed: true, stoppedAt: null };
+}
+
+interface CodingJob {
+  options: regeneratePlainDiffOptions;
+  target: CodeTarget;
+  brief: CodingBrief;
+  agent: CodingAgent;
+  digestsBefore: Map<string, string>;
+  root: string;
+  script: string;
+}
+
+/** Review fixes and late steers return to the same unit checks before the agent hands the work over. */
+async function implementChange(job: CodingJob): Promise<CodeOutcome> {
+  const {
+    options,
+    agent,
+    digestsBefore,
+    target: { tip, stage },
+  } = job;
+  const { buildDir } = tip;
+  const { work } = agent;
+  const executor = await agent.open();
+
+  const { steering } = options;
+  try {
+    const turns = codingTurns(executor, options, stage);
+    stage("turri is implementing the spec change");
+    const draft = draftChecks(buildDir, digestsBefore, options.cases?.again ?? [], stage);
+    await turns.send(BEGIN);
+    const checks = unitChecks(job, turns, draft);
+    let verified = await checks.untilPassing();
+    let unitReviewStopped = false;
+    if (verified && (options.unitReview ?? configForSpec(tip.plainFile).review) === true) {
+      verified = await reviewCode(job, turns.send, checks.untilPassing);
+      unitReviewStopped = !verified;
+    }
+    // A steer that came during the review: the agent's turn, and the tests until they pass - within its rounds.
+    while (verified && steering !== undefined && waitingSteer(steering) !== undefined) verified = await checks.untilPassing();
+
+    // The code map is the account's: work that lands has handed one over - asked for once, when it has not.
+    if (verified && work.count() === 0) {
+      stage("asking the coding agent to hand the work over");
+      await turns.send(SUBMIT_WORK_MISSING);
+    }
+
+    // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
+    if (verified) {
+      stage("checking the working notes were left");
+      await agent.notes.ensureWritten((next) => ask(executor, next, options.onDelta, NOTES_TURN), passedOutcome("unit testing script"));
+    }
+    return { verified, unitReviewStopped, response: turns.response(), ...checks.progress };
+  } finally {
+    if (steering !== undefined) steering.deliver = undefined;
+    executor.dispose();
+    await agent.services.stopAll();
+  }
+}
+
+function recordRestructure(target: CodeTarget, diff: string): regeneratePlainDiffResult | undefined {
+  const {
+    tip,
+    spec: { tree, moduleName },
+    dryRun,
+    stage,
+    applied,
+  } = target;
+  // Only laid out differently - definitions moved to a common module, specs moved between modules
+  // of the chain: the code already is what the spec says. Nothing to regenerate; the spec is recorded
+  // as it is now laid out.
+  const builtBefore = readRecord(tip.buildDir, { onDisk: true });
+  if (builtBefore !== null && sameSpec(builtBefore, codeTree(tree)) && !dryRun) {
+    stage("the specs were only restructured - nothing to regenerate; recording the spec as it is now laid out");
+    writeCodeRecord(tip.buildDir, tree);
+    landWork(tip.buildDir, `spec restructured: ${summarizeDiff(diff)}`, diff);
+    return {
+      moduleName,
+      buildDir: tip.buildDir,
+      diff: applied,
+      response: "The specs were only restructured: the code is already built from the same spec, so nothing was regenerated.",
+      runs: [],
+      attempts: 0,
+      testRemovals: [],
+      files: { added: [], changed: [], removed: [] },
+      passed: true,
+      stoppedAt: null,
+      restructured: true,
+    };
+  }
+  return undefined;
+}
+
+function codingTurns(executor: Executor, options: regeneratePlainDiffOptions, stage: CodeTarget["stage"]) {
+  let response = "";
+  const send: Send = async (text) => {
+    response = await ask(executor, text, options.onDelta);
+  };
+  const steering = options.steering;
+  // The loop reaches the agent in its turn while there is one; between turns a steer waits for the next.
+  if (steering !== undefined) {
+    steering.deliver = (text) => {
+      if (!executor.isStreaming) return false;
+      void Promise.resolve(executor.steer(text)).catch(() => undefined);
+      stage("the spec changed inside what it regenerates - the coding agent is told, in its turn");
+      return true;
+    };
+  }
+  /** A steer the agent has not had yet, given as its next turn: true when there was one. */
+  const steerIfWaiting = async (): Promise<boolean> => {
+    const text = steering !== undefined ? waitingSteer(steering) : undefined;
+    if (text === undefined) return false;
+    markTold(steering!);
+    stage("the spec changed inside what it regenerates - the coding agent is told");
+    await send(text);
+    return true;
+  };
+  return { send, steerIfWaiting, response: () => response };
+}
+
+/** Inventory removals and draft requests share the pulse's budget, including after a review. */
+function draftChecks(buildDir: string, digestsBefore: Map<string, string>, again: JobCases["again"], stage: CodeTarget["stage"]) {
+  let inventory = inventoryTests(buildDir);
+  const testRemovals: TestRemoval[] = [];
+  let draftAsks = 0;
+  function check(): { prompt: string } | "unchanged" | undefined {
+    const current = inventoryTests(buildDir);
+    const removals = findTestRemovals(inventory, current);
+    if (removals.length > 0) {
+      // A removed functional spec takes its tests with it; the agent says which and why, as always.
+      testRemovals.push(...removals);
+      inventory = current;
+      stage(`justifying ${removals.length} removed test${removals.length === 1 ? "" : "s"}`);
+      return { prompt: removalChallengePrompt(removals, "unit tests") };
+    }
+    // Conformance tests are the conformance step's, in the tests folder: none of them here.
+    const misplaced = misplacedConformanceTests(buildDir);
+    if (misplaced.length > 0) {
+      stage(`conformance tests in the code folder - sending ${misplaced.length === 1 ? "it" : "them"} back`);
+      return { prompt: misplacedTestsPrompt(misplaced, buildDir) };
+    }
+    // Regenerating functional specs again, nothing written is never the answer: sent back to build them anew, and
+    // still nothing, the work does not land.
+    if (again.length > 0 && wroteNothing(buildDir, digestsBefore)) {
+      if (draftAsks >= AGAIN_ASKS) {
+        stage("the coding agent regenerated nothing again - undoing the change");
+        return "unchanged";
+      }
+      draftAsks += 1;
+      stage("the coding agent has changed nothing yet - sending it back to build what it regenerates again anew");
+      return { prompt: againPrompt(again) };
+    }
+    // Nothing written - a turn spent planning - leaves nothing to test or review: ask for a best-guess draft, or why none.
+    if (draftAsks < DRAFT_ASKS && wroteNothing(buildDir, digestsBefore)) {
+      draftAsks += 1;
+      stage("the coding agent has changed nothing yet - asking for a best-guess draft, or why the change needs no code");
+      return { prompt: draftPrompt() };
+    }
+
+    return undefined;
+  }
+  return { check, testRemovals };
+}
+
+interface UnitProgress {
+  attempts: number;
+  testRemovals: TestRemoval[];
+  diagnosed: string[];
+  unchanged: boolean;
+  staticOnly: boolean;
+  blocked?: UnitBlock;
+}
+interface CodeOutcome extends UnitProgress {
+  verified: boolean;
+  unitReviewStopped: boolean;
+  response: string;
+}
+
+/** A single follow-up budget spans the initial work, review fixes and late steers. A pass spends no follow-up. */
+function unitChecks({ options, target, agent, brief }: CodingJob, turns: ReturnType<typeof codingTurns>, draft: ReturnType<typeof draftChecks>) {
+  const {
+    tip,
+    stage,
+    spec: { moduleName },
+  } = target;
+  // The debugger's model: its own role's, when the config names one, else a stronger one than the agent it helps -
+  // the judge model when the config sets it, else the harness model.
+  const projectConfig = configForSpec(tip.plainFile);
+  const debuggerModel = modelSpec(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
+
+  const failures = unitFailures({
+    moduleName,
+    buildDir: tip.buildDir,
+    stage,
+    loop: agent.loop,
+    changeForReview: brief.changeForReview,
+    debuggerModel,
+    onDelta: options.onDelta,
+  });
+  const progress: UnitProgress = { attempts: 0, testRemovals: draft.testRemovals, diagnosed: failures.diagnosed, unchanged: false, staticOnly: false };
+  let followUp = 0;
+  async function untilPassing(): Promise<boolean> {
+    for (; followUp < MAX_FOLLOW_UPS; followUp++) {
+      if (await turns.steerIfWaiting()) continue;
+      const issue = draft.check();
+      if (issue === "unchanged") {
+        progress.unchanged = true;
+        return false;
+      }
+      if (issue) {
+        await turns.send(issue.prompt);
+        continue;
+      }
+      stage(`running the unit testing script (attempt ${progress.attempts + 1})`);
+      progress.attempts++;
+      const verdict = await agent.gate.verify(agent.runs);
+      if (verdict.ok) {
+        progress.staticOnly = false;
+        stage(`unit tests pass (attempt ${progress.attempts})`);
+        // A steer received during the test run invalidates its pass.
+        if (await turns.steerIfWaiting()) continue;
+        return true;
+      }
+      progress.staticOnly = verdict.staticOnly;
+      const fix = await failures.repair(verdict, followUp + 1);
+      if ("blocked" in fix) {
+        progress.blocked = fix.blocked;
+        return false;
+      }
+      await turns.send(fix.prompt);
+    }
+    return false;
+  }
+  return { untilPassing, progress };
+}
+
+async function reviewCode(input: CodingJob, send: Send, untilPassing: () => Promise<boolean>) {
+  const { options, target, brief, agent, digestsBefore, root, script } = input;
+  const {
+    stage,
+    tip,
+    spec: { moduleName },
+  } = target;
+  const { buildDir } = tip;
+  const { reviewContext, changeForReview, startedFrom } = brief;
+  const { mutationTesting, work } = agent;
+  const reviewed = await untilUnitTestsReviewed({
+    buildDir,
+    atStart: digestsBefore,
+    what: `the spec change to module \`${moduleName}\``,
+    // As the coding agent had it: the spec the code was built from, and the change.
+    // Steered before the review, the change as the agent has it now.
+    spec: reviewedSpec({
+      moduleName,
+      ...reviewContext,
+      change: changeForReview(),
+      ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+    }),
+    forChange: true,
+    ...(options.cases !== undefined ? { cases: options.cases } : {}),
+    label: `${moduleName} spec change`,
+    ...(mutationTesting ? { unitScript: script } : {}),
+    testingScript: { path: slashed(relative(root, script)), content: readFileSync(script, "utf8") },
+    model: options.judgeModel ?? modelSpec(inheritModel(configForSpec(tip.plainFile).judgeModel, modelOnly(options.model))),
+    send,
+    untilPassing,
+    stage,
+    onDelta: options.onDelta,
+    work,
+  });
+  stage(`the review took ${reviewed.reviews} review${reviewed.reviews === 1 ? "" : "s"}`);
+  return reviewed.passed;
+}
+
+function undoCode(target: CodeTarget, outcome: CodeOutcome) {
+  const {
+    stage,
+    unit,
+    spec: { moduleName },
+  } = target;
+  const { unchanged, unitReviewStopped, blocked, staticOnly } = outcome;
+  if (!unchanged)
+    stage(unitReviewStopped ? "the unit tests pass but still leave the change untested - undoing the change" : "unit tests NOT passing - undoing the change");
+  const why = unchanged
+    ? "regenerating again, the coding agent built nothing anew"
+    : (blocked?.why ?? (staticOnly ? "the spec change did not pass its static checks" : "the spec change did not pass its unit tests"));
+  abandonWork(unit, moduleName, why);
+  if (blocked) throw blocked.error;
 }
 
 /** A dry run reads its base in place. Only real work may seed or copy code. */
@@ -715,14 +574,13 @@ function rebuildOf(buildDir: string, moduleName: string, cases: JobCases | undef
 }
 
 /** The first pulse removes the old implementation. Its tests' record changes only when the rebuild lands. */
-async function removeOldCode(
-  buildDir: string,
-  moduleName: string,
-  rebuild: NonNullable<ReturnType<typeof rebuildOf>>,
-  options: RenderSpecDiffOptions,
-  unit: WorkStart | undefined,
-  stage: (text: string) => void,
-) {
+async function removeOldCode(target: CodeTarget, rebuild: NonNullable<ReturnType<typeof rebuildOf>>, options: regeneratePlainDiffOptions) {
+  const {
+    tip: { buildDir },
+    spec: { moduleName },
+    unit,
+    stage,
+  } = target;
   try {
     const out = await takeOut({
       buildDir,
@@ -742,7 +600,7 @@ async function removeOldCode(
 }
 
 /** The coder and reviewer see the same starting spec. A steer changes the diff the reviewer sees. */
-function codingContext(spec: SpecSnapshot, builtNow: MarshalledPlainSource, options: RenderSpecDiffOptions) {
+function codingContext(spec: SpecSnapshot, builtNow: MarshalledPlainSource, options: regeneratePlainDiffOptions) {
   const { moduleName, tree } = spec;
   // The change as it is to the code - from what it is built from to the spec this job records - section by section:
   // what every agent of this change is shown, in place of the raw diff.
@@ -780,4 +638,156 @@ function codingContext(spec: SpecSnapshot, builtNow: MarshalledPlainSource, opti
       scenarios,
     },
   };
+}
+
+function regenerationTarget(options: regeneratePlainDiffOptions) {
+  const cwd = resolve(options.cwd ?? process.cwd());
+  const templateDirs = options.templateDirs ?? [];
+  const applied = options.applied ?? applySpecDiff(options.diff, cwd);
+  const spec = options.spec ?? snapshotSpec(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
+  const { moduleName, chain } = spec;
+
+  const tip = chain.at(-1)!;
+  const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
+  // A base module added now that the code was not built on is not something a change to the code can
+  // bring in: the code has to start again, on that module's.
+  const fresh = newlyBased(chain);
+  if (fresh !== undefined) {
+    throw new Error(
+      `${tip.moduleName} now builds on ${fresh.modules.join(", ")}, which its code was not built on, so a spec diff cannot bring the change in. ` +
+        `Its code has to be started over on it - ${fresh.rebuild.map((entry) => entry.moduleName).join(", ")} taken out, kept in the history, and built ` +
+        `again from the bottom of the chain: regenerate it from scratch in the chat, once the user agrees, or turri regenerate ${relative(cwd, tip.plainFile)} --start-over.`,
+    );
+  }
+  stage(
+    `the spec diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - regenerating it in ${moduleName}'s codebase`,
+  );
+  // The change is made to the codebase's last known good state, not to what an interrupted
+  // run left half-written.
+  // A dry run only reads: another job may be at work in the codebase.
+  const dryRun = options.dryRun === true;
+  if (!dryRun) stage("starting from the codebase's last commit");
+  // The change is one unit - its code and its unit tests - landed whole, with the spec it was built from, or
+  // undone whole. Its conformance tests are a job of their own, after it (docs/regenerating.md).
+  const unit = dryRun ? undefined : startWork([tip.buildDir], moduleName);
+
+  return { templateDirs, applied, spec, tip, stage, dryRun, unit };
+}
+
+function codingBrief(
+  options: regeneratePlainDiffOptions,
+  target: CodeTarget,
+  seen: string,
+  source: ReturnType<typeof initialCodebase>["source"],
+  rebuild: ReturnType<typeof rebuildOf>,
+) {
+  const { spec, tip, stage, templateDirs } = target;
+  const { moduleName, tree } = spec;
+  const { buildDir } = tip;
+  const lastFuncId = [...getFrids(tree)].at(-1);
+  stage("mapping the codebase and writing the prompt");
+  const builtNow = startingRecord(buildDir, seen, source);
+  const { codingChanges, reviewContext, changeForReview } = codingContext(spec, builtNow, options);
+  const resourceDirs = resolveTemplateDirs(tip.plainFile, templateDirs);
+  // A linked file the base folder held, in the codebase still, is used from there: its path is said, and it is not copied.
+  // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
+  const specFolder = specFolderOf(buildDir);
+  const linkedResources = loadLinkedResources(tree, lastFuncId ?? null, resourceDirs, specFolder).map((resource) => {
+    const file = resourceFile(resource.target, resourceDirs);
+    const inCodebase = file === null ? undefined : inCodebaseOf(file, seen, tip.plainFile);
+    return inCodebase !== undefined ? { ...resource, inCodebase } : resource;
+  });
+  const startedFrom = baseOfCodebase(seen);
+  const prompt = buildSpecDiffPrompt({
+    moduleName,
+    diff: options.diff,
+    // The change as it is to the code: from what it is built from to the spec this job records, section by section.
+    changes: codingChanges,
+    ...reviewContext,
+    linkedResources,
+    codebase: codebaseMap(seen),
+    empty: listFiles(seen).length === 0,
+    ...(rebuild?.description ? { takenOut: rebuild.description } : {}),
+    // Where each functional spec's code is - a rebuild's taken out already, and shown apart as taken out.
+    codeMap: withoutSpecs(readCodeMap(seen), rebuild?.marker.specs ?? []),
+    ...(options.cases !== undefined ? { cases: options.cases } : {}),
+    ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+    ...(placeOfCode(seen) !== undefined ? { buildInto: true } : {}),
+  });
+
+  return { builtNow, reviewContext, changeForReview, specFolder, linkedResources, startedFrom, prompt };
+}
+
+function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, brief: CodingBrief, scripts: TestScripts & { unit: string }, root: string) {
+  const {
+    tip,
+    stage,
+    spec: { moduleName },
+  } = target;
+  const { buildDir } = tip;
+  const { specFolder, linkedResources, prompt } = brief;
+  const runs: TestRun[] = [];
+  // Its own runs of the unit tests, watched for a loop - edits that go back and forth while the failure stays.
+  const loop = createLoopWatch(buildDir);
+  const fence = confinedTools({ workdir: buildDir, read: [buildDir, specFolder], write: [buildDir], reportsEnvironment: true });
+  const notes = notesForSession(buildDir, `${moduleName} spec change`);
+  // What it hands over at the end of a turn, for its reviewer.
+  const work = createWorkLedger();
+  // What it checks its own work with: the diff its reviewer is shown, and whether a test catches a bug - neither decides anything.
+  const gate = createUnitGate(buildDir, scripts.unit);
+  // can_it_fail, for the coding agent and its reviewer: on unless mutation-testing says otherwise.
+  const mutationTesting = configForSpec(tip.plainFile).mutationTesting !== false;
+  const selfChecks = [createMyDiffTool({ dir: buildDir, what: "code" }), ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit })] : [])];
+  // A server it built, it can start and try from outside - stopped when it is done.
+  const services = createServiceTools({ dir: buildDir });
+  // The script its work is judged by.
+  const task = [
+    withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
+    "",
+    ...selfCheckNote([...selfChecks.map((tool) => tool.name), "start_service"]),
+    ...SUBMIT_WORK_NOTE,
+  ].join("\n");
+
+  async function open() {
+    // The spec's images need a model that reads them: refused before the agent starts.
+    await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
+    stage(`starting the coding agent${options.model ? ` (${options.model})` : ""}`);
+    // One session for the whole change: its task is its instructions, its work compacted as it gets longer.
+    return createExecutor({
+      cwd: buildDir,
+      customTools: [
+        notes.tool,
+        notes.gapTool,
+        work.tool,
+        ...createWebTools(),
+        createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit), runs, watch: loop }),
+        ...selfChecks,
+        ...services.tools,
+        ...fence.tools,
+        createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
+      ],
+      tools: [
+        ...fence.names,
+        "run_unit_tests",
+        ...selfChecks.map((tool) => tool.name),
+        ...services.names,
+        "update_notes",
+        "report_spec_gap",
+        "submit_work",
+        "copy_resource",
+        ...WEB_TOOLS,
+      ],
+      model: options.model,
+      label: `${moduleName} spec change coding agent`,
+      role: "coding",
+      system: [fence.note, workspaceBlock({ dir: buildDir, hasMyDiff: true }), projectAgentsBlock(projectAgentsFiles(buildDir), { code: true })]
+        .filter((part) => part !== "")
+        .join("\n\n"),
+      task,
+      compaction: { instructions: CODER_COMPACTION },
+      images: resourceImages(linkedResources),
+      checkEnvironment: { run: () => runUnitScript(buildDir, scripts.unit), script: scripts.unit, kind: "unit" },
+    });
+  }
+  return { task, open, gate, loop, notes, services, work, runs, mutationTesting };
 }

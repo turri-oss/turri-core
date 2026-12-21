@@ -42,8 +42,8 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
 });
 
 const { BEGIN } = await import("../../src/agent/pi.ts");
-const { describeSpecDiff } = await import("../../src/regenerate/render-result.ts");
-const { renderSpecDiff } = await import("../../src/regenerate/regenerate.ts");
+const { regeneratePlainDiff } = await import("../../src/regenerate/regenerate.ts");
+const { describePlainDiff } = await import("../../src/regenerate/plain-diff-result.ts");
 const { STATIC_CHECKS_FAILED } = await import("../../src/project/test-script-files.ts");
 const MAX_FOLLOW_UPS = (await import("../../src/regenerate/stop-report.ts")).ATTEMPTS["unit tests"];
 
@@ -71,7 +71,7 @@ const diff = ["diff --git a/app.plain b/app.plain", "--- a/app.plain", "+++ b/ap
 /** What the agent was sent about its work: its notes turns, which come once it passed, left out. */
 const work = () => prompts.filter((prompt) => !prompt.includes("call update_notes") && !prompt.startsWith("The work passes. Call submit_work"));
 const code = (file: string) => join(dir, "plain_modules", "app", "code", file);
-const render = () => renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir });
+const regenerate = () => regeneratePlainDiff({ plainFile: "app.plain", diff, cwd: dir });
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "turri-static-")));
@@ -94,7 +94,7 @@ describe("the static checks a unit testing script runs", () => {
   it("are the script's own: the coding agent has no tool of their own, and is told the formatting is its to run", async () => {
     expect(STATIC_CHECKS_FAILED).toBe(80);
     turn = (prompt) => (prompt === BEGIN ? { "app.py": "def value():\n    return 1\n", "test_app.py": PASSING_TEST } : undefined);
-    const result = await render();
+    const result = await regenerate();
     expect(result.passed).toBe(true);
     expect(toolNames).not.toContain("run_static_checks");
     expect(task).toContain("exit 80 means the tests passed and only the checks did not");
@@ -106,7 +106,7 @@ describe("the static checks a unit testing script runs", () => {
       if (prompt === BEGIN) return { "app.py": "def value():\n    return 1  # BAD\n", "test_app.py": PASSING_TEST };
       return { "app.py": "def value():\n    return 1\n" };
     };
-    const result = await render();
+    const result = await regenerate();
     expect(result.passed).toBe(true);
     expect(work()).toHaveLength(2);
     expect(work()[1]).toContain("Exit 80: the tests pass, and the script's static checks");
@@ -115,12 +115,12 @@ describe("the static checks a unit testing script runs", () => {
 
   it("count as the tests do: never clean within the rounds, the work is rolled back, saying it was the static checks", async () => {
     turn = (prompt) => (prompt === BEGIN ? { "app.py": "def value():\n    return 1  # BAD\n", "test_app.py": PASSING_TEST } : undefined);
-    const result = await render();
+    const result = await regenerate();
     expect(result.passed).toBe(false);
     expect(result.staticChecks).toBe(true);
     expect(work().filter((prompt) => prompt.includes("BAD is not allowed"))).toHaveLength(MAX_FOLLOW_UPS);
     expect(existsSync(code("app.py"))).toBe(false);
-    expect(describeSpecDiff(result)).toContain("its unit tests passed, but the static checks the unit testing script runs with them");
+    expect(describePlainDiff(result)).toContain("its unit tests passed, but the static checks the unit testing script runs with them");
   }, 60_000);
 
   it("are not mistaken for the checks when the tests themselves fail", async () => {
@@ -129,7 +129,7 @@ describe("the static checks a unit testing script runs", () => {
       if (prompt === BEGIN) return { "app.py": "def value():\n    return 1  # BAD\n", "test_app.py": failing };
       return { "app.py": "def value():\n    return 1\n", "test_app.py": PASSING_TEST };
     };
-    const result = await render();
+    const result = await regenerate();
     expect(result.passed).toBe(true);
     expect(work()[1]).toContain("AssertionError");
     expect(work()[1]).not.toContain("Exit 80");
