@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { confinedTools } from "../agent/index.ts";
-import { diffFiles, diffSinceSnapshot, digestFiles, workDiff, workSnapshot } from "../codebase/index.ts";
+import { diffFiles, digestFiles, workDiff } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { codeReviewCasesBlock, type JobCases } from "../plan/index.ts";
@@ -10,7 +10,6 @@ import { openReviewer, type ReviewSubmission } from "./reviewer-session.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import {
   createCanItFailTool,
-  describeAccounts,
   readNotes,
   recordNote,
   reflectOnReview,
@@ -21,7 +20,8 @@ import {
   unansweredPrompt,
   type WorkLedger,
 } from "../workbench/index.ts";
-import { ARBITER_AFTER, arbitrateReview, dismissedNote, problemLine, REVIEW_LIMIT } from "./arbiter.ts";
+import { ARBITER_AFTER, problemLine, REVIEW_LIMIT } from "./arbiter.ts";
+import { ReviewHistory, reviewSummary } from "./review-history.ts";
 import { reviewKind, reviewReply } from "./conformance-review.ts";
 
 /** How many times the reviewer runs can_it_fail in a review session: each is a run of the unit testing script. */
@@ -285,29 +285,12 @@ async function reviewLoop(
   options: Parameters<typeof untilUnitTestsReviewed>[0],
   reviewer: UnitReviewer,
 ): Promise<{ passed: boolean; waived?: UnitReviewProblem[]; problems?: UnitReviewProblem[]; reviews: number }> {
-  let earlier: UnitReviewProblem[] | undefined;
-  const history: UnitReviewProblem[][] = [];
-  const waived: UnitReviewProblem[] = [];
-  /** What the reviewer saw last: the next review is shown only what changed since. */
-  let seen: string | undefined;
-  /** What the arbiter dismissed of the last review: the reviewer is told, so it does not raise them again. */
-  let letGo: UnitReviewProblem[] = [];
-  const said = (problems: UnitReviewProblem[]) =>
-    problems
-      .map((problem) => `${problem.file}${problem.test ? ` ${problem.test}` : ""}: ${problem.what.trim()}`)
-      .join("; ")
-      .slice(0, 600);
+  const history = new ReviewHistory<UnitReviewProblem>();
   for (let reviews = 0; reviews < UNIT_REVIEW_LIMIT; reviews += 1) {
     const changed = changedUnitTests(options.buildDir, options.atStart);
     // What the coding agent has written by now: it changes between reviews. The arbiter, fresh each time, reads it whole.
     const code = workDiff(options.buildDir);
-    const account = describeAccounts(options.work?.take() ?? [], earlier);
-    const request =
-      seen === undefined || earlier === undefined
-        ? unitReviewRequest({ diff: code, changed, account })
-        : unitReviewRequest({ diff: diffSinceSnapshot(options.buildDir, seen), changed, account, earlier, letGo });
-    seen = workSnapshot(options.buildDir);
-    letGo = [];
+    const request = unitReviewRequest(history.prepare(options.buildDir, changed, options.work, code));
     options.stage(
       `reviewing the code and its unit tests (review ${reviews + 1}): does the code do what the spec says, and does each test fail when that breaks`,
     );
@@ -315,63 +298,22 @@ async function reviewLoop(
     record({ kind: "review.verdict", reviewer: "unit", review: reviews + 1, pass: review.pass, problems: review.pass ? 0 : review.problems.length });
     if (review.pass) {
       options.stage("the review has nothing left to improve in the code or its unit tests");
-      return waived.length > 0 ? { passed: true, waived, reviews: reviews + 1 } : { passed: true, reviews: reviews + 1 };
+      return history.waived?.length ? { passed: true, waived: history.waived, reviews: reviews + 1 } : { passed: true, reviews: reviews + 1 };
     }
-    let problems = review.problems;
-    // After the first UNIT_REVIEW_ROUNDS reviews that send them back, the arbiter weighs each first: only what it upholds goes to the coding agent.
-    if (reviews >= UNIT_REVIEW_ROUNDS) {
-      options.stage(`the review sent the work back ${reviews + 1 === 1 ? "once" : `${reviews + 1} times`} - the arbiter weighs what it found`);
-      const ruling = await arbitrateReview({
-        subject: `the code and unit tests of ${options.what}`,
-        workdir: options.buildDir,
-        read: [options.buildDir],
-        uphold: renderPrompt("regenerate/unit-review-uphold"),
-        changed,
-        spec: `<specification>\n${options.spec.trim()}\n</specification>`,
-        code,
-        problems: review.problems,
-        history,
-        label: `${options.label} unit test`,
-        ...(options.model !== undefined ? { model: options.model } : {}),
-        ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
-      });
-      // No ruling: the review stands, as it did before there was an arbiter.
-      if (ruling !== undefined) {
-        record({ kind: "arbiter.ruling", upheld: ruling.upheld.length, dismissed: ruling.dismissed.length });
-        waived.push(...ruling.dismissed.map((entry) => entry.problem));
-        if (ruling.dismissed.length > 0) recordNote(options.buildDir, "pitfalls", dismissedNote(ruling, "unit test"), `${options.label} unit tests`);
-        if (ruling.upheld.length === 0) {
-          options.stage("the arbiter approved the code and its unit tests as they are - what the review still raised is let go, and in the notes");
-          return { passed: true, waived, reviews: reviews + 1 };
-        }
-        options.stage(
-          `the arbiter upheld ${ruling.upheld.length} of the review's ${review.problems.length} problem${review.problems.length === 1 ? "" : "s"} - the coding agent fixes ${ruling.upheld.length === 1 ? "it" : "those"}`,
-        );
-        problems = ruling.upheld.map((entry) => entry.problem);
-        letGo = ruling.dismissed.map((entry) => entry.problem);
-      }
-    }
-    history.push(review.problems);
-    const blocking = problems.filter((problem) => problem.blocking === true);
-    const wrong = problems.filter((problem) => problem.kind === "wrong");
-    reportActivity(`  the review found ${problems.length} problem${problems.length === 1 ? "" : "s"}: ${problems[0]!.what.slice(0, 140)}`);
-    options.stage(
-      wrong.length > 0
-        ? `the review found ${wrong.length} place${wrong.length === 1 ? "" : "s"} where the code does not do what the spec says - the coding agent fixes the code${problems.length > wrong.length ? " and its tests" : ""}`
-        : blocking.length > 0
-          ? `the review found ${blocking.length} behaviour${blocking.length === 1 ? "" : "s"} of the spec not yet tested - the coding agent completes the unit tests`
-          : `the review found ${problems.length} way${problems.length === 1 ? "" : "s"} to make the unit tests test more - the coding agent improves them`,
-    );
-    earlier = problems;
-    const pitfalls = readNotes(options.buildDir).pitfalls;
-    await options.send(unitReviewFeedbackPrompt(problems));
-    // Every problem answered - fixed, or declined and why - so the reviewer knows what became of each: sent back once.
-    if (options.work !== undefined && options.askForAnswers !== false) {
-      const missing = unanswered(options.work.peek(), problems.length);
-      if (missing.length > 0) await options.send(unansweredPrompt(missing));
-    }
-    // The lesson, left for the agents after it: the next functionality's tests start from it.
-    await reflectOnReview(options.buildDir, pitfalls, options.send);
+    const problems = await history.assess(review.problems, "unit", options.stage, () => ({
+      subject: `the code and unit tests of ${options.what}`,
+      workdir: options.buildDir,
+      read: [options.buildDir],
+      uphold: renderPrompt("regenerate/unit-review-uphold"),
+      changed,
+      spec: `<specification>\n${options.spec.trim()}\n</specification>`,
+      code,
+      label: `${options.label} unit test`,
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
+    }));
+    if (!problems) return { passed: true, waived: history.waived, reviews: reviews + 1 };
+    await addressUnitReview(options, problems);
     if (!(await options.untilPassing())) return { passed: false, problems, reviews: reviews + 1 };
   }
   // An optimiser, not a gate: what the last review sent back was worked on and the unit tests pass - it is not reviewed again.
@@ -379,8 +321,32 @@ async function reviewLoop(
   recordNote(
     options.buildDir,
     "pitfalls",
-    `the unit tests went on after ${UNIT_REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again: ${said(earlier ?? [])}`,
+    `the unit tests went on after ${UNIT_REVIEW_LIMIT} reviews, the last one's problems worked on but not reviewed again: ${reviewSummary(history.earlier ?? [])}`,
     `${options.label} unit tests`,
   );
-  return { passed: true, waived: [...waived, ...(earlier ?? [])], reviews: UNIT_REVIEW_LIMIT };
+  return { passed: true, waived: [...(history.waived ?? []), ...(history.earlier ?? [])], reviews: UNIT_REVIEW_LIMIT };
+}
+
+function unitFeedbackStage(problems: UnitReviewProblem[]) {
+  const blocking = problems.filter((problem) => problem.blocking === true);
+  const wrong = problems.filter((problem) => problem.kind === "wrong");
+  reportActivity(`  the review found ${problems.length} problem${problems.length === 1 ? "" : "s"}: ${problems[0]!.what.slice(0, 140)}`);
+  return wrong.length > 0
+    ? `the review found ${wrong.length} place${wrong.length === 1 ? "" : "s"} where the code does not do what the spec says - the coding agent fixes the code${problems.length > wrong.length ? " and its tests" : ""}`
+    : blocking.length > 0
+      ? `the review found ${blocking.length} behaviour${blocking.length === 1 ? "" : "s"} of the spec not yet tested - the coding agent completes the unit tests`
+      : `the review found ${problems.length} way${problems.length === 1 ? "" : "s"} to make the unit tests test more - the coding agent improves them`;
+}
+
+async function addressUnitReview(options: Parameters<typeof untilUnitTestsReviewed>[0], problems: UnitReviewProblem[]) {
+  options.stage(unitFeedbackStage(problems));
+  const pitfalls = readNotes(options.buildDir).pitfalls;
+  await options.send(unitReviewFeedbackPrompt(problems));
+  // Every problem answered - fixed, or declined and why - so the reviewer knows what became of each: sent back once.
+  if (options.work !== undefined && options.askForAnswers !== false) {
+    const missing = unanswered(options.work.peek(), problems.length);
+    if (missing.length > 0) await options.send(unansweredPrompt(missing));
+  }
+  // The lesson, left for the agents after it: the next functionality's tests start from it.
+  await reflectOnReview(options.buildDir, pitfalls, options.send);
 }
