@@ -6,6 +6,8 @@ This is turri's core, the package `@turri-dev/core`: turri without its terminal 
 npm run check       # local equivalent of the main CI job
 npm run check:full  # includes the packed consumer check too
 npm run lint        # ESLint, with type-aware rules for source and Vitest
+npm run complexity  # rank production functions above the limits
+npm run complexity:check # check for regressions and stale allowances
 npm run test:architecture # only the architecture checks
 npm run typecheck   # strict checks for source, tests and Vitest configuration
 npm run format      # apply the pinned Prettier version to TypeScript
@@ -15,7 +17,7 @@ npm run test:package # exercise the consumer contract
 npm test            # the whole suite, about a minute
 ```
 
-`npm run check` stops at the first failure: Prettier, TypeScript, ESLint, API reports, consumer import boundaries, then Vitest (including architecture). `npm run check:full` follows that with the packed consumer contract, reusing the build from `api:check`. Neither command calls a model or runs mutation testing.
+`npm run check` stops at the first failure: Prettier, TypeScript, ESLint, complexity, API reports, consumer import boundaries, then Vitest (including architecture). `npm run check:full` follows that with the packed consumer contract, reusing the build from `api:check`. Neither command calls a model or runs mutation testing.
 
 Prettier owns layout. ESLint checks for mistakes such as duplicate imports, unreachable code, unhandled promises and unnecessary type assertions. Run `npm run lint` from the repository root; warnings also fail the check. The scripts and packed consumer fixtures get syntax checks without loading the test TypeScript project.
 
@@ -24,6 +26,16 @@ Prettier owns layout. ESLint checks for mistakes such as duplicate imports, unre
 The suite runs the projects' testing scripts on this machine, as turri does. The fixture scripts stage each run in a folder of their own, as test files running side by side would otherwise share one.
 
 `.github/workflows/test.yml` checks pull requests and pushes to `main`. It runs the packed consumer on the minimum supported Node (22.19), and the source checks and suite on Node 24. `.github/workflows/commits.yml` checks that a pull request's commits are Conventional Commits with no fixup or merge commit. See [contributing](../CONTRIBUTING.md).
+
+## Complexity
+
+`npm run complexity` ranks functions in `src/` by SonarJS cognitive complexity. The limits are **100 lines**, **20 cyclomatic**, **15 cognitive**, **4 levels of nesting** and **5 parameters**. Lines include nested functions but exclude blanks and comment-only lines. The other measurements belong to each function separately. Tests are outside these limits.
+
+`complexity-baseline.json` records only the metrics that exceed their limits. A function with 120 lines and otherwise ordinary scores may stay at 120 lines, but it cannot grow to 121 or exceed another limit. Improvements never offset regressions elsewhere.
+
+1. Run `npm run complexity:check`. A regression names the function, metric, measured value and allowance. Simplify the behaviour that made the score go up.
+2. After improving or removing an over-limit function, run `npm run complexity:update`. It refuses increases and only lowers or removes allowances. Include the smaller baseline in the same change. CI fails on stale allowances too.
+3. Names use the repository-relative path and enclosing functions, not line numbers. A move or rename is a new function. Repeated anonymous callbacks with the same label are numbered in source order; prefer a meaningful name when they become hard to tell apart.
 
 ## Mutation testing
 
@@ -85,6 +97,31 @@ The workflow signs in to npm with npm's trusted publishing (OIDC), not a token: 
 | `src/api/` | 3 | the five public entries - `session.ts` (`.`), `plain.ts`, `project.ts`, `models.ts`, `system.ts` - each a pure list of named exports, reported in `api/` |
 | `tests/architecture/` | - | library boundaries (`boundary.test.ts`), terminal separation (`terminal.test.ts`), isolated imports (`module-load.test.ts`) and test ownership (`test-layout.test.ts`) |
 | `genome/` | - | what turri knows and can do: `genome/skills/`, the skill library, `genome/rules/`, the \*\*\*plain authoring rules, and `genome/prompts/`, what turri's agents are told |
+
+### Reading a regeneration from start to finish
+
+Start with `session/contracts.ts` for what a front end can ask and observe. `session/session.ts` wires those operations to the core. `session-watch.ts` owns the timers that refresh the map and project files; `session-events.ts` delivers events, `dialogs.ts` adapts the host's questions and `session-skills.ts` runs skills outside chats.
+
+| Question | Where to read |
+| --- | --- |
+| How does a chat start work? | `chat/extension.ts` registers the tools. `chats.ts` routes work between chats; `chat-contracts.ts` defines the host and driver interfaces, `chat-lifecycle.ts` handles opening and interruption. `cultivate.ts` runs a skill or delegates to `background-runner.ts`. |
+| Which settings apply? | `project/config.ts` resolves precedence. `config-files.ts` finds and migrates files, `config-module.ts` selects and pins a module, `config-read.ts` decodes YAML against `config-schema.ts`, `config-models.ts` resolves roles and `config-diagnostics.ts` explains invalid settings. |
+| What needs building? | `pulses/loop.ts` owns the registry of tracked modules and the one-at-a-time tick. `loop-state.ts` defines the state and reads records, `loop-conformance.ts` selects tests, `loop-drift.ts` reports differences without scheduling and `loop-status.ts` projects live state into rows and map entries. |
+| Who decides what runs next? | `pulses/loop-planning.ts` checks prerequisites, reconciles running work and requests a plan. `plan/chunk-plan.ts` groups changes. `chunk-agents.ts` asks models, `chunk-answers.ts` validates their answers and `chunk-draft.ts` checks the complete draft before turning it into steps. |
+| What happens during a pulse? | `pulses/loop-jobs.ts` starts and settles a pulse, including rollback and halts. `pulses/jobs.ts` holds the lanes and run slot across attempts. `pulses/job-attempts.ts` handles retries, diagnosis and testing script repairs. `agent/pi.ts` drives each agent. `turn-clock.ts` tracks deadlines, `turn-state.ts` tracks identity and stops, `tool-guard.ts` limits repeated calls, `provider-payload.ts` adapts requests and `compaction.ts` manages context. |
+| What lands? | `regenerate/spec-diff.ts` reads the change, `regenerate.ts` drives the coding and unit-test loop, `land-change.ts` commits the verified result and `plain-diff-result.ts` describes it. `conformance/conformance.ts` owns the separate black-box test loop. `conformance-spec.ts` identifies the affected specs, `test-labels.ts` identifies missing or stale labels and `suite-review.ts` keeps the reviewer's history. |
+
+## Capturing the core with turri
+
+The goal is to review one piece of code beside its \*\*\*plain, regenerate it and replace that piece alone. The rest of turri must still work with it. A good boundary lets the person explain what the piece promises, which inputs it owns and what can go wrong without following calls through the whole harness.
+
+Start with a small, deterministic capability. For example, `checkNode`, `verdictOf` and `describeChecks` in `system/checks.ts` can be exercised through `system/index.ts`. Keep the host's version lookup outside the verdict rules. A library is a useful starting point, not a requirement to capture all of it in one module. Extract a smaller piece when its contract can stand alone.
+
+1. **Keep a reference.** Pin the core, CLI, test suite, dependencies and fixtures. Run the original first. Use an isolated checkout for the replacement, with the original available to restore.
+2. **Review the contract.** Describe inputs, results, errors, side effects, persisted formats and ordering in the \*\*\*plain. Review concrete examples against the original. Specify observable behaviour, not private helpers or algorithms. Name the lower-level contracts the piece consumes.
+3. **Run the same checks on both implementations.** Keep the original contract tests outside the regenerated files. Exercise the library through its named interface. A test that imports or mocks a private file can help diagnose a failure, but requiring that private file in a replacement would accidentally specify its layout.
+4. **Swap just the implementation.** Verify the candidate is actually loaded and the original is not available as a fallback. Keep callers, fixtures and expectations fixed. Run the component checks, affected callers, `npm run check:full` and the relevant scenarios in `turri-e2e`. Before accepting the swap, compare full E2E results with the reference.
+5. **Resolve differences before moving on.** Compare outcomes, events, files, history and recovery, not model prose, exact timings or generated code bytes. A scenario that never reached the behaviour is unverified. Reproduce mismatches with a small deterministic test and correct the spec, implementation or independently demonstrated test defect. Regenerate from the corrected spec rather than patching generated output. An intended behaviour change belongs in a separate change to the reference first.
 
 ## Test layout
 
