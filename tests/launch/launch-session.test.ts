@@ -38,6 +38,41 @@ function landed(id: string, sequence: number, patch: string[]): { job: Job; comm
 }
 
 describe("what the sentinel is told runs for a pulse", () => {
+  it("keeps both early callers waiting through the commit announcement until its launch settles", async () => {
+    const launches = createSessionLaunches({ cwd: dir, jobs: { list: () => [] } as unknown as JobRegistry, model: () => undefined, onChange: () => {} });
+    const pulse = landed("p1", 1, ["greet"]);
+    const ready: string[] = [];
+    const callers = ["first", "second"].map((name) => launches.readyFor(pulse.job).then(() => ready.push(name)));
+    await settle();
+    expect(ready).toEqual([]);
+    expect(() => launches.resumeText({ job: pulse.job })).toThrow("turri has no commit for pulse p1.");
+    launches.landed({ ...pulse, plainFile: join(dir, "app.plain"), moduleName: "app", title: "p1" });
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    expect(ready).toEqual([]);
+    held.shift()!();
+    await Promise.all(callers);
+    expect(ready).toEqual(["first", "second"]);
+    expect(launches.tryIt?.({ job: pulse.job })).toBe("runs");
+  });
+
+  it("stops waiting after ten seconds without inventing a launch for a missing commit", async () => {
+    const launches = createSessionLaunches({ cwd: dir, jobs: { list: () => [] } as unknown as JobRegistry, model: () => undefined, onChange: () => {} });
+    const { job } = landed("p1", 1, ["greet"]);
+    vi.useFakeTimers();
+    try {
+      const ready = vi.fn();
+      const waiting = launches.readyFor(job).then(ready);
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(ready).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await waiting;
+      expect(launches.forPulse(job)).toEqual({ later: [], laterSpecs: [], running: [] });
+      expect(launches.track.list()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("names the launch that holds it, the pulses after it that launch holds too, and what of its own they changed again", async () => {
     const jobs: Job[] = [];
     const launches = createSessionLaunches({ cwd: dir, jobs: { list: () => jobs } as unknown as JobRegistry, model: () => undefined, onChange: () => {} });
@@ -140,6 +175,13 @@ describe("what a host's check is tested in", () => {
 
     // As /halt launched does once the servers are stopped: nothing of the launch runs.
     expect(launches.track.halted("app")).toEqual(["launch-1"]);
+    await expect(launches.readyFor(pulse.job)).resolves.toBeUndefined();
+    expect(launches.forPulse(pulse.job)).toMatchObject({ stopped: true, commit: pulse.commit });
+    expect(launches.tryIt?.({ job: pulse.job })).toBeUndefined();
+    expect(() => launches.resumeText({ job: pulse.job })).toThrow(
+      `nothing of app runs - no launch holds pulse p1's commit ${pulse.commit.slice(0, 7)}, and none that would is waiting.`,
+    );
+    expect(() => launches.resumeText({ check })).toThrow("nothing of app runs any more to test check c1 in.");
 
     await expect(launches.readyForCheck(check)).rejects.toThrow("nothing of app is launched to test it in - ask the chat to try it first, which launches it.");
     expect(launches.track.request({ plainFile: join(dir, "app.plain"), cause: {} }).already).toBe(false);

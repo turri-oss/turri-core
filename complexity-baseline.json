@@ -38,7 +38,6 @@
   "src/codebase/lineage.ts::startWork": {"cognitive":22},
   "src/conformance/conformance-memento.ts::mementoText": {"params":7},
   "src/context/activity.ts::describeToolCall": {"cyclomatic":34},
-  "src/launch/launch-session.ts::createSessionLaunches": {"lines":184},
   "src/launch/launch-tools.ts::launchTool::launch.execute": {"cognitive":17},
   "src/launch/launch-track.ts::launchText": {"cognitive":19},
   "src/launch/launch.ts::stopLeftBehind": {"cognitive":22},

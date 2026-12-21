@@ -81,7 +81,7 @@ export interface SessionLaunches extends SentinelLaunches {
 /** How long a pulse that landed is waited for to say its commit: the loop says it as the pulse settles. */
 const COMMIT_WAIT_MS = 10_000;
 
-export function createSessionLaunches(options: {
+interface SessionLaunchOptions {
   cwd: string;
   jobs: JobRegistry;
   /** The launch agent's model: the coding model of the codebase. */
@@ -89,9 +89,9 @@ export function createSessionLaunches(options: {
   onChange: (launch: Launch) => void;
   /** A launch's agent said more, as it streams. */
   onOutput?: (launch: Launch, text: string) => void;
-}): SessionLaunches {
-  const landedPulses = new Map<string, Landed>();
-  const waiters = new Map<string, Array<() => void>>();
+}
+
+function startLaunchTrack(options: SessionLaunchOptions): LaunchTrack {
   const track = createLaunchTrack({
     cwd: options.cwd,
     run: (launch, code, signal, freed) => {
@@ -111,6 +111,13 @@ export function createSessionLaunches(options: {
   });
   // What an earlier session's launches left running holds the ports this one's need: stopped as the session starts.
   void track.sweep().catch(() => undefined);
+  return track;
+}
+
+export function createSessionLaunches(options: SessionLaunchOptions): SessionLaunches {
+  const landedPulses = new Map<string, Landed>();
+  const waiters = new Map<string, Array<() => void>>();
+  const track = startLaunchTrack(options);
 
   /** Whether the pulse's module launches what lands: its config as the pulse was queued with it. */
   const launchesAfter = (job: Job) => {
@@ -136,37 +143,6 @@ export function createSessionLaunches(options: {
     return landedPulses.get(job.id);
   };
 
-  const short = (commit: string) => commit.slice(0, 7);
-
-  /** The last launch that took the codebase's code on - its own, or one of a module built on it - none superseded. */
-  const lastFor = (codebase: string) =>
-    [...track.list()].reverse().find((launch) => launch.status !== "superseded" && track.replacing(launch).includes(codebase));
-  /** The person stopped the last launch of the codebase's code: nothing of it runs. */
-  const stoppedLast = (codebase: string) => lastFor(codebase)?.status === "stopped";
-
-  /** Throws when what runs of the codebase's code does not hold the pulse's commit. */
-  const mustHold = (job: Job, landing: Landed) => {
-    const runs = track.runs(landing.codebase);
-    if (runs === undefined) {
-      const last = lastFor(landing.codebase);
-      const by = last?.replacedBy !== undefined ? track.list().find((launch) => launch.id === last.replacedBy) : undefined;
-      if (last !== undefined && by !== undefined && by.codebase !== last.codebase) {
-        throw new Error(
-          `what ${last.codebase}'s launch ${last.id} started was stopped for ${by.codebase}'s launch ${by.id}, which needed what it held - nothing of ${landing.codebase} runs to test pulse ${job.id} in.`,
-        );
-      }
-      throw new Error(
-        `nothing of ${landing.codebase} runs - no launch holds pulse ${job.id}'s commit ${short(landing.commit)}, and none that would is waiting.`,
-      );
-    }
-    if (!track.holds(landing.codebase, landing.commit)) {
-      throw new Error(
-        `what runs of ${landing.codebase} is ${runs.codebase === landing.codebase ? "its" : `${runs.codebase}'s`} commit ${runs.short}, which does not hold pulse ${job.id}'s commit ${short(landing.commit)} - and no launch that would is waiting.`,
-      );
-    }
-    return runs;
-  };
-
   return {
     track,
     landed({ job, plainFile, moduleName, commit, title }) {
@@ -190,8 +166,8 @@ export function createSessionLaunches(options: {
       const landing = await landingOf(job);
       if (landing === undefined || landing.launch === undefined) return;
       await track.settled(landing.codebase);
-      if (stoppedLast(landing.codebase)) return;
-      mustHold(job, landing);
+      if (lastFor(track, landing.codebase)?.status === "stopped") return;
+      mustHold(track, job, landing);
     },
     async readyForCheck(check) {
       await track.settled(check.module);
@@ -214,28 +190,7 @@ export function createSessionLaunches(options: {
       if (landing.notAsked !== undefined) return { ...base, notAsked: landing.notAsked };
       if (landing.launch === undefined) return { ...base, off: true };
       if (launch === undefined || !track.holds(landing.codebase, landing.commit)) return { ...base, stopped: true };
-      // The pulses that landed after it, which what runs holds too - of its codebase, or of one built on it: what they
-      // changed is theirs to test.
-      const at = (codebase: string) => join(dirname(launch.moduleDir), codebase);
-      const later = options.jobs
-        .list()
-        .filter((other) => {
-          const theirs = landedPulses.get(other.id);
-          return (
-            other.id !== job.id &&
-            theirs !== undefined &&
-            theirs.commit !== landing.commit &&
-            holdsAcross(
-              { codebase: landing.codebase, commit: landing.commit },
-              { codebase: theirs.codebase, moduleDir: at(theirs.codebase), commit: theirs.commit },
-            ) &&
-            holdsAcross({ codebase: theirs.codebase, commit: theirs.commit }, { codebase: launch.codebase, moduleDir: launch.moduleDir, commit: launch.commit })
-          );
-        })
-        .sort((a, b) => a.sequence - b.sequence);
-      const key = (spec: PulseSpec) => `${spec.module}:${spec.funcId}`;
-      const theirs = new Set(later.flatMap((other) => specsOf(other).map(key)));
-      return { ...base, launch, later, laterSpecs: specsOf(job).filter((spec) => theirs.has(key(spec))) };
+      return { ...base, launch, ...laterChanges(job, landing, launch, options.jobs, landedPulses) };
     },
     tryIt(work) {
       let launch: Launch | undefined;
@@ -249,38 +204,94 @@ export function createSessionLaunches(options: {
       return launch?.status === "launched" && said !== undefined && said !== "" ? said : undefined;
     },
     resumeText(work) {
-      if ("job" in work) {
-        const landing = landedPulses.get(work.job.id);
-        if (landing === undefined) throw new Error(`turri has no commit for pulse ${work.job.id}.`);
-        const launch = mustHold(work.job, landing);
-        const why = launchText(launch);
-        return formatPrompt("sentinel/resumed-pulse", {
-          codebase: launch.codebase,
-          short: launch.short,
-          id: launch.id,
-          failed: launch.status === "failed",
-          job: work.job.id,
-          commit: short(landing.commit),
-          builtOn: launch.codebase !== landing.codebase,
-          landing: landing.codebase,
-          saidWhy: why !== "",
-          why,
-          runs: launch.status === "failed" ? "" : whatRuns(runningLaunched(launch.codebase), launchedDir(launch)).join("\n"),
-        });
-      }
-      const runs = track.runs(work.check.module);
-      const running = runningLaunched(runs?.codebase ?? work.check.module);
-      if (runs === undefined && running.length === 0) throw new Error(`nothing of ${work.check.module} runs any more to test check ${work.check.id} in.`);
-      return formatPrompt("sentinel/resumed-check", {
-        hasRuns: runs !== undefined,
-        codebase: runs?.codebase ?? "",
-        short: runs?.short ?? "",
-        builtOn: runs !== undefined && runs.codebase !== work.check.module,
-        module: work.check.module,
-        runs: whatRuns(running, runs !== undefined ? launchedDir(runs) : undefined).join("\n"),
-      });
+      return "job" in work ? resumedPulse(track, work.job, landedPulses.get(work.job.id)) : resumedCheck(track, work.check);
     },
   };
+}
+
+const short = (commit: string) => commit.slice(0, 7);
+
+/** The last launch that took the codebase's code on - its own, or one of a module built on it - none superseded. */
+function lastFor(track: LaunchTrack, codebase: string): Launch | undefined {
+  return [...track.list()].reverse().find((launch) => launch.status !== "superseded" && track.replacing(launch).includes(codebase));
+}
+
+/** Throws when what runs of the codebase's code does not hold the pulse's commit. */
+function mustHold(track: LaunchTrack, job: Job, landing: Landed): Launch {
+  const runs = track.runs(landing.codebase);
+  if (runs === undefined) {
+    const last = lastFor(track, landing.codebase);
+    const by = last?.replacedBy !== undefined ? track.list().find((launch) => launch.id === last.replacedBy) : undefined;
+    if (last !== undefined && by !== undefined && by.codebase !== last.codebase) {
+      throw new Error(
+        `what ${last.codebase}'s launch ${last.id} started was stopped for ${by.codebase}'s launch ${by.id}, which needed what it held - nothing of ${landing.codebase} runs to test pulse ${job.id} in.`,
+      );
+    }
+    throw new Error(`nothing of ${landing.codebase} runs - no launch holds pulse ${job.id}'s commit ${short(landing.commit)}, and none that would is waiting.`);
+  }
+  if (!track.holds(landing.codebase, landing.commit)) {
+    throw new Error(
+      `what runs of ${landing.codebase} is ${runs.codebase === landing.codebase ? "its" : `${runs.codebase}'s`} commit ${runs.short}, which does not hold pulse ${job.id}'s commit ${short(landing.commit)} - and no launch that would is waiting.`,
+    );
+  }
+  return runs;
+}
+
+/** What a launch holds beyond this pulse, in the order the pulses landed. */
+function laterChanges(job: Job, landing: Landed, launch: Launch, jobs: JobRegistry, landedPulses: ReadonlyMap<string, Landed>) {
+  const at = (codebase: string) => join(dirname(launch.moduleDir), codebase);
+  const later = jobs
+    .list()
+    .filter((other) => {
+      const theirs = landedPulses.get(other.id);
+      return (
+        other.id !== job.id &&
+        theirs !== undefined &&
+        theirs.commit !== landing.commit &&
+        holdsAcross(
+          { codebase: landing.codebase, commit: landing.commit },
+          { codebase: theirs.codebase, moduleDir: at(theirs.codebase), commit: theirs.commit },
+        ) &&
+        holdsAcross({ codebase: theirs.codebase, commit: theirs.commit }, { codebase: launch.codebase, moduleDir: launch.moduleDir, commit: launch.commit })
+      );
+    })
+    .sort((a, b) => a.sequence - b.sequence);
+  const key = (spec: PulseSpec) => `${spec.module}:${spec.funcId}`;
+  const theirs = new Set(later.flatMap((other) => specsOf(other).map(key)));
+  return { later, laterSpecs: specsOf(job).filter((spec) => theirs.has(key(spec))) };
+}
+
+function resumedPulse(track: LaunchTrack, job: Job, landing: Landed | undefined): string {
+  if (landing === undefined) throw new Error(`turri has no commit for pulse ${job.id}.`);
+  const launch = mustHold(track, job, landing);
+  const why = launchText(launch);
+  return formatPrompt("sentinel/resumed-pulse", {
+    codebase: launch.codebase,
+    short: launch.short,
+    id: launch.id,
+    failed: launch.status === "failed",
+    job: job.id,
+    commit: short(landing.commit),
+    builtOn: launch.codebase !== landing.codebase,
+    landing: landing.codebase,
+    saidWhy: why !== "",
+    why,
+    runs: launch.status === "failed" ? "" : whatRuns(runningLaunched(launch.codebase), launchedDir(launch)).join("\n"),
+  });
+}
+
+function resumedCheck(track: LaunchTrack, check: LaunchCheckTarget): string {
+  const runs = track.runs(check.module);
+  const running = runningLaunched(runs?.codebase ?? check.module);
+  if (runs === undefined && running.length === 0) throw new Error(`nothing of ${check.module} runs any more to test check ${check.id} in.`);
+  return formatPrompt("sentinel/resumed-check", {
+    hasRuns: runs !== undefined,
+    codebase: runs?.codebase ?? "",
+    short: runs?.short ?? "",
+    builtOn: runs !== undefined && runs.codebase !== check.module,
+    module: check.module,
+    runs: whatRuns(running, runs !== undefined ? launchedDir(runs) : undefined).join("\n"),
+  });
 }
 
 /** A pulse's functional specs, every case. */
