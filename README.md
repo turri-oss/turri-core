@@ -41,7 +41,7 @@ const chat = await turri.chats.open();
 await chat.session.prompt("Build the todo app");
 ```
 
-The package is ESM only, with TypeScript declarations, for Node 22.19 or newer. A front end and the core share one `@earendil-works/pi-coding-agent` peer (1.6.0). The harness uses git and bash. A 0.x release may change the API - see [the core](docs/core.md) for the whole interface and [CHANGELOG.md](CHANGELOG.md) for what changed.
+The package is ESM only, with TypeScript declarations, for Node 22.19 or newer. A front end and the core share one `@earendil-works/pi-coding-agent` peer (1.10.0). The harness uses git and bash. A 0.x release may change the API - see [the core](docs/core.md) for the whole interface and [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ## Working on it
 

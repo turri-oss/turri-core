@@ -49,7 +49,7 @@ The package on npm is built: `npm run build` compiles `src/` into `dist/`, file 
 
 An intentional change to a public signature comes with its `api/*.api.md` diff. Run `npm run api:report` to regenerate the reports and review the affected entries. CI uses `npm run api:check` to compare without approving changes.
 
-The TypeScript consumer uses `strict`, `module: NodeNext` and `skipLibCheck: true`. pi 1.6.0's generated provider declarations import JSON without the import attributes NodeNext checks; `skipLibCheck` skips those dependency diagnostics. The consumer's own calls and the types it reads from the core are still checked.
+The TypeScript consumer uses `strict`, `module: NodeNext` and `skipLibCheck: true`. pi 1.10.0's generated provider declarations import JSON without the import attributes NodeNext checks; `skipLibCheck` skips those dependency diagnostics. The consumer's own calls and the types it reads from the core are still checked.
 
 `npm run test:package` installs the tarball with the locked dependencies in a temporary consumer, typechecks it and opens a chat through the shared pi peer. To check literal imports in a checkout of either consumer, run `node scripts/check-consumer-imports.mjs ../turri-cli/src ../turri-app/engine`. A relative import into the core also crosses the boundary.
 
