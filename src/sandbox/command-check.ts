@@ -748,9 +748,7 @@ function readsGitHistory(segment: string): string | undefined {
 
 /** Check one command line against a role's fence: `{ ok: true }`, or which rule it breaks and what to do instead. */
 export function checkCommand(command: string, fence: CommandFence): CheckResult {
-  const paths = new Paths(fence.platform ?? (process.platform === "win32" ? "win32" : "posix"));
-  const readable = [...fence.read, ...fence.write, ...(fence.writable ?? []), ...(fence.readable ?? []), ...(paths.win ? [] : DEVICES)];
-  const writable = [...fence.write, ...(fence.writable ?? []), ...(paths.win ? [] : DEVICES)];
+  const commandPaths = new CommandPaths(fence);
 
   if (command.includes(RECORD_FILE)) {
     return refusal(
@@ -774,6 +772,10 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
     }
   }
 
+  return checkPrograms(command) ?? commandPaths.check(command);
+}
+
+function checkPrograms(command: string): CheckResult | undefined {
   // Installs and kills, a simple command at a time; downloads run as programs, on the whole line.
   if (runsDownload(command)) return refusal("install", installReason("it runs a script downloaded from the web"));
   if (KILL_BY_LOOKUP.test(command) || LOOKUP_TO_KILL.test(command)) return refusal("kill", killReason());
@@ -790,14 +792,66 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
       return refusal("kill", killReason());
     }
   }
+  return undefined;
+}
 
-  // Paths, a simple command at a time from where the cds before it left it - read as the shell reads its operators, with
-  // the variables the line set itself. A cd the line cannot tell - `cd "$(mktemp -d)"` - leaves the folder unknown: what
-  // is named from it is told apart at run time, by the sandbox. A program's here-document is checked for its paths alone.
-  const { code, bodies } = readShell(command);
-  const known: Known = new Map();
-  let cwd: string | undefined = fence.cwd;
-  const outside = (word: string): CheckResult | undefined => {
+/** The paths one command line can reach, following its assignments and changes of folder in order. */
+class CommandPaths {
+  private readonly fence: CommandFence;
+  private readonly paths: Paths;
+  private readonly readable: string[];
+  private readonly writable: string[];
+  private readonly known: Known = new Map();
+  private cwd: string | undefined;
+
+  constructor(fence: CommandFence) {
+    this.fence = fence;
+    this.paths = new Paths(fence.platform ?? (process.platform === "win32" ? "win32" : "posix"));
+    this.readable = [...fence.read, ...fence.write, ...(fence.writable ?? []), ...(fence.readable ?? []), ...(this.paths.win ? [] : DEVICES)];
+    this.writable = [...fence.write, ...(fence.writable ?? []), ...(this.paths.win ? [] : DEVICES)];
+  }
+
+  check(command: string): CheckResult {
+    const { code, bodies } = readShell(command);
+    this.cwd = this.fence.cwd;
+    let at = 0;
+    for (const body of [...bodies, { from: code.length, to: code.length }]) {
+      for (const segment of code.slice(at, body.from).split(/&&|\|\||[;\n]/)) {
+        const refused = this.checkReads(segment) ?? this.checkRelativePaths(segment) ?? this.checkWrites(segment);
+        if (refused !== undefined) return refused;
+        this.advance(segment);
+      }
+      // A program's here-document is checked for its paths alone.
+      const refused = this.checkReads(code.slice(body.from, body.to));
+      if (refused !== undefined) return refused;
+      at = body.to;
+    }
+    return { ok: true };
+  }
+
+  private checkReads(text: string): CheckResult | undefined {
+    for (const word of pathWords(text, this.paths, this.fence)) {
+      const refused = this.outside(word);
+      if (refused !== undefined) return refused;
+    }
+    return undefined;
+  }
+
+  private checkRelativePaths(segment: string): CheckResult | undefined {
+    const { fence } = this;
+    // A folder closed inside the roots is reached by a relative path too: `cat plain/app.plain`.
+    if ((fence.closed ?? []).length + (fence.sealed ?? []).length > 0) {
+      for (const word of relativeWords(segment)) {
+        const refused = this.outside(word);
+        if (refused !== undefined && refused.ok === false && (refused.reason.includes("***plain project") || refused.reason.includes("from scratch")))
+          return refused;
+      }
+    }
+    return undefined;
+  }
+
+  private outside(word: string): CheckResult | undefined {
+    const { cwd, fence, paths, known, readable } = this;
     const target = resolveWord(word, cwd, fence, paths, known);
     if (target !== undefined && paths.inside(target, fence.sealed ?? []) && !paths.inside(target, fence.writable ?? [])) {
       return refusal(
@@ -816,54 +870,42 @@ export function checkCommand(command: string, fence: CommandFence): CheckResult 
       "path",
       `\`${word}\` is outside what this command may reach (${target}). ${reach(fence)} Everything you need from outside them is in your prompt.`,
     );
-  };
-  let at = 0;
-  for (const body of [...bodies, { from: code.length, to: code.length }]) {
-    for (const segment of code.slice(at, body.from).split(/&&|\|\||[;\n]/)) {
-      for (const word of pathWords(segment, paths, fence)) {
-        const refused = outside(word);
-        if (refused !== undefined) return refused;
-      }
-      // A folder closed inside the roots is reached by a relative path too: `cat plain/app.plain`.
-      if ((fence.closed ?? []).length + (fence.sealed ?? []).length > 0) {
-        for (const word of relativeWords(segment)) {
-          const refused = outside(word);
-          if (refused !== undefined && refused.ok === false && (refused.reason.includes("***plain project") || refused.reason.includes("from scratch")))
-            return refused;
-        }
-      }
-      for (const word of writeTargets(segment)) {
-        if (isCredentialFile(word)) {
-          return refusal(
-            "credential",
-            `${word.split(/[\\/]/).pop()} holds credentials, and they are the person's to provide - never an agent's to write, not even a placeholder. If the software needs one that is missing, say so and name the variable.`,
-          );
-        }
-        const target = resolveWord(word, cwd, fence, paths, known);
-        if (target !== undefined && paths.inside(target, fence.readOnly ?? [])) {
-          return refusal(
-            "path",
-            `\`${word}\` is in the person's own git repository (${target}): it is read, never written. turri keeps the history of your work itself.`,
-          );
-        }
-        if (target !== undefined && !paths.inside(target, writable)) {
-          return refusal("path", `\`${word}\` is outside what this command may write (${target}). ${reach(fence)}`);
-        }
-      }
-      for (const [name, value] of assignments(segment) ?? []) known.set(name, expanded(value, fence, known));
-      const cd = programOf(segment);
-      if (cd?.program === "cd") {
-        const [to, ...more] = cd.args.filter((arg) => !/^-[LPe@]+$/.test(arg));
-        cwd = more.length > 0 || to === "-" ? undefined : to === undefined ? fence.home : resolveWord(to, cwd, fence, paths, known);
-      }
-    }
-    for (const word of pathWords(code.slice(body.from, body.to), paths, fence)) {
-      const refused = outside(word);
-      if (refused !== undefined) return refused;
-    }
-    at = body.to;
   }
-  return { ok: true };
+
+  private checkWrites(segment: string): CheckResult | undefined {
+    const { cwd, fence, paths, known, writable } = this;
+    for (const word of writeTargets(segment)) {
+      if (isCredentialFile(word)) {
+        return refusal(
+          "credential",
+          `${word.split(/[\\/]/).pop()} holds credentials, and they are the person's to provide - never an agent's to write, not even a placeholder. If the software needs one that is missing, say so and name the variable.`,
+        );
+      }
+      const target = resolveWord(word, cwd, fence, paths, known);
+      if (target !== undefined && paths.inside(target, fence.readOnly ?? [])) {
+        return refusal(
+          "path",
+          `\`${word}\` is in the person's own git repository (${target}): it is read, never written. turri keeps the history of your work itself.`,
+        );
+      }
+      if (target !== undefined && !paths.inside(target, writable)) {
+        return refusal("path", `\`${word}\` is outside what this command may write (${target}). ${reach(fence)}`);
+      }
+    }
+    return undefined;
+  }
+
+  // A cd the line cannot tell - `cd "$(mktemp -d)"` - leaves the folder unknown: what is named from it is told
+  // apart at run time, by the sandbox.
+  private advance(segment: string): void {
+    const { cwd, fence, paths, known } = this;
+    for (const [name, value] of assignments(segment) ?? []) known.set(name, expanded(value, fence, known));
+    const cd = programOf(segment);
+    if (cd?.program === "cd") {
+      const [to, ...more] = cd.args.filter((arg) => !/^-[LPe@]+$/.test(arg));
+      this.cwd = more.length > 0 || to === "-" ? undefined : to === undefined ? fence.home : resolveWord(to, cwd, fence, paths, known);
+    }
+  }
 }
 
 function installReason(why: string): string {

@@ -35,6 +35,43 @@ const refused = (command: string, fence: CommandFence = coder) => {
   return result.ok ? undefined : result;
 };
 
+describe("the first refusal a command reports", () => {
+  const scratch = { ...coder, sealed: [`${code}/.git`], closed: [`${code}/plain`] };
+
+  it.each([
+    ["git log; cat .turri.json", "record"],
+    ["brew install jq; git show HEAD", "history"],
+    ["cat ../config.yaml; git config --global user.name example; brew install jq", "system"],
+    ["touch .env; cat plain/app.plain", "credential"],
+    ["touch plain/.env", "path"],
+  ])("reports the highest priority rule for %s", (command, rule) => {
+    expect(refused(command, scratch)?.rule).toBe(rule);
+  });
+
+  it("keeps the folder and variables across a program's here-document when reporting a read-only write", () => {
+    const fence = { ...coder, readOnly: [`${code}/.git`] };
+    const command = "D=.git; cd -P $D; F=refs/main; python3 - <<'END'\nprint('done')\nEND\ntouch $F";
+    expect(checkCommand(command, fence)).toEqual({
+      ok: false,
+      rule: "path",
+      reason: `\`$F\` is in the person's own git repository (${code}/.git/refs/main): it is read, never written. turri keeps the history of your work itself.`,
+    });
+  });
+
+  it("recognises a sealed folder on Windows regardless of case, except for its writable cache", () => {
+    const win: CommandFence = {
+      platform: "win32",
+      cwd: "C:/App",
+      read: ["C:/App"],
+      write: ["C:/App"],
+      sealed: ["C:/App/Dist"],
+      writable: ["C:/App/Dist/cache"],
+    };
+    expect(refused("cat DIST/bundle.js", win)?.reason).toContain("from scratch");
+    expect(checkCommand("touch dist/CACHE/state", win)).toEqual({ ok: true });
+  });
+});
+
 describe("paths outside the role's roots", () => {
   it.each([
     ["an absolute path above the module", `cat ${project}/app.plain`],

@@ -106,7 +106,6 @@
   "src/sandbox/command-check.ts::readShell": {"cognitive":29},
   "src/sandbox/command-check.ts::maskQuotes": {"cognitive":24},
   "src/sandbox/command-check.ts::writeTargets": {"cyclomatic":24,"cognitive":27},
-  "src/sandbox/command-check.ts::checkCommand": {"lines":108,"cyclomatic":51,"cognitive":81,"depth":5},
   "src/sandbox/os-sandbox.ts::bubblewrapArgs": {"cognitive":20},
   "src/sandbox/shell.ts::sweepOrphanedGroups": {"cognitive":16},
   "src/sentinel/sentinel-check.ts::prepareCheck::withParseCache()": {"cyclomatic":21,"cognitive":26},
