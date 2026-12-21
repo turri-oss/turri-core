@@ -2,7 +2,7 @@ import { dirname, join, resolve } from "node:path";
 import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { PULSE_CHECKPOINT_MESSAGE, sendChatMessage } from "./chat-entries.ts";
-import { chatBusy } from "./chat-idle.ts";
+import { idleDelivery } from "./chat-idle.ts";
 import type { ChatLink } from "./chat-contracts.ts";
 import { ask, BEGIN, confinedTools, createExecutor } from "../agent/index.ts";
 import { describeAgents, withActivity } from "../context/index.ts";
@@ -25,7 +25,6 @@ export const PULSE_CHECKPOINT_MS = 5 * 60 * 1000;
 export const SUBMIT_PULSE_CHECKPOINT = "submit_pulse_checkpoint";
 export const CHECKPOINT_CALLS = 20;
 
-const RECHECK_MS = 2000;
 const RECENT_TRANSCRIPT_ENTRIES = 10;
 const RECENT_ENTRY_CHARS = 800;
 
@@ -232,31 +231,11 @@ export function checkpointDelivery(
   context: () => ExtensionContext | undefined,
   getJob: (id: string) => Job | undefined,
 ): { put(job: Job, finding: PulseCheckpointFinding): void } {
-  const waiting: Array<{ job: Job; finding: PulseCheckpointFinding }> = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const later = (ms: number) => {
-    if (timer !== undefined) return;
-    timer = setTimeout(() => {
-      timer = undefined;
-      deliver();
-    }, ms);
-    timer.unref?.();
-  };
-
-  const deliver = () => {
-    // Drop any checkpoint whose pulse already finished while waiting for the chat to become idle.
-    for (let index = waiting.length - 1; index >= 0; index -= 1) {
-      const live = getJob(waiting[index]!.job.id) ?? waiting[index]!.job;
-      if (live.status !== "running") waiting.splice(index, 1);
-    }
-    if (waiting.length === 0) return;
-    if (chatBusy(link, context)) {
-      later(RECHECK_MS);
-      return;
-    }
-    const next = waiting.shift()!;
-    try {
+  const enqueue = idleDelivery<{ job: Job; finding: PulseCheckpointFinding }>(pi, link, context, {
+    take: "one",
+    current: ({ job }) => (getJob(job.id) ?? job).status === "running",
+    send(items) {
+      const next = items[0]!;
       sendChatMessage(
         pi,
         {
@@ -267,21 +246,11 @@ export function checkpointDelivery(
         },
         { triggerTurn: true, deliverAs: "followUp" },
       );
-      if (waiting.length > 0) later(RECHECK_MS);
-    } catch {
-      waiting.unshift(next);
-      later(RECHECK_MS);
-    }
-  };
-
-  pi.on("agent_settled", () => deliver());
-  pi.on("session_start", () => later(0));
-
+    },
+  });
   return {
     put(job, finding) {
-      if (job.status !== "running") return;
-      waiting.push({ job, finding });
-      later(0);
+      if (job.status === "running") enqueue({ job, finding });
     },
   };
 }

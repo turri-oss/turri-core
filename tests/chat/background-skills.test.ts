@@ -1,9 +1,28 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { ChatLink } from "../../src/chat/chat-contracts.ts";
 import { doneLine, failedTask, ownChanges, runDetails, skillRunDelivery, startedText } from "../../src/chat/background-skills.ts";
 
 describe("a skill run in the background", () => {
+  it("retries an undeliverable batch in order before newer messages", () => {
+    vi.useFakeTimers();
+    try {
+      const appendEntry = vi.fn().mockImplementationOnce(() => {
+        throw new Error("not bound");
+      });
+      const pi = { on: vi.fn(), appendEntry } as unknown as ExtensionAPI;
+      const link = { session: () => ({ isStreaming: false }) } as unknown as ChatLink;
+      const delivery = skillRunDelivery(pi, link, () => undefined);
+      delivery.put({ skill: "one", ok: true, line: "first" });
+      vi.advanceTimersByTime(0);
+      delivery.put({ skill: "two", ok: true, line: "second" });
+      vi.advanceTimersByTime(2000);
+      expect(appendEntry.mock.calls.map(([, entry]) => entry)).toEqual([{ text: "first" }, { text: "first" }, { text: "second" }]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("is said to be running as it starts - on which model, for which module - and the chat told to go on, not wait", () => {
     const text = startedText("implement-unit-testing-script", { model: "anthropic/claude-sonnet-5-5", plainFile: "app.plain", kind: "unit" });
     expect(text).toContain("implement-unit-testing-script is writing the unit testing script for app.plain in the background, on anthropic/claude-sonnet-5-5.");

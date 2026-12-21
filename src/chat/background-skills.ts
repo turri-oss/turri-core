@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { basename } from "node:path";
-import { chatBusy } from "./chat-idle.ts";
+import { idleDelivery } from "./chat-idle.ts";
 import type { ChatLink } from "./chat-contracts.ts";
 import type { ScriptKind } from "../project/index.ts";
 import { appendChatEntry, sendChatMessage, SKILL_RUN_ENTRY } from "./chat-entries.ts";
@@ -91,60 +91,28 @@ export function failedTask(skill: string, why: string, output: string | undefine
 /** The line drawn for a background run, in the transcript and in no model's context. */
 export { SKILL_RUN_ENTRY };
 
-/** How long an end waits before the chat is looked at again, while the person types or it cannot be told yet. */
-const RECHECK_MS = 2000;
-
 /** A chat's background runs' ends: held until it is idle - its agent done, nothing typed - then told together. */
 export function skillRunDelivery(pi: ExtensionAPI, link: ChatLink, context: () => ExtensionContext | undefined): { put(end: SkillRunEnd): void } {
-  const waiting: SkillRunEnd[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const later = (ms: number) => {
-    if (timer !== undefined) return;
-    timer = setTimeout(() => {
-      timer = undefined;
-      deliver();
-    }, ms);
-    timer.unref?.();
-  };
-
-  const deliver = () => {
-    if (waiting.length === 0) return;
-    if (chatBusy(link, context)) {
-      later(RECHECK_MS);
-      return;
-    }
-    const now = waiting.splice(0);
-    const failed = now.filter((end) => !end.ok && end.task !== undefined);
-    try {
-      for (const end of now.filter((end) => end.ok)) appendChatEntry(pi, SKILL_RUN_ENTRY, { text: end.line });
-      // A follow-up, never a steer: should a turn start in between, this waits for it to end.
-      if (failed.length > 0) {
-        sendChatMessage(
-          pi,
-          {
-            customType: SKILL_RUN_ENTRY,
-            content: failed.map((end) => end.task!).join("\n\n---\n\n"),
-            display: false,
-            details: { skills: failed.map((end) => end.skill), runs: failed.map((end) => ({ skill: end.skill, ...runDetails(end.kind, end.plainFile) })) },
-          },
-          { triggerTurn: true, deliverAs: "followUp" },
-        );
-      }
-    } catch {
-      // Not bound to its session yet: kept, and tried again.
-      waiting.unshift(...now);
-      later(RECHECK_MS);
-    }
-  };
-
-  pi.on("agent_settled", () => deliver());
-  pi.on("session_start", () => later(0));
-
   return {
-    put(end) {
-      waiting.push(end);
-      later(0);
-    },
+    put: idleDelivery<SkillRunEnd>(pi, link, context, {
+      take: "all",
+      send(now) {
+        const failed = now.filter((end) => !end.ok && end.task !== undefined);
+        for (const end of now.filter((end) => end.ok)) appendChatEntry(pi, SKILL_RUN_ENTRY, { text: end.line });
+        // A follow-up, never a steer: should a turn start in between, this waits for it to end.
+        if (failed.length > 0) {
+          sendChatMessage(
+            pi,
+            {
+              customType: SKILL_RUN_ENTRY,
+              content: failed.map((end) => end.task!).join("\n\n---\n\n"),
+              display: false,
+              details: { skills: failed.map((end) => end.skill), runs: failed.map((end) => ({ skill: end.skill, ...runDetails(end.kind, end.plainFile) })) },
+            },
+            { triggerTurn: true, deliverAs: "followUp" },
+          );
+        }
+      },
+    }),
   };
 }
