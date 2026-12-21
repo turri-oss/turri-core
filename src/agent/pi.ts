@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { watchTurn, seconds, formatLimit } from "./turn-clock.ts";
 import { join, resolve, sep, basename } from "node:path";
 import { PACKAGE_ROOT } from "../system/index.ts";
@@ -290,10 +291,11 @@ const TRANSIENT_PROVIDER_ERROR =
 async function waitOrStop(ms: number): Promise<void> {
   const stop = currentStopSignal();
   if (stop?.aborted) throw new JobStoppedError();
-  await new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    stop?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
-  });
+  try {
+    await delay(ms, undefined, { signal: stop });
+  } catch (error) {
+    if (!stop?.aborted) throw error;
+  }
   if (stop?.aborted) throw new JobStoppedError();
 }
 

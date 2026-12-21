@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -379,8 +380,6 @@ function signalGroup(pid: number, signal: NodeJS.Signals, members?: number[]): v
     }
   }
 }
-
-const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** Which of this turri's launched processes: by name, by module (or modules), by process group. Each given must match. */
 export interface LaunchedFilter {

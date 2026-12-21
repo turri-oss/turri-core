@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -135,7 +136,7 @@ export async function loopReply(loop: WorkLoop, statuses: ModuleStatus[], wait: 
       // A module held for a testing script being written - beside this call, by a skill run - starts once it is: a call
       // that waits waits for that too, rather than say it waits and end before its pulse runs.
       while (loop.status().some((status) => statuses.some((asked) => asked.plainFile === status.plainFile) && SCRIPT_WAIT.test(status.why ?? ""))) {
-        await new Promise((resolve) => setTimeout(resolve, SCRIPT_POLL_MS));
+        await delay(SCRIPT_POLL_MS);
         await loop.drain();
       }
     }
