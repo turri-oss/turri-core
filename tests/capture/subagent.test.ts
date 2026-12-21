@@ -26,8 +26,8 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
         task: opts.task,
         options: opts as unknown as Record<string, unknown>,
         asks: 0,
-        dispose() {},
-        abort: async () => {},
+        dispose: disposed,
+        abort: aborted,
       };
       sessions.push(session);
       return session;
@@ -41,7 +41,9 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   };
 });
 
-const { subagentTool, MAX_AT_ONCE } = await import("../../src/capture/subagent.ts");
+const { subagentTool, createSubagentRegistry, MAX_AT_ONCE } = await import("../../src/capture/subagent.ts");
+const disposed = vi.fn();
+const aborted = vi.fn(async () => {});
 
 let dir: string;
 beforeEach(() => {
@@ -49,6 +51,8 @@ beforeEach(() => {
   mkdirSync(join(dir, "app", "src"), { recursive: true });
   writeFileSync(join(dir, "app", "src", "main.py"), "print('hello')\n");
   sessions.length = 0;
+  disposed.mockClear();
+  aborted.mockClear();
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -123,6 +127,77 @@ describe("subagent", () => {
       "Sub-agent quiet ended without a result: it never called submit_subagent_result. Start it again with a narrower task.",
     );
     expect(sessions[0]!.asks).toBeGreaterThan(1);
+    expect(sessions[0]!.asks).toBe(7);
+  });
+
+  it("stops a queued writer without starting a session or creating its drafts", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    agent = async (session) => {
+      await held;
+      await tool("submit_subagent_result", session).execute("id", { result: "done" });
+    };
+    const running = Array.from({ length: MAX_AT_ONCE }, () => run({ task: "Look." }));
+    const registry = createSubagentRegistry();
+    const controller = new AbortController();
+    const writer = subagentTool({ cwd: dir, model: () => undefined, registry });
+    try {
+      const queued = writer.execute("q", { task: "Write.", writes: " drafts " }, controller.signal, undefined, {} as never);
+      expect(registry.list()[0]?.status).toBe("queued");
+      controller.abort();
+      const text = "Sub-agent drafts was stopped before it started.";
+      expect(await queued).toEqual({ content: [{ type: "text", text }], details: { failed: true } });
+      expect(registry.list()[0]).toMatchObject({ status: "stopped", error: text });
+      expect(existsSync(join(dir, "drafts"))).toBe(false);
+    } finally {
+      release();
+      await Promise.all(running);
+    }
+    expect(sessions).toHaveLength(MAX_AT_ONCE);
+  });
+
+  it("aborts a running session, discards a late submission and removes its copy after disposal", async () => {
+    const controller = new AbortController();
+    let copy = "";
+    let presentAtDisposal = false;
+    disposed.mockImplementationOnce(() => {
+      presentAtDisposal = existsSync(copy);
+    });
+    agent = async (session) => {
+      copy = String(session.options.cwd);
+      controller.abort();
+      await tool("submit_subagent_result", session).execute("id", { result: "late" });
+    };
+    const result = await run({ task: "Run.", folders: ["app"], shell: true, result_file: "notes/report.md" }, controller.signal);
+    expect(result.content[0]!.text).toBe("Sub-agent notes was stopped.");
+    expect(aborted).toHaveBeenCalledTimes(1);
+    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(presentAtDisposal).toBe(true);
+    expect(existsSync(copy)).toBe(false);
+    expect(existsSync(join(dir, "notes"))).toBe(false);
+  });
+
+  it("lets a shell writer read a second folder but only persist drafts, even when the turn fails", async () => {
+    const reference = join(dir, "reference", "facts.txt");
+    mkdirSync(join(dir, "reference"));
+    writeFileSync(reference, "facts");
+    const draft = join(dir, "drafts", "app.plain");
+    agent = async (session) => {
+      const read = tool("read", session);
+      const write = tool("write", session);
+      await expect(read.execute("id", { path: join(dir, "app", "src", "main.py") })).rejects.toThrow();
+      await expect(write.execute("id", { path: reference, content: "changed" })).rejects.toThrow();
+      const facts = await read.execute("id", { path: reference });
+      await write.execute("id", { path: draft, content: facts.content[0]!.text });
+      throw new Error("turn failed");
+    };
+    const result = await run({ task: "Draft.", folders: ["app", "reference"], shell: true, writes: "drafts" });
+    expect(result.content[0]!.text).toBe("Sub-agent drafts failed: turn failed");
+    expect(readFileSync(draft, "utf8")).toBe("facts");
+    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(existsSync(String(sessions[0]!.options.cwd))).toBe(false);
   });
 
   it("gives a shell in a copy of the codebase - never the original - and removes the copy when it ends", async () => {

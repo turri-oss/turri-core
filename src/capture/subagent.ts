@@ -301,172 +301,233 @@ export function subagentTool(deps: SubagentDeps): ToolDefinition {
     }),
     async execute(_id, params, signal, onUpdate, ctx) {
       const { cwd } = deps;
-      const folders = (params.folders !== undefined && params.folders.length > 0 ? params.folders : ["."]).map((folder) => resolve(cwd, folder));
-      const missing = folders.find((folder) => !existsSync(folder) || !statSync(folder).isDirectory());
-      if (missing !== undefined) return failed(`${missing} is not a folder: the sub-agent was not started. Give the folders it may read.`);
-      if (params.task.trim() === "") return failed("A sub-agent needs a task: its part, what to do, and what to return. Nothing was started.");
-      const writes = params.writes !== undefined && params.writes.trim() !== "" ? resolve(cwd, params.writes.trim()) : undefined;
-      const resultFile = params.result_file !== undefined && params.result_file.trim() !== "" ? resolve(cwd, params.result_file.trim()) : undefined;
-      // Named for its part: the folder it writes - a writer's chapter - else its result file, a note named for its folder.
-      const resultName = resultFile !== undefined ? basename(resultFile).replace(/\.[^.]+$/, "") : undefined;
-      const name =
-        params.name?.trim() ||
-        (writes !== undefined ? basename(writes) : undefined) ||
-        (resultName !== undefined && /^(note|result|report)$/.test(resultName) ? basename(dirname(resultFile!)) : resultName) ||
-        basename(folders[0]!);
-      const shown = (path: string) => slashed(relative(cwd, path)) || ".";
-      const requestedModel = deps.model(ctx);
-      const tracked = deps.registry?.enqueue({
-        name,
-        ...(currentChat()?.id !== undefined ? { chat: currentChat()!.id } : {}),
-        ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-        folders: folders.map(shown),
-        ...(writes !== undefined ? { writes: shown(writes) } : {}),
-        shell: params.shell === true,
-        ...(resultFile !== undefined ? { resultFile: shown(resultFile) } : {}),
-        task: params.task.trim(),
-      });
-
+      const assignment = resolveAssignment(cwd, params);
+      if (typeof assignment === "string") return failed(assignment);
+      const { name } = assignment;
+      const request: SubagentRequest = { ...assignment, shell: params.shell === true, model: deps.model(ctx) };
+      const tracked = enqueueSubagent(request, deps.registry);
+      const failure = (status: "failed" | "stopped", message: string) => {
+        if (tracked !== undefined) deps.registry?.finish(tracked.id, status, message);
+        return failed(message);
+      };
       let release: () => void;
       try {
         release = await slots.acquire(signal);
       } catch {
-        if (tracked !== undefined) deps.registry?.finish(tracked.id, "stopped", `Sub-agent ${name} was stopped before it started.`);
-        return failed(`Sub-agent ${name} was stopped before it started.`);
+        return failure("stopped", `Sub-agent ${name} was stopped before it started.`);
       }
       if (tracked !== undefined) deps.registry?.start(tracked.id);
-      const recent: string[] = [];
-      const update = (line?: string, recordInRegistry = true) => {
-        if (line !== undefined) {
-          recent.splice(0, recent.length, ...[...recent, line].slice(-5));
-          if (recordInRegistry && tracked !== undefined) deps.registry?.recordActivity(tracked.id, line);
-        }
-        onUpdate?.({ content: [{ type: "text", text: [`sub-agent ${name}`, ...recent.map((entry) => `  ${entry}`)].join("\n") }], details: {} });
-      };
+      const update = progressUpdates(name, onUpdate, deps.registry, tracked);
       update();
-      // Outside every project, the original's above all: a tool that looks up the folders for its manifest - uv, npm - finds
-      // the copy's own, never the original's, which its walls would refuse.
-      const runDir =
-        params.shell === true
-          ? join(tmpdir(), "turri-subagent", `${name.replace(/[^\w.-]+/g, "-").slice(0, 40)}-${randomBytes(4).toString("hex")}`)
-          : undefined;
+      // Outside every project, so tools looking upwards for a manifest find only the copy's own.
+      const runDir = request.shell
+        ? join(tmpdir(), "turri-subagent", `${name.replace(/[^\w.-]+/g, "-").slice(0, 40)}-${randomBytes(4).toString("hex")}`)
+        : undefined;
       try {
-        if (writes !== undefined) mkdirSync(writes, { recursive: true });
-        let workdir = folders[0]!;
-        // A copy laid out as a coding agent's module, `plain_modules/<name>/code`: what is in it - .plain files among them,
-        // a parser's fixtures - is its own work, never a project's mementos that the audit after each command protects.
-        const moduleDir = runDir !== undefined ? join(runDir, "plain_modules", "subagent") : undefined;
-        if (moduleDir !== undefined) {
-          workdir = join(moduleDir, "code");
-          mkdirSync(workdir, { recursive: true });
-          const copied = copyCodebase(folders[0]!, workdir);
-          update(`copied ${copied} files of ${shown(folders[0]!)} to run them`);
-        }
-        const drafts = writes !== undefined ? [writes] : [];
-        const fence = confinedTools(
-          moduleDir !== undefined
-            ? { workdir, read: [workdir, ...folders.slice(1), ...drafts], write: [workdir, ...drafts], shellHome: moduleDir, writesPlain: true }
-            : { workdir, read: [...folders, ...drafts], write: drafts, noBash: true, writesPlain: true },
-        );
-        let result: string | undefined;
-        const submit = defineTool({
-          name: SUBMIT_SUBAGENT_RESULT,
-          label: "Submit result",
-          description: "Hand over your result - the whole of what your task asked you to return, and the files you wrote. Call it once, when you are done.",
-          executionMode: "sequential",
-          parameters: Type.Object({ result: Type.String({ description: "Your result, in Markdown." }) }),
-          async execute(_toolId, submitted) {
-            result = submitted.result;
-            return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
-          },
-        }) as ToolDefinition;
-        const agentsBlock = projectAgentsBlock(subagentAgentsFiles(cwd, folders, writes), { code: false });
-        const session = await createExecutor({
-          cwd: workdir,
-          customTools: [...fence.tools, submit],
-          tools: [...fence.names, submit.name],
-          // The chat's model and, with no role, the chat's thinking: it writes ***plain as the chat would.
-          model: requestedModel,
-          // It may write ***plain, and every agent that writes ***plain is given every rule.
-          rules: true,
-          label: `subagent ${name}`,
-          system: [fence.note, agentsBlock].filter((part) => part !== "").join("\n\n"),
-          task: formatPrompt("capture/subagent", {
-            task: params.task.trim(),
-            folders: folders.map((folder) => `- ${folder}`).join("\n"),
-            shell: runDir !== undefined,
-            copy: workdir,
-            original: folders[0]!,
-            drafts: writes !== undefined,
-            writes: writes ?? "",
-            submit: SUBMIT_SUBAGENT_RESULT,
-          }),
-          compaction: { instructions: formatPrompt("capture/subagent-compaction") },
-        });
-        if (tracked !== undefined && session.model !== undefined) {
-          const thinking = session.thinkingLevel;
-          deps.registry?.setModel(tracked.id, `${session.model.provider}/${session.model.id}${thinking ? `:${thinking}` : ""}`);
-        }
-        const limit = roleTurnLimitMs(readConfigOf(cwd), undefined) ?? DEFAULT_TURN_LIMIT_MS;
-        timeTurns(session, limit === 0 ? 0 : Math.max(limit, SUBAGENT_TURN_MS));
-        const stop = () => void session.abort();
-        signal?.addEventListener("abort", stop, { once: true });
-        try {
-          await withActivity(
-            tracked !== undefined && deps.registry !== undefined
-              ? deps.registry.sink(tracked.id, { onActivity: (line) => update(line, false), ...(signal !== undefined ? { signal } : {}) })
-              : {
-                  stage: () => {},
-                  activity: (line) => update(line.trim(), false),
-                  now: () => {},
-                  usage: () => {},
-                  transcript: () => {},
-                  ...(signal !== undefined ? { signal } : {}),
-                },
-            async () => {
-              await ask(session, BEGIN);
-              for (let nudge = 0; result === undefined && nudge < NUDGES && signal?.aborted !== true; nudge += 1) {
-                await ask(session, formatPrompt("capture/subagent-go-on", { submit: SUBMIT_SUBAGENT_RESULT }));
-              }
-            },
-          );
-        } finally {
-          signal?.removeEventListener("abort", stop);
-          session.dispose();
-        }
-        if (signal?.aborted === true) {
-          if (tracked !== undefined) deps.registry?.finish(tracked.id, "stopped", `Sub-agent ${name} was stopped.`);
-          return failed(`Sub-agent ${name} was stopped.`);
-        }
+        const workspace = prepareWorkspace(request, runDir, update);
+        const result = await runSubagent(request, workspace, { registry: deps.registry, tracked, update, signal });
+        if (signal?.aborted === true) return failure("stopped", `Sub-agent ${name} was stopped.`);
         if (result === undefined) {
-          const message = `Sub-agent ${name} ended without a result: it never called ${SUBMIT_SUBAGENT_RESULT}. Start it again with a narrower task.`;
-          if (tracked !== undefined) deps.registry?.finish(tracked.id, "failed", message);
-          return failed(message);
+          return failure("failed", `Sub-agent ${name} ended without a result: it never called ${SUBMIT_SUBAGENT_RESULT}. Start it again with a narrower task.`);
         }
-        if (resultFile !== undefined) {
-          mkdirSync(dirname(resultFile), { recursive: true });
-          writeFileSync(resultFile, result.endsWith("\n") ? result : `${result}\n`);
-        }
-        if (tracked !== undefined) deps.registry?.finish(tracked.id, "succeeded");
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `${resultFile !== undefined ? `The result of sub-agent ${name}, saved to ${shown(resultFile)}:\n\n` : ""}${result}`,
-            },
-          ],
-          details: { name, ...(resultFile !== undefined ? { resultFile } : {}), ...(writes !== undefined ? { writes } : {}) },
-        };
+        return deliverResult(request, result, deps.registry, tracked);
       } catch (error) {
         const message = `Sub-agent ${name} failed: ${error instanceof Error ? error.message : String(error)}`;
-        if (tracked !== undefined) deps.registry?.finish(tracked.id, signal?.aborted === true ? "stopped" : "failed", message);
-        return failed(message);
+        return failure(signal?.aborted === true ? "stopped" : "failed", message);
       } finally {
         if (runDir !== undefined) removeCopy(runDir);
         release();
       }
     },
   }) as ToolDefinition;
+}
+
+interface SubagentRequest {
+  cwd: string;
+  folders: string[];
+  writes: string | undefined;
+  resultFile: string | undefined;
+  name: string;
+  shell: boolean;
+  task: string;
+  model: string | undefined;
+}
+
+function resolveAssignment(cwd: string, params: { folders?: string[]; task: string; writes?: string; result_file?: string; name?: string }) {
+  const folders = (params.folders !== undefined && params.folders.length > 0 ? params.folders : ["."]).map((folder) => resolve(cwd, folder));
+  const missing = folders.find((folder) => !existsSync(folder) || !statSync(folder).isDirectory());
+  if (missing !== undefined) return `${missing} is not a folder: the sub-agent was not started. Give the folders it may read.`;
+  const task = params.task.trim();
+  if (task === "") return "A sub-agent needs a task: its part, what to do, and what to return. Nothing was started.";
+  const writes = params.writes?.trim() ? resolve(cwd, params.writes.trim()) : undefined;
+  const resultFile = params.result_file?.trim() ? resolve(cwd, params.result_file.trim()) : undefined;
+  const name = params.name?.trim() || partName(writes, resultFile, folders[0]!);
+  return { cwd, folders, writes, resultFile, name, task };
+}
+
+/** A writer's chapter, else its result file - a generic note is named for its folder. */
+function partName(writes: string | undefined, resultFile: string | undefined, first: string): string {
+  if (writes !== undefined && basename(writes)) return basename(writes);
+  if (resultFile !== undefined) {
+    const stem = basename(resultFile).replace(/\.[^.]+$/, "");
+    const name = /^(note|result|report)$/.test(stem) ? basename(dirname(resultFile)) : stem;
+    if (name) return name;
+  }
+  return basename(first);
+}
+
+function shown(cwd: string, path: string): string {
+  return slashed(relative(cwd, path)) || ".";
+}
+
+function enqueueSubagent(request: SubagentRequest, registry: SubagentRegistry | undefined) {
+  const { name, model, cwd, folders, writes, resultFile, shell, task } = request;
+  return registry?.enqueue({
+    name,
+    ...(currentChat()?.id !== undefined ? { chat: currentChat()!.id } : {}),
+    ...(model !== undefined ? { model } : {}),
+    folders: folders.map((folder) => shown(cwd, folder)),
+    ...(writes !== undefined ? { writes: shown(cwd, writes) } : {}),
+    shell,
+    ...(resultFile !== undefined ? { resultFile: shown(cwd, resultFile) } : {}),
+    task,
+  });
+}
+
+function progressUpdates(
+  name: string,
+  onUpdate: Parameters<ToolDefinition["execute"]>[3],
+  registry: SubagentRegistry | undefined,
+  tracked: SubagentRun | undefined,
+) {
+  const recent: string[] = [];
+  return (line?: string, recordInRegistry = true) => {
+    if (line !== undefined) {
+      recent.splice(0, recent.length, ...[...recent, line].slice(-5));
+      if (recordInRegistry && tracked !== undefined) registry?.recordActivity(tracked.id, line);
+    }
+    onUpdate?.({ content: [{ type: "text", text: [`sub-agent ${name}`, ...recent.map((entry) => `  ${entry}`)].join("\n") }], details: {} });
+  };
+}
+
+function prepareWorkspace({ cwd, folders, writes }: SubagentRequest, runDir: string | undefined, update: (line: string) => void) {
+  if (writes !== undefined) mkdirSync(writes, { recursive: true });
+  let workdir = folders[0]!;
+  // A copy laid out as a coding agent's module, `plain_modules/<name>/code`: what is in it - .plain files among them,
+  // a parser's fixtures - is its own work, never a project's mementos that the audit after each command protects.
+  const moduleDir = runDir !== undefined ? join(runDir, "plain_modules", "subagent") : undefined;
+  if (moduleDir !== undefined) {
+    workdir = join(moduleDir, "code");
+    mkdirSync(workdir, { recursive: true });
+    const copied = copyCodebase(folders[0]!, workdir);
+    update(`copied ${copied} files of ${shown(cwd, folders[0]!)} to run them`);
+  }
+  const drafts = writes !== undefined ? [writes] : [];
+  const fence = confinedTools(
+    moduleDir !== undefined
+      ? { workdir, read: [workdir, ...folders.slice(1), ...drafts], write: [workdir, ...drafts], shellHome: moduleDir, writesPlain: true }
+      : { workdir, read: [...folders, ...drafts], write: drafts, noBash: true, writesPlain: true },
+  );
+  return { workdir, fence };
+}
+
+interface SubagentActivity {
+  registry: SubagentRegistry | undefined;
+  tracked: SubagentRun | undefined;
+  update: ReturnType<typeof progressUpdates>;
+  signal: AbortSignal | undefined;
+}
+
+function activitySink({ registry, tracked, update, signal }: SubagentActivity): ActivitySink {
+  const cancellation = signal !== undefined ? { signal } : {};
+  if (tracked !== undefined && registry !== undefined) return registry.sink(tracked.id, { onActivity: (line) => update(line, false), ...cancellation });
+  return {
+    stage: () => {},
+    activity: (line) => update(line.trim(), false),
+    now: () => {},
+    usage: () => {},
+    transcript: () => {},
+    ...cancellation,
+  };
+}
+
+async function runSubagent(request: SubagentRequest, { workdir, fence }: ReturnType<typeof prepareWorkspace>, activity: SubagentActivity) {
+  const { cwd, folders, writes, name, model, task, shell } = request;
+  const { tracked, registry, signal } = activity;
+  let result: string | undefined;
+  const submit = defineTool({
+    name: SUBMIT_SUBAGENT_RESULT,
+    label: "Submit result",
+    description: "Hand over your result - the whole of what your task asked you to return, and the files you wrote. Call it once, when you are done.",
+    executionMode: "sequential",
+    parameters: Type.Object({ result: Type.String({ description: "Your result, in Markdown." }) }),
+    async execute(_toolId, submitted) {
+      result = submitted.result;
+      return { content: [{ type: "text" as const, text: "Recorded." }], details: {}, terminate: true };
+    },
+  }) as ToolDefinition;
+  const agentsBlock = projectAgentsBlock(subagentAgentsFiles(cwd, folders, writes), { code: false });
+  const session = await createExecutor({
+    cwd: workdir,
+    customTools: [...fence.tools, submit],
+    tools: [...fence.names, submit.name],
+    // The chat's model and, with no role, the chat's thinking: it writes ***plain as the chat would.
+    model,
+    // It may write ***plain, and every agent that writes ***plain is given every rule.
+    rules: true,
+    label: `subagent ${name}`,
+    system: [fence.note, agentsBlock].filter((part) => part !== "").join("\n\n"),
+    task: formatPrompt("capture/subagent", {
+      task,
+      folders: folders.map((folder) => `- ${folder}`).join("\n"),
+      shell,
+      copy: workdir,
+      original: folders[0]!,
+      drafts: writes !== undefined,
+      writes: writes ?? "",
+      submit: SUBMIT_SUBAGENT_RESULT,
+    }),
+    compaction: { instructions: formatPrompt("capture/subagent-compaction") },
+  });
+  if (tracked !== undefined && session.model !== undefined) {
+    const thinking = session.thinkingLevel;
+    registry?.setModel(tracked.id, `${session.model.provider}/${session.model.id}${thinking ? `:${thinking}` : ""}`);
+  }
+  const limit = roleTurnLimitMs(readConfigOf(cwd), undefined) ?? DEFAULT_TURN_LIMIT_MS;
+  timeTurns(session, limit === 0 ? 0 : Math.max(limit, SUBAGENT_TURN_MS));
+  const stop = () => void session.abort();
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    await withActivity(activitySink(activity), async () => {
+      await ask(session, BEGIN);
+      for (let nudge = 0; result === undefined && nudge < NUDGES && signal?.aborted !== true; nudge += 1) {
+        await ask(session, formatPrompt("capture/subagent-go-on", { submit: SUBMIT_SUBAGENT_RESULT }));
+      }
+    });
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    session.dispose();
+  }
+  return result;
+}
+
+/** Only mark success once the requested file is on disk. The chat gets the original text. */
+function deliverResult(
+  { cwd, name, resultFile, writes }: SubagentRequest,
+  result: string,
+  registry: SubagentRegistry | undefined,
+  tracked: SubagentRun | undefined,
+) {
+  if (resultFile !== undefined) {
+    mkdirSync(dirname(resultFile), { recursive: true });
+    writeFileSync(resultFile, result.endsWith("\n") ? result : `${result}\n`);
+  }
+  if (tracked !== undefined) registry?.finish(tracked.id, "succeeded");
+  const prefix = resultFile !== undefined ? `The result of sub-agent ${name}, saved to ${shown(cwd, resultFile)}:\n\n` : "";
+  return {
+    content: [{ type: "text" as const, text: prefix + result }],
+    details: { name, ...(resultFile !== undefined ? { resultFile } : {}), ...(writes !== undefined ? { writes } : {}) },
+  };
 }
 
 /** The copy a sub-agent ran, gone - what its toolchain left read only made writable first. */
