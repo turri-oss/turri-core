@@ -1,12 +1,12 @@
 import { basename } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, confinedTools, createExecutor } from "../agent/index.ts";
+import { confinedTools } from "../agent/index.ts";
 import { diffFiles, diffSinceSnapshot, digestFiles, workDiff, workSnapshot } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { codeReviewCasesBlock, type JobCases } from "../plan/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
+import { openReviewer, type ReviewSubmission } from "./reviewer-session.ts";
 import { renderPrompt } from "../prompts/index.ts";
 import {
   createCanItFailTool,
@@ -15,7 +15,6 @@ import {
   recordNote,
   reflectOnReview,
   REVIEW_LESSON,
-  REVIEWER_COMPACTION,
   SUBMIT_AFTER_REVIEW,
   TEST_FILE_PATTERN,
   unanswered,
@@ -23,7 +22,7 @@ import {
   type WorkLedger,
 } from "../workbench/index.ts";
 import { ARBITER_AFTER, arbitrateReview, dismissedNote, problemLine, REVIEW_LIMIT } from "./arbiter.ts";
-import { REVIEWER_CALLS, reviewKind, reviewReply } from "./conformance-review.ts";
+import { reviewKind, reviewReply } from "./conformance-review.ts";
 
 /** How many times the reviewer runs can_it_fail in a review session: each is a run of the unit testing script. */
 export const REVIEWER_CAN_IT_FAIL_RUNS = 3;
@@ -168,7 +167,7 @@ export async function createUnitReviewer(options: {
   /** The unit testing script, word for word, in its task. */
   testingScript?: { path: string; content: string };
 }): Promise<UnitReviewer> {
-  let verdict: { pass: boolean; problems: UnitReviewProblem[] } | undefined;
+  const submission: ReviewSubmission<UnitReviewProblem> = {};
   const submit = defineTool({
     name: "submit_review",
     label: "Submit the review",
@@ -202,7 +201,7 @@ export async function createUnitReviewer(options: {
       const given = { ...(params as { pass: boolean; problems: Array<UnitReviewProblem & { kind: string }> }) };
       given.problems = given.problems.map((problem) => ({ ...problem, kind: /^\s*wrong/i.test(problem.kind) ? "wrong" : reviewKind(problem.kind) }));
       const reply = reviewReply(given);
-      if (reply.terminate) verdict = given;
+      if (reply.terminate) submission.verdict = given;
       return reply;
     },
   }) as ToolDefinition;
@@ -210,38 +209,25 @@ export async function createUnitReviewer(options: {
   // A test it doubts, it checks: whether the tests catch a bug put in a copy of the code - the code itself untouched.
   const canItFail =
     options.unitScript !== undefined ? [createCanItFailTool({ buildDir: options.buildDir, script: options.unitScript, runs: REVIEWER_CAN_IT_FAIL_RUNS })] : [];
-  const session = await createExecutor({
-    cwd: options.buildDir,
-    customTools: [submit, ...canItFail, ...fence.tools],
-    tools: [...fence.names, ...canItFail.map((tool) => tool.name), "submit_review"],
-    model: options.model,
-    label: `${options.label} reviewer`,
-    role: "reviewer",
-    system: [fence.note, projectAgentsBlock(projectAgentsFiles(options.buildDir), { code: true })].filter((part) => part !== "").join("\n\n"),
-    task: unitReviewTask({ ...options, canItFail: options.unitScript !== undefined }),
-    compaction: { instructions: REVIEWER_COMPACTION },
-    budget: { calls: REVIEWER_CALLS, finish: ["submit_review"] },
-  });
-  return {
-    async review(request) {
-      verdict = undefined;
-      await ask(session, request, options.onDelta);
-      if (verdict === undefined) await ask(session, renderPrompt("regenerate/review-no-verdict"), options.onDelta);
-      return (
-        verdict ?? {
-          pass: false,
-          problems: [
-            {
-              file: "(all)",
-              kind: "bad",
-              what: "The review gave no verdict. Check the code and every unit test you added or changed against the specification yourself.",
-            },
-          ],
-        }
-      );
+  return openReviewer<UnitReviewProblem>(
+    {
+      cwd: options.buildDir,
+      customTools: [submit, ...canItFail, ...fence.tools],
+      tools: [...fence.names, ...canItFail.map((tool) => tool.name), "submit_review"],
+      model: options.model,
+      label: `${options.label} reviewer`,
+      role: "reviewer",
+      fenceNote: fence.note,
+      onDelta: options.onDelta,
+      task: unitReviewTask({ ...options, canItFail: options.unitScript !== undefined }),
     },
-    dispose: () => session.dispose(),
-  };
+    submission,
+    {
+      file: "(all)",
+      kind: "bad",
+      what: "The review gave no verdict. Check the code and every unit test you added or changed against the specification yourself.",
+    },
+  );
 }
 
 /** The review's problems, for the coding agent. */

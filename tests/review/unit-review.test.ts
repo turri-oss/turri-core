@@ -94,6 +94,20 @@ function loop(sent: string[], passing = true, reflects = true, fixes?: () => voi
 }
 
 describe("the unit test review", () => {
+  it("does not reuse a passing verdict when the next review gives no answer after a reminder", async () => {
+    const { createUnitReviewer } = await import("../../src/review/unit-review.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
+    const reviewer = await createUnitReviewer({ buildDir: dir, what: "registration", label: "app", spec: "Register." });
+    try {
+      expect((await reviewer.review("initial")).pass).toBe(true);
+      vi.mocked(ask).mockResolvedValueOnce("").mockResolvedValueOnce("");
+      const calls = vi.mocked(ask).mock.calls.length;
+      expect(await reviewer.review("follow-up")).toMatchObject({ pass: false, problems: [{ kind: "bad", file: "(all)" }] });
+      expect(vi.mocked(ask).mock.calls.length - calls).toBe(2);
+    } finally {
+      reviewer.dispose();
+    }
+  });
   it("reads the unit tests the work added or changed, not the code or tests it left alone", () => {
     writeFileSync(join(dir, "test_old.py"), "def test_old(): assert 1 == 1\n");
     const atStart = digestFiles(dir);

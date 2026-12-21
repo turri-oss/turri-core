@@ -1,10 +1,10 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { ask, createExecutor, confinedTools } from "../agent/index.ts";
+import { confinedTools } from "../agent/index.ts";
 import { conformanceReviewCasesBlock, scenariosOf, scenarioText, type JobCases, type TestedSpec } from "../plan/index.ts";
-import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
+import { openReviewer, type ReviewSubmission } from "./reviewer-session.ts";
 import { renderPrompt } from "../prompts/index.ts";
-import { REVIEW_LESSON, REVIEWER_COMPACTION, SUBMIT_AFTER_REVIEW } from "../workbench/index.ts";
+import { REVIEW_LESSON, SUBMIT_AFTER_REVIEW } from "../workbench/index.ts";
 
 /**
  * The review of the conformance tests, with `review: true` in the config: once the whole suite and the unit tests pass,
@@ -21,7 +21,7 @@ export interface SpecContext {
 }
 
 /** How many tool calls a reviewer has before it must give its verdict. */
-export const REVIEWER_CALLS = 40;
+export { REVIEWER_CALLS } from "./reviewer-session.ts";
 
 /** A review's word for a problem, as one of the two: "missing" (and anything starting so), else "bad". */
 export function reviewKind(word: string): "missing" | "bad" {
@@ -82,7 +82,7 @@ export async function createTestReviewer(options: {
   model?: string;
   onDelta?: (delta: string) => void;
 }): Promise<TestReviewer> {
-  let verdict: { pass: boolean; problems: ReviewProblem[] } | undefined;
+  const submission: ReviewSubmission<ReviewProblem> = {};
   const submit = defineTool({
     name: "submit_review",
     label: "Submit the review",
@@ -114,39 +114,26 @@ export async function createTestReviewer(options: {
       const given = { ...(params as { pass: boolean; problems: Array<ReviewProblem & { kind: string }> }) };
       given.problems = given.problems.map((problem) => ({ ...problem, kind: reviewKind(problem.kind) }));
       const reply = reviewReply(given);
-      if (reply.terminate) verdict = given;
+      if (reply.terminate) submission.verdict = given;
       return reply;
     },
   }) as ToolDefinition;
   const fence = confinedTools({ workdir: options.conformanceDir, read: [options.conformanceDir, options.buildDir], write: [], noBash: true });
-  const session = await createExecutor({
-    cwd: options.conformanceDir,
-    customTools: [submit, ...fence.tools],
-    tools: [...fence.names, "submit_review"],
-    model: options.model,
-    label: `${options.label} test reviewer`,
-    role: "test-reviewer",
-    system: [fence.note, projectAgentsBlock(projectAgentsFiles(options.conformanceDir), { code: true })].filter((part) => part !== "").join("\n\n"),
-    task: testReviewTask(options),
-    compaction: { instructions: REVIEWER_COMPACTION },
-    budget: { calls: REVIEWER_CALLS, finish: ["submit_review"] },
-  });
-  return {
-    async review(request) {
-      verdict = undefined;
-      await ask(session, request, options.onDelta);
-      if (verdict === undefined) await ask(session, renderPrompt("regenerate/review-no-verdict"), options.onDelta);
-      return (
-        verdict ?? {
-          pass: false,
-          problems: [
-            { file: "(all)", kind: "bad", what: "The review gave no verdict. Check every test you added or changed against the rules above yourself." },
-          ],
-        }
-      );
+  return openReviewer<ReviewProblem>(
+    {
+      cwd: options.conformanceDir,
+      customTools: [submit, ...fence.tools],
+      tools: [...fence.names, "submit_review"],
+      model: options.model,
+      label: `${options.label} test reviewer`,
+      role: "test-reviewer",
+      fenceNote: fence.note,
+      onDelta: options.onDelta,
+      task: testReviewTask(options),
     },
-    dispose: () => session.dispose(),
-  };
+    submission,
+    { file: "(all)", kind: "bad", what: "The review gave no verdict. Check every test you added or changed against the rules above yourself." },
+  );
 }
 
 function problemText(problem: ReviewProblem): string {
