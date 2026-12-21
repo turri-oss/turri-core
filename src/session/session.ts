@@ -60,7 +60,7 @@ import {
 import { prepareCheck } from "../sentinel/index.ts";
 import { discoverSkills } from "../skills/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
-import type { ManagedSessions, ExternalSessions, Turri, TurriOptions, TurriEvent, Chat, SessionOverrides } from "./contracts.ts";
+import type { Frontend, ManagedSessions, ExternalSessions, Turri, TurriOptions, TurriEvent, TurriEventMap, Chat, SessionOverrides } from "./contracts.ts";
 import { listenerThrew, snapshot, placeOf, eventStream } from "./session-events.ts";
 import { frontendDialogs, askYesNo } from "./dialogs.ts";
 import { stepsOf, runSkillOutsideChats } from "./session-skills.ts";
@@ -76,6 +76,10 @@ import { watchProject } from "./session-watch.ts";
 /** The session open in this process, if one is. */
 let current: Turri | undefined;
 
+type Emit = (event: TurriEvent) => void;
+type Sessions = ManagedSessions | ExternalSessions | undefined;
+type Handles = ReturnType<typeof chatHandles>;
+
 /** Open turri's session on the project in the process's working folder. One a process: a second throws `session-open`. */
 export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   if (current !== undefined) throw new TurriError("session-open", "A turri session is open in this process already: dispose it first.");
@@ -85,15 +89,6 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   setConfigOverrides(cwd, sessionConfigOverrides(overrides));
 
   const { listeners, emit } = sessionListeners(options);
-  const fromCore = (event: SessionEvent) => {
-    switch (event.type) {
-      case "agentCost":
-        return emit({ type: "spending", spending: core.spending() });
-      default:
-        return emit(event);
-    }
-  };
-
   let disposed = false;
   const closed = new AbortController();
   const { map, mapMoved } = watchProject(cwd, frontend, () => core, emit, closed.signal);
@@ -103,7 +98,81 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
   const sessions = given?.kind === "none" ? undefined : given;
   const ask = frontend?.ask;
   const dialogsFor = ask !== undefined ? (chat: string): AskUserIO => frontendDialogs(ask, chat) : undefined;
-  const host: TurriHost = {
+  const host = sessionHost(frontend, emit, mapMoved, () => core.spending());
+  const core: TurriCore = createTurriCore(host, {
+    // How the run is recorded in the ledger: in the front end's own word - the core cannot tell a terminal from an app.
+    mode: client?.mode ?? (frontend !== undefined ? "frontend" : "unattended"),
+    persist: options.persist ?? sessions !== undefined,
+    ...(dialogsFor !== undefined ? { dialogs: dialogsFor } : {}),
+    ...(client !== undefined ? { client } : {}),
+    ...(captured !== undefined ? { captured } : {}),
+    // Unattended: a testing script a pulse stops on has nobody else to fix it.
+    repairsScripts: frontend === undefined,
+  });
+  const stopLedger = forwardLedger(cwd, emit);
+  core.onChats(() => emit({ type: "chats", chats: core.chats() }));
+
+  const extension = installChatDriver(core, options, sessions, agentDir, emit);
+  const handles = chatHandles(core);
+  const work = workStarter(cwd, core, handles.chatOrThrow, listeners, ask);
+
+  const turri: Turri = {
+    cwd,
+    extension,
+    ...subscriptions(listeners, closed),
+    chats: sessionChats(cwd, core, handles.handle, sessions, frontend),
+    work: sessionWork(cwd, core, map, work),
+    subagents: {
+      list: () => snapshot(core.subagents?.list() ?? []),
+      get: (id) => {
+        const found = core.subagents?.get(id);
+        return found !== undefined ? snapshot(found) : undefined;
+      },
+      busy: () => core.subagents?.busy() === true,
+    },
+    launches: sessionLaunches(cwd, core, (listener) => turri.on("launchOutput", listener)),
+    notices: {
+      list: () => snapshot(core.notices()),
+      answer: async (id, answer) => core.answer(id, answer),
+    },
+    sentinel: {
+      check: (request) => core.check(() => prepareCheck(cwd, request)),
+    },
+    settings: sessionSettings(cwd, core, handles.stateOf),
+    skills: {
+      list: () => discoverSkills(PACKAGE_ROOT, cwd).skills.map((skill) => ({ name: skill.name, description: skill.description, steps: stepsOf(skill) })),
+      run: (which, asked = {}) => runSkillOutsideChats(core, which, asked, ask, (progress) => emit({ type: "skillProgress", progress })),
+    },
+    spending: () => core.spending(),
+    async dispose() {
+      if (disposed) return;
+      disposed = true;
+      closed.abort();
+
+      stopLedger();
+      await core.dispose();
+      await stopLaunched();
+      setConfigOverrides(cwd, undefined);
+      listeners.clear();
+      if (current === turri) current = undefined;
+    },
+    [Symbol.asyncDispose]: () => turri.dispose(),
+  };
+
+  current = turri;
+  return turri;
+}
+
+function sessionHost(frontend: TurriOptions["frontend"], emit: Emit, mapMoved: () => void, spending: TurriCore["spending"]): TurriHost {
+  const fromCore = (event: SessionEvent) => {
+    switch (event.type) {
+      case "agentCost":
+        return emit({ type: "spending", spending: spending() });
+      default:
+        return emit(event);
+    }
+  };
+  return {
     onEvent: fromCore,
     onJobChange: (job) => {
       emit({
@@ -135,17 +204,10 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     ...(frontend?.openPiSettings !== undefined ? { openPiSettings: frontend.openPiSettings } : {}),
     ...(frontend?.signIn !== undefined ? { signIn: frontend.signIn } : {}),
   };
-  const core: TurriCore = createTurriCore(host, {
-    // How the run is recorded in the ledger: in the front end's own word - the core cannot tell a terminal from an app.
-    mode: client?.mode ?? (frontend !== undefined ? "frontend" : "unattended"),
-    persist: options.persist ?? sessions !== undefined,
-    ...(dialogsFor !== undefined ? { dialogs: dialogsFor } : {}),
-    ...(client !== undefined ? { client } : {}),
-    ...(captured !== undefined ? { captured } : {}),
-    // Unattended: a testing script a pulse stops on has nobody else to fix it.
-    repairsScripts: frontend === undefined,
-  });
-  const stopLedger = onLedgerEvent((entry, project) => {
+}
+
+function forwardLedger(cwd: string, emit: Emit) {
+  return onLedgerEvent((entry, project) => {
     if (resolve(project) !== cwd) return;
     if (entry.kind === "loop.renamed") emit({ type: "renamed", what: entry.what, from: entry.from, to: entry.to, spec: entry.spec });
     else if (entry.kind === "healer.failed") emit({ type: "failure", what: "healer", text: `${entry.healer}: ${entry.error}`, ...placeOf(entry) });
@@ -153,14 +215,83 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     else if (entry.kind === "history.failed") emit({ type: "failure", what: "history", text: `${entry.subject}: ${entry.said}`, ...placeOf(entry) });
     else if (entry.kind === "planner.failed") emit({ type: "failure", what: "planner", text: `${entry.step}: ${entry.error}`, ...placeOf(entry) });
   });
-  core.onChats(() => emit({ type: "chats", chats: core.chats() }));
+}
 
-  const extension = installChatDriver(core, options, sessions, agentDir, emit);
-  const { stateOf, handle, chatOrThrow } = chatHandles(core);
+function subscriptions(listeners: Set<Emit>, closed: AbortController): Pick<Turri, "on" | "events"> {
+  return {
+    on(...args: unknown[]): () => void {
+      const [first, second, third] = args;
+      const listener =
+        typeof first === "function"
+          ? (first as (event: TurriEvent) => void)
+          : (event: TurriEvent) => {
+              if (event.type === first) (second as (event: TurriEvent) => void)(event);
+            };
+      const { signal } = ((typeof first === "function" ? second : third) ?? {}) as { signal?: AbortSignal };
+      if (signal?.aborted === true) return () => {};
+      listeners.add(listener);
+      const off = () => listeners.delete(listener);
+      signal?.addEventListener("abort", off, { once: true });
+      return off;
+    },
+    events(options = {}) {
+      return eventStream(
+        (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        options.signal,
+        closed,
+      );
+    },
+  };
+}
 
-  const job = (id: string) => core.jobs.get(id);
+function sessionChats(cwd: string, core: TurriCore, handle: Handles["handle"], sessions: Sessions, frontend: TurriOptions["frontend"]): Turri["chats"] {
+  return {
+    list: () => core.chats(),
+    get: (id) => (core.session(id) !== undefined ? handle(id) : undefined),
+    focused: () => core.shown(),
+    focus: (id) => core.show(id),
+    async open(asked = {}) {
+      if (sessions === undefined)
+        throw new TurriError(
+          "no-chat",
+          frontend === undefined ? "A session with no front end has no chats: open it with a frontend." : "This front end has no chats (sessions: none).",
+        );
+      try {
+        const info = await core.open({
+          ...(asked.sessionFile !== undefined ? { sessionFile: asked.sessionFile } : {}),
+          ...(asked.title !== undefined ? { title: asked.title } : {}),
+          ...(asked.focus === false ? { hidden: true } : {}),
+        });
+        return handle(info.id);
+      } catch (error) {
+        throw isTurriError(error)
+          ? error
+          : new TurriError(/the most there can be/.test(String(error)) ? "chat-limit" : "refused", error instanceof Error ? error.message : String(error), {
+              cause: error,
+            });
+      }
+    },
+    adopt: (session) => handle(core.adopt(session).id),
+    async restore(run = "last") {
+      const saved = run === "last" ? lastRun(cwd) : run;
+      if (saved === undefined) return [];
+      const before = new Set(core.chats().map((chat) => chat.id));
+      await core.restore(saved);
+      return core
+        .chats()
+        .filter((chat) => !before.has(chat.id))
+        .map((chat) => handle(chat.id));
+    },
+    close: (id) => core.close(id),
+    onHarnessModel: () => core.onHarnessModel(),
+  };
+}
 
-  const work = (kind: "regenerate" | "conform") => async (request: Partial<WorkRequest> & WorkRunOptions & { chat?: string }) => {
+function workStarter(cwd: string, core: TurriCore, chatOrThrow: Handles["chatOrThrow"], listeners: Set<Emit>, ask: Frontend["ask"]) {
+  return (kind: "regenerate" | "conform") => async (request: Partial<WorkRequest> & WorkRunOptions & { chat?: string }) => {
     const { chat, ...asked } = request;
     const plainFile = resolve(cwd, asked.plainFile ?? readProjectConfig(cwd).module ?? "");
     if (asked.plainFile === undefined && readProjectConfig(cwd).module === undefined)
@@ -191,227 +322,98 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
       throw error;
     }
   };
+}
 
-  const turri: Turri = {
-    cwd,
-    extension,
-    on(...args: unknown[]): () => void {
-      const [first, second, third] = args;
-      const listener =
-        typeof first === "function"
-          ? (first as (event: TurriEvent) => void)
-          : (event: TurriEvent) => {
-              if (event.type === first) (second as (event: TurriEvent) => void)(event);
-            };
-      const { signal } = ((typeof first === "function" ? second : third) ?? {}) as { signal?: AbortSignal };
-      if (signal?.aborted === true) return () => {};
-      listeners.add(listener);
-      const off = () => listeners.delete(listener);
-      signal?.addEventListener("abort", off, { once: true });
-      return off;
+function sessionWork(cwd: string, core: TurriCore, map: ReturnType<typeof watchProject>["map"], work: ReturnType<typeof workStarter>): Turri["work"] {
+  return {
+    status() {
+      const loop = plannedLoop(core.jobs);
+      const planned = loop?.planned() ?? [];
+      const held = new Set(planned.filter((row) => row.lookedAhead).map((row) => row.module));
+      const jobs = core.jobs.list().filter((each) => each.replacedBy === undefined);
+      const busy =
+        planned.some((row) => row.planning !== undefined) ||
+        jobs.some((each) => each.status === "running" && (each.kind === "regenerate" || each.kind === "conformance"));
+      return snapshot({ modules: (loop?.status() ?? []).map((row) => (held.has(row.module) ? { ...row, lookedAhead: true } : row)), jobs, planned, busy });
     },
-    events(options = {}) {
-      return eventStream(
-        (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-        options.signal,
-        closed,
-      );
+    jobs: () => snapshot(core.jobs.list()),
+    job: (id) => {
+      const found = core.jobs.get(id);
+      return found !== undefined ? snapshot(found) : undefined;
     },
-    chats: {
-      list: () => core.chats(),
-      get: (id) => (core.session(id) !== undefined ? handle(id) : undefined),
-      focused: () => core.shown(),
-      focus: (id) => core.show(id),
-      async open(asked = {}) {
-        if (sessions === undefined)
-          throw new TurriError(
-            "no-chat",
-            frontend === undefined ? "A session with no front end has no chats: open it with a frontend." : "This front end has no chats (sessions: none).",
-          );
-        try {
-          const info = await core.open({
-            ...(asked.sessionFile !== undefined ? { sessionFile: asked.sessionFile } : {}),
-            ...(asked.title !== undefined ? { title: asked.title } : {}),
-            ...(asked.focus === false ? { hidden: true } : {}),
-          });
-          return handle(info.id);
-        } catch (error) {
-          throw isTurriError(error)
-            ? error
-            : new TurriError(/the most there can be/.test(String(error)) ? "chat-limit" : "refused", error instanceof Error ? error.message : String(error), {
-                cause: error,
-              });
-        }
-      },
-      adopt: (session) => handle(core.adopt(session).id),
-      async restore(run = "last") {
-        const saved = run === "last" ? lastRun(cwd) : run;
-        if (saved === undefined) return [];
-        const before = new Set(core.chats().map((chat) => chat.id));
-        await core.restore(saved);
-        return core
-          .chats()
-          .filter((chat) => !before.has(chat.id))
-          .map((chat) => handle(chat.id));
-      },
-      close: (id) => core.close(id),
-      onHarnessModel: () => core.onHarnessModel(),
+    standing: (files) => projectStanding(cwd, { ...(files !== undefined ? { files } : {}), loop: plannedLoop(core.jobs) }),
+    map(asked = {}) {
+      if (asked.refresh === true) map.refresh();
+      return map.read();
     },
-    work: {
-      status() {
-        const loop = plannedLoop(core.jobs);
-        const planned = loop?.planned() ?? [];
-        const held = new Set(planned.filter((row) => row.lookedAhead).map((row) => row.module));
-        const jobs = core.jobs.list().filter((each) => each.replacedBy === undefined);
-        const busy =
-          planned.some((row) => row.planning !== undefined) ||
-          jobs.some((each) => each.status === "running" && (each.kind === "regenerate" || each.kind === "conformance"));
-        return snapshot({ modules: (loop?.status() ?? []).map((row) => (held.has(row.module) ? { ...row, lookedAhead: true } : row)), jobs, planned, busy });
-      },
-      jobs: () => snapshot(core.jobs.list()),
-      job: (id) => {
-        const found = job(id);
-        return found !== undefined ? snapshot(found) : undefined;
-      },
-      standing: (files) => projectStanding(cwd, { ...(files !== undefined ? { files } : {}), loop: plannedLoop(core.jobs) }),
-      map(asked = {}) {
-        if (asked.refresh === true) map.refresh();
-        return map.read();
-      },
-      history(asked = {}) {
-        return earlierPulses(ledgerProjects(cwd), new Set(core.jobs.list().map((each) => each.id)), asked.runs);
-      },
-      async lookAhead(plainFile) {
-        const loop = sessionLoop(core);
-        const statuses = await lookAhead(loop, resolve(cwd, plainFile));
-        const next: PlannedPulse[] = [];
-        for await (const pulse of nextPulses(loop, statuses)) next.push(pulse);
-        return { statuses, next };
-      },
-      regenerate: work("regenerate"),
-      conform: work("conform"),
-      async halt(target) {
-        if ("pulse" in target) return stopJob(core.jobs, target.pulse, target.reason, plannedLoop(core.jobs));
-        return haltLaunched(target.launched, sessionLaunchesOf(core.jobs)?.track);
-      },
+    history(asked = {}) {
+      return earlierPulses(ledgerProjects(cwd), new Set(core.jobs.list().map((each) => each.id)), asked.runs);
     },
-    subagents: {
-      list: () => snapshot(core.subagents?.list() ?? []),
-      get: (id) => {
-        const found = core.subagents?.get(id);
-        return found !== undefined ? snapshot(found) : undefined;
-      },
-      busy: () => core.subagents?.busy() === true,
+    async lookAhead(plainFile) {
+      const loop = sessionLoop(core);
+      const statuses = await lookAhead(loop, resolve(cwd, plainFile));
+      const next: PlannedPulse[] = [];
+      for await (const pulse of nextPulses(loop, statuses)) next.push(pulse);
+      return { statuses, next };
     },
-    launches: {
-      list: () => snapshot(sessionLaunchesOf(core.jobs)?.track.list() ?? []),
-      running: () => runningLaunched(),
-      async launch(plainFile, asked = {}) {
-        const track = sessionLaunchesOf(core.jobs)?.track;
-        const file = plainFile ?? readProjectConfig(cwd).module;
-        if (file === undefined) throw new TurriError("refused", "Name the module's .plain file: config.turri.yaml names no module.");
-        if (track === undefined) throw new TurriError("refused", "This session has no launch track.");
-        if (asked.signal?.aborted === true) throw new TurriError("aborted", "The launch was stopped before it was asked for.");
-        let request: ReturnType<typeof track.request>;
-        try {
-          request = track.request({
-            plainFile: resolve(cwd, file),
-            cause: asked.chat !== undefined ? { chat: asked.chat } : {},
-            ...(asked.guidance !== undefined ? { guidance: asked.guidance } : {}),
-            ...(asked.inModule !== undefined ? { inModule: asked.inModule } : {}),
-            ...(asked.again === true ? { again: true } : {}),
-          });
-        } catch (error) {
-          throw new TurriError("refused", error instanceof Error ? error.message : String(error), { cause: error });
-        }
-        const { launch, already } = request;
-        if (already) return snapshot(launch);
-        // Its output, and the output of each launch that takes its place, to `onOutput` - until it ends.
-        const ours = new Set([launch.id]);
-        const follow = (id: string): void => void track.replaced(id).then((next) => (ours.add(next.id), follow(next.id)));
-        follow(launch.id);
-        const onOutput = asked.onOutput;
-        const off =
-          onOutput !== undefined
-            ? turri.on("launchOutput", (event) => {
-                if (ours.has(event.launch)) onOutput(event.text);
-              })
-            : () => {};
-        const stop = () => void track.stop(launch.codebase);
-        asked.signal?.addEventListener("abort", stop, { once: true });
-        try {
-          return snapshot(await track.done(launch.id));
-        } finally {
-          off();
-          asked.signal?.removeEventListener("abort", stop);
-        }
-      },
-      followLogs: (onLine, asked = {}) => followLaunchedLogs(onLine, asked.signal !== undefined ? { signal: asked.signal } : {}),
+    regenerate: work("regenerate"),
+    conform: work("conform"),
+    async halt(target) {
+      if ("pulse" in target) return stopJob(core.jobs, target.pulse, target.reason, plannedLoop(core.jobs));
+      return haltLaunched(target.launched, sessionLaunchesOf(core.jobs)?.track);
     },
-    notices: {
-      list: () => snapshot(core.notices()),
-      answer: async (id, answer) => core.answer(id, answer),
-    },
-    sentinel: {
-      check: (request) => core.check(() => prepareCheck(cwd, request)),
-    },
-    settings: {
-      get: (key, asked = {}) => readSetting(cwd, key, asked),
-      async set(key, value, asked = {}) {
-        const setting = settingOf(key, ruleNames());
-        if (setting === undefined) throw new TurriError("not-found", `There is no setting ${String(key)}.`);
-        if (asked.global === true && asked.module !== undefined)
-          throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
-        if (asked.module !== undefined && setting.projectOnly === true)
-          throw new TurriError("refused", `${setting.key} is the whole project's: it is set in config.turri.yaml alone, never in a module's file.`);
-        const known = reachableModels();
-        const written = givenValue(cwd, setting, value, known.length > 0 ? (model) => known.includes(model) : undefined);
-        return changeSetting(
-          cwd,
-          setting,
-          written,
-          asked.module,
-          {
-            harnessChanged: () => core.onHarnessModel(),
-            parallelJobs: (count) => {
-              const limit = count ?? parallelJobs(cwd);
-              core.jobs.setMaxRunning(limit);
-              return `Up to ${limit} pulse${limit === 1 ? "" : "s"} run at once now.`;
-            },
-          },
-          { ...(asked.global === true ? { global: true } : {}) },
-        );
-      },
-      choices(key, typed = "") {
-        const setting = settingOf(key, ruleNames());
-        if (setting === undefined) return [];
-        return settingCandidates(setting, typed, { cwd, models: reachableModels });
-      },
-      turnOnConformanceTests: (plainFile) => turnOnConformance(core, plainFile),
-    },
-    skills: {
-      list: () => discoverSkills(PACKAGE_ROOT, cwd).skills.map((skill) => ({ name: skill.name, description: skill.description, steps: stepsOf(skill) })),
-      run: (which, asked = {}) => runSkillOutsideChats(core, which, asked, ask, (progress) => emit({ type: "skillProgress", progress })),
-    },
-    spending: () => core.spending(),
-    async dispose() {
-      if (disposed) return;
-      disposed = true;
-      closed.abort();
-
-      stopLedger();
-      await core.dispose();
-      await stopLaunched();
-      setConfigOverrides(cwd, undefined);
-      listeners.clear();
-      if (current === turri) current = undefined;
-    },
-    [Symbol.asyncDispose]: () => turri.dispose(),
   };
+}
 
+function sessionLaunches(cwd: string, core: TurriCore, subscribe: (listener: (event: TurriEventMap["launchOutput"]) => void) => () => void): Turri["launches"] {
+  return {
+    list: () => snapshot(sessionLaunchesOf(core.jobs)?.track.list() ?? []),
+    running: () => runningLaunched(),
+    async launch(plainFile, asked = {}) {
+      const track = sessionLaunchesOf(core.jobs)?.track;
+      const file = plainFile ?? readProjectConfig(cwd).module;
+      if (file === undefined) throw new TurriError("refused", "Name the module's .plain file: config.turri.yaml names no module.");
+      if (track === undefined) throw new TurriError("refused", "This session has no launch track.");
+      if (asked.signal?.aborted === true) throw new TurriError("aborted", "The launch was stopped before it was asked for.");
+      let request: ReturnType<typeof track.request>;
+      try {
+        request = track.request({
+          plainFile: resolve(cwd, file),
+          cause: asked.chat !== undefined ? { chat: asked.chat } : {},
+          ...(asked.guidance !== undefined ? { guidance: asked.guidance } : {}),
+          ...(asked.inModule !== undefined ? { inModule: asked.inModule } : {}),
+          ...(asked.again === true ? { again: true } : {}),
+        });
+      } catch (error) {
+        throw new TurriError("refused", error instanceof Error ? error.message : String(error), { cause: error });
+      }
+      const { launch, already } = request;
+      if (already) return snapshot(launch);
+      // Its output, and the output of each launch that takes its place, to `onOutput` - until it ends.
+      const ours = new Set([launch.id]);
+      const follow = (id: string): void => void track.replaced(id).then((next) => (ours.add(next.id), follow(next.id)));
+      follow(launch.id);
+      const onOutput = asked.onOutput;
+      const off =
+        onOutput !== undefined
+          ? subscribe((event) => {
+              if (ours.has(event.launch)) onOutput(event.text);
+            })
+          : () => {};
+      const stop = () => void track.stop(launch.codebase);
+      asked.signal?.addEventListener("abort", stop, { once: true });
+      try {
+        return snapshot(await track.done(launch.id));
+      } finally {
+        off();
+        asked.signal?.removeEventListener("abort", stop);
+      }
+    },
+    followLogs: (onLine, asked = {}) => followLaunchedLogs(onLine, asked.signal !== undefined ? { signal: asked.signal } : {}),
+  };
+}
+
+function sessionSettings(cwd: string, core: TurriCore, stateOf: Handles["stateOf"]): Turri["settings"] {
   /** The models of every provider signed in to, from a chat's own registry - the one shown, else any open. */
   function reachableModels(): string[] {
     for (const id of [core.shown(), ...core.chats().map((chat) => chat.id)]) {
@@ -425,8 +427,40 @@ export async function createTurri(options: TurriOptions = {}): Promise<Turri> {
     return [];
   }
 
-  current = turri;
-  return turri;
+  return {
+    get: (key, asked = {}) => readSetting(cwd, key, asked),
+    async set(key, value, asked = {}) {
+      const setting = settingOf(key, ruleNames());
+      if (setting === undefined) throw new TurriError("not-found", `There is no setting ${String(key)}.`);
+      if (asked.global === true && asked.module !== undefined)
+        throw new TurriError("refused", "module and global cannot be given together: a module's config file is a project's.");
+      if (asked.module !== undefined && setting.projectOnly === true)
+        throw new TurriError("refused", `${setting.key} is the whole project's: it is set in config.turri.yaml alone, never in a module's file.`);
+      const known = reachableModels();
+      const written = givenValue(cwd, setting, value, known.length > 0 ? (model) => known.includes(model) : undefined);
+      return changeSetting(
+        cwd,
+        setting,
+        written,
+        asked.module,
+        {
+          harnessChanged: () => core.onHarnessModel(),
+          parallelJobs: (count) => {
+            const limit = count ?? parallelJobs(cwd);
+            core.jobs.setMaxRunning(limit);
+            return `Up to ${limit} pulse${limit === 1 ? "" : "s"} run at once now.`;
+          },
+        },
+        { ...(asked.global === true ? { global: true } : {}) },
+      );
+    },
+    choices(key, typed = "") {
+      const setting = settingOf(key, ruleNames());
+      if (setting === undefined) return [];
+      return settingCandidates(setting, typed, { cwd, models: reachableModels });
+    },
+    turnOnConformanceTests: (plainFile) => turnOnConformance(core, plainFile),
+  };
 }
 
 /** The session's overrides as the config's keys. */
@@ -490,7 +524,7 @@ function chatHandles(core: TurriCore) {
 
 function sessionListeners(options: TurriOptions) {
   // The events, to every listener in the order they came, each listener's throw kept from turri.
-  const listeners = new Set<(event: TurriEvent) => void>();
+  const listeners = new Set<Emit>();
   if (options.onEvent !== undefined) listeners.add((event) => options.onEvent!(event));
   const emit = (event: TurriEvent) => {
     for (const listener of [...listeners]) {
@@ -505,13 +539,7 @@ function sessionListeners(options: TurriOptions) {
   return { listeners, emit };
 }
 
-function installChatDriver(
-  core: TurriCore,
-  options: TurriOptions,
-  sessions: ManagedSessions | ExternalSessions | undefined,
-  agentDir: string,
-  emit: (event: TurriEvent) => void,
-) {
+function installChatDriver(core: TurriCore, options: TurriOptions, sessions: Sessions, agentDir: string, emit: Emit) {
   const { frontend, sessionDir } = options;
   const { cwd } = core;
   // turri, and the front end's own extensions after it, for every chat - the same factory pi builds into its own sessions.

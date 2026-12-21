@@ -278,6 +278,30 @@ describe("what failed, as a session tells it", () => {
 });
 
 describe("a session's events", () => {
+  it("delivers the current event in registration order when a listener replaces another", async () => {
+    const heard: string[] = [];
+    const turri = await createTurri({
+      frontend: {},
+      onEvent: (event) => {
+        if (event.type === "chats") heard.push("initial");
+      },
+    });
+    try {
+      const replace = turri.on("chats", () => {
+        heard.push("replace");
+        replace();
+        remove();
+        turri.on("chats", () => heard.push("new"));
+      });
+      const remove = turri.on("chats", () => heard.push("old"));
+      await turri.chats.open();
+      await turri.chats.open();
+      expect(heard.slice(0, 5)).toEqual(["initial", "replace", "old", "initial", "new"]);
+    } finally {
+      await turri.dispose();
+    }
+  });
+
   it("are heard by type or all, stop with their signal, and a listener's throw reaches no one else", async () => {
     const warned = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
     const turri = await createTurri({ frontend: {} });
@@ -388,6 +412,45 @@ describe("a front end's chats, on sessions turri makes", () => {
 });
 
 describe("a front end's chats, on sessions it makes itself", () => {
+  it("ends the event stream before release but holds the project and its overrides until release finishes", async () => {
+    let startedRelease!: (chat: string) => void;
+    let finishRelease!: () => void;
+    const releasing = new Promise<string>((resolve) => (startedRelease = resolve));
+    const released = new Promise<void>((resolve) => (finishRelease = resolve));
+    const turri = await createTurri({
+      overrides: { review: false },
+      frontend: {
+        sessions: {
+          kind: "external",
+          async create() {
+            const { api, started } = piApi();
+            await turri.extension(api);
+            return standInSession(started) as unknown as AgentSession;
+          },
+          async release(chat) {
+            startedRelease(chat);
+            await released;
+          },
+        },
+      },
+    });
+    const chat = await turri.chats.open();
+    const next = turri.events()[Symbol.asyncIterator]().next();
+    const closing = turri[Symbol.asyncDispose]();
+    try {
+      expect(await releasing).toBe(chat.id);
+      await expect(next).resolves.toMatchObject({ done: true });
+      expect(readProjectConfig(dir).review).toBe(false);
+      await expect(createTurri()).rejects.toSatisfy(code("session-open"));
+    } finally {
+      finishRelease();
+      await closing;
+    }
+    expect(readProjectConfig(dir).review).toBe(true);
+    const reopened = await createTurri();
+    await reopened.dispose();
+  });
+
   it("are made by the front end with turri's extension in them, refused without it, and released by it", async () => {
     const released: string[] = [];
     let build = true;

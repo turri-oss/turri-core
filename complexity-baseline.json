@@ -156,7 +156,6 @@
   "src/sandbox/shell.ts::sweepOrphanedGroups": {"cognitive":16},
   "src/sentinel/sentinel-check.ts::prepareCheck::withParseCache()": {"cyclomatic":21,"cognitive":26},
   "src/sentinel/sentinel.ts::launchLines": {"cyclomatic":29},
-  "src/session/session.ts::createTurri": {"lines":333,"cyclomatic":33},
   "src/skills/genome.ts::runStoppable": {"lines":206,"cyclomatic":36,"cognitive":33},
   "src/skills/genome.ts::runStoppable::subscribe()": {"cyclomatic":21,"cognitive":23},
   "src/skills/graph.ts::compileSkill": {"lines":129},
