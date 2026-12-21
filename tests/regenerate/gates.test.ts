@@ -151,6 +151,54 @@ describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => 
 });
 
 describe("when a build stops", () => {
+  it("asks for an unnamed missing toolchain before suggesting changes for static checks", () => {
+    expect(describeStop({ moduleName: "app", at: "unit tests", missingToolchain: {}, staticChecks: true })).toBe(
+      [
+        "Stopped at the memento change in app: the unit testing script cannot run - a toolchain it needs is not installed on this machine, where the testing scripts run.",
+        "This needs you: no change to the memento or the code makes it run, and nothing was built.",
+        "",
+        "What to do:",
+        "- Install it on this machine, so the testing script finds it on its PATH.",
+        "",
+        "Then build again: it picks up here, and what is built stays built.",
+      ].join("\n"),
+    );
+  });
+
+  it("reports the first eight review findings in order before missing labels when the tests pass", () => {
+    const review = Array.from({ length: 9 }, (_, i) => ({ file: `file${i}`, kind: "missing" as const, what: "no assertion" }));
+    const text = describeStop({
+      moduleName: "app",
+      at: "conformance",
+      conformance: { runs: [], rounds: 1, unlabelled: ["add"], review: [{ file: "tasks", kind: "bad", test: "adds", what: "  wrong\n  result  " }, ...review] },
+    });
+    expect(text).toContain("never passed review in 1 round:");
+    expect(text.split("\n").slice(1, 9)).toEqual([
+      "    - bad · tasks · adds: wrong result",
+      ...review.slice(0, 7).map(({ file }) => `    - missing · ${file}: no assertion`),
+    ]);
+    expect(text).not.toContain("file7");
+  });
+
+  it("sets aside an earlier review when tests get stuck, giving conflicts and then missing labels priority", () => {
+    const stuck = { failure: "", error: "timeout", times: 2, rounds: 5, changedNothing: true };
+    const facts = { moduleName: "app", at: "conformance" as const };
+    const failed = { runs: [], review: [], stuck, rounds: 8 };
+    const incomplete = { ...failed, unlabelled: ["add", "remove"] };
+    const specConflict = {
+      functionalities: [
+        { module: "base", funcId: "add" },
+        { module: "app", funcId: "remove" },
+      ],
+      reason: "  Only one can win.  ",
+    };
+    expect(describeStop({ ...facts, conformance: { ...incomplete, specConflict } })).toContain(
+      "functionalities base:add and app:remove cannot both hold. Only one can win.\n",
+    );
+    expect(describeStop({ ...facts, conformance: incomplete })).toContain("Still missing:\n    - add\n    - remove\n");
+    expect(describeStop({ ...facts, conformance: failed })).toContain("kept failing with timeout, and the last 2 fixes - in 5 attempts - changed nothing");
+  });
+
   it("says where, why and what to change in the memento, for each gate", () => {
     const unit = describeStop({ moduleName: "app", funcId: "add-task", at: "unit tests", runs: [{ command: "pytest", exitCode: 1 }] });
     expect(unit).toContain("Stopped at functional spec app:add-task: after 20 attempts it still could not be built");

@@ -51,44 +51,74 @@ export interface StopFacts {
  */
 export function describeStop(facts: StopFacts): string {
   const what = facts.funcId !== undefined ? `functional spec ${facts.moduleName}:${facts.funcId}` : `the memento change in ${facts.moduleName}`;
-  // What actually happened, not the most it could have been.
-  const tries = facts.at === "unit tests" ? (facts.attempts ?? ATTEMPTS[facts.at]) : (facts.conformance?.rounds ?? ATTEMPTS[facts.at]);
-  let why: string;
-  let todo: string[];
 
   // Not the memento's: the script cannot run at all, so no code would pass it.
   if (facts.at === "unit tests" && facts.missingToolchain !== undefined) {
-    const { command } = facts.missingToolchain;
-    const needs = command !== undefined ? `\`${command}\`` : "a toolchain it needs";
-    return [
-      `Stopped at ${what}: the unit testing script cannot run - ${needs} is not installed on this machine, where the testing scripts run.`,
-      "This needs you: no change to the memento or the code makes it run, and nothing was built.",
-      "",
-      "What to do:",
-      `- Install ${command ?? "it"} on this machine, so the testing script finds it on its PATH.`,
-      "",
-      "Then build again: it picks up here, and what is built stays built.",
-    ].join("\n");
+    return toolchainStop(what, facts.missingToolchain);
   }
 
-  if (facts.at === "unit tests" && facts.staticChecks === true) {
-    why = `after ${tries} attempt${tries === 1 ? "" : "s"} its unit tests passed, but the static checks the unit testing script runs with them - its formatter, linter and type checker, which count as the tests do - still did not.`;
-    todo = [
-      "If a check keeps failing on something the memento or the stack asks for - a library with no type information, a rule that " +
-        "does not fit the stack - say in the implementation reqs how the code is to be checked, or change the checks in the unit testing script.",
-      "If the functional spec leaves the shape of its data open, say exactly what it is: a type checker holds the code to one shape.",
-    ];
-  } else if (facts.at === "unit tests") {
-    why = `after ${tries} attempt${tries === 1 ? "" : "s"} it still could not be built to pass its own unit tests.`;
-    todo = [
+  const { why, todo } = facts.at === "unit tests" ? unitAdvice(facts.attempts ?? ATTEMPTS[facts.at], facts.staticChecks) : conformanceAdvice(facts.conformance);
+
+  return [
+    `Stopped at ${what}: ${why}`,
+    "Nothing after it was built - the functionalities after it, and the modules built on this one, wait on it.",
+    "",
+    "What to change in the memento:",
+    ...todo.map((line) => `- ${line}`),
+    "",
+    "Then build again: it picks up here, and what is built stays built.",
+  ].join("\n");
+}
+
+function toolchainStop(what: string, { command }: MissingToolchain): string {
+  const needs = command !== undefined ? `\`${command}\`` : "a toolchain it needs";
+  return [
+    `Stopped at ${what}: the unit testing script cannot run - ${needs} is not installed on this machine, where the testing scripts run.`,
+    "This needs you: no change to the memento or the code makes it run, and nothing was built.",
+    "",
+    "What to do:",
+    `- Install ${command ?? "it"} on this machine, so the testing script finds it on its PATH.`,
+    "",
+    "Then build again: it picks up here, and what is built stays built.",
+  ].join("\n");
+}
+
+interface StopAdvice {
+  why: string;
+  todo: string[];
+}
+
+function unitAdvice(tries: number, staticChecks?: boolean): StopAdvice {
+  const after = `after ${tries} attempt${tries === 1 ? "" : "s"}`;
+  if (staticChecks === true) {
+    return {
+      why: `${after} its unit tests passed, but the static checks the unit testing script runs with them - its formatter, linter and type checker, which count as the tests do - still did not.`,
+      todo: [
+        "If a check keeps failing on something the memento or the stack asks for - a library with no type information, a rule that " +
+          "does not fit the stack - say in the implementation reqs how the code is to be checked, or change the checks in the unit testing script.",
+        "If the functional spec leaves the shape of its data open, say exactly what it is: a type checker holds the code to one shape.",
+      ],
+    };
+  }
+  return {
+    why: `${after} it still could not be built to pass its own unit tests.`,
+    todo: [
       "The functional spec is most likely too big for one functionality, or leaves a choice open that keeps coming " +
         "out wrong. Split it into smaller functional specs (`break-down-func-spec`), " +
         "or say exactly what it should do.",
       "If it needs something the stack does not name - a library, a tool, a service - add it to the implementation reqs.",
       "If its unit tests have to be run in a particular way, say how in the implementation reqs.",
-    ];
-  } else if (facts.at === "conformance" && facts.conformance?.specConflict !== undefined) {
-    const { functionalities, reason } = facts.conformance.specConflict;
+    ],
+  };
+}
+
+function conformanceAdvice(facts?: ConformanceStopFacts): StopAdvice {
+  const tries = facts?.rounds ?? ATTEMPTS.conformance;
+  const roundsTried = `${tries} round${tries === 1 ? "" : "s"}`;
+  let why: string;
+  let todo: string[];
+  if (facts?.specConflict !== undefined) {
+    const { functionalities, reason } = facts.specConflict;
     const [one, two] = functionalities.map((ref) => `${ref.module}:${ref.funcId}`);
     why = `its memento contradicts itself: functionalities ${one} and ${two} cannot both hold. ${reason.trim()}`;
     todo = [
@@ -96,10 +126,10 @@ export function describeStop(facts: StopFacts): string {
         "or both, so they say the same thing about where they meet.",
       "If one is meant to change what the other does, say so in the one that changes it, and update its scenarios to match.",
     ];
-  } else if (facts.at === "conformance" && facts.conformance?.review !== undefined && facts.conformance.stuck === undefined) {
-    const problems = facts.conformance.review;
+  } else if (facts?.review !== undefined && facts.stuck === undefined) {
+    const problems = facts.review;
     why =
-      `its conformance tests pass, but never passed review in ${tries} round${tries === 1 ? "" : "s"}: they do not yet test what the memento says, ` +
+      `its conformance tests pass, but never passed review in ${roundsTried}: they do not yet test what the memento says, ` +
       `black box. What the review last found:\n${problems
         .slice(0, 8)
         .map(
@@ -112,13 +142,13 @@ export function describeStop(facts: StopFacts): string {
         "reqs how they do it, or change the scenario to what can be checked.",
       "If the test reqs leave open how the software is reached or what may be mocked, say so exactly.",
     ];
-  } else if (facts.at === "conformance" && facts.conformance?.unlabelled !== undefined) {
+  } else if (facts?.unlabelled !== undefined) {
     why =
       "its conformance tests were never written and labelled as the scenarios they carry out - each conformance and acceptance scenario - " +
-      `though they were sent back for it again and again. Still missing:\n${facts.conformance.unlabelled.map((line) => `    - ${line}`).join("\n")}`;
+      `though they were sent back for it again and again. Still missing:\n${facts.unlabelled.map((line) => `    - ${line}`).join("\n")}`;
     todo = ["If the test reqs leave open where the tests go or how they are built, say so exactly - the folder, the files, the build."];
-  } else if (facts.at === "conformance" && facts.conformance?.stuck !== undefined) {
-    const { error, times, rounds, changedNothing } = facts.conformance.stuck;
+  } else if (facts?.stuck !== undefined) {
+    const { error, times, rounds, changedNothing } = facts.stuck;
     why =
       changedNothing === true
         ? `its conformance tests kept failing with ${error}, and the last ${times} fixes - in ${rounds} attempts - changed nothing, ` +
@@ -136,7 +166,7 @@ export function describeStop(facts: StopFacts): string {
       "If the test reqs contradict each other, settle which is meant.",
     ];
   } else {
-    why = `after ${tries} round${tries === 1 ? "" : "s"}, its conformance tests and its code still disagree about what the memento means.`;
+    why = `after ${roundsTried}, its conformance tests and its code still disagree about what the memento means.`;
     todo = [
       "The functional spec can be read more than one way. Say exactly what should happen - the inputs, the outputs, " +
         "the edge cases - and add scenarios to its test plain file that pin down the expected result.",
@@ -146,15 +176,7 @@ export function describeStop(facts: StopFacts): string {
     ];
   }
 
-  return [
-    `Stopped at ${what}: ${why}`,
-    "Nothing after it was built - the functionalities after it, and the modules built on this one, wait on it.",
-    "",
-    "What to change in the memento:",
-    ...todo.map((line) => `- ${line}`),
-    "",
-    "Then build again: it picks up here, and what is built stays built.",
-  ].join("\n");
+  return { why, todo };
 }
 
 /**
