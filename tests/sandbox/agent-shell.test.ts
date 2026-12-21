@@ -28,6 +28,63 @@ function logged(): { sink: ActivitySink; lines: string[] } {
 }
 
 describe("an agent's command", () => {
+  it("restores protected files before propagating a failed service start, without logging a successful audit", async () => {
+    const shell = agentShell({ workdir: code }, { wall: { kind: "none", why: "for the test" } });
+    const { sink, lines } = logged();
+    const failure = new Error("stopped");
+    const file = join(project, "app.plain");
+    await expect(
+      withActivity(sink, () =>
+        shell.audited(async () => {
+          rmSync(file);
+          writeFileSync(join(code, "progress"), "started");
+          throw failure;
+        }),
+      ),
+    ).rejects.toBe(failure);
+    expect(readFileSync(file, "utf8")).toBe("the memento\n");
+    expect(readFileSync(join(code, "progress"), "utf8")).toBe("started");
+    expect(lines).toEqual([]);
+  });
+
+  it("returns the service result with the agent's note and logs where the displaced edit was kept", async () => {
+    const shell = agentShell({ workdir: code }, { wall: { kind: "none", why: "for the test" } });
+    const { sink, lines } = logged();
+    const result = await withActivity(sink, () =>
+      shell.audited(async () => {
+        writeFileSync(join(project, "app.plain"), "edited");
+        return "ready";
+      }),
+    );
+    expect(result).toEqual({
+      value: "ready",
+      note: "[turri put back app.plain as it was before this command: outside what you may change. Your own work is kept. What you need from there is in your prompt; leave it as it is.]",
+    });
+    const copy = lines[1]?.match(/kept in (.+) - with no OS sandbox/)?.[1];
+    expect(lines).toEqual([
+      "  an agent's command changed app.plain - put back",
+      `  what it held before it was put back is kept in ${copy} - with no OS sandbox, a change of the person's cannot be told from the command's`,
+    ]);
+    expect(readFileSync(join(project, copy!), "utf8")).toBe("edited");
+  });
+
+  it("logs an edit outside the sandbox's reach without attributing it to the service", async () => {
+    const shell = agentShell({ workdir: code }, { wall: { kind: "seatbelt" } });
+    const { sink, lines } = logged();
+    const file = join(project, "app.plain");
+    const result = await withActivity(sink, () =>
+      shell.audited(async () => {
+        writeFileSync(file, "edited");
+        return false;
+      }),
+    );
+    expect(result).toStrictEqual({ value: false });
+    expect(readFileSync(file, "utf8")).toBe("edited");
+    expect(lines).toEqual([
+      "  app.plain changed while an agent's command ran, where the OS sandbox let it write nothing - someone else's change, left as it is",
+    ]);
+  });
+
   it("is refused, and not run, when the check refuses it - the refusal in its output and a line in the job log", async () => {
     const shell = agentShell({ workdir: code });
     const { sink, lines } = logged();

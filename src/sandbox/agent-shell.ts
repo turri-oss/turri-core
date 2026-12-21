@@ -3,7 +3,7 @@ import { configModuleOf, MODULES_DIR, placeContaining, projectRootOf, readProjec
 import { reportNote } from "../context/index.ts";
 import { record } from "../ledger/index.ts";
 import { agentEnvironment, DARWIN_TEMP_SUFFIX, packageCacheDir, TOOLCHAIN_VARIABLES } from "./agent-env.ts";
-import { afterCommand, auditMessage, beforeCommand } from "./audit.ts";
+import { afterCommand, auditMessage, beforeCommand, type AuditResult } from "./audit.ts";
 import { checkCommand, type CheckResult, type CommandFence } from "./command-check.ts";
 import { machineReadable } from "../system/index.ts";
 import { darwinUserDirs, machineFor, sandboxAvailable, sandboxWrap, type SandboxFence, type Wall } from "./os-sandbox.ts";
@@ -69,6 +69,35 @@ function moduleOf(dir: string): string {
   return index >= 0 && parts.length > index + 1 ? parts.slice(0, index + 2).join(sep) : dirname(resolve(dir));
 }
 
+function recordAudit(result: AuditResult): void {
+  const { putBack, left, lost, conversation, others, kept } = result;
+  if (putBack.length + left.length + lost.length + conversation.length + others.length === 0) return;
+  record({
+    kind: "audit.putBack",
+    putBack: putBack.length,
+    left: left.length,
+    lost: lost.length,
+    conversation: conversation.length,
+    ...(others.length > 0 ? { others: others.length } : {}),
+    ...(kept.length > 0 ? { kept: kept.length } : {}),
+  });
+}
+
+function logAudit(result: AuditResult): void {
+  if (result.putBack.length > 0) reportNote(`  an agent's command changed ${result.putBack.join(", ")} - put back`);
+  if (result.left.length > 0) reportNote(`  an agent's command changed ${result.left.join(", ")}, where another pulse is at work - left`);
+  if (result.lost.length > 0) reportNote(`  an agent's command changed ${result.lost.join(", ")}, and it could not be put back`);
+  if (result.conversation.length > 0) reportNote(`  the conversation changed ${result.conversation.join(", ")} while an agent's command ran - left as it is`);
+  if (result.others.length > 0)
+    reportNote(
+      `  ${result.others.join(", ")} changed while an agent's command ran, where the OS sandbox let it write nothing - someone else's change, left as it is`,
+    );
+  if (result.kept.length > 0)
+    reportNote(
+      `  what ${result.kept.length === 1 ? "it" : "they"} held before ${result.kept.length === 1 ? "it was" : "they were"} put back is kept in ${result.kept.join(", ")} - with no OS sandbox, a change of the person's cannot be told from the command's`,
+    );
+}
+
 export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (moduleDir: string) => boolean } = {}): AgentShell {
   const workdir = resolve(role.workdir);
   const read = (role.read ?? [workdir]).map((dir) => resolve(dir));
@@ -129,29 +158,8 @@ export function agentShell(role: ShellRole, options: { wall?: Wall; busy?: (modu
       throw error;
     }
     const result = afterCommand(before);
-    if (result.putBack.length + result.left.length + result.lost.length + result.conversation.length + result.others.length > 0) {
-      record({
-        kind: "audit.putBack",
-        putBack: result.putBack.length,
-        left: result.left.length,
-        lost: result.lost.length,
-        conversation: result.conversation.length,
-        ...(result.others.length > 0 ? { others: result.others.length } : {}),
-        ...(result.kept.length > 0 ? { kept: result.kept.length } : {}),
-      });
-    }
-    if (result.putBack.length > 0) reportNote(`  an agent's command changed ${result.putBack.join(", ")} - put back`);
-    if (result.left.length > 0) reportNote(`  an agent's command changed ${result.left.join(", ")}, where another pulse is at work - left`);
-    if (result.lost.length > 0) reportNote(`  an agent's command changed ${result.lost.join(", ")}, and it could not be put back`);
-    if (result.conversation.length > 0) reportNote(`  the conversation changed ${result.conversation.join(", ")} while an agent's command ran - left as it is`);
-    if (result.others.length > 0)
-      reportNote(
-        `  ${result.others.join(", ")} changed while an agent's command ran, where the OS sandbox let it write nothing - someone else's change, left as it is`,
-      );
-    if (result.kept.length > 0)
-      reportNote(
-        `  what ${result.kept.length === 1 ? "it" : "they"} held before ${result.kept.length === 1 ? "it was" : "they were"} put back is kept in ${result.kept.join(", ")} - with no OS sandbox, a change of the person's cannot be told from the command's`,
-      );
+    recordAudit(result);
+    logAudit(result);
     const note = auditMessage(result);
     return { value, ...(note !== undefined ? { note } : {}) };
   };

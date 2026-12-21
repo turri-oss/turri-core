@@ -103,8 +103,6 @@
   "src/pulses/work.ts::moduleStates::map()": {"cognitive":21},
   "src/regenerate/steering.ts::steerableChanges": {"cognitive":17},
   "src/regenerate/stop-report.ts::describeStop": {"lines":102,"cyclomatic":31,"cognitive":28},
-  "src/sandbox/agent-shell.ts::agentShell": {"lines":119},
-  "src/sandbox/agent-shell.ts::agentShell::audited": {"cognitive":17},
   "src/sandbox/audit.ts::afterCommand": {"cyclomatic":29,"cognitive":52},
   "src/sandbox/command-check.ts::programOf": {"cognitive":19},
   "src/sandbox/command-check.ts::installIn": {"cyclomatic":51,"cognitive":33},
