@@ -47,31 +47,11 @@ interface CultivateOptions {
   contextNow: () => ExtensionContext | undefined;
   onMessage: (tell: ((text: string) => void) | undefined) => void;
 }
-/** Register the person's skill commands and the chat's cultivate tool together so they share one command gate. */
-export function registerCultivate(pi: ExtensionAPI, session: TurriCore, link: ChatLink, { discoveredSkills, gate, contextNow, onMessage }: CultivateOptions) {
-  const { host, cwd, jobs } = session;
-  const dialogs = link.dialogs ?? host.dialogs;
-  const { skills } = discoveredSkills;
-  if (skills.length === 0) return;
 
-  const catalogue = skills.map(catalogueLine).join("\n");
-  const pendingNote = leftOutNote(discoveredSkills);
+type FoundSkill = SkillCatalogue["skills"][number];
 
-  // The command puts what was typed in the chat, as the person's message, for the model to run it with what follows as
-  // its context.
-  for (const skill of skills.filter((s) => s.commandOnly)) {
-    pi.registerCommand(skill.name, {
-      description: `Start ${skill.name}${skill.steps.length > 1 ? ` - ${skill.steps.map((step) => step.name).join(" → ")}` : ""}: /${skill.name} [what you want]`,
-      handler: async (args) => {
-        gate.typed(skill.name);
-        pi.sendUserMessage(`/${skill.name}${args.trim() !== "" ? ` ${args.trim()}` : ""}`, { deliverAs: "followUp" });
-      },
-    });
-  }
-
-  const startInBackground = backgroundRunner(pi, link, contextNow, cwd);
-
-  pi.registerTool({
+function cultivateDescription(skills: FoundSkill[], catalogue: string, pendingNote: string) {
+  return {
     name: "cultivate",
     label: "Cultivate",
     description:
@@ -90,7 +70,7 @@ export function registerCultivate(pi: ExtensionAPI, session: TurriCore, link: Ch
       "If cultivate fails, say so and stop. Never carry out the skill's work yourself in the conversation - the gates and the judges are the point of running it, and an unreviewed hand-run silently drops them.",
       "Always pass `context` to cultivate, summarising what the user has already told you.",
     ],
-    executionMode: "sequential",
+    executionMode: "sequential" as const,
     parameters: Type.Object({
       skill: Type.String({
         description: `Skill name. One of: ${skills.map((s) => s.name).join(", ")}`,
@@ -124,6 +104,36 @@ export function registerCultivate(pi: ExtensionAPI, session: TurriCore, link: Ch
         }),
       ),
     }),
+  };
+}
+
+/** Register the person's skill commands and the chat's cultivate tool together so they share one command gate. */
+export function registerCultivate(pi: ExtensionAPI, session: TurriCore, link: ChatLink, { discoveredSkills, gate, contextNow, onMessage }: CultivateOptions) {
+  const { host, cwd, jobs } = session;
+  const dialogs = link.dialogs ?? host.dialogs;
+  const { skills } = discoveredSkills;
+  if (skills.length === 0) return;
+
+  const catalogue = skills.map(catalogueLine).join("\n");
+  const pendingNote = leftOutNote(discoveredSkills);
+
+  // The command puts what was typed in the chat, as the person's message, for the model to run it with what follows as
+  // its context.
+  for (const skill of skills.filter((s) => s.commandOnly)) {
+    pi.registerCommand(skill.name, {
+      description: `Start ${skill.name}${skill.steps.length > 1 ? ` - ${skill.steps.map((step) => step.name).join(" → ")}` : ""}: /${skill.name} [what you want]`,
+      handler: async (args) => {
+        gate.typed(skill.name);
+        pi.sendUserMessage(`/${skill.name}${args.trim() !== "" ? ` ${args.trim()}` : ""}`, { deliverAs: "followUp" });
+      },
+    });
+  }
+
+  const startInBackground = backgroundRunner(pi, link, contextNow, cwd);
+
+  const chat = { pi, link, host, jobs, cwd, dialogs, onMessage };
+  pi.registerTool({
+    ...cultivateDescription(skills, catalogue, pendingNote),
     async execute(_id, params, signal, onUpdate, ctx) {
       const skill = skills.find((s) => s.name === params.skill);
       if (!skill) {
@@ -175,207 +185,274 @@ export function registerCultivate(pi: ExtensionAPI, session: TurriCore, link: Ch
 
       // Its command is used up: started again later, it is typed again.
       gate.started(skill.name);
-      // What the person said to it while it ran, its agent having read it: told to this chat's agent with the result.
-      const heard: string[] = [];
-      const messages: SkillMessages = {
-        open: (tell) => {
-          onMessage(tell);
-        },
-        read: (text) => {
-          heard.push(text);
-          const session = link.session();
-          // Read by the skill's agent, not this one: out of this chat's queue, and into its chat where it was read.
-          void (session !== undefined ? unqueue(session, text) : Promise.resolve(false)).then((taken) => {
-            if (taken) appendChatEntry(pi, SKILL_MESSAGE_ENTRY, { text, skill: skill.name });
-          });
-        },
-      };
-      const progressChanged = (progress: SkillProgress | null) => {
-        emitSessionEvent(host, { type: "skillProgress", chat: link.id, progress });
-      };
-      const { trace, live, push, ticker, phases, report } = skillReporter(skill, progressChanged, (text) =>
-        onUpdate?.({ content: [{ type: "text", text }], details: {} }),
-      );
-      // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
-      // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
-      // files while it runs, and they are not its doing.
-      const filesBefore = plainEditableFiles(where);
-      // A side question asked while it runs is told what it has done so far.
-      const ran_ = skillRunStarted({ skill: skill.name, dir: skill.dir, step: () => live.step, trace: () => [...trace], runDir });
-      // A testing script being written - here to its end, in print mode - holds the modules it is for, as in the background:
-      // a pulse started meanwhile, by a regenerate called beside it, would run against the script as it was.
-      const kind = scriptKindOfSkill(skill.name);
-      const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
-      const written =
-        kind !== undefined
-          ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
-          : () => {};
-      const ended = () => {
-        written();
-        ran_();
-      };
-      progressChanged({ skill: skill.name, phases, current: -1, attempt: 1 });
-      const ran = await captureConsole(() =>
-        runSkill({
-          skillDir: skill.dir,
-          // The chat's turn stopped - ctrl+c, esc - stops the run with it.
+      return runForeground(
+        chat,
+        skill,
+        {
+          ctx,
           signal,
-          cwd: where,
+          where,
+          plainFile,
           runDir,
+          context: params.context,
           resume: params.resume === true && interrupted !== undefined,
-          report,
-          context: conversationContext(ctx, params.context),
-          messages,
-          askUser: askUserVia(
-            ctx,
-            (question, answer, said) => {
-              // What the skill's agent said before asking stays in the run's record, not only in the dialog.
-              for (const line of (said ?? "")
-                .trim()
-                .split("\n")
-                .filter((line) => line.trim() !== ""))
-                push(`  ${line}`);
-              push(`  Q: ${question}`);
-              push(`  A: ${answer}`);
-              recordExchange(pi, { skill: skill.name, question, answer, ...(said !== undefined && said.trim() !== "" ? { said: said.trim() } : {}) });
-            },
-            (question) => askOnTheSide(pi, ctx, cwd, jobs, question),
-            dialogs,
-          ),
-          model: skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx),
-          // Renders queued by a step land in the same registry as everything else, so
-          // pulses sees them without knowing a skill started them.
-          // Asked per job as it is queued, so a model chosen mid-interview applies from then on.
-          renderQueue: workLoopFor(jobs, cwd, ctx),
-          // The person answers the skill's agent while it runs, so it can take "render these with ..." too.
-          // parse too: a skill parses what it wrote with the same check the conversation has.
-          sharedTools: [checkPlainTool(cwd), ...createWebTools()],
-          // The conversation's own regenerate, drift, halt and conform, on its loop: a skill waits for nothing, and regenerates on the model chosen.
-          loopTools: [
-            regenerateTool({
-              cwd,
-              jobs,
-              loop: () => workLoopFor(jobs, cwd, ctx),
-              model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
-              wait: () => false,
-            }),
-            driftTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx) }),
-            haltTool({
-              jobs,
-              workLoop: () => workLoops.get(jobs)?.loop,
-              ...(sessionLaunches.get(jobs) !== undefined ? { launches: sessionLaunches.get(jobs)!.track } : {}),
-            }),
-            conformTool({
-              cwd,
-              jobs,
-              loop: () => workLoopFor(jobs, cwd, ctx),
-              model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
-              wait: () => false,
-            }),
-          ],
-          // The escalation becomes a real dialog - the host's own, when it has them. Without one there is nobody to ask,
-          // so the gate stands.
-          escalate: async ({ question, critique }) => {
-            if (dialogs !== undefined) {
-              const through = "Let it through";
-              // Declined, as any question in the host's dialogs can be: the gate stands.
-              const asked = asking(signal);
-              try {
-                const answer = await hostDialogs(dialogs, asked.declining).select(
-                  `Review gate: ${skill.name} - ${question}`,
-                  [through, "Keep the gate"],
-                  critique,
-                );
-                return !asked.declining.declined && answer === through;
-              } finally {
-                asked.done();
-              }
-            }
-            if (!ctx.hasUI) {
-              push("  no UI available for human review - gate stands");
-              return false;
-            }
-            return ctx.ui.confirm(`Review gate: ${skill.name}`, `${critique}\n\n${question}`);
-          },
-        }),
-      )
-        .catch((error: unknown) => {
-          if (!(error instanceof JobStoppedError)) throw error;
-          return undefined;
-        })
-        .finally(() => {
-          ended();
-          clearInterval(ticker);
-          progressChanged(null);
-        });
-      if (ran === undefined) {
-        const text = [
-          `${skill.name}: stopped by the person, in its ${live.step || "first"} step. It can be continued with resume: true.`,
-          "",
-          "<trace>",
-          ...trace,
-          "</trace>",
-        ].join("\n");
-        return { content: [{ type: "text" as const, text }], details: { stopped: true } };
-      }
-      const { result, output: captured } = ran;
-      const noise = describeCaptured(captured);
-      if (noise !== null) push(noise);
-
-      const changes = changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())).map((path) =>
-        where === cwd ? path : slashed(relative(cwd, join(where, path))),
+        },
+        (text) => onUpdate?.({ content: [{ type: "text", text }], details: {} }),
       );
-      // A skill that only reads and reports - an analysis - changes nothing, and its result is its verdict.
-      const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
-      const changed =
-        changes.length > 0
-          ? `It changed ${changes.length} file${changes.length === 1 ? "" : "s"} in the project: ${changes.join(", ")}.`
-          : writes
-            ? "It changed no file in the project - whatever it said it wrote is not there. Say so to the user; do not report the work as done."
-            : "It only reads: what it found is the artifact below.";
-      // A skill that edits the specs with the file tools builds nothing: the change is the conversation's to render.
-      // A test plain file is its module's: the module is what regenerate is called for, its scenarios' tests brought up with it.
-      const specsChanged = changes.filter((path) => path.endsWith(".plain"));
-      const named = specsChanged.map((path) => {
-        const owner = moduleOfTestPlainFile(resolve(cwd, path));
-        return owner === undefined
-          ? path
-          : `${path} (a test plain file of ${owner.plainFile !== undefined ? slashed(relative(cwd, owner.plainFile)) : owner.module})`;
-      });
-      const unrendered =
-        specsChanged.length > 0
-          ? `${named.join(", ")} changed, and nothing is regenerated from that yet: call regenerate for ${named.length === 1 ? "its module" : "their modules"}, and the code and its conformance tests are brought up to the spec.`
-          : "";
-      const gated = skill.steps.some((step) => step.gate !== undefined);
-      const said =
-        heard.length > 0
-          ? ["", `While it ran, the person said to it - its agent read and acted on each:`, ...heard.map((text) => `- ${text.replace(/\s+/g, " ").trim()}`)]
-          : [];
-      const text = result.ok
-        ? [
-            gated
-              ? `${skill.name}: passed all gates.`
-              : `${skill.name}: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.`,
-            changed,
-            ...(unrendered !== "" ? [unrendered] : []),
-            ...said,
-            "",
-            "<artifact>",
-            result.output,
-            "</artifact>",
-            "",
-            "<trace>",
-            ...trace,
-            "</trace>",
-          ].join("\n")
-        : [`${skill.name}: stopped at a gate. No approved artifact.`, changed, ...said, "", "<trace>", ...trace, "</trace>"].join("\n");
-
-      return { content: [{ type: "text" as const, text }], details: { ok: result.ok, artifacts: result.artifacts } };
     },
   });
 }
 
-function skillReporter(skill: SkillCatalogue["skills"][number], progressChanged: (progress: SkillProgress | null) => void, update: (text: string) => void) {
+interface SkillChat {
+  pi: ExtensionAPI;
+  link: ChatLink;
+  host: TurriCore["host"];
+  jobs: TurriCore["jobs"];
+  cwd: string;
+  dialogs: ChatLink["dialogs"];
+  onMessage: CultivateOptions["onMessage"];
+}
+
+interface ForegroundRun {
+  ctx: ExtensionContext;
+  signal: AbortSignal | undefined;
+  where: string;
+  plainFile: string | undefined;
+  runDir: string;
+  context: string | undefined;
+  resume: boolean;
+}
+
+function skillMessages({ pi, link, onMessage }: SkillChat, skill: FoundSkill) {
+  // What the person said to it while it ran, its agent having read it: told to this chat's agent with the result.
+  const heard: string[] = [];
+  const messages: SkillMessages = {
+    open: (tell) => {
+      onMessage(tell);
+    },
+    read: (text) => {
+      heard.push(text);
+      const session = link.session();
+      // Read by the skill's agent, not this one: out of this chat's queue, and into its chat where it was read.
+      void (session !== undefined ? unqueue(session, text) : Promise.resolve(false)).then((taken) => {
+        if (taken) appendChatEntry(pi, SKILL_MESSAGE_ENTRY, { text, skill: skill.name });
+      });
+    },
+  };
+  return { heard, messages };
+}
+
+function skillInterview({ pi, cwd, jobs, dialogs }: SkillChat, ctx: ExtensionContext, skill: FoundSkill, push: (line: string) => void) {
+  return askUserVia(
+    ctx,
+    (question, answer, said) => {
+      // What the skill's agent said before asking stays in the run's record, not only in the dialog.
+      for (const line of (said ?? "")
+        .trim()
+        .split("\n")
+        .filter((line) => line.trim() !== ""))
+        push(`  ${line}`);
+      push(`  Q: ${question}`);
+      push(`  A: ${answer}`);
+      recordExchange(pi, { skill: skill.name, question, answer, ...(said !== undefined && said.trim() !== "" ? { said: said.trim() } : {}) });
+    },
+    (question) => askOnTheSide(pi, ctx, cwd, jobs, question),
+    dialogs,
+  );
+}
+
+function skillLoopTools(cwd: string, jobs: TurriCore["jobs"], ctx: ExtensionContext) {
+  // The conversation's own regenerate, drift, halt and conform, on its loop: a skill waits for nothing, and regenerates on the model chosen.
+  return [
+    regenerateTool({
+      cwd,
+      jobs,
+      loop: () => workLoopFor(jobs, cwd, ctx),
+      model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
+      wait: () => false,
+    }),
+    driftTool({ cwd, jobs, loop: () => workLoopFor(jobs, cwd, ctx) }),
+    haltTool({
+      jobs,
+      workLoop: () => workLoops.get(jobs)?.loop,
+      ...(sessionLaunches.get(jobs) !== undefined ? { launches: sessionLaunches.get(jobs)!.track } : {}),
+    }),
+    conformTool({
+      cwd,
+      jobs,
+      loop: () => workLoopFor(jobs, cwd, ctx),
+      model: (_skill, plainFile, named) => jobModel(ctx, named, plainFile),
+      wait: () => false,
+    }),
+  ];
+}
+
+function reviewGate(
+  dialogs: SkillChat["dialogs"],
+  ctx: ExtensionContext,
+  signal: AbortSignal | undefined,
+  skill: FoundSkill,
+  push: (line: string) => void,
+): Parameters<typeof runSkill>[0]["escalate"] {
+  // The escalation becomes a real dialog - the host's own, when it has them. Without one there is nobody to ask,
+  // so the gate stands.
+  return async ({ question, critique }) => {
+    if (dialogs !== undefined) {
+      const through = "Let it through";
+      // Declined, as any question in the host's dialogs can be: the gate stands.
+      const asked = asking(signal);
+      try {
+        const answer = await hostDialogs(dialogs, asked.declining).select(`Review gate: ${skill.name} - ${question}`, [through, "Keep the gate"], critique);
+        return !asked.declining.declined && answer === through;
+      } finally {
+        asked.done();
+      }
+    }
+    if (!ctx.hasUI) {
+      push("  no UI available for human review - gate stands");
+      return false;
+    }
+    return ctx.ui.confirm(`Review gate: ${skill.name}`, `${critique}\n\n${question}`);
+  };
+}
+
+async function runForeground(chat: SkillChat, skill: FoundSkill, run: ForegroundRun, update: (text: string) => void) {
+  const { host, link, cwd, jobs, dialogs } = chat;
+  const { ctx, signal, where, plainFile, runDir, resume, context } = run;
+  const { heard, messages } = skillMessages(chat, skill);
+  const progressChanged = (progress: SkillProgress | null) => {
+    emitSessionEvent(host, { type: "skillProgress", chat: link.id, progress });
+  };
+  const { trace, live, push, ticker, phases, report } = skillReporter(skill, progressChanged, update);
+  // What the run changes in the project's ***plain - its specs, resources, scripts - is said with its result: a skill
+  // that writes nothing is not taken for one that did its work. Only those: a launch or a running app changes other
+  // files while it runs, and they are not its doing.
+  const filesBefore = plainEditableFiles(where);
+  // A side question asked while it runs is told what it has done so far.
+  const endSideQuestions = skillRunStarted({ skill: skill.name, dir: skill.dir, step: () => live.step, trace: () => [...trace], runDir });
+  // A testing script being written - here to its end, in print mode - holds the modules it is for, as in the background:
+  // a pulse started meanwhile, by a regenerate called beside it, would run against the script as it was.
+  const kind = scriptKindOfSkill(skill.name);
+  const configModule = plainFile !== undefined ? configModuleFor(plainFile) : undefined;
+  const releaseScript =
+    kind !== undefined
+      ? writingScript({ project: plainFile !== undefined ? projectDirOf(plainFile) : cwd, kind, ...(configModule !== undefined ? { configModule } : {}) })
+      : () => {};
+  progressChanged({ skill: skill.name, phases, current: -1, attempt: 1 });
+  const ran = await captureConsole(() =>
+    runSkill({
+      skillDir: skill.dir,
+      // The chat's turn stopped - ctrl+c, esc - stops the run with it.
+      signal,
+      cwd: where,
+      runDir,
+      resume,
+      report,
+      context: conversationContext(ctx, context),
+      messages,
+      askUser: skillInterview(chat, ctx, skill, push),
+      model: skill.model === "coding" ? jobModel(ctx, undefined, plainFile) : conversationModel(ctx),
+      // Regenerations queued by a step land in the same registry as everything else, so
+      // pulses sees them without knowing a skill started them.
+      // Asked per job as it is queued, so a model chosen mid-interview applies from then on.
+      renderQueue: workLoopFor(jobs, cwd, ctx),
+      // The person answers the skill's agent while it runs, so it can take "regenerate these with ..." too.
+      // parse too: a skill parses what it wrote with the same check the conversation has.
+      sharedTools: [checkPlainTool(cwd), ...createWebTools()],
+      loopTools: skillLoopTools(cwd, jobs, ctx),
+      escalate: reviewGate(dialogs, ctx, signal, skill, push),
+    }),
+  )
+    .catch((error: unknown) => {
+      if (!(error instanceof JobStoppedError)) throw error;
+      return undefined;
+    })
+    .finally(() => {
+      releaseScript();
+      endSideQuestions();
+      clearInterval(ticker);
+      progressChanged(null);
+    });
+  if (ran === undefined) {
+    const text = [
+      `${skill.name}: stopped by the person, in its ${live.step || "first"} step. It can be continued with resume: true.`,
+      "",
+      "<trace>",
+      ...trace,
+      "</trace>",
+    ].join("\n");
+    return { content: [{ type: "text" as const, text }], details: { stopped: true } };
+  }
+  const { result, output: captured } = ran;
+  const noise = describeCaptured(captured);
+  if (noise !== null) push(noise);
+
+  const changes = changedFiles(filesBefore, plainEditableFiles(where, filesBefore.keys())).map((path) =>
+    where === cwd ? path : slashed(relative(cwd, join(where, path))),
+  );
+  return skillResult(skill, result, changeSummary(skill, changes, cwd), heard, trace);
+}
+
+function changeSummary(skill: FoundSkill, changes: string[], cwd: string) {
+  // A skill that only reads and reports - an analysis - changes nothing, and its result is its verdict.
+  const writes = ["write", "edit", "bash"].some((tool) => skill.allowedTools.includes(tool));
+  const changed =
+    changes.length > 0
+      ? `It changed ${changes.length} file${changes.length === 1 ? "" : "s"} in the project: ${changes.join(", ")}.`
+      : writes
+        ? "It changed no file in the project - whatever it said it wrote is not there. Say so to the user; do not report the work as done."
+        : "It only reads: what it found is the artifact below.";
+  // A skill that edits the memento with the file tools builds nothing: the change is the conversation's to regenerate.
+  // A test plain file is its module's: the module is what regenerate is called for, its scenarios' tests brought up with it.
+  const plainChanges = changes.filter((path) => path.endsWith(".plain"));
+  const named = plainChanges.map((path) => {
+    const owner = moduleOfTestPlainFile(resolve(cwd, path));
+    return owner === undefined
+      ? path
+      : `${path} (a test plain file of ${owner.plainFile !== undefined ? slashed(relative(cwd, owner.plainFile)) : owner.module})`;
+  });
+  const toRegenerate =
+    plainChanges.length > 0
+      ? `${named.join(", ")} changed, and nothing is regenerated from that yet: call regenerate for ${named.length === 1 ? "its module" : "their modules"}, and the code and its conformance tests are brought up to the spec.`
+      : "";
+  return { changed, toRegenerate };
+}
+
+function skillResult(
+  skill: FoundSkill,
+  result: Awaited<ReturnType<typeof runSkill>>,
+  { changed, toRegenerate }: ReturnType<typeof changeSummary>,
+  heard: string[],
+  trace: string[],
+) {
+  const gated = skill.steps.some((step) => step.gate !== undefined);
+  const said =
+    heard.length > 0
+      ? ["", `While it ran, the person said to it - its agent read and acted on each:`, ...heard.map((text) => `- ${text.replace(/\s+/g, " ").trim()}`)]
+      : [];
+  const text = result.ok
+    ? [
+        gated
+          ? `${skill.name}: passed all gates.`
+          : `${skill.name}: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.`,
+        changed,
+        ...(toRegenerate !== "" ? [toRegenerate] : []),
+        ...said,
+        "",
+        "<artifact>",
+        result.output,
+        "</artifact>",
+        "",
+        "<trace>",
+        ...trace,
+        "</trace>",
+      ].join("\n")
+    : [`${skill.name}: stopped at a gate. No approved artifact.`, changed, ...said, "", "<trace>", ...trace, "</trace>"].join("\n");
+
+  return { content: [{ type: "text" as const, text }], details: { ok: result.ok, artifacts: result.artifacts } };
+}
+
+function skillReporter(skill: FoundSkill, progressChanged: (progress: SkillProgress | null) => void, update: (text: string) => void) {
   const trace: string[] = [`skill: ${skill.name}`, ...describeGates(skill).map((l) => `  ${l}`)];
   // While it runs, what its agent is doing leads: pi shows a running tool's first lines, and the trace's first
   // lines are the gates, which say nothing about now. The result keeps the trace alone.

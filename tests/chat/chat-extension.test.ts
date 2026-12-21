@@ -871,6 +871,114 @@ describe("/capture", () => {
   });
 });
 
+it("keeps a typed command through refusals and the interrupted-run choice, then spends it on resume", async () => {
+  const { skillRunDir } = await import("../../src/project/paths.ts");
+  const { loadSkill } = await import("../../src/skills/skill.ts");
+  const { runSkill } = await import("../../src/skills/genome.ts");
+  const dir = join(project, ".turri", "skills", "probe");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), "---\nname: probe\ndescription: Check.\nmetadata:\n  command-only: true\n---\n\n## Steps\n\n### look\n\nLook.\n");
+  const runDir = skillRunDir(project, "probe");
+  mkdirSync(runDir, { recursive: true });
+  const interrupted = { step: "look", updatedAt: "2026-01-01" };
+  writeFileSync(join(runDir, "run.json"), JSON.stringify({ skill: "probe", status: "running", ...interrupted }));
+  const sendUserMessage = vi.fn();
+  const { pi, commands, tools } = recordingPi({ sendUserMessage });
+  const session = createTurriCore({});
+  try {
+    await session.extension(pi);
+    const call = (params = {}) => tools.get("cultivate")!.execute("id", { skill: "probe", ...params }, undefined, undefined, contextOf(false));
+    const refused = await call();
+    expect(refused.details).toEqual({ notStarted: true });
+    await commands.get("probe")!.handler("  check it  ", contextOf(false));
+    expect(sendUserMessage).toHaveBeenCalledWith("/probe check it", { deliverAs: "followUp" });
+    expect((await call({ plainFile: "absent.plain" })).content[0]!.text).toContain("There is no absent.plain");
+    expect((await call()).details).toEqual({ interrupted });
+    vi.mocked(runSkill).mockImplementationOnce(async ({ messages, skillDir }) => {
+      messages!.read("  add\n   details ");
+      writeFileSync(join(project, "app.plain"), "***plain\n");
+      return { skill: loadSkill(skillDir), ok: true, output: "done", artifacts: { look: "done" } };
+    });
+    const result = await call({ resume: true });
+    expect(vi.mocked(runSkill).mock.calls.at(-1)![0]).toMatchObject({ resume: true, runDir });
+    expect(result.details).toEqual({ ok: true, artifacts: { look: "done" } });
+    expect(result.content[0]!.text).toBe(
+      [
+        "probe: finished. It has no review gates, so nothing checked its work: read what it changed before you report it.",
+        "It changed 1 file in the project: app.plain.",
+        "app.plain changed, and nothing is regenerated from that yet: call regenerate for its module, and the code and its conformance tests are brought up to the spec.",
+        "",
+        "While it ran, the person said to it - its agent read and acted on each:",
+        "- add details",
+        "",
+        "<artifact>",
+        "done",
+        "</artifact>",
+        "",
+        "<trace>",
+        "skill: probe",
+        "  look -> no gate",
+        "</trace>",
+      ].join("\n"),
+    );
+    expect(await call({ fresh: true })).toEqual(refused);
+  } finally {
+    await session.dispose();
+  }
+});
+
+it("keeps a review gate without a UI and reports the trace without disclosing a rejected artifact", async () => {
+  const { loadSkill } = await import("../../src/skills/skill.ts");
+  const { runSkill } = await import("../../src/skills/genome.ts");
+  vi.mocked(runSkill).mockImplementationOnce(async ({ skillDir, escalate }) => {
+    const ok = await escalate({ step: "review", question: "Accept?", critique: "Incomplete", artifact: "draft" });
+    return { skill: loadSkill(skillDir), ok, artifacts: {}, output: "draft" };
+  });
+  const session = createTurriCore({});
+  const { pi, tools } = recordingPi();
+  try {
+    await session.extension(pi);
+    const result = await tools.get("cultivate")!.execute("id", { skill: "debug-specs" }, undefined, undefined, contextOf(false));
+    expect(result.details).toEqual({ ok: false, artifacts: {} });
+    expect(result.content[0]!.text).toContain("stopped at a gate. No approved artifact.");
+    expect(result.content[0]!.text).toContain("  no UI available for human review - gate stands\n</trace>");
+    expect(result.content[0]!.text).not.toContain("<artifact>");
+  } finally {
+    await session.dispose();
+  }
+});
+
+it("releases a stopped script before ending side questions and clearing the chat's progress", async () => {
+  const { runningSkill } = await import("../../src/chat/btw.ts");
+  const { JobStoppedError } = await import("../../src/context/activity.ts");
+  const { scriptBeingWritten, onScriptRunEnded } = await import("../../src/pulses/scripts-being-written.ts");
+  const name = "implement-unit-testing-script";
+  const order: unknown[] = [];
+  const record = (event: string) => order.push([event, scriptBeingWritten(project, "unit"), runningSkill()?.skill]);
+  const stop = onScriptRunEnded(() => record("released"));
+  const session = createTurriCore({
+    onEvent: (e) => {
+      if (e.type === "skillProgress") record(e.progress ? "started" : "cleared");
+    },
+  });
+  const { pi, tools } = recordingPi();
+  try {
+    await session.extension(pi);
+    vi.mocked((await import("../../src/skills/genome.ts")).runSkill).mockRejectedValueOnce(new JobStoppedError());
+    const result = await tools.get("cultivate")!.execute("id", { skill: name }, undefined, undefined, { ...contextOf(false), mode: "print" });
+    expect(result.details).toEqual({ stopped: true });
+    expect(result.content[0]!.text).toContain("stopped by the person, in its first step. It can be continued with resume: true.");
+    expect(order).toEqual([
+      ["started", true, name],
+      ["released", false, name],
+      ["cleared", false, undefined],
+    ]);
+  } finally {
+    stop();
+    await session.dispose();
+  }
+});
+
 it("reports a foreground skill's phases and retry in its own chat and clears its progress on failure", async () => {
   const dir = join(project, ".turri", "skills", "probe");
   mkdirSync(dir, { recursive: true });

@@ -35,8 +35,6 @@
   "src/chat/chat-job-tools.ts::registerJobTools::pulses.execute": {"cognitive":17},
   "src/chat/chat-lifecycle.ts::titleOf": {"cognitive":16},
   "src/chat/chat-model.ts::followHarnessModel::check": {"cyclomatic":21,"cognitive":19},
-  "src/chat/cultivate.ts::registerCultivate": {"lines":286},
-  "src/chat/cultivate.ts::registerCultivate::cultivate.execute": {"lines":215,"cyclomatic":31,"cognitive":36},
   "src/chat/extension.ts::createTurriCore": {"lines":171},
   "src/chat/extension.ts::turriExtension": {"lines":236},
   "src/chat/login-command.ts::registerLogin::login.handler": {"cyclomatic":27,"cognitive":35},
