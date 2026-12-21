@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, readFileSync } from "node:fs";
-import { resolve, relative } from "node:path";
+import { relative } from "node:path";
 import {
   getFrids,
   TEST_REQUIREMENTS,
@@ -96,29 +96,13 @@ import { takeOut } from "./take-out.ts";
 import { unitFailures, type UnitBlock } from "./unit-failures.ts";
 import { createUnitGate } from "./unit-gate.ts";
 import { workspaceBlock } from "./workspace.ts";
-import { type MementoSnapshot, applySpecDiff, snapshotMemento } from "./spec-diff.ts";
+import { type PlainDiffInput, type MementoSnapshot, preparePlainDiff } from "./spec-diff.ts";
 import type { regeneratePlainDiffResult } from "./plain-diff-result.ts";
 import { landChange } from "./land-change.ts";
 
 const MAX_FOLLOW_UPS = ATTEMPTS["unit tests"];
 
-export interface regeneratePlainDiffOptions {
-  /** A .plain file of the module the change regenerates code for. */
-  plainFile: string;
-  /** The change, as a git diff of the .plain files. */
-  diff: string;
-  /** Where the diff's paths are relative to. Default: the working directory. */
-  cwd?: string;
-  templateDirs?: string[];
-  /** The codebase to regenerate, when modules built on this one branch. */
-  inModule?: string;
-  /**
-   * The diff was already put in when it was written - how that went - and is not to be applied
-   * again. Later changes may already be in the file, so the diff may no longer apply.
-   */
-  applied?: "applied" | "already applied";
-  /** The memento parsed with the diff applied. If omitted, snapshot it after applying the diff. */
-  memento?: MementoSnapshot;
+export interface regeneratePlainDiffOptions extends PlainDiffInput {
   model?: string;
   /** Review the code and unit tests once they pass - that they do what the change says. Default: the config's `review:`, else false. */
   unitReview?: boolean;
@@ -641,13 +625,8 @@ function codingContext(memento: MementoSnapshot, builtNow: MarshalledPlainSource
 }
 
 function regenerationTarget(options: regeneratePlainDiffOptions) {
-  const cwd = resolve(options.cwd ?? process.cwd());
-  const templateDirs = options.templateDirs ?? [];
-  const applied = options.applied ?? applySpecDiff(options.diff, cwd);
-  const memento = options.memento ?? snapshotMemento(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
+  const { cwd, templateDirs, applied, memento, tip } = preparePlainDiff(options);
   const { moduleName, chain } = memento;
-
-  const tip = chain.at(-1)!;
   const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
   // A base module added now that the code was not built on is not something a change to the code can
   // bring in: the code has to start again, on that module's.

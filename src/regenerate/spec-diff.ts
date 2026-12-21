@@ -126,3 +126,31 @@ export function snapshotMemento(plainFile: string, options: { cwd?: string; temp
   // What a linked resource holds is part of the memento: hashed beside its link, as the work loop has it.
   return { moduleName, plainFile: tip.plainFile, tree: withResourceDigests(parsed, dirs), chain };
 }
+
+export interface PlainDiffInput {
+  /** A .plain file of the module the change regenerates code for. */
+  plainFile: string;
+  /** The change, as a git diff of the .plain files. */
+  diff: string;
+  /** Where the diff's paths are relative to. Default: the working directory. */
+  cwd?: string;
+  templateDirs?: string[];
+  /** The codebase to regenerate, when modules built on this one branch. */
+  inModule?: string;
+  /**
+   * The diff was already put in when it was written - how that went - and is not to be applied
+   * again. Later changes may already be in the file, so the diff may no longer apply.
+   */
+  applied?: "applied" | "already applied";
+  /** The memento parsed with the diff applied. If omitted, snapshot it after applying the diff. */
+  memento?: MementoSnapshot;
+}
+
+/** Both tracks must use the parse taken with the diff, even when the files have since moved on. */
+export function preparePlainDiff(options: PlainDiffInput) {
+  const cwd = resolve(options.cwd ?? process.cwd());
+  const templateDirs = options.templateDirs ?? [];
+  const applied = options.applied ?? applySpecDiff(options.diff, cwd);
+  const memento = options.memento ?? snapshotMemento(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
+  return { cwd, templateDirs, applied, memento, tip: memento.chain.at(-1)! };
+}

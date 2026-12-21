@@ -10,7 +10,7 @@ export {
   type ChainEnd,
   type SectionModules,
 } from "./prompt.ts";
-export { applySpecDiff, snapshotMemento, specFilesOf, type MementoSnapshot } from "./spec-diff.ts";
+export { applySpecDiff, preparePlainDiff, snapshotMemento, specFilesOf, type MementoSnapshot, type PlainDiffInput } from "./spec-diff.ts";
 export { describePlainDiff, specGapsText } from "./plain-diff-result.ts";
 export { regeneratePlainDiff } from "./regenerate.ts";
 export { createCopyResourceTool, loadLinkedResources, resourceImages, specFolderOf } from "./resources.ts";

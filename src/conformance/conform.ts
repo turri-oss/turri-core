@@ -1,10 +1,10 @@
-import { relative, resolve } from "node:path";
+import { relative } from "node:path";
 import { abandonWork, sectionsOf, startWork } from "../codebase/index.ts";
 import { reportLogNote, reportStage, unitOf } from "../context/index.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { missingTestLabels, type JobCases } from "../plan/index.ts";
 import { findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
-import { applySpecDiff, describeStop, snapshotMemento, specGapsText, type MementoSnapshot } from "../regenerate/index.ts";
+import { preparePlainDiff, describeStop, specGapsText, type PlainDiffInput } from "../regenerate/index.ts";
 import { gapMark, gapsSince, type SpecGap } from "../workbench/index.ts";
 import { conformanceDirOf, notLandedWhy, regenerateConformanceTests, type RegenerateConformanceTestsResult } from "./conformance.ts";
 
@@ -29,24 +29,11 @@ import { conformanceDirOf, notLandedWhy, regenerateConformanceTests, type Regene
  * chain is tested in the latest module built on it.
  */
 
-export interface RegeneratePlainDiffConformanceOptions {
+export interface RegeneratePlainDiffConformanceOptions extends PlainDiffInput {
   /** What the job does to each functional spec (work.ts): its agents are told case by case. */
   cases?: JobCases;
-  /** A .plain file of the module the change is for. */
-  plainFile: string;
-  /** The change, as a git diff of the .plain files. */
-  diff: string;
   /** That change section by section, as the coding pulse that landed it worked it out: shown to the agents in place of the diff. */
   change?: string;
-  /** Where the diff's paths are relative to. Default: the working directory. */
-  cwd?: string;
-  templateDirs?: string[];
-  /** The codebase to test in, when modules built on this one branch. */
-  inModule?: string;
-  /** The diff was already put in when the job was asked for, and how that went. */
-  applied?: "applied" | "already applied";
-  /** The memento parsed with the diff applied. If omitted, snapshot it after applying the diff. */
-  memento?: MementoSnapshot;
   /** What the tests are written for once the job lands - the tests record it writes: its labels are checked against it. */
   recorded?: MarshalledPlainSource;
   model?: string;
@@ -69,12 +56,8 @@ export interface RegeneratePlainDiffConformanceResult {
 }
 
 export async function regeneratePlainDiffConformance(options: RegeneratePlainDiffConformanceOptions): Promise<RegeneratePlainDiffConformanceResult> {
-  const cwd = resolve(options.cwd ?? process.cwd());
-  const templateDirs = options.templateDirs ?? [];
-  const applied = options.applied ?? applySpecDiff(options.diff, cwd);
-  const memento = options.memento ?? snapshotMemento(options.plainFile, { cwd, templateDirs, inModule: options.inModule });
-  const { moduleName, tree, chain } = memento;
-  const tip = chain.at(-1)!;
+  const { templateDirs, applied, memento, tip } = preparePlainDiff(options);
+  const { moduleName, tree } = memento;
   const stage = (label: string) => reportStage(`${unitOf(moduleName)}: ${label}`);
   stage(
     `the spec diff is ${applied === "applied" ? "applied to the .plain files" : "already in the .plain files"} - ` +
