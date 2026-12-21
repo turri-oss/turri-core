@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { describeStop } from "../../src/regenerate/stop-report.ts";
+import { createUnitGate } from "../../src/regenerate/unit-gate.ts";
 import { type TestRun, verifyUnitSuite } from "../../src/workbench/testing.ts";
 import { setScriptTimeoutForTests } from "../../src/workbench/test-scripts.ts";
 import { UNIT_SCRIPT, writeTestScripts } from "../support/index.ts";
@@ -28,6 +29,40 @@ const failingTest = "import unittest\n\nclass T(unittest.TestCase):\n    def tes
 describe("the harness's own run of the unit tests", { timeout: 120_000 }, () => {
   const script = () => join(root, "test_scripts", "run_unittests_python.sh");
   beforeEach(() => writeTestScripts(root));
+
+  it("keeps a timeout actionable for the coder even if partial output names a missing command", async () => {
+    const scripts = await import("../../src/workbench/test-scripts.ts");
+    const run = vi.spyOn(scripts, "runUnitScript").mockResolvedValue({
+      command: "unit.sh",
+      output: "unit.sh: line 3: sample: command not found",
+      exitCode: 124,
+      timedOut: true,
+      timeoutMs: 1000,
+    });
+    onTestFinished(() => {
+      run.mockRestore();
+    });
+    const runs: TestRun[] = [];
+    const verdict = await createUnitGate(code, script()).verify(runs);
+    expect(verdict).toMatchObject({ ok: false, staticOnly: false, run: { timedOut: true } });
+    expect(verdict).not.toHaveProperty("missing");
+    expect(await verifyUnitSuite(code, runs, script())).toMatchObject({ ok: false, missing: { command: "sample" } });
+    expect(runs).toHaveLength(2);
+  });
+
+  it("records one run per caller and distinguishes a static-only failure from a missing toolchain", async () => {
+    writeTestScripts(root, { unit: "#!/bin/bash\necho 'lint failed'\nexit 80\n" });
+    const runs: TestRun[] = [];
+    const codeVerdict = await createUnitGate(code, script()).verify(runs);
+    const suiteVerdict = await verifyUnitSuite(code, runs, script());
+    expect(runs.map((run) => run.exitCode)).toEqual([80, 80]);
+    expect(codeVerdict).toMatchObject({ ok: false, staticOnly: true });
+    expect(suiteVerdict).toMatchObject({ ok: false });
+    for (const verdict of [codeVerdict, suiteVerdict]) {
+      expect(verdict).not.toHaveProperty("missing");
+      if (!verdict.ok) expect(verdict.prompt).toContain("lint failed");
+    }
+  });
 
   it("is the project's unit testing script, whatever the agent ran - and sends back what it saw failing", async () => {
     writeFileSync(join(code, "test_app.py"), failingTest);

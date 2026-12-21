@@ -95,7 +95,7 @@ export function againPrompt(again: Array<{ funcId: string; module?: string }>): 
   return renderPrompt("regenerate/testing-again", { named, one: again.length === 1 });
 }
 
-export type UnitVerdict = { ok: true; command: string } | { ok: false; command?: string; prompt: string; missing?: MissingToolchain; run?: ScriptRun };
+export type UnitVerdict = { ok: true; command: string } | { ok: false; command: string; prompt: string; missing?: MissingToolchain; run: ScriptRun };
 
 /** A toolchain the testing script needs and does not find on this machine: no change to the code can pass it. */
 export interface MissingToolchain {

@@ -1,6 +1,5 @@
-import { missingToolchain } from "../system/index.ts";
 import { staticChecksOnly } from "../project/index.ts";
-import { runUnitScript, scriptFailure, type MissingToolchain, type ScriptRun, type TestRun } from "../workbench/index.ts";
+import { verifyUnitSuite, type MissingToolchain, type ScriptRun, type TestRun } from "../workbench/index.ts";
 
 /**
  * The coding agent's unit tests: the project's unit testing script, run by the harness. The script is the whole of it -
@@ -32,13 +31,14 @@ export interface UnitGate {
 export function createUnitGate(buildDir: string, unit: string): UnitGate {
   return {
     async verify(runs) {
-      const run = await runUnitScript(buildDir, unit);
-      runs.push({ command: run.command, exitCode: run.exitCode });
-      if (run.exitCode === 0) return { ok: true };
-      const missing = run.timedOut === true ? undefined : missingToolchain(run);
+      const verdict = await verifyUnitSuite(buildDir, runs, unit);
+      if (verdict.ok) return { ok: true };
+      // Timeouts go to the coding debugger even when the partial output names a missing command.
+      const { run, prompt } = verdict;
+      const missing = run.timedOut ? undefined : verdict.missing;
       return {
         ok: false,
-        prompt: scriptFailure(run, "unit testing"),
+        prompt,
         run,
         script: unit,
         staticOnly: missing === undefined && staticChecksOnly(run),
