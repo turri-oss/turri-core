@@ -1,5 +1,5 @@
 import { resolve, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { applyBedrockRegion } from "../models/index.ts";
 import { createSubagentRegistry, subagentTool } from "../capture/index.ts";
 import { askUserVia, chatAskUserTool, NO_USER_ANSWER, type Exchange } from "./chat-ask.ts";
@@ -47,7 +47,7 @@ import {
   framedForModel,
 } from "./chat-entries.ts";
 import { JOB_FINISHED_REACTION, pulseEndNote, announceJob, specConflictTask, registerJobTools } from "./chat-job-tools.ts";
-import { type NothingSent, nothingSent, followHarnessModel, outOfReachText } from "./chat-model.ts";
+import { type HarnessFollower, type NothingSent, nothingSent, followHarnessModel, outOfReachText } from "./chat-model.ts";
 import { supersededByTurri } from "./chat-skills.ts";
 import {
   plannedLoop,
@@ -108,7 +108,7 @@ import {
   sentinelPrompt,
   pulseEndsBlock,
 } from "../sentinel/index.ts";
-import { discoverSkills, createCommandGate, chosenCommand, startPicked } from "../skills/index.ts";
+import { type SkillCatalogue, discoverSkills, createCommandGate, chosenCommand, startPicked } from "../skills/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
 import {
   type AskUserIO,
@@ -403,17 +403,6 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
   // turri's own skills, and the project's - .turri/skills, .agents/skills (skills.ts).
   const discoveredSkills = discoverSkills(PACKAGE_ROOT, cwd);
 
-  // The chat's context, as its tools and handlers were last given it: for its model and its providers.
-  let lastContext: ExtensionContext | undefined;
-  const contextNow = (): ExtensionContext | undefined => {
-    try {
-      void lastContext?.model;
-      return lastContext;
-    } catch {
-      // Rebuilt by pi since - a /reload, a /fork: its new extension has the context now.
-      return undefined;
-    }
-  };
   // A person's chat runs on harness-model, and sends nothing to a model while that cannot be reached (chat-model.ts).
   const harness = isSentinel
     ? undefined
@@ -426,6 +415,238 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
         changed: (outOfReach) => emitSessionEvent(host, { type: "outOfReach", chat: link.id, outOfReach: outOfReach ?? null }),
       });
 
+  const contextNow = connectChat(pi, session, link, harness);
+  registerChatPrompt(pi, session, link.id, discoveredSkills, isSentinel ? hostSentinelTools : undefined);
+  if (harness !== undefined) registerModelGuards(pi, harness, host, link.id);
+
+  // The conversation's agent does not run turri again through its shell, unless the person
+  // asked for the command line in the message it is answering.
+  let lastUserMessage = "";
+  /** While a skill runs in this chat: what passes the person's message to its agent. */
+  let skillMessage: ((text: string) => void) | undefined;
+  pi.on("input", (event) => {
+    if (event.source !== "extension") lastUserMessage = event.text;
+    // A skill running in this chat holds its agent for the whole run: what the person types meanwhile is for the
+    // skill's agent. It stays queued here too, shown waiting, until that agent reads it - or, the run over first, this one.
+    if (event.source === "interactive" && skillMessage !== undefined && !event.text.startsWith("/")) skillMessage(event.text);
+    return { action: "continue" as const };
+  });
+  observeChatTools(pi, cwd, isSentinel, sentinelAllowed, () => lastUserMessage);
+  registerTurnCapture(pi);
+
+  registerBranding(pi, discoveredSkills);
+  registerJobTools(pi, session);
+  // The skills the person starts themselves - a project's, marked command-only: each has its command, and cultivate starts it only
+  // once its command is typed, or picked among the options the conversation offers with ask_user.
+  const gate = createCommandGate();
+  // A skill picked is started at once, with what the person asked for: they never type its command after picking it.
+  registerCheckPlain(pi, cwd, dialogs, (answer) => {
+    const chosen = chosenCommand(answer, discoveredSkills.skills);
+    if (chosen === undefined) return undefined;
+    gate.typed(chosen);
+    return startPicked(chosen, lastUserMessage);
+  });
+  registerRegenerate(pi, cwd, jobs);
+  registerDrift(pi, cwd, jobs);
+  registerBind(pi, cwd, jobs, (plainFile) => turnOnConformance(session, plainFile));
+  registerLaunch(pi, cwd, jobs);
+  registerSideQuestions(pi, cwd, jobs);
+  // An existing codebase captured into ***plain by this chat's agent: the person starts it, never the agent.
+  registerCapture(pi, session, link);
+  // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
+  // codebase, as the chat tasks them: a capture's writers, and any chat's.
+  pi.registerTool(subagentTool({ cwd, model: chatModelOf, ...(session.subagents !== undefined ? { registry: session.subagents } : {}) }));
+
+  registerCultivate(pi, session, link, {
+    discoveredSkills,
+    gate,
+    contextNow,
+    onMessage(tell) {
+      skillMessage = tell;
+    },
+  });
+}
+
+function connectChat(pi: ExtensionAPI, session: TurriCore, link: ChatLink, harness: HarnessFollower | undefined) {
+  const { jobs } = session;
+  // The chat's context, as its tools and handlers were last given it: for its model and its providers.
+  let lastContext: ExtensionContext | undefined;
+  const contextNow = (): ExtensionContext | undefined => {
+    try {
+      void lastContext?.model;
+      return lastContext;
+    } catch {
+      // Rebuilt by pi since - a /reload, a /fork: its new extension has the context now.
+      return undefined;
+    }
+  };
+  const { announce, landed } = pulseMessages(pi, session);
+  const { brief, briefCheck, resume } = sentinelMessages(pi, session);
+  // A launch this chat is to hear of ended: its agent told how it went, to tell the person.
+  const launched = (launch: Launch) => tellLaunch(pi, jobs, launch);
+  const notices = noticeDialogs(pi, session, link, contextNow);
+  const pulseCheckpoints = checkpointDelivery(pi, link, contextNow, (id) => jobs.get(id));
+  link.live({
+    announce,
+    landed,
+    brief,
+    briefCheck,
+    resume,
+    launched,
+    notice: notices.put,
+    noticeOver: notices.over,
+    concluded: notices.concluded,
+    pulseCheckpoint: pulseCheckpoints.put,
+    act: (task) => {
+      sendChatMessage(pi, { customType: NOTICE_ANSWER_MESSAGE, content: task, display: false }, { triggerTurn: true, deliverAs: "followUp" });
+    },
+    thinkingLevel: () => pi.getThinkingLevel(),
+    context: contextNow,
+    ...(harness !== undefined
+      ? {
+          onHarnessModel: async () => {
+            const ctx = contextNow();
+            if (ctx !== undefined) await harness.check(ctx);
+          },
+          outOfReach: harness.outOfReach,
+        }
+      : {}),
+  });
+  pi.on("session_start", async (_event, ctx) => {
+    lastContext = ctx;
+    await harness?.check(ctx);
+  });
+  pi.on("before_agent_start", (_event, ctx) => {
+    lastContext = ctx;
+  });
+  // turri's own messages framed as its notes, as the model reads them - never mistaken for the person's next message.
+  pi.on("context", (event) => ({ messages: framedForModel(event.messages) }));
+  return contextNow;
+}
+
+function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, discoveredSkills: SkillCatalogue, sentinelTools: ToolDefinition[] | undefined) {
+  const { cwd, host } = session;
+  // The ***plain rules go into the system prompt in full, every turn. The block is
+  // identical each time, so it sits inside the cached prefix rather than invalidating it.
+  // With them, the instruction to do turri's work with its tools rather than its command
+  // line - enforced below, not only asked for.
+  const rules = loadRules(join(PACKAGE_ROOT, "genome", "rules"), readProjectConfig(cwd).rulesOff ?? []);
+  // Laid out again once rules-off changes - /settings changes it as turri runs - and the same block in between.
+  let rulesKept = { off: (readProjectConfig(cwd).rulesOff ?? []).join(","), block: chatRulesBlock(rules) };
+  const rulesBlock = (): string => {
+    const off = readProjectConfig(cwd).rulesOff ?? [];
+    if (off.join(",") !== rulesKept.off) rulesKept = { off: off.join(","), block: chatRulesBlock(loadRules(join(PACKAGE_ROOT, "genome", "rules"), off)) };
+    return rulesKept.block;
+  };
+  // What the project's config.turri.yaml says, read afresh every turn: the agent answers from it, and
+  // the tools default to it.
+  // pi's skills that turri has already - its own and the project's, run with cultivate, and any about ***plain from
+  // another tool - are left out of the list the conversation is offered (chat-skills.ts); the person is told once.
+  const turriRuns = new Set(discoveredSkills.skills.map((skill) => skill.name));
+  // What the modules need of this machine: worked out when a turn first asks, and after a turn when a spec changed - never
+  // as the session starts, which a host would wait on, and never while a message waits to be sent once it is known.
+  const machine = machineNeeds(cwd);
+  pi.on("agent_settled", () => machine.refreshSoon());
+  pi.on("before_agent_start", (event, ctx) => {
+    withGlobalAgents(event.systemPromptOptions);
+    const offered = event.systemPromptOptions.skills;
+    const leftOut = offered.filter((skill) => supersededByTurri(skill, turriRuns));
+    if (leftOut.length > 0) {
+      event.systemPromptOptions.skills = offered.filter((skill) => !leftOut.includes(skill));
+      if (!leftOutSaid && ctx.hasUI) {
+        leftOutSaid = true;
+        const names = leftOut.map((skill) => skill.name);
+        ctx.ui.notify(
+          `turri left out ${names.length} of pi's skills it has already - ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", ..." : ""}: ` +
+            "the ***plain reference is in its prompt, and it runs its own skills with cultivate.",
+          "info",
+        );
+      }
+    }
+    if (sentinelTools !== undefined) {
+      const prompt = [
+        event.systemPrompt,
+        sentinelPrompt(cwd, {
+          extraTools: sentinelTools.map((tool) => tool.name),
+          ...(host.sentinel?.surface !== undefined ? { surface: host.sentinel.surface } : {}),
+        }),
+        projectConfigBlock(cwd),
+        rulesBlock(),
+      ].join("\n\n");
+      return { systemPrompt: host.systemPrompt !== undefined ? host.systemPrompt(prompt, chat) : prompt };
+    }
+    return {
+      systemPrompt: conversationSystemPrompt(
+        event.systemPrompt,
+        host,
+        [
+          TOOLS_NOT_CLI,
+          NEW_PROJECT,
+          CAPTURE_HINT,
+          pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true),
+          // Conformance tests - what they are, whether they are on here, and how they are turned on: every turn, read afresh.
+          conformanceBlock(conformanceTestsOnIn(cwd)),
+          projectConfigBlock(cwd),
+          machineBlock(cwd, machine.now()),
+          rulesBlock(),
+        ],
+        chat,
+      ),
+    };
+  });
+}
+
+function registerModelGuards(pi: ExtensionAPI, harness: HarnessFollower, host: TurriHost, chat: string) {
+  // Nothing reaches a model from a chat that cannot be on harness-model: what is typed, a skill, a prompt template, what a
+  // command sends - pi hears each as input after its commands run, which still do, and before anything is sent.
+  pi.on("input", async (_event, ctx) => {
+    await harness.check(ctx);
+    const outOfReach = harness.outOfReach();
+    if (outOfReach === undefined) return { action: "continue" as const };
+    const text = outOfReachText(outOfReach);
+    if (ctx.hasUI) ctx.ui.notify(text, "error");
+    emitSessionEvent(host, { type: "notification", chat, text, level: "error" });
+    return { action: "handled" as const };
+  });
+  // Nor a turn pi starts without input - a message a front end, a command or turri itself sends to start one: pi asks
+  // nothing that could refuse it, so the chat is put on turri's stand-in before the turn's first request, which then
+  // ends it saying why. Checked again here, as the config may have changed since the last turn.
+  pi.on("before_agent_start", async (_event, ctx) => {
+    await harness.check(ctx);
+    const outOfReach = harness.outOfReach();
+    if (outOfReach !== undefined) emitSessionEvent(host, { type: "notification", chat, text: outOfReachText(outOfReach), level: "error" });
+    return undefined;
+  });
+  // turri's stand-in is among pi's models while a chat is on it: one the person puts on it is put back - it sends nothing.
+  pi.on("model_select", async (event, ctx) => {
+    if (!(await harness.selected(ctx, event.previousModel))) return;
+    const on = ctx.model !== undefined ? `${ctx.model.provider}/${ctx.model.id}` : "the model it was on";
+    const text = `turri/nothing-sent sends nothing - turri puts a chat on it only while harness-model cannot be reached - so this chat is back on ${on}.`;
+    if (ctx.hasUI) ctx.ui.notify(text, "info");
+    emitSessionEvent(host, { type: "notification", chat, text, level: "info" });
+  });
+  pi.on("session_shutdown", () => harness.closed());
+}
+
+function registerTurnCapture(pi: ExtensionAPI) {
+  // A turn's own model calls happen inside pi's agent loop, outside any tool, so the
+  // capture is bracketed around the turn itself. Without this, every model call writes
+  // through the terminal the TUI is drawing on and strands a frame in the scrollback.
+  let turnCapture: { end: () => string[] } | undefined;
+  pi.on("agent_start", () => {
+    turnCapture?.end();
+    turnCapture = beginCapture();
+  });
+  const endTurnCapture = () => {
+    turnCapture?.end();
+    turnCapture = undefined;
+  };
+  pi.on("agent_end", endTurnCapture);
+  pi.on("agent_settled", endTurnCapture);
+}
+
+function pulseMessages(pi: ExtensionAPI, session: TurriCore) {
+  const { cwd, jobs, host } = session;
   // Finished work is announced twice, to two audiences, because pi treats them differently.
   // An entry is drawn the moment it is appended: the person sees the job end, now. The agent
   // gets the full report as a hidden message that starts a turn of its own - at once when it is
@@ -465,9 +686,6 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       quiet ? { triggerTurn: false } : { triggerTurn: true, deliverAs: "followUp" },
     );
   };
-  const { brief, briefCheck, resume } = sentinelMessages(pi, session);
-  // A launch this chat is to hear of ended: its agent told how it went, to tell the person.
-  const launched = (launch: Launch) => tellLaunch(pi, jobs, launch);
   // A pulse ended, with the sentinel on: said in the chat. One that landed is told to its agent too, to tell the person
   // it landed and what the sentinel does with it - and nothing more: the pulse is the sentinel's. ***plain that
   // contradicts itself is put to the person at once, by turri itself, as the chat would have been started on it.
@@ -489,204 +707,7 @@ function turriExtension(api: ExtensionAPI, session: TurriCore, link: ChatLink) {
       shown ? { triggerTurn: false } : { triggerTurn: true, deliverAs: "followUp" },
     );
   };
-  const notices = noticeDialogs(pi, session, link, contextNow);
-  const pulseCheckpoints = checkpointDelivery(pi, link, contextNow, (id) => jobs.get(id));
-  link.live({
-    announce,
-    landed,
-    brief,
-    briefCheck,
-    resume,
-    launched,
-    notice: notices.put,
-    noticeOver: notices.over,
-    concluded: notices.concluded,
-    pulseCheckpoint: pulseCheckpoints.put,
-    act: (task) => {
-      sendChatMessage(pi, { customType: NOTICE_ANSWER_MESSAGE, content: task, display: false }, { triggerTurn: true, deliverAs: "followUp" });
-    },
-    thinkingLevel: () => pi.getThinkingLevel(),
-    context: contextNow,
-    ...(harness !== undefined
-      ? {
-          onHarnessModel: async () => {
-            const ctx = contextNow();
-            if (ctx !== undefined) await harness.check(ctx);
-          },
-          outOfReach: harness.outOfReach,
-        }
-      : {}),
-  });
-  pi.on("session_start", async (_event, ctx) => {
-    lastContext = ctx;
-    await harness?.check(ctx);
-  });
-  pi.on("before_agent_start", (_event, ctx) => {
-    lastContext = ctx;
-  });
-  // turri's own messages framed as its notes, as the model reads them - never mistaken for the person's next message.
-  pi.on("context", (event) => ({ messages: framedForModel(event.messages) }));
-
-  // The ***plain rules go into the system prompt in full, every turn. The block is
-  // identical each time, so it sits inside the cached prefix rather than invalidating it.
-  // With them, the instruction to do turri's work with its tools rather than its command
-  // line - enforced below, not only asked for.
-  const rules = loadRules(join(PACKAGE_ROOT, "genome", "rules"), readProjectConfig(cwd).rulesOff ?? []);
-  // Laid out again once rules-off changes - /settings changes it as turri runs - and the same block in between.
-  let rulesKept = { off: (readProjectConfig(cwd).rulesOff ?? []).join(","), block: chatRulesBlock(rules) };
-  const rulesBlock = (): string => {
-    const off = readProjectConfig(cwd).rulesOff ?? [];
-    if (off.join(",") !== rulesKept.off) rulesKept = { off: off.join(","), block: chatRulesBlock(loadRules(join(PACKAGE_ROOT, "genome", "rules"), off)) };
-    return rulesKept.block;
-  };
-  // What the project's config.turri.yaml says, read afresh every turn: the agent answers from it, and
-  // the tools default to it.
-  // pi's skills that turri has already - its own and the project's, run with cultivate, and any about ***plain from
-  // another tool - are left out of the list the conversation is offered (chat-skills.ts); the person is told once.
-  const turriRuns = new Set(discoveredSkills.skills.map((skill) => skill.name));
-  // What the modules need of this machine: worked out when a turn first asks, and after a turn when a spec changed - never
-  // as the session starts, which a host would wait on, and never while a message waits to be sent once it is known.
-  const machine = machineNeeds(cwd);
-  pi.on("agent_settled", () => machine.refreshSoon());
-  pi.on("before_agent_start", (event, ctx) => {
-    withGlobalAgents(event.systemPromptOptions);
-    const offered = event.systemPromptOptions.skills;
-    const leftOut = offered.filter((skill) => supersededByTurri(skill, turriRuns));
-    if (leftOut.length > 0) {
-      event.systemPromptOptions.skills = offered.filter((skill) => !leftOut.includes(skill));
-      if (!leftOutSaid && ctx.hasUI) {
-        leftOutSaid = true;
-        const names = leftOut.map((skill) => skill.name);
-        ctx.ui.notify(
-          `turri left out ${names.length} of pi's skills it has already - ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", ..." : ""}: ` +
-            "the ***plain reference is in its prompt, and it runs its own skills with cultivate.",
-          "info",
-        );
-      }
-    }
-    if (isSentinel) {
-      const prompt = [
-        event.systemPrompt,
-        sentinelPrompt(cwd, {
-          extraTools: hostSentinelTools.map((tool) => tool.name),
-          ...(host.sentinel?.surface !== undefined ? { surface: host.sentinel.surface } : {}),
-        }),
-        projectConfigBlock(cwd),
-        rulesBlock(),
-      ].join("\n\n");
-      return { systemPrompt: host.systemPrompt !== undefined ? host.systemPrompt(prompt, link.id) : prompt };
-    }
-    return {
-      systemPrompt: conversationSystemPrompt(
-        event.systemPrompt,
-        host,
-        [
-          TOOLS_NOT_CLI,
-          NEW_PROJECT,
-          CAPTURE_HINT,
-          pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true),
-          // Conformance tests - what they are, whether they are on here, and how they are turned on: every turn, read afresh.
-          conformanceBlock(conformanceTestsOnIn(cwd)),
-          projectConfigBlock(cwd),
-          machineBlock(cwd, machine.now()),
-          rulesBlock(),
-        ],
-        link.id,
-      ),
-    };
-  });
-
-  // The conversation's agent does not run turri again through its shell, unless the person
-  // asked for the command line in the message it is answering.
-  let lastUserMessage = "";
-  /** While a skill runs in this chat: what passes the person's message to its agent. */
-  let skillMessage: ((text: string) => void) | undefined;
-  // Nothing reaches a model from a chat that cannot be on harness-model: what is typed, a skill, a prompt template, what a
-  // command sends - pi hears each as input after its commands run, which still do, and before anything is sent.
-  if (harness !== undefined) {
-    pi.on("input", async (_event, ctx) => {
-      await harness.check(ctx);
-      const outOfReach = harness.outOfReach();
-      if (outOfReach === undefined) return { action: "continue" as const };
-      const text = outOfReachText(outOfReach);
-      if (ctx.hasUI) ctx.ui.notify(text, "error");
-      emitSessionEvent(host, { type: "notification", chat: link.id, text, level: "error" });
-      return { action: "handled" as const };
-    });
-    // Nor a turn pi starts without input - a message a front end, a command or turri itself sends to start one: pi asks
-    // nothing that could refuse it, so the chat is put on turri's stand-in before the turn's first request, which then
-    // ends it saying why. Checked again here, as the config may have changed since the last turn.
-    pi.on("before_agent_start", async (_event, ctx) => {
-      await harness.check(ctx);
-      const outOfReach = harness.outOfReach();
-      if (outOfReach !== undefined) emitSessionEvent(host, { type: "notification", chat: link.id, text: outOfReachText(outOfReach), level: "error" });
-      return undefined;
-    });
-    // turri's stand-in is among pi's models while a chat is on it: one the person puts on it is put back - it sends nothing.
-    pi.on("model_select", async (event, ctx) => {
-      if (!(await harness.selected(ctx, event.previousModel))) return;
-      const on = ctx.model !== undefined ? `${ctx.model.provider}/${ctx.model.id}` : "the model it was on";
-      const text = `turri/nothing-sent sends nothing - turri puts a chat on it only while harness-model cannot be reached - so this chat is back on ${on}.`;
-      if (ctx.hasUI) ctx.ui.notify(text, "info");
-      emitSessionEvent(host, { type: "notification", chat: link.id, text, level: "info" });
-    });
-    pi.on("session_shutdown", () => harness.closed());
-  }
-  pi.on("input", (event) => {
-    if (event.source !== "extension") lastUserMessage = event.text;
-    // A skill running in this chat holds its agent for the whole run: what the person types meanwhile is for the
-    // skill's agent. It stays queued here too, shown waiting, until that agent reads it - or, the run over first, this one.
-    if (event.source === "interactive" && skillMessage !== undefined && !event.text.startsWith("/")) skillMessage(event.text);
-    return { action: "continue" as const };
-  });
-  observeChatTools(pi, cwd, isSentinel, sentinelAllowed, () => lastUserMessage);
-
-  // A turn's own model calls happen inside pi's agent loop, outside any tool, so the
-  // capture is bracketed around the turn itself. Without this, every model call writes
-  // through the terminal the TUI is drawing on and strands a frame in the scrollback.
-  let turnCapture: { end: () => string[] } | undefined;
-  pi.on("agent_start", () => {
-    turnCapture?.end();
-    turnCapture = beginCapture();
-  });
-  const endTurnCapture = () => {
-    turnCapture?.end();
-    turnCapture = undefined;
-  };
-  pi.on("agent_end", endTurnCapture);
-  pi.on("agent_settled", endTurnCapture);
-
-  registerBranding(pi, discoveredSkills);
-  registerJobTools(pi, session);
-  // The skills the person starts themselves - a project's, marked command-only: each has its command, and cultivate starts it only
-  // once its command is typed, or picked among the options the conversation offers with ask_user.
-  const gate = createCommandGate();
-  // A skill picked is started at once, with what the person asked for: they never type its command after picking it.
-  registerCheckPlain(pi, cwd, dialogs, (answer) => {
-    const chosen = chosenCommand(answer, discoveredSkills.skills);
-    if (chosen === undefined) return undefined;
-    gate.typed(chosen);
-    return startPicked(chosen, lastUserMessage);
-  });
-  registerRegenerate(pi, cwd, jobs);
-  registerDrift(pi, cwd, jobs);
-  registerBind(pi, cwd, jobs, (plainFile) => turnOnConformance(session, plainFile));
-  registerLaunch(pi, cwd, jobs);
-  registerSideQuestions(pi, cwd, jobs);
-  // An existing codebase captured into ***plain by this chat's agent: the person starts it, never the agent.
-  registerCapture(pi, session, link);
-  // Sub-agents - on the chat's own model, with every ***plain rule - that read, run or write ***plain for a part of a
-  // codebase, as the chat tasks them: a capture's writers, and any chat's.
-  pi.registerTool(subagentTool({ cwd, model: chatModelOf, ...(session.subagents !== undefined ? { registry: session.subagents } : {}) }));
-
-  registerCultivate(pi, session, link, {
-    discoveredSkills,
-    gate,
-    contextNow,
-    onMessage(tell) {
-      skillMessage = tell;
-    },
-  });
+  return { announce, landed };
 }
 
 function sentinelMessages(pi: ExtensionAPI, session: TurriCore) {

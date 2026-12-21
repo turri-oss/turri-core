@@ -1035,6 +1035,35 @@ it("runs a skill for a module of another project - a capture's - in that project
   }
 });
 
+async function cliRefusal(chat: ReturnType<typeof recordingPi>) {
+  const call = { type: "tool_call", toolName: "bash", toolCallId: "cli", input: { command: "turri regenerate app.plain" } };
+  for (const handler of chat.handlers.get("tool_call") ?? []) {
+    const result = await handler(call, contextOf(false));
+    if (result !== undefined) return result;
+  }
+  for (const handler of chat.handlers.get("tool_result") ?? []) await handler({ ...call, type: "tool_result", isError: false }, contextOf(false));
+  return undefined;
+}
+
+it("honours a CLI request only in its chat until the next personal message, even across extension input", async () => {
+  const { session, pis } = withChats();
+  try {
+    await session.open({ hidden: true });
+    await session.open({ hidden: true });
+    const send = async (source: string, text: string) => {
+      for (const handler of pis[0]!.handlers.get("input") ?? []) await handler({ type: "input", source, text }, contextOf(false));
+    };
+    await send("interactive", "use the CLI for this");
+    await send("extension", "build the module");
+    expect(await cliRefusal(pis[1]!)).toMatchObject({ block: true });
+    expect(await cliRefusal(pis[0]!)).toBeUndefined();
+    await send("interactive", "build the module");
+    expect(await cliRefusal(pis[0]!)).toMatchObject({ block: true });
+  } finally {
+    await session.dispose();
+  }
+});
+
 it("checks a config write even when the path has the chat's @ prefix", async () => {
   const session = createTurriCore({});
   const { pi, handlers } = recordingPi();
@@ -1266,8 +1295,23 @@ describe("a person's chat and harness-model", () => {
       }
       return true;
     };
-    return { session, events, put, send, start: () => made.start(ctx()), choose: (chosen: { provider: string; id: string }) => void (on = chosen) };
+    return { session, events, put, send, made, start: () => made.start(ctx()), choose: (chosen: { provider: string; id: string }) => void (on = chosen) };
   }
+
+  it("does not authorise a CLI call from input refused while the provider was signed out", async () => {
+    writeFileSync(join(project, "config.turri.yaml"), "harness-model: openai/gpt-6-astra\n");
+    const signedIn = new Set<string>();
+    const { session, send, start, made } = await chatOn([model("openai", "gpt-6-astra")], signedIn);
+    try {
+      await start();
+      expect(await send("use the CLI for this")).toBe(false);
+      signedIn.add("openai");
+      await start();
+      expect(await cliRefusal(made)).toMatchObject({ block: true });
+    } finally {
+      await session.dispose();
+    }
+  });
 
   it("is put on harness-model as it starts, with its thinking", async () => {
     writeFileSync(join(project, "config.turri.yaml"), "harness-model: openai/gpt-6-astra:high\n");
