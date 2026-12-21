@@ -444,31 +444,6 @@ const CHANGE_SECTIONS: Array<{ key: string; title: string }> = [
   { key: BASE_FUNCTIONAL_SPECS, title: "functional specs of the base modules" },
 ];
 
-/** A changed item's text: its markdown - a functional spec's body, named above it - and its scenarios under it, where the tree has them. */
-function itemText(serialized: string | undefined): string {
-  if (serialized === undefined) return "";
-  let item: unknown;
-  try {
-    item = JSON.parse(serialized);
-  } catch {
-    return serialized;
-  }
-  if (typeof item === "string") return item;
-  const { markdown, [CONFORMANCE_TESTS]: conformance, [ACCEPTANCE_TESTS]: acceptance } = (item ?? {}) as { markdown?: string; [key: string]: unknown };
-  type Scenario = { id?: string; text?: string };
-  return [
-    markdown ?? JSON.stringify(item),
-    ...scenarioLines("conformance tests", conformance as Scenario[] | undefined),
-    ...scenarioLines("acceptance tests", acceptance as Scenario[] | undefined),
-  ].join("\n");
-}
-
-const indent = (text: string, by: string) =>
-  text
-    .split("\n")
-    .map((line) => `${by}${line}`)
-    .join("\n");
-
 /** A changed item, read back: undefined when its line is not one. */
 const parsed = (serialized: string | undefined): unknown => {
   try {
@@ -478,119 +453,163 @@ const parsed = (serialized: string | undefined): unknown => {
   }
 };
 
-/**
- * A spec change as an agent reads it: section by section, what was added, what changed - before and now - and what
- * was removed. A definition taken out and put back reworded, or moved, is one change to it, not two. Every item is
- * named so no other module's can be meant: a functional spec by its module and func-id, and a definition or req of a
- * module below by its module; `moduleName` is the module whose codebase it is - whose own items carry no module.
- */
-export function describeSpecChange(changes: SpecChange[], moduleName?: string): string {
-  const conceptOf = (text: string) => /^-\s+(:[^:\s]+:)/.exec(text)?.[1];
-  const blocks: string[] = [];
-  const known = new Set(CHANGE_SECTIONS.map((section) => section.key));
-  const sections = [
-    ...CHANGE_SECTIONS,
-    ...[...new Set(changes.map((change) => change.section))]
-      .filter((key) => !known.has(key) && key !== TEST_REQUIREMENTS)
-      .map((key) => ({ key, title: sectionTag(key) })),
-  ];
-  for (const { key, title } of sections) {
-    const here = changes.filter((change) => change.section === key);
-    if (here.length === 0) continue;
-    /** Which item it is: a functional spec by its module and func-id, a definition by its concept, and one of a module below with that module. */
-    const labelOf = (change: SpecChange, line: string | undefined): string => {
-      const item = parsed(line) as { module?: string; id?: string } | undefined;
-      const below = item?.module !== undefined && item.module !== moduleName ? ` of module \`${item.module}\`` : "";
-      if (key === FUNCTIONAL_REQUIREMENTS)
-        return moduleName !== undefined ? functionalityOf(item?.id ?? "", moduleName) : `functional spec \`${item?.id ?? ""}\``;
-      if (key === BASE_FUNCTIONAL_SPECS)
-        return item?.module !== undefined && item.id !== undefined ? functionalityOf(item.id, item.module) : `functional spec \`${item?.id ?? ""}\`${below}`;
-      if (key === DEFINITIONS) return `${conceptOf(itemText(line)) ?? `item ${change.position}`}${below}`;
-      return `item ${change.position}${below}`;
-    };
-    /** Whether an added or removed item is named above its text: a functional spec always, anything else of a module below. */
-    const named = (line: string | undefined) =>
-      key === FUNCTIONAL_REQUIREMENTS ||
-      key === BASE_FUNCTIONAL_SPECS ||
-      (() => {
-        const item = parsed(line) as { module?: string } | undefined;
-        return item?.module !== undefined && item.module !== moduleName;
-      })();
-    const changed: Array<{ label: string; before: string; after: string; resources?: string[] }> = [];
-    // A definition "changed" into another concept is one removed and another added: a definition is itself by its concept.
-    const split = here.flatMap((change): SpecChange[] =>
-      key === DEFINITIONS && change.kind === "change" && conceptOf(itemText(change.before)) !== conceptOf(itemText(change.after))
-        ? [
-            { ...change, kind: "remove", after: undefined },
-            { ...change, kind: "add", before: undefined },
-          ]
-        : [change],
-    );
-    let added = split.filter((change) => change.kind === "add");
-    let removed = split.filter((change) => change.kind === "remove");
-    // Marked to regenerate again: built, and regenerated again - what it says now, and what it said, where that changed too.
-    const again = split.filter((change) => change.kind === "change" && marksRegenerateAgain(parsed(change.before)));
-    for (const change of split.filter((item) => item.kind === "change" && !again.includes(item))) {
-      const label = labelOf(change, change.after);
-      const resources = resourcesChanged(change.before, change.after).map((resource) => resource.target);
-      changed.push({ label, before: itemText(change.before), after: itemText(change.after), ...(resources.length > 0 ? { resources } : {}) });
-    }
-    // A definition removed and added again under the same concept is that definition changed.
-    if (key === DEFINITIONS) {
-      for (const out of [...removed]) {
-        const concept = conceptOf(itemText(out.before));
-        const back = concept === undefined ? undefined : added.find((change) => conceptOf(itemText(change.after)) === concept);
-        if (back === undefined) continue;
-        removed = removed.filter((change) => change !== out);
-        added = added.filter((change) => change !== back);
-        if (itemText(out.before) !== itemText(back.after))
-          changed.push({ label: labelOf(back, back.after), before: itemText(out.before), after: itemText(back.after) });
-      }
-    }
-    const counts = [
-      added.length > 0 ? `${added.length} added` : "",
-      changed.length > 0 ? `${changed.length} changed` : "",
-      again.length > 0 ? `${again.length} to regenerate again` : "",
-      removed.length > 0 ? `${removed.length} removed` : "",
-    ].filter(Boolean);
-    if (counts.length === 0) continue;
-    const lines = [`<${title} change="${counts.join(", ")}">`];
-    if (changed.length > 0) {
-      lines.push("Changed:");
-      for (const change of changed) {
-        // What a file it links holds changed: said, since its text may read as it did.
-        const held = change.resources?.map((target) => `    ${renderPrompt("regenerate/resource-changed", { target })}`) ?? [];
-        if (change.before === change.after && held.length > 0)
-          lines.push(`  ${change.label}`, "    its text is as it was:", indent(change.after, "      "), ...held);
-        else lines.push(`  ${change.label}`, "    before:", indent(change.before, "      "), "    now:", indent(change.after, "      "), ...held);
-      }
-    }
-    if (again.length > 0) {
-      lines.push("To regenerate again - built already, and regenerated again:");
-      for (const change of again) {
-        const label = labelOf(change, change.after);
-        if (itemText(change.before) === itemText(change.after)) lines.push(`  ${label}:`, indent(itemText(change.after), "    "));
-        else lines.push(`  ${label}`, "    before:", indent(itemText(change.before), "      "), "    now:", indent(itemText(change.after), "      "));
-      }
-    }
-    if (added.length > 0) {
-      lines.push("Added:");
-      for (const change of added) {
-        if (named(change.after)) lines.push(`  ${labelOf(change, change.after)}:`);
-        lines.push(indent(itemText(change.after), "  "));
-      }
-    }
-    if (removed.length > 0) {
-      lines.push("Removed:");
-      for (const change of removed) {
-        if (named(change.before)) lines.push(`  ${labelOf(change, change.before)}:`);
-        lines.push(indent(itemText(change.before), "  "));
-      }
-    }
-    lines.push(`</${title}>`);
-    blocks.push(lines.join("\n"));
+type ChangeItem = {
+  id?: string;
+  module?: string;
+  markdown?: string;
+  [CONFORMANCE_TESTS]?: Scenario[];
+  [ACCEPTANCE_TESTS]?: Scenario[];
+};
+
+/** The scenarios belong under the item's body, not in its label. Keep raw lines readable too. */
+function itemText(item: ChangeItem | string | null | undefined, line: string | undefined): string {
+  if (item === undefined) return line ?? "";
+  if (typeof item === "string") return item;
+  return [
+    item?.markdown ?? JSON.stringify(item),
+    ...scenarioLines("conformance tests", item?.[CONFORMANCE_TESTS]),
+    ...scenarioLines("acceptance tests", item?.[ACCEPTANCE_TESTS]),
+  ].join("\n");
+}
+
+interface DisplayItem {
+  text: string;
+  label: string;
+  named: boolean;
+  concept?: string;
+  again: boolean;
+}
+
+/** A revision always carries a label. Additions and removals only need one for specs and inherited items. */
+function displayItem(change: SpecChange, line: string | undefined, moduleName?: string): DisplayItem {
+  const raw = parsed(line) as ChangeItem | string | null | undefined;
+  const text = itemText(raw, line);
+  const item = typeof raw === "object" && raw !== null ? raw : {};
+  const again = marksRegenerateAgain(item);
+  const inherited = item.module !== undefined && item.module !== moduleName;
+  const below = inherited ? ` of module \`${item.module}\`` : "";
+  const id = item.id ?? "";
+  if (change.section === FUNCTIONAL_REQUIREMENTS) {
+    const label = moduleName === undefined ? `functional spec \`${id}\`` : functionalityOf(id, moduleName);
+    return { text, label, named: true, again };
   }
-  return blocks.length > 0 ? blocks.join("\n\n") : renderPrompt("regenerate/spec-change-nothing");
+  if (change.section === BASE_FUNCTIONAL_SPECS) {
+    const label = item.module !== undefined && item.id !== undefined ? functionalityOf(item.id, item.module) : `functional spec \`${id}\`${below}`;
+    return { text, label, named: true, again };
+  }
+  const concept = change.section === DEFINITIONS ? /^-\s+(:[^:\s]+:)/.exec(text)?.[1] : undefined;
+  return { text, label: `${concept ?? `item ${change.position}`}${below}`, named: inherited, concept, again };
+}
+
+interface Revision {
+  before: string;
+  after: DisplayItem;
+  resources: string[];
+}
+
+interface SectionChanges {
+  added: DisplayItem[];
+  removed: DisplayItem[];
+  changed: Revision[];
+  again: Revision[];
+}
+
+/** Pair by concept in removal order. A definition moved unchanged disappears from the report. */
+function pairDefinitions(group: SectionChanges): void {
+  const unmatched: DisplayItem[] = [];
+  for (const old of group.removed) {
+    const index = old.concept === undefined ? -1 : group.added.findIndex((item) => item.concept === old.concept);
+    if (index < 0) {
+      unmatched.push(old);
+      continue;
+    }
+    const after = group.added.splice(index, 1)[0]!;
+    if (old.text !== after.text) group.changed.push({ before: old.text, after, resources: [] });
+  }
+  group.removed = unmatched;
+}
+
+function groupChanges(section: string, changes: SpecChange[], moduleName?: string): SectionChanges {
+  const group: SectionChanges = { added: [], removed: [], changed: [], again: [] };
+  for (const change of changes) {
+    if (change.kind === "add") {
+      group.added.push(displayItem(change, change.after, moduleName));
+      continue;
+    }
+    const before = displayItem(change, change.before, moduleName);
+    if (change.kind === "remove") {
+      group.removed.push(before);
+      continue;
+    }
+    const after = displayItem(change, change.after, moduleName);
+    if (before.concept !== after.concept) {
+      // Replacing one concept with another is a removal and an addition, not a revision.
+      group.removed.push(before);
+      group.added.push(after);
+    } else if (before.again) {
+      group.again.push({ before: before.text, after, resources: [] });
+    } else {
+      const resources = resourcesChanged(change.before, change.after).map((resource) => resource.target);
+      group.changed.push({ before: before.text, after, resources });
+    }
+  }
+  if (section === DEFINITIONS) pairDefinitions(group);
+  return group;
+}
+
+const indent = (text: string, by: string) =>
+  text
+    .split("\n")
+    .map((line) => `${by}${line}`)
+    .join("\n");
+
+function revisionLines({ before, after, resources }: Revision, kind: "changed" | "again"): string[] {
+  const label = `  ${after.label}`;
+  if (kind === "again" && before === after.text) return [`${label}:`, indent(after.text, "    ")];
+  const held = resources.map((target) => `    ${renderPrompt("regenerate/resource-changed", { target })}`);
+  if (before === after.text && held.length) return [label, "    its text is as it was:", indent(after.text, "      "), ...held];
+  return [label, "    before:", indent(before, "      "), "    now:", indent(after.text, "      "), ...held];
+}
+
+function itemLines(item: DisplayItem): string[] {
+  const body = indent(item.text, "  ");
+  return item.named ? [`  ${item.label}:`, body] : [body];
+}
+
+function sectionChange(title: string, { added, changed, again, removed }: SectionChanges): string {
+  const counts = [
+    added.length > 0 ? `${added.length} added` : "",
+    changed.length > 0 ? `${changed.length} changed` : "",
+    again.length > 0 ? `${again.length} to regenerate again` : "",
+    removed.length > 0 ? `${removed.length} removed` : "",
+  ].filter(Boolean);
+  if (!counts.length) return "";
+  return [
+    `<${title} change="${counts.join(", ")}">`,
+    ...(changed.length ? ["Changed:", ...changed.flatMap((change) => revisionLines(change, "changed"))] : []),
+    ...(again.length ? ["To regenerate again - built already, and regenerated again:", ...again.flatMap((change) => revisionLines(change, "again"))] : []),
+    ...(added.length ? ["Added:", ...added.flatMap(itemLines)] : []),
+    ...(removed.length ? ["Removed:", ...removed.flatMap(itemLines)] : []),
+    `</${title}>`,
+  ].join("\n");
+}
+
+/** Show sections in spec order, then any extra sections in the order the diff introduced them. */
+export function describeSpecChange(changes: SpecChange[], moduleName?: string): string {
+  const sections = new Map<string, { title: string; items: SpecChange[] }>(CHANGE_SECTIONS.map(({ key, title }) => [key, { title, items: [] }]));
+  for (const change of changes) {
+    if (change.section === TEST_REQUIREMENTS) continue;
+    const section = sections.get(change.section);
+    if (section) section.items.push(change);
+    else sections.set(change.section, { title: sectionTag(change.section), items: [change] });
+  }
+  const blocks: string[] = [];
+  for (const [key, { title, items }] of sections) {
+    if (!items.length) continue;
+    const block = sectionChange(title, groupChanges(key, items, moduleName));
+    if (block) blocks.push(block);
+  }
+  return blocks.length ? blocks.join("\n\n") : renderPrompt("regenerate/spec-change-nothing");
 }
 
 /**

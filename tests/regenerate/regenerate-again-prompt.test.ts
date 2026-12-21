@@ -3,6 +3,89 @@ import { buildSpecDiffPrompt, describeSpecChange, reviewedSpec } from "../../src
 import { unitReviewTask } from "../../src/review/unit-review.ts";
 import { changesBetween, serializeTree } from "../../src/plan/spec-steps.ts";
 
+describe("the exact change shown to an agent", () => {
+  it("pairs definitions by concept, omits moves and orders mixed changes by section", () => {
+    const resource = (digest: string) => JSON.stringify({ markdown: "See the file.", linked_resources: [{ target: "guide.txt", digest }], module: "base" });
+    const moved = JSON.stringify({ markdown: "- :Moved: unchanged." });
+    const text = describeSpecChange(
+      [
+        { id: "req", section: "implementation reqs", kind: "change", position: 3, before: resource("one"), after: resource("two") },
+        {
+          id: "read",
+          section: "base functional specs",
+          kind: "remove",
+          position: 1,
+          before: JSON.stringify({ id: "read", module: "base", markdown: "Read." }),
+        },
+        {
+          id: "write",
+          section: "functional specs",
+          kind: "change",
+          position: 1,
+          before: JSON.stringify({ id: "write", markdown: "Before.", regenerate_again: true }),
+          after: JSON.stringify({ id: "write", markdown: "After." }),
+        },
+        {
+          id: "replace",
+          section: "definitions",
+          kind: "change",
+          position: 1,
+          before: JSON.stringify({ markdown: "- :Old: is gone." }),
+          after: JSON.stringify({ markdown: "- :New: is here." }),
+        },
+        { id: "back", section: "definitions", kind: "add", position: 2, after: JSON.stringify({ markdown: "- :Old: is back." }) },
+        { id: "out", section: "definitions", kind: "remove", position: 2, before: moved },
+        { id: "in", section: "definitions", kind: "add", position: 3, after: moved },
+      ],
+      "app",
+    );
+    expect(text).toBe(`<definitions change="1 added, 1 changed">
+Changed:
+  :Old:
+    before:
+      - :Old: is gone.
+    now:
+      - :Old: is back.
+Added:
+  - :New: is here.
+</definitions>
+
+<implementation reqs change="1 changed">
+Changed:
+  item 3 of module \`base\`
+    its text is as it was:
+      See the file.
+    what guide.txt holds changed - it is in <linked resources> as it is now: make the code match it
+</implementation reqs>
+
+<functional specs change="1 to regenerate again">
+To regenerate again - built already, and regenerated again:
+  functional spec \`app:write\`
+    before:
+      Before.
+    now:
+      After.
+</functional specs>
+
+<functional specs of the base modules change="1 removed">
+Removed:
+  functional spec \`base:read\`:
+  Read.
+</functional specs of the base modules>`);
+  });
+
+  it("falls back to the no-change message for moves and test requirements alone", () => {
+    const moved = "- :Keep: stays the same.";
+    expect(
+      describeSpecChange([
+        { id: "test", section: "test reqs", kind: "add", position: 1, after: "Not for the coder." },
+        { id: "remove", section: "definitions", kind: "remove", position: 1, before: moved },
+        { id: "add", section: "definitions", kind: "add", position: 2, after: moved },
+      ]),
+    ).toBe("Nothing the code is built from changes: the change is only in how the specs are laid out, or in the test reqs.");
+  });
+});
+
 /** A tree with its definitions, its reqs, and its functional specs - each a func-id and its text. */
 const tree = (definitions: string[], reqs: string[], specs: Array<[string, string]>) => ({
   definitions: definitions.map((markdown) => ({ markdown })),
