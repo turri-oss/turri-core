@@ -62,12 +62,253 @@ function testsAfterCode(state: ModuleState): PlannedRow | undefined {
   };
 }
 
+type Preparing = ReadonlyMap<string, { since: number; plainFile: string }>;
+
+/** A new plan replaces the previous rows of its track. A request counts as planning code unless the module must wait. */
+function trackBeingPlanned(state: ModuleState, preparing: Preparing) {
+  if (state.running !== undefined) return undefined;
+  if (state.planning !== undefined) return state.planning;
+  if (preparing.has(tipEntry(state).moduleName) && state.waitsFor === undefined && !heldUntilItParses(state)) return "code";
+  return undefined;
+}
+
+function plannedRows(state: ModuleState, planningTrack: ModuleState["planning"]) {
+  // What runs next: the code's jobs, then the conformance tests' - the module's, once its code is built - the running job first.
+  const running = state.running?.planned;
+  const own = (jobs: PlannedJob[] | undefined) => (jobs ?? []).filter((job) => job !== running);
+  const jobs = [...(planningTrack === "code" ? [] : own(state.plan?.jobs)), ...(planningTrack === "conformance" ? [] : own(state.conformancePlan?.jobs))];
+  // Running work counts towards what is left to test, but never gets a second row in the plan.
+  const tracks = new Set(jobs.map((job) => job.track));
+  if (running) tracks.add(running.track);
+  const shown: Array<{ entry: PlannedRow; job?: PlannedJob }> = [];
+  if (planningTrack) shown.push({ entry: planningRow(planningTrack) });
+  for (const job of jobs) shown.push({ entry: { title: job.title, cases: job.cases, track: job.track }, job });
+  if ((planningTrack === "code" || tracks.has("code")) && !tracks.has("conformance")) {
+    const tests = testsAfterCode(state);
+    if (tests) shown.push({ entry: tests });
+  }
+  return shown;
+}
+
+function runningStatus(state: ModuleState): Pick<ModuleStatus, "running" | "renames"> {
+  const { running, seen } = state;
+  if (!running) return {};
+  const tip = tipEntry(state);
+  // While a pulse runs, the renames made once it ends: shown as renames, never as a functional spec taken out and one added.
+  const renames =
+    running.planned.track === "code" && seen?.tree !== undefined
+      ? pureRenames(readRecord(tip.buildDir), readRecord(testsDirOf(state)), seen.tree, tip.moduleName).renames
+      : [];
+  return {
+    ...(renames.length > 0 ? { renames: renames.map(renameText) } : {}),
+    running: {
+      jobId: running.jobId,
+      title: running.planned.title,
+      ...(running.steering !== undefined && running.steering.steers > 0 ? { steered: [...running.steering.notes] } : {}),
+    },
+  };
+}
+
+function describeIn(state: ModuleState, preparing: Preparing) {
+  const tip = tipEntry(state);
+  const planningTrack = trackBeingPlanned(state, preparing);
+  const shown = plannedRows(state, planningTrack);
+  const { renames, running } = runningStatus(state);
+  const baseFolder = baseFolderOfState(state);
+  const status: ModuleStatus = {
+    module: tip.moduleName,
+    plainFile: tip.plainFile,
+    ...(baseFolder !== undefined ? { baseFolder } : {}),
+    ...(renames !== undefined ? { renames } : {}),
+    ...(state.configModule?.name !== undefined ? { configModule: state.configModule.name } : {}),
+    ...(running !== undefined ? { running } : {}),
+    planned: shown.map((row) => row.entry),
+    ...(planningTrack !== "code" && (state.plan?.notes.length ?? 0) > 0 ? { planNotes: [...state.plan!.notes] } : {}),
+    ...(state.running === undefined && state.why !== undefined ? { why: state.why } : {}),
+    ...(state.running === undefined && state.startOver !== undefined ? { startOver: state.startOver } : {}),
+  };
+  return {
+    status,
+    jobs: shown.map((item) => item.job),
+    ahead: shown.map((item) => (item.entry.afterCode === true ? { title: item.entry.title, specs: item.entry.specs ?? [] } : undefined)),
+  };
+}
+
+type Description = ReturnType<typeof describeIn>;
+
+function plannedNote(job: PlannedRow): string {
+  if (job.afterCode === true)
+    return `Not planned yet: the conformance tests${job.specs !== undefined && job.specs.length > 0 ? ` of ${job.specs.join(", ")}` : ""} are planned into pulses once the module's code is built.`;
+  if (job.planning === true) return `Being planned into pulses now: ${job.title}. The first starts as soon as the plan is made.`;
+  return `Planned, not started: ${casesText(job.cases)}. It is planned again whenever the memento changes or a pulse before it ends.`;
+}
+
+/** Show the diff itself for work with no functional specs to list. */
+function pulseDetails(state: ModuleState, moduleFile: string, job: PlannedRow, plannedJob: PlannedJob | undefined): Pick<Job, "cases" | "diff" | "diffWhere"> {
+  const tip = tipEntry(state);
+  if (job.afterCode === true && job.specs !== undefined && job.specs.length > 0) {
+    return {
+      cases: {
+        add: job.specs.map((spec) => {
+          const colon = spec.indexOf(":");
+          return colon === -1 ? { module: tip.moduleName, funcId: spec } : { module: spec.slice(0, colon), funcId: spec.slice(colon + 1) };
+        }),
+        patch: [],
+        again: [],
+        delete: [],
+      },
+    };
+  }
+  const cases = pulseCases(job.cases, tip.moduleName);
+  const specCount = cases.add.length + cases.patch.length + cases.again.length + cases.delete.length;
+  if (specCount === 0 && plannedJob !== undefined) {
+    const shown = changeDiffInFiles(agentChanges(plannedJob.step.changes, plannedJob.track), moduleFile, (diff) => whereInFiles(diff, state.chain));
+    return { cases, diff: shown.diff, diffWhere: shown.where };
+  }
+  return { cases };
+}
+
+/** One read of the queue, in module order. Each waiting module follows its base's last running or planned job. */
+function plannedQueue(now: number) {
+  let sequence = Number.MAX_SAFE_INTEGER;
+  const lastOf = new Map<string, string>();
+  const queued = (at: number, before?: string) => ({
+    status: "queued" as const,
+    sequence: sequence--,
+    queuedAt: at,
+    startedAt: at,
+    waitingOn: before !== undefined ? [before] : [],
+    tail: "",
+    activity: [],
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+    agents: [],
+    transcript: [],
+  });
+  return {
+    preparing(name: string, since: number): Job {
+      return {
+        id: `planned-${name}-preparing`,
+        kind: "regenerate",
+        summary: `${name}.plain - being planned`,
+        module: name,
+        note: "Being planned into pulses now. The first starts as soon as the plan is made.",
+        ...queued(since),
+        planning: { since },
+      };
+    },
+    forModule(state: ModuleState, { status, jobs }: Description, preparingSince: number | undefined): Job[] {
+      const tip = tipEntry(state);
+
+      let before = status.running?.jobId;
+      let next = state.running?.number ?? state.pulses ?? 0;
+      if (before !== undefined) lastOf.set(tip.moduleName, before);
+      // Looked ahead at: every row of it says it waits for the module to be asked for.
+      const held = state.lookedAhead === true && state.running === undefined;
+      const row = (id: string, summary: string, note: string, conformance = false): Job => ({
+        id,
+        kind: conformance ? "conformance" : "regenerate",
+        summary,
+        module: tip.moduleName,
+        note: held ? `${LOOKED_AHEAD_NOTE} ${note}` : note,
+        ...(held ? { lookedAhead: true as const } : {}),
+        ...(state.model !== undefined ? { model: state.model } : {}),
+        ...queued(now, before),
+      });
+      // Waiting for the module below it: not planned yet, but in the queue all the same - behind what it waits for.
+      if (state.running === undefined && state.waitsFor !== undefined) {
+        before = lastOf.get(state.waitsFor);
+        const id = `planned-${tip.moduleName}-waiting`;
+        lastOf.set(tip.moduleName, id);
+        return [
+          row(
+            id,
+            `${basename(tip.plainFile)} - waits for ${state.waitsFor}`,
+            `Not planned yet: its work is planned into pulses once ${state.waitsFor} is built - the code it is built on.`,
+          ),
+        ];
+      }
+      const moduleFile = slashed(relative(projectDirOf(tip.plainFile), tip.plainFile)) || basename(tip.plainFile);
+      return status.planned.map((job, index): Job => {
+        const plannedJob = jobs[index];
+        const planned = row(
+          `planned-${tip.moduleName}-${index + 1}`,
+          `${basename(tip.plainFile)} ${job.track === "conformance" ? "conformance: " : ""}${job.title}`,
+          plannedNote(job),
+          job.track === "conformance",
+        );
+        if (job.planning === true) {
+          planned.planning = { since: state.planningSince ?? preparingSince ?? now };
+        } else {
+          planned.pulse = next += 1;
+          Object.assign(planned, pulseDetails(state, moduleFile, job, plannedJob));
+        }
+        before = planned.id;
+        lastOf.set(tip.moduleName, planned.id);
+        return planned;
+      });
+    },
+  };
+}
+
+function mapPulses(state: ModuleState, { jobs, ahead }: Description): MapPulse[] {
+  const tip = tipEntry(state);
+  const running = state.running;
+  let next = running?.number ?? state.pulses ?? 0;
+  return [
+    ...(running !== undefined
+      ? [
+          {
+            number: running.number,
+            title: running.planned.title,
+            track: running.planned.track,
+            running: true,
+            rowId: running.jobId,
+            before: serializeTree(running.from),
+            after: serializeTree(running.after),
+          },
+        ]
+      : []),
+    ...jobs.flatMap((job, index): MapPulse[] => {
+      const rowId = `planned-${tip.moduleName}-${index + 1}`;
+      // The conformance tests that follow the code still to build: numbered among the rest, their functional specs by name.
+      const following = ahead[index];
+      if (following !== undefined)
+        return [{ number: (next += 1), title: following.title, track: "conformance", running: false, rowId, before: "", after: "", specs: following.specs }];
+      return job === undefined
+        ? []
+        : [{ number: (next += 1), title: job.title, track: job.track, running: false, rowId, before: job.step.before, after: job.step.after }];
+    }),
+  ];
+}
+
+function mapCodebase(state: ModuleState, description: Description): MapCodebase {
+  const tip = tipEntry(state);
+  const running = state.running;
+  const pulses = mapPulses(state, description);
+  const gaveUp = running === undefined && state.why === NO_PLAN ? { why: NO_PLAN } : undefined;
+  const stuck =
+    running === undefined && state.halted !== undefined
+      ? {
+          why: state.halted.why,
+          ...(state.halted.pulse !== undefined ? { pulse: state.halted.pulse } : {}),
+          ...(state.halted.cause !== undefined ? { cause: state.halted.cause } : {}),
+        }
+      : gaveUp;
+  return {
+    module: tip.moduleName,
+    plainFile: tip.plainFile,
+    buildDir: tip.buildDir,
+    pulses,
+    conformance: testedFuncIds(state.seen?.tree).length > 0,
+    ...(state.planning !== undefined ? { planning: state.planning } : {}),
+    ...(running === undefined && state.waitsFor !== undefined ? { waitsFor: state.waitsFor } : {}),
+    ...(running === undefined && state.why !== undefined ? { why: state.why } : {}),
+    ...(stuck !== undefined ? { stuck } : {}),
+  };
+}
+
 /** Read the live plans without starting, stopping or scheduling work. */
-export function loopView(
-  order: readonly string[],
-  modules: ReadonlyMap<string, ModuleState>,
-  preparing: ReadonlyMap<string, { since: number; plainFile: string }>,
-) {
+export function loopView(order: readonly string[], modules: ReadonlyMap<string, ModuleState>, preparing: Preparing) {
   const statusOf = (state: ModuleState): ModuleStatus => describe(state).status;
 
   /** A planned row's codebase and its place there, from its id - `planned-<module>-N`, the longest module name it starts with, as a name may hold a hyphen. */
@@ -95,64 +336,7 @@ export function loopView(
   };
 
   /** A codebase's status, and beside each job it lists as planned, the planned job it is - none for one being planned or scheduled. */
-  const describe = (state: ModuleState): ReturnType<typeof describeIn> => withModuleConfig(state, () => describeIn(state));
-  const describeIn = (
-    state: ModuleState,
-  ): { status: ModuleStatus; jobs: Array<PlannedJob | undefined>; ahead: Array<{ title: string; specs: string[] } | undefined> } => {
-    // What runs next: the code's jobs, then the conformance tests' - the module's, once its code is built - the running job first.
-    const running = state.running?.planned;
-    const own = (jobs: PlannedJob[] | undefined) => (jobs ?? []).filter((job) => job !== running);
-    // A track being planned again shows as that, not as its plan before - and a module asked for, from that moment, as
-    // its code being planned: its code deleted, what is left worked out, before the planner runs.
-    // One waiting for a module below it is shown waiting, asked for or not: nothing plans it until that one is built -
-    // nor one held until a memento parses.
-    const tip = tipEntry(state);
-    const seen = state.seen?.tree;
-    const preparingCode = preparing.has(tip.moduleName) && state.waitsFor === undefined && !heldUntilItParses(state);
-    const planningTrack = running === undefined ? (state.planning ?? (preparingCode ? "code" : undefined)) : undefined;
-    const jobs = [...(planningTrack === "code" ? [] : own(state.plan?.jobs)), ...(planningTrack === "conformance" ? [] : own(state.conformancePlan?.jobs))];
-    // Running work counts towards what is left to test, but never gets a second row in the plan.
-    const tracks = new Set(jobs.map((job) => job.track));
-    if (running) tracks.add(running.track);
-    const shown: Array<{ entry: PlannedRow; job?: PlannedJob }> = [];
-    if (planningTrack) shown.push({ entry: planningRow(planningTrack) });
-    for (const job of jobs) shown.push({ entry: { title: job.title, cases: job.cases, track: job.track }, job });
-    if ((planningTrack === "code" || tracks.has("code")) && !tracks.has("conformance")) {
-      const tests = testsAfterCode(state);
-      if (tests) shown.push({ entry: tests });
-    }
-    // While a pulse runs, the renames made once it ends: shown as renames, never as a functional spec taken out and one added.
-    const renames =
-      state.running !== undefined && state.running.planned.track === "code" && seen !== undefined
-        ? pureRenames(readRecord(tip.buildDir), readRecord(testsDirOf(state)), seen, tip.moduleName).renames
-        : [];
-    const baseFolder = baseFolderOfState(state);
-    const status: ModuleStatus = {
-      module: tip.moduleName,
-      plainFile: tip.plainFile,
-      ...(baseFolder !== undefined ? { baseFolder } : {}),
-      ...(renames.length > 0 ? { renames: renames.map(renameText) } : {}),
-      ...(state.configModule?.name !== undefined ? { configModule: state.configModule.name } : {}),
-      ...(state.running !== undefined
-        ? {
-            running: {
-              jobId: state.running.jobId,
-              title: state.running.planned.title,
-              ...(state.running.steering !== undefined && state.running.steering.steers > 0 ? { steered: [...state.running.steering.notes] } : {}),
-            },
-          }
-        : {}),
-      planned: shown.map((row) => row.entry),
-      ...(planningTrack !== "code" && (state.plan?.notes.length ?? 0) > 0 ? { planNotes: [...state.plan!.notes] } : {}),
-      ...(state.running === undefined && state.why !== undefined ? { why: state.why } : {}),
-      ...(state.running === undefined && state.startOver !== undefined ? { startOver: state.startOver } : {}),
-    };
-    return {
-      status,
-      jobs: shown.map((item) => item.job),
-      ahead: shown.map((item) => (item.entry.afterCode === true ? { title: item.entry.title, specs: item.entry.specs ?? [] } : undefined)),
-    };
-  };
+  const describe = (state: ModuleState): Description => withModuleConfig(state, () => describeIn(state, preparing));
 
   return {
     statusOf,
@@ -162,177 +346,22 @@ export function loopView(
       return [...order.map((key) => statusOf(modules.get(key)!)), ...preparingAlone().map(({ since: _since, ...status }) => status)];
     },
     planned(): Job[] {
-      const now = Date.now();
-      let sequence = Number.MAX_SAFE_INTEGER;
-      // The last job - running or planned - of each module, by name: what a module waiting for it waits behind.
-      const lastOf = new Map<string, string>();
-      // A module asked for that the loop holds nothing of yet: being planned, from the moment it was asked for.
-      const early = preparingAlone().map(({ module: name, since }): Job => ({
-        id: `planned-${name}-preparing`,
-        kind: "regenerate",
-        summary: `${name}.plain - being planned`,
-        module: name,
-        note: "Being planned into pulses now. The first starts as soon as the plan is made.",
-        status: "queued",
-        sequence: sequence--,
-        queuedAt: since,
-        startedAt: since,
-        waitingOn: [],
-        tail: "",
-        activity: [],
-        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
-        agents: [],
-        transcript: [],
-        planning: { since },
-      }));
+      const queue = plannedQueue(Date.now());
+      const early = preparingAlone().map(({ module, since }) => queue.preparing(module, since));
       return [
         ...early,
         ...order.flatMap((key) => {
           const state = modules.get(key)!;
-          const tip = tipEntry(state);
-          const { status, jobs } = describe(state);
-          let before = status.running?.jobId;
-          let next = state.running?.number ?? state.pulses ?? 0;
-          if (before !== undefined) lastOf.set(tip.moduleName, before);
-          // Looked ahead at: every row of it says it waits for the module to be asked for.
-          const held = state.lookedAhead === true && state.running === undefined;
-          const row = (id: string, summary: string, note: string, waitingOn: string[], conformance = false): Job => ({
-            id,
-            kind: conformance ? "conformance" : "regenerate",
-            summary,
-            module: tip.moduleName,
-            note: held ? `${LOOKED_AHEAD_NOTE} ${note}` : note,
-            ...(held ? { lookedAhead: true as const } : {}),
-            ...(state.model !== undefined ? { model: state.model } : {}),
-            status: "queued",
-            sequence: sequence--,
-            queuedAt: now,
-            startedAt: now,
-            waitingOn,
-            tail: "",
-            activity: [],
-            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
-            agents: [],
-            transcript: [],
-          });
-          // Waiting for the module below it: not planned yet, but in the queue all the same - behind what it waits for.
-          if (state.running === undefined && state.waitsFor !== undefined) {
-            const behind = lastOf.get(state.waitsFor);
-            const id = `planned-${tip.moduleName}-waiting`;
-            lastOf.set(tip.moduleName, id);
-            return [
-              row(
-                id,
-                `${basename(tip.plainFile)} - waits for ${state.waitsFor}`,
-                `Not planned yet: its work is planned into pulses once ${state.waitsFor} is built - the code it is built on.`,
-                behind !== undefined ? [behind] : [],
-              ),
-            ];
-          }
-          const moduleFile = slashed(relative(projectDirOf(tip.plainFile), tip.plainFile)) || basename(tip.plainFile);
-          return status.planned.map((job, index): Job => {
-            const plannedJob = jobs[index];
-            const planned = row(
-              `planned-${tip.moduleName}-${index + 1}`,
-              `${basename(tip.plainFile)} ${job.track === "conformance" ? "conformance: " : ""}${job.title}`,
-              job.afterCode === true
-                ? `Not planned yet: the conformance tests${job.specs !== undefined && job.specs.length > 0 ? ` of ${job.specs.join(", ")}` : ""} are planned into pulses once the module's code is built.`
-                : job.planning === true
-                  ? `Being planned into pulses now: ${job.title}. The first starts as soon as the plan is made.`
-                  : `Planned, not started: ${casesText(job.cases)}. It is planned again whenever the memento changes or a pulse before it ends.`,
-              before !== undefined ? [before] : [],
-              job.track === "conformance",
-            );
-            if (job.planning === true) {
-              planned.planning = { since: state.planningSince ?? preparing.get(tip.moduleName)?.since ?? now };
-            } else {
-              planned.pulse = next += 1;
-              if (job.afterCode === true && job.specs !== undefined && job.specs.length > 0) {
-                planned.cases = {
-                  add: job.specs.map((spec) => {
-                    const colon = spec.indexOf(":");
-                    return colon === -1 ? { module: tip.moduleName, funcId: spec } : { module: spec.slice(0, colon), funcId: spec.slice(colon + 1) };
-                  }),
-                  patch: [],
-                  again: [],
-                  delete: [],
-                };
-              } else {
-                const cases = pulseCases(job.cases, tip.moduleName);
-                planned.cases = cases;
-                const specCount = cases.add.length + cases.patch.length + cases.again.length + cases.delete.length;
-                if (specCount === 0 && plannedJob !== undefined) {
-                  const shown = changeDiffInFiles(agentChanges(plannedJob.step.changes, plannedJob.track), moduleFile, (diff) =>
-                    whereInFiles(diff, state.chain),
-                  );
-                  planned.diff = shown.diff;
-                  planned.diffWhere = shown.where;
-                }
-              }
-            }
-            before = planned.id;
-            lastOf.set(tip.moduleName, planned.id);
-            return planned;
-          });
+          return queue.forModule(state, describe(state), preparing.get(tipEntry(state).moduleName)?.since);
         }),
       ];
     },
     mapPlan(files: string[]): MapPlan {
       return {
         files,
-        codebases: order.map((key): MapCodebase => {
+        codebases: order.map((key) => {
           const state = modules.get(key)!;
-          const tip = tipEntry(state);
-          const { jobs, ahead } = describe(state);
-          const running = state.running;
-          let next = running?.number ?? state.pulses ?? 0;
-          const pulses: MapPulse[] = [
-            ...(running !== undefined
-              ? [
-                  {
-                    number: running.number,
-                    title: running.planned.title,
-                    track: running.planned.track,
-                    running: true,
-                    rowId: running.jobId,
-                    before: serializeTree(running.from),
-                    after: serializeTree(running.after),
-                  },
-                ]
-              : []),
-            ...jobs.flatMap((job, index): MapPulse[] => {
-              const rowId = `planned-${tip.moduleName}-${index + 1}`;
-              // The conformance tests that follow the code still to build: numbered among the rest, their functional specs by name.
-              const following = ahead[index];
-              if (following !== undefined)
-                return [
-                  { number: (next += 1), title: following.title, track: "conformance", running: false, rowId, before: "", after: "", specs: following.specs },
-                ];
-              return job === undefined
-                ? []
-                : [{ number: (next += 1), title: job.title, track: job.track, running: false, rowId, before: job.step.before, after: job.step.after }];
-            }),
-          ];
-          const gaveUp = running === undefined && state.why === NO_PLAN ? { why: NO_PLAN } : undefined;
-          const stuck =
-            running === undefined && state.halted !== undefined
-              ? {
-                  why: state.halted.why,
-                  ...(state.halted.pulse !== undefined ? { pulse: state.halted.pulse } : {}),
-                  ...(state.halted.cause !== undefined ? { cause: state.halted.cause } : {}),
-                }
-              : gaveUp;
-          return {
-            module: tip.moduleName,
-            plainFile: tip.plainFile,
-            buildDir: tip.buildDir,
-            pulses,
-            conformance: testedFuncIds(state.seen?.tree).length > 0,
-            ...(state.planning !== undefined ? { planning: state.planning } : {}),
-            ...(running === undefined && state.waitsFor !== undefined ? { waitsFor: state.waitsFor } : {}),
-            ...(running === undefined && state.why !== undefined ? { why: state.why } : {}),
-            ...(stuck !== undefined ? { stuck } : {}),
-          };
+          return mapCodebase(state, describe(state));
         }),
       };
     },
