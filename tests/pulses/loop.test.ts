@@ -1096,6 +1096,26 @@ describe("the work loop", () => {
       };
       const ids = (tree: Record<string, unknown> | null) => ((tree?.["functional specs"] as Array<{ id: string }> | undefined) ?? []).map((item) => item.id);
 
+      it("previews a rename without changing either record or the labels until regeneration is requested", async () => {
+        const { loop, pulses } = await built();
+        const before = pulses();
+        const labels = join(testsDir(), "test_say.py");
+        const original = readFileSync(labels, "utf8");
+        renamedTo("say-hello", "greet");
+        await loop.lookAhead("app.plain");
+        await loop.drain();
+        expect(ids(readRecord(codeDir()))).toEqual(["say-hello", "say-goodbye"]);
+        expect(ids(readRecord(testsDir()))).toEqual(["say-hello", "say-goodbye"]);
+        expect(readFileSync(labels, "utf8")).toBe(original);
+        expect(loop.status()[0]!.planned.filter((job) => job.track === "code")).toEqual([]);
+        await loop.bringUp("app.plain");
+        await loop.drain();
+        expect(ids(readRecord(codeDir()))).toEqual(["greet", "say-goodbye"]);
+        expect(ids(readRecord(testsDir()))).toEqual(["greet", "say-goodbye"]);
+        expect(readFileSync(labels, "utf8")).toContain("# acceptance scenario works of app:greet\n");
+        expect(pulses()).toBe(before);
+      });
+
       it("renames the records and relabels the tests itself - the code untouched, no pulse started", async () => {
         const { loop, pulses } = await built();
         const before = pulses();
@@ -2436,6 +2456,19 @@ describe("modules no longer brought up", () => {
 });
 
 describe("halting a module's planned work", () => {
+  it("halts the longest matching module name and keeps the shorter module's preview", async () => {
+    const loop = createWorkLoop({ registry: createJobRegistry(), cwd: dir, planner: false, run: runner().run });
+    for (const file of ["app.plain", "app-web.plain"]) {
+      writePlain(dir, file, app(["Say hello."]));
+      await loop.lookAhead(file);
+    }
+    expect(loop.halt(" planned-app-web-1 ", "  pause  ")).toBe(
+      "Halted app-web (pause): its 1 planned pulse will not start. Pulses that landed stay. It runs again only when asked for - regenerate app-web.plain - a spec change does not start it.",
+    );
+    await loop.drain();
+    expect(loop.planned().map((job) => job.id)).toEqual(["planned-app-1"]);
+  });
+
   it("halts the whole module by a planned row: its running pulse is stopped, none of its planned pulses start", async () => {
     writePlain(dir, "app.plain", app(["Say hello.", "Say goodbye.", "Count to ten."]));
     const { ran, holdNext, gate, run } = runner();
