@@ -198,10 +198,119 @@ export function createLaunchTrack(options: {
   run: (launch: Launch, code: ExportedCode, signal: AbortSignal, freed: (freed: Freed[]) => void) => Promise<LaunchOutcome>;
   onChange?: (launch: Launch) => void;
 }): LaunchTrack {
-  const codebases = new Map<string, CodebaseState>();
-  const { watch, keep, ended, handOn, done, replaced, list } = launchHistory();
-  let count = 0;
+  const bases = launchCodebases();
+  const { codebases, stateOf, belowBusy, aboveWaiting } = bases;
+  const history = launchHistory();
+  const { ended, handOn, done, replaced, list } = history;
+  const events = launchEvents(options);
+  const { changed, finished, place } = events;
+  const processes = launchProcesses(codebases, events, options);
+  const { prepare, exportCode } = launchTargets(options, stateOf, history.watch);
+  const runIt = launchRunner(options, processes, exportCode, changed, finish);
 
+  /** The launches of modules built on `codebase` that waited for its launch to end, and can start now. */
+  const startAbove = (codebase: string) => {
+    for (const state of codebases.values()) {
+      if (state.waiting === undefined || state.running !== undefined || !state.below.includes(codebase) || belowBusy(state)) continue;
+      const next = state.waiting;
+      state.waiting = undefined;
+      start(state, next);
+    }
+  };
+
+  /**
+   * A launch whose commit's code is what runs already - a pulse that landed only tests, say, or the chat asking for what
+   * runs: ended as launched at once, `already`, nothing stopped or started - nor anyone told it is launching. What runs
+   * is its own from then on, when its commit is built on what ran: it holds both. Told as any launch's end is.
+   */
+  const outAlready = (state: CodebaseState, launch: Launch, out: Launch) => {
+    launch.status = "launched";
+    launch.already = true;
+    launch.startedAt = Date.now();
+    launch.serversSince = out.serversSince ?? out.startedAt ?? 0;
+    launch.summary = out.summary ?? `${launch.codebase} at ${out.short} runs already.`;
+    launch.finishedAt = Date.now();
+    if (holdsCommit(state.moduleDir, out.commit, launch.commit)) state.current = launch;
+    finish(state, launch);
+  };
+
+  const start = (state: CodebaseState, launch: Launch) => {
+    // Found out already as it waited.
+    const out = launch.again === true ? undefined : isOut(state, launch.commit);
+    if (out !== undefined) {
+      outAlready(state, launch, out);
+      return;
+    }
+    // What runs of the modules below it is this one's from now: their code is in it.
+    state.movedTo = undefined;
+    for (const module of state.below) stateOf(module, join(dirname(state.moduleDir), module)).movedTo = launch.codebase;
+    const abort = new AbortController();
+    state.running = { launch, abort };
+    launch.status = "running";
+    launch.startedAt = Date.now();
+    changed(launch);
+    record(
+      { kind: "launch.started", launch: launch.id, commit: launch.short, ...("pulse" in launch.cause ? { pulse: launch.cause.pulse } : {}) },
+      place(launch),
+    );
+    void runIt(state, launch, abort);
+  };
+
+  /**
+   * A launch ended: the track free for the next - before anyone hears it ended - then it is told, and the next started.
+   * With a newer one waiting that will stop what it started - not out already - it is replaced: whoever asked for it
+   * hears the newer one's end instead, never that it is up only for it to be stopped the next moment.
+   */
+  function finish(state: CodebaseState, launch: Launch) {
+    if (state.running?.launch === launch) state.running = undefined;
+    const next = state.waiting;
+    state.waiting = undefined;
+    // A launch of a module built on this one, waiting for it to end, stops what it started as it starts.
+    const above = next === undefined && launch.status !== "stopped" ? aboveWaiting(launch.codebase) : undefined;
+    const by = next !== undefined && launch.status !== "stopped" && (next.again === true || isOut(state, next.commit) === undefined) ? next : above;
+    if (by !== undefined) launch.replacedBy = by.id;
+    finished(launch);
+    changed(launch);
+    if (by !== undefined) handOn(launch, by);
+    else ended(launch);
+    if (next !== undefined) start(state, next);
+    else settle(state);
+    startAbove(launch.codebase);
+  }
+
+  const request = launchRequests(prepare, bases, history, { start, outAlready, changed });
+  const track: LaunchTrack = {
+    request,
+    current: bases.current,
+    runs: bases.runs,
+    replacing: bases.replacing,
+    pending: bases.pending,
+    settled: bases.settled,
+    done,
+    replaced,
+    holds(codebase, commit) {
+      const runs = track.runs(codebase);
+      if (runs === undefined) return false;
+      return holdsAcross({ codebase, commit }, { codebase: runs.codebase, moduleDir: runs.moduleDir, commit: runs.commit });
+    },
+    ...launchStops(codebases, events, ended),
+    list,
+    async sweep() {
+      const stopped = await stopLeftBehind(projectDirOf(join(options.cwd, "turri.plain")));
+      processes.noteLeftBehind(stopped);
+      return stopped;
+    },
+    running: (codebase) => runningLaunched(codebase),
+  };
+  return track;
+}
+
+type TrackOptions = Parameters<typeof createLaunchTrack>[0];
+type Codebases = Map<string, CodebaseState>;
+type LaunchEvents = ReturnType<typeof launchEvents>;
+
+function launchCodebases() {
+  const codebases = new Map<string, CodebaseState>();
   const stateOf = (codebase: string, moduleDir: string): CodebaseState => {
     let state = codebases.get(codebase);
     if (state === undefined) {
@@ -211,6 +320,188 @@ export function createLaunchTrack(options: {
     state.moduleDir = moduleDir;
     return state;
   };
+  /** Whether a launch of a module below `state`'s in its chain is under way: it waits for that one to end. */
+  const belowBusy = (state: CodebaseState) => state.below.some((module) => codebases.get(module)?.running !== undefined);
+  /** A launch waiting, of a module built on `codebase`: it stops what `codebase`'s launch started as it starts. */
+  const aboveWaiting = (codebase: string): Launch | undefined =>
+    [...codebases.values()].find((state) => state.waiting !== undefined && state.below.includes(codebase))?.waiting;
+  const queries: Pick<LaunchTrack, "current" | "runs" | "replacing" | "pending" | "settled"> = {
+    current: (codebase) => codebases.get(codebase)?.current,
+    runs(codebase) {
+      const seen = new Set<string>();
+      let name: string | undefined = codebase;
+      while (name !== undefined && !seen.has(name)) {
+        seen.add(name);
+        const state = codebases.get(name);
+        if (state?.current !== undefined) return state.current;
+        name = state?.movedTo;
+      }
+      return undefined;
+    },
+    replacing: (launch) => [launch.codebase, ...(codebases.get(launch.codebase)?.below ?? [])],
+    pending(codebase) {
+      const state = codebases.get(codebase);
+      return state?.running?.launch ?? state?.waiting;
+    },
+    async settled(codebase) {
+      const seen = new Set<string>();
+      let name: string | undefined = codebase;
+      while (name !== undefined && !seen.has(name)) {
+        seen.add(name);
+        const state = codebases.get(name);
+        if (state === undefined) return;
+        if (state.running !== undefined || state.waiting !== undefined) await new Promise<void>((resolve) => state.settledWaiters.push(resolve));
+        name = state.movedTo;
+      }
+    },
+  };
+  return { codebases, stateOf, belowBusy, aboveWaiting, ...queries };
+}
+
+function launchTargets(options: TrackOptions, stateOf: ReturnType<typeof launchCodebases>["stateOf"], watch: (launch: Launch) => void) {
+  /** The module on top a launch was asked for, with nothing built yet - it took the one below - by launch. */
+  const insteadOf = new Map<string, string>();
+  let count = 0;
+
+  function prepare(input: LaunchRequest) {
+    const target = launchTarget(input.plainFile, {
+      ...(input.inModule !== undefined ? { inModule: input.inModule } : {}),
+      ...(input.commit !== undefined ? { commit: input.commit } : {}),
+    });
+    const codebase = target.entry.moduleName;
+    const state = stateOf(codebase, codebaseDirOf(target.entry.buildDir));
+    state.below = target.below;
+    const instead = target.instead;
+    const said = input.guidance?.trim();
+    if (said !== undefined && said !== "") state.guidance = said;
+    const guidance = state.guidance;
+    const launch: Launch = {
+      id: `launch-${++count}`,
+      codebase,
+      moduleDir: state.moduleDir,
+      plainFile: target.entry.plainFile,
+      ...(input.inModule !== undefined ? { inModule: input.inModule } : {}),
+      commit: target.commit,
+      short: target.commit.slice(0, 7),
+      hostDir: hostDirOf(target.entry.plainFile, options.cwd),
+      ...(guidance !== undefined ? { guidance } : {}),
+      cause: input.cause,
+      status: "waiting",
+      queuedAt: Date.now(),
+      ...(input.again === true ? { again: true as const } : {}),
+    };
+    watch(launch);
+    if (instead !== undefined) insteadOf.set(launch.id, instead);
+    return { state, launch };
+  }
+
+  function exportCode(launch: Launch) {
+    // The codebase it was asked for, whatever has been built on it since.
+    const exported = exportModule(launch.plainFile, { inModule: launch.codebase, commit: launch.commit });
+    const instead = insteadOf.get(launch.id);
+    return instead !== undefined ? { ...exported, instead } : exported;
+  }
+  return { prepare, exportCode };
+}
+
+function launchRequests(
+  prepare: ReturnType<typeof launchTargets>["prepare"],
+  bases: ReturnType<typeof launchCodebases>,
+  history: ReturnType<typeof launchHistory>,
+  actions: {
+    start(state: CodebaseState, launch: Launch): void;
+    outAlready(state: CodebaseState, launch: Launch, out: Launch): void;
+    changed(launch: Launch): void;
+  },
+): LaunchTrack["request"] {
+  const { codebases, belowBusy } = bases;
+  const { keep, handOn } = history;
+  const { start, outAlready, changed } = actions;
+
+  function supersede(older: Launch, launch: Launch) {
+    older.status = "superseded";
+    older.supersededBy = launch.id;
+    older.finishedAt = Date.now();
+    changed(older);
+    handOn(older, launch);
+  }
+
+  return function request(input) {
+    const { state, launch } = prepare(input);
+    // A launch of a module below it waiting is never launched: this one holds its code.
+    for (const module of state.below) {
+      const below = codebases.get(module);
+      const older = below?.waiting;
+      if (below === undefined || older === undefined) continue;
+      below.waiting = undefined;
+      supersede(older, launch);
+      settle(below);
+    }
+    // Nothing under way, and its code out already: nothing to do - but it ends as any launch does, told to the host
+    // (onChange) with its own cause and the commit asked for, and what runs is its own when that commit is newer.
+    if (input.again !== true && state.running === undefined && state.waiting === undefined && !belowBusy(state)) {
+      const out = isOut(state, launch.commit);
+      if (out !== undefined) {
+        keep(launch);
+        outAlready(state, launch, out);
+        return { launch, already: true };
+      }
+    }
+    keep(launch);
+    // A launch of a module below it under way ends first: this one stops what it started.
+    if (state.running === undefined && !belowBusy(state)) start(state, launch);
+    else {
+      // The newest wins: what waited is never launched - this one holds its code.
+      if (state.waiting !== undefined) supersede(state.waiting, launch);
+      state.waiting = launch;
+      changed(launch);
+    }
+    return { launch, already: false };
+  };
+}
+
+function launchRunner(
+  options: TrackOptions,
+  processes: ReturnType<typeof launchProcesses>,
+  exportCode: (launch: Launch) => ExportedCode,
+  changed: LaunchEvents["changed"],
+  finish: (state: CodebaseState, launch: Launch) => void,
+) {
+  const { noteLeftBehind, takeLeftBehind, stoppedFor, replacedBelow, freedFor } = processes;
+  return async function runIt(state: CodebaseState, launch: Launch, abort: AbortController): Promise<void> {
+    // Halted, it is let go at once: what the agent does after is nobody's.
+    const halted = new Promise<never>((_, reject) => abort.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
+    halted.catch(() => undefined);
+    try {
+      // What the last launch started runs from what is about to be replaced - and what an earlier session's left, which
+      // would hold its ports. So does what launches of the modules below it started: an older build of the same code.
+      noteLeftBehind(await stopLeftBehind(projectDirOf(launch.plainFile), [launch.codebase, ...state.below]));
+      // What an earlier session left of these codebases - stopped now, or as the session started - is this launch's to say.
+      stoppedFor(launch, [launch.codebase, ...state.below].flatMap(takeLeftBehind));
+      await stopLaunched({ moduleName: launch.codebase });
+      const older = state.below.length > 0 ? await stopLaunchedProcesses({ modules: state.below }) : [];
+      replacedBelow(launch, older);
+      const code = exportCode(launch);
+      launch.code = code;
+      launch.serversSince = Date.now();
+      changed(launch);
+      if (abort.signal.aborted) throw new Error("stopped");
+      const outcome = await Promise.race([options.run(launch, code, abort.signal, freedFor(launch)), halted]);
+      if (abort.signal.aborted) throw new Error("stopped");
+      launch.status = outcome.launched ? "launched" : "failed";
+      launch.summary = outcome.summary.trim();
+    } catch (error) {
+      launch.status = abort.signal.aborted ? "stopped" : "failed";
+      launch.summary = abort.signal.aborted ? "Stopped on request." : error instanceof Error ? error.message : String(error);
+    }
+    launch.finishedAt = Date.now();
+    // What runs is this launch's - or, stopped, nothing of it.
+    state.current = launch.status === "stopped" ? undefined : launch;
+    finish(state, launch);
+  };
+}
+
+function launchEvents(options: TrackOptions) {
   const changed = (launch: Launch) => {
     try {
       options.onChange?.(launch);
@@ -230,8 +521,55 @@ export function createLaunchTrack(options: {
       place(launch),
     );
   const place = (launch: Launch) => ({ project: options.cwd, module: launch.codebase });
-  /** The module on top a launch was asked for, with nothing built yet - it took the one below - by launch. */
-  const insteadOf = new Map<string, string>();
+  return { changed, finished, place };
+}
+
+function launchStops(codebases: Codebases, events: LaunchEvents, ended: (launch: Launch) => void): Pick<LaunchTrack, "stop" | "halted"> {
+  const { changed, finished } = events;
+  return {
+    async stop(codebase) {
+      const stopped: string[] = [];
+      for (const [name, state] of codebases) {
+        if (codebase !== undefined && name !== codebase) continue;
+        const waiting = state.waiting;
+        if (waiting !== undefined) {
+          state.waiting = undefined;
+          waiting.status = "stopped";
+          waiting.summary = "Stopped on request, before it started.";
+          waiting.finishedAt = Date.now();
+          changed(waiting);
+          ended(waiting);
+          stopped.push(`${waiting.id} (${name})`);
+        }
+        if (state.running !== undefined) {
+          state.running.abort.abort();
+          stopped.push(`${state.running.launch.id} (${name})`);
+        }
+        settle(state);
+      }
+      return stopped;
+    },
+    halted(codebase) {
+      const stopped: string[] = [];
+      for (const [name, state] of codebases) {
+        if (codebase !== undefined && name !== codebase) continue;
+        const current = state.current;
+        if (current === undefined || current.status !== "launched" || runningLaunched(name).length > 0) continue;
+        current.status = "stopped";
+        current.summary = "Stopped on request.";
+        current.finishedAt = Date.now();
+        state.current = undefined;
+        finished(current);
+        changed(current);
+        stopped.push(current.id);
+      }
+      return stopped;
+    },
+  };
+}
+
+function launchProcesses(codebases: Codebases, events: LaunchEvents, options: TrackOptions) {
+  const { changed, place } = events;
   /** What turri stopped for a launch, kept on it as it happens - and the host told. */
   const stoppedFor = (launch: Launch, stopped: LaunchStopped[]) => {
     if (stopped.length === 0) return;
@@ -279,144 +617,6 @@ export function createLaunchTrack(options: {
     ...(each.url !== undefined ? { url: each.url } : {}),
     ...(each.launch !== undefined ? { launch: each.launch } : {}),
   });
-  /** Whether a launch of a module below `state`'s in its chain is under way: it waits for that one to end. */
-  const belowBusy = (state: CodebaseState) => state.below.some((module) => codebases.get(module)?.running !== undefined);
-  /** A launch waiting, of a module built on `codebase`: it stops what `codebase`'s launch started as it starts. */
-  const aboveWaiting = (codebase: string): Launch | undefined =>
-    [...codebases.values()].find((state) => state.waiting !== undefined && state.below.includes(codebase))?.waiting;
-  /** The launches of modules built on `codebase` that waited for its launch to end, and can start now. */
-  const startAbove = (codebase: string) => {
-    for (const state of codebases.values()) {
-      if (state.waiting === undefined || state.running !== undefined || !state.below.includes(codebase) || belowBusy(state)) continue;
-      const next = state.waiting;
-      state.waiting = undefined;
-      start(state, next);
-    }
-  };
-
-  /** What an earlier session left running and was stopped, by codebase, not yet said in a launch's summary. */
-  const leftBehind = new Map<string, LaunchRecord[]>();
-  const noteLeftBehind = (stopped: LaunchRecord[]) => {
-    if (stopped.length === 0) return;
-    record(
-      {
-        kind: "launch.left-behind",
-        stopped: stopped.map((each) => ({ name: each.name, pid: each.pid, module: each.moduleName, ...(each.url !== undefined ? { url: each.url } : {}) })),
-      },
-      { project: options.cwd },
-    );
-    for (const each of stopped) leftBehind.set(each.moduleName, [...(leftBehind.get(each.moduleName) ?? []), each]);
-  };
-
-  /**
-   * A launch whose commit's code is what runs already - a pulse that landed only tests, say, or the chat asking for what
-   * runs: ended as launched at once, `already`, nothing stopped or started - nor anyone told it is launching. What runs
-   * is its own from then on, when its commit is built on what ran: it holds both. Told as any launch's end is.
-   */
-  const outAlready = (state: CodebaseState, launch: Launch, out: Launch) => {
-    launch.status = "launched";
-    launch.already = true;
-    launch.startedAt = Date.now();
-    launch.serversSince = out.serversSince ?? out.startedAt ?? 0;
-    launch.summary = out.summary ?? `${launch.codebase} at ${out.short} runs already.`;
-    launch.finishedAt = Date.now();
-    if (holdsCommit(state.moduleDir, out.commit, launch.commit)) state.current = launch;
-    finish(state, launch);
-  };
-
-  const start = (state: CodebaseState, launch: Launch) => {
-    // Found out already as it waited.
-    const out = launch.again === true ? undefined : isOut(state, launch.commit);
-    if (out !== undefined) {
-      outAlready(state, launch, out);
-      return;
-    }
-    // What runs of the modules below it is this one's from now: their code is in it.
-    state.movedTo = undefined;
-    for (const module of state.below) stateOf(module, join(dirname(state.moduleDir), module)).movedTo = launch.codebase;
-    const abort = new AbortController();
-    state.running = { launch, abort };
-    launch.status = "running";
-    launch.startedAt = Date.now();
-    changed(launch);
-    record(
-      { kind: "launch.started", launch: launch.id, commit: launch.short, ...("pulse" in launch.cause ? { pulse: launch.cause.pulse } : {}) },
-      place(launch),
-    );
-    void runIt(state, launch, abort);
-  };
-
-  const runIt = async (state: CodebaseState, launch: Launch, abort: AbortController): Promise<void> => {
-    // Halted, it is let go at once: what the agent does after is nobody's.
-    const halted = new Promise<never>((_, reject) => abort.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
-    halted.catch(() => undefined);
-    try {
-      // What the last launch started runs from what is about to be replaced - and what an earlier session's left, which
-      // would hold its ports. So does what launches of the modules below it started: an older build of the same code.
-      noteLeftBehind(await stopLeftBehind(projectDirOf(launch.plainFile), [launch.codebase, ...state.below]));
-      // What an earlier session left of these codebases - stopped now, or as the session started - is this launch's to say.
-      stoppedFor(
-        launch,
-        [launch.codebase, ...state.below].flatMap((module) => {
-          const records = leftBehind.get(module) ?? [];
-          leftBehind.delete(module);
-          return records.map((record) => ({
-            why: "left-behind" as const,
-            module: record.moduleName,
-            name: record.name,
-            pid: record.pid,
-            ...(record.commit !== undefined ? { commit: record.commit } : {}),
-            ...(record.url !== undefined ? { url: record.url } : {}),
-          }));
-        }),
-      );
-      await stopLaunched({ moduleName: launch.codebase });
-      const older = state.below.length > 0 ? await stopLaunchedProcesses({ modules: state.below }) : [];
-      replacedBelow(launch, older);
-      // The codebase it was asked for, whatever has been built on it since.
-      const exported = exportModule(launch.plainFile, { inModule: launch.codebase, commit: launch.commit });
-      const instead = insteadOf.get(launch.id);
-      const code = instead !== undefined ? { ...exported, instead } : exported;
-      launch.code = code;
-      launch.serversSince = Date.now();
-      changed(launch);
-      if (abort.signal.aborted) throw new Error("stopped");
-      const outcome = await Promise.race([options.run(launch, code, abort.signal, freedFor(launch)), halted]);
-      if (abort.signal.aborted) throw new Error("stopped");
-      launch.status = outcome.launched ? "launched" : "failed";
-      launch.summary = outcome.summary.trim();
-    } catch (error) {
-      launch.status = abort.signal.aborted ? "stopped" : "failed";
-      launch.summary = abort.signal.aborted ? "Stopped on request." : error instanceof Error ? error.message : String(error);
-    }
-    launch.finishedAt = Date.now();
-    // What runs is this launch's - or, stopped, nothing of it.
-    state.current = launch.status === "stopped" ? undefined : launch;
-    finish(state, launch);
-  };
-
-  /**
-   * A launch ended: the track free for the next - before anyone hears it ended - then it is told, and the next started.
-   * With a newer one waiting that will stop what it started - not out already - it is replaced: whoever asked for it
-   * hears the newer one's end instead, never that it is up only for it to be stopped the next moment.
-   */
-  const finish = (state: CodebaseState, launch: Launch) => {
-    if (state.running?.launch === launch) state.running = undefined;
-    const next = state.waiting;
-    state.waiting = undefined;
-    // A launch of a module built on this one, waiting for it to end, stops what it started as it starts.
-    const above = next === undefined && launch.status !== "stopped" ? aboveWaiting(launch.codebase) : undefined;
-    const by = next !== undefined && launch.status !== "stopped" && (next.again === true || isOut(state, next.commit) === undefined) ? next : above;
-    if (by !== undefined) launch.replacedBy = by.id;
-    finished(launch);
-    changed(launch);
-    if (by !== undefined) handOn(launch, by);
-    else ended(launch);
-    if (next !== undefined) start(state, next);
-    else settle(state);
-    startAbove(launch.codebase);
-  };
-
   /** What `launch` stopped of the launches of the modules below it: kept in its `stopped`, and theirs replaced. */
   const replacedBelow = (launch: Launch, stopped: LaunchedProcess[]) => {
     if (stopped.length > 0) record({ kind: "launch.freed", launch: launch.id, held: "below", stopped: stopped.map(ledgerOf) }, place(launch));
@@ -435,160 +635,36 @@ export function createLaunchTrack(options: {
     // Theirs - with something stopped or nothing left running - is not what runs any more: this one holds their code.
     for (const module of codebases.get(launch.codebase)?.below ?? []) replacedAcross(module, launch);
   };
+  return { stoppedFor, freedFor, replacedBelow, ...earlierLaunches(options) };
+}
 
-  const track: LaunchTrack = {
-    request(input) {
-      const target = launchTarget(input.plainFile, {
-        ...(input.inModule !== undefined ? { inModule: input.inModule } : {}),
-        ...(input.commit !== undefined ? { commit: input.commit } : {}),
-      });
-      const codebase = target.entry.moduleName;
-      const state = stateOf(codebase, codebaseDirOf(target.entry.buildDir));
-      state.below = target.below;
-      const instead = target.instead;
-      const said = input.guidance?.trim();
-      if (said !== undefined && said !== "") state.guidance = said;
-      const guidance = state.guidance;
-      const launch: Launch = {
-        id: `launch-${++count}`,
-        codebase,
-        moduleDir: state.moduleDir,
-        plainFile: target.entry.plainFile,
-        ...(input.inModule !== undefined ? { inModule: input.inModule } : {}),
-        commit: target.commit,
-        short: target.commit.slice(0, 7),
-        hostDir: hostDirOf(target.entry.plainFile, options.cwd),
-        ...(guidance !== undefined ? { guidance } : {}),
-        cause: input.cause,
-        status: "waiting",
-        queuedAt: Date.now(),
-        ...(input.again === true ? { again: true as const } : {}),
-      };
-      watch(launch);
-      if (instead !== undefined) insteadOf.set(launch.id, instead);
-      // A launch of a module below it waiting is never launched: this one holds its code.
-      for (const module of state.below) {
-        const below = codebases.get(module);
-        const older = below?.waiting;
-        if (below === undefined || older === undefined) continue;
-        below.waiting = undefined;
-        older.status = "superseded";
-        older.supersededBy = launch.id;
-        older.finishedAt = Date.now();
-        changed(older);
-        handOn(older, launch);
-        settle(below);
-      }
-      // Nothing under way, and its code out already: nothing to do - but it ends as any launch does, told to the host
-      // (onChange) with its own cause and the commit asked for, and what runs is its own when that commit is newer.
-      if (input.again !== true && state.running === undefined && state.waiting === undefined && !belowBusy(state)) {
-        const out = isOut(state, launch.commit);
-        if (out !== undefined) {
-          keep(launch);
-          outAlready(state, launch, out);
-          return { launch, already: true };
-        }
-      }
-      keep(launch);
-      // A launch of a module below it under way ends first: this one stops what it started.
-      if (state.running === undefined && !belowBusy(state)) start(state, launch);
-      else {
-        // The newest wins: what waited is never launched - this one holds its code.
-        const older = state.waiting;
-        if (older !== undefined) {
-          older.status = "superseded";
-          older.supersededBy = launch.id;
-          older.finishedAt = Date.now();
-          changed(older);
-          handOn(older, launch);
-        }
-        state.waiting = launch;
-        changed(launch);
-      }
-      return { launch, already: false };
-    },
-    current: (codebase) => codebases.get(codebase)?.current,
-    runs(codebase) {
-      const seen = new Set<string>();
-      let name: string | undefined = codebase;
-      while (name !== undefined && !seen.has(name)) {
-        seen.add(name);
-        const state = codebases.get(name);
-        if (state?.current !== undefined) return state.current;
-        name = state?.movedTo;
-      }
-      return undefined;
-    },
-    replacing: (launch) => [launch.codebase, ...(codebases.get(launch.codebase)?.below ?? [])],
-    pending(codebase) {
-      const state = codebases.get(codebase);
-      return state?.running?.launch ?? state?.waiting;
-    },
-    async settled(codebase) {
-      const seen = new Set<string>();
-      let name: string | undefined = codebase;
-      while (name !== undefined && !seen.has(name)) {
-        seen.add(name);
-        const state = codebases.get(name);
-        if (state === undefined) return;
-        if (state.running !== undefined || state.waiting !== undefined) await new Promise<void>((resolve) => state.settledWaiters.push(resolve));
-        name = state.movedTo;
-      }
-    },
-    done,
-    replaced,
-    holds(codebase, commit) {
-      const runs = track.runs(codebase);
-      if (runs === undefined) return false;
-      return holdsAcross({ codebase, commit }, { codebase: runs.codebase, moduleDir: runs.moduleDir, commit: runs.commit });
-    },
-    async stop(codebase) {
-      const stopped: string[] = [];
-      for (const [name, state] of codebases) {
-        if (codebase !== undefined && name !== codebase) continue;
-        const waiting = state.waiting;
-        if (waiting !== undefined) {
-          state.waiting = undefined;
-          waiting.status = "stopped";
-          waiting.summary = "Stopped on request, before it started.";
-          waiting.finishedAt = Date.now();
-          changed(waiting);
-          ended(waiting);
-          stopped.push(`${waiting.id} (${name})`);
-        }
-        if (state.running !== undefined) {
-          state.running.abort.abort();
-          stopped.push(`${state.running.launch.id} (${name})`);
-        }
-        settle(state);
-      }
-      return stopped;
-    },
-    halted(codebase) {
-      const stopped: string[] = [];
-      for (const [name, state] of codebases) {
-        if (codebase !== undefined && name !== codebase) continue;
-        const current = state.current;
-        if (current === undefined || current.status !== "launched" || runningLaunched(name).length > 0) continue;
-        current.status = "stopped";
-        current.summary = "Stopped on request.";
-        current.finishedAt = Date.now();
-        state.current = undefined;
-        finished(current);
-        changed(current);
-        stopped.push(current.id);
-      }
-      return stopped;
-    },
-    list,
-    async sweep() {
-      const stopped = await stopLeftBehind(projectDirOf(join(options.cwd, "turri.plain")));
-      noteLeftBehind(stopped);
-      return stopped;
-    },
-    running: (codebase) => runningLaunched(codebase),
+function earlierLaunches(options: TrackOptions) {
+  /** What an earlier session left running and was stopped, by codebase, not yet said in a launch's summary. */
+  const leftBehind = new Map<string, LaunchRecord[]>();
+  const noteLeftBehind = (stopped: LaunchRecord[]) => {
+    if (stopped.length === 0) return;
+    record(
+      {
+        kind: "launch.left-behind",
+        stopped: stopped.map((each) => ({ name: each.name, pid: each.pid, module: each.moduleName, ...(each.url !== undefined ? { url: each.url } : {}) })),
+      },
+      { project: options.cwd },
+    );
+    for (const each of stopped) leftBehind.set(each.moduleName, [...(leftBehind.get(each.moduleName) ?? []), each]);
   };
-  return track;
+  function takeLeftBehind(module: string) {
+    const records = leftBehind.get(module) ?? [];
+    leftBehind.delete(module);
+    return records.map((record) => ({
+      why: "left-behind" as const,
+      module: record.moduleName,
+      name: record.name,
+      pid: record.pid,
+      ...(record.commit !== undefined ? { commit: record.commit } : {}),
+      ...(record.url !== undefined ? { url: record.url } : {}),
+    }));
+  }
+  return { noteLeftBehind, takeLeftBehind };
 }
 
 /**

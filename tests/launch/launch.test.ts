@@ -481,6 +481,62 @@ function track(
 }
 
 describe("the launch track", () => {
+  it("hands both earlier requests to a forced launch of the same commit, keeping the guidance given while waiting", async () => {
+    built("app", { "app.py": "one\n" });
+    const plainFile = spec("app");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { launches, runs, told } = track(async (launch) => {
+      await held;
+      return { launched: true, summary: launch.guidance ?? "default" };
+    });
+    const first = launches.request({ plainFile, cause: {} }).launch;
+    const waiting = launches.request({ plainFile, guidance: "  start locally  ", cause: {} }).launch;
+    const forced = launches.request({ plainFile, guidance: "  ", again: true, cause: {} }).launch;
+    expect(await launches.replaced(waiting.id)).toBe(forced);
+    expect(forced.status).toBe("waiting");
+    release();
+    expect(await launches.done(first.id)).toBe(forced);
+    expect(await launches.done(waiting.id)).toBe(forced);
+    expect(first.summary).toBe("default");
+    expect(forced.summary).toBe("start locally");
+    expect(runs.map(({ id }) => id)).toEqual([first.id, forced.id]);
+    expect(told.map(({ id, status, code }) => [id, status, code !== undefined])).toEqual([
+      [first.id, "running", false],
+      [waiting.id, "waiting", false],
+      [waiting.id, "superseded", false],
+      [forced.id, "waiting", false],
+      [first.id, "running", true],
+      [first.id, "launched", true],
+      [forced.id, "running", false],
+      [forced.id, "running", true],
+      [forced.id, "launched", true],
+    ]);
+  });
+
+  it("reports a failed fallback under the built module even when the host listener throws", async () => {
+    built("base", { "app.py": "base\n" });
+    spec("base");
+    const plainFile = spec("app", "base");
+    const events: string[] = [];
+    const launches = createLaunchTrack({
+      cwd: dir,
+      onChange(launch) {
+        events.push(launch.status);
+        throw new Error("listener failed");
+      },
+      async run(_launch, code) {
+        events.push(`${code.moduleName} instead of ${code.instead}`);
+        return { launched: false, summary: "  missing dependency\n" };
+      },
+    });
+    const { launch } = launches.request({ plainFile, cause: {} });
+    await launches.settled("base");
+    expect(events).toEqual(["running", "running", "base instead of app", "failed"]);
+    expect(launches.current("base")).toBe(launch);
+    expect(await launches.done(launch.id)).toMatchObject({ status: "failed", summary: "missing dependency" });
+  });
+
   it("can retry the same commit after a launch fails without marking it already out", async () => {
     built("app", { "app.py": "print(1)" });
     spec("app");
