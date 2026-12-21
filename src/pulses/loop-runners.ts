@@ -1,4 +1,4 @@
-import { describeSpecDiffConformance, renderSpecDiffConformance } from "../conformance/index.ts";
+import { describePlainDiffConformance, regeneratePlainDiffConformance } from "../conformance/index.ts";
 import { landWork, writeTestsRecord } from "../codebase/index.ts";
 import type { JobCases, TouchedSpec } from "../plan/index.ts";
 import { describeSpecChange, describeSpecDiff, renderSpecDiff } from "../regenerate/index.ts";
@@ -6,7 +6,7 @@ import type { PulseCases } from "../ledger/index.ts";
 import type { JobRunner } from "./loop-types.ts";
 
 export const defaultConformanceRunner: JobRunner = async (job, onDelta) => {
-  const result = await renderSpecDiffConformance({
+  const result = await regeneratePlainDiffConformance({
     plainFile: job.plainFile,
     diff: job.planned.step.textDiff,
     change: describeSpecChange(job.planned.step.changes, job.moduleName),
@@ -24,7 +24,7 @@ export const defaultConformanceRunner: JobRunner = async (job, onDelta) => {
   }
   return {
     landed: result.passed,
-    report: describeSpecDiffConformance(result),
+    report: describePlainDiffConformance(result),
     ...(result.specGaps !== undefined ? { specGaps: result.specGaps } : {}),
     ...(result.stoppedAt !== null ? { stoppedAt: result.stoppedAt } : {}),
   };

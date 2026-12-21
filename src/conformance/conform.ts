@@ -6,18 +6,18 @@ import { missingTestLabels, type JobCases } from "../plan/index.ts";
 import { findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
 import { applySpecDiff, describeStop, snapshotSpec, specGapsText, type SpecSnapshot } from "../regenerate/index.ts";
 import { gapMark, gapsSince, type SpecGap } from "../workbench/index.ts";
-import { conformanceDirOf, notLandedWhy, renderConformanceTests, type RenderConformanceTestsResult } from "./conformance.ts";
+import { conformanceDirOf, notLandedWhy, regenerateConformanceTests, type RegenerateConformanceTestsResult } from "./conformance.ts";
 
 /**
  * The conformance tests brought in line with a spec change: a conformance job of the work loop
  * (docs/regenerating.md).
  *
- * Rendering the code and conformance are separate jobs. A spec change is built in the code first
+ * Regenerating the code and regenerating its conformance tests are separate jobs. A spec change is built in the code first
  * and its tests follow, or it is a change the code does not need at all - test reqs, an acceptance
  * test - and only the tests follow it. Either way one agent is given the diff and the
  * spec as it stands, and brings the tests in line: writes, changes and removes them. It fixes
  * the code where a test shows the code does not do what the spec says - it reads and writes both
- * folders; nothing here renders the change itself. Its run ends on the whole suite passing - the
+ * folders; nothing here regenerates the change itself. Its run ends on the whole suite passing - the
  * module's tests folder holds the chain's, copied up - and the unit tests with it.
  *
  * Nothing records which changes the tests have followed: the tests carry that themselves, each
@@ -29,14 +29,14 @@ import { conformanceDirOf, notLandedWhy, renderConformanceTests, type RenderConf
  * chain is tested in the latest module built on it.
  */
 
-export interface RenderSpecDiffConformanceOptions {
+export interface RegeneratePlainDiffConformanceOptions {
   /** What the job does to each functional spec (work.ts): its agents are told case by case. */
   cases?: JobCases;
   /** A .plain file of the module the change is for. */
   plainFile: string;
   /** The change, as a git diff of the .plain files. */
   diff: string;
-  /** That change section by section, as the render that landed it worked it out: shown to the agents in place of the diff. */
+  /** That change section by section, as the coding pulse that landed it worked it out: shown to the agents in place of the diff. */
   change?: string;
   /** Where the diff's paths are relative to. Default: the working directory. */
   cwd?: string;
@@ -45,7 +45,7 @@ export interface RenderSpecDiffConformanceOptions {
   inModule?: string;
   /** The diff was already put in when the job was asked for, and how that went. */
   applied?: "applied" | "already applied";
-  /** The spec as parsed with the diff in. Taken now, after applying it, when not given. */
+  /** The spec parsed with the diff applied. If omitted, snapshot it after applying the diff. */
   spec?: SpecSnapshot;
   /** What the tests are written for once the job lands - the tests record it writes: its labels are checked against it. */
   recorded?: MarshalledPlainSource;
@@ -53,13 +53,13 @@ export interface RenderSpecDiffConformanceOptions {
   onDelta?: (delta: string) => void;
 }
 
-export interface RenderSpecDiffConformanceResult {
+export interface RegeneratePlainDiffConformanceResult {
   /** The codebase the tests were written and run in. */
   moduleName: string;
   buildDir: string;
   conformanceDir: string;
   diff: "applied" | "already applied";
-  conformance: RenderConformanceTestsResult;
+  conformance: RegenerateConformanceTestsResult;
   /** The functionalities the codebase has conformance tests for, as their labels say, after the change. */
   tested: string[];
   passed: boolean;
@@ -68,7 +68,7 @@ export interface RenderSpecDiffConformanceResult {
   specGaps?: SpecGap[];
 }
 
-export async function renderSpecDiffConformance(options: RenderSpecDiffConformanceOptions): Promise<RenderSpecDiffConformanceResult> {
+export async function regeneratePlainDiffConformance(options: RegeneratePlainDiffConformanceOptions): Promise<RegeneratePlainDiffConformanceResult> {
   const cwd = resolve(options.cwd ?? process.cwd());
   const templateDirs = options.templateDirs ?? [];
   const applied = options.applied ?? applySpecDiff(options.diff, cwd);
@@ -105,7 +105,7 @@ export async function renderSpecDiffConformance(options: RenderSpecDiffConforman
   const unit = startWork([buildDir, conformanceDir], moduleName);
   // The spec gaps its agents report from here on are told with the result.
   const gapsFrom = gapMark();
-  const conformance = await renderConformanceTests({
+  const conformance = await regenerateConformanceTests({
     plainFile: tip.plainFile,
     funcId: lastFuncId,
     templateDirs,
@@ -136,7 +136,7 @@ export async function renderSpecDiffConformance(options: RenderSpecDiffConforman
 }
 
 /** What the conformance for a spec change did, for the agent and the person. */
-export function describeSpecDiffConformance(result: RenderSpecDiffConformanceResult): string {
+export function describePlainDiffConformance(result: RegeneratePlainDiffConformanceResult): string {
   return [
     result.passed
       ? `The conformance tests in ${result.moduleName}'s codebase (${result.conformanceDir}) are in line with the spec change, and the whole suite passes.`

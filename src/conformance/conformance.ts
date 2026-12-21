@@ -10,7 +10,6 @@ import {
   type TurnOptions,
   ask,
   BEGIN,
-  truncateOutput,
 } from "../agent/index.ts";
 import {
   type WorkStart,
@@ -26,8 +25,7 @@ import {
   sameHistories,
 } from "../codebase/index.ts";
 import { reportStage, unitOf, reportSpec, reportLogNote, reportActivity, reportSpecConflict } from "../context/index.ts";
-import { debugFailure, diagnosisText } from "../healing/index.ts";
-import { record, signatureHash, healing } from "../ledger/index.ts";
+import { record, signatureHash } from "../ledger/index.ts";
 import {
   type MarshalledPlainSource,
   PLAIN_SOURCE_FILE_EXTENSION,
@@ -74,7 +72,7 @@ import {
   workspaceBlock,
 } from "../regenerate/index.ts";
 import { type ReviewProblem, type SpecContext, reviewFeedbackPrompt } from "../review/index.ts";
-import { missingToolchainError, timeLimitError, runEnvironmentError, scriptFaultError, toolchainError } from "../sandbox/index.ts";
+import { missingToolchainError, toolchainError } from "../sandbox/index.ts";
 import {
   type TestRun,
   type TestRemoval,
@@ -96,7 +94,6 @@ import {
   findTestRemovals,
   removalChallengePrompt,
   failureSignature,
-  STUCK_ROUNDS,
   scriptFailure,
   verifyUnitSuite,
   readNotes,
@@ -119,6 +116,9 @@ import { chooseTestsFolder } from "./tests-folder.ts";
 import { buildingSpec, touchedFunctionalities, testedSpecOf, specText, plainFilesOf } from "./conformance-spec.ts";
 import { suiteReview } from "./suite-review.ts";
 import { labelIssue } from "./test-labels.ts";
+import { failureTracker, debugSuite, stuckSuite, failureLine } from "./suite-failures.ts";
+
+export { failureLine, IDLE_FIXES } from "./suite-failures.ts";
 
 const DEFAULT_MAX_ROUNDS = ATTEMPTS.conformance;
 
@@ -139,13 +139,13 @@ export function conformanceDirOf(tip: { moduleName: string; plainFile: string; b
   return placeOfCode(tip.buildDir)?.tests ?? conformanceDirFor(tip.moduleName, modulesRoot(projectDirOf(tip.plainFile)));
 }
 
-export interface RenderConformanceTestsOptions {
+export interface RegenerateConformanceTestsOptions {
   /** What the job does to each functional spec (work.ts): its agent is told case by case. */
   cases?: JobCases;
   plainFile: string;
   funcId?: string;
   templateDirs?: string[];
-  /** The rendered code under test. Must exist and be non-empty. */
+  /** The regenerated code under test. Must exist and be non-empty. */
   buildDir?: string;
   /** Where the tests are written. Defaults to `<cwd>/plain_modules/<module>/tests`. */
   conformanceDir?: string;
@@ -168,8 +168,8 @@ export interface RenderConformanceTestsOptions {
   /** That change section by section, as the agent is shown it in place of the diff. */
   change?: string;
   /**
-   * The spec as parsed when that change was written. A change rendered from a queue runs after
-   * later ones went into the file, so the file is not what this change is about.
+   * The spec parsed when that change was written. The file may already contain later changes by the time
+   * the conformance tests are regenerated.
    */
   spec?: { moduleName: string; tree: MarshalledPlainSource };
   /**
@@ -179,7 +179,7 @@ export interface RenderConformanceTestsOptions {
   continuing?: boolean;
 }
 
-export interface RenderConformanceTestsResult {
+export interface RegenerateConformanceTestsResult {
   moduleName: string;
   funcId: string;
   buildDir: string;
@@ -230,90 +230,17 @@ export interface RenderConformanceTestsResult {
  * folders. The harness decides when it is done: its own run of the whole conformance suite, and the unit tests with
  * it. A failure goes back to the agent; one that keeps coming back gets a debugger's fresh look.
  *
- * Runs after the functionality has been rendered: the build directory is the subject,
+ * Runs after the functionality has been regenerated: the build directory is the subject,
  * and this refuses to start without one.
  */
-export async function renderConformanceTests(options: RenderConformanceTestsOptions): Promise<RenderConformanceTestsResult> {
+export async function regenerateConformanceTests(options: RegenerateConformanceTestsOptions): Promise<RegenerateConformanceTestsResult> {
   const target = conformanceTargetOf(options);
-  const { templateDirs, moduleName, tree, forChange, funcId, funcIds } = target;
-  const buildDir = resolve(options.buildDir ?? defaultBuildDir(moduleName, projectDirOf(options.plainFile)));
-  // The review gives a verdict, and may run on a stronger model than the agent.
-  const judgeModel = options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
-  let conformanceDir = resolve(options.conformanceDir ?? conformanceDirOf({ moduleName, plainFile: options.plainFile, buildDir }));
-  const stage = (label: string) => {
-    if (!options.dryRun) reportStage(`${forChange ? unitOf(moduleName) : unitOf(moduleName, funcId)}: ${label}`);
-  };
-  // A `build-into:` folder's conformance tests have no folder until the first are written: one is chosen in it, once.
-  const place = placeOfCode(buildDir);
-  if (place !== undefined && !place.testsChosen && conformanceDir === place.tests && !options.dryRun) {
-    stage("choosing where the conformance tests go in the codebase");
-    conformanceDir = await chooseTestsFolder({
-      place,
-      unitScript: findTestScripts(place.project, options.plainFile, buildDir).unit,
-      ...(options.model !== undefined ? { model: options.model } : {}),
-      label: moduleName,
-      ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
-    });
-  }
-  stage(options.diff !== undefined ? "conformance tests for the spec change" : `conformance tests for functionality ${funcId}`);
-  if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, getSpecificationsForFrid(tree, funcId!)[0]));
-  // From the last known good state, unless this step continues work not yet committed.
-  // On its own it is one unit - its tests, and any change to the code - landed whole or undone
-  // whole. Continuing work already under way, it is part of that work's unit instead.
-  let start: WorkStart | undefined;
-  if (!options.dryRun && options.continuing !== true) {
-    stage("starting from the codebase's last commit");
-    start = startWork([buildDir, conformanceDir], moduleName);
-  }
-  const manifest = listFiles(buildDir);
-  if (manifest.length === 0) {
-    throw new Error(
-      `Nothing to test: ${buildDir} is empty or missing. ` + `Build the code first: turri regenerate ${relative(process.cwd(), options.plainFile)}.`,
-    );
-  }
+  const { moduleName, funcId } = target;
 
-  const specifications = specificationsToTest(target);
-
-  // Whether the tests pass is the project's conformance testing script - and, as the code may change, its unit testing
-  // script: without them, nothing is written.
-  stage("finding the project's testing scripts");
-  const root = projectRootFor(options.plainFile, buildDir);
-  const scripts = findTestScripts(root, options.plainFile, buildDir);
-  if (!options.dryRun) requireTestScripts(moduleName, scripts, { conformance: true });
-
-  // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
-  const specFolder = specFolderOf(buildDir);
-  const linkedResources = loadLinkedResources(tree, forChange ? null : funcId!, templateDirs, specFolder);
-  // The spec's images need a model that reads them: refused before the agent starts.
-  if (!options.dryRun) await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
-  const required = getInheritedFunctionalSpecs(tree);
-  // For a spec change: the functionalities it touches, whose scenarios are carried out, labelled, checked and reviewed.
-  const touched = forChange ? touchedFunctionalities(tree, funcIds, options.diff!, moduleName, options.cases) : [];
-  // What came from the base folder the codebase started from: a fix of the code keeps it.
-  const startedFrom = baseOfCodebase(buildDir);
-  const prompt = withTestingScripts(
-    buildConformancePrompt({
-      ...(options.cases !== undefined ? { cases: options.cases } : {}),
-      moduleName,
-      funcId,
-      specifications,
-      funcIds,
-      modules: sectionModules(tree, moduleName),
-      linkedResources,
-      manifest,
-      codeDir: buildDir,
-      existingTests: listFiles(conformanceDir),
-      required,
-      diff: options.change ?? options.diff,
-      touched,
-      ...(startedFrom !== undefined ? { base: startedFrom } : {}),
-      ...(place !== undefined ? { buildInto: true } : {}),
-      codeMap: readCodeMap(buildDir),
-    }),
-    scripts,
-    ["conformance", "unit"],
-    root,
-  );
+  const workspace = await conformanceWorkspace(options, target);
+  const { buildDir, conformanceDir, root, scripts } = workspace;
+  const brief = await conformanceBrief(options, target, workspace);
+  const { prompt } = brief;
 
   if (options.dryRun) {
     return {
@@ -330,17 +257,33 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
       testRemovals: [],
     };
   }
-
   mkdirSync(conformanceDir, { recursive: true });
   reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
   reportActivity(`  the suite so far: ${listFiles(conformanceDir).length} files in ${relative(root, conformanceDir)}`);
 
+  const run = prepareRun(options, target, workspace, brief);
+  const agent = await openAgent(run);
+  try {
+    const outcome = await verifySuite(run, agent);
+    return await finishRun(run, agent, outcome);
+  } finally {
+    agent.executor.dispose();
+    run.review?.dispose();
+    await agent.services.stopAll();
+  }
+}
+
+type SuiteRun = ReturnType<typeof prepareRun>;
+type SuiteAgent = Awaited<ReturnType<typeof openAgent>>;
+
+function prepareRun(options: RegenerateConformanceTestsOptions, target: ConformanceTarget, workspace: ConformanceWorkspace, brief: ConformanceBrief) {
+  const { moduleName, tree, forChange, funcId, funcIds } = target;
+  const { buildDir, conformanceDir, stage, specifications, judgeModel } = workspace;
+  const { required, touched } = brief;
   const runs: TestRun[] = [];
   const unitRuns: TestRun[] = [];
   const testRemovals: TestRemoval[] = [];
   const codeBefore = digestFiles(buildDir);
-  // The code and the tests at the last green run: the whole suite and the unit tests passing on them.
-  let green: { code: Map<string, string>; tests: Map<string, string> } | undefined;
   const codeChanged = () => {
     const diff = diffFiles(codeBefore, digestFiles(buildDir));
     return diff.added.length + diff.changed.length + diff.removed.length > 0;
@@ -361,22 +304,9 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
     functionalities: [...required.map((spec) => ({ module: spec.module, funcId: spec.funcId })), ...own],
     ...(forChange ? { touchedModules: [...new Set(touched.map((item) => item.module ?? moduleName))] } : { tested: { module: moduleName, funcId: funcId! } }),
   };
-  /** How many times each spec conflict has been raised in this run, by the two functionalities it names. */
-  const conflicts = new Map<string, string[]>();
+  const trackConflict = conflictTracker(options.plainFile, target, workspace, brief, label);
   /** A spec conflict the agent raised in its last turn, not yet counted - set by its tool, mid-turn. */
   const raised: { conflict?: RaisedConflict } = {};
-  /**
-   * How many times each failure has come back in this run - in a row or not: a run that swings
-   * between two failures, each fix undoing the other, is as stuck as one that repeats one.
-   */
-  const seenFailures = new Map<string, number>();
-  /** The debugger has looked at this run's failure: the next time one keeps coming back, the run stops. */
-  let debugged = false;
-  /** What the debugger found, each time it was asked. */
-  const diagnosed: string[] = [];
-  let stuck: RenderConformanceTestsResult["stuck"];
-  /** What the review last found, while it has not passed. */
-  let lastReview: ReviewProblem[] | undefined;
   const projectConfig = configForSpec(options.plainFile);
   const review =
     projectConfig.review === true
@@ -395,9 +325,28 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
           stage,
         )
       : undefined;
-  let specConflict: RenderConformanceTestsResult["specConflict"];
-  /** How many fixes in a row changed no file, in the code or the tests: an agent that will not, or cannot, act on the failure. */
-  let idleFixes = 0;
+
+  return {
+    options,
+    target,
+    workspace,
+    brief,
+    runs,
+    unitRuns,
+    testRemovals,
+    codeChanged,
+    label,
+    carriedOut,
+    specContext,
+    scope,
+    trackConflict,
+    raised,
+    projectConfig,
+    review,
+  };
+}
+
+function attemptJournal({ workspace: { buildDir, conformanceDir }, label }: SuiteRun) {
   /**
    * One attempt at the failing run, written into the notes' pitfalls - what the agent reads first after a compaction,
    * and the next run starts from - as cause and effect: what failed, and what was changed; the next attempt's line shows
@@ -425,6 +374,21 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
     return { result, files: [...named("code", diffFiles(code, digestFiles(buildDir))), ...named("tests", diffFiles(tests, digestFiles(conformanceDir)))] };
   };
 
+  return { recordAttempt, changing };
+}
+
+async function openAgent(run: SuiteRun) {
+  const {
+    options,
+    target: { moduleName },
+    workspace: { buildDir, conformanceDir, stage, scripts },
+    brief: { prompt, specFolder, linkedResources },
+    label,
+    scope,
+    raised,
+    runs,
+    unitRuns,
+  } = run;
   // The conformance agent: its file tools and its shell read and write the tests folder and the code alike - it writes
   // the tests, and fixes the code where they show it wrong. The full outputs of test runs come through read_output.
   const fence = confinedTools({
@@ -512,333 +476,263 @@ export async function renderConformanceTests(options: RenderConformanceTestsOpti
     return response;
   };
 
-  try {
-    const { testsAtStart, missingTests, movedOut } = watchTestFiles(conformanceDir, buildDir);
-    const scenarios = carriedOut.reduce((count, item) => count + item.conformance.length + item.acceptance.length, 0);
-    stage(
-      options.diff !== undefined
-        ? "turri is bringing the conformance tests in line with the spec change"
-        : `turri is writing the conformance tests of its ${scenarios} scenario${scenarios === 1 ? "" : "s"}`,
-    );
-    await askAgent(BEGIN);
+  return { executor, services, askAgent, notes, loop, work, response: () => response };
+}
 
-    const maxRounds = options.maxRounds ?? DEFAULT_MAX_ROUNDS;
-    // The debugger's model: its own role's, when the config names one, else a stronger one than the agent it helps -
-    // the judge model when the config sets it, else the harness model.
-    const debuggerModel = modelSpec(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
-    let verified = false;
-    let rounds = 0;
-    let labelAsks = 0;
-    let unlabelled: string[] | undefined;
-    for (let round = 0; round < maxRounds; round += 1) {
-      // A spec conflict the agent raised: counted by the two functional specs it names, and it stops the run once the
-      // same two are raised often enough. Until then, the agent checks both once more.
-      if (raised.conflict !== undefined) {
-        const conflict = raised.conflict;
-        raised.conflict = undefined;
-        const pair = sortedRefs(conflict.functionalities);
-        const key = conflictKey(pair);
-        const said = [...(conflicts.get(key) ?? []), conflict.reason];
-        conflicts.set(key, said);
-        reportActivity(`  the spec, ${key} (raised ${said.length} of ${SPEC_CONFLICT_RAISES}): ${conflict.reason.split("\n")[0]!.slice(0, 160)}`);
-        if (said.length >= SPEC_CONFLICT_RAISES) {
-          stage(`the spec contradicts itself: ${key} cannot both hold - stopping`);
-          specConflict = { functionalities: pair, reason: conflict.reason };
-          // For the person, whole: both functional specs as their modules have them, and every time it was raised.
-          const ownSpecs = specifications[FUNCTIONAL_REQUIREMENTS];
-          const files = plainFilesOf(options.plainFile, templateDirs);
-          reportSpecConflict({
-            moduleName,
-            plainFile: options.plainFile,
-            specs: pair.map((ref) => ({
-              ...ref,
-              plainFile: files.get(ref.module) ?? options.plainFile,
-              text:
-                ref.module === moduleName
-                  ? (ownSpecs[funcIds.indexOf(ref.funcId)] ?? "")
-                  : (required.find((spec) => spec.module === ref.module && spec.funcId === ref.funcId)?.spec ?? ""),
-            })),
-            reasons: said,
-          });
-          recordNote(conformanceDir, "pitfalls", `${key} of the spec conflict: ${conflict.reason.replace(/\s+/g, " ").slice(0, 300)}`, `${label} conformance`);
-          break;
-        }
-        stage(`a spec conflict between ${key} is recorded (${said.length} of ${SPEC_CONFLICT_RAISES}) - the conformance agent checks both once more`);
-        await askAgent(specConflictRecheckPrompt(key, conflict.reason));
-        continue;
-      }
+interface Outcome {
+  verified: boolean;
+  rounds: number;
+  diagnosed: string[];
+  green?: RegenerateConformanceTestsResult["green"];
+  lastReview?: ReviewProblem[];
+  specConflict?: RegenerateConformanceTestsResult["specConflict"];
+  stuck?: RegenerateConformanceTestsResult["stuck"];
+  unlabelled?: string[];
+}
 
-      const removed = missingTests();
-      if (removed) {
-        const { kind, removals } = removed;
-        stage(`justifying ${removals.length} removed ${kind} test${removals.length === 1 ? "" : "s"}`);
-        testRemovals.push(...removals);
-        await askAgent(removalChallengePrompt(removals, `${kind} tests`));
-        continue;
-      }
+function startingStage({ options, carriedOut }: SuiteRun): string {
+  if (options.diff !== undefined) return "turri is bringing the conformance tests in line with the spec change";
+  const scenarios = carriedOut.reduce((count, item) => count + item.conformance.length + item.acceptance.length, 0);
+  return `turri is writing the conformance tests of its ${scenarios} scenario${scenarios === 1 ? "" : "s"}`;
+}
 
-      // All kinds of label repair share one retry budget, checked before the suite runs.
-      const issue = labelIssue(conformanceDir, moduleName, carriedOut, forChange ? undefined : funcId, options.recorded);
-      if (issue !== undefined) {
-        if (labelAsks >= LABEL_ASKS) {
-          stage(`the tests were sent back ${LABEL_ASKS} times to be written and labelled, and still are not - stopping`);
-          unlabelled = issue.problems;
-          break;
-        }
-        labelAsks += 1;
-        const repair = issue.repair();
-        stage(repair.stage);
-        await askAgent(repair.prompt);
-        continue;
-      }
+/** The turn budget includes label repairs and conflict checks. Only a harness run counts as a round. */
+async function verifySuite(run: SuiteRun, agent: SuiteAgent): Promise<Outcome> {
+  const { stage, buildDir, conformanceDir } = run.workspace;
+  const { askAgent } = agent;
+  const { testsAtStart, check } = suiteChecks(run);
+  stage(startingStage(run));
+  await askAgent(BEGIN);
 
-      // The suite is the tests folder: a conformance test in the code folder is in the wrong place.
-      const misplaced = misplacedConformanceTests(buildDir);
-      for (const file of misplaced) movedOut.add(file);
-      if (misplaced.length > 0) {
-        stage(`conformance tests in the code folder - the conformance agent moves ${misplaced.length === 1 ? "it" : "them"} to the tests folder`);
-        await askAgent(misplacedTestsPrompt(misplaced, buildDir, conformanceDir));
-        continue;
-      }
-
-      // Whether it is done is the harness's run of the project's conformance testing script, on
-      // every functionality's tests - and the code's unit testing script.
-      stage(`running the conformance testing script on the whole suite (attempt ${rounds + 1} of ${maxRounds})`);
-      rounds += 1;
-      const recheck = await runConformanceScript(buildDir, [conformanceDir], scripts);
-      runs.push({ command: recheck.command, exitCode: recheck.exitCode });
-      options.onRun?.(recheck.command, recheck.exitCode);
-      const signature = recheck.exitCode !== 0 ? failureSignature(recheck) : undefined;
-      record({
-        kind: "gate.round",
-        gate: "conformance",
-        round: rounds,
-        of: maxRounds,
-        ...(signature !== undefined ? { signature: signatureHash(signature) } : {}),
-      });
-      // The script cannot find its toolchain: the machine lacks it, and no change to the tests or the code would pass it.
-      // The pulse stops - rolled back by the loop - and the person is told; the agent is not sent to work around it.
-      const lacking = recheck.exitCode !== 0 ? missingToolchainError(recheck, { moduleName, script: scripts.conformance!, kind: "conformance" }) : undefined;
-      if (lacking !== undefined) {
-        if (start !== undefined) abandonWork(start, moduleName, "the conformance testing script could not run");
-        throw lacking;
-      }
-      if (recheck.exitCode !== 0) {
-        // The same failure, round after round - counted in a row or not - or the agent going round in circles in its
-        // own runs, or a run the time limit stopped: a debugger looks at it with fresh eyes, once a run. When a failure
-        // keeps coming back after that, the run stops rather than spend its attempts on it.
-        const seen = (seenFailures.get(signature!) ?? 0) + 1;
-        seenFailures.set(signature!, seen);
-        const circling = loop.stuck;
-        const timedOut = recheck.timedOut === true;
-        if (debugged && seen >= STUCK_ROUNDS) {
-          stuck = { failure: truncateOutput(recheck.output, undefined).slice(-4000), rounds, error: failureLine(recheck), times: seen };
-          stage(`the same failure ${seen} times again, after the debugger looked at it - stopping`);
-          recordNote(
-            conformanceDir,
-            "pitfalls",
-            `stuck after ${rounds} attempts: failed with ${failureLine(recheck)} ${seen} times, before and after the debugger looked at it`,
-            `${label} conformance`,
-          );
-          break;
-        }
-        let failure = scriptFailure(recheck, "conformance testing");
-        if (!debugged && (circling || timedOut || seen >= STUCK_ROUNDS)) {
-          debugged = true;
-          const times = circling ? Math.max(seen, loop.failing) : seen;
-          seenFailures.clear();
-          loop.reset();
-          stage(
-            circling
-              ? `the conformance agent is going round in circles - ${times} failing runs - a debugger looks at it with fresh eyes`
-              : timedOut && seen < STUCK_ROUNDS
-                ? `the conformance testing script did not finish in ${Math.round(recheck.timeoutMs / 1000)}s - a debugger works out whether something hangs`
-                : `the same failure ${seen} times - a debugger looks at it with fresh eyes`,
-          );
-          const found = await healing(
-            "debugger",
-            () =>
-              debugFailure({
-                buildDir,
-                testsDir: conformanceDir,
-                failure: recheck.output,
-                times,
-                task: specContext.text,
-                script: scripts.conformance,
-                run: recheck,
-                label,
-                ...(debuggerModel !== undefined ? { model: debuggerModel } : {}),
-                onDelta: options.onDelta,
-              }),
-            (finding) => finding?.rootCause,
-          );
-          // Nothing hangs: the suite needs more time than a test run may take, and no agent can give it that.
-          if (found?.tooSlow === true) {
-            stage(`the conformance testing script needs more than the ${Math.round(recheck.timeoutMs / 1000)}s a test run may take - stopping`);
-            if (start !== undefined) abandonWork(start, moduleName, "the conformance testing script needs more time than a test run may take");
-            throw timeLimitError(recheck, { moduleName, script: scripts.conformance!, kind: "conformance", reason: found.rootCause });
-          }
-          // Not the code's nor the tests': no round would pass the script, and the agent may change neither it, this
-          // machine, nor what the run is given. The pulse stops - rolled back, no retry - and the person is told.
-          if (found?.atFault !== undefined) {
-            const what =
-              found.atFault === "script"
-                ? "the conformance testing script itself is wrong"
-                : found.atFault === "machine"
-                  ? "this machine lacks what the conformance testing script runs"
-                  : "the conformance tests' run lacks what only the person can provide";
-            stage(`the debugger finds ${what} - no change to the code or the tests would pass it - stopping`);
-            if (start !== undefined) abandonWork(start, moduleName, what);
-            throw found.atFault === "environment"
-              ? runEnvironmentError({ moduleName, script: scripts.conformance!, reason: found.rootCause, fix: found.fix })
-              : scriptFaultError(found.atFault, { moduleName, script: scripts.conformance!, kind: "conformance", reason: found.rootCause, fix: found.fix });
-          }
-          if (found !== undefined) {
-            const cause = found.rootCause.split("\n")[0]!.slice(0, 240);
-            reportActivity(`  the debugger: ${cause.slice(0, 160)}`);
-            diagnosed.push(cause);
-            // A lesson that cost a debugger to learn is kept for every agent after - not left to the agent to write down.
-            recordNote(
-              conformanceDir,
-              "pitfalls",
-              `the debugger, after ${times} failing runs: ${cause} - the fix: ${found.fix.split("\n")[0]!.slice(0, 200)}`,
-              `${label} conformance`,
-            );
-            failure = renderPrompt("regenerate/conformance-debugged", {
-              failure,
-              circling,
-              timedOut,
-              times: String(times),
-              diagnosis: diagnosisText(found),
-            });
-          }
-        } else if (circling) {
-          loop.reset();
-        }
-        stage(
-          staticChecksOnly(recheck)
-            ? "the conformance tests pass, and their static checks do not - back to the conformance agent"
-            : `conformance tests failing - the conformance agent works out whether the code or the tests are wrong (round ${rounds} of ${maxRounds})`,
-        );
-        const fixed = await changing(() => askAgent(failure));
-        recordAttempt(rounds, recheck, fixed.files);
-        // A fix that changed no file leaves the next run as this one: IDLE_FIXES of them in a row, and nothing will change.
-        // A turn that ended on a spec conflict changed nothing for a reason of its own: counted at the top of the loop.
-        if (raised.conflict === undefined) idleFixes = fixed.files.length === 0 ? idleFixes + 1 : 0;
-        if (idleFixes >= IDLE_FIXES) {
-          stuck = {
-            failure: truncateOutput(recheck.output, undefined).slice(-4000),
-            rounds,
-            error: failureLine(recheck),
-            times: idleFixes,
-            changedNothing: true,
-          };
-          stage(`${IDLE_FIXES} fixes in a row changed nothing - stopping`);
-          recordNote(
-            conformanceDir,
-            "pitfalls",
-            `stuck after ${rounds} attempts: failed with ${failureLine(recheck)}, and ${IDLE_FIXES} fixes in a row changed nothing`,
-            `${label} conformance`,
-          );
-          break;
-        }
-        continue;
-      }
-      idleFixes = 0;
-      stage(`conformance tests pass (attempt ${rounds})`);
-      // Done is both: the conformance suite passing, and the unit tests with it - whether or not
-      // the code looks changed. Conformance passing on code whose unit tests fail is not done.
-      stage("running the unit testing script too");
-      const unit = await verifyUnitSuite(buildDir, unitRuns, scripts.unit!);
-      if (!unit.ok && unit.missing !== undefined) {
-        if (start !== undefined) abandonWork(start, moduleName, "the unit testing script could not run");
-        throw toolchainError(unit.missing, { moduleName, script: scripts.unit!, kind: "unit" });
-      }
-      if (!unit.ok) {
-        stage("unit tests NOT passing - back to the conformance agent");
-        await askAgent(renderPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
-        continue;
-      }
-      stage("unit tests pass too");
-      green = { code: digestFiles(buildDir), tests: digestFiles(conformanceDir) };
-      // Reviews can request fixes, but never substitute for a green run of both suites.
-      if (review) {
-        const { added, changed } = diffFiles(testsAtStart, digestFiles(conformanceDir));
-        lastReview = await review.assess([...added, ...changed], work);
-        if (lastReview !== undefined) {
-          const problems = lastReview;
-          const pitfalls = readNotes(conformanceDir).pitfalls;
-          const fixed = await changing(async () => {
-            const answered = await askAgent(reviewFeedbackPrompt(problems));
-            // Every problem answered - fixed, or declined and why - so the reviewer knows what became of each: sent back once.
-            const missing = unanswered(work.peek(), problems.length);
-            return missing.length > 0 ? askAgent(unansweredPrompt(missing)) : answered;
-          });
-          // The lesson, left for the agents after it: the next functionality's conformance tests start from it.
-          await reflectOnReview(conformanceDir, pitfalls, (next) => askAgent(next));
-          recordAttempt(
-            rounds,
-            "passed, but the review found " +
-              problems
-                .map((problem) => `${problem.kind} ${problem.file}: ${problem.what}`)
-                .join("; ")
-                .slice(0, 220),
-            fixed.files,
-          );
-          continue;
-        }
-      }
-      verified = true;
-      break;
+  const outcome: Outcome = { verified: false, rounds: 0, diagnosed: [] };
+  const maxRounds = run.options.maxRounds ?? DEFAULT_MAX_ROUNDS;
+  const failures = suiteRepairs(run, agent, outcome, maxRounds);
+  for (let turn = 0; turn < maxRounds; turn++) {
+    const issue = check();
+    if (issue) {
+      if (!("ask" in issue)) return { ...outcome, ...issue };
+      await askAgent(issue.ask);
+      continue;
     }
-
-    // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
-    if (verified) {
-      stage("checking the working notes were left");
-      await notes.ensureWritten((next) => askAgent(next, NOTES_TURN), passedOutcome("conformance testing script"));
+    outcome.rounds += 1;
+    const result = await runSuite(run, outcome.rounds, maxRounds);
+    if (result.signature !== undefined) {
+      outcome.stuck = await failures.repair(result.recheck, result.signature);
+      if (outcome.stuck) break;
+      continue;
     }
-    const changed = codeChanged();
-    if (verified) {
-      // The tests, and the code when it changed: one commit if they share a module folder.
-      const subject = `conformance ${moduleName} ${options.diff !== undefined ? "for a spec change" : `fs ${funcId}`}${changed ? " (code changed)" : ""}`;
-      stage(`committing the conformance tests${changed ? " and the code changes" : ""}`);
-      landWork(conformanceDir, subject);
-      if (!sameHistories(buildDir, conformanceDir)) landWork(buildDir, subject);
-    } else if (start !== undefined) {
-      const why = notLandedWhy(options.diff !== undefined ? "for the spec change" : `of functionality ${funcId}`, unlabelled);
-      stage(`${why} - undoing them`);
-      abandonWork(start, moduleName, why);
-    }
-
-    // The report is what the agent said it did, handed over with submit_work - not what it said along the way.
-    const reviewWaived = review?.waived();
-    const account = work.last()?.summary.trim();
-    return {
-      moduleName,
-      funcId: funcId ?? "",
-      buildDir,
-      conformanceDir,
-      prompt,
-      response: account !== undefined && account !== "" ? account : response,
-      files: listFiles(conformanceDir),
-      runs,
-      passed: verified,
-      rounds,
-      codeChanged: changed,
-      testRemovals,
-      ...(diagnosed.length > 0 ? { diagnosed } : {}),
-      ...(specConflict !== undefined ? { specConflict } : {}),
-      ...(stuck !== undefined ? { stuck } : {}),
-      ...(unlabelled !== undefined ? { unlabelled } : {}),
-      ...(reviewWaived !== undefined ? { reviewWaived } : {}),
-      ...(verified && green !== undefined ? { green } : {}),
-      ...(!verified && lastReview !== undefined ? { review: lastReview } : {}),
-    };
-  } finally {
-    executor.dispose();
-    review?.dispose();
-    await services.stopAll();
+    failures.passed();
+    if (!(await unitsPass(run, agent, outcome.rounds))) continue;
+    outcome.green = { code: digestFiles(buildDir), tests: digestFiles(conformanceDir) };
+    outcome.lastReview = await reviewSuite(run, agent, testsAtStart, outcome.rounds);
+    if (outcome.lastReview === undefined) return { ...outcome, verified: true };
   }
+  return outcome;
+}
+
+async function runSuite(run: SuiteRun, rounds: number, maxRounds: number) {
+  const {
+    options,
+    runs,
+    target: { moduleName },
+    workspace: { stage, buildDir, conformanceDir, scripts, start },
+  } = run;
+  stage(`running the conformance testing script on the whole suite (attempt ${rounds} of ${maxRounds})`);
+  const recheck = await runConformanceScript(buildDir, [conformanceDir], scripts);
+  runs.push({ command: recheck.command, exitCode: recheck.exitCode });
+  options.onRun?.(recheck.command, recheck.exitCode);
+  const signature = recheck.exitCode !== 0 ? failureSignature(recheck) : undefined;
+  record({
+    kind: "gate.round",
+    gate: "conformance",
+    round: rounds,
+    of: maxRounds,
+    ...(signature !== undefined ? { signature: signatureHash(signature) } : {}),
+  });
+  // The script cannot find its toolchain: the machine lacks it, and no change to the tests or the code would pass it.
+  // The pulse stops - rolled back by the loop - and the person is told; the agent is not sent to work around it.
+  const lacking = recheck.exitCode !== 0 ? missingToolchainError(recheck, { moduleName, script: scripts.conformance!, kind: "conformance" }) : undefined;
+  if (lacking !== undefined) {
+    if (start !== undefined) abandonWork(start, moduleName, "the conformance testing script could not run");
+    throw lacking;
+  }
+
+  return { recheck, signature };
+}
+
+function suiteRepairs(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRounds: number) {
+  const {
+    options,
+    projectConfig,
+    label,
+    specContext,
+    raised,
+    workspace: { stage, buildDir, conformanceDir, scripts, start },
+  } = run;
+  const { loop, askAgent } = agent;
+  const { changing, recordAttempt } = attemptJournal(run);
+  const tracker = failureTracker();
+  // The debugger's model: its own role's, when the config names one, else a stronger one than the agent it helps -
+  // the judge model when the config sets it, else the harness model.
+  const debuggerModel = modelSpec(inheritModel(projectConfig.judgeModel, inheritModel(projectConfig.harnessModel, modelOnly(options.model))));
+
+  const context = {
+    moduleName: run.target.moduleName,
+    buildDir,
+    conformanceDir,
+    script: scripts.conformance!,
+    start,
+    label,
+    task: specContext.text,
+    debuggerModel,
+    onDelta: options.onDelta,
+    stage,
+  };
+  async function repair(recheck: ScriptRun, signature: string) {
+    const { rounds, diagnosed } = outcome;
+    const decision = tracker.failed(signature, recheck.timedOut === true, loop);
+    if (decision.kind === "stop") return stuckSuite(context, recheck, rounds, decision);
+    let failure = scriptFailure(recheck, "conformance testing");
+    if (decision.kind === "debug") failure = await debugSuite(context, recheck, decision, failure, diagnosed);
+    stage(
+      staticChecksOnly(recheck)
+        ? "the conformance tests pass, and their static checks do not - back to the conformance agent"
+        : `conformance tests failing - the conformance agent works out whether the code or the tests are wrong (round ${rounds} of ${maxRounds})`,
+    );
+    const fixed = await changing(() => askAgent(failure));
+    recordAttempt(rounds, recheck, fixed.files);
+
+    const result = raised.conflict !== undefined ? "conflict" : fixed.files.length > 0 ? "changed" : "idle";
+    if (tracker.repaired(result)) return stuckSuite(context, recheck, rounds, { kind: "idle" });
+    return undefined;
+  }
+  return { repair, passed: tracker.passed };
+}
+
+async function unitsPass(run: SuiteRun, agent: SuiteAgent, rounds: number) {
+  const {
+    unitRuns,
+    target: { moduleName },
+    workspace: { stage, scripts, start, buildDir },
+  } = run;
+  const { askAgent } = agent;
+  stage(`conformance tests pass (attempt ${rounds})`);
+  // Done is both: the conformance suite passing, and the unit tests with it - whether or not
+  // the code looks changed. Conformance passing on code whose unit tests fail is not done.
+  stage("running the unit testing script too");
+  const unit = await verifyUnitSuite(buildDir, unitRuns, scripts.unit!);
+  if (!unit.ok && unit.missing !== undefined) {
+    if (start !== undefined) abandonWork(start, moduleName, "the unit testing script could not run");
+    throw toolchainError(unit.missing, { moduleName, script: scripts.unit!, kind: "unit" });
+  }
+  if (!unit.ok) {
+    stage("unit tests NOT passing - back to the conformance agent");
+    await askAgent(renderPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
+    return false;
+  }
+  stage("unit tests pass too");
+
+  return true;
+}
+
+/** Reviews can request fixes, but never substitute for a green run of both suites. */
+async function reviewSuite(run: SuiteRun, agent: SuiteAgent, testsAtStart: Map<string, string>, rounds: number) {
+  const {
+    review,
+    workspace: { conformanceDir },
+  } = run;
+  if (!review) return undefined;
+  const { work, askAgent } = agent;
+  const { changing, recordAttempt } = attemptJournal(run);
+  const { added, changed } = diffFiles(testsAtStart, digestFiles(conformanceDir));
+  const problems = await review.assess([...added, ...changed], work);
+  if (problems === undefined) return undefined;
+  const pitfalls = readNotes(conformanceDir).pitfalls;
+  const fixed = await changing(async () => {
+    const answered = await askAgent(reviewFeedbackPrompt(problems));
+    // Every problem answered - fixed, or declined and why - so the reviewer knows what became of each: sent back once.
+    const missing = unanswered(work.peek(), problems.length);
+    return missing.length > 0 ? askAgent(unansweredPrompt(missing)) : answered;
+  });
+  // The lesson, left for the agents after it: the next functionality's conformance tests start from it.
+  await reflectOnReview(conformanceDir, pitfalls, (next) => askAgent(next));
+  recordAttempt(
+    rounds,
+    "passed, but the review found " +
+      problems
+        .map((problem) => `${problem.kind} ${problem.file}: ${problem.what}`)
+        .join("; ")
+        .slice(0, 220),
+    fixed.files,
+  );
+  return problems;
+}
+
+async function finishRun(run: SuiteRun, agent: SuiteAgent, outcome: Outcome): Promise<RegenerateConformanceTestsResult> {
+  const {
+    options,
+    target: { moduleName, funcId },
+    workspace: { stage, start, buildDir, conformanceDir },
+    codeChanged,
+  } = run;
+  const { verified, unlabelled } = outcome;
+  const { notes, askAgent } = agent;
+  // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
+  if (verified) {
+    stage("checking the working notes were left");
+    await notes.ensureWritten((next) => askAgent(next, NOTES_TURN), passedOutcome("conformance testing script"));
+  }
+  const changed = codeChanged();
+  if (verified) {
+    // The tests, and the code when it changed: one commit if they share a module folder.
+    const subject = `conformance ${moduleName} ${options.diff !== undefined ? "for a spec change" : `fs ${funcId}`}${changed ? " (code changed)" : ""}`;
+    stage(`committing the conformance tests${changed ? " and the code changes" : ""}`);
+    landWork(conformanceDir, subject);
+    if (!sameHistories(buildDir, conformanceDir)) landWork(buildDir, subject);
+  } else if (start !== undefined) {
+    const why = notLandedWhy(options.diff !== undefined ? "for the spec change" : `of functionality ${funcId}`, unlabelled);
+    stage(`${why} - undoing them`);
+    abandonWork(start, moduleName, why);
+  }
+
+  return suiteReport(run, agent, outcome, changed);
+}
+
+function suiteReport(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, changed: boolean): RegenerateConformanceTestsResult {
+  const {
+    target: { moduleName, funcId },
+    workspace: { buildDir, conformanceDir },
+    brief: { prompt },
+    runs,
+    testRemovals,
+    review,
+  } = run;
+  const { verified, green, rounds, lastReview, diagnosed, specConflict, stuck, unlabelled } = outcome;
+  const { work } = agent;
+  // The report is what the agent said it did, handed over with submit_work - not what it said along the way.
+  const reviewWaived = review?.waived();
+  const account = work.last()?.summary.trim();
+  return {
+    moduleName,
+    funcId: funcId ?? "",
+    buildDir,
+    conformanceDir,
+    prompt,
+    response: account !== undefined && account !== "" ? account : agent.response(),
+    files: listFiles(conformanceDir),
+    runs,
+    passed: verified,
+    rounds,
+    codeChanged: changed,
+    testRemovals,
+    ...(diagnosed.length > 0 ? { diagnosed } : {}),
+    ...(specConflict !== undefined ? { specConflict } : {}),
+    ...(stuck !== undefined ? { stuck } : {}),
+    ...(unlabelled !== undefined ? { unlabelled } : {}),
+    ...(reviewWaived !== undefined ? { reviewWaived } : {}),
+    ...(verified && green !== undefined ? { green } : {}),
+    ...(!verified && lastReview !== undefined ? { review: lastReview } : {}),
+  };
 }
 
 /**
@@ -853,25 +747,8 @@ export function notLandedWhy(what: string, unlabelled?: string[]): string {
 /** How many times the tests are sent back to be written and labelled before the run stops. */
 export const LABEL_ASKS = 3;
 
-/** How many fixes in a row that change no file - in the code or the tests - is nothing changing. */
-export const IDLE_FIXES = 2;
-
-/** What a failing run failed with, in one line as it said it: its first line that says what went wrong. */
-export function failureLine(run: ScriptRun): string {
-  if (run.timedOut === true) return "the time limit - the run did not finish";
-  const lines = run.output
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-  // The error itself - `AssertionError: …`, `ConnectException: …` - says more than a summary line: up to two, each once.
-  const errors = [...new Set(lines.filter((line) => /\w(Error|Exception)\b[^\n]*:/.test(line)))];
-  const telling = errors.length > 0 ? errors : lines.filter((line) => /error|exception|fail|refused|cannot|unable|not found|denied/i.test(line));
-  const picked = telling.length > 0 ? telling.slice(0, 2) : [lines.at(-1) ?? `exit ${run.exitCode}`];
-  return picked.map((line) => `"${line.length > 160 ? `${line.slice(0, 159)}…` : line}"`).join(" and ");
-}
-
 /** Resolve the module and check the requested id before touching a codebase. */
-function conformanceTargetOf(options: RenderConformanceTestsOptions) {
+function conformanceTargetOf(options: RegenerateConformanceTestsOptions) {
   if (extname(options.plainFile) !== PLAIN_SOURCE_FILE_EXTENSION) {
     throw new Error(`Expected a ${PLAIN_SOURCE_FILE_EXTENSION} file, got '${options.plainFile}'.`);
   }
@@ -894,7 +771,7 @@ function conformanceTargetOf(options: RenderConformanceTestsOptions) {
   return { templateDirs, moduleName, tree, forChange, funcId, funcIds };
 }
 
-function specificationsToTest({ funcId, tree, forChange, moduleName }: ReturnType<typeof conformanceTargetOf>) {
+function specificationsToTest({ funcId, tree, forChange, moduleName }: ConformanceTarget) {
   // The spec as it stands: every section, and the functional specs - none, for a change made
   // before any was written.
   const specifications: Specifications =
@@ -908,7 +785,7 @@ function specificationsToTest({ funcId, tree, forChange, moduleName }: ReturnTyp
   if (specifications[TEST_REQUIREMENTS].length === 0) {
     throw new Error(
       `Module '${moduleName}' has no ${TEST_REQUIREMENTS}, so conformance tests cannot be written. ` +
-        `Add a ${TEST_REQUIREMENTS} section saying how conformance tests are written and run, or render ` +
+        `Add a ${TEST_REQUIREMENTS} section saying how conformance tests are written and run, or regenerate ` +
         "with conformance turned off.",
     );
   }
@@ -942,4 +819,199 @@ function watchTestFiles(conformanceDir: string, buildDir: string) {
     return unitRemovals.length ? { kind: "unit", removals: unitRemovals } : undefined;
   }
   return { testsAtStart, missingTests, movedOut };
+}
+
+type ConformanceTarget = ReturnType<typeof conformanceTargetOf>;
+type ConformanceWorkspace = Awaited<ReturnType<typeof conformanceWorkspace>>;
+type ConformanceBrief = Awaited<ReturnType<typeof conformanceBrief>>;
+
+async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, target: ConformanceTarget) {
+  const { moduleName, tree, forChange, funcId, funcIds } = target;
+  const buildDir = resolve(options.buildDir ?? defaultBuildDir(moduleName, projectDirOf(options.plainFile)));
+  // The review gives a verdict, and may run on a stronger model than the agent.
+  const judgeModel = options.judgeModel ?? modelSpec(inheritModel(configForSpec(options.plainFile).judgeModel, modelOnly(options.model)));
+  let conformanceDir = resolve(options.conformanceDir ?? conformanceDirOf({ moduleName, plainFile: options.plainFile, buildDir }));
+  const stage = (label: string) => {
+    if (!options.dryRun) reportStage(`${forChange ? unitOf(moduleName) : unitOf(moduleName, funcId)}: ${label}`);
+  };
+  // A `build-into:` folder's conformance tests have no folder until the first are written: one is chosen in it, once.
+  const place = placeOfCode(buildDir);
+  if (place !== undefined && !place.testsChosen && conformanceDir === place.tests && !options.dryRun) {
+    stage("choosing where the conformance tests go in the codebase");
+    conformanceDir = await chooseTestsFolder({
+      place,
+      unitScript: findTestScripts(place.project, options.plainFile, buildDir).unit,
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      label: moduleName,
+      ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
+    });
+  }
+  stage(options.diff !== undefined ? "conformance tests for the spec change" : `conformance tests for functionality ${funcId}`);
+  if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, getSpecificationsForFrid(tree, funcId!)[0]));
+  // From the last known good state, unless this step continues work not yet committed.
+  // On its own it is one unit - its tests, and any change to the code - landed whole or undone
+  // whole. Continuing work already under way, it is part of that work's unit instead.
+  let start: WorkStart | undefined;
+  if (!options.dryRun && options.continuing !== true) {
+    stage("starting from the codebase's last commit");
+    start = startWork([buildDir, conformanceDir], moduleName);
+  }
+  const manifest = listFiles(buildDir);
+  if (manifest.length === 0) {
+    throw new Error(
+      `Nothing to test: ${buildDir} is empty or missing. ` + `Build the code first: turri regenerate ${relative(process.cwd(), options.plainFile)}.`,
+    );
+  }
+
+  const specifications = specificationsToTest(target);
+
+  // Whether the tests pass is the project's conformance testing script - and, as the code may change, its unit testing
+  // script: without them, nothing is written.
+  stage("finding the project's testing scripts");
+  const root = projectRootFor(options.plainFile, buildDir);
+  const scripts = findTestScripts(root, options.plainFile, buildDir);
+  if (!options.dryRun) requireTestScripts(moduleName, scripts, { conformance: true });
+
+  return { buildDir, judgeModel, conformanceDir, stage, place, start, manifest, specifications, root, scripts };
+}
+
+async function conformanceBrief(options: RegenerateConformanceTestsOptions, target: ConformanceTarget, workspace: ConformanceWorkspace) {
+  const { templateDirs, moduleName, tree, forChange, funcId, funcIds } = target;
+  const { buildDir, conformanceDir, place, manifest, specifications, root, scripts } = workspace;
+  // Each linked file whole, read only, where the agent can read and search it: the prompt shows a long one cut short.
+  const specFolder = specFolderOf(buildDir);
+  const linkedResources = loadLinkedResources(tree, forChange ? null : funcId!, templateDirs, specFolder);
+  // The spec's images need a model that reads them: refused before the agent starts.
+  if (!options.dryRun) await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
+  const required = getInheritedFunctionalSpecs(tree);
+  // For a spec change: the functionalities it touches, whose scenarios are carried out, labelled, checked and reviewed.
+  const touched = forChange ? touchedFunctionalities(tree, funcIds, options.diff!, moduleName, options.cases) : [];
+  // What came from the base folder the codebase started from: a fix of the code keeps it.
+  const startedFrom = baseOfCodebase(buildDir);
+  const prompt = withTestingScripts(
+    buildConformancePrompt({
+      ...(options.cases !== undefined ? { cases: options.cases } : {}),
+      moduleName,
+      funcId,
+      specifications,
+      funcIds,
+      modules: sectionModules(tree, moduleName),
+      linkedResources,
+      manifest,
+      codeDir: buildDir,
+      existingTests: listFiles(conformanceDir),
+      required,
+      diff: options.change ?? options.diff,
+      touched,
+      ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+      ...(place !== undefined ? { buildInto: true } : {}),
+      codeMap: readCodeMap(buildDir),
+    }),
+    scripts,
+    ["conformance", "unit"],
+    root,
+  );
+
+  return { specFolder, linkedResources, required, touched, prompt };
+}
+
+function conflictTracker(plainFile: string, target: ConformanceTarget, workspace: ConformanceWorkspace, brief: ConformanceBrief, label: string) {
+  const { templateDirs, moduleName, funcIds } = target;
+  const { stage, specifications, conformanceDir } = workspace;
+  const { required } = brief;
+  /** How many times each spec conflict has been raised in this run, by the two functionalities it names. */
+  const conflicts = new Map<string, string[]>();
+
+  return (conflict: RaisedConflict): SuiteIssue => {
+    const pair = sortedRefs(conflict.functionalities);
+    const key = conflictKey(pair);
+    const said = [...(conflicts.get(key) ?? []), conflict.reason];
+    conflicts.set(key, said);
+    reportActivity(`  the spec, ${key} (raised ${said.length} of ${SPEC_CONFLICT_RAISES}): ${conflict.reason.split("\n")[0]!.slice(0, 160)}`);
+    if (said.length >= SPEC_CONFLICT_RAISES) {
+      stage(`the spec contradicts itself: ${key} cannot both hold - stopping`);
+
+      // For the person, whole: both functional specs as their modules have them, and every time it was raised.
+      const ownSpecs = specifications[FUNCTIONAL_REQUIREMENTS];
+      const files = plainFilesOf(plainFile, templateDirs);
+      reportSpecConflict({
+        moduleName,
+        plainFile,
+        specs: pair.map((ref) => ({
+          ...ref,
+          plainFile: files.get(ref.module) ?? plainFile,
+          text:
+            ref.module === moduleName
+              ? (ownSpecs[funcIds.indexOf(ref.funcId)] ?? "")
+              : (required.find((spec) => spec.module === ref.module && spec.funcId === ref.funcId)?.spec ?? ""),
+        })),
+        reasons: said,
+      });
+      recordNote(conformanceDir, "pitfalls", `${key} of the spec conflict: ${conflict.reason.replace(/\s+/g, " ").slice(0, 300)}`, `${label} conformance`);
+
+      return { specConflict: { functionalities: pair, reason: conflict.reason } };
+    }
+    stage(`a spec conflict between ${key} is recorded (${said.length} of ${SPEC_CONFLICT_RAISES}) - the conformance agent checks both once more`);
+
+    return { ask: specConflictRecheckPrompt(key, conflict.reason) };
+  };
+}
+
+type SuiteIssue = { ask: string } | { unlabelled: string[] } | { specConflict: NonNullable<Outcome["specConflict"]> };
+
+function suiteChecks(run: SuiteRun) {
+  const {
+    workspace,
+    target,
+    carriedOut,
+    options: { recorded },
+    testRemovals,
+    raised,
+    trackConflict,
+  } = run;
+  const { buildDir, conformanceDir, stage } = workspace;
+  const { moduleName, forChange, funcId } = target;
+  const { testsAtStart, missingTests, movedOut } = watchTestFiles(conformanceDir, buildDir);
+
+  let labelAsks = 0;
+
+  function check(): SuiteIssue | undefined {
+    // Resolve a conflict before challenging the tests the agent left while reporting it.
+    if (raised.conflict !== undefined) {
+      const conflict = raised.conflict;
+      raised.conflict = undefined;
+      return trackConflict(conflict);
+    }
+    const removed = missingTests();
+    if (removed) {
+      const { kind, removals } = removed;
+      stage(`justifying ${removals.length} removed ${kind} test${removals.length === 1 ? "" : "s"}`);
+      testRemovals.push(...removals);
+      return { ask: removalChallengePrompt(removals, `${kind} tests`) };
+    }
+
+    // All kinds of label repair share one retry budget, checked before the suite runs.
+    const issue = labelIssue(conformanceDir, moduleName, carriedOut, forChange ? undefined : funcId, recorded);
+    if (issue !== undefined) {
+      if (labelAsks >= LABEL_ASKS) {
+        stage(`the tests were sent back ${LABEL_ASKS} times to be written and labelled, and still are not - stopping`);
+        return { unlabelled: issue.problems };
+      }
+      labelAsks += 1;
+      const repair = issue.repair();
+      stage(repair.stage);
+      return { ask: repair.prompt };
+    }
+
+    // The suite is the tests folder: a conformance test in the code folder is in the wrong place.
+    const misplaced = misplacedConformanceTests(buildDir);
+    for (const file of misplaced) movedOut.add(file);
+    if (misplaced.length > 0) {
+      stage(`conformance tests in the code folder - the conformance agent moves ${misplaced.length === 1 ? "it" : "them"} to the tests folder`);
+      return { ask: misplacedTestsPrompt(misplaced, buildDir, conformanceDir) };
+    }
+
+    return undefined;
+  }
+  return { testsAtStart, check };
 }

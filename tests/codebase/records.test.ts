@@ -292,11 +292,11 @@ describe("conformance is optional", () => {
   const WITH_TEST_REQS = `***implementation reqs***\n\n- A requirement.\n\n***test reqs***\n\n- Conformance tests run with pytest.\n\n***functional specs***\n\n# one\nOne.\n`;
 
   it("refuses to write conformance tests without test reqs", async () => {
-    const { renderConformanceTests } = await import("../../src/conformance/conformance.ts");
+    const { regenerateConformanceTests } = await import("../../src/conformance/conformance.ts");
     writePlain(dir, "app.plain", NO_TEST_REQS);
     writeFileSync(join(build_dir(), "placeholder.txt"), "code");
 
-    await expect(renderConformanceTests({ plainFile: join(dir, "app.plain"), funcId: "one", buildDir: build, dryRun: true })).rejects.toThrow(
+    await expect(regenerateConformanceTests({ plainFile: join(dir, "app.plain"), funcId: "one", buildDir: build, dryRun: true })).rejects.toThrow(
       /has no test reqs/,
     );
   });

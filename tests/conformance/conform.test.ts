@@ -4,22 +4,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { RegenerateConformanceTestsOptions } from "../../src/conformance/conformance.ts";
+
 /** The conformance agent, stubbed: it records what it was given, and leaves a labelled test where it was asked to. */
-const conformanceRuns: Array<{ plainFile: string; funcId: string; buildDir: string; conformanceDir: string; diff?: string; module?: string; specs?: string }> =
-  [];
+const conformanceRuns: Array<{
+  plainFile: string;
+  funcId: string;
+  buildDir: string;
+  conformanceDir: string;
+  diff?: string;
+  module?: string;
+  spec?: string;
+}> = [];
 let passing = true;
 vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/conformance/conformance.ts")>();
   return {
     ...actual,
-    renderConformanceTests: async (options: {
-      plainFile: string;
-      funcId: string;
-      buildDir: string;
-      conformanceDir: string;
-      diff?: string;
-      spec?: { moduleName: string; tree: Record<string, unknown> };
-    }) => {
+    regenerateConformanceTests: async (
+      options: {
+        plainFile: string;
+        funcId: string;
+        buildDir: string;
+        conformanceDir: string;
+        diff?: string;
+      } & Pick<RegenerateConformanceTestsOptions, "spec">,
+    ) => {
       conformanceRuns.push({
         plainFile: options.plainFile,
         funcId: options.funcId,
@@ -27,7 +37,7 @@ vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
         conformanceDir: options.conformanceDir,
         diff: options.diff,
         module: options.spec?.moduleName,
-        specs: JSON.stringify(options.spec?.tree),
+        spec: JSON.stringify(options.spec?.tree),
       });
       mkdirSync(options.conformanceDir, { recursive: true });
       writeFileSync(join(options.conformanceDir, "check_1.sh"), "# conformance tests of top:top-one\n# conformance tests of base:base-one\nexit 0\n");
@@ -49,7 +59,7 @@ vi.mock("../../src/conformance/conformance.ts", async (importOriginal) => {
   };
 });
 
-const { renderSpecDiffConformance, describeSpecDiffConformance } = await import("../../src/conformance/conform.ts");
+const { regeneratePlainDiffConformance, describePlainDiffConformance } = await import("../../src/conformance/conform.ts");
 const { readRecord, writeCodeRecord } = await import("../../src/codebase/records.ts");
 const { plainFileParser } = await import("../../src/plain/parser.ts");
 const { resolveTemplateDirs } = await import("../../src/plain/files.ts");
@@ -124,7 +134,7 @@ describe("conformance for a spec diff", () => {
       ]),
     );
 
-    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    const result = await regeneratePlainDiffConformance({ plainFile: file("base"), diff, cwd: dir });
 
     // The change went into the file, and the tests into top's codebase - where base's code now lives.
     expect(readFileSync(file("base"), "utf8")).toContain("now with a limit of ten");
@@ -132,17 +142,17 @@ describe("conformance for a spec diff", () => {
     expect(conformanceRuns).toHaveLength(1);
     expect(conformanceRuns[0]).toMatchObject({ plainFile: file("top"), buildDir: buildOf("top"), conformanceDir: testsOf("top"), diff, module: "top" });
     // Given the spec as it stands with the change in.
-    expect(conformanceRuns[0]!.specs).toContain("now with a limit of ten");
+    expect(conformanceRuns[0]!.spec).toContain("now with a limit of ten");
     // The conformance run - the whole suite, with the unit tests - passed; top's labelled functionality is recorded as passing.
     expect(result.passed).toBe(true);
     expect(result.stoppedAt).toBeNull();
     expect(result.tested).toEqual(["top-one"]);
-    // Nothing was rendered: the record still says what the code was built from.
+    // No code was regenerated: the record still says what the code was built from.
     const inherited = readRecord(buildOf("top"))!["base functional specs"] as Array<{ markdown: string; module: string; id: string }>;
     expect(inherited.find((spec) => spec.module === "base" && spec.id === "base-two")!.markdown).toBe("Base two.");
     // The tests it wrote are committed.
     expect(existsSync(join(testsOf("top"), "check_1.sh"))).toBe(true);
-    expect(describeSpecDiffConformance(result)).toContain("in line with the spec change");
+    expect(describePlainDiffConformance(result)).toContain("in line with the spec change");
   });
 
   it("runs no suite of its own after the conformance run - that run was the whole suite, with the unit tests, and no repair agent follows it", async () => {
@@ -154,7 +164,7 @@ describe("conformance for a spec diff", () => {
         ["base-two", "Base two, now with a limit of ten."],
       ]),
     );
-    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    const result = await regeneratePlainDiffConformance({ plainFile: file("base"), diff, cwd: dir });
     expect(result.passed).toBe(true);
     expect(result).not.toHaveProperty("regression");
     // The suite's only run was the conformance run's: the check it wrote, run once.
@@ -171,7 +181,7 @@ describe("conformance for a spec diff", () => {
         ["base-two", "Base two, now with a limit of ten."],
       ]),
     );
-    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    const result = await regeneratePlainDiffConformance({ plainFile: file("base"), diff, cwd: dir });
     expect(result).toMatchObject({ passed: false, stoppedAt: "conformance" });
     expect(existsSync(join(testsOf("base"), "check_1.sh"))).toBe(false);
   });
@@ -185,8 +195,8 @@ describe("conformance for a spec diff", () => {
         ["base-two", "Base two, now with a limit of ten."],
       ]),
     );
-    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
-    const said = describeSpecDiffConformance({
+    const result = await regeneratePlainDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    const said = describePlainDiffConformance({
       ...result,
       conformance: {
         ...result.conformance,
@@ -205,7 +215,7 @@ describe("conformance for a spec diff", () => {
     writeFileSync(join(buildOf("base"), "app.sh"), "echo base\n");
     const diff = diffOf("base", "***definitions***\n\n- :User: is a person.\n\n" + none);
 
-    const result = await renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir });
+    const result = await regeneratePlainDiffConformance({ plainFile: file("base"), diff, cwd: dir });
 
     expect(conformanceRuns).toHaveLength(1);
     expect(conformanceRuns[0]).toMatchObject({ funcId: undefined, diff, module: "base" });
@@ -216,7 +226,7 @@ describe("conformance for a spec diff", () => {
     writePlain(dir, "base.plain", module_([["base-one", "Base one."]], undefined, false));
     built("base");
     const diff = diffOf("base", module_([["base-one", "Base one, changed."]], undefined, false));
-    await expect(renderSpecDiffConformance({ plainFile: file("base"), diff, cwd: dir })).rejects.toThrow("has no test reqs");
+    await expect(regeneratePlainDiffConformance({ plainFile: file("base"), diff, cwd: dir })).rejects.toThrow("has no test reqs");
     expect(conformanceRuns).toHaveLength(0);
   });
 });
@@ -227,7 +237,7 @@ describe("the work loop's conformance jobs", () => {
     const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
     const { readRecord, writeCodeRecord } = await import("../../src/codebase/records.ts");
     const { recordHistory, historyLog } = await import("../../src/codebase/lineage.ts");
-    // The code, as a render lands it: its record, committed.
+    // The code, as a coding pulse lands it: its record, committed.
     const run = async (job: { buildDir: string; spec: { tree: object }; planned: { title: string } }) => {
       mkdirSync(job.buildDir, { recursive: true });
       writeFileSync(join(job.buildDir, "app.sh"), "echo base\n", { flag: "a" });
@@ -244,7 +254,7 @@ describe("the work loop's conformance jobs", () => {
     // One conformance job once the module's code is built - both code jobs landed: the conformance agent given the
     // spec whole - its test reqs with it.
     expect(conformanceRuns).toHaveLength(1);
-    expect(conformanceRuns[0]!.specs).toContain("Shell scripts.");
+    expect(conformanceRuns[0]!.spec).toContain("Shell scripts.");
     expect(conformanceRuns[0]).toMatchObject({ buildDir: buildOf("base"), conformanceDir: testsOf("base") });
     const tested = JSON.stringify(readRecord(testsOf("base")));
     expect(tested).toContain("Base one.");

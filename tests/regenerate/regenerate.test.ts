@@ -728,11 +728,11 @@ describe("conformance for a spec change", () => {
     const treeOf = () => plainFileParser("app.plain", resolveTemplateDirs(join(dir, "app.plain")), { allowNoFunctionalities: true })[1];
     const treeBefore = treeOf();
     expect((await renderSpecDiff({ plainFile: "app.plain", diff, cwd: dir })).passed).toBe(true);
-    const { renderSpecDiffConformance } = await import("../../src/conformance/conform.ts");
+    const { regeneratePlainDiffConformance } = await import("../../src/conformance/conform.ts");
     const { changesBetween, serializeTree } = await import("../../src/plan/spec-steps.ts");
     const { describeSpecChange } = await import("../../src/regenerate/prompt.ts");
     const change = describeSpecChange(changesBetween(serializeTree(treeBefore), serializeTree(treeOf())));
-    const result = await renderSpecDiffConformance({ plainFile: "app.plain", diff, change, cwd: dir, applied: "already applied" });
+    const result = await regeneratePlainDiffConformance({ plainFile: "app.plain", diff, change, cwd: dir, applied: "already applied" });
 
     expect(specText(join(dir, "app.plain"))).toBe(after);
     // The conformance agent was asked, and the whole suite with it passes.

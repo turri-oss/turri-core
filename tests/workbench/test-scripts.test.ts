@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { slashed } from "../../src/project/paths.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPlainFile } from "../support/index.ts";
-import { renderConformanceTests } from "../../src/conformance/conformance.ts";
+import { regenerateConformanceTests } from "../../src/conformance/conformance.ts";
 import { renderSpecDiff } from "../../src/regenerate/regenerate.ts";
 import { findTestScripts, projectRootFor, requireTestScripts } from "../../src/project/test-script-files.ts";
 import { onThisMachine } from "../../src/system/process.ts";
@@ -166,7 +166,7 @@ describe("the testing scripts, in an agent's prompt", () => {
     // The conformance agent tests code: there is some.
     mkdirSync(buildDir, { recursive: true });
     writeFileSync(join(buildDir, "app.py"), "print('hello')\n");
-    const conformance = (await renderConformanceTests({ plainFile: join(root, "app.plain"), funcId: "it-prints-hello", buildDir, dryRun: true })).prompt;
+    const conformance = (await regenerateConformanceTests({ plainFile: join(root, "app.plain"), funcId: "it-prints-hello", buildDir, dryRun: true })).prompt;
     expect(conformance.match(/echo conformance-script/g)).toHaveLength(1);
     expect(conformance).not.toContain("<linked resources>\n");
   });

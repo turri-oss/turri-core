@@ -181,7 +181,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
   };
 });
 
-const { renderConformanceTests } = await import("../../src/conformance/conformance.ts");
+const { regenerateConformanceTests } = await import("../../src/conformance/conformance.ts");
 const { withActivity } = await import("../../src/context/activity.ts");
 const { recordNote } = await import("../../src/workbench/notes.ts");
 
@@ -197,7 +197,7 @@ function acceptanceTests(funcId: string, ...scenarios: string[]): void {
 
 /** A conformance run of app:print-hello, as the tests below run it. */
 const run = (extra: Record<string, unknown> = {}) =>
-  renderConformanceTests({ plainFile: join(root, "app.plain"), funcId: "print-hello", buildDir: codeDir, conformanceDir: testsDir, ...extra });
+  regenerateConformanceTests({ plainFile: join(root, "app.plain"), funcId: "print-hello", buildDir: codeDir, conformanceDir: testsDir, ...extra });
 /** The same, for what it throws. */
 const stopped = (extra: Record<string, unknown> = {}) =>
   run(extra).then(
@@ -244,6 +244,17 @@ afterEach(async () => {
 });
 
 describe("the conformance step", { timeout: 180_000 }, () => {
+  it("previews the suite with existing tests without opening an agent or running scripts", async () => {
+    mkdirSync(testsDir, { recursive: true });
+    writeFileSync(join(testsDir, "test_existing.py"), "# existing");
+    const { createExecutor } = await import("../../src/agent/pi.ts");
+    const count = vi.mocked(createExecutor).mock.calls.length;
+    const result = await run({ dryRun: true });
+    expect(result).toMatchObject({ funcId: "print-hello", files: ["test_existing.py"], runs: [], passed: false, codeChanged: false });
+    expect(result.prompt).toContain("print-hello");
+    expect(vi.mocked(createExecutor).mock.calls).toHaveLength(count);
+  });
+
   it("has one agent write the tests from the spec and fix the code they find wrong - the harness's runs deciding", async () => {
     const { createExecutor } = await import("../../src/agent/pi.ts");
     const made = (createExecutor as unknown as { mock: { calls: Array<[{ label?: string; task?: string }]> } }).mock.calls;
@@ -400,6 +411,50 @@ describe("the conformance step", { timeout: 180_000 }, () => {
       },
     ]);
     // Undone whole.
+    expect(existsSync(join(testsDir, "test_conformance_hello.py"))).toBe(false);
+  });
+
+  it("counts a missing label repair against the budget but not as a harness run", async () => {
+    const result = await run({ maxRounds: 1 });
+    expect(result).toMatchObject({ passed: false, rounds: 0, codeChanged: false });
+    expect(asked.some((turn) => turn.prompt.includes("are not labelled yet"))).toBe(true);
+    expect(asked.some((turn) => turn.role === "debugger")).toBe(false);
+  });
+
+  it("rolls back a fix made on the last turn unless the harness has verified it", async () => {
+    const result = await run({ maxRounds: 2 });
+    expect(result).toMatchObject({ passed: false, rounds: 1, codeChanged: true });
+    expect(result.green).toBeUndefined();
+    expect(result.stuck).toBeUndefined();
+    expect(readFileSync(join(codeDir, "app.py"), "utf8")).toBe("print('goodbye')\n");
+    expect(existsSync(join(testsDir, "test_conformance_hello.py"))).toBe(false);
+  });
+
+  it("leaves a last-turn fix for the enclosing work to undo when continuing", async () => {
+    const result = await run({ maxRounds: 2, continuing: true });
+    expect(result.passed).toBe(false);
+    expect(result.green).toBeUndefined();
+    expect(readFileSync(join(codeDir, "app.py"), "utf8")).toBe("print('hello')\n");
+    expect(existsSync(join(testsDir, "test_conformance_hello.py"))).toBe(true);
+  });
+
+  it("keeps a diagnosis but does not call a failure stuck until it has repeated again", async () => {
+    onFailure = "touch tests";
+    const result = await run({ maxRounds: 6 });
+    expect(result).toMatchObject({ passed: false, rounds: 5, diagnosed: ["The test runner does not put the build on its path."] });
+    expect(result.stuck).toBeUndefined();
+    expect(asked.filter((turn) => turn.role === "debugger")).toHaveLength(1);
+    expect(asked.filter((turn) => turn.role === "conformance agent" && turn.prompt.includes("<root cause>"))).toHaveLength(1);
+  });
+
+  it("stops without another repair turn when the debugger identifies a missing machine dependency", async () => {
+    onFailure = "touch tests";
+    debuggerSays = () => ({ root_cause: "The system lacks libexample.", fix: "Install libexample.", at_fault: "machine" });
+    const { EnvironmentError, describeEnvironmentError } = await import("../../src/sandbox/environment-error.ts");
+    const error = await stopped();
+    expect(error).toBeInstanceOf(EnvironmentError);
+    expect(describeEnvironmentError(error as InstanceType<typeof EnvironmentError>)).toContain("libexample");
+    expect(asked.at(-1)?.role).toBe("debugger");
     expect(existsSync(join(testsDir, "test_conformance_hello.py"))).toBe(false);
   });
 
@@ -647,7 +702,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
       ],
     };
     const diff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n";
-    const result = await renderConformanceTests({ plainFile: join(root, "app.plain"), buildDir: codeDir, conformanceDir: testsDir, diff, recorded });
+    const result = await regenerateConformanceTests({ plainFile: join(root, "app.plain"), buildDir: codeDir, conformanceDir: testsDir, diff, recorded });
     expect(result.passed).toBe(true);
     const sentBack = asked.find((turn) => turn.role === "conformance agent" && turn.prompt.includes("These labels name no functional spec"))!;
     expect(sentBack.prompt).toContain(`- test_gone.py: "acceptance scenario waves of app:print-hello"`);
@@ -661,7 +716,7 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     const diff = "--- a/app.plain\n+++ b/app.plain\n@@ -1 +1 @@\n-The app prints hi.\n+The app prints hello.\n+The app takes no arguments.\n";
     onFailure = "touch tests";
     extraLabels = ["# conformance tests of app:take-no-arguments", "# acceptance scenario no-arguments of app:take-no-arguments"];
-    await renderConformanceTests({ plainFile: join(root, "app.plain"), buildDir: codeDir, conformanceDir: testsDir, diff, maxRounds: 5 });
+    await regenerateConformanceTests({ plainFile: join(root, "app.plain"), buildDir: codeDir, conformanceDir: testsDir, diff, maxRounds: 5 });
     const both =
       "<acceptance tests>\nacceptance scenario prints-hello of app:print-hello:\nRunning the app prints hello and exits 0.\n\nacceptance scenario no-arguments of app:take-no-arguments:\nRunning the app with no arguments exits 0.\n</acceptance tests>";
     expect(asked.find((turn) => turn.role === "conformance agent")!.prompt).toContain(both);

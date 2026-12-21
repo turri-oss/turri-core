@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { slashed } from "../../src/project/paths.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { renderConformanceTests } from "../../src/conformance/conformance.ts";
+import { regenerateConformanceTests } from "../../src/conformance/conformance.ts";
 import { runConformanceScript } from "../../src/workbench/test-scripts.ts";
 import { testPlainFile, writePlain } from "../support/index.ts";
 
@@ -119,33 +119,33 @@ describe("the harness's run of the conformance testing script", () => {
   });
 });
 
-describe("renderConformanceTests", () => {
-  it("refuses to run before the functionality has been rendered", async () => {
-    await expect(renderConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true })).rejects.toThrow("Nothing to test");
+describe("regenerateConformanceTests", () => {
+  it("refuses to run before the functionality has been regenerated", async () => {
+    await expect(regenerateConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true })).rejects.toThrow("Nothing to test");
   });
 
   it("points at the command that builds the code when the build is missing", async () => {
-    await expect(renderConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true })).rejects.toThrow(
+    await expect(regenerateConformanceTests({ plainFile: SIMPLE, funcId: "simple-functionality", buildDir, dryRun: true })).rejects.toThrow(
       `turri regenerate ${relative(process.cwd(), SIMPLE)}`,
     );
   });
 
   it("rejects an unknown functionality id", async () => {
     writeFileSync(join(buildDir, "app.py"), "print('x')");
-    await expect(renderConformanceTests({ plainFile: SIMPLE, funcId: "no-such-thing", buildDir, dryRun: true })).rejects.toThrow(
+    await expect(regenerateConformanceTests({ plainFile: SIMPLE, funcId: "no-such-thing", buildDir, dryRun: true })).rejects.toThrow(
       "Functionality no-such-thing does not exist. Available: simple-functionality.",
     );
   });
 
   it("rejects a file that is not a .plain file", async () => {
-    await expect(renderConformanceTests({ plainFile: "README.md", dryRun: true })).rejects.toThrow("Expected a .plain file");
+    await expect(regenerateConformanceTests({ plainFile: "README.md", dryRun: true })).rejects.toThrow("Expected a .plain file");
   });
 
   it("refuses a functional spec with no scenarios - an empty test plain file has nothing to test", async () => {
     writeFileSync(join(buildDir, "app.py"), "print('x')");
     writePlain(project, "withreqs.plain", WITH_TEST_REQS);
     await expect(
-      renderConformanceTests({ plainFile: join(project, "withreqs.plain"), funcId: "simple-functionality", buildDir, conformanceDir, dryRun: true }),
+      regenerateConformanceTests({ plainFile: join(project, "withreqs.plain"), funcId: "simple-functionality", buildDir, conformanceDir, dryRun: true }),
     ).rejects.toThrow("withreqs:simple-functionality has no scenarios - no test plain file - so there is nothing to test");
   });
 
@@ -163,7 +163,7 @@ describe("renderConformanceTests", () => {
         join(project, "tests", "withreqs", "simple-functionality.plain"),
         testPlainFile("withreqs", "simple-functionality", { conformance: ["# runs\nIt runs and exits 0."], acceptance: ["# greets\nIt prints a greeting."] }),
       );
-      const result = await renderConformanceTests({
+      const result = await regenerateConformanceTests({
         plainFile: join(project, "withreqs.plain"),
         funcId: "simple-functionality",
         buildDir,
