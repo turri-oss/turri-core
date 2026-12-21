@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { guardRepeats, REFUSED_BEFORE_STOP, REPEATS_ALLOWED, REPEATS_BEFORE_STOP, withOnlyTools } from "../../src/agent/pi.ts";
+import { guardRepeats, REFUSED_BEFORE_STOP, REPEATS_ALLOWED, REPEATS_BEFORE_STOP, withOnlyTools } from "../../src/agent/tool-guard.ts";
 
 /** An ls that counts what it really ran, and a session that says when it was stopped. */
 function setUp() {
@@ -149,7 +149,8 @@ describe("an agent whose calls keep failing", () => {
   }
 
   it("has its turn stopped when one tool's calls fail again and again - refused arguments never reach any tool's own guard", async () => {
-    const { ask, FAILURES_BEFORE_STOP } = await import("../../src/agent/pi.ts");
+    const { ask } = await import("../../src/agent/pi.ts");
+    const { FAILURES_BEFORE_STOP } = await import("../../src/agent/tool-guard.ts");
     const { session, aborted } = failingSession(Array.from({ length: 3000 }, () => ({ toolName: "update_notes", isError: true })));
     await ask(session, "Write the conformance tests.");
     expect(FAILURES_BEFORE_STOP).toBe(10);

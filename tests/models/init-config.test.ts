@@ -24,7 +24,8 @@ import {
   type Vendor,
 } from "../../src/models/init-config.ts";
 import { DEFAULTS, defaultParallelJobs, globalModels, withModels } from "../../src/project/config-template.ts";
-import { DEFAULT_COMPACT_AT, DEFAULT_TURN_LIMIT_MS } from "../../src/agent/pi.ts";
+import { DEFAULT_COMPACT_AT } from "../../src/agent/compaction.ts";
+import { DEFAULT_TURN_LIMIT_MS } from "../../src/agent/pi.ts";
 import { DEFAULT_LEDGER_KEEP_MB } from "../../src/ledger/ledger.ts";
 import { MAX_LINES_PER_JOB, MAX_SPECS_PER_JOB } from "../../src/plan/chunk-plan.ts";
 

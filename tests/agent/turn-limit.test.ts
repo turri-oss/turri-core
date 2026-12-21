@@ -238,7 +238,7 @@ describe("a provider that fails for a moment", () => {
 describe("the reasoning effort turri sends itself", () => {
   const luna = { api: "bedrock-converse-stream", id: "global.openai.gpt-6-luna", reasoning: true };
   it("goes to OpenAI's models on Bedrock as the session's thinking level - pi sends them none", async () => {
-    const { withReasoningEffort } = await import("../../src/agent/pi.ts");
+    const { withReasoningEffort } = await import("../../src/agent/provider-payload.ts");
     expect(withReasoningEffort({ modelId: "x", additionalModelRequestFields: { a: 1 } }, luna, "high")).toEqual({
       modelId: "x",
       additionalModelRequestFields: { a: 1, reasoning: { effort: "high" } },
@@ -247,7 +247,7 @@ describe("the reasoning effort turri sends itself", () => {
     expect(withReasoningEffort({}, luna, "off")).toEqual({ additionalModelRequestFields: { reasoning: { effort: "none" } } });
   });
   it("leaves every other model's request as pi built it", async () => {
-    const { withReasoningEffort } = await import("../../src/agent/pi.ts");
+    const { withReasoningEffort } = await import("../../src/agent/provider-payload.ts");
     const payload = { additionalModelRequestFields: { thinking: { type: "adaptive" } } };
     expect(withReasoningEffort(payload, { api: "bedrock-converse-stream", id: "eu.anthropic.claude-sonnet-5", reasoning: true }, "high")).toBe(payload);
     expect(withReasoningEffort(payload, { api: "google-generative-ai", id: "gemini-3.8-flash", reasoning: true }, "high")).toBe(payload);
@@ -293,7 +293,7 @@ describe("a turn turri stops itself", () => {
 
   it("after failed calls in a row ends as any turn ends - not as a provider error - so the caller's fallback runs", async () => {
     const { onModelEvent } = await import("../../src/context/activity.ts");
-    const { FAILURES_BEFORE_STOP } = await import("../../src/agent/pi.ts");
+    const { FAILURES_BEFORE_STOP } = await import("../../src/agent/tool-guard.ts");
     const events: unknown[] = [];
     const stop = onModelEvent((event) => events.push(event));
     const { session, aborted } = failingSession(FAILURES_BEFORE_STOP + 5);
@@ -323,7 +323,7 @@ describe("a turn turri stops itself", () => {
   });
 
   it("for the same call made again and again ends as any turn ends too", async () => {
-    const { guardRepeats, REPEATS_BEFORE_STOP } = await import("../../src/agent/pi.ts");
+    const { guardRepeats, REPEATS_BEFORE_STOP } = await import("../../src/agent/tool-guard.ts");
     const { session, emit } = failingSession(0);
     let aborted = false;
     const tool = { name: "read", label: "read", description: "", parameters: {}, execute: async () => ({ content: [{ type: "text", text: "same" }] }) };

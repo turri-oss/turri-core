@@ -27,8 +27,8 @@ const markers: Array<string[] | undefined> = [];
 
 const tool = (session: StubSession, name: string) => session.tools.find((candidate) => candidate.name === name)!;
 
-vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/agent/pi.ts")>();
+vi.mock("../../src/agent/index.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/agent/index.ts")>();
   return {
     ...actual,
     createExecutor: async (opts: { customTools: Tool[]; task?: string; label?: string; model?: string }) => {
@@ -124,7 +124,7 @@ afterEach(() => {
  */
 async function pulses(run: () => Promise<void>, what = (name: string) => `Adds ${name}(), which returns 1.`) {
   let pulse = 0;
-  const { ask, BEGIN } = await import("../../src/agent/pi.ts");
+  const { ask, BEGIN } = await import("../../src/agent/index.ts");
   const original = vi.mocked(ask).getMockImplementation()!;
   vi.mocked(ask).mockImplementation(async (session, prompt) => {
     if (prompt === BEGIN && "label" in session && typeof session.label === "string" && session.label.includes("coding agent")) {
@@ -276,7 +276,7 @@ describe("regenerating from scratch in a folder built into", () => {
   it("gives the take-out 30 seconds, then ends its turn and goes on to the build", async () => {
     vi.useFakeTimers();
     try {
-      const { ask } = await import("../../src/agent/pi.ts");
+      const { ask } = await import("../../src/agent/index.ts");
       let finish: () => void = () => undefined;
       vi.mocked(ask).mockImplementationOnce(() => new Promise<string>((resolve) => (finish = () => resolve("Stopped."))));
       const going = takeOut({ buildDir: app, moduleName: "a", specs: ["a:one"], map: { "a:one": { "one.py": "Adds one()." } } });

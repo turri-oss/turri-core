@@ -10,11 +10,11 @@ export {
   inheritProviders,
   inheritThinkingLevel,
   refuseIfModelIsBlind,
-  stopTurn,
   timeTurns,
-  withCacheLifetimes,
   type TurnOptions,
 } from "./pi.ts";
+export { stopTurn } from "./turn-state.ts";
+export { withCacheLifetimes } from "./provider-payload.ts";
 export { changedFiles, plainEditableFiles, plainWriteTools } from "./plain-files.ts";
 export { beginCapture, captureConsole, describeCaptured } from "./quiet.ts";
 export { askedForCommandLine, refusal, selfInvocation, skillShell, TOOLS_NOT_CLI } from "./self-invocation.ts";
