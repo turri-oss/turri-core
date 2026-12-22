@@ -8,18 +8,17 @@
 # - uses a small temporary scratch folder in /tmp ONLY for generated conformance configs, test-results output,
 #   and any conformance-only packages missing from <codebase_folder>/node_modules, so zero untracked debris is
 #   written into either <codebase_folder> or <conformance_tests_folder>;
-# - prunes <conformance_tests_folder> ($2), .turri/, and the ***plain project folder when checking <codebase_folder>
-#   for misplaced conformance tests, since $2 and plain/ live inside $1 in a `build-into:` project.
+# - discovers only tests from $2, leaving the application's existing tests alone.
 #
 # Portable across macOS (bash 3.2), Linux, and Windows (Git Bash).
-# Exit codes: 0 pass; 1 zero tests discovered or misplaced conformance tests in $1; 2 missing folder;
+# Exit codes: 0 pass; 1 zero tests discovered; 2 missing folder;
 # 69 bad usage / missing toolchain / unrecoverable setup error; 80 suite passed and only static checks of the tests failed;
 # any other non-zero code is the test runner's own.
 
 UNRECOVERABLE_ERROR_EXIT_CODE=69
 STATIC_CHECKS_FAILED=80
 
-echo "===== [1/8] Toolchain check ====="
+echo "===== [1/7] Toolchain check ====="
 for TOOL in node npm; do
   if ! command -v "$TOOL" >/dev/null 2>&1; then
     echo "Error: $TOOL is not installed (PATH=$PATH)."
@@ -29,7 +28,7 @@ done
 echo "node: $(command -v node) ($(node --version))"
 echo "npm:  $(command -v npm) ($(npm --version))"
 
-echo "===== [2/8] Argument validation ====="
+echo "===== [2/7] Argument validation ====="
 if [ -z "${1:-}" ] || [ -z "${2:-}" ]; then
   echo "Error: both a codebase folder and a conformance tests folder are required."
   echo "Usage: $0 <codebase_folder> <conformance_tests_folder>"
@@ -46,51 +45,13 @@ CONFORMANCE_TESTS_FOLDER="$(cd "$2" 2>/dev/null && pwd)" || {
 echo "Codebase folder (in place): $BUILD_FOLDER"
 echo "Conformance tests folder:   $CONFORMANCE_TESTS_FOLDER"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
-if [ "$(basename "$SCRIPT_DIR")" = "test_scripts" ]; then
-  PLAIN_PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-else
-  PLAIN_PROJECT_DIR="$SCRIPT_DIR"
-fi
-if [ ! -f "$PLAIN_PROJECT_DIR/config.turri.yaml" ] && [ -d "$BUILD_FOLDER/plain" ]; then
-  PLAIN_PROJECT_DIR="$BUILD_FOLDER/plain"
-fi
-
-echo "===== [3/8] Check for misplaced conformance tests in codebase ====="
-# Prune $CONFORMANCE_TESTS_FOLDER ($2), $PLAIN_PROJECT_DIR, .turri, .git and dependency/build folders so
-# an in-place codebase holding $2 and plain/ never trips on its own real conformance suite or plain specs.
-CANDIDATE_FILES="$(mktemp "/tmp/turri_conformance_scan.XXXXXX")" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
-find "$BUILD_FOLDER" \
-  \( -path "$CONFORMANCE_TESTS_FOLDER" -o -path "$PLAIN_PROJECT_DIR" \
-     -o -name .git -o -name .turri -o -name .plaingit \
-     -o -name node_modules -o -name .venv -o -name venv -o -name target -o -name dist -o -name build \) -prune \
-  -o -type f ! -name ".turri*" -print > "$CANDIDATE_FILES" 2>/dev/null
-
-MISPLACED_BY_LABEL=""
-if [ -s "$CANDIDATE_FILES" ]; then
-  MISPLACED_BY_LABEL="$(tr '\n' '\0' < "$CANDIDATE_FILES" | xargs -0 grep -lE "(conformance tests|(conformance|acceptance) scenario [a-z0-9-]+) of [^[:space:]:]+:[a-z0-9-]+" 2>/dev/null || true)"
-fi
-MISPLACED_BY_NAME="$(find "$BUILD_FOLDER" \
-  \( -path "$CONFORMANCE_TESTS_FOLDER" -o -path "$PLAIN_PROJECT_DIR" \
-     -o -name .git -o -name .turri -o -name .plaingit \
-     -o -name node_modules -o -name .venv -o -name venv -o -name target -o -name dist -o -name build \) -prune \
-  -o -type f ! -name ".turri*" \( -ipath "*conformance*" -o -ipath "*acceptance*" \) -iname "*test*" -print 2>/dev/null || true)"
-rm -f "$CANDIDATE_FILES"
-
-MISPLACED="$(printf "%s\n%s\n" "$MISPLACED_BY_LABEL" "$MISPLACED_BY_NAME" | sed '/^$/d' | sort -u)"
-if [ -n "$MISPLACED" ]; then
-  printf "Error: conformance tests found in the codebase folder %s - they belong in the conformance tests folder %s:\n%s\n" \
-    "$BUILD_FOLDER" "$CONFORMANCE_TESTS_FOLDER" "$MISPLACED" >&2
-  exit 1
-fi
-echo "None found outside $CONFORMANCE_TESTS_FOLDER."
-
-echo "===== [4/8] Scratch folder for conformance runner configs & artifacts ====="
+# The harness checks placement against the application's pre-pulse inventory. Run only $2.
+echo "===== [3/7] Scratch folder for conformance runner configs & artifacts ====="
 SCRATCH_DIR="$(mktemp -d "/tmp/node_conformance_$(basename "$BUILD_FOLDER").XXXXXX")" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
 trap 'chmod -R u+w "$SCRATCH_DIR" 2>/dev/null; rm -rf "$SCRATCH_DIR"' EXIT
 echo "Scratch folder (configs & outputs only; codebase stays in place): $SCRATCH_DIR"
 
-echo "===== [5/8] Ensure codebase dependencies & conformance tools ====="
+echo "===== [4/7] Ensure codebase dependencies & conformance tools ====="
 SECONDS=0
 if [ ! -f "$BUILD_FOLDER/package.json" ]; then
   echo "Error: no package.json in $BUILD_FOLDER."
@@ -152,12 +113,13 @@ else
 fi
 echo "Requirements setup completed in ${SECONDS} seconds (NODE_PATH=$NODE_PATH)"
 
-echo "===== [6/8] Static checks of the conformance tests ====="
+echo "===== [5/7] Static checks of the conformance tests ====="
 cd "$SCRATCH_DIR" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
 ln -s "$CONFORMANCE_TESTS_FOLDER" "$SCRATCH_DIR/conformance"
 
 cat > "$SCRATCH_DIR/conformance.eslint.config.mjs" <<'EOF'
-import tseslint from 'typescript-eslint';
+import { createRequire } from 'node:module';
+const tseslint = createRequire(import.meta.url)('typescript-eslint');
 export default tseslint.config({ files: ['conformance/**/*.ts'], extends: [...tseslint.configs.recommended] });
 EOF
 
@@ -193,7 +155,7 @@ echo "+ $TSC_BIN -p $SCRATCH_DIR/tsconfig.conformance.json --pretty false"
 "$TSC_BIN" -p "$SCRATCH_DIR/tsconfig.conformance.json" --pretty false || CHECKS=1
 [ "$CHECKS" -eq 0 ] && echo "Static checks: passed" || echo "Static checks: FAILED - findings above"
 
-echo "===== [7/8] Run the conformance suite ====="
+echo "===== [6/7] Run the conformance suite ====="
 PORT="$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});')"
 export PORT
 echo "Serving $BUILD_FOLDER on port $PORT"
@@ -233,7 +195,7 @@ if echo "$OUTPUT" | grep -qE "No tests found|Total: 0 tests"; then
   exit 1
 fi
 
-echo "===== [8/8] Summary ====="
+echo "===== [7/7] Summary ====="
 if [ "$EXIT_CODE" -ne 0 ]; then
   STATUS=$EXIT_CODE
 elif [ "$CHECKS" -ne 0 ]; then

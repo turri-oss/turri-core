@@ -416,6 +416,41 @@ describe("an agent in a folder built into", () => {
 });
 
 describe("the testing scripts of a folder built into", () => {
+  it("the Node conformance runner requires an executed test in each file, including paths with spaces", async () => {
+    const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
+    const runner = join(PACKAGE_ROOT, "genome", "skills", "implement-conformance-testing-script", "assets", "node-test-suite.mjs");
+    const suite = join(app, "suite with spaces");
+    mkdirSync(suite);
+    const file = join(suite, "example case.test.ts");
+    const run = () => spawnSync(process.execPath, [runner, suite], { cwd: app, encoding: "utf8" });
+    expect(run().status).toBe(1);
+    writeFileSync(file, 'import test from "node:test";test("works",()=>{});');
+    const pass = run();
+    expect(pass.status, pass.stderr).toBe(0);
+    const another = join(suite, "another.test.ts");
+    for (const content of [
+      "export {};",
+      'import test from "node:test";test.skip("ignored",()=>{});',
+      'import test from "node:test";test("fails",()=>{throw Error("expected")});',
+    ]) {
+      writeFileSync(another, content);
+      expect(run().status, content).toBe(1);
+    }
+  });
+
+  it("tells the unit script which suite to exclude even when the project lives outside the application", async () => {
+    const { runUnitScript } = await import("../../src/workbench/test-scripts.ts");
+    const external = join(root, "other project");
+    mkdirSync(external);
+    writeFileSync(join(external, "config.turri.yaml"), "build-into: ../app\n");
+    const place = buildIntoOf(external)!;
+    const script = join(external, "run_unittests.sh");
+    writeFileSync(script, 'echo "suite=$TURRI_CONFORMANCE_REL project=$TURRI_PROJECT_REL"\n');
+    chooseTests(place, "conformance_tests_2");
+    const result = await runUnitScript(app, script);
+    expect(result.output.trim()).toBe("suite=conformance_tests_2 project=");
+  });
+
   it("run in place on the application folder by default so installed dependencies and caches are reused, and on a copy of the code alone when testing-scripts-run-on: copy is set", async () => {
     const { runConformanceScript, runOnCode, runUnitScript } = await import("../../src/workbench/test-scripts.ts");
     const { chooseTests } = await import("../../src/project/place.ts");
@@ -471,7 +506,7 @@ describe("the testing scripts of a folder built into", () => {
     expect(copiedConformance.output).not.toMatch(/\.\/plain\/|\.\/conformance\//);
   });
 
-  it("bundled existing-codebase TypeScript reference scripts reuse node_modules in place, exclude plain/.turri/conformance, and catch misplaced conformance tests without tripping on $2", async () => {
+  it("bundled existing-codebase TypeScript reference scripts reuse node_modules in place, exclude plain/.turri/conformance and leave placement to the pulse baseline", async () => {
     const { copyFileSync } = await import("node:fs");
     const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
     const { runConformanceScript, runUnitScript } = await import("../../src/workbench/test-scripts.ts");
@@ -525,6 +560,10 @@ describe("the testing scripts of a folder built into", () => {
       delete process.env.STUB_PRETTIER_EXIT;
     }
 
+    // The host has its own conformance examples. The script has no pre-pulse inventory; only the harness does.
+    writeFileSync(join(app, "guide.md"), "conformance scenario original of app:feature\n");
+    const { watchMisplacedTests } = await import("../../src/plan/test-kinds.ts");
+    const misplaced = watchMisplacedTests(app);
     // Conformance run in place: does not trip on conformance_tests/ inside app/, reuses node_modules, leaves no files in app/ or conformance_tests/.
     const conf = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });
     expect(conf.exitCode, conf.output).toBe(0);
@@ -532,14 +571,12 @@ describe("the testing scripts of a folder built into", () => {
     expect(existsSync(join(app, "tsconfig.conformance.json"))).toBe(false);
     expect(existsSync(join(app, "playwright.conformance.config.mjs"))).toBe(false);
 
-    // A misplaced conformance test written into src/ IS caught with exit 1.
+    // The same check used before running the suite catches a newly misplaced test, not the guide.
     writeFileSync(join(app, "src", "misplaced.test.ts"), "// conformance scenario wrong of c:store\n");
-    const misplaced = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });
-    expect(misplaced.exitCode).toBe(1);
-    expect(misplaced.output).toContain("conformance tests found in the codebase folder");
+    expect(misplaced()).toEqual(["src/misplaced.test.ts"]);
   });
 
-  it("bundled existing-codebase Python reference scripts reuse .venv in place, exclude plain/.turri/conformance, and catch zero-test or misplaced conformance runs", async () => {
+  it("bundled existing-codebase Python reference scripts reuse .venv in place, exclude plain/.turri/conformance, and catch zero-test conformance runs", async () => {
     const { copyFileSync } = await import("node:fs");
     const { PACKAGE_ROOT } = await import("../../src/system/environment.ts");
     const { runConformanceScript, runUnitScript } = await import("../../src/workbench/test-scripts.ts");

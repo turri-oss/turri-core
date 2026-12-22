@@ -7,7 +7,7 @@
 # - reuses the codebase's existing ./node_modules and incremental TypeScript build caches (*.tsbuildinfo),
 #   installing/syncing dependencies only when node_modules is missing or the manifest/lockfile is newer;
 # - excludes turri's non-code folders inside the codebase (.turri/, the ***plain project folder, and any
-#   conformance tests folder recorded in .turri/build-into/place.json) from static checks and test discovery;
+#   conformance tests folder supplied by turri) from static checks and test discovery;
 # - runs every static check the codebase has configured/installed and the unit tests, so one run reports both.
 #
 # Portable across macOS (bash 3.2), Linux, and Windows (Git Bash).
@@ -35,24 +35,9 @@ SOURCE_DIR="$(cd "$1" 2>/dev/null && pwd)" || {
 }
 echo "Codebase folder (in place): $SOURCE_DIR"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
-if [ "$(basename "$SCRIPT_DIR")" = "test_scripts" ]; then
-  PLAIN_PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-else
-  PLAIN_PROJECT_DIR="$SCRIPT_DIR"
-fi
-PLAIN_REL=""
-case "$PLAIN_PROJECT_DIR" in
-  "$SOURCE_DIR"/*) PLAIN_REL="${PLAIN_PROJECT_DIR#"$SOURCE_DIR"/}" ;;
-esac
-if [ -z "$PLAIN_REL" ] && [ -f "$SOURCE_DIR/plain/config.turri.yaml" ]; then
-  PLAIN_REL="plain"
-fi
-
-CONFORMANCE_REL=""
-if [ -f "$SOURCE_DIR/.turri/build-into/place.json" ]; then
-  CONFORMANCE_REL="$(sed -n 's/.*"tests"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SOURCE_DIR/.turri/build-into/place.json" 2>/dev/null | head -n 1)"
-fi
+# The project may live outside the application. Only non-empty paths are inside this build.
+PLAIN_REL="${TURRI_PROJECT_REL:-}"
+CONFORMANCE_REL="${TURRI_CONFORMANCE_REL:-}"
 echo "Excluded non-code folders: .turri${PLAIN_REL:+, $PLAIN_REL}${CONFORMANCE_REL:+, $CONFORMANCE_REL}"
 
 echo "===== [3/6] Enter codebase folder ====="

@@ -8,18 +8,17 @@
 # - uses a small temporary scratch folder in /tmp ONLY for pinned conformance static-check configs,
 #   mypy/pytest caches, and (only when the codebase's venv lacks pytest/ruff/mypy) a lightweight overlay
 #   venv linked to the codebase's site-packages via a .pth file so the codebase's venv is never mutated;
-# - prunes <conformance_tests_folder> ($2), .turri/, and the ***plain project folder when checking <codebase_folder>
-#   for misplaced conformance tests, since $2 and plain/ live inside $1 in a `build-into:` project.
+# - discovers only tests from $2, leaving the application's existing tests alone.
 #
 # Portable across macOS (bash 3.2), Linux, and Windows (Git Bash).
-# Exit codes: 0 pass; 1 zero tests discovered or misplaced conformance tests in $1; 2 missing folder;
+# Exit codes: 0 pass; 1 zero tests discovered; 2 missing folder;
 # 69 bad usage / missing toolchain / unrecoverable setup error; 80 suite passed and only static checks of the tests failed;
 # any other non-zero code is the test runner's own.
 
 UNRECOVERABLE_ERROR_EXIT_CODE=69
 STATIC_CHECKS_FAILED=80
 
-echo "===== [1/8] Toolchain check ====="
+echo "===== [1/7] Toolchain check ====="
 PYTHON=""
 for CANDIDATE in python3 python; do
   if command -v "$CANDIDATE" >/dev/null 2>&1 && "$CANDIDATE" -c "import sys; assert sys.version_info >= (3, 8)" >/dev/null 2>&1; then
@@ -34,7 +33,7 @@ fi
 [ -n "$PYTHON" ] && echo "Python: $PYTHON ($("$PYTHON" --version 2>&1))"
 command -v uv >/dev/null 2>&1 && echo "uv: $(command -v uv) ($(uv --version))"
 
-echo "===== [2/8] Argument validation ====="
+echo "===== [2/7] Argument validation ====="
 if [ -z "${1:-}" ] || [ -z "${2:-}" ]; then
   echo "Error: both a codebase folder and a conformance tests folder are required."
   echo "Usage: $0 <codebase_folder> <conformance_tests_folder>"
@@ -51,49 +50,13 @@ CONFORMANCE_TESTS_FOLDER="$(cd "$2" 2>/dev/null && pwd)" || {
 echo "Codebase folder (in place): $BUILD_FOLDER"
 echo "Conformance tests folder:   $CONFORMANCE_TESTS_FOLDER"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
-if [ "$(basename "$SCRIPT_DIR")" = "test_scripts" ]; then
-  PLAIN_PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-else
-  PLAIN_PROJECT_DIR="$SCRIPT_DIR"
-fi
-if [ ! -f "$PLAIN_PROJECT_DIR/config.turri.yaml" ] && [ -d "$BUILD_FOLDER/plain" ]; then
-  PLAIN_PROJECT_DIR="$BUILD_FOLDER/plain"
-fi
-
-echo "===== [3/8] Check for misplaced conformance tests in codebase ====="
-CANDIDATE_FILES="$(mktemp "/tmp/turri_conformance_scan.XXXXXX")" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
-find "$BUILD_FOLDER" \
-  \( -path "$CONFORMANCE_TESTS_FOLDER" -o -path "$PLAIN_PROJECT_DIR" \
-     -o -name .git -o -name .turri -o -name .plaingit \
-     -o -name node_modules -o -name .venv -o -name venv -o -name target -o -name dist -o -name build \) -prune \
-  -o -type f ! -name ".turri*" -print > "$CANDIDATE_FILES" 2>/dev/null
-
-MISPLACED_BY_LABEL=""
-if [ -s "$CANDIDATE_FILES" ]; then
-  MISPLACED_BY_LABEL="$(tr '\n' '\0' < "$CANDIDATE_FILES" | xargs -0 grep -lE "(conformance tests|(conformance|acceptance) scenario [a-z0-9-]+) of [^[:space:]:]+:[a-z0-9-]+" 2>/dev/null || true)"
-fi
-MISPLACED_BY_NAME="$(find "$BUILD_FOLDER" \
-  \( -path "$CONFORMANCE_TESTS_FOLDER" -o -path "$PLAIN_PROJECT_DIR" \
-     -o -name .git -o -name .turri -o -name .plaingit \
-     -o -name node_modules -o -name .venv -o -name venv -o -name target -o -name dist -o -name build \) -prune \
-  -o -type f ! -name ".turri*" \( -ipath "*conformance*" -o -ipath "*acceptance*" \) -iname "*test*" -print 2>/dev/null || true)"
-rm -f "$CANDIDATE_FILES"
-
-MISPLACED="$(printf "%s\n%s\n" "$MISPLACED_BY_LABEL" "$MISPLACED_BY_NAME" | sed '/^$/d' | sort -u)"
-if [ -n "$MISPLACED" ]; then
-  printf "Error: conformance tests found in the codebase folder %s - they belong in the conformance tests folder %s:\n%s\n" \
-    "$BUILD_FOLDER" "$CONFORMANCE_TESTS_FOLDER" "$MISPLACED" >&2
-  exit 1
-fi
-echo "None found outside $CONFORMANCE_TESTS_FOLDER."
-
-echo "===== [4/8] Scratch folder for conformance runner configs & caches ====="
+# The harness checks placement against the application's pre-pulse inventory. Run only $2.
+echo "===== [3/7] Scratch folder for conformance runner configs & caches ====="
 SCRATCH_DIR="$(mktemp -d "/tmp/python_conformance_$(basename "$BUILD_FOLDER").XXXXXX")" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
 trap 'chmod -R u+w "$SCRATCH_DIR" 2>/dev/null; rm -rf "$SCRATCH_DIR"' EXIT
 echo "Scratch folder (configs & caches only; codebase stays in place): $SCRATCH_DIR"
 
-echo "===== [5/8] Ensure codebase venv & conformance tools ====="
+echo "===== [4/7] Ensure codebase venv & conformance tools ====="
 SECONDS=0
 unset PYTHONPATH PYTHONHOME
 export PYTHONDONTWRITEBYTECODE=1
@@ -159,7 +122,7 @@ fi
 export PYTHONPATH="$BUILD_FOLDER"
 echo "Requirements setup completed in ${SECONDS} seconds (tools: $VENV_BIN)"
 
-echo "===== [6/8] Static checks of the conformance tests ====="
+echo "===== [5/7] Static checks of the conformance tests ====="
 cd "$SCRATCH_DIR" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
 cat > "$SCRATCH_DIR/conformance-mypy.ini" <<'INI'
 [mypy]
@@ -177,7 +140,7 @@ echo "+ $VENV_BIN/mypy --config-file $SCRATCH_DIR/conformance-mypy.ini --cache-d
 "$VENV_BIN/mypy" --config-file "$SCRATCH_DIR/conformance-mypy.ini" --cache-dir "$SCRATCH_DIR/mypy_cache" --no-color-output --show-column-numbers "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
 [ "$CHECKS" -eq 0 ] && echo "Static checks: passed" || echo "Static checks: FAILED - findings above"
 
-echo "===== [7/8] Run the conformance suite ====="
+echo "===== [6/7] Run the conformance suite ====="
 # `-c /dev/null` keeps any pytest/pyproject testpaths in the codebase from widening discovery beyond $CONFORMANCE_TESTS_FOLDER;
 # basetemp and cache_dir stay inside $SCRATCH_DIR so $CONFORMANCE_TESTS_FOLDER and $BUILD_FOLDER stay clean.
 echo "+ $VENV_BIN/python -m pytest -c /dev/null --basetemp=$SCRATCH_DIR/pytest_tmp -o cache_dir=$SCRATCH_DIR/pytest_cache $CONFORMANCE_TESTS_FOLDER"
@@ -191,7 +154,7 @@ if [ "$EXIT_CODE" -eq 5 ] || echo "$OUTPUT" | grep -qE "collected 0 items|no tes
   exit 1
 fi
 
-echo "===== [8/8] Summary ====="
+echo "===== [7/7] Summary ====="
 if [ "$EXIT_CODE" -ne 0 ]; then
   STATUS=$EXIT_CODE
 elif [ "$CHECKS" -ne 0 ]; then
