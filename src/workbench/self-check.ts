@@ -5,7 +5,7 @@ import { Type } from "typebox";
 import { workDiff } from "../codebase/index.ts";
 import { isWithin } from "../project/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
-import { lastPassingMs, runOnCode, scriptsRunInPlace, type ScriptRun } from "./test-scripts.ts";
+import { lastPassingMs, runOnCode, scriptLimitMs, scriptsRunInPlace, type ScriptRun } from "./test-scripts.ts";
 
 /**
  * Tools an agent checks its own work with, before the harness and the reviewer do: the diff the reviewer is shown, and
@@ -49,13 +49,12 @@ const outputOf = (run: ScriptRun) => `${run.command} exited ${run.exitCode}${run
 export const CAN_IT_FAIL_RUNS = 6;
 
 /**
- * How long a can_it_fail run may take: three times the last passing run of the unit tests on this code, within 15 and
- * 60 seconds - 60 before one has passed. A bug put in the code often makes it loop or wait for ever: that is found out
- * in a short time, not the whole limit of a test run, and well within the agent's turn.
+ * Allow three times the last passing run, at least 15 seconds, or a minute before the first pass.
+ * A slow suite needs more than a minute even without a mutation. Always respect the script's own limit.
  */
 export function canItFailLimitMs(buildDir: string, script: string): number {
   const last = lastPassingMs(buildDir, script);
-  return last === undefined ? 60_000 : Math.min(Math.max(last * 3, 15_000), 60_000);
+  return Math.min(scriptLimitMs(buildDir), last === undefined ? 60_000 : Math.max(last * 3, 15_000));
 }
 
 /**
@@ -118,7 +117,7 @@ export function createCanItFailTool(options: { buildDir: string; script: string;
       }
       const verdict =
         run.timedOut === true
-          ? `The unit tests did not finish in ${Math.round(run.timeoutMs / 1000)}s with ${file} changed: the bug makes the code hang - a loop that never ends, a wait for something that never comes. That shows the code breaks, not that a test catches it: the tests hang too. Put in a bug that makes a result wrong instead - a value, a status, a field - and check again.`
+          ? `The unit tests did not finish in ${Math.round(run.timeoutMs / 1000)}s with ${file} changed. The result is inconclusive: the suite may be slow or the change may have made it hang. A timeout does not show that a test caught the bug.`
           : run.exitCode === 0
             ? `Every unit test passes with ${file} changed: no test catches this bug. A test that should - one for the behaviour this code is for - does not check what it says.`
             : `The unit tests fail with ${file} changed: something catches it. Check in the output below that a test's assertion caught it - a failure only because the copy no longer builds or imports says nothing about the tests.`;

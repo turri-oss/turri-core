@@ -165,6 +165,15 @@ export function setScriptTimeoutForTests(ms: number | undefined): void {
   scriptTimeoutMs = ms;
 }
 
+/** Whether the testing scripts run on the code in `buildDir` itself, not on a copy of it. */
+export function scriptsRunInPlace(buildDir: string): boolean {
+  return projectOfBuild(buildDir).inPlace;
+}
+
+export function scriptLimitMs(buildDir: string): number {
+  return scriptTimeoutMs ?? commandTimeoutMs(projectOfBuild(buildDir).root);
+}
+
 /**
  * The project a build belongs to - the folder above its `plain_modules`, or the project that builds into it, where the
  * testing scripts' own paths start - and whether they run on the code in place (the default), rather than on a fresh
@@ -172,11 +181,6 @@ export function setScriptTimeoutForTests(ms: number | undefined): void {
  * folder, reusing its installed dependencies and build caches; on a copy (`testing-scripts-run-on: copy`), the copy
  * leaves out what is not its code - the ***plain project and the conformance tests folder (`listFiles`).
  */
-/** Whether the testing scripts run on the code in `buildDir` itself, not on a copy of it. */
-export function scriptsRunInPlace(buildDir: string): boolean {
-  return projectOfBuild(buildDir).inPlace;
-}
-
 function projectOfBuild(buildDir: string): { root: string; inPlace: boolean } {
   const place = placeOfCode(buildDir);
   if (place !== undefined) {
@@ -211,7 +215,7 @@ async function runScript(
   options: { limitMs?: number; named?: string; mutated?: boolean } = {},
 ): Promise<ScriptRun> {
   // How long a test run may take: the project's command time limit (`command-timeout`). Over it, the run counts as failed.
-  const timeoutMs = options.limitMs ?? scriptTimeoutMs ?? commandTimeoutMs(projectOfBuild(logDir).root);
+  const timeoutMs = options.limitMs ?? scriptLimitMs(logDir);
   const started = Date.now();
   // Where and how it runs, for the log: how it ended is what the activity says.
   reportLogNote(

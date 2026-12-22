@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordHistory } from "../../src/codebase/lineage.ts";
-import { createCanItFailTool, createMyDiffTool, selfCheckNote } from "../../src/workbench/self-check.ts";
+import { canItFailLimitMs, createCanItFailTool, createMyDiffTool, selfCheckNote } from "../../src/workbench/self-check.ts";
+import * as scripts from "../../src/workbench/test-scripts.ts";
 import { unitReviewTask } from "../../src/review/unit-review.ts";
 
 let root: string;
@@ -20,6 +21,17 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const text = (result: { content: Array<{ type: string; text?: string }> }) => result.content.map((part) => part.text ?? "").join("");
 const call = async (tool: { execute: (...args: never[]) => unknown }, params: object) =>
   text(await (tool.execute as (...args: unknown[]) => Promise<{ content: Array<{ type: string; text?: string }> }>)("id", params, undefined, undefined, {}));
+
+it("gives a mutation the time a slow passing suite needs, within the project's command limit", ({ onTestFinished }) => {
+  writeFileSync(join(root, "config.turri.yaml"), "command-timeout: 600\n");
+  const last = vi.spyOn(scripts, "lastPassingMs").mockReturnValue(161_000);
+  onTestFinished(() => {
+    last.mockRestore();
+  });
+  expect(canItFailLimitMs(code, "unit.sh")).toBe(483_000);
+  last.mockReturnValue(300_000);
+  expect(canItFailLimitMs(code, "unit.sh")).toBe(600_000);
+});
 
 describe("my_diff", () => {
   it("shows the work as the reviewer is shown it: the code folder from the commit the work started from, a new file whole", async () => {
@@ -98,7 +110,7 @@ describe("can_it_fail", () => {
       expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe(source);
     }, 300_000);
 
-    it("gives up soon on a bug that makes the code hang, and says it hung - never that a test caught it", async () => {
+    it("gives up soon on a bug that makes the code hang, and reports an inconclusive result - never that a test caught it", async () => {
       const { runUnitScript } = await import("../../src/workbench/test-scripts.ts");
       writeFileSync(join(code, "calc.sh"), "add() { echo $(( $1 + $2 )); }\n");
       const script = join(root, "test_scripts", "run_unittests.sh");
@@ -112,7 +124,7 @@ describe("can_it_fail", () => {
         find: "echo $(( $1 + $2 ))",
         replace: "while true; do :; done",
       });
-      const limit = Number(/did not finish in (\d+)s with calc\.sh changed: the bug makes the code hang/.exec(hung)?.[1]);
+      const limit = Number(/did not finish in (\d+)s with calc\.sh changed\. The result is inconclusive/.exec(hung)?.[1]);
       expect(limit).toBeGreaterThanOrEqual(15);
       expect(limit).toBeLessThanOrEqual(60);
       expect(hung).not.toContain("something catches it");
@@ -161,7 +173,7 @@ describe("can_it_fail, the testing scripts run in place", () => {
     expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe(source);
   }, 60_000);
 
-  it("puts the file back after a bug that makes the code hang, and says it hung - never that a test caught it", async () => {
+  it("puts the file back after a bug that makes the code hang, and reports an inconclusive result - never that a test caught it", async () => {
     const { runUnitScript } = await import("../../src/workbench/test-scripts.ts");
     // A passing run in place first: the limit is three times as long as it took, and never under 15 seconds.
     expect((await runUnitScript(code, script)).exitCode).toBe(0);
@@ -170,7 +182,7 @@ describe("can_it_fail, the testing scripts run in place", () => {
       find: "echo $(( $1 + $2 ))",
       replace: "while true; do :; done",
     });
-    expect(hung).toMatch(/did not finish in 15s with calc\.sh changed: the bug makes the code hang/);
+    expect(hung).toMatch(/did not finish in 15s with calc\.sh changed\. The result is inconclusive/);
     expect(hung).not.toContain("something catches it");
     expect(readFileSync(join(code, "calc.sh"), "utf8")).toBe(source);
   }, 120_000);
