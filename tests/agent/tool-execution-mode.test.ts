@@ -49,7 +49,6 @@ const { maskToolResults } = await import("../../src/context/masking.ts");
 const { clearOfStop } = await import("../../src/context/activity.ts");
 const { createCopyResourceTool } = await import("../../src/regenerate/resources.ts");
 const { createSpecConflictTool } = await import("../../src/conformance/spec-conflict.ts");
-const { chooseTestsFolder } = await import("../../src/conformance/tests-folder.ts");
 const { createUnitReviewer } = await import("../../src/review/unit-review.ts");
 const { createTestReviewer } = await import("../../src/review/conformance-review.ts");
 const { arbitrateReview } = await import("../../src/review/arbiter.ts");
@@ -320,7 +319,6 @@ describe("tool execution mode declarations", () => {
     await debugFailure({ buildDir: codeDir, task: "memento", times: 3, script: "run_unittests.sh", failure: "boom", label: "app" });
     await diagnoseFailure({ job: { id: "j1", kind: "regenerate", summary: "app" }, failures: ["boom"], projectDir: project, harnessDir: project });
     await repairTestingScript({ job: { id: "j1", summary: "app" }, fault: { why: "boom" }, projectDir: project, harnessDir: PACKAGE_ROOT });
-    await chooseTestsFolder({ place: { code: codeDir, plain: project, state: join(project, ".turri", "place") } as never, label: "app" });
     await runLaunchAgent({
       launch: {
         id: "l1",
@@ -386,7 +384,6 @@ describe("tool execution mode declarations", () => {
       "submit_ruling",
       "submit_diagnosis",
       "submit_script_repair",
-      "submit_tests_folder",
       "submit_launch",
       SUBMIT_PULSE_CHECKPOINT,
       SUBMIT_SUBAGENT_RESULT,

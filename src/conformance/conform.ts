@@ -3,9 +3,10 @@ import { abandonWork, sectionsOf, startWork } from "../codebase/index.ts";
 import { reportLogNote, reportStage, unitOf } from "../context/index.ts";
 import { getFrids, TEST_REQUIREMENTS, type MarshalledPlainSource } from "../plain/index.ts";
 import { missingTestLabels, type JobCases } from "../plan/index.ts";
-import { findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
+import { placeOfCode, findTestScripts, projectRootFor, requireTestScripts, slashed } from "../project/index.ts";
 import { preparePlainDiff, describeStop, mementoGapsText, type PlainDiffInput } from "../regenerate/index.ts";
 import { gapMark, gapsSince, type MementoGap } from "../workbench/index.ts";
+import { chooseTestsFolder } from "./tests-folder.ts";
 import { conformanceDirOf, notLandedWhy, regenerateConformanceTests, type RegenerateConformanceTestsResult } from "./conformance.ts";
 
 /**
@@ -81,7 +82,8 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
   reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
 
   const buildDir = tip.buildDir;
-  const conformanceDir = conformanceDirOf(tip);
+  const place = placeOfCode(buildDir);
+  const conformanceDir = place ? chooseTestsFolder(place, scripts.unit) : conformanceDirOf(tip);
   // From the codebase's last commit, the tests' too: the change is made to the last known good
   // state, not to what an interrupted run left half-written. The tests and the whole suite are
   // one unit, landed whole or undone whole.

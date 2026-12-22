@@ -48,7 +48,7 @@ Write conformance tests for {{functionality}}.
 {{/if}}
 - Write them in your working directory - the module's tests folder - and nowhere else: never in the
   code folder, never beside the unit tests. That folder is the conformance suite; the harness runs it,
-  and nothing else, as one. When it runs, the tests are put together with a copy of the build, so refer
+  and nothing else, as one. The script may use the application in place or stage a copy. Refer
   to the built files by the paths in <files in the build>, resolved against the current working
   directory rather than against your test file's own location. The tests' own files - a linked resource's
   copy among them - are in this folder, found from the test file's own location.
@@ -86,7 +86,14 @@ Write conformance tests for {{functionality}}.
   that comment updated in the same edit - or given one, when it has none; a file you add opens with one too.
 - The code's unit tests are kept passing: run them with run_unit_tests after you change the code. Where a
   conformance test found what the unit tests missed, make it show in a unit test too. Write no conformance
-  test in the code folder, and remove a unit test only when it asserts nothing meaningful - saying which and why.
+  test in the code folder.
+{{#if buildInto}}
+- The application's existing tests, build manifests, verification configuration and ignore rules are fixed.
+  Add regression tests in new files and fix the implementation. If the suite collides with the application's
+  checks, report the tooling problem. Never change discovery or suppress a check.
+{{else}}
+- Remove a unit test only when it asserts nothing meaningful - saying which and why.
+{{/if}}
 - What the memento leaves open - a name, coordinates, a version, a path, a package, a port, a format - is
   what the code already has: the tests follow it. Keep the build's identity as it is - its name, coordinates,
   version, package and main class - unless the memento asks for another.

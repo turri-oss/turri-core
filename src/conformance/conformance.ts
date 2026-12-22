@@ -97,6 +97,7 @@ import {
   SPEC_CONFLICT_RAISES,
   specConflictRecheckPrompt,
 } from "./spec-conflict.ts";
+import { protectVerification } from "./verification.ts";
 import { chooseTestsFolder } from "./tests-folder.ts";
 import { buildingSpec, touchedFunctionalities, testedSpecOf, mementoText, plainFilesOf } from "./conformance-memento.ts";
 import { suiteReview } from "./suite-review.ts";
@@ -318,6 +319,9 @@ function prepareRun(options: RegenerateConformanceTestsOptions, target: Conforma
     unitRuns,
     testRemovals,
     codeChanged,
+    checkVerification: () => {
+      if (workspace.place) protectVerification(buildDir, codeBefore, moduleName, workspace.start);
+    },
     label,
     carriedOut,
     mementoContext,
@@ -440,23 +444,19 @@ async function verifySuite(run: SuiteRun, agent: SuiteAgent): Promise<Outcome> {
 
   const outcome: Outcome = { verified: false, rounds: 0, diagnosed: [] };
   const maxRounds = run.options.maxRounds ?? DEFAULT_MAX_ROUNDS;
-  const failures = suiteRepairs(run, agent, outcome, maxRounds);
+  const checkRound = suiteRounds(run, agent, outcome, maxRounds);
   for (let turn = 0; turn < maxRounds; turn++) {
+    run.checkVerification();
     const issue = check();
     if (issue) {
       if (!("ask" in issue)) return { ...outcome, ...issue };
       await askAgent(issue.ask);
       continue;
     }
-    outcome.rounds += 1;
-    const result = await runSuite(run, outcome.rounds, maxRounds);
-    if (result.signature !== undefined) {
-      outcome.stuck = await failures.repair(result.recheck, result.signature);
+    if (!(await checkRound())) {
       if (outcome.stuck) break;
       continue;
     }
-    failures.passed();
-    if (!(await unitsPass(run, agent, outcome.rounds))) continue;
     outcome.green = { code: digestFiles(buildDir), tests: digestFiles(conformanceDir) };
     outcome.lastReview = await reviewSuite(run, agent, testsAtStart, outcome.rounds);
     if (outcome.lastReview === undefined) return { ...outcome, verified: true };
@@ -494,7 +494,7 @@ async function runSuite(run: SuiteRun, rounds: number, maxRounds: number) {
   return { recheck, signature };
 }
 
-function suiteRepairs(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRounds: number) {
+function suiteRounds(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRounds: number) {
   const {
     options,
     projectConfig,
@@ -533,23 +533,42 @@ function suiteRepairs(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRou
         ? "the conformance tests pass, and their static checks do not - back to the conformance agent"
         : `conformance tests failing - the conformance agent works out whether the code or the tests are wrong (round ${rounds} of ${maxRounds})`,
     );
-    const fixed = await changing(() => askAgent(failure));
-    recordAttempt(rounds, recheck, fixed.files);
+    return askForRepair(recheck, failure);
+  }
 
+  async function askForRepair(run: ScriptRun, prompt: string) {
+    const fixed = await changing(() => askAgent(prompt));
+    recordAttempt(outcome.rounds, run, fixed.files);
     const result = raised.conflict !== undefined ? "conflict" : fixed.files.length > 0 ? "changed" : "idle";
-    if (tracker.repaired(result)) return stuckSuite(context, recheck, rounds, { kind: "idle" });
+    if (tracker.repaired(result)) return stuckSuite(context, run, outcome.rounds, { kind: "idle" });
     return undefined;
   }
-  return { repair, passed: tracker.passed };
+
+  // Passing conformance alone is not progress on a failing unit suite. Both gates share the
+  // no-change budget, even when different failures are reported on successive runs.
+  return async function checkRound(): Promise<boolean> {
+    outcome.rounds += 1;
+    const result = await runSuite(run, outcome.rounds, maxRounds);
+    if (result.signature !== undefined) {
+      outcome.stuck = await repair(result.recheck, result.signature);
+      return false;
+    }
+    const unit = await checkUnits(run, outcome.rounds);
+    if (unit) {
+      outcome.stuck = await askForRepair(unit.run, formatPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
+      return false;
+    }
+    tracker.passed();
+    return true;
+  };
 }
 
-async function unitsPass(run: SuiteRun, agent: SuiteAgent, rounds: number) {
+async function checkUnits(run: SuiteRun, rounds: number) {
   const {
     unitRuns,
     target: { moduleName },
     workspace: { stage, scripts, start, buildDir },
   } = run;
-  const { askAgent } = agent;
   stage(`conformance tests pass (attempt ${rounds})`);
   // Done is both: the conformance suite passing, and the unit tests with it - whether or not
   // the code looks changed. Conformance passing on code whose unit tests fail is not done.
@@ -561,12 +580,10 @@ async function unitsPass(run: SuiteRun, agent: SuiteAgent, rounds: number) {
   }
   if (!unit.ok) {
     stage("unit tests NOT passing - back to the conformance agent");
-    await askAgent(formatPrompt("regenerate/conformance-unit-tests-fail", { failure: unit.prompt }));
-    return false;
+    return unit;
   }
   stage("unit tests pass too");
-
-  return true;
+  return undefined;
 }
 
 /** Reviews can request fixes, but never substitute for a green run of both suites. */
@@ -619,6 +636,7 @@ async function finishRun(run: SuiteRun, agent: SuiteAgent, outcome: Outcome): Pr
   const changed = codeChanged();
   if (verified) {
     // The tests, and the code when it changed: one commit if they share a module folder.
+    run.checkVerification();
     const subject = `conformance ${moduleName} ${options.diff !== undefined ? "for a memento change" : `fs ${funcId}`}${changed ? " (code changed)" : ""}`;
     stage(`committing the conformance tests${changed ? " and the code changes" : ""}`);
     landWork(conformanceDir, subject);
@@ -768,17 +786,10 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
   const stage = (label: string) => {
     if (!options.dryRun) reportStage(`${forChange ? unitOf(moduleName) : unitOf(moduleName, funcId)}: ${label}`);
   };
-  // A `build-into:` folder's conformance tests have no folder until the first are written: one is chosen in it, once.
   const place = placeOfCode(buildDir);
-  if (place !== undefined && !place.testsChosen && conformanceDir === place.tests && !options.dryRun) {
-    stage("choosing where the conformance tests go in the codebase");
-    conformanceDir = await chooseTestsFolder({
-      place,
-      unitScript: findTestScripts(place.project, options.plainFile, buildDir).unit,
-      ...(options.model !== undefined ? { model: options.model } : {}),
-      label: moduleName,
-      ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
-    });
+  if (place !== undefined && !options.dryRun) {
+    if (conformanceDir !== place.tests) throw new Error(`Use the recorded conformance folder for ${buildDir}.`);
+    conformanceDir = chooseTestsFolder(place, findTestScripts(place.project, options.plainFile, buildDir).unit);
   }
   stage(options.diff !== undefined ? "conformance tests for the memento change" : `conformance tests for functionality ${funcId}`);
   if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, mementoForFunction(tree, funcId!)[0]));

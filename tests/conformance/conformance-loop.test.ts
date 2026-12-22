@@ -14,6 +14,7 @@ type StubSession = { tools: Array<{ name: string; execute: (...args: unknown[]) 
 const asked: Array<{ role: string; prompt: string }> = [];
 let codeDir = "";
 let testsDir = "";
+let changeHost: (() => void) | undefined;
 /** Which functionality the stubbed conformance agent labels its tests for. */
 let testedFuncId = "print-hello";
 /** What the stubbed conformance agent does with a failing run the harness sends it. */
@@ -100,6 +101,7 @@ vi.mock("../../src/agent/pi.ts", async (importOriginal) => {
         return "Ruled.";
       }
       // The conformance agent.
+      if (first) changeHost?.();
       const write = (path: string, content: string) => tool("write").execute("id", { path, content });
       if (reportsConflict !== undefined) {
         await write("test_conformance_hello.py", mainTest());
@@ -207,6 +209,7 @@ const stopped = (extra: Record<string, unknown> = {}) =>
 
 let root: string;
 beforeEach(() => {
+  changeHost = undefined;
   root = realpathSync(mkdtempSync(join(tmpdir(), "turri-conformance-loop-")));
   writeTestScripts(root);
   // The review is off unless the config turns it on: these tests are of the review too.
@@ -568,6 +571,16 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(existsSync(join(testsDir, "test_conformance_hello.py"))).toBe(false);
   });
 
+  it("stops after two idle unit repairs even when the conformance suite keeps passing", async () => {
+    writeFileSync(join(codeDir, "app.py"), "print('hello')\n");
+    writeTestScripts(root, { unit: "#!/bin/bash\necho 'unit discovery failed'\nexit 1\n" });
+    const result = await run({ maxRounds: 5 });
+    expect(result.passed).toBe(false);
+    expect(result.stuck).toMatchObject({ changedNothing: true, times: 2 });
+    expect(result.stuck!.failure).toContain("unit discovery failed");
+    expect(result.rounds).toBeLessThan(5);
+  });
+
   it("sends unit tests that fail once the suite passes back to the same agent - done is both", async () => {
     breaksUnitOnce = true;
     const result = await run();
@@ -589,17 +602,44 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(result.testRemovals).toEqual([]);
   });
 
-  it("asks to move only the new misplaced test in a folder built into, even on a retry", async () => {
+  async function existingApplication(folder = "suite") {
     const { buildIntoOf, chooseTests } = await import("../../src/project/place.ts");
     writeFileSync(join(root, "config.turri.yaml"), "build-into: app\nreview: false\n");
     const place = buildIntoOf(root)!;
     const unit = readFileSync(join(codeDir, "test_app.py"));
     codeDir = place.code;
-    testsDir = chooseTests(place, "suite");
+    testsDir = chooseTests(place, folder);
     mkdirSync(codeDir, { recursive: true });
     writeFileSync(join(codeDir, "test_app.py"), unit);
     writeFileSync(join(codeDir, "app.py"), "print('hello')\n");
     writeFileSync(join(codeDir, "guide.md"), "Example: conformance tests of app:print-hello\n");
+  }
+
+  it("does not reuse or discard an occupied legacy suite under the unit tree", async () => {
+    await existingApplication("tests/e2e");
+    mkdirSync(testsDir, { recursive: true });
+    writeFileSync(join(testsDir, "kept.py"), "# existing");
+    expect(String(await stopped())).toContain("tests/e2e");
+    expect(asked).toEqual([]);
+    expect(readFileSync(join(testsDir, "kept.py"), "utf8")).toBe("# existing");
+  });
+
+  it.each([".prettierignore", "tests/architecture/layout.test.ts", "vitest.config.ts"])(
+    "rolls back a conformance workaround in %s even with review off",
+    async (file) => {
+      await existingApplication();
+      const path = join(codeDir, file);
+      mkdirSync(join(path, ".."), { recursive: true });
+      if (file !== ".prettierignore") writeFileSync(path, "original");
+      changeHost = () => writeFileSync(path, "ignore the suite");
+      expect(String(await stopped())).toContain(file);
+      if (file === ".prettierignore") expect(existsSync(path)).toBe(false);
+      else expect(readFileSync(path, "utf8")).toBe("original");
+    },
+  );
+
+  it("asks to move only the new misplaced test in a folder built into, even on a retry", async () => {
+    await existingApplication();
     misplaces = true;
     const result = await run({ maxRounds: 3 });
     const moves = asked.filter((turn) => turn.prompt.includes("These are conformance tests, in the code folder"));

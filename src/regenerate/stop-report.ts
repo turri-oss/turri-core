@@ -151,7 +151,7 @@ function conformanceAdvice(facts?: ConformanceStopFacts): StopAdvice {
     const { error, times, rounds, changedNothing } = facts.stuck;
     why =
       changedNothing === true
-        ? `its conformance tests kept failing with ${error}, and the last ${times} fixes - in ${rounds} attempts - changed nothing, ` +
+        ? `verification kept failing with ${error}, and the last ${times} fixes - in ${rounds} attempts - changed nothing, ` +
           "so nothing more would have come of the rest of them."
         : `its conformance tests kept failing with ${error} - ${times} times more after a debugger looked at the failure with ` +
           `fresh eyes, in ${rounds} attempts - so nothing more would have come of the rest of them.`;
