@@ -1,5 +1,5 @@
 export { baseFolderDrift, baseOfCodebase, inCodebaseOf, readBaseRecord, seedFromBaseFolder } from "./base-folder.ts";
-export { hasFiles, listFiles, notesPath } from "./code-files.ts";
+export { hasFiles, listFiles, notesPath, readCodeFile } from "./code-files.ts";
 export {
   byFileText,
   mapPulse,

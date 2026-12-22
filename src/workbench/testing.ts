@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { listFiles } from "../codebase/index.ts";
+import { basename } from "node:path";
+import { listFiles, readCodeFile } from "../codebase/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 import { missingToolchain } from "../system/index.ts";
 import { runUnitScript, scriptFailure, type ScriptRun } from "./test-scripts.ts";
@@ -27,12 +26,8 @@ export function inventoryTests(root: string): Map<string, number> {
   const inventory = new Map<string, number>();
   for (const file of listFiles(root)) {
     if (!TEST_FILE_PATTERN.test(basename(file))) continue;
-    let content: string;
-    try {
-      content = readFileSync(join(root, file), "utf8");
-    } catch {
-      continue;
-    }
+    const content = readCodeFile(root, file)?.toString("utf8");
+    if (content === undefined) continue;
     inventory.set(file, (content.match(TEST_CASE_PATTERN) ?? []).length);
   }
   return inventory;

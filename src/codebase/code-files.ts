@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { BASE_RECORD_FILE, CODE_MAP_FILE, notCodeIn, NOTES_FILE, RECORD_FILE, recordDirOf, slashed, TAKE_OUT_FILE } from "../project/index.ts";
+import { BASE_RECORD_FILE, CODE_MAP_FILE, HISTORY_DIR, notCodeIn, NOTES_FILE, RECORD_FILE, recordDirOf, slashed, TAKE_OUT_FILE } from "../project/index.ts";
 
 /** A code or tests folder's working notes: in the folder, or where its place keeps them (place.ts). */
 export function notesPath(buildDir: string): string {
@@ -13,6 +13,7 @@ export function notesPath(buildDir: string): string {
  */
 export const NOT_CODE = new Set([
   ".git",
+  HISTORY_DIR,
   "node_modules",
   ".venv",
   "venv",
@@ -31,37 +32,43 @@ export const NOT_CODE = new Set([
   TAKE_OUT_FILE,
 ]);
 
-/** Whether a codebase holds a file of its own - as `listFiles` counts them - stopping at the first. */
-export function hasFiles(root: string): boolean {
+/** A live build may remove an entry at any point in discovery. An unreadable entry is not an absent one. */
+function ifPresent<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** A file from listFiles may be gone by the time an inventory reads it. */
+export function readCodeFile(root: string, file: string): Buffer | undefined {
+  return ifPresent(() => readFileSync(join(root, file)));
+}
+
+function* codeFiles(root: string): Generator<string> {
+  // A `build-into:` folder's ***plain project and conformance tests are in it, and are not its code.
   const apart = notCodeIn(root);
-  const look = (dir: string): boolean => {
-    for (const entry of readdirSync(dir)) {
+  function* walk(dir: string): Generator<string> {
+    for (const entry of ifPresent(() => readdirSync(dir)) ?? []) {
       if (NOT_CODE.has(entry)) continue;
       const full = join(dir, entry);
       if (apart.includes(full)) continue;
-      if (!statSync(full).isDirectory() || look(full)) return true;
+      const stat = ifPresent(() => statSync(full));
+      if (stat === undefined) continue;
+      if (stat.isDirectory()) yield* walk(full);
+      else yield slashed(relative(root, full));
     }
-    return false;
-  };
-  return existsSync(root) && look(root);
+  }
+  yield* walk(root);
+}
+
+/** Whether a codebase holds a file of its own - as `listFiles` counts them - stopping at the first. */
+export function hasFiles(root: string): boolean {
+  return !codeFiles(root).next().done;
 }
 
 export function listFiles(root: string): string[] {
-  const found: string[] = [];
-  // A `build-into:` folder's ***plain project and conformance tests are in it, and are not its code.
-  const apart = notCodeIn(root);
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir)) {
-      // The state file is the harness's own bookkeeping, not part of the codebase: it is
-      // never shown to an agent as a file it wrote, copied forward to a requiring module,
-      // or counted when asking whether anything has been built.
-      if (NOT_CODE.has(entry)) continue;
-      const full = join(dir, entry);
-      if (apart.includes(full)) continue;
-      if (statSync(full).isDirectory()) walk(full);
-      else found.push(slashed(relative(root, full)));
-    }
-  };
-  if (existsSync(root)) walk(root);
-  return found.sort();
+  return [...codeFiles(root)].sort();
 }

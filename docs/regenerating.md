@@ -70,6 +70,8 @@ By default each codebase is `plain_modules/<module>/code`, and a module starts f
 - **Launched in place.** A launch runs the folder where it is - the application the person has, as turri's last commit left it, and whatever else is in it - never a copy in `dist/`: no export, nothing to install twice. The next pulse may write there while what was launched runs. `turri regenerate --build-dir` exports the commit into the folder named, the project, `.turri/` and `.git` left out.
 - **The project and `.turri/` are closed** to every agent of a pulse - see [the sandbox](sandbox.md#a-folder-built-into).
 
+File discovery skips `.git` and `.plaingit` at any depth. A folder called `dist/` can hold application files, so it is included. The inventory is a view of a live folder: if an entry disappears before it can be inspected or read, turri skips it and continues with its siblings. Permission and other unexpected errors still stop the scan.
+
 ### The code map
 
 Every codebase keeps a code map beside its record, `.turri-codemap.json` (`src/regenerate/code-map.ts`) - a folder built into in `.turri/build-into/code/`, committed with the application, so a `git pull` on another machine brings it. For each functional spec, by `module:func-id`, it lists the files its pulses changed, each with a sentence or two of what the pulse added there - paths and words, no code: a module of twenty functional specs touching five files each is about a hundred short lines.

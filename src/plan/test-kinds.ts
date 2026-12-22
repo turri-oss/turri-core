@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
-import { listFiles, readBaseRecord } from "../codebase/index.ts";
+import { listFiles, readBaseRecord, readCodeFile } from "../codebase/index.ts";
 import { placeOfCode } from "../project/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 
@@ -73,13 +71,7 @@ export function missingTestLabels(testsDir: string, codebase: string, spec: Test
   const module = spec.module ?? codebase;
   const text = normalise(
     listFiles(testsDir)
-      .map((file) => {
-        try {
-          return readFileSync(join(testsDir, file), "utf8");
-        } catch {
-          return "";
-        }
-      })
+      .map((file) => readCodeFile(testsDir, file)?.toString("utf8") ?? "")
       .join("\n"),
   );
   // Matched on the whole key: the label of `todo:log-in` must not be found in that of `todo:log-in-2`.
@@ -147,12 +139,8 @@ export function orphanedLabels(testsDir: string, codebase: string, specs: Tested
   const pattern = new RegExp(`\\b(?:conformance tests of|(?:conformance|acceptance) scenario ${ID} of) [\\w./-]+:${ID}${END}`, "gi");
   const found: Array<{ file: string; label: string }> = [];
   for (const file of listFiles(testsDir)) {
-    let text: string;
-    try {
-      text = readFileSync(join(testsDir, file), "utf8");
-    } catch {
-      continue;
-    }
+    const text = readCodeFile(testsDir, file)?.toString("utf8");
+    if (text === undefined) continue;
     for (const match of new Set(text.match(pattern) ?? [])) if (!known.has(match.replace(/\s+/g, " ").toLowerCase())) found.push({ file, label: match });
   }
   return found;
@@ -183,12 +171,8 @@ export function misplacedConformanceTests(codeDir: string): string[] {
     const parts = file.toLowerCase().split("/");
     const named = parts.some((part) => /conformance|acceptance/.test(part)) && /test/.test(parts.at(-1)!);
     if (named) return true;
-    try {
-      const text = readFileSync(join(codeDir, file), "utf8");
-      return text.length < 500_000 && label.test(text);
-    } catch {
-      return false;
-    }
+    const text = readCodeFile(codeDir, file)?.toString("utf8");
+    return text !== undefined && text.length < 500_000 && label.test(text);
   });
 }
 

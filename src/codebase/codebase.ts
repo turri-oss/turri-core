@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { listFiles } from "./code-files.ts";
+import { listFiles, readCodeFile } from "./code-files.ts";
 import { NOTES_FILE, RECORD_FILE } from "../project/index.ts";
 
 /**
@@ -19,16 +17,8 @@ import { NOTES_FILE, RECORD_FILE } from "../project/index.ts";
 export function digestFiles(root: string): Map<string, string> {
   const digests = new Map<string, string>();
   for (const file of listFiles(root)) {
-    try {
-      digests.set(
-        file,
-        createHash("sha1")
-          .update(readFileSync(join(root, file)))
-          .digest("hex"),
-      );
-    } catch {
-      // Gone between listing and reading: it is not there to describe.
-    }
+    const bytes = readCodeFile(root, file);
+    if (bytes !== undefined) digests.set(file, createHash("sha1").update(bytes).digest("hex"));
   }
   return digests;
 }
