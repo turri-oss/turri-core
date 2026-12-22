@@ -980,6 +980,12 @@ describe("the sentinel's tools", () => {
       execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }>;
     };
     expect((await read.execute("call", { path: "config.turri.yaml" }, undefined, undefined, {})).content[0]!.text).toContain("build-into: ..");
+    const hostFile = join(app, "application.txt");
+    writeFileSync(hostFile, "implementation");
+    expect((await read.execute("call", { path: hostFile }, undefined, undefined, {})).content[0]!.text).toContain("implementation");
+    const write = sentinelFileTools(project).find((each) => each.name === "write")!;
+    await expect(write.execute("call", { path: hostFile, content: "changed" }, undefined, undefined, undefined as never)).rejects.toThrow();
+    expect(readFileSync(hostFile, "utf8")).toBe("implementation");
   });
 
   it("say what holds a port and whose it is - its shell sees no other process - and stop nothing", async () => {

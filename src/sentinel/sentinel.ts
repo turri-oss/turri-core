@@ -333,9 +333,11 @@ export const sentinelTooling = projectTooling;
  */
 export function sentinelFileTools(cwd: string): ToolDefinition[] {
   // A project built into a folder has no plain_modules: its scratch is the project's own .turri.
-  const shellHome = buildIntoOf(cwd) !== undefined ? join(turriDirOf(cwd), `.${SENTINEL}`) : join(cwd, MODULES_DIR, `.${SENTINEL}`);
+  const place = buildIntoOf(cwd);
+  const shellHome = place !== undefined ? join(turriDirOf(cwd), `.${SENTINEL}`) : join(cwd, MODULES_DIR, `.${SENTINEL}`);
   return toolingFileTools(cwd, {
     shellHome,
+    read: place ? [place.code] : [],
     who: "the sentinel",
     otherwise: "A setting of any other kind is the person's: put it to them with notify_person.",
   });
