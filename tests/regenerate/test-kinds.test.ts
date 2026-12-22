@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildConformancePrompt } from "../../src/regenerate/prompt.ts";
+import { buildIntoOf } from "../../src/project/place.ts";
 import {
   conformanceLabel,
   labelsPrompt,
@@ -11,6 +12,7 @@ import {
   misplacedTestsPrompt,
   missingTestLabels,
   scenarioLabel,
+  watchMisplacedTests,
 } from "../../src/plan/test-kinds.ts";
 
 let tests: string;
@@ -158,6 +160,19 @@ describe("conformance tests in the code folder", () => {
     write("tests/test_login.py", `# ${conformanceLabel("todo", "log-in")}\ndef test_login(): pass\n`);
     write(".turri-base.json", JSON.stringify({ folder: "base", hash: "x", files: ["docs/regenerating.md", "conformance/test_base.py"] }));
     expect(misplacedConformanceTests(tests)).toEqual(["tests/test_login.py"]);
+  });
+
+  it("keeps challenging a new label in an existing unit file without challenging earlier matches", () => {
+    write("plain/config.turri.yaml", "build-into: ..\n");
+    buildIntoOf(join(tests, "plain"));
+    write(".scratch/example.md", "conformance tests of demo:login");
+    write("tests/unit.py", "# unit");
+    const misplaced = watchMisplacedTests(tests);
+    write("tests/unit.py", "# acceptance scenario valid of demo:login");
+    write("acceptance/test_new.py", "# no label");
+    expect(misplaced()).toEqual(["acceptance/test_new.py", "tests/unit.py"]);
+    write("tests/unit.py", "# unit");
+    expect(misplaced()).toEqual(["acceptance/test_new.py"]);
   });
 
   it("are sent back to be removed by the code agent, and moved by the conformance agent", () => {

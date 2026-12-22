@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCEPTANCE_TESTS, CONFORMANCE_TESTS, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, type MarshalledPlainSource } from "../plain/index.ts";
 import { listFiles, readBaseRecord } from "../codebase/index.ts";
+import { placeOfCode } from "../project/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 
 /**
@@ -189,6 +190,14 @@ export function misplacedConformanceTests(codeDir: string): string[] {
       return false;
     }
   });
+}
+
+/** An existing application may itself test conformance or document our labels. Only challenge files that
+ * first match during this pulse. Keep the starting set fixed across corrections, reviews and steers. */
+export function watchMisplacedTests(codeDir: string): () => string[] {
+  if (placeOfCode(codeDir) === undefined) return () => misplacedConformanceTests(codeDir);
+  const existing = new Set(misplacedConformanceTests(codeDir));
+  return () => misplacedConformanceTests(codeDir).filter((file) => !existing.has(file));
 }
 
 /** Sent back when there are: to the agent writing the code, or to the one writing the tests. */

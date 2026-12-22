@@ -41,7 +41,7 @@ import {
   diffFiles,
 } from "../codebase/index.ts";
 import { reportStage, unitOf, reportLogNote } from "../context/index.ts";
-import { type JobCases, sameMemento, summarizeDiff, changesBetween, serializeTree, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
+import { type JobCases, sameMemento, summarizeDiff, changesBetween, serializeTree, watchMisplacedTests, misplacedTestsPrompt } from "../plan/index.ts";
 import {
   projectRootFor,
   type TestScripts,
@@ -339,6 +339,7 @@ function codingTurns(executor: Executor, session: PulseAgentSession, steering: J
 /** Inventory removals and draft requests share the pulse's budget, including after a review. */
 function draftChecks(buildDir: string, digestsBefore: Map<string, string>, again: JobCases["again"], stage: CodeTarget["stage"]) {
   let inventory = inventoryTests(buildDir);
+  const misplacedTests = watchMisplacedTests(buildDir);
   const testRemovals: TestRemoval[] = [];
   let draftAsks = 0;
   function check(): { prompt: string } | "unchanged" | undefined {
@@ -352,7 +353,7 @@ function draftChecks(buildDir: string, digestsBefore: Map<string, string>, again
       return { prompt: removalChallengePrompt(removals, "unit tests") };
     }
     // Conformance tests are the conformance step's, in the tests folder: none of them here.
-    const misplaced = misplacedConformanceTests(buildDir);
+    const misplaced = misplacedTests();
     if (misplaced.length > 0) {
       stage(`conformance tests in the code folder - sending ${misplaced.length === 1 ? "it" : "them"} back`);
       return { prompt: misplacedTestsPrompt(misplaced, buildDir) };

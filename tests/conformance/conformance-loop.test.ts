@@ -589,6 +589,26 @@ describe("the conformance step", { timeout: 180_000 }, () => {
     expect(result.testRemovals).toEqual([]);
   });
 
+  it("asks to move only the new misplaced test in a folder built into, even on a retry", async () => {
+    const { buildIntoOf, chooseTests } = await import("../../src/project/place.ts");
+    writeFileSync(join(root, "config.turri.yaml"), "build-into: app\nreview: false\n");
+    const place = buildIntoOf(root)!;
+    const unit = readFileSync(join(codeDir, "test_app.py"));
+    codeDir = place.code;
+    testsDir = chooseTests(place, "suite");
+    mkdirSync(codeDir, { recursive: true });
+    writeFileSync(join(codeDir, "test_app.py"), unit);
+    writeFileSync(join(codeDir, "app.py"), "print('hello')\n");
+    writeFileSync(join(codeDir, "guide.md"), "Example: conformance tests of app:print-hello\n");
+    misplaces = true;
+    const result = await run({ maxRounds: 3 });
+    const moves = asked.filter((turn) => turn.prompt.includes("These are conformance tests, in the code folder"));
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.prompt).toContain("test_conformance_app.py");
+    expect(moves[0]!.prompt).not.toContain("guide.md");
+    expect(result.passed).toBe(true);
+  });
+
   it("fixes a test bug in the test, leaving the code as it is", async () => {
     writeFileSync(join(codeDir, "app.py"), "print('hello')\n");
     firstTestWrong = true;

@@ -30,7 +30,7 @@ import {
   TEST_REQUIREMENTS,
   getInheritedFunctionalSpecs,
 } from "../plain/index.ts";
-import { type JobCases, misplacedConformanceTests, misplacedTestsPrompt } from "../plan/index.ts";
+import { type JobCases, watchMisplacedTests, misplacedTestsPrompt } from "../plan/index.ts";
 import {
   testsDirUnder,
   modulesRoot,
@@ -906,6 +906,7 @@ function suiteChecks(run: SuiteRun) {
   const { buildDir, conformanceDir, stage } = workspace;
   const { moduleName, forChange, funcId } = target;
   const { testsAtStart, missingTests, movedOut } = watchTestFiles(conformanceDir, buildDir);
+  const misplacedTests = watchMisplacedTests(buildDir);
 
   let labelAsks = 0;
 
@@ -938,7 +939,7 @@ function suiteChecks(run: SuiteRun) {
     }
 
     // The suite is the tests folder: a conformance test in the code folder is in the wrong place.
-    const misplaced = misplacedConformanceTests(buildDir);
+    const misplaced = misplacedTests();
     for (const file of misplaced) movedOut.add(file);
     if (misplaced.length > 0) {
       stage(`conformance tests in the code folder - the conformance agent moves ${misplaced.length === 1 ? "it" : "them"} to the tests folder`);

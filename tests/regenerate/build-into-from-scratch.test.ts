@@ -155,6 +155,15 @@ async function built() {
 }
 
 describe("the code map", () => {
+  it("lands code beside the application's existing conformance files and label examples without asking for their removal", async () => {
+    mkdirSync(join(app, "conformance"));
+    writeFileSync(join(app, "conformance", "test-placement.ts"), "// Checks the test layout.\n");
+    writeFileSync(join(app, "guide.md"), "Example: conformance tests of app:hello\n");
+    await built();
+    expect(markers).toHaveLength(3);
+    expect(readCodeMap(app)["a:three"]).toHaveProperty(["three.py"]);
+  });
+
   it("keeps the files the diff changed - not the ones the agent names - with what the agent said each added", async () => {
     await built();
     const map = readCodeMap(app);

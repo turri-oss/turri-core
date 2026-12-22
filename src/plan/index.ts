@@ -28,6 +28,7 @@ export {
   labelsPromptFor,
   misplacedConformanceTests,
   misplacedTestsPrompt,
+  watchMisplacedTests,
   missingTestLabels,
   orphanedLabels,
   orphansPrompt,
