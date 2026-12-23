@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { isFileAt, spawnAsync } from "../system/index.ts";
 import { CONFIG_KEYS } from "./config-schema.ts";
 import { configForPlainFile } from "./config.ts";
-import { projectDirOf } from "./paths.ts";
+import { NOTES_FILE, projectDirOf } from "./paths.ts";
 import { buildsIntoCapturedCodebase } from "./place.ts";
 
 /**
@@ -79,16 +79,16 @@ export async function baseFilesAsync(folder: string): Promise<string[]> {
   return walkedFiles(folder);
 }
 
-/** What git listed, as files there: a tracked file deleted in the work tree is listed, and not there to copy. */
+/** A base folder supplies files, never another build's working notes. */
 function gitListed(folder: string, listed: string): string[] {
-  return [...new Set(listed.split("\0").filter((path) => path !== ""))].filter((path) => isFileAt(join(folder, path))).sort();
+  return [...new Set(listed.split("\0").filter((path) => path !== ""))].filter((path) => path !== NOTES_FILE && isFileAt(join(folder, path))).sort();
 }
 
 function walkedFiles(folder: string): string[] {
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir)) {
-      if (NOT_COPIED.has(entry)) continue;
+      if (NOT_COPIED.has(entry) || (dir === folder && entry === NOTES_FILE)) continue;
       const full = join(dir, entry);
       if (statSync(full).isDirectory()) walk(full);
       else found.push(relative(folder, full).split(sep).join("/"));

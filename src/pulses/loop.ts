@@ -1,6 +1,6 @@
 import { rmSync, existsSync } from "node:fs";
 import { dirname, basename, resolve } from "node:path";
-import { startFromScratch, newlyBased, readRecord, REGENERATE_AGAIN, writeCodeRecord, writeTestsRecord, recordHistory } from "../codebase/index.ts";
+import { startFromScratch, newlyBased, notesPath, readRecord, REGENERATE_AGAIN, writeCodeRecord, writeTestsRecord, recordHistory } from "../codebase/index.ts";
 import { conformanceDirOf } from "../conformance/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { withParseCache, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS } from "../plain/index.ts";
@@ -437,7 +437,10 @@ function resetForScratch(file: string, chain: boolean | undefined, { modules, st
     if (modules.get(entry.buildDir)?.running !== undefined) throw new Error(`${entry.moduleName} has a pulse running: halt it, or ask again once it is done.`);
   }
   const why = chain === true ? "asked to be regenerated from scratch, with its whole chain" : "asked to be regenerated from scratch";
-  for (const entry of codebases) if (started(entry)) startAgain(entry, why);
+  // A first pulse that rolled back may have left only its notes. They are not code to build on.
+  for (const entry of codebases) {
+    if (started(entry) || existsSync(notesPath(entry.buildDir)) || existsSync(notesPath(conformanceDirOf(entry)))) startAgain(entry, why);
+  }
 }
 
 function haltModule(

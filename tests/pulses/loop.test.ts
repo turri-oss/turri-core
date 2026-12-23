@@ -2025,6 +2025,28 @@ describe("the person's /regenerate with nothing named", () => {
 });
 
 describe("a module regenerated from scratch", () => {
+  it("clears the working notes even when the first attempt left no code or record", async () => {
+    writePlain(dir, "app.plain", app(["Say hello."]));
+    mkdirSync(codeDir(), { recursive: true });
+    const notes = join(codeDir(), ".turri-notes.md");
+    writeFileSync(notes, "# Working notes\n\n## Pitfalls\n\n- previous failure\n");
+    recordHistory(codeDir(), "failed first attempt");
+    const seen: boolean[] = [];
+    const { run } = runner();
+    const loop = createWorkLoop({
+      registry: createJobRegistry(),
+      cwd: dir,
+      planner: false,
+      run: (job, context) => {
+        seen.push(existsSync(notes));
+        return run(job, context);
+      },
+    });
+    await loop.fromScratch("app.plain");
+    await loop.drain();
+    expect(seen).toEqual([false]);
+  });
+
   it("has its code taken out, kept in its history, and all of it regenerated from its memento - built though nothing changed", async () => {
     const { historyLog } = await import("../../src/codebase/lineage.ts");
     const { existsSync } = await import("node:fs");

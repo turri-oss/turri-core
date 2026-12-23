@@ -204,13 +204,17 @@ describe("regenerating from scratch in a folder built into", () => {
     // Built as usual, the person's .git is read and the ignored bundle too.
     expect(reached.slice(0, 2)).toEqual([".git/HEAD: read", "dist/bundle.js: read"]);
     const record = readFileSync(join(app, ".turri", "build-into", "code", RECORD_FILE), "utf8");
+    const testNotes = join(app, ".turri", "build-into", "tests", ".turri-notes.md");
+    mkdirSync(join(app, ".turri", "build-into", "tests"), { recursive: true });
+    writeFileSync(testNotes, "# Working notes\n\n## Pitfalls\n\n- stale test advice\n");
     started.length = 0;
     reached.length = 0;
     markers.length = 0;
     await pulses(
       async () => {
         await loop.fromScratch("a.plain");
-        // Only the marker is written: the record as it was, read without the functional specs to build again.
+        // Old notes are gone; the marker changes how the unchanged record is read.
+        expect(existsSync(testNotes)).toBe(false);
         expect(readTakeOut(app)).toEqual({ specs: ["a:one", "a:two", "a:three"], top: "a", takenOut: false });
         expect(readFileSync(join(app, ".turri", "build-into", "code", RECORD_FILE), "utf8")).toBe(record);
         expect(takeOutNote(loop.drift("a.plain"))).toBe("a: 3 functional specs taken out of 6 files, then built again; code no memento describes is kept.");
@@ -234,6 +238,8 @@ describe("regenerating from scratch in a folder built into", () => {
     expect(out.model).toMatch(/:low$/);
     // Each build is told where its own functional spec's code was.
     const builds = started.filter((session) => session.label?.includes("coding agent"));
+    expect(builds[0]!.task).not.toContain("<notes from earlier agents>");
+    expect(builds[1]!.task).toContain("stub agent was here");
     expect(builds[0]!.task).toContain("<taken out>");
     expect(builds[0]!.task).toContain("- one.py: a:one - Adds one(), which returns 1.");
     expect(builds[0]!.task).not.toContain("two.py");

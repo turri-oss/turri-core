@@ -78,6 +78,7 @@ describe("a base folder", () => {
   it("taken from a git repo, is what git sees: tracked files, and untracked ones it does not ignore", () => {
     const git = (...args: string[]) => spawnSync("git", ["-C", join(dir, "existing"), ...args], { encoding: "utf8" });
     git("init", "-q");
+    file("existing/.turri-notes.md", "old notes\n");
     file("existing/.gitignore", "build/\n");
     file("existing/build/out.bin", "x");
     git("add", "src/main.py", ".gitignore");
@@ -124,6 +125,7 @@ describe("a base folder", () => {
     await loop.bringUp("app.plain");
     await loop.drain();
     file("existing/assets/icon.png", "png");
+    file("existing/.turri-notes.md", "# Working notes\n\n## Pitfalls\n\n- from another build\n");
     expect(baseFolderDrift(codeOf("app"), join(dir, "app.plain"))).toBe(
       "its base folder existing changed since its codebase started from it - regenerate it from scratch to start again from it",
     );
@@ -131,6 +133,7 @@ describe("a base folder", () => {
     await loop.fromScratch("app.plain");
     await loop.drain();
     expect(ran.at(-1)!.files).toEqual(["assets/icon.png", "assets/logo.svg", "src/main.py"]);
+    expect(readFileSync(join(codeOf("app"), ".turri-notes.md"), "utf8")).not.toContain("from another build");
     expect(baseFolderDrift(codeOf("app"), join(dir, "app.plain"))).toBeUndefined();
   });
 

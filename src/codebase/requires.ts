@@ -363,7 +363,7 @@ export function recordedSpecs(buildDir: string, module: string): string[] {
  * specs are written down to build again (code-map.ts `TakeOut`) - a rebuild under way, which the record reads without
  * from then on, so they are planned as adds. The rebuild's first pulse takes their code and the conformance tests out,
  * pointed at the code map, before it builds; the record changes only as its pulses land (docs/regenerating.md). Code no
- * functional spec describes stays, and so do its notes.
+ * functional spec describes stays. The working notes are turri's and start empty on both tracks.
  */
 export function startFromScratch(entry: ChainEntry, why: string): void {
   const place = placeOfCode(entry.buildDir);
@@ -371,10 +371,10 @@ export function startFromScratch(entry: ChainEntry, why: string): void {
     const top = recordedTop(place) ?? entry.moduleName;
     // Asked again during a rebuild: what it has still to build again is built again too.
     const specs = [...new Set([...(readTakeOut(entry.buildDir)?.specs ?? []), ...recordedSpecs(entry.buildDir, top)])];
-    if (specs.length > 0) {
-      writeTakeOut(entry.buildDir, { specs, top, takenOut: false });
-      recordHistory(entry.buildDir, `start from scratch: ${why}`);
-    }
+    if (specs.length > 0) writeTakeOut(entry.buildDir, { specs, top, takenOut: false });
+    const notes = [notesPath(entry.buildDir), notesPath(place.tests)].filter(existsSync);
+    for (const file of notes) rmSync(file, { force: true });
+    if (specs.length || notes.length) recordHistory(entry.buildDir, `start from scratch: ${why}`);
     return;
   }
   const testsDir = testsDirOf(entry.buildDir);
