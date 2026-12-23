@@ -1,0 +1,21 @@
+---
+module: plain
+func_id: find-files
+---
+
+***conformance tests***
+
+# extra-folder
+Only the extra folder contains `shared.plain` defining Shared and `guide.md`. Parsing an entry importing shared and using Shared succeeds. Looking up `guide.md` returns its absolute path there.
+
+# missing-resource
+Standalone lookup of `absent.md` missing from the search folders and working directory returns exactly null.
+
+# search-order
+For an entry beside a template subfolder, explicitly adding the entry folder again then a sibling extras folder yields entry folder, template folder, extras folder first, without repeating the entry folder.
+
+***acceptance tests***
+
+# reserved-import
+Importing `stdlib/lang/typescript` with a separate `stdlib/lang/typescript.plain` in an extra folder fails with exactly the complete message below, replacing `<path>` with that file's native absolute path. Compare the entire message including punctuation and spaces.
+`Plain syntax error: 'stdlib/lang/typescript' is a reserved name - modules under stdlib/ are turri's standard library - but <path> is a module of that name. Rename it, or the folder it is in.`

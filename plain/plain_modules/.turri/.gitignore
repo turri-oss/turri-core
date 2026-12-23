@@ -1,0 +1,13 @@
+# turri's own folder. What it keeps for this machine alone - the ledger, sessions, caches, logs, its histories - is
+# ignored; what is the project's work is committed, so a clone goes on where the work left off: the project's own
+# skills, and the records and notes of the code a build-into: folder holds.
+*
+!.gitignore
+!skills/
+!skills/**
+!build-into/
+!build-into/place.json
+!build-into/code/
+!build-into/code/**
+!build-into/tests/
+!build-into/tests/**

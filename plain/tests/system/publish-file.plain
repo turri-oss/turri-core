@@ -1,0 +1,8 @@
+---
+module: system
+func_id: publish-file
+---
+***conformance tests***
+
+# replace
+:FilePublication: writes `abcdef` to a new nested destination then replaces it with `é`. Only that file remains in the new directory, containing exactly the two UTF-8 bytes of `é`.

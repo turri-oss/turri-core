@@ -1,0 +1,8 @@
+---
+module: system
+func_id: node-support
+---
+***conformance tests***
+
+# minimum
+:NodeSupport: rejects 22.18.99 and accepts 22.19.0 and 23.0.0.

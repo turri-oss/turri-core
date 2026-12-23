@@ -1,0 +1,8 @@
+---
+module: system
+func_id: missing-command
+---
+***conformance tests***
+
+# warning-or-cause
+Given `bash: cargo: command not found` followed by `tests failed`, :Commands: identifies cargo for exit 127 but no missing tool for exit 1 or 0. Exit 69 with empty output gives an unnamed missing tool.

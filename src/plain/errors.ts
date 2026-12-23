@@ -1,5 +1,10 @@
-/** Ports of the exception classes of the Python reference implementation that this parser raises. */
+/**
+ * Error classes for the plain language parser and validator.
+ * Implements `plain:parse-module`, `plain:import-templates`, `plain:bind-scenarios`,
+ * `plain:select-context`, and `plain:expand-source`.
+ */
 
+// plain:parse-module: syntax error in plain source or frontmatter
 export class PlainSyntaxError extends Error {
   constructor(message: string) {
     super(message);
@@ -7,6 +12,7 @@ export class PlainSyntaxError extends Error {
   }
 }
 
+// plain:parse-module: unsupported large base64 blob in plain source
 export class UnsupportedBase64Content extends Error {
   constructor(message: string) {
     super(message);
@@ -14,6 +20,7 @@ export class UnsupportedBase64Content extends Error {
   }
 }
 
+// plain:parse-module: referenced module file does not exist
 export class ModuleDoesNotExistError extends Error {
   constructor(message: string) {
     super(message);
@@ -21,6 +28,7 @@ export class ModuleDoesNotExistError extends Error {
   }
 }
 
+// plain:parse-module: missing functional specs section
 export class MissingFunctionalitiesError extends Error {
   constructor(message: string) {
     super(message);
@@ -28,6 +36,7 @@ export class MissingFunctionalitiesError extends Error {
   }
 }
 
+// plain:import-templates: imported module illegally declares functional specs
 export class ImportedModuleWithFunctionalitiesError extends Error {
   constructor(message: string) {
     super(message);
@@ -35,7 +44,7 @@ export class ImportedModuleWithFunctionalitiesError extends Error {
   }
 }
 
-/** A functional spec of the chain has no test plain file bound to it. */
+// plain:bind-scenarios: missing test plain file for a functional spec
 export class MissingTestPlainFileError extends Error {
   constructor(message: string) {
     super(message);
@@ -43,6 +52,7 @@ export class MissingTestPlainFileError extends Error {
   }
 }
 
+// plain:select-context: invalid frid argument
 export class InvalidFridArgument extends Error {
   constructor(message: string) {
     super(message);
@@ -50,6 +60,7 @@ export class InvalidFridArgument extends Error {
   }
 }
 
+// plain:expand-source: invalid liquid variable name
 export class InvalidLiquidVariableName extends Error {
   constructor(message: string) {
     super(message);

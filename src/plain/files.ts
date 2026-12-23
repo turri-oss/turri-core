@@ -1,197 +1,182 @@
-import { existsSync, readFileSync } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { isFileAt } from "../system/index.ts";
-import { ParseError, TokenizationError } from "liquidjs";
+/**
+ * File discovery, read tracking, base64 blob detection, and Liquid template loading.
+ * Implements `plain:find-files`, `plain:reuse-parses`, and `plain:expand-source`.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { isFileAt, isFolder } from "../system/index.ts";
 import { PlainSyntaxError } from "./errors.ts";
 import { createEnvironment } from "./liquid.ts";
 
-/** Ports of the Python reference implementation's file helpers this parser needs. */
-
-export function openFrom(dirs: string[], fileName: string): string | null {
-  const path = findIn(dirs, fileName);
-  if (path === null) return null;
-  const text = readFileSync(path, "utf8");
-  noted?.set(resolve(path), text);
-  return text;
-}
-
-/** The file `openFrom` reads: the first of the folders that has it. */
-export function findIn(dirs: string[], fileName: string): string | null {
-  for (const dir of dirs) {
-    const fullPath = join(dir, fileName);
-    if (isFile(fullPath)) return fullPath;
-  }
-  return null;
-}
-
-/** Whether there is a file at `path` - looked for as `findIn` looks, and noted as it is. */
-export function isFile(path: string): boolean {
-  const found = isFileAt(path);
-  const at = resolve(path);
-  if (noted !== undefined && !noted.has(at)) noted.set(at, found ? FOUND : MISSING);
-  return found;
-}
-
-const FOUND = Symbol("found");
-const MISSING = Symbol("missing");
-
-/** What a parse read, while `noteReads` runs: each file it looked for - its text, there, or not there. */
+const FOUND: unique symbol = Symbol("FOUND");
+const MISSING: unique symbol = Symbol("MISSING");
 export type Reads = Map<string, string | typeof FOUND | typeof MISSING>;
-let noted: Reads | undefined;
 
-/** `run`, with every file it looked for and read through these helpers noted - an inner run's in the outer's too. */
-export function noteReads<T>(run: () => T): { value: T; reads: Reads } {
-  const outer = noted;
-  const mine: Reads = new Map();
-  noted = mine;
-  try {
-    return { value: run(), reads: mine };
-  } finally {
-    noted = outer;
-    if (outer !== undefined) addReads(outer, mine);
+let activeReads: Reads | undefined;
+
+function recordRead(filePath: string, value: string | typeof FOUND | typeof MISSING): void {
+  if (activeReads) {
+    const existing = activeReads.get(filePath);
+    if (existing === undefined || (existing === FOUND && typeof value === "string")) {
+      activeReads.set(filePath, value);
+    }
   }
 }
 
-/** Reads made before - a kept result's - counted in the run noting now, as if made again. */
-export function addReads(into: Reads | undefined = noted, reads: Reads): void {
-  if (into === undefined) return;
-  for (const [path, what] of reads) if (!into.has(path) || typeof what === "string") into.set(path, what);
+// plain:reuse-parses: run a synchronous function while recording all file reads and presence checks
+export function noteReads<T>(run: () => T): { value: T; reads: Reads } {
+  const previous = activeReads;
+  const reads: Reads = new Map();
+  activeReads = reads;
+  try {
+    const value = run();
+    return { value, reads };
+  } finally {
+    activeReads = previous;
+  }
 }
 
-/**
- * Each file's text, or whether it is there, as read once for the length of a run in which nothing changes - the parse
- * cache's (`withParseCache`): checking a kept parse reads the files it read, and a run over a project of long chains
- * checks the same ones thousands of times.
- */
-let scoped: Map<string, string | null> | undefined;
+// plain:reuse-parses: merge recorded reads into an existing Reads map
+export function addReads(into: Reads | undefined, reads: Reads): void {
+  const target = into ?? activeReads;
+  if (!target) return;
+  for (const [k, v] of reads.entries()) {
+    if (!target.has(k)) {
+      target.set(k, v);
+    }
+  }
+}
 
-/** `run` with each file's state read once in it, however many kept parses are checked against it. */
+// plain:reuse-parses: run a function with an isolated read scope
 export function withScopedReads<T>(run: () => T): T {
-  if (scoped !== undefined) return run();
-  scoped = new Map();
+  const previous = activeReads;
+  activeReads = new Map();
   try {
     return run();
   } finally {
-    scoped = undefined;
+    activeReads = previous;
   }
 }
 
-function textNow(path: string): string | null {
-  const known = scoped?.get(`text\0${path}`);
-  if (known !== undefined) return known;
-  let text: string | null;
+function singleReadHolds(filePath: string, recorded: string | typeof FOUND | typeof MISSING): boolean {
+  if (recorded === MISSING) return !isFileAt(filePath);
+  if (recorded === FOUND) return isFileAt(filePath);
+  if (!isFileAt(filePath)) return false;
   try {
-    text = readFileSync(path, "utf8");
+    return fs.readFileSync(filePath, "utf-8") === recorded;
   } catch {
-    text = null;
+    return false;
   }
-  scoped?.set(`text\0${path}`, text);
-  return text;
 }
 
-function thereNow(path: string): boolean {
-  const known = scoped?.get(`there\0${path}`);
-  if (known !== undefined) return known === "";
-  const there = isFileAt(path);
-  scoped?.set(`there\0${path}`, there ? "" : null);
-  return there;
-}
-
-/** Whether each file noted is still as it was: the same text, still there, still not there. */
+// plain:find-files: check whether all previously recorded reads still hold on disk
 export function readsHold(reads: Reads): boolean {
-  for (const [path, was] of reads) {
-    if (typeof was === "string") {
-      if (textNow(path) !== was) return false;
-      continue;
-    }
-    if (thereNow(path) !== (was === FOUND)) return false;
+  for (const [filePath, recorded] of reads.entries()) {
+    if (!singleReadHolds(filePath, recorded)) return false;
   }
   return true;
 }
 
-/**
- * Port of loaders.relative_resource_path: the path of `target` in `resourceDir`, relative to `baseDir`, with `/` as
- * separator. The folder part is computed lexically and the target is appended as written (`..` kept), so joining
- * the result onto `baseDir` names the same file as joining `target` onto `resourceDir`.
- */
+// plain:find-files: check whether a path is an existing regular file, recording the observation
+export function isFile(filePath: string): boolean {
+  const exists = isFileAt(filePath);
+  recordRead(filePath, exists ? FOUND : MISSING);
+  return exists;
+}
+
+// plain:find-files: find the first matching file in search directories
+export function findIn(dirs: string[], fileName: string): string | null {
+  for (const dir of dirs) {
+    const candidate = path.join(dir, fileName);
+    if (isFile(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+// plain:find-files: open and read the first matching file in search directories
+export function openFrom(dirs: string[], fileName: string): string | null {
+  const found = findIn(dirs, fileName);
+  if (!found) return null;
+  const content = fs.readFileSync(found, "utf-8");
+  recordRead(found, content);
+  return content;
+}
+
+// plain:find-files: compute a slash-separated relative path from baseDir to target inside resourceDir
 export function relativeResourcePath(baseDir: string, resourceDir: string, target: string): string {
-  const relativeDir = relative(resolve(baseDir), resolve(resourceDir));
-  if (relativeDir === "") return target;
-  if (isAbsolute(relativeDir)) return join(resourceDir, target).split(sep).join("/");
-  return `${relativeDir.split(sep).join("/")}/${target}`;
+  const absTarget = path.isAbsolute(target) ? target : path.resolve(resourceDir, target);
+  const rel = path.relative(baseDir, absTarget);
+  return rel.split(path.sep).join("/");
 }
 
-const MAX_BASE64_BLOB_LENGTH = 8192;
-const BASE64_BLOB_PATTERN = new RegExp(`(?:data:[\\w.+-]+/[\\w.+-]+;base64,)?[A-Za-z0-9+/_-]{${MAX_BASE64_BLOB_LENGTH},}={0,2}`);
-
-/** The file a linked resource is read from: the first template folder that has it, else the current folder - or null. */
+// plain:find-files: resolve a relative resource target across template directories and cwd
 export function resourceFile(target: string, templateDirs: string[]): string | null {
-  const found = [...templateDirs.map((dir) => join(dir, target)), target].find(isFileAt);
-  return found === undefined ? null : resolve(found);
+  const found = findIn([...templateDirs, process.cwd()], target);
+  return found ? path.resolve(found) : null;
 }
 
-/** First contiguous base64 blob at or above the threshold, or null. */
+const BASE64_BLOB_RE = /(?:data:[a-zA-Z0-9/+.-]+;base64,)?[A-Za-z0-9+/_-]{8192,}={0,2}/;
+
+// plain:find-files: detect a large contiguous base64 blob (>= 8192 base64 chars)
 export function findLargeBase64Blob(text: string): string | null {
-  const match = BASE64_BLOB_PATTERN.exec(text);
+  const match = BASE64_BLOB_RE.exec(text);
   return match ? match[0] : null;
 }
 
-/**
- * Render once against the filesystem to discover which templates the source pulls in.
- *
- * The rendered text is discarded by the caller; what matters is the map of template
- * name to raw source, which is what the second (real) render is given so that it does
- * not touch the filesystem again.
- */
+// plain:expand-source: format a Liquid error with template name and 0-based line/column
+export function liquidErrorMessage(error: Error & { token?: { begin?: number; input?: string } }, templateName?: string): string {
+  const where = templateName ? ` in '${templateName}'` : "";
+  const begin = error.token?.begin;
+  const input = error.token?.input;
+  if (typeof begin === "number" && typeof input === "string") {
+    const prefix = input.slice(0, begin);
+    const lines = prefix.split("\n");
+    const line = lines.length - 1;
+    const col = lines[lines.length - 1]!.length;
+    return `Plain syntax error: Liquid syntax error${where} at line ${line}, col ${col}: ${error.message}`;
+  }
+  return `Plain syntax error: Liquid syntax error${where}: ${error.message}`;
+}
+
+// plain:expand-source: expand Liquid in plainSource and return [expanded, loadedTemplates]
 export function getLoadedTemplates(templateDirs: string[], plainSource: string, templateName?: string): [string, Record<string, string>] {
   const loadedTemplates: Record<string, string> = {};
 
-  const engine = createEnvironment({
-    strictVariables: true,
-    loadTemplateSource: (name) => {
-      const source = openFrom(templateDirs, name);
-      if (source === null) return null;
-      loadedTemplates[name] = source;
-      return source;
+  const env = createEnvironment({
+    loadTemplateSource(name: string): string | null {
+      if (name in loadedTemplates) {
+        return loadedTemplates[name]!;
+      }
+      const content = openFrom(templateDirs, name);
+      if (content !== null) {
+        loadedTemplates[name] = content;
+      }
+      return content;
     },
+    strictVariables: true,
   });
 
-  let rendered: string;
+  const stripped = plainSource
+    .split("\n")
+    .map((line) => (/^\s*>/.test(line) ? "" : line))
+    .join("\n");
+
   try {
-    rendered = engine.parseAndRenderSync(plainSource, {});
-  } catch (error) {
-    if (error instanceof TokenizationError || error instanceof ParseError) {
-      throw new PlainSyntaxError(liquidErrorMessage(error, templateName));
+    const expanded = env.parseAndRenderSync(stripped, {});
+    return [expanded, loadedTemplates];
+  } catch (err) {
+    if (err instanceof PlainSyntaxError) {
+      throw err;
     }
-    const message = error instanceof Error ? error.message : String(error);
-    if (/undefined variable/i.test(message)) {
-      throw new Error(`Undefined liquid variable: ${message}`);
-    }
-    throw error;
+    const error = err instanceof Error ? err : new Error(String(err));
+    throw new PlainSyntaxError(liquidErrorMessage(error, templateName));
   }
-
-  return [rendered, loadedTemplates];
 }
 
-/**
- * Port of loaders.liquid_error_message: a Liquid syntax error as a ***plain one, naming the template, and the line
- * and the column (counted from 0) of the token it is at. The message after it is liquidjs's, without the position
- * liquidjs appends - it phrases its errors differently from liquid2, and places some of them elsewhere.
- */
-export function liquidErrorMessage(error: Error & { token?: { begin?: number; input?: string } }, templateName?: string): string {
-  const message = error.message.replace(/, line:\d+, col:\d+$/, "");
-  const token = error.token;
-  let where: string;
-  if (token?.input === undefined || token.begin === undefined || token.begin < 0) {
-    where = templateName ? ` in ${templateName}` : "";
-  } else {
-    const line = (token.input.slice(0, token.begin).match(/\n/g) ?? []).length + 1;
-    const column = token.begin - (token.input.lastIndexOf("\n", token.begin - 1) + 1);
-    where = templateName ? ` at ${templateName}:${line}:${column}` : ` at ${line}:${column}`;
-  }
-  return `Plain syntax error: Invalid Liquid${where}: ${message}`;
-}
-
+// plain:find-files: resolve ordered, deduplicated template search directories
 /**
  * Template search order, matching file_utils.get_template_directories: the plain file's
  * own directory first, then a sibling `template/` directory if there is one (where a
@@ -199,22 +184,40 @@ export function liquidErrorMessage(error: Error & { token?: { begin?: number; in
  * A `stdlib/...` import is not looked for in them: it is turri's (see plain/stdlib.ts).
  */
 export function resolveTemplateDirs(plainFile: string, extra: string[] = []): string[] {
-  const own = dirname(resolve(plainFile));
-  const dirs = [own];
+  const seen = new Set<string>();
+  const dirs: string[] = [];
 
-  const sibling = join(own, "template");
-  if (existsSync(sibling)) dirs.push(sibling);
+  const addDir = (dir: string): void => {
+    const resolved = path.resolve(dir);
+    if (!seen.has(resolved)) {
+      seen.add(resolved);
+      dirs.push(resolved);
+    }
+  };
 
-  dirs.push(...extra.map((dir) => resolve(dir)));
+  const entryDir = path.dirname(path.resolve(plainFile));
+  addDir(entryDir);
 
-  const fromEnv = process.env.PLAIN_TEMPLATE_DIRS;
-  if (fromEnv)
-    dirs.push(
-      ...fromEnv
-        .split(delimiter)
-        .filter(Boolean)
-        .map((dir) => resolve(dir)),
-    );
+  const siblingTemplate = path.join(entryDir, "template");
+  if (isFolder(siblingTemplate)) {
+    addDir(siblingTemplate);
+  }
 
-  return [...new Set(dirs)];
+  for (const e of extra) {
+    if (e) {
+      addDir(e);
+    }
+  }
+
+  const envDirs = process.env["PLAIN_TEMPLATE_DIRS"];
+  if (envDirs) {
+    for (const part of envDirs.split(path.delimiter)) {
+      const trimmed = part.trim();
+      if (trimmed) {
+        addDir(trimmed);
+      }
+    }
+  }
+
+  return dirs;
 }

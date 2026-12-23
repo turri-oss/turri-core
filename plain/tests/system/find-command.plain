@@ -1,0 +1,8 @@
+---
+module: system
+func_id: find-command
+---
+***conformance tests***
+
+# windows-order
+With Windows selected, Path listing directories A then B and PathExt `.CMD;.EXE`, :Commands: finds executable A/demo.exe before bare A/demo and B/demo.cmd when those are the only candidates.

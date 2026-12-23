@@ -1,0 +1,11 @@
+---
+module: system
+func_id: report-checks
+---
+***conformance tests***
+
+# missing-wins
+For limited Shell detail slow and missing Git detail absent with fix install, :Checks: returns both flags false and exactly `! Shell: slow\n✗ Git: absent\n    → install\n\nNot ready: 1 thing to fix (✗ above).` with LF breaks.
+
+# limits-only
+One limited Shell result makes both flags true. No results means ready without limits.

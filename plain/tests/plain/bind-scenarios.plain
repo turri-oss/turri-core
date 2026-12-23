@@ -1,0 +1,26 @@
+---
+module: plain
+func_id: bind-scenarios
+---
+
+***conformance tests***
+
+# merge-by-binding
+In the test root under m, z.plain and a.plain bind to m:a with conformance ids last and first respectively. Parsing m with that root named `tests` beside m.plain attaches first then last to a. The tree's test file mapping has exactly `tests/m/a.plain` and `tests/m/z.plain` as keys, both bound to module `m` and func-id `a`.
+
+# basename-outside-cwd
+In a temporary directory distinct from the unchanged working directory, `hello.plain` defines `greet` and `examples/hello/greet.plain` binds scenario `welcome` to hello:greet. Parse the basename `hello.plain` with that temporary directory as the sole template directory and its absolute `examples` path as test root. The test file mapping is exactly `{"examples/hello/greet.plain":{"module":"hello","func_id":"greet"}}`, with forward slashes and no parent prefix.
+
+# empty-root
+Parsing m with an empty test root returns an empty mapping, not an array or an absent section.
+
+# inherited-tests
+Both b and its child m define `go`. Only `tests/b/other.plain` binds to b:go with conformance `ok` and acceptance `bad`. Parsing m with root `tests` attaches both to the inherited b:go, neither to local go, and maps the relative filename to b:go.
+
+***acceptance tests***
+
+# duplicate-files
+For m:go, conformance `ok` at line 6 of `tests/m/a.plain` and acceptance `ok` at line 7 of `tests/m/z.plain` fail with duplicate scenario-id `ok` for functionality `m:go`, locating z at line 7 and first use in a at line 6, with both relative names.
+
+# stray-file
+Parsing m with test root `tests` and `tests/m/extra.plain` containing only `Notes` fails naming `tests/m/extra.plain` as not a test plain file and requiring both `module:` and `func_id:`.

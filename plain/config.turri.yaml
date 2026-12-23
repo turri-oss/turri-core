@@ -1,0 +1,132 @@
+# Any model pi supports works (https://pi.dev): a capable one to talk to, a smaller, cheaper one for the coding.
+# harness-model: your global ~/.turri/config.turri.yaml's - set it here to override it for this project
+# coding-model: your global ~/.turri/config.turri.yaml's - set it here to override it for this project
+# The :level is how hard each thinks - off, minimal, low, medium, high, xhigh or max. The reviews and judges run on the
+# coding model but think medium, as models: below shows.
+
+# Every other setting is written out below with the value turri uses for it, so the file says how the project is
+# built: change one to change it. The optional ones, which have no value of their own, are commented out - uncomment
+# one to use it. docs/config.md has them all.
+
+# Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of
+# their test plain files, run with the whole suite as more lands. They make each change take about twice as long.
+# false: none - no scenarios written or tested. /conform in the chat turns them on, or true here.
+conformance-tests: true
+# Whether /capture writes ***test reqs***, testing scenarios and a conformance testing script (default: true; false skips them).
+# capture-conformance: true
+
+# Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter.
+# review: inherited from ~/.turri/config.turri.yaml
+
+# Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),
+# to see that a test catches it - on a copy of the code, or in place and put back after.
+mutation-testing: true
+
+# Whether turri stops a running pulse the memento has moved on from. false: it lands, the change regenerated on top.
+allow-to-stop-jobs: true
+
+# Whether every pulse that lands code is launched, in the background, as the project's launch guidance says.
+launch-after-pulse: true
+
+# Whether a chat of its own, the sentinel, checks every pulse that finishes - and, with launch-after-pulse, tests what
+# was launched - and tells you in the chat you are in when something needs you. ask: you are asked, with what it does,
+# before it first opens in a session; true: it opens without asking; false: none.
+sentinel: ask
+
+# What the testing scripts run on: in-place - the code itself; copy - a fresh copy of it.
+testing-scripts-run-on: in-place
+
+# Seconds each agent turn has, for every role without its own; 0 for none.
+turn-limit: 120
+
+# Seconds a command may run before it is stopped - an agent's own, and each run of a testing script, which counts as
+# failed when stopped. Raise it for a suite that installs or builds a lot on every run. TURRI_COMMAND_TIMEOUT wins over it.
+command-timeout: 600
+
+# How many pulses run at once, on modules that share nothing - half this machine's cores, one to four.
+parallel-jobs: 4
+
+# Tokens of work an agent holds before it is compacted between turns; at least 1000.
+compact-at: 100000
+
+# How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its
+# functional specs with the definitions they bring - before a group is split again.
+# Set pulse-mode to module to regenerate each module in one whole pulse, skipping the planner.
+# pulse-mode: auto
+pulse-mode: module
+max-specs-per-pulse: 3
+max-lines-per-pulse: 120
+
+# Rules left out of the memento-writing agents' prompts - the files of genome/rules/, without .md. The integration rules
+# are left out to start with: take one out of this list when this project writes an integration against a REST API.
+rules-off: [integration-embedded, integration-embedded-testing, integration-standalone]
+
+# Credentials the agents' commands need while they work: dotenv files by path, and variables from turri's
+# environment by name - files: [.env], vars: [MY_SERVICE_API_KEY]. Their values are masked in everything an agent is shown.
+agent-env:
+  files: []
+  vars: []
+
+# Folders of this machine an agent's commands may read beside the usual ones - a toolchain somewhere unusual: [/srv/zig].
+toolchains: []
+
+# Megabytes of the ledger - what turri did, as facts, in .turri/ledger, never committed - the project keeps; past it,
+# the oldest runs' are pruned. 0 keeps none.
+ledger-keep: 100
+
+# Megabytes of package caches - npm's, pip's, Maven's... in plain_modules/.turri/cache - the project keeps; past it,
+# the least recently written are removed. 0 keeps none.
+cache-keep: 4096
+
+# Whether turri keeps what it writes for debugging it: every agent's whole log and session, each pulse's log, the
+# test runs' outputs, the agents' temporary files. Off, only what turri reads to work is kept. TURRI_DEBUG=1 for one run.
+# debug: inherited from ~/.turri/config.turri.yaml
+
+# The testing scripts, by path from the project root - written here by the skill that writes them. One not named is
+# looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the
+# linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare
+# script, optional, runs on the build before every conformance testing script run.
+unittests-script: test_scripts/run_unittests_typescript.sh
+conformance-tests-script: test_scripts/run_conformance_tests_typescript.sh
+# prepare-environment-script: test_scripts/prepare_environment_python.sh
+
+# Optional: the .plain file turri regenerate builds when none is named.
+# module: app.plain
+
+# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder
+# per module in it: tests/<module>/<func-id>.plain. Without it, tests.
+# test-dir: tests
+
+# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is
+# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.
+# base-folder: existing-app
+base-folder: base
+
+# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code
+# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in
+# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.
+# build-into: ..
+
+# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures
+# it, and capture copies resources and recognised development infrastructure into base/, named as base-folder.
+capture-from: ..
+
+# Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,
+# provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max.
+# judge-model: google/gemini-3.1-pro-preview:high
+
+# Optional: each agent role's own model, thinking and turn limit. Without it, every role runs on coding-model and the
+# conversation's side on harness-model, each thinking as written here. What an entry leaves out it takes from default.
+# models:
+#   default: google/gemini-3.1-flash-lite
+#   chat: anthropic/claude-opus-5-5                                     # the conversation - as harness-model, which it wins over
+#   sentinel: anthropic/claude-opus-5-5                                 # the sentinel: checks every finished pulse and tests what is launched
+#   planner: { model: anthropic/claude-opus-5-5, thinking: medium }     # cuts the work into pulses
+#   diagnosis: { model: anthropic/claude-opus-5-5, thinking: medium }   # looks into a pulse that failed for good
+#   launch: { model: google/gemini-3.1-flash-lite, thinking: low }      # the launch agent: turri launch's, the chat's and launch-after-pulse's
+#   coding: { model: google/gemini-3.1-flash-lite, thinking: low, turn-limit: 180 } # as coding-model, which it wins over
+#   conformance: { model: google/gemini-3.1-flash-lite, thinking: low } # writes the conformance tests, and fixes the code they find wrong
+#   reviewer: { thinking: medium }                                      # reviews the code and its unit tests
+#   test-reviewer: { model: google/gemini-3.1-pro-preview, thinking: medium } # reviews the conformance tests - unnamed, on judge-model
+#   arbiter: { model: google/gemini-3.1-pro-preview, thinking: medium } # weighs a second review
+#   debugger: { model: google/gemini-3.1-pro-preview, thinking: medium } # a fresh look at tests that keep failing the same way

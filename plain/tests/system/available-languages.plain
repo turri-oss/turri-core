@@ -1,0 +1,8 @@
+---
+module: system
+func_id: available-languages
+---
+***conformance tests***
+
+# combined-check
+With only uv, node and java present and the JDK check false, :Languages: reports only Python ready through the combined check. Using command presence alone also admits Java but not TypeScript.

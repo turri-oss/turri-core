@@ -1,0 +1,18 @@
+---
+module: plain
+func_id: locate-changes
+---
+
+***conformance tests***
+
+# authored-link
+For m.plain with `***functional specs***` on line 1, `# go` on line 2 and `  See [Doc](x.md).  ` on line 3, diff ``+  See `[resource]Doc`.`` maps offset 0 to m.plain line 3, section `***functional specs***`, written text `  See [Doc](x.md).` with both leading spaces and no trailing spaces. Compare the section literally, including all six asterisks.
+
+# multi-file-markers
+Locate a four-line diff against `app.plain` and `template/engine.plain`. Unspecified source lines are blank. Decode JSON escapes as literal colons.
+- App lines 1, 3, 4, 6 and 8 are `***definitions***`, `"- :User\u003a is a person."`, `"- :Board\u003a is a grid."`, `***functional specs***` and `"- A :User\u003a sees the :Board\u003a."` respectively.
+- Engine lines 1, 3, 5 and 7 are `***definitions***`, `"- :Engine\u003a draws the :Board\u003a."`, `***implementation reqs***` and `- Use the engine.` respectively.
+- Prefix each of app lines 3 and 8 then engine lines 3 and 7 with `+` in that order. At offsets 0 through 3 the exact file, line and section triples are `[["app.plain",3,"***definitions***"],["app.plain",8,"***functional specs***"],["template/engine.plain",3,"***definitions***"],["template/engine.plain",7,"***implementation reqs***"]]`. Each written value equals the full corresponding source line without the added plus.
+
+# duplicate-lines
+Two consecutive `+Same` lines at diff offsets 0 and 1 map to lines 1 and 2 respectively in m.plain containing `Same` twice on separate lines.

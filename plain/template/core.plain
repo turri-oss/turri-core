@@ -1,0 +1,13 @@
+***implementation reqs***
+
+- :Implementation: uses the existing npm package, strict TypeScript ESM, explicit .ts imports and erasable syntax for Node's native type stripping.
+
+- :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux.
+
+- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including their members. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc.
+
+- :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks.
+
+***test reqs***
+
+- :ConformanceTests: use Node's test runner with native TypeScript stripping and strict assertions, run with node --test on the suite's .test.ts files. Import only the library entry point, use temporary fixtures and local processes, and make no network calls.

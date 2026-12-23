@@ -1,0 +1,8 @@
+---
+module: system
+func_id: inspect-paths
+---
+***conformance tests***
+
+# missing-tail
+For a directory link alias pointing to real, :Paths: resolves alias/new/file to the absolute real/new/file before new exists. The link is a folder, not a file; its missing descendant is neither.

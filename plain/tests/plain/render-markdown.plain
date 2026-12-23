@@ -1,0 +1,9 @@
+---
+module: plain
+func_id: render-markdown
+---
+
+***conformance tests***
+
+# render-link
+Rendering a Markdown bullet containing only a link labelled `A` to `t` gives a hyphen and space followed by the code span `[resource]A`.

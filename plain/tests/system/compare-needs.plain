@@ -1,0 +1,8 @@
+---
+module: system
+func_id: compare-needs
+---
+***conformance tests***
+
+# alternatives
+For module app requiring `Python Go 1.25 Java 21 Node 24`, only python, go and node present, Go 1.24.9 and Java 17 known, :StackNeeds: reports only Java missing and only Go older with found version 1.24.9.

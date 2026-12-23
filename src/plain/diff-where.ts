@@ -1,9 +1,9 @@
-import { RESOURCE_MARKER } from "./markdown.ts";
-
-/**
- * Where a ***plain diff's lines are in the .plain files - what the ledger, a job and a host keep of a pulse's diff. The
- * panels' drawing of the diff is the terminal's.
+/*
+ * Mapping unified diff lines back to original `.plain` files, lines, and sections.
+ * Implements `plain:locate-changes`.
  */
+
+import { RESOURCE_MARKER } from "./markdown.ts";
 
 /**
  * Where the lines of a diff are in the .plain files: by a line's place in the diff, the file it is in and its
@@ -11,16 +11,150 @@ import { RESOURCE_MARKER } from "./markdown.ts";
  * is the line as the file has it - its links as written, not as the diff reads them - so a host can find it
  * again in the file's text once it is edited; absent in a ledger written before it.
  */
-export type DiffWhere = Record<number, { file: string; line: number; section?: string; written?: string }>;
+export type DiffWhere = Record<
+  number,
+  {
+    file: string;
+    line: number;
+    section?: string;
+    written?: string;
+  }
+>;
 
-/** A section's header: `***functional specs***`. */
-export const SECTION = /^\*\*\*[^*].*\*\*\*$/;
+// plain:locate-changes: section marker regex
+export const SECTION = /^\*\*\*([^*]+)\*\*\*\s*$/;
 
-/** A line of a .plain file as the memento reads it: its links as the parser renders them (markdown.ts). */
-function asRead(line: string): string {
-  return line.replace(/\[([^\]]*)\]\([^)]*\)/g, (_, text: string) => `\`${RESOURCE_MARKER}${text}\``);
+/** git's own header lines of a file's part of a diff - not the memento's. */
+// plain:locate-changes: unified diff file header regex
+export const DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ |@@ |\\ No newline at end of file)/;
+
+function normaliseLinks(line: string): string {
+  return line.replace(/\[([^\]]+)\]\(([^)]+)\)/g, `\`${RESOURCE_MARKER}$1\``);
 }
 
+interface FileLines {
+  name: string;
+  raw: string[];
+  lines: string[];
+  sections: Array<string | undefined>;
+  isTestFile: boolean;
+}
+
+function prepareFiles(files: Array<{ name: string; text: string }>): FileLines[] {
+  return files.map((f) => {
+    const rawLines = f.text.replace(/\r\n|\r/g, "\n").split("\n");
+    const lines = rawLines.map((l) => normaliseLinks(l.trimEnd()));
+    const sections: Array<string | undefined> = [];
+    let currentSection: string | undefined;
+    for (const l of lines) {
+      const m = SECTION.exec(l.trim());
+      if (m) currentSection = m[0].trim();
+      sections.push(currentSection);
+    }
+    const isTestFile = f.text.startsWith("---") && /\nfunc_id\s*:/.test(f.text);
+    return { name: f.name, raw: rawLines, lines, sections, isTestFile };
+  });
+}
+
+function matchPath(headerPath: string, fileName: string): boolean {
+  const clean = headerPath.replace(/^b\//, "");
+  return clean === fileName || clean.endsWith(`/${fileName}`) || fileName.endsWith(`/${clean}`);
+}
+
+interface DiffState {
+  prepared: FileLines[];
+  consumed: Set<string>;
+  lastFileIdx: number;
+  lastLineIdx: number;
+  restrictedFileIdx: number | null;
+}
+
+function makeHit(f: FileLines, lineIdx: number): DiffWhere[number] {
+  return {
+    file: f.name,
+    line: lineIdx + 1,
+    ...(f.sections[lineIdx] ? { section: f.sections[lineIdx] } : {}),
+    written: f.raw[lineIdx]!.trimEnd(),
+  };
+}
+
+function findUnconsumedLine(f: FileLines, fi: number, trimmed: string, range: [number, number], consumed: Set<string>): number {
+  for (let li = range[0]; li < range[1]; li++) {
+    if (!consumed.has(`${fi}:${li}`) && f.lines[li] === trimmed) return li;
+  }
+  return -1;
+}
+
+function tryMatchInFile(
+  state: DiffState,
+  fi: number,
+  line: { trimmed: string; written: string },
+  opts: { startAfter: number; wrap: boolean },
+): DiffWhere[number] | undefined {
+  const f = state.prepared[fi]!;
+  const len = f.lines.length;
+  if (line.trimmed === "") {
+    const nextIdx = state.lastLineIdx + 1;
+    if (fi === state.lastFileIdx && state.lastLineIdx >= 0 && nextIdx < len && f.lines[nextIdx] === "") {
+      const key = `${fi}:${nextIdx}`;
+      if (!state.consumed.has(key)) {
+        state.consumed.add(key);
+        state.lastLineIdx = nextIdx;
+        return makeHit(f, nextIdx);
+      }
+    }
+    return undefined;
+  }
+
+  const start = Math.max(0, opts.startAfter + 1);
+  let li = findUnconsumedLine(f, fi, line.trimmed, [start, len], state.consumed);
+  if (li === -1 && opts.wrap) {
+    li = findUnconsumedLine(f, fi, line.trimmed, [0, Math.min(start, len)], state.consumed);
+  }
+  if (li === -1) return undefined;
+  state.consumed.add(`${fi}:${li}`);
+  state.lastFileIdx = fi;
+  state.lastLineIdx = li;
+  return makeHit(f, li);
+}
+
+function findRemovalHit(prepared: FileLines[], trimmed: string): DiffWhere[number] | undefined {
+  if (trimmed.trim() === "" || SECTION.test(trimmed.trim())) return undefined;
+  for (const f of prepared) {
+    const li = f.lines.indexOf(trimmed);
+    if (li !== -1) return makeHit(f, li);
+  }
+  return undefined;
+}
+
+function matchAddOrContext(state: DiffState, trimmed: string, written: string): DiffWhere[number] | undefined {
+  const line = { trimmed, written };
+  if (state.restrictedFileIdx !== null) {
+    const startAfter = state.lastFileIdx === state.restrictedFileIdx ? state.lastLineIdx : -1;
+    return tryMatchInFile(state, state.restrictedFileIdx, line, { startAfter, wrap: true });
+  }
+  if (state.lastFileIdx >= 0) {
+    const hit = tryMatchInFile(state, state.lastFileIdx, line, { startAfter: state.lastLineIdx, wrap: true });
+    if (hit) return hit;
+  }
+  for (let fi = 0; fi < state.prepared.length; fi++) {
+    if (fi === state.lastFileIdx) continue;
+    const hit = tryMatchInFile(state, fi, line, { startAfter: -1, wrap: false });
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+function processDiffLine(state: DiffState, raw: string): DiffWhere[number] | undefined {
+  const isRemoval = raw.startsWith("-");
+  const content = isRemoval || raw.startsWith("+") || raw.startsWith(" ") ? raw.slice(1) : raw;
+  const trimmed = normaliseLinks(content.trimEnd());
+  const written = content.trimEnd();
+  if (!isRemoval) return matchAddOrContext(state, trimmed, written);
+  return state.restrictedFileIdx === null ? findRemovalHit(state.prepared, trimmed) : undefined;
+}
+
+// plain:locate-changes: map diff lines to original files, lines, sections and written text
 /**
  * Place a ***plain diff's lines in the .plain files they come from - `files`, the module's and every one it
  * reads, named as they are to be shown. A plain diff is of the memento as read, the files it imports laid into
@@ -28,87 +162,27 @@ function asRead(line: string): string {
  * before it was found in first, from there on, and each place once.
  */
 export function locateDiffLines(diff: string, files: Array<{ name: string; text: string }>): DiffWhere {
-  const where: DiffWhere = {};
-  // Each line as the parser renders it: a link `[text](path)` is the span `` `[resource]text` `` in the memento as read.
-  const texts = files.map((file) => {
-    const written = file.text.split("\n").map((line) => line.trimEnd());
-    return { name: file.name, written, lines: written.map(asRead) };
-  });
-  // The section each line of a file is in: the nearest `***...***` header above it, or on it.
-  const sections = texts.map((file) => {
-    let current: string | undefined;
-    return file.lines.map((line) => (SECTION.test(line.trim()) ? (current = line.trim()) : current));
-  });
-  const used = new Set<string>();
-  let last: { file: number; line: number } | undefined;
-  // A test plain file's part of the diff is that file's alone: its `---` and its section headers are in every one of
-  // them, and in the module's frontmatter - found by text anywhere, they would be placed in the wrong file.
-  const testPlainFile = texts.map((file) => /^---\n(?:.*\n)*?func_id:/.test(file.written.join("\n")));
-  let only: number | undefined;
-  const take = (file: number, line: number, index: number) => {
-    used.add(`${file}:${line}`);
-    const section = sections[file]![line];
-    where[index] = { file: texts[file]!.name, line: line + 1, ...(section !== undefined ? { section } : {}), written: texts[file]!.written[line]! };
-    last = { file, line };
+  const result: DiffWhere = {};
+  const state: DiffState = {
+    prepared: prepareFiles(files),
+    consumed: new Set<string>(),
+    lastFileIdx: -1,
+    lastLineIdx: -1,
+    restrictedFileIdx: null,
   };
-  diff
-    .replace(/\n+$/, "")
-    .split("\n")
-    .forEach((line, index) => {
-      const named = /^\+\+\+ (?:b\/)?(.+)$/.exec(line);
-      if (named !== null) {
-        const file = texts.findIndex(
-          (candidate, at) =>
-            testPlainFile[at] === true && (candidate.name === named[1] || candidate.name.endsWith(`/${named[1]}`) || named[1]!.endsWith(`/${candidate.name}`)),
-        );
-        only = file === -1 ? undefined : file;
-        return;
-      }
-      if (line.startsWith("diff --git ")) only = undefined;
-      if (DIFF_HEADER.test(line) || line.startsWith("@@") || line.startsWith("\\")) return;
-      if (line.startsWith("-")) {
-        // A removed line still written in a file - taken out of what is compared, not out of the memento - is that file's.
-        const removed = asRead(line.slice(1).trimEnd());
-        if (removed.trim() === "" || SECTION.test(removed.trim())) return;
-        // In a test plain file a removed line is gone: no line of it is that line any more.
-        const file = only !== undefined ? -1 : texts.findIndex((candidate) => candidate.lines.includes(removed));
-        if (file !== -1) {
-          const at = texts[file]!.lines.indexOf(removed);
-          const section = sections[file]![at];
-          where[index] = { file: texts[file]!.name, line: at + 1, ...(section !== undefined ? { section } : {}), written: texts[file]!.written[at]! };
-        }
-        return;
-      }
-      const text = (line.startsWith("+") || line.startsWith(" ") ? line.slice(1) : line).trimEnd();
-      if (text === "") {
-        // A blank line: the one right after the line before it, when that is blank.
-        if (
-          last !== undefined &&
-          (only === undefined || last.file === only) &&
-          texts[last.file]!.lines[last.line + 1] === "" &&
-          !used.has(`${last.file}:${last.line + 1}`)
-        )
-          take(last.file, last.line + 1, index);
-        return;
-      }
-      const order =
-        only !== undefined
-          ? [only]
-          : last === undefined
-            ? texts.map((_, file) => file)
-            : [last.file, ...texts.map((_, file) => file).filter((file) => file !== last!.file)];
-      for (const file of order) {
-        const lines = texts[file]!.lines;
-        const from = last !== undefined && file === last.file ? last.line + 1 : 0;
-        const found = [...lines.keys()]
-          .slice(from)
-          .concat([...lines.keys()].slice(0, from))
-          .find((at) => lines[at] === text && !used.has(`${file}:${at}`));
-        if (found !== undefined) return take(file, found, index);
-      }
-    });
-  return where;
-}
+  const diffLines = diff.replace(/\r\n|\r/g, "\n").split("\n");
 
-/** git's own header lines of a file's part of a diff - not the memento's. */
-export const DIFF_HEADER = /^(diff --git |index |--- |new file mode |deleted file mode )/;
+  for (let offset = 0; offset < diffLines.length; offset++) {
+    const raw = diffLines[offset]!;
+    if (raw.startsWith("+++ ")) {
+      const foundIdx = state.prepared.findIndex((f) => f.isTestFile && matchPath(raw.slice(4).trim(), f.name));
+      state.restrictedFileIdx = foundIdx !== -1 ? foundIdx : null;
+      continue;
+    }
+    if (DIFF_HEADER.test(raw)) continue;
+    const hit = processDiffLine(state, raw);
+    if (hit) result[offset] = hit;
+  }
+
+  return result;
+}

@@ -1,0 +1,8 @@
+---
+module: system
+func_id: infer-stack
+---
+***conformance tests***
+
+# pins
+For `Go 1.9 Go 1.25 React REACT Node.js 22 Python 3.12`, :StackNeeds: returns Python without a pin, Node pinned to 22 with words react and node.js once each, then Go pinned to 1.25.

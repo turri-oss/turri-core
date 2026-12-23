@@ -1,0 +1,25 @@
+---
+module: plain
+func_id: inherit-modules
+---
+
+***conformance tests***
+
+# exported-dependency
+Base b imports common defining Seed and defines Fruit referring to Seed and unrelated Hidden. It exports only Fruit. Parsing its child using Fruit succeeds with definitions Seed then Fruit, without Hidden.
+
+# unlisted-grandparent
+Bottom defines and exports Tally. Middle lists only bottom as base, uses Tally and exports nothing. Top lists only middle as base and imports a template defining only Label. Each module has its own implementation requirement and one functional spec: bottom:count, middle:sum and top:show respectively. Top uses Label.
+- Parsing top inherits exactly bottom:count then middle:sum.
+- The definitions in both the entry tree and the selected context for top:show consist of Label alone, never Tally.
+
+# repeat-ancestor
+With middle based on bottom and top listing bottom then middle as bases, each defining `a`, top inherits bottom:a then middle:a exactly once each in the entry tree's inherited list, separate from top:a.
+
+***acceptance tests***
+
+# missing-base
+Parsing an otherwise valid `orphan.plain` with `base: missing` and no `missing.plain` in any search directory raises an error named exactly `ModuleDoesNotExistError` with message exactly `Module does not exist (missing).`
+
+# indirect-loop
+Parsing m based on n with n based on m fails with `Plain syntax error: Circular base module detected: n.`

@@ -1,0 +1,15 @@
+---
+module: plain
+func_id: parse-module
+---
+
+***conformance tests***
+
+# entry-contract
+A consumer of the :Language: entry point finds exactly the declared runtime names and can use every declared type and value with its captured signature and return shape. Compare against the captured entry declarations, not the implementation's export list.
+
+# ordinary-inheritance
+Given bottom, middle based only on bottom, and top based only on middle, each defining `go` with its own module name as body, parsing top without tests returns direct bases `[middle]`, local `go` with body `top` and inherited `go` entries with origins and bodies `bottom` then `middle`. The tree has no test file mapping.
+
+# no-functionality
+Parsing `draft.plain` containing only an implementation bullet `Use TypeScript.` with functionality optional returns name `draft`, no functional specs and no bases.

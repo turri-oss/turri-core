@@ -1,0 +1,12 @@
+---
+module: plain
+func_id: highlight-source
+---
+
+***conformance tests***
+
+# semantic-spans
+Highlighting the frontmatter lines `---`, `module: demo`, `func_id: add-task`, `---` together gives keyword spans `module:` and `func_id:`, unstyled spaces and values `demo` as module and `add-task` as id. Following lines `***functional specs***`, `# add-task` and ``:Language: uses `ok`.`` give the whole section marker as section, whole heading as id, `:Language:` as concept and the backtick-delimited word including delimiters as literal. Intervening prose and final period are unstyled.
+
+# heading-role
+Highlighting the line `# add-task` returns a single span covering the entire line with the id role.

@@ -1,0 +1,20 @@
+---
+module: plain
+func_id: read-scenarios
+---
+
+***conformance tests***
+
+# literal-heading
+With four frontmatter lines, a conformance section on line 5 and `ok` on line 6, a backtick-fenced block containing `# raw` is the literal body of the sole scenario `ok` at line 6.
+
+***acceptance tests***
+
+# invalid-heading
+With four binding lines for m:go, conformance marker on line 5 and `# Bad_ID` on line 6, parsing fails with ``Plain syntax error: Syntax error at line 6 in test plain file 'tests/m/a.plain': Invalid scenario-id (`Bad_ID`). A scenario-id is lowercase letters and digits, with single hyphens between them.``
+
+# empty-first
+In `tests/m/a.plain` bound to m:go, an empty conformance section on line 5 followed by an acceptance section containing `ok` fails at line 5 naming the file and conformance section and saying `section has no scenarios. Leave out a section with none.`
+
+# empty-last
+In `tests/m/a.plain` bound to m:go, conformance `ok` with body `Body` followed by an empty acceptance section on line 8 fails at line 8 naming the file and acceptance section and saying `section has no scenarios. Leave out a section with none.`

@@ -1,0 +1,24 @@
+---
+module: plain
+func_id: recognise-concepts
+---
+
+***conformance tests***
+
+# definition-body
+Extracting definition text directly from each Markdown bullet returns exactly the indicated string. Decode JSON escapes as literal colons.
+- `"- :User\u003a is a person who signs up."` gives `is a person who signs up.`
+- `"- :Money\u003a is an amount in euros."` gives `is an amount in euros.`
+- `"- :Order\u003a is what a :User\u003a pays for."` gives `"is what a :User\u003a pays for."`
+- `"- :Cart\u003a is the :Order\u003a a :User\u003a is making, priced in :Money\u003a."` gives `"is the :Order\u003a a :User\u003a is making, priced in :Money\u003a."`
+- `"- :Person\u003a, :Buyer\u003a **pays** a :User\u003a."` gives `"**pays** a :User\u003a."`
+
+# unfinished-concept
+The complete unfinished-concept results are exactly:
+- `Then :Us` gives `{"typed":":Us","start":5}`.
+- `Then :` gives `{"typed":":","start":5}`.
+- `"Then :User\u003a"` and `"Then :User\u003a and"` (decode JSON escapes as literal colons) each give `undefined`.
+- `use :Foo_1` gives `{"typed":":Foo_1","start":4}`.
+
+# closing-colon
+In `a ` followed by `x_2` enclosed in colons, the complete concept spans offsets 2 through 7 exclusive. No partial concept starts at its closing colon.

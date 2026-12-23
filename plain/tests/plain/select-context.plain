@@ -1,0 +1,9 @@
+---
+module: plain
+func_id: select-context
+---
+
+***conformance tests***
+
+# prefix
+For three functional specs a, b, c with bodies One, Two, Three and no variables, context for b contains functional text One then Two and a null variable map.

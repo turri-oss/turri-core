@@ -1,0 +1,22 @@
+---
+module: plain
+func_id: read-sections
+---
+
+***conformance tests***
+
+# preserve-body
+With functional headings `z` then `a`, paragraph `First` and a separate bullet `More` before the second heading stay together under `z`; only `Last` belongs to `a`.
+
+***acceptance tests***
+
+# unknown-heading
+Parsing `broken.plain` containing `***definitions***`, a blank line and `***Nope:***` raises an error named `PlainSyntaxError` with exactly this message:
+``Plain syntax error: Syntax error at line 3 in module 'broken': Invalid section heading (`Nope:`). Allowed headings: definitions, implementation reqs, test reqs, functional specs``
+
+# obsolete-bullet
+Parsing `todo.plain` containing `***implementation reqs***`, `- A requirement.`, `***functional specs***` and `- A task can be added.` on lines 1, 3, 5 and 7 respectively with intervening blank lines raises an error named `PlainSyntaxError` with exactly this message:
+``Plain syntax error: Syntax error at line 7 in module 'todo': Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.``
+
+# original-heading-line
+In m.plain with three frontmatter lines, implementation marker on line 4, bullet on 6, functional marker on 8 and `# Bad_ID` on 10, parsing fails with ``Plain syntax error: Syntax error at line 10 in module 'm': Invalid func-id (`Bad_ID`). A func-id is lowercase letters and digits, with single hyphens between them.``

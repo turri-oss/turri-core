@@ -1,0 +1,8 @@
+---
+module: system
+func_id: inspect-script
+---
+***conformance tests***
+
+# wrapped-command
+With no commands or paths present, :ScriptInspection: of `timeout 5s npm test && npm run lint; /usr/bin/java # cargo` reports /usr/bin/java first and npm once, with no other findings.

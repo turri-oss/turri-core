@@ -1,0 +1,9 @@
+---
+module: plain
+func_id: list-stacks
+---
+
+***conformance tests***
+
+# test-partner
+In a standard library with only cli/demo.plain and cli/conformance/demo.plain, only stdlib/cli/demo is a stack. Each template names the other as its counterpart.

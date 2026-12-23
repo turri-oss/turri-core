@@ -1,0 +1,17 @@
+---
+module: plain
+func_id: reuse-parses
+---
+
+***conformance tests***
+
+# scope-boundary
+A caller counts evaluations of a calculation kept under key `k`. The calculation first returns 1, then returns 1 again in a nested scope despite a supplied result of 2. A fresh outer scope returns 3 for the same key when supplied 3. The evaluation count is exactly two across both outer scopes.
+
+***acceptance tests***
+
+# nested-target-lifecycle
+Parse `app.plain` with test root `tests` and a valid `tests/app/call-the-api.plain` binding scenario `ok` to app:call-the-api. The module has definition `"- :Api\u003a is the API in [resources/provider/openapi.yaml](resources/provider/openapi.yaml)."`, implementation requirement `- Python.` and functional spec `# call-the-api` with body `"Call the :Api\u003a."` (decode JSON escapes as literal colons).
+- Run the entire sequence in two fresh fixtures: first with no resources directory, then with both nested directories already present and empty.
+- Parsing fails with a diagnostic containing `Link resources/provider/openapi.yaml does not exist`. Create the target with contents `openapi: 3.1.0`, making directories only as needed. The next parse succeeds and binds `ok`. Delete only the file. The next parse fails with the same diagnostic fragment.
+- Use consecutive independent calls with identical arguments in one process, without delays, source or test edits, cache clearing or restarts.

@@ -1,0 +1,8 @@
+---
+module: system
+func_id: share-capacity
+---
+***conformance tests***
+
+# ownership
+With :Capacity: limited to one, A holds the grant and B then C wait. Cancelling A leaves both waiting. Releasing A twice grants only B with one active. Raising the limit to 2.8 grants C and leaves two active and full.

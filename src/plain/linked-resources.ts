@@ -1,113 +1,120 @@
-import { existsSync, statSync } from "node:fs";
-import { join, resolve, isAbsolute, extname, basename } from "node:path";
+/**
+ * Linked resource validation and attempted-path tracking.
+ * Implements `plain:track-links`.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
 import { PlainSyntaxError } from "./errors.ts";
-import { type AnyNode, traverse, type LinkedResource } from "./markdown.ts";
+import { isFile } from "./files.ts";
+import { PLAIN_SOURCE_FILE_EXTENSION } from "./frontmatter.ts";
+import { getRawText, lineNumber, traverse, type AnyNode, type LinkedResource } from "./markdown.ts";
 import { LIST_SECTION_HEADINGS } from "./memento.ts";
+import { functionalitiesOf, sectionOf, type ParsedPlainSource } from "./sections.ts";
 
-import { type ParsedPlainSource, sectionOf, functionalitiesOf } from "./sections.ts";
+let activeLinkedPaths: string[] | undefined;
 
+// plain:track-links: check whether a link target has a URI scheme
 export function hasScheme(target: string): boolean {
-  return /^[A-Za-z][A-Za-z0-9+.-]*:/.test(target);
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target);
 }
 
-/**
- * Port of loaders.resolve_linked_resource: a link's file, in the first of the folders resources are loaded from - the
- * memento's own folder first, then the other template folders - where it exists, or null. Existence, not being a file,
- * decides the match, as in `open_from`'s search. Links are relative to the memento, so a memento in a subfolder is checked
- * where it is, wherever turri was started.
- */
+// plain:track-links: resolve a linked resource across directories, recording all attempted paths
 export function resolveLinkedResource(dirs: string[], target: string): string | null {
   for (const dir of dirs) {
-    const candidate = join(dir, target);
-    consulted?.add(resolve(candidate));
-    if (existsSync(candidate)) return candidate;
+    const candidate = path.join(dir, target);
+    if (activeLinkedPaths && !activeLinkedPaths.includes(candidate)) {
+      activeLinkedPaths.push(candidate);
+    }
+    if (isFile(candidate)) {
+      return candidate;
+    }
+    if (fs.existsSync(candidate)) {
+      return null;
+    }
   }
   return null;
 }
 
-/**
- * The linked files a parse looked for, found or not, while one runs: a kept parse holds while each is as it was - a
- * resource written after a parse that did not find it is seen, though it is in a folder the fingerprint does not walk.
- */
-let consulted: Set<string> | undefined;
+import { missingLinkError } from "./link-errors.ts";
 
-/** A parse, with every linked file it looked for gathered as it ran. */
+// plain:track-links: run a function while recording all attempted linked resource paths, even on failure
 export function parseNoting<T>(run: () => T): { parsed?: T; error?: unknown; linked: string[] } {
-  const outer = consulted;
-  const mine = new Set<string>();
-  consulted = mine;
+  const previous = activeLinkedPaths;
+  const linked: string[] = [];
+  activeLinkedPaths = linked;
   try {
-    return { parsed: run(), linked: [...mine] };
+    const parsed = run();
+    return { parsed, linked };
   } catch (error) {
-    return { error, linked: [...mine] };
+    return { error, linked };
   } finally {
-    // A parse inside another's - an import, a base module - is part of what the outer one looked for too.
-    if (outer !== undefined) for (const path of mine) outer.add(path);
-    consulted = outer;
+    activeLinkedPaths = previous;
   }
 }
 
-/** The links written in an item - what each says and where it points - as the parser reads them, checked or not. */
+// plain:track-links: extract links from an AST node
 export function linksIn(section: AnyNode): Array<{ text: string; target: string; node: AnyNode }> {
-  return [...traverse(section, "link")].map((link) => ({ text: String(link.children?.[0]?.value ?? ""), target: String(link.url ?? ""), node: link }));
+  const links = traverse(section, "link");
+  return links.map((node) => {
+    const children = node.children ?? [];
+    const text = children.length === 1 ? getRawText(children[0]!) : "";
+    const target = typeof node.url === "string" ? node.url : "";
+    return { text, target, node };
+  });
 }
 
-/**
- * The links in the blocks, each checked to be a relative path to an existing file that is not a .plain file.
- * `where` names the place of the links in error messages, e.g. " in test plain file 'tests/m/f.plain', scenario `s`".
- */
-export function findLinkedResources(nodes: AnyNode[], dirs: string[] = [], where = ""): LinkedResource[] {
-  const linkedResources: LinkedResource[] = [];
-
-  for (const { text, target, node: link } of nodes.flatMap((node) => linksIn(node))) {
-    const children = link.children ?? [];
-
-    if (hasScheme(target) || isAbsolute(target)) {
-      throw new PlainSyntaxError(`Plain syntax error: Only relative links are allowed${where} (text: ${text}, target: ${target}).`);
-    }
-
-    const file = resolveLinkedResource(dirs, target);
-    if (file === null) {
-      const searched = dirs.map((dir, index) => `  ${index + 1}. ${dir}`).join("\n");
-      throw new PlainSyntaxError(
-        `Plain syntax error: Link ${target}${where} does not exist. ` +
-          "Linked resources are looked up relative to the following directories " +
-          `(highest to lowest precedence):\n${searched}`,
-      );
-    }
-
-    if (!statSync(file).isFile()) {
-      throw new PlainSyntaxError(`Plain syntax error: Link ${target}${where} must be a file (resolved to ${file}).`);
-    }
-
-    if (children.length !== 1) {
-      throw new PlainSyntaxError(`Plain syntax error: Link${where} must have text specified (link: ${target}).`);
-    }
-
-    if (extname(basename(target)) === ".plain") {
-      throw new PlainSyntaxError(
-        `Referenced resource '${target}'${where} is a .plain file. ` +
-          "Referencing .plain files through Linked Resources is not supported. " +
-          "Please list the module under `imports:` to include definitions or implementation/test requirements from another module.",
-      );
-    }
-
-    linkedResources.push({ text, target });
+function validateLinkNode(link: AnyNode, dirs: string[], prefix: string): LinkedResource {
+  const children = link.children ?? [];
+  if (children.length !== 1) {
+    throw new PlainSyntaxError(`Plain syntax error: ${prefix}line ${lineNumber(link)}: link must have a single child.`);
   }
-
-  return linkedResources;
+  const label = getRawText(children[0]!);
+  const target = typeof link.url === "string" ? link.url : "";
+  if (!target || path.isAbsolute(target) || hasScheme(target)) {
+    throw new PlainSyntaxError(`Plain syntax error: ${prefix}line ${lineNumber(link)}: link target '${target}' must be a relative path.`);
+  }
+  if (target.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) {
+    throw new PlainSyntaxError(
+      `Plain syntax error: ${prefix}line ${lineNumber(link)}: link target '${target}' cannot be a ${PLAIN_SOURCE_FILE_EXTENSION} file.`,
+    );
+  }
+  if (!resolveLinkedResource(dirs, target)) {
+    throw missingLinkError(target, dirs, prefix ? prefix.replace(/:\s*$/, "") : "");
+  }
+  return { text: label, target };
 }
 
+// plain:track-links: validate and collect linked resources from AST nodes
+export function findLinkedResources(nodes: AnyNode[], dirs: string[] = [], where = ""): LinkedResource[] {
+  const resources: LinkedResource[] = [];
+  const prefix = where ? `${where}: ` : "";
+  for (const node of nodes) {
+    for (const link of traverse(node, "link")) {
+      resources.push(validateLinkNode(link, dirs, prefix));
+    }
+  }
+  return resources;
+}
+
+// plain:track-links: validate and attach linked_resources on a section node
 export function checkSectionForLinkedResources(section: AnyNode, dirs: string[] = []): void {
-  const linkedResources = findLinkedResources([section], dirs);
-  if (linkedResources.length > 0) section.linked_resources = linkedResources;
+  const links = findLinkedResources([section], dirs);
+  if (links.length > 0) {
+    section.linked_resources = links;
+  }
 }
 
+// plain:track-links: validate linked resources across all sections of a ParsedPlainSource
 export function checkForLinkedResources(plainSource: ParsedPlainSource, dirs: string[] = []): void {
   for (const heading of LIST_SECTION_HEADINGS) {
-    for (const requirement of sectionOf(plainSource, heading)?.children ?? []) checkSectionForLinkedResources(requirement, dirs);
+    const sec = sectionOf(plainSource, heading);
+    if (!sec) continue;
+    for (const item of sec.children) {
+      checkSectionForLinkedResources(item, dirs);
+    }
   }
-  for (const functionality of functionalitiesOf(plainSource)) {
-    functionality.linkedResources = findLinkedResources(functionality.body, dirs);
+  for (const fn of functionalitiesOf(plainSource)) {
+    fn.linkedResources = findLinkedResources(fn.body, dirs, fn.id);
   }
 }

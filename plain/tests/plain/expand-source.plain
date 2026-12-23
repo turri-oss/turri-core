@@ -1,0 +1,15 @@
+---
+module: plain
+func_id: expand-source
+---
+
+***conformance tests***
+
+# filtered-argument
+{% raw %}With `line.txt` containing `Visit {{ city | code_variable }}`, parsing a functional body `{% include 'line.txt', city: 'Oslo' %}` returns Markdown `Visit {{ city }}` and exactly one code variable named `city` with value `Oslo`.{% endraw %}
+
+# quiet-parse
+A process parsing a valid module with body `Hello` twice and printing only the JSON string `"done"` writes exactly `"done"` to standard output and nothing to standard error.
+
+# include-argument
+A functional spec including `line.txt` with quoted argument `city` set to `Oslo` renders the template text `Visit ` followed by that variable as `Visit Oslo`.

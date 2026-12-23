@@ -1,22 +1,29 @@
-import { parseModuleChain } from "./parser.ts";
+/**
+ * Project-level parsing: module chain plus bound test plain files.
+ * Implements `plain:bind-scenarios`.
+ */
+
+import path from "node:path";
+import { findIn, isFile } from "./files.ts";
+import { PLAIN_SOURCE_FILE_EXTENSION } from "./frontmatter.ts";
 import type { MarshalledPlainSource } from "./memento.ts";
-import { type BoundTestPlainFile, bindTestPlainFiles, checkTestPlainFiles } from "./test-bindings.ts";
+import { parseModuleChain } from "./parser.ts";
+import { bindTestPlainFiles, checkTestPlainFiles, type BoundTestPlainFile } from "./test-bindings.ts";
 
 export interface ProjectParseResult {
-  /** As `parseModuleChain` gives it, with the scenarios of the test plain files merged into the functionalities. */
   chain: Array<[string, MarshalledPlainSource]>;
   testPlainFiles: BoundTestPlainFile[];
 }
 
-/**
- * Parse a module with its requires chain and bind the test plain files under `testDirs` to its functionalities.
- *
- * `templateDirs[0]` is the entry module's folder; test plain files are named relative to it. With
- * `requireTestPlainFiles`, every functionality of every module in the chain needs a test plain file.
- */
+// plain:bind-scenarios: parse a project's module chain and bind its test plain files
 export function parseProject(plainFileName: string, templateDirs: string[], testDirs: string[], requireTestPlainFiles: boolean): ProjectParseResult {
-  const chain = parseModuleChain(plainFileName, templateDirs).map(([name, tree]): [string, MarshalledPlainSource] => [name, structuredClone(tree)]);
-  const bound = bindTestPlainFiles(chain, testDirs, templateDirs, templateDirs[0]!);
-  if (requireTestPlainFiles) checkTestPlainFiles(chain, bound);
-  return { chain, testPlainFiles: bound };
+  const chain = parseModuleChain(plainFileName, templateDirs, {});
+  const entryModuleName = chain.at(-1)![0];
+  const resolvedEntry = isFile(plainFileName) ? path.resolve(plainFileName) : findIn(templateDirs, `${entryModuleName}${PLAIN_SOURCE_FILE_EXTENSION}`);
+  const entryDir = path.dirname(resolvedEntry ? path.resolve(resolvedEntry) : path.resolve(plainFileName));
+  const testPlainFiles = bindTestPlainFiles(chain, testDirs, templateDirs, entryDir);
+  if (requireTestPlainFiles) {
+    checkTestPlainFiles(chain, testPlainFiles);
+  }
+  return { chain, testPlainFiles };
 }

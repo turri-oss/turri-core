@@ -1,13 +1,23 @@
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
-import { resolveTemplateDirs } from "./files.ts";
+/**
+ * Inspecting visible concepts and their origins for a `.plain` module.
+ * Implements `plain:inspect-concepts`.
+ */
+
+import fs from "node:fs";
 import { DEFAULT_CONCEPT_DEFINITIONS, definitionText, extractConceptsFromDefinition } from "./concepts.ts";
-import { renderToMarkdown, type AnyNode } from "./markdown.ts";
-import { BASE_DIRECTIVE, IMPORTS_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, restoreStrippedLines } from "./frontmatter.ts";
-import { exportedDefinitionsOf, sharedPlainFileParse, parsePlainSource, type PlainFileParseResult } from "./parser.ts";
-import { sectionOf } from "./sections.ts";
+import { resolveTemplateDirs } from "./files.ts";
+import {
+  BASE_DIRECTIVE,
+  EXPORTED_CONCEPTS_DIRECTIVE,
+  IMPORTS_DIRECTIVE,
+  REQUIRED_CONCEPTS_DIRECTIVE,
+  readPlainSourceMetadata,
+  restoreStrippedLines,
+} from "./frontmatter.ts";
+import { getRawText, parseMarkdown, removeQuotes, renderToMarkdown, type AnyNode } from "./markdown.ts";
 import { DEFINITIONS } from "./memento.ts";
-import { loadFrontmatter } from "./test-plain-file.ts";
+import { exportedDefinitionsOf, getModuleNameFromFilename, parsePlainFile, sharedPlainFileParse, type PlainFileParseResult } from "./parser.ts";
+import { readSections, sectionOf, newPlainSource } from "./sections.ts";
 
 /** A concept a module can name, what it is, and the module that defines it - null for ***plain's own. */
 export interface ModuleConcept {
@@ -17,73 +27,15 @@ export interface ModuleConcept {
   module: string | null;
 }
 
-/** A module as the parser reads it, for what it names: its own parse, and every definition it can name. */
 export interface ReadModule {
-  /** Its parse, its imports merged in - or, when that fails, its own text read without them; undefined when neither reads. */
   parsed?: PlainFileParseResult;
-  /** Its own definitions, those its imports bring and those its base modules export, each with the module it is written in. */
-  definitions: Array<{ node: AnyNode; module: string }>;
+  definitions: Array<{
+    node: AnyNode;
+    module: string;
+  }>;
 }
 
-/**
- * A module read for what it can name, as the parser builds its definitions: its own, its imports' (`imports`), and its
- * base modules' `exported_concepts` with the definitions they use. Never throws: a module that does not parse
- * gives its own definitions read without its imports, and what of those it names is there.
- */
-export function readModule(moduleName: string, plainFile: string, templateDirs: string[]): ReadModule {
-  // Read, never changed: the parse kept for the file, not a copy of it.
-  const parse = (name: string) => attempt(() => sharedPlainFileParse(name, templateDirs));
-  const definitions: ReadModule["definitions"] = [];
-  const add = (result: PlainFileParseResult, nodes: AnyNode[], module: string) => {
-    for (const node of nodes) definitions.push({ node, module: result.importedFrom.get(node) ?? module });
-  };
-  const definitionsOf = (result: PlainFileParseResult) => sectionOf(result.plainSource, DEFINITIONS)?.children ?? [];
-
-  let base: string[];
-  let parsed = parse(moduleName);
-  if (parsed !== undefined) {
-    add(parsed, definitionsOf(parsed), moduleName);
-    base = parsed.baseModules;
-  } else {
-    // What its front matter names, each read on its own, and its own text without them.
-    const text = attempt(() => readFileSync(plainFile, "utf8"));
-    const front = text === undefined ? undefined : attempt(() => loadFrontmatter(text.split("\r\n").join("\n")));
-    for (const name of namesIn(front?.metadata[IMPORTS_DIRECTIVE])) {
-      const imported = parse(name);
-      if (imported !== undefined) add(imported, definitionsOf(imported), name);
-    }
-    parsed = front && attempt(() => parsePlainSource(restoreStrippedLines(text!, front.content), {}, templateDirs, [], [moduleName]));
-    if (parsed !== undefined) add(parsed, definitionsOf(parsed), moduleName);
-    base = namesIn(front?.metadata[BASE_DIRECTIVE]);
-  }
-
-  for (const name of base) {
-    const baseParsed = parse(name);
-    const exported = baseParsed && attempt(() => exportedDefinitionsOf(baseParsed));
-    if (baseParsed !== undefined && exported !== undefined) add(baseParsed, exported, name);
-  }
-  return { ...(parsed !== undefined ? { parsed } : {}), definitions };
-}
-
-/**
- * Every concept a module can name: its own definitions, those its imports bring, those its base modules export,
- * and ***plain's own - read as the parser reads them. A module that does not parse gives what can be read of it.
- */
-export function conceptsOf(plainFile: string, templateDirs: string[] = resolveTemplateDirs(plainFile)): ModuleConcept[] {
-  const found: ModuleConcept[] = [];
-  const seen = new Set<string>();
-  for (const { node, module } of readModule(basename(plainFile, PLAIN_SOURCE_FILE_EXTENSION), plainFile, templateDirs).definitions) {
-    const text = renderToMarkdown(node);
-    for (const concept of extractConceptsFromDefinition(text)[0]) {
-      if (seen.has(`${concept}\0${module}`)) continue;
-      seen.add(`${concept}\0${module}`);
-      found.push({ concept, definition: definitionText(text), module });
-    }
-  }
-  for (const [concept, definition] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS)) found.push({ concept, definition, module: null });
-  return found;
-}
-
+// plain:inspect-concepts: run a function and return undefined on error
 export function attempt<T>(run: () => T): T | undefined {
   try {
     return run();
@@ -92,7 +44,127 @@ export function attempt<T>(run: () => T): T | undefined {
   }
 }
 
+// plain:inspect-concepts: extract string names from an array or single string
 export function namesIn(value: unknown): string[] {
-  if (typeof value === "string") return value.trim() === "" ? [] : [value.trim()];
-  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.trim() !== "") : [];
+  if (typeof value === "string") return value.trim() ? [value.trim()] : [];
+  if (Array.isArray(value)) {
+    return value.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim());
+  }
+  return [];
+}
+
+function collectBaseDefs(baseNames: string[], templateDirs: string[], out: Array<{ node: AnyNode; module: string }>): void {
+  for (const base of baseNames) {
+    const baseParsed = attempt(() => sharedPlainFileParse(base, templateDirs));
+    if (!baseParsed) continue;
+    const exportedNames = new Set<string>();
+    const exportedDirectives = baseParsed.plainSourceObj.metadata[EXPORTED_CONCEPTS_DIRECTIVE] as string[] | undefined;
+    for (const d of exportedDirectives ?? []) {
+      const [defs] = extractConceptsFromDefinition(d);
+      for (const c of defs) exportedNames.add(c);
+    }
+    const explicit: Array<{ node: AnyNode; module: string }> = [];
+    const deps: Array<{ node: AnyNode; module: string }> = [];
+    for (const node of exportedDefinitionsOf(baseParsed)) {
+      const origin = baseParsed.importedFrom.get(node) ?? base;
+      const [defined] = extractConceptsFromDefinition(getRawText(node).trim());
+      if (defined.some((c) => exportedNames.has(c))) {
+        explicit.push({ node, module: origin });
+      } else {
+        deps.push({ node, module: origin });
+      }
+    }
+    out.push(...explicit, ...deps);
+  }
+}
+
+function readFallbackModule(moduleName: string, plainFile: string, templateDirs: string[]): ReadModule {
+  const definitions: Array<{ node: AnyNode; module: string }> = [];
+  const rawText = attempt(() => fs.readFileSync(plainFile, "utf-8"));
+  const meta = rawText ? attempt(() => readPlainSourceMetadata(rawText, moduleName)) : undefined;
+  if (!meta || !rawText) return { definitions };
+
+  for (const imp of namesIn(meta.metadata[IMPORTS_DIRECTIVE])) {
+    const impParsed = attempt(() => sharedPlainFileParse(imp, templateDirs));
+    const impDefs = impParsed ? sectionOf(impParsed.plainSource, DEFINITIONS) : undefined;
+    for (const node of impDefs?.children ?? []) {
+      definitions.push({ node, module: impParsed!.importedFrom.get(node) ?? imp });
+    }
+  }
+  let parsed: PlainFileParseResult | undefined;
+  const doc = attempt(() => parseMarkdown(restoreStrippedLines(rawText, meta.content)));
+  if (doc) {
+    removeQuotes(doc);
+    const localSource = newPlainSource();
+    const sectionsOk = attempt(() => {
+      readSections(localSource, doc, moduleName);
+      return true;
+    });
+    if (sectionsOk) {
+      parsed = {
+        plainSource: localSource,
+        plainSourceObj: meta,
+        baseModules: namesIn(meta.metadata[BASE_DIRECTIVE]),
+        requiredConcepts: namesIn(meta.metadata[REQUIRED_CONCEPTS_DIRECTIVE]),
+        importedFrom: new Map(),
+      };
+    }
+    for (const node of sectionOf(localSource, DEFINITIONS)?.children ?? []) {
+      definitions.push({ node, module: moduleName });
+    }
+  }
+  collectBaseDefs(namesIn(meta.metadata[BASE_DIRECTIVE]), templateDirs, definitions);
+  return parsed ? { parsed, definitions } : { definitions };
+}
+
+// plain:inspect-concepts: read a module's definitions, falling back to local text if full parse fails
+export function readModule(moduleName: string, plainFile: string, templateDirs: string[]): ReadModule {
+  const parsed = attempt(() => parsePlainFile(moduleName, {}, templateDirs, [], []));
+  if (parsed) {
+    const baseDefs: Array<{ node: AnyNode; module: string }> = [];
+    collectBaseDefs(parsed.baseModules, templateDirs, baseDefs);
+    const baseTexts = new Set(baseDefs.map((d) => renderToMarkdown(d.node).trim()));
+    const defs = sectionOf(parsed.plainSource, DEFINITIONS);
+    const definitions = (defs?.children ?? [])
+      .filter((node) => !baseTexts.has(renderToMarkdown(node).trim()))
+      .map((node) => ({
+        node,
+        module: parsed.importedFrom.get(node) ?? moduleName,
+      }));
+    definitions.push(...baseDefs);
+    return { parsed, definitions };
+  }
+  return readFallbackModule(moduleName, plainFile, templateDirs);
+}
+
+// plain:inspect-concepts: list visible concepts with definition text and origin, then built-ins
+/**
+ * Every concept a module can name: its own definitions, those its imports bring, those its base modules export,
+ * and ***plain's own - read as the parser reads them. A module that does not parse gives what can be read of it.
+ */
+export function conceptsOf(plainFile: string, templateDirs: string[] = resolveTemplateDirs(plainFile)): ModuleConcept[] {
+  const moduleName = getModuleNameFromFilename(plainFile);
+  const { definitions } = readModule(moduleName, plainFile, templateDirs);
+
+  const seen = new Set<string>();
+  const result: ModuleConcept[] = [];
+
+  for (const { node, module: mod } of definitions) {
+    const raw = renderToMarkdown(node).trim();
+    const defText = definitionText(raw);
+    const [names] = extractConceptsFromDefinition(raw);
+    for (const concept of names) {
+      const key = `${concept}\0${mod}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push({ concept, definition: defText, module: mod });
+      }
+    }
+  }
+
+  for (const [concept, defText] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS)) {
+    result.push({ concept, definition: defText, module: null });
+  }
+
+  return result;
 }

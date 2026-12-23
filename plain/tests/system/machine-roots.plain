@@ -1,0 +1,8 @@
+---
+module: system
+func_id: machine-roots
+---
+***conformance tests***
+
+# separate-lists
+:MachineRoots: includes /opt in the Linux list but not the Linux readable list. The latter includes /proc/self and equals the macOS readable list.

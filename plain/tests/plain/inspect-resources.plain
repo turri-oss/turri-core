@@ -1,0 +1,9 @@
+---
+module: plain
+func_id: inspect-resources
+---
+
+***conformance tests***
+
+# inclusive-limit
+With local functional specs a, b, c linking labels Z, A, M to distinct files, collection through b reports the limit reached and returns A then Z.

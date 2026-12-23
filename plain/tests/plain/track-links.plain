@@ -1,0 +1,14 @@
+---
+module: plain
+func_id: track-links
+---
+
+***conformance tests***
+
+# keep-target
+A functional spec linking `Guide` to an existing `docs/start.md` records one resource with label `Guide` and relative target `docs/start.md`.
+
+***acceptance tests***
+
+# missing-target
+Parsing a body `See [Doc](x.md).` with only the entry folder and an extra folder searched and neither containing x.md fails with `Plain syntax error: Link x.md does not exist.` followed by the search precedence explanation and the two absolute folders numbered 1 and 2 in that order.

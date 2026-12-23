@@ -1,0 +1,79 @@
+{
+  "system:available-languages": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/toolchains.test.ts": "Added tests for jdkHere/Async, unknown tool version probing, memoized absence, and readScript."
+  },
+  "system:compare-needs": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments."
+  },
+  "system:core-identity": {
+    "src/system/environment.ts": "Updated JSDoc on MIN_NODE and coreVersion to match resources/interface/system.d.ts, removed JSDoc from nodeVersionOk, and converted the file header comment to ordinary // comments.",
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/environment.test.ts": "Strengthened tests for PACKAGE_ROOT, piVersion, coreIdentity, nodeVersionOk(), and runs()."
+  },
+  "system:find-command": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/process.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/process.test.ts": "Added timeout, cwd, non-shell, POSIX non-exec/dir skipping, Windows PATHEXT, and missingToolchain tests."
+  },
+  "system:infer-stack": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments."
+  },
+  "system:inspect-paths": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/machine-paths.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/machine-paths.test.ts": "Added exact Windows path assertions, default machineReadable(), and directory symlink canonicalPath test."
+  },
+  "system:inspect-script": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/toolchains.test.ts": "Added tests for jdkHere/Async, unknown tool version probing, memoized absence, and readScript."
+  },
+  "system:machine-roots": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/machine-paths.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/machine-paths.test.ts": "Added exact Windows path assertions, default machineReadable(), and directory symlink canonicalPath test."
+  },
+  "system:missing-command": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/process.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/process.test.ts": "Added timeout, cwd, non-shell, POSIX non-exec/dir skipping, Windows PATHEXT, and missingToolchain tests."
+  },
+  "system:node-support": {
+    "src/system/checks.ts": "Updated JSDoc on Check.more, Check.fix, checkNode, verdictOf, and describeChecks to match resources/interface/system.d.ts, removed JSDoc from Level and Check, and converted the file header comment to ordinary // comments.",
+    "src/system/environment.ts": "Updated JSDoc on MIN_NODE and coreVersion to match resources/interface/system.d.ts, removed JSDoc from nodeVersionOk, and converted the file header comment to ordinary // comments.",
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/checks.test.ts": "Added checkNode test for Node version below 22.19.",
+    "tests/system/environment.test.ts": "Strengthened tests for PACKAGE_ROOT, piVersion, coreIdentity, nodeVersionOk(), and runs()."
+  },
+  "system:probe-versions": {
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/toolchains.test.ts": "Added tests for jdkHere/Async, unknown tool version probing, memoized absence, and readScript."
+  },
+  "system:publish-file": {
+    "src/system/atomic-write.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/atomic-write.test.ts": "Added error cleanup test when renaming over an existing directory."
+  },
+  "system:report-checks": {
+    "src/system/checks.ts": "Updated JSDoc on Check.more, Check.fix, checkNode, verdictOf, and describeChecks to match resources/interface/system.d.ts, removed JSDoc from Level and Check, and converted the file header comment to ordinary // comments.",
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments."
+  },
+  "system:run-command": {
+    "src/system/environment.ts": "Made nodeVersionOk undocumented to match api/system.api.md and fixed piVersion to walk node_modules for package.json.",
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/process.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/environment.test.ts": "Strengthened tests for PACKAGE_ROOT, piVersion, coreIdentity, nodeVersionOk(), and runs().",
+    "tests/system/process.test.ts": "Added timeout, cwd, non-shell, POSIX non-exec/dir skipping, Windows PATHEXT, and missingToolchain tests."
+  },
+  "system:share-capacity": {
+    "src/system/concurrency.ts": "Converted the file header comment to ordinary // comments.",
+    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
+    "tests/system/concurrency.test.ts": "Added tests for resize below active, pre-aborted signal, and abort after grant."
+  }
+}

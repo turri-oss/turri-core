@@ -1,0 +1,14 @@
+---
+module: plain
+func_id: import-templates
+---
+
+***conformance tests***
+
+# imported-items-only
+Through the :Language: entry point, read main importing shared which imports common. Each writes one definition, one implementation requirement and one test requirement, distinguished by Common, Shared and Main respectively.
+- For each section, look up the actual returned list items in the import origin map. The Common item maps to `common`, the Shared item to `shared`, and the Main item is not a key, even with an empty or undefined value.
+- The map has exactly six entries.
+
+# shared-import
+Modules left and right both import common. Importing left then right yields the implementation bullets Common, Left, Right, Local in that order, with Common only once.

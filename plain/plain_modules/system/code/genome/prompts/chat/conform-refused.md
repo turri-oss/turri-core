@@ -1,0 +1,1 @@
+Nothing was started from the person's /conform, for the reason shown. Tell them in a line or two why, and what would let it start - a functional spec they named that is not there, ***plain that does not parse or would have to change its meaning to be tested - and offer to do what is yours to do; start nothing.

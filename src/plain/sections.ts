@@ -1,222 +1,224 @@
-import { PlainSyntaxError } from "./errors.ts";
-import { type AnyNode, type LinkedResource, type Section, getRawText, lineNumber } from "./markdown.ts";
-import {
-  FUNCTIONAL_REQUIREMENTS,
-  DEFINITIONS,
-  NON_FUNCTIONAL_REQUIREMENTS,
-  TEST_REQUIREMENTS,
-  CONFORMANCE_TEST_HEADING,
-  ACCEPTANCE_TEST_HEADING,
-  isSemanticId,
-  ALLOWED_SECTION_HEADINGS,
-} from "./memento.ts";
-import { OUTDATED_FUNCTIONALITY_SYNTAX_HINT } from "./frontmatter.ts";
+/**
+ * Section parsing and validation for `.plain` module documents.
+ * Implements `plain:read-sections`.
+ */
 
-/** A functional spec as it is read: its func-id and the blocks of its body. */
+import { MissingFunctionalitiesError, PlainSyntaxError } from "./errors.ts";
+import { OUTDATED_FUNCTIONALITY_SYNTAX_HINT } from "./frontmatter.ts";
+import { getRawText, lineNumber, renderToMarkdown, type AnyNode, type LinkedResource, type Section } from "./markdown.ts";
+
 export interface Functionality {
   id: string;
   lineNumber: number;
-  /** Every block after its heading, up to the next heading or section marker, in source order. */
   body: AnyNode[];
   linkedResources: LinkedResource[];
 }
 
-/**
- * definitions / implementation reqs / test reqs always exist as keys, each a section of list items; functional specs
- * does not, and is a list of functional specs when it does.
- */
 export type ParsedPlainSource = Record<string, Section | Functionality[] | null | undefined>;
 
-/** A list section of a parsed module. */
+const DEFINITIONS = "definitions";
+const IMPLEMENTATION_REQS = "implementation reqs";
+const TEST_REQS = "test reqs";
+const FUNCTIONAL_SPECS = "functional specs";
+
+// plain:read-sections: test section headings disallowed in module files
+export const TEST_PLAIN_FILE_SECTION_HEADINGS = ["conformance tests", "acceptance tests"];
+
+const RECOGNISED_SECTIONS = new Set([DEFINITIONS, IMPLEMENTATION_REQS, TEST_REQS, FUNCTIONAL_SPECS]);
+const FUNC_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+// plain:read-sections: get a list section by heading name
 export function sectionOf(plainSource: ParsedPlainSource, heading: string): Section | null | undefined {
-  return plainSource[heading] as Section | null | undefined;
+  const val = plainSource[heading];
+  if (val === null || val === undefined || Array.isArray(val)) return val as null | undefined;
+  return val;
 }
 
-/** The functional specs of a parsed module, none when it has no section for them. */
+// plain:read-sections: get the functional specs array from a parsed plain source
 export function functionalitiesOf(plainSource: ParsedPlainSource): Functionality[] {
-  return (plainSource[FUNCTIONAL_REQUIREMENTS] as Functionality[] | null | undefined) ?? [];
+  const val = plainSource[FUNCTIONAL_SPECS];
+  return Array.isArray(val) ? val : [];
 }
 
+// plain:read-sections: create an empty ParsedPlainSource
 export function newPlainSource(): ParsedPlainSource {
   return {
-    [DEFINITIONS]: null,
-    [NON_FUNCTIONAL_REQUIREMENTS]: null,
-    [TEST_REQUIREMENTS]: null,
+    [FUNCTIONAL_SPECS]: [],
   };
 }
 
-/** Whether the module declares a ***functional specs*** section (even if it is empty). */
+// plain:read-sections: check whether the parsed plain source has a functional specs section
 export function hasFunctionalSpecsSection(plainSource: ParsedPlainSource): boolean {
-  return FUNCTIONAL_REQUIREMENTS in plainSource;
+  return FUNCTIONAL_SPECS in plainSource && Array.isArray(plainSource[FUNCTIONAL_SPECS]) && plainSource[FUNCTIONAL_SPECS].length > 0;
 }
 
-/** Number of functionalities under ***functional specs*** (0 if absent or empty). */
+// plain:read-sections: count functional specs
 export function countFunctionalities(plainSource: ParsedPlainSource): number {
   return functionalitiesOf(plainSource).length;
 }
 
-export function validateFunctionalitiesHaveImplementationReqs(plainSource: ParsedPlainSource, moduleName: string, hasBase = false): void {
-  const implementationReqs = sectionOf(plainSource, NON_FUNCTIONAL_REQUIREMENTS);
-  const hasImplementationReqs = Boolean(implementationReqs && implementationReqs.children.length > 0);
-
-  if (hasImplementationReqs) return;
-
-  let message =
-    `Plain syntax error: Module '${moduleName}' defines functionalities but specifies no ` +
-    `${NON_FUNCTIONAL_REQUIREMENTS}. At least one implementation req is required.`;
-  if (hasBase) {
-    message += " Implementation reqs are not inherited from base modules — " + "add them to this module, or list a module that provides them under 'imports'.";
-  }
-  throw new PlainSyntaxError(message);
-}
-
-/** `Syntax error at line N in module 'm'`, without the parts that are not known. */
+// plain:read-sections: format a syntax error location prefix
 export function syntaxErrorAt(line: number | null | undefined, moduleName: string | null | undefined): string {
-  let where = "Syntax error";
-  if (line !== null && line !== undefined) where += ` at line ${line}`;
-  if (moduleName) where += ` in module '${moduleName}'`;
-  return where;
+  const hasLine = line !== null && line !== undefined && line > 0;
+  if (hasLine && moduleName) return `Syntax error at line ${line} in module '${moduleName}': `;
+  if (hasLine) return `Syntax error at line ${line}: `;
+  if (moduleName) return `Syntax error in module '${moduleName}': `;
+  return "";
 }
 
-export const TEST_PLAIN_FILE_SECTION_HEADINGS = [CONFORMANCE_TEST_HEADING, ACCEPTANCE_TEST_HEADING];
+// plain:read-sections: validate that modules with functionalities have implementation reqs
+export function validateFunctionalitiesHaveImplementationReqs(plainSource: ParsedPlainSource, moduleName: string, _hasBase = false): void {
+  const funcs = functionalitiesOf(plainSource);
+  if (funcs.length === 0) return;
+  const impl = sectionOf(plainSource, IMPLEMENTATION_REQS);
+  if (!impl || impl.children.length === 0) {
+    throw new PlainSyntaxError(
+      `Plain syntax error: Module '${moduleName}' has functional specs but no '${IMPLEMENTATION_REQS}'. At least one implementation req is required.`,
+    );
+  }
+}
 
-/** Throw when a `***conformance tests***` or `***acceptance tests***` marker is anywhere in a module file. */
+// plain:read-sections: reject test section markers in module files
 export function checkNoTestSections(plainSourceFullText: string, moduleName?: string | null): void {
-  plainSourceFullText.split("\n").forEach((line, index) => {
+  const lines = plainSourceFullText.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i]!.trim().toLowerCase();
     for (const heading of TEST_PLAIN_FILE_SECTION_HEADINGS) {
-      if (line.trim() === `***${heading}***`) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${syntaxErrorAt(index + 1, moduleName)}: The \`${heading}\` section is not ` +
-            "allowed in a module file; test scenarios live in test plain files.",
-        );
+      if (trimmed === `***${heading}***` || trimmed === `___${heading}___`) {
+        throw new PlainSyntaxError(`Plain syntax error: ${syntaxErrorAt(i + 1, moduleName)}test section '***${heading}***' is not allowed in a module file.`);
       }
     }
-  });
+  }
 }
 
-/** The name in a `***name***` paragraph, or null when the paragraph is not a section marker. */
+// plain:read-sections: extract section name from a `***section***` marker paragraph
 export function sectionMarker(token: AnyNode): string | null {
-  const paragraphChildren = token.children ?? [];
-  if (paragraphChildren.length !== 1 || paragraphChildren[0]!.type !== "emphasis") return null;
-  const emphasisChildren = paragraphChildren[0]!.children ?? [];
-  if (emphasisChildren.length !== 1 || emphasisChildren[0]!.type !== "strong") return null;
-  return String((emphasisChildren[0]!.children ?? [])[0]?.value ?? "");
+  if (token.type !== "paragraph") return null;
+  const children = token.children ?? [];
+  if (children.length !== 1) return null;
+  const em = children[0]!;
+  if (em.type !== "emphasis") return null;
+  const emChildren = em.children ?? [];
+  if (emChildren.length !== 1) return null;
+  const strong = emChildren[0]!;
+  if (strong.type !== "strong") return null;
+  const text = getRawText(strong).trim().toLowerCase();
+  return text || null;
 }
 
-/** Whether a block is an ATX heading - `# text` - as mistletoe's `Heading`; a setext one is not. */
-function isAtxHeading(token: AnyNode): boolean {
-  return token.type === "heading" && token.sourceLine === undefined;
+function tokenContentWithoutMarker(token: AnyNode): string {
+  if (token.type === "list" && token.children?.length) {
+    return (token.children[0]!.children ?? [])
+      .map((c) => renderToMarkdown(c))
+      .join("\n")
+      .trim();
+  }
+  return renderToMarkdown(token);
 }
 
-/**
- * Add the sections of the rendered module file to `plainSource`.
- *
- * A list section holds a section whose children are its list items; `functional specs` holds a list of
- * functionalities, one per `# <func-id>` heading, each with every block up to the next heading or section marker.
- * Throw on the first structural error.
- */
+// plain:read-sections: parse document blocks into sections and functional specs
 export function readSections(plainSource: ParsedPlainSource, document: AnyNode, moduleName?: string | null): void {
-  let currentSectionHeading: string | null = null;
-  let currentFunctionality: Functionality | null = null;
-  const processedSectionHeadings = new Set<string>();
-  // Func-id to the line of its heading.
-  const functionalityLines = new Map<string, number>();
+  const children = document.children ?? [];
+  let currentSection: string | null = null;
+  const seenSections = new Set<string>();
+  const funcs: Functionality[] = [];
+  const seenIds = new Map<string, number>();
+  let currentFunc: Functionality | null = null;
 
-  const closeFunctionality = () => {
-    if (currentFunctionality !== null && currentFunctionality.body.length === 0) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: ${syntaxErrorAt(currentFunctionality.lineNumber, moduleName)}: ` + `Functionality \`${currentFunctionality.id}\` has no body.`,
-      );
+  const flushFunc = (): void => {
+    if (currentFunc) {
+      if (currentFunc.body.length === 0) {
+        throw new PlainSyntaxError(
+          `Plain syntax error: ${syntaxErrorAt(currentFunc.lineNumber, moduleName)}functional spec '# ${currentFunc.id}' has an empty body.`,
+        );
+      }
+      funcs.push(currentFunc);
+      currentFunc = null;
     }
   };
 
-  for (const token of document.children ?? []) {
-    const tokenText = getRawText(token).trim();
-    const where = syntaxErrorAt(lineNumber(token), moduleName);
-    const inFunctionalSpecs = currentSectionHeading === FUNCTIONAL_REQUIREMENTS;
-    if (isAtxHeading(token)) {
-      if (!inFunctionalSpecs) {
+  for (const token of children) {
+    if (token.type === "blockquote") {
+      continue;
+    }
+
+    const marker = sectionMarker(token);
+    if (marker !== null) {
+      flushFunc();
+      if (!RECOGNISED_SECTIONS.has(marker)) {
+        const rawMarker = getRawText(token.children![0]!.children![0]!).trim();
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: A \`# <func-id>\` heading is allowed only in the ` + `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`).`,
+          `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}Invalid section heading (\`${rawMarker}\`). Allowed headings: ${DEFINITIONS}, ${IMPLEMENTATION_REQS}, ${TEST_REQS}, ${FUNCTIONAL_SPECS}`,
         );
       }
-      if (token.depth !== 1) {
+      if (seenSections.has(marker)) {
+        throw new PlainSyntaxError(`Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}duplicate section '***${marker}***'.`);
+      }
+      if (marker === DEFINITIONS && seenSections.size > 0) {
         throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Invalid heading level ${token.depth as number} (\`${tokenText}\`). ` + "A functionality heading is `# <func-id>`.",
+          `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}'***${DEFINITIONS}***' must be the first section if present.`,
         );
       }
-      if (!isSemanticId(tokenText)) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Invalid func-id (\`${tokenText}\`). A func-id is lowercase letters ` + "and digits, with single hyphens between them.",
-        );
+      seenSections.add(marker);
+      currentSection = marker;
+      if (marker !== FUNCTIONAL_SPECS && !(marker in plainSource)) {
+        plainSource[marker] = { children: [] };
       }
-      if (functionalityLines.has(tokenText)) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Duplicate func-id \`${tokenText}\`; it is first used at line ` + `${functionalityLines.get(tokenText)}.`,
-        );
-      }
-      closeFunctionality();
-      functionalityLines.set(tokenText, lineNumber(token));
-      currentFunctionality = { id: tokenText, lineNumber: lineNumber(token), body: [], linkedResources: [] };
-      functionalitiesOf(plainSource).push(currentFunctionality);
-    } else if (token.type === "paragraph") {
-      const sectionHeading = sectionMarker(token);
-      if (sectionHeading === null) {
-        if (!inFunctionalSpecs) {
-          throw new PlainSyntaxError(`Plain syntax error: ${where}: Invalid section (\`${tokenText}\`)`);
-        }
-        if (currentFunctionality === null) {
+      continue;
+    }
+
+    if (currentSection === null) {
+      const tokenText = renderToMarkdown(token);
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}unexpected content before any section (\`${tokenText}\`).`,
+      );
+    }
+
+    if (currentSection === FUNCTIONAL_SPECS) {
+      if (token.type === "heading" && token.depth === 1) {
+        flushFunc();
+        const id = getRawText(token).trim();
+        if (!FUNC_ID_RE.test(id)) {
           throw new PlainSyntaxError(
-            `Plain syntax error: ${where}: Content before the first \`# <func-id>\` heading in the ` +
-              `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`). ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
+            `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}Invalid func-id (\`${id}\`). A func-id is lowercase letters and digits, with single hyphens between them.`,
           );
         }
-        currentFunctionality.body.push(token);
-        continue;
+        const firstLine = seenIds.get(id);
+        if (firstLine !== undefined) {
+          throw new PlainSyntaxError(
+            `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}duplicate functional spec id '${id}' (first defined at line ${firstLine}).`,
+          );
+        }
+        seenIds.set(id, lineNumber(token));
+        currentFunc = { id, lineNumber: lineNumber(token), body: [], linkedResources: [] };
+      } else {
+        if (!currentFunc) {
+          const tokenText = tokenContentWithoutMarker(token);
+          throw new PlainSyntaxError(
+            `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}Content before the first \`# <func-id>\` heading in the ${FUNCTIONAL_SPECS} section (\`${tokenText}\`). ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
+          );
+        }
+        currentFunc.body.push(token);
       }
-
-      if (!ALLOWED_SECTION_HEADINGS.includes(sectionHeading)) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Invalid section heading (\`${sectionHeading}\`). ` + `Allowed headings: ${ALLOWED_SECTION_HEADINGS.join(", ")}`,
-        );
-      }
-
-      if (processedSectionHeadings.has(sectionHeading)) {
-        throw new PlainSyntaxError(`Plain syntax error: ${where}: Duplicate section heading (\`${sectionHeading}\`)`);
-      }
-
-      if (sectionHeading === DEFINITIONS && currentSectionHeading !== null) {
-        throw new PlainSyntaxError(`Plain syntax error: ${where}: Definitions must be the first section (\`${tokenText}\`)`);
-      }
-
-      closeFunctionality();
-      currentFunctionality = null;
-      currentSectionHeading = sectionHeading;
-      if (sectionHeading === FUNCTIONAL_REQUIREMENTS) {
-        plainSource[sectionHeading] = [];
-      } else if (plainSource[sectionHeading] == null) {
-        plainSource[sectionHeading] = { children: [] };
-      }
-
-      processedSectionHeadings.add(sectionHeading);
-    } else if (token.type === "list" && !inFunctionalSpecs) {
-      if (currentSectionHeading === null) {
-        throw new PlainSyntaxError(`Plain syntax error: ${where}: Missing section heading (\`${tokenText}\`)`);
-      }
-      sectionOf(plainSource, currentSectionHeading)!.children.push(...(token.children ?? []));
-    } else if (inFunctionalSpecs) {
-      // The body of a functionality is free text: a list at any indentation, a code block, or any other block.
-      if (currentFunctionality === null) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${where}: Content before the first \`# <func-id>\` heading in the ` +
-            `${FUNCTIONAL_REQUIREMENTS} section (\`${tokenText}\`). ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
-        );
-      }
-      currentFunctionality.body.push(token);
     } else {
-      throw new PlainSyntaxError(`Plain syntax error: ${where}: Invalid source structure (\`${tokenText}\`)`);
+      if (token.type !== "list") {
+        const tokenText = renderToMarkdown(token);
+        throw new PlainSyntaxError(
+          `Plain syntax error: ${syntaxErrorAt(lineNumber(token), moduleName)}only list items are allowed under '***${currentSection}***' (\`${tokenText}\`).`,
+        );
+      }
+      const sec = plainSource[currentSection] as Section;
+      for (const item of token.children ?? []) {
+        sec.children.push(item);
+      }
     }
   }
 
-  closeFunctionality();
+  flushFunc();
+
+  if (seenSections.has(FUNCTIONAL_SPECS) && funcs.length === 0) {
+    throw new MissingFunctionalitiesError(`Module '${moduleName ?? "unknown"}' has a '${FUNCTIONAL_SPECS}' section with no functional specs.`);
+  }
+
+  plainSource[FUNCTIONAL_SPECS] = funcs;
 }

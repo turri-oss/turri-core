@@ -1,0 +1,35 @@
+---
+module: plain
+func_id: inspect-concepts
+---
+
+***conformance tests***
+
+# base-origins
+Base b imports common defining Seed and defines Fruit and unrelated Hidden. It exports only Fruit. Use the bodies below. Inspecting its child with no other definitions returns exactly these triples of concept, origin and definition in order, followed only by built-ins (decode JSON escapes as literal colons): `[[":Fruit\u003a","b","is from :Seed\u003a."],[":Seed\u003a","common","is origin."]]`. Hidden is absent.
+
+# visible-bodies
+Module app imports shared defining Money, defines Cart and lists base exporting only Order. Base defines User then Order. Use valid modules with the following bodies, decoding JSON escapes as literal colons.
+- Inspection gives exactly these non-built-in triples in order: `[[":Money\u003a","shared","is an amount in euros."],[":Cart\u003a","app","is the :Order\u003a a :User\u003a is making, priced in :Money\u003a."],[":Order\u003a","base","is what a :User\u003a pays for."],[":User\u003a","base","is a person who signs up."]]`.
+- Full parsing retains all four complete Markdown bullets exactly, including declared names, with User before Order.
+
+# shared-body
+In view, after defining User, declare Person and Buyer in one comma-separated bullet with body `"**pays** a :User\u003a."` (decode the JSON escape as a literal colon). Inspection returns both Person and Buyer from view, each with exactly that body.
+
+# origins
+With a local concept Local in view.plain and concept Shared imported from shared, the concept list attributes Shared to shared, Local to view and built-ins to no module.
+
+***acceptance tests***
+
+# recover-export-order
+Module base defines in order User (`is a person who signs up.`), Order (`"is what a :User\u003a pays for."`) and Secret (`is kept to itself.`). It exports only Order. Template shared defines Money. Module broken imports missing then shared, lists base then nowhere as bases, and defines Thing locally. Neither missing nor nowhere exists. Decode JSON escapes as literal colons.
+- Inspecting broken returns exactly `[[":Money\u003a","shared"],[":Thing\u003a","broken"],[":Order\u003a","base"],[":User\u003a","base"]]` as its ordered concept and origin pairs before the built-ins. Secret is absent.
+
+# unresolved-guide
+In `view.plain` with an implementation requirement, `# show` on line 7 and `See [Guide](guide.md).` on line 8, `guide.md` is absent. Full parsing fails naming `guide.md` and standalone lookup returns null. Module inspection returns parsed local sections with `show` and its paragraph on line 8, including `See `, the link labelled `Guide` targeting `guide.md` on line 8 and the final period.
+
+# guide-lifecycle
+In one process, without changing `view.plain` or its search folders, parse and inspect `show` with `See [Guide](guide.md).` on line 8. With the target absent full parsing fails; after creating `guide.md` containing `Help` it succeeds; after deleting the target it fails again. At every stage inspection retains the parsed `show` body and the `Guide` link targeting `guide.md` on line 8.
+
+# unresolved-import
+With `imports: [absent]` in three-line frontmatter, `view.plain` defines Local, supplies an implementation requirement and defines `show` with body `Display local.`. No absent template exists. Full parsing fails naming `absent`. Module inspection still returns parsed local sections with the Local definition and `show` with body `Display local.`; the definition list attributes Local to view.

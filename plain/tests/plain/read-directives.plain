@@ -1,0 +1,9 @@
+---
+module: plain
+func_id: read-directives
+---
+
+***conformance tests***
+
+# single-import
+Reading CRLF frontmatter with `imports: common` and `priority: 3` above `Hello` returns the single-item import list `common`, numeric priority 3 and body `Hello`.

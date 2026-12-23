@@ -1,0 +1,8 @@
+---
+module: system
+func_id: probe-versions
+---
+***conformance tests***
+
+# banner-and-number
+With the running Node executable first on PATH, :VersionProbe: returns its numeric version both synchronously and asynchronously, while its command banner includes the leading v.

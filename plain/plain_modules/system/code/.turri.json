@@ -1,0 +1,160 @@
+{
+  "definitions": [
+    {
+      "linked_resources": [
+        {
+          "digest": "6b275341edca67905fa953d93bad0059aa56027c752a46830d385aa37b083505",
+          "target": "resources/interface/system.d.ts",
+          "text": "TypeScript interface"
+        }
+      ],
+      "markdown": "- :SystemLibrary: is the host library defined by the `[resource]TypeScript interface`."
+    },
+    {
+      "markdown": "- :NodeSupport: of :SystemLibrary: is the runtime compatibility check."
+    },
+    {
+      "markdown": "- :CoreIdentity: of :SystemLibrary: identifies the loaded package and its pi installation."
+    },
+    {
+      "markdown": "- :Checks: of :SystemLibrary: are named readiness results with detail, optional extra lines and a suggested fix."
+    },
+    {
+      "markdown": "- :FilePublication: of :SystemLibrary: replaces a text file as one operation."
+    },
+    {
+      "markdown": "- :Paths: of :SystemLibrary: describe files and directories on the host."
+    },
+    {
+      "markdown": "- :MachineRoots: of :SystemLibrary: are system directories readable beyond project and toolchain folders."
+    },
+    {
+      "markdown": "- :Capacity: of :SystemLibrary: is an independent pool of simultaneous grants."
+    },
+    {
+      "markdown": "- :Commands: of :SystemLibrary: are host programs and their run results."
+    },
+    {
+      "markdown": "- :StackNeeds: of :SystemLibrary: are toolchains named by implementation requirements, their alternative commands, matching words and optional minimum versions."
+    },
+    {
+      "markdown": "- :Languages: of :SystemLibrary: are standard library choices and the commands needed to build and test them."
+    },
+    {
+      "markdown": "- :VersionProbe: of :SystemLibrary: reports an installed version or command banner."
+    },
+    {
+      "markdown": "- :ScriptInspection: of :SystemLibrary: identifies dependencies in testing scripts without executing them."
+    }
+  ],
+  "implementation reqs": [
+    {
+      "markdown": "- :Implementation: uses the existing npm package, strict TypeScript ESM, explicit .ts imports and erasable syntax for Node's native type stripping."
+    },
+    {
+      "markdown": "- :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux."
+    },
+    {
+      "markdown": "- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including their members. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc."
+    },
+    {
+      "markdown": "- :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks."
+    },
+    {
+      "markdown": "- :Implementation: keeps src/system independent of other libraries and loadable before pi. Preserve direct exports at their existing paths and the named entry point."
+    },
+    {
+      "markdown": "- :SystemLibrary: preserves the published API report's distinction between documented and undocumented entries. Caller-facing documentation covers the minimum Node version, runtime check result, combined version report, readiness verdict, plain-text report and the optional extra lines and fix on each check."
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "5b5f41700949777abc6ce819e03f5f2be2bc3866b77eb067f287528051780645",
+          "target": "resources/annex/system.md",
+          "text": "platform lists, recognition patterns and report formats"
+        }
+      ],
+      "markdown": "- :Implementation: uses the exact `[resource]platform lists, recognition patterns and report formats`."
+    },
+    {
+      "markdown": "- :FilePublication: closes an exclusively created sibling named `.turri-<random UUID>.tmp` before renaming it over the destination."
+    }
+  ],
+  "functional specs": [
+    {
+      "id": "node-support",
+      "linked_resources": [],
+      "markdown": ":NodeSupport: accepts Node 22.19 and newer by major and minor alone, defaulting to the running version. The running version check reports its version and, when missing, the minimum and installation advice."
+    },
+    {
+      "id": "core-identity",
+      "linked_resources": [],
+      "markdown": ":CoreIdentity: locates the package root two folders above the library directory and reads its version from package.json. Only a root with a .git entry reports HEAD and tracked changes, ignoring untracked files. Unknown values are independently null.\n\n- Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.\n- Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory."
+    },
+    {
+      "id": "report-checks",
+      "linked_resources": [],
+      "markdown": ":Checks: retain input order, marks and indented details in plain text, showing nonempty fixes except on successes, then a blank line and the verdict.\n\n- Any missing results mean not ready and not limited, with their count. Otherwise limited results mean ready with limits; all other sets are ready without limits."
+    },
+    {
+      "id": "publish-file",
+      "linked_resources": [],
+      "markdown": ":FilePublication: creates missing parents and atomically publishes complete UTF-8 text. A failed write or rename cleans up its temporary file and propagates the error."
+    },
+    {
+      "id": "inspect-paths",
+      "linked_resources": [],
+      "markdown": ":Paths: resolve an absolute normalised path through the longest existing prefix, preserving the remaining names. Without an existing prefix the absolute path stands. File and directory checks follow links and return false on inspection errors."
+    },
+    {
+      "id": "machine-roots",
+      "linked_resources": [],
+      "markdown": ":MachineRoots: provides distinct macOS and Linux lists and a separate readable list for the selected platform, defaulting to the host. Windows uses configured system and programme folders; all other platforms share one readable list."
+    },
+    {
+      "id": "share-capacity",
+      "linked_resources": [],
+      "markdown": ":Capacity: grants slots in arrival order up to the limit, rounded down or unlimited when omitted or not at least one. Active counts grants, not waiters; full includes running above a reduced limit.\n\n- Resizing fills available places immediately without revoking grants. Cancellation before grant rejects with the cancellation reason. After grant only the owner's first release frees the slot."
+    },
+    {
+      "id": "run-command",
+      "linked_resources": [],
+      "markdown": ":Commands: run asynchronously without a shell, ignoring input and hiding Windows consoles. They inherit the working directory and environment unless supplied, collect separate UTF-8 streams and return the exit status or null without an exit code. Only omitting the timeout leaves the run unlimited.\n\n- At the timeout in milliseconds, including zero for immediate expiry, the child is forcibly stopped even if it ignores a normal termination request. The run completes after the child stops, with null status, output collected so far and no launch error.\n- An asynchronous start failure resolves with null status and the start error. A synchronous launch exception rejects the pending run with the exact reference error recorded in the interface, not the underlying exception or a run result.\n- Callers can yield to the host until the next immediate turn. The synchronous availability check ignores output and requires exit zero within 15 seconds, defaulting to `--version`."
+    },
+    {
+      "id": "find-command",
+      "linked_resources": [],
+      "markdown": ":Commands: return the first executable non-directory in nonempty PATH entries or no match, with a presence check for the current host.\n\n- Windows ignores environment key case, splits on semicolons and tries lowercased nonempty PATHEXT suffixes in order before the bare name in each directory. Missing or empty PATHEXT defaults to `.COM;.EXE;.BAT;.CMD`. Other platforms split on colons and try only the bare name."
+    },
+    {
+      "id": "missing-command",
+      "linked_resources": [],
+      "markdown": ":Commands: never diagnose success as missing. Exit 69 or 127 signals a missing tool even without a name, taking the last recognised shell or timeout diagnostic. Other failures count only if the last nonblank line matches."
+    },
+    {
+      "id": "infer-stack",
+      "linked_resources": [],
+      "markdown": ":StackNeeds: lists each recognised toolchain once in catalogue order with distinct lowercase matches in encounter order. The highest explicit supported version wins, keeping the first on ties."
+    },
+    {
+      "id": "compare-needs",
+      "linked_resources": [],
+      "markdown": ":StackNeeds: compares each module's newline-joined requirements in input order. A toolchain is missing only if none of its alternatives is present. Only present tools with a known version below a pin count as older, including the found version. Comparison uses numeric components through the requested precision, padding missing components with zero."
+    },
+    {
+      "id": "available-languages",
+      "linked_resources": [],
+      "markdown": ":Languages: partitions the catalogue in order into ready and missing, requiring every listed command. A supplied availability check replaces the default.\n\n- The default checks PATH and requires a JDK for Java. The combined check accepts custom command and JDK checks. Synchronous and asynchronous JDK checks require successful Java home discovery on macOS and return true elsewhere."
+    },
+    {
+      "id": "probe-versions",
+      "linked_resources": [],
+      "markdown": ":VersionProbe: extracts the first matching numeric version from combined output for supported toolchains, synchronously or asynchronously, even on nonzero exit. Unknown tools and unmatched output give no version.\n\n- The command banner instead returns the first trimmed nonblank line not starting with `Picked up` on normal exit, including nonzero status. It remembers each command's result, including absence, for the process lifetime. Synchronous probe errors give no result."
+    },
+    {
+      "id": "inspect-script",
+      "linked_resources": [],
+      "markdown": ":ScriptInspection: reads UTF-8 text or returns no value on read failure. It reports missing system paths then missing recognised commands per line, suppressing duplicate findings in encounter order. It ignores comments and recognises wrapped commands and shell separators. Path existence and command availability can each be supplied instead of using the host."
+    }
+  ]
+}

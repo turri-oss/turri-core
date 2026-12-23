@@ -1,0 +1,23 @@
+---
+module: system
+func_id: run-command
+---
+***conformance tests***
+
+# streams
+:Commands: runs the current Node executable with a supplied environment containing LABEL=é. A child writing that value to standard output and `note` to standard error without line breaks then exiting 3 returns exactly those separate strings and status 3 with no launch error and no timeout supplied.
+
+# forced-stop
+:Commands: runs a Node child with a 1500 ms timeout. The child ignores ordinary termination requests, writes its process ID to standard output and `ready` to standard error, then would exit normally after 10 seconds.
+- The run finishes before the normal exit, with the child no longer alive, null status, both outputs intact and no launch error.
+
+# zero-timeout
+:Commands: runs a silent Node child with a timeout of zero milliseconds. Without a timeout the child would exit successfully after 10 seconds. The child is stopped before its normal exit and the result has null status, empty streams and no launch error.
+
+***acceptance tests***
+
+# synchronous-launch-failure
+With an empty command name and no arguments, :Commands: returns a pending run that rejects with `ReferenceError` and the exact message `Cannot access 'timer' before initialization`.
+
+# asynchronous-start-failure
+With a nonexistent executable path in an empty temporary directory, :Commands: resolves the run with null status, empty streams and a start error rather than rejecting it.

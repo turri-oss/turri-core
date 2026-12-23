@@ -1,0 +1,188 @@
+{
+  "plain:bind-scenarios": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "",
+    "src/plain/errors.ts": "Added PlainSyntaxError, UnsupportedBase64Content, ModuleDoesNotExistError, MissingFunctionalitiesError, ImportedModuleWithFunctionalitiesError, MissingTestPlainFileError, InvalidFridArgument, and InvalidLiquidVariableName.",
+    "src/plain/index.ts": "Aligned public barrel re-exports with resources/interface/plain.d.ts.",
+    "src/plain/link-errors.ts": "Extracted missingLinkError from linked-resources.ts to keep linked-resources.ts exports aligned with plain.d.ts.",
+    "src/plain/linked-resources.ts": "",
+    "src/plain/memento.ts": "Matched getItemMarkdown parameter type to plain.d.ts.",
+    "src/plain/parser.ts": "Excluded local items from importedFrom, restricted processBaseModules collected exports to explicitly listed bases, and added resolveEntryDir to resolve entryDir from templateDirs when a basename is supplied.",
+    "src/plain/project.ts": "Updated parseProject to resolve entryDir from templateDirs when plainFileName is a basename outside cwd.",
+    "src/plain/sections.ts": "",
+    "src/plain/test-bindings.ts": "Updated bindTestPlainFiles to report both filenames and heading lines on cross-file duplicate scenario-ids.",
+    "src/plain/test-plain-file.ts": "",
+    "tests/plain/scenarios.test.ts": "Added unit test verifying entryDir resolution from templateDirs when only a basename is supplied outside cwd."
+  },
+  "plain:expand-source": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/errors.ts": "Added PlainSyntaxError, UnsupportedBase64Content, ModuleDoesNotExistError, MissingFunctionalitiesError, ImportedModuleWithFunctionalitiesError, MissingTestPlainFileError, InvalidFridArgument, and InvalidLiquidVariableName.",
+    "src/plain/liquid.ts": "Set relativeReference: false to suppress LiquidJS stderr warnings and updated code_variable to default to the innermost include's first named argument.",
+    "src/plain/marshall.ts": "Added processSectionCodeVariables, processCodeVariables, marshallFunctionality, and marshallPlainSource.",
+    "tests/plain/liquid.test.ts": "Added implicit code_variable name and discovery unchanged-value tests."
+  },
+  "plain:find-files": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "",
+    "src/plain/files.ts": "Added JSDoc comment on resolveTemplateDirs matching resources/interface/plain.d.ts.",
+    "src/plain/index.ts": "Aligned public barrel re-exports with resources/interface/plain.d.ts.",
+    "src/plain/link-errors.ts": "Extracted missingLinkError from linked-resources.ts to keep linked-resources.ts exports aligned with plain.d.ts.",
+    "src/plain/linked-resources.ts": "",
+    "src/plain/memento.ts": "Matched getItemMarkdown parameter type to plain.d.ts.",
+    "src/plain/parser.ts": "Updated readModulePlainSource missing-module error message to `Module does not exist (<name>).`.",
+    "src/plain/sections.ts": "",
+    "src/plain/stdlib.ts": "Updated readStdlibModule shadow error to use the exact reserved-name diagnostic with normalized module name, absolute conflicting path, and rename advice.",
+    "src/plain/test-plain-file.ts": "",
+    "tests/plain/files.test.ts": "Asserted exact ModuleDoesNotExistError messages for missing ordinary and stdlib modules."
+  },
+  "plain:highlight-source": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/highlight.ts": "Added JSDoc comments on Token, HighlightState, PlainRole, highlightLine, highlightLines, and roleOf matching resources/interface/plain.d.ts, and converted the file summary to an ordinary comment.",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "tests/plain/tools.test.ts": "Added frontmatter/semantic highlighting and authored-link diff-where tests."
+  },
+  "plain:import-templates": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "",
+    "src/plain/errors.ts": "Added PlainSyntaxError, UnsupportedBase64Content, ModuleDoesNotExistError, MissingFunctionalitiesError, ImportedModuleWithFunctionalitiesError, MissingTestPlainFileError, InvalidFridArgument, and InvalidLiquidVariableName.",
+    "src/plain/index.ts": "Aligned public barrel re-exports with resources/interface/plain.d.ts.",
+    "src/plain/link-errors.ts": "Extracted missingLinkError from linked-resources.ts to keep linked-resources.ts exports aligned with plain.d.ts.",
+    "src/plain/linked-resources.ts": "",
+    "src/plain/memento.ts": "Matched getItemMarkdown parameter type to plain.d.ts.",
+    "src/plain/parser.ts": "Excluded local items from importedFrom, restricted processBaseModules collected exports to explicitly listed bases, and added resolveEntryDir to resolve entryDir from templateDirs when a basename is supplied.",
+    "src/plain/sections.ts": "",
+    "src/plain/test-plain-file.ts": "",
+    "tests/plain/parser.test.ts": "Added unit tests for importedFrom excluding local items across all list sections and excluding unlisted grandparent exports from entry definitions and selected contexts."
+  },
+  "plain:inherit-modules": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "",
+    "src/plain/index.ts": "Aligned public barrel re-exports with resources/interface/plain.d.ts.",
+    "src/plain/link-errors.ts": "Extracted missingLinkError from linked-resources.ts to keep linked-resources.ts exports aligned with plain.d.ts.",
+    "src/plain/linked-resources.ts": "",
+    "src/plain/memento.ts": "Matched getItemMarkdown parameter type to plain.d.ts.",
+    "src/plain/parser.ts": "Updated readModulePlainSource missing-module error message to `Module does not exist (<name>).`.",
+    "src/plain/sections.ts": "",
+    "src/plain/test-plain-file.ts": "",
+    "tests/plain/parser.test.ts": "Added tests for missing ordinary base ModuleDoesNotExistError and nested link target cache invalidation."
+  },
+  "plain:inspect-concepts": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "",
+    "src/plain/index.ts": "Aligned public barrel re-exports with resources/interface/plain.d.ts.",
+    "src/plain/link-errors.ts": "Extracted missingLinkError from linked-resources.ts to keep linked-resources.ts exports aligned with plain.d.ts.",
+    "src/plain/linked-resources.ts": "",
+    "src/plain/memento.ts": "Matched getItemMarkdown parameter type to plain.d.ts.",
+    "src/plain/module-concepts.ts": "Added JSDoc comments on ModuleConcept (and its definition member) and conceptsOf matching resources/interface/plain.d.ts.",
+    "src/plain/sections.ts": "",
+    "src/plain/test-plain-file.ts": "",
+    "tests/plain/inspect.test.ts": "Asserted exact ordered concept/definition/origin triples, shared body-only definitions, and fallback skipping missing imports/bases."
+  },
+  "plain:inspect-resources": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/memento.ts": "Rejected duplicate (text, target) entries in collectItemResources.",
+    "tests/plain/inspect.test.ts": "Added unknown frid error test for collectLinkedResources."
+  },
+  "plain:list-stacks": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/catalogue.ts": "Aligned JSDoc comments on StdlibTemplate (and its members), StdlibKind, STDLIB_KINDS, and isStack with resources/interface/plain.d.ts, and converted the file summary to an ordinary comment.",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "tests/plain/tools.test.ts": "Added exact highlightLine/highlightLines, locateDiffLines, and empty stdlib catalogue tests."
+  },
+  "plain:locate-changes": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/diff-where.ts": "Added JSDoc comments on DiffWhere, DIFF_HEADER, and locateDiffLines matching resources/interface/plain.d.ts, and converted the file summary to an ordinary comment.",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "tests/plain/tools.test.ts": "Updated locateDiffLines section assertions to expect complete source markers."
+  },
+  "plain:order-definitions": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "Preserved reference direction in formatCyclesError without reversing.",
+    "src/plain/cycles.ts": "Extracted buildSubGraph and recordB helpers to reduce complexity.",
+    "tests/plain/concepts.test.ts": "Asserted exact cycle count, numbering, 3-node reference order, and >10 cycles message."
+  },
+  "plain:parse-module": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/errors.ts": "Added PlainSyntaxError, UnsupportedBase64Content, ModuleDoesNotExistError, MissingFunctionalitiesError, ImportedModuleWithFunctionalitiesError, MissingTestPlainFileError, InvalidFridArgument, and InvalidLiquidVariableName.",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "src/plain/marshall.ts": "Added processSectionCodeVariables, processCodeVariables, marshallFunctionality, and marshallPlainSource.",
+    "src/plain/parser.ts": "Added JSDoc comments on ParseOptions and its members matching resources/interface/plain.d.ts.",
+    "src/plain/sections.ts": "Removed hasBase bypass in validateFunctionalitiesHaveImplementationReqs."
+  },
+  "plain:read-directives": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/frontmatter.ts": "Extracted normalizeModuleEntry helper from normalizeModuleListDirective.",
+    "tests/plain/frontmatter.test.ts": "Added tests for unrelated keys, required_concepts, and invalid/empty directive entries."
+  },
+  "plain:read-scenarios": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/test-plain-file.ts": "Enforced conformance-before-acceptance section ordering in handleSectionMarker.",
+    "tests/plain/scenarios.test.ts": "Asserted exact scenario error messages and added plainFileParser testDir binding tests."
+  },
+  "plain:read-sections": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/sections.ts": "Updated readSections to report `Invalid section heading` with original case and allowed headings, and `Content before the first` with bullet content without list marker and obsolete syntax hint, extracting tokenContentWithoutMarker.",
+    "tests/plain/sections.test.ts": "Asserted exact PlainSyntaxError messages for Invalid section heading and Content before the first."
+  },
+  "plain:recognise-concepts": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/concepts.ts": "Added JSDoc comments on findConcepts and conceptBeingTyped matching resources/interface/plain.d.ts.",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "tests/plain/concepts.test.ts": "Updated conceptBeingTyped assertions for leading colon and added definitionText comma-separated declaration test."
+  },
+  "plain:render-markdown": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/markdown.ts": "Added JSDoc comment on RESOURCE_MARKER matching resources/interface/plain.d.ts.",
+    "tests/plain/markdown.test.ts": "Added inline delimiter, code fence attribute, blank-line spacing, and image rendering tests."
+  },
+  "plain:reuse-parses": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "src/plain/linked-resources.ts": "Updated resolveLinkedResource to call isFile(candidate) for every attempted path so missing link targets are recorded in Reads.",
+    "src/plain/parse-cache.ts": "Preserved recorded Reads on parse errors in cachedModule.",
+    "tests/plain/parser.test.ts": "Added tests for missing ordinary base ModuleDoesNotExistError and nested link target cache invalidation."
+  },
+  "plain:select-context": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/errors.ts": "Added PlainSyntaxError, UnsupportedBase64Content, ModuleDoesNotExistError, MissingFunctionalitiesError, ImportedModuleWithFunctionalitiesError, MissingTestPlainFileError, InvalidFridArgument, and InvalidLiquidVariableName.",
+    "src/plain/index.ts": "Added public re-exports for the plain library.",
+    "src/plain/memento.ts": "Added JSDoc comments on DEFINITIONS, ScenarioText, MarshalledPlainSource, and iterateFunctionalSpecs matching resources/interface/plain.d.ts."
+  },
+  "plain:track-links": {
+    "resources/annex/plain.md": "",
+    "resources/language.json": "",
+    "src/plain/linked-resources.ts": "Updated resolveLinkedResource to call isFile(candidate) for every attempted path so missing link targets are recorded in Reads.",
+    "src/plain/parser.ts": "Restored full link validation, enforced imported required_concepts, included transitive exported definitions, enforced ordered base chains, and bound base module test directories.",
+    "src/plain/test-plain-file.ts": "Updated findScenarioLinkedResources to use resolveLinkedResource and missingLinkError.",
+    "tests/plain/markdown.test.ts": "Added noteReads/readsHold test for earlier misses before a hit in resolveLinkedResource."
+  },
+  "system:core-identity": {
+    "src/system/environment.ts": "Aligned JSDoc comments on MIN_NODE, nodeVersionOk, and coreVersion with resources/interface/system.d.ts."
+  },
+  "system:node-support": {
+    "src/system/checks.ts": "Aligned JSDoc comments on Level, Check (and its members), checkNode, verdictOf, and describeChecks with resources/interface/system.d.ts.",
+    "src/system/environment.ts": "Aligned JSDoc comments on MIN_NODE, nodeVersionOk, and coreVersion with resources/interface/system.d.ts."
+  },
+  "system:report-checks": {
+    "src/system/checks.ts": "Aligned JSDoc comments on Level, Check (and its members), checkNode, verdictOf, and describeChecks with resources/interface/system.d.ts."
+  }
+}

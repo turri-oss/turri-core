@@ -1,54 +1,79 @@
-import { realpathSync } from "node:fs";
-import { join } from "node:path";
-import { PACKAGE_ROOT } from "../system/index.ts";
-import { ModuleDoesNotExistError, PlainSyntaxError } from "./errors.ts";
-import { findIn, isFile, openFrom } from "./files.ts";
-
 /**
- * The ***plain standard library's names. `stdlib/` is a reserved prefix: `stdlib/backend/python-fastapi`
- * is always turri's own template, in its `stdlib/` folder - never a module of the project's. A
- * project that has a module at such a path gets an error, not a quiet choice between the two: which one
- * a memento builds on must never depend on what happens to be on disk beside it.
- *
- * This is turri's, not the reference parser's: the Python parser has no standard library.
+ * Standard library module resolution and reading.
+ * Implements `plain:find-files`.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+import { PACKAGE_ROOT } from "../system/index.ts";
+import { ModuleDoesNotExistError, PlainSyntaxError } from "./errors.ts";
+import { PLAIN_SOURCE_FILE_EXTENSION } from "./frontmatter.ts";
+
+// plain:find-files: prefix and directory for standard library modules
 export const STDLIB_PREFIX = "stdlib/";
+export const STDLIB_DIR = path.join(PACKAGE_ROOT, "stdlib");
 
-export const STDLIB_DIR = join(PACKAGE_ROOT, "stdlib");
-
-export function isStdlibModule(moduleName: string): boolean {
-  return moduleName.replace(/^\.\//, "").startsWith(STDLIB_PREFIX);
+function stripLeadingDotSlash(moduleName: string): string {
+  return moduleName.startsWith("./") ? moduleName.slice(2) : moduleName;
 }
 
-function sameFile(a: string, b: string): boolean {
+// plain:find-files: test whether a module name refers to the standard library
+export function isStdlibModule(moduleName: string): boolean {
+  const normalized = stripLeadingDotSlash(moduleName.replace(/\\/g, "/"));
+  return normalized.startsWith(STDLIB_PREFIX);
+}
+
+// plain:find-files: resolve a standard library module name to its file path in STDLIB_DIR
+export function stdlibModuleFile(moduleName: string): string | null {
+  const normalized = stripLeadingDotSlash(moduleName.replace(/\\/g, "/"));
+  if (!normalized.startsWith(STDLIB_PREFIX)) {
+    return null;
+  }
+  const rel = normalized.slice(STDLIB_PREFIX.length);
+  if (!rel) {
+    return null;
+  }
+  const withExt = rel.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? rel : `${rel}${PLAIN_SOURCE_FILE_EXTENSION}`;
+  return path.join(STDLIB_DIR, withExt);
+}
+
+function isDifferentShadowFile(candidate: string, realStdlib: string): boolean {
+  if (!fs.existsSync(candidate)) return false;
   try {
-    return realpathSync(a) === realpathSync(b);
+    if (!fs.statSync(candidate).isFile()) return false;
+    return fs.realpathSync(candidate) !== realStdlib;
   } catch {
     return false;
   }
 }
 
-/** A standard library module's file, or null when the standard library has no such module. */
-export function stdlibModuleFile(moduleName: string): string | null {
-  return findIn([PACKAGE_ROOT], `${moduleName.replace(/^\.\//, "")}.plain`);
-}
-
-/** A standard library module's text - refused when a folder the memento is resolved from has a module of that name too. */
+// plain:find-files: read a standard library module, failing if shadowed by a different local file
 export function readStdlibModule(moduleName: string, templateDirs: string[]): string {
-  const name = moduleName.replace(/^\.\//, "");
-  const file = `${name}.plain`;
-  const own = join(PACKAGE_ROOT, file);
+  const stdlibPath = stdlibModuleFile(moduleName);
+  const normalized = stripLeadingDotSlash(moduleName.replace(/\\/g, "/"));
+  const relWithExt = normalized.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? normalized : `${normalized}${PLAIN_SOURCE_FILE_EXTENSION}`;
+
+  let realStdlib = "";
+  if (stdlibPath) {
+    try {
+      realStdlib = fs.realpathSync(stdlibPath);
+    } catch {
+      realStdlib = path.resolve(stdlibPath);
+    }
+  }
+
   for (const dir of templateDirs) {
-    const local = join(dir, file);
-    if (isFile(local) && !sameFile(local, own)) {
+    const candidate = path.resolve(dir, relWithExt);
+    if (isDifferentShadowFile(candidate, realStdlib)) {
       throw new PlainSyntaxError(
-        `Plain syntax error: '${name}' is a reserved name - modules under ${STDLIB_PREFIX} are turri's standard library - ` +
-          `but ${local} is a module of that name. Rename it, or the folder it is in.`,
+        `Plain syntax error: '${normalized}' is a reserved name - modules under ${STDLIB_PREFIX} are turri's standard library - but ${candidate} is a module of that name. Rename it, or the folder it is in.`,
       );
     }
   }
-  const text = openFrom([PACKAGE_ROOT], file);
-  if (text === null) throw new ModuleDoesNotExistError(`Module does not exist (${name}): the standard library has no ${name}.`);
-  return text;
+
+  if (!stdlibPath || !fs.existsSync(stdlibPath) || !fs.statSync(stdlibPath).isFile()) {
+    throw new ModuleDoesNotExistError(`Standard library module '${moduleName}' does not exist.`);
+  }
+
+  return fs.readFileSync(stdlibPath, "utf-8");
 }

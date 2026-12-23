@@ -1,0 +1,9 @@
+---
+module: system
+func_id: core-identity
+---
+***conformance tests***
+
+# loaded-package
+From a working directory outside the package, :CoreIdentity: reports the loaded package's root and package.json version in both version results, not the caller's version.
+- With @earendil-works/pi-coding-agent installed for the library and its manifest not publicly exported, the combined result reports the exact version from that installation's own manifest. The expected version is established independently of :CoreIdentity: and must be a nonempty string.
