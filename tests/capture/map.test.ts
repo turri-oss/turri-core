@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { accountedFor, mapCodebase, mapSummary, mapText, SLICE_LINES, type CodeMap } from "../../src/capture/map.ts";
+import { writeBase } from "../../src/capture/capture.ts";
 
 let dir: string;
 
@@ -27,6 +28,57 @@ const fileOf = (map: CodeMap, path: string) => map.files.find((file) => file.pat
 const pythonLines = (lines: number, name: string) => Array.from({ length: lines / 2 }, (_, at) => `def ${name}_${at}():\n    return ${at}\n`).join("");
 
 describe("the map of a codebase", () => {
+  it("seeds the actual development tools, private helpers and test setup without carrying the product or its tests", async () => {
+    const tools = {
+      "eslint.config.mjs": "export default [];\n",
+      "vitest.config.ts": 'export default { test: { setupFiles: ["./tests/support/setup.ts"] } };\n',
+      "tests/support/setup.ts": 'import "../../src/app.ts";\n',
+      "scripts/complexity.ts": 'import "./measure.ts";\nimport "../src/app.ts";\n',
+      "scripts/measure.ts": "export const limit = 15;\n",
+      "scripts/build.mjs": 'throw new Error("never run during capture");\n',
+    };
+    files({
+      ...tools,
+      "package.json": JSON.stringify({ scripts: { build: "node scripts/build.mjs", "complexity:check": "node ./scripts/complexity.ts --check" } }),
+      "src/app.ts": "export const value = 42;\n",
+      "tests/app.test.ts": 'test("app", () => {});\n',
+    });
+    const plain = join(dir, "plain");
+    mkdirSync(plain);
+    const map = await mapCodebase(dir, [plain]);
+    expect(map.order).toEqual(["src/app.ts"]);
+    expect(map.lines.infrastructure).toBe(7);
+    expect(mapSummary(map)).toContain("scripts/complexity.ts");
+    writeBase(dir, plain, map);
+    const base = join(plain, "base");
+    for (const [path, text] of Object.entries(tools)) {
+      expect(fileOf(map, path)?.kind).toBe("infrastructure");
+      expect(readFileSync(join(base, path), "utf8")).toBe(text);
+    }
+    expect(existsSync(join(base, "src"))).toBe(false);
+    expect(existsSync(join(base, "tests", "app.test.ts"))).toBe(false);
+    writeFileSync(join(dir, "package.json"), "{}");
+    writeBase(dir, plain, await mapCodebase(dir, [plain]));
+    expect(existsSync(join(base, "scripts"))).toBe(false);
+  });
+
+  it("keeps package entry points, shared helpers and unrelated scripts in the work to regenerate", async () => {
+    files({
+      "pkg/package.json": JSON.stringify({ bin: { cli: "./scripts/cli.js" }, scripts: { check: "node scripts/check.js && node scripts/cli.js" } }),
+      "pkg/scripts/cli.js": 'import "./shared.js";\n',
+      "pkg/scripts/check.js": 'import "./shared.js";\n',
+      "pkg/scripts/shared.js": 'import "./nested.js";\n',
+      "pkg/scripts/nested.js": "export const a = 1;\n",
+      "pkg/scripts/product.js": "export const b = 1;\n",
+      "pkg/src/app.config.ts": "export const config = {};\n",
+      "other/package.json": "{bad json",
+      "other/scripts/check.js": "export const c = 1;\n",
+    });
+    const map = await mapCodebase(dir);
+    expect(map.files.filter((file) => file.kind === "infrastructure").map((file) => file.path)).toEqual(["pkg/scripts/check.js"]);
+    expect(map.order).toHaveLength(6);
+  });
+
   it("sorts files into code, tests and the rest - a file named like a test with no test in it is code", async () => {
     files({
       "src/app.py": "def run():\n    return 1\n",
@@ -45,7 +97,7 @@ describe("the map of a codebase", () => {
       "src/test_plain_file.py": "code",
       "tests/test_app.py": "test",
     });
-    expect(map.lines).toEqual({ code: 5, test: 8, other: 2 });
+    expect(map.lines).toEqual({ code: 5, test: 8, infrastructure: 0, other: 2 });
     expect(fileOf(map, "src/app.py").tests).toEqual(["tests/test_app.py"]);
   });
 

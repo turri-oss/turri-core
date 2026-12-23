@@ -300,7 +300,7 @@ describe("/capture", () => {
       // Only what turri reads, by the names it reads them by: the captured project's banner says nothing of its config.
       expect(config).toContain("# Try each pulse.\nlaunch-after-pulse: true\n");
       expect(config).not.toMatch(/release-after-pulse|test-advisor|on: true/);
-      // The codebase it is captured from, and what of it is neither code nor tests copied into base/ by turri.
+      // The codebase it is captured from, and the resources turri copied into base/.
       expect(config).toContain("capture-from: ..");
       expect(config).toContain("base-folder: base");
       expect(readFileSync(join(plainDir, "base", "README.md"), "utf8")).toBe("# app\n");

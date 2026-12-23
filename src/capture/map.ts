@@ -3,10 +3,11 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, resolve } from "node:path";
 import type { Language, Node, Parser } from "@vscode/tree-sitter-wasm";
 import { inventory, inventoryText, type Inventory, type InventoryFile } from "./inventory.ts";
+import { infrastructure } from "./infrastructure.ts";
 
 /**
  * The map of a codebase, made by code with no model before a capture's agent reads a line of it (docs/capture.md): every
- * file sorted into code, tests and the rest; each code file parsed with Tree-sitter - its definitions with their
+ * file sorted into application code, tests, infrastructure and the rest; each code file parsed with Tree-sitter - its definitions with their
  * signatures and lines, the code it uses and the tests that use it; and the code in the order it is built, each file
  * after the files it uses, cut into slices for writers. How many modules and functional specs capture it is the agent's
  * to decide: the map says nothing of it. It is a hint, never a gate: a file no grammar reads, or one that parses badly,
@@ -20,7 +21,7 @@ import { inventory, inventoryText, type Inventory, type InventoryFile } from "./
  */
 export const SLICE_LINES = 1000;
 
-export type FileKind = "code" | "test" | "other";
+export type FileKind = "code" | "test" | "infrastructure" | "other";
 
 export interface Definition {
   /** Its name - a member's with its container's: `Parser.parse`. */
@@ -57,7 +58,7 @@ export interface MapFile {
 export interface CodeMap {
   root: string;
   files: MapFile[];
-  lines: { code: number; test: number; other: number };
+  lines: { code: number; test: number; infrastructure: number; other: number };
   /** The code files in the order they are built: each after the files it uses. */
   order: string[];
   /** Consecutive files of the build order, of about SLICE_LINES each: a writer's. */
@@ -725,12 +726,31 @@ function testsByCodeFile(code: MapFile[], files: MapFile[], linked: LinkedFiles)
   return testsOf;
 }
 
+// Inferred links (such as a method sharing a name with a shell command) are hints for
+// writers, not grounds to copy a file into the base. Use only explicit local imports here.
+function classifyTools(base: string, files: MapFile[], parsed: Map<string, Parsed>) {
+  const sources = files.filter((file) => file.kind === "code").map((file) => file.path);
+  const resolveImport = importResolver(sources);
+  const imports = new Map<string, Set<string>>();
+  for (const path of sources) {
+    const targets = parsed.get(path)?.imports.flatMap((group) => group.targets) ?? [];
+    imports.set(path, new Set(targets.filter((name) => name.startsWith(".")).flatMap((name) => resolveImport(name, path))));
+  }
+  const tooling = infrastructure(base, files, imports);
+  for (const file of files) {
+    if (!tooling.has(file.path)) continue;
+    file.kind = "infrastructure";
+    delete file.definitions;
+  }
+}
+
 /** The map of the codebase at `root`, leaving out what `exclude` names - the capture's own folder above all. */
 export async function mapCodebase(root: string, exclude: string[] = []): Promise<CodeMap> {
   const base = resolve(root);
   const inv: Inventory = inventory(base, exclude);
   const files: MapFile[] = inv.files.map((file) => ({ path: file.path, lines: file.lines, kind: kindOf(file, base), binary: file.binary }));
   const parsed = await parseFiles(base, files);
+  classifyTools(base, files, parsed);
   const code = files.filter((file) => file.kind === "code");
   const linked = dependencyResolver(code, parsed);
   const uses = new Map<string, Set<string>>();
@@ -749,7 +769,7 @@ export async function mapCodebase(root: string, exclude: string[] = []): Promise
   return {
     root: base,
     files,
-    lines: { code: sum("code"), test: sum("test"), other: sum("other") },
+    lines: { code: sum("code"), test: sum("test"), infrastructure: sum("infrastructure"), other: sum("other") },
     order,
     slices,
     loops,
@@ -903,9 +923,11 @@ export function mapSummary(map: CodeMap, full = false): string {
   const withErrors = code.filter((file) => file.parsed === "errors");
   const definitions = code.reduce((sum, file) => sum + (file.definitions?.length ?? 0), 0);
   const tests = map.files.filter((file) => file.kind === "test");
+  const tooling = map.files.filter((file) => file.kind === "infrastructure");
   const lines = [
-    `Code: ${count(code.length, "file")}, ${count(map.lines.code, "line")}, ${count(definitions, "definition")}. Tests: ${count(tests.length, "file")}, ${count(map.lines.test, "line")}. Not code: ${count(map.files.length - code.length - tests.length, "file")}, ${count(map.lines.other, "line")}.`,
+    `Code: ${count(code.length, "file")}, ${count(map.lines.code, "line")}, ${count(definitions, "definition")}. Tests: ${count(tests.length, "file")}, ${count(map.lines.test, "line")}. Not code: ${count(map.files.length - code.length - tests.length - tooling.length, "file")}, ${count(map.lines.other, "line")}.`,
   ];
+  if (tooling.length) lines.push(`Development infrastructure (${count(map.lines.infrastructure, "line")}): ${tooling.map((file) => file.path).join(", ")}.`);
   if (notParsed.length > 0)
     lines.push(`Not parsed - read these yourself or have a sub-agent read them: ${notParsed.map((file) => `${file.path} (${file.why})`).join(", ")}.`);
   if (withErrors.length > 0)

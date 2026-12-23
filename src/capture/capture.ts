@@ -409,7 +409,7 @@ export const CAPTURE_BASE = "base";
 
 /**
  * The base folder of a captured project, written by the harness, never by an agent: every file of the codebase the map
- * sorts as neither code nor tests - what the software reads as it runs among them - copied whole into `<plainDir>/base`
+ * identifies as resources or development infrastructure, copied whole into `<plainDir>/base`
  * at the path it has, and named in `base-folder:`. Made again at each /capture, so it holds what the codebase holds
  * now: a file gone from the codebase goes from it too. A project whose `base-folder:` names another folder, or that
  * has a `base/` of its own no `base-folder:` names, is left as it is - that folder is the person's.
@@ -421,7 +421,7 @@ export function writeBase(root: string, plainDir: string, map: CodeMap): void {
   rmSync(base, { recursive: true, force: true });
   mkdirSync(base, { recursive: true });
   for (const file of map.files) {
-    if (file.kind !== "other") continue;
+    if (file.kind !== "other" && file.kind !== "infrastructure") continue;
     const target = join(base, ...file.path.split("/"));
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(join(root, ...file.path.split("/")), target);

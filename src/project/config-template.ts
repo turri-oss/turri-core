@@ -225,7 +225,7 @@ const projectPaths = [
   "# build-into: ..",
   "",
   "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures",
-  "# it, and capture copies what of it is not code or tests into base/, named as base-folder.",
+  "# it, and capture copies resources and recognised development infrastructure into base/, named as base-folder.",
   "# capture-from: ..",
 ];
 
