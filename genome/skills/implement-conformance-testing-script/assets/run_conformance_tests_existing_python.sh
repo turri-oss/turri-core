@@ -6,8 +6,7 @@
 # Designed for an existing codebase built in place:
 # - NEVER copies <codebase_folder> ($1) to /tmp and reuses its existing .venv (or venv) in place;
 # - uses a small temporary scratch folder in /tmp ONLY for pinned conformance static-check configs,
-#   mypy/pytest caches, and (only when the codebase's venv lacks pytest/ruff/mypy) a lightweight overlay
-#   venv linked to the codebase's site-packages via a .pth file so the codebase's venv is never mutated;
+#   mypy and pytest caches;
 # - discovers only tests from $2, leaving the application's existing tests alone.
 #
 # Portable across macOS (bash 3.2), Linux, and Windows (Git Bash).
@@ -102,28 +101,26 @@ fi
 
 if [ -d "$VENV_DIR/Scripts" ]; then VENV_BIN="$VENV_DIR/Scripts"; else VENV_BIN="$VENV_DIR/bin"; fi
 
-# If the codebase's venv lacks pytest, ruff or mypy, build a lightweight overlay venv in $SCRATCH_DIR linked
-# to the codebase's site-packages so we never mutate the codebase's own venv.
+# Use the same project environment for both suites.
 MISSING_TOOLS=""
 for TOOL in pytest ruff mypy; do
   [ -x "$VENV_BIN/$TOOL" ] || MISSING_TOOLS="$MISSING_TOOLS $TOOL"
 done
 if [ -n "$MISSING_TOOLS" ]; then
-  echo "Installing conformance-only tools ($MISSING_TOOLS) into scratch overlay venv..."
-  "$VENV_BIN/python" -m venv "$SCRATCH_DIR/.venv" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
-  if [ -d "$SCRATCH_DIR/.venv/Scripts" ]; then OVERLAY_BIN="$SCRATCH_DIR/.venv/Scripts"; else OVERLAY_BIN="$SCRATCH_DIR/.venv/bin"; fi
-  BASE_SITE="$("$VENV_BIN/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-  OVERLAY_SITE="$("$OVERLAY_BIN/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-  printf "%s\n%s\n" "$BASE_SITE" "$BUILD_FOLDER" > "$OVERLAY_SITE/turri_codebase.pth"
+  echo "Installing conformance tools ($MISSING_TOOLS) in $VENV_DIR..."
   # shellcheck disable=SC2086
-  "$OVERLAY_BIN/python" -m pip install $MISSING_TOOLS || exit $?
-  VENV_BIN="$OVERLAY_BIN"
+  if command -v uv >/dev/null 2>&1; then
+    uv pip install --python "$VENV_BIN/python" $MISSING_TOOLS || exit $?
+  else
+    "$VENV_BIN/python" -m pip install $MISSING_TOOLS || exit $?
+  fi
 fi
 export PYTHONPATH="$BUILD_FOLDER"
+export PYTHONDONTWRITEBYTECODE=1
 echo "Requirements setup completed in ${SECONDS} seconds (tools: $VENV_BIN)"
 
 echo "===== [5/7] Static checks of the conformance tests ====="
-cd "$SCRATCH_DIR" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
+cd "$BUILD_FOLDER" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
 cat > "$SCRATCH_DIR/conformance-mypy.ini" <<'INI'
 [mypy]
 disallow_untyped_defs = True
@@ -132,8 +129,8 @@ ignore_missing_imports = True
 INI
 
 CHECKS=0
-echo "+ $VENV_BIN/ruff format --check --no-cache --isolated --output-format concise $CONFORMANCE_TESTS_FOLDER"
-"$VENV_BIN/ruff" format --check --no-cache --isolated --output-format concise "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
+echo "+ $VENV_BIN/ruff format --diff --no-cache --isolated $CONFORMANCE_TESTS_FOLDER"
+(cd "$CONFORMANCE_TESTS_FOLDER" && "$VENV_BIN/ruff" format --diff --no-cache --isolated .) || CHECKS=1
 echo "+ $VENV_BIN/ruff check --no-cache --isolated --output-format concise --no-fix $CONFORMANCE_TESTS_FOLDER"
 "$VENV_BIN/ruff" check --no-cache --isolated --output-format concise --no-fix "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
 echo "+ $VENV_BIN/mypy --config-file $SCRATCH_DIR/conformance-mypy.ini --cache-dir $SCRATCH_DIR/mypy_cache --no-color-output --show-column-numbers $CONFORMANCE_TESTS_FOLDER"

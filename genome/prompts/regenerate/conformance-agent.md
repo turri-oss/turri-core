@@ -48,7 +48,7 @@ Write conformance tests for {{functionality}}.
 {{/if}}
 - Write them in your working directory - the module's tests folder - and nowhere else: never in the
   code folder, never beside the unit tests. That folder is the conformance suite; the harness runs it,
-  and nothing else, as one. The script may use the application in place or stage a copy. Refer
+  and nothing else, as one. The harness supplies either the live build or its copy to the script. Refer
   to the built files by the paths in <files in the build>, resolved against the current working
   directory rather than against your test file's own location. The tests' own files - a linked resource's
   copy among them - are in this folder, found from the test file's own location.

@@ -548,7 +548,7 @@ describe("the testing scripts of a folder built into", () => {
     expect(unit.output).toContain("skipping install");
     expect(unit.output).toContain("prettier_args:--list-different --ignore-unknown . !.turri/** !plain/** !conformance_tests/**");
     expect(unit.output).toContain("eslint_args:--max-warnings 0 --ignore-pattern .turri/** --ignore-pattern plain/** --ignore-pattern conformance_tests/** .");
-    expect(unit.output).toContain("vitest_args:run --exclude .turri/** --exclude plain/** --exclude conformance_tests/**");
+    expect(unit.output).toContain("vitest_args:run --exclude .turri/** --exclude plain/** --exclude conformance_tests/** --config ");
 
     // Static check failure alone returns exit 80 while still running unit tests.
     process.env.STUB_PRETTIER_EXIT = "1";
@@ -559,6 +559,14 @@ describe("the testing scripts of a folder built into", () => {
     } finally {
       delete process.env.STUB_PRETTIER_EXIT;
     }
+
+    // The application's own success command cannot stand in for a missing test runner.
+    writeFileSync(join(app, "package.json"), '{"name":"demo","private":true,"scripts":{"test":"exit 0"}}\n');
+    writeFileSync(join(app, "node_modules", ".package-lock.json"), "{}\n");
+    rmSync(join(bin, "vitest"));
+    const noRunner = await runUnitScript(app, unitScript);
+    expect(noRunner.exitCode, noRunner.output).not.toBe(0);
+    expect(noRunner.output).toContain("No Vitest or Jest runner");
 
     // The host has its own conformance examples. The script has no pre-pulse inventory; only the harness does.
     writeFileSync(join(app, "guide.md"), "conformance scenario original of app:feature\n");
@@ -608,7 +616,7 @@ describe("the testing scripts of a folder built into", () => {
     const unit = await runUnitScript(app, unitScript);
     expect(unit.exitCode, unit.output).toBe(0);
     expect(unit.output).toContain("skipping install");
-    expect(unit.output).toContain("ruff_args:format --check --output-format concise --extend-exclude .turri,plain,conformance_tests .");
+    expect(unit.output).toContain("ruff_args:format --diff --extend-exclude .turri,plain,conformance_tests .");
     expect(unit.output).toContain("python_args:-m pytest --ignore=.turri --ignore=plain --ignore=conformance_tests");
 
     const conf = await runConformanceScript(app, [tests], { unit: unitScript, conformance: confScript });

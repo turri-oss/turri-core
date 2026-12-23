@@ -114,8 +114,8 @@ if [ -x "$VENV_BIN/ruff" ]; then
   RUFF_EXCLUDES=".turri"
   [ -n "$PLAIN_REL" ] && RUFF_EXCLUDES="$RUFF_EXCLUDES,$PLAIN_REL"
   [ -n "$CONFORMANCE_REL" ] && RUFF_EXCLUDES="$RUFF_EXCLUDES,$CONFORMANCE_REL"
-  echo "+ $VENV_BIN/ruff format --check --output-format concise --extend-exclude $RUFF_EXCLUDES ."
-  "$VENV_BIN/ruff" format --check --output-format concise --extend-exclude "$RUFF_EXCLUDES" . || CHECKS=1
+  echo "+ $VENV_BIN/ruff format --diff --extend-exclude $RUFF_EXCLUDES ."
+  "$VENV_BIN/ruff" format --diff --extend-exclude "$RUFF_EXCLUDES" . || CHECKS=1
   echo "+ $VENV_BIN/ruff check --output-format concise --no-fix --extend-exclude $RUFF_EXCLUDES ."
   "$VENV_BIN/ruff" check --output-format concise --no-fix --extend-exclude "$RUFF_EXCLUDES" . || CHECKS=1
 elif [ -x "$VENV_BIN/flake8" ]; then

@@ -50,36 +50,18 @@ if [ -n "$MISPLACED" ]; then
   exit 1
 fi
 
-# A working folder of this run's own in the system temp directory - never a fixed name, which two runs at once (two
-# projects, two pulses) would share. $1 may be an absolute path, so only its basename is in the name.
-PYTHON_BUILD_SUBFOLDER="$(mktemp -d "/tmp/python_$(basename "$1").XXXXXX")" || {
-  printf "Error: could not create a working folder in /tmp.\n"
-  exit $UNRECOVERABLE_ERROR_EXIT_CODE
-}
-
-# Removed as the script exits, whatever a toolchain left in it read-only.
-trap 'chmod -R u+w "$PYTHON_BUILD_SUBFOLDER" 2>/dev/null; rm -rf "$PYTHON_BUILD_SUBFOLDER"' EXIT
-
-if [ "${VERBOSE:-}" -eq 1 ] 2>/dev/null; then
-  printf "Preparing Python build subfolder: $PYTHON_BUILD_SUBFOLDER\n"
-fi
-
-cp -R "$1"/* "$PYTHON_BUILD_SUBFOLDER"
-
-# Move to the subfolder
-if ! cd "$PYTHON_BUILD_SUBFOLDER" 2>/dev/null; then
-  printf "Error: Python build folder '$PYTHON_BUILD_SUBFOLDER' does not exist.\n"
-  exit $UNRECOVERABLE_ERROR_EXIT_CODE
-fi
-
-printf "Creating the virtual environment...\n"
+cd "$1" || exit 69
+printf 'Build: %s\n' "$PWD"
+export PYTHONDONTWRITEBYTECODE=1
+SCRATCH="$(mktemp -d /tmp/turri-checks.XXXXXX)" || exit 69
+trap 'rm -rf "$SCRATCH"' EXIT
 
 # Time the virtual environment's setup: bash's own SECONDS, as `date +%N` is GNU's alone and bc is not everywhere.
 SECONDS=0
 
 VENV_DIR=".venv"
 
-if ! "$PYTHON_CMD" -m venv "$VENV_DIR"; then
+if [ ! -f "$VENV_DIR/pyvenv.cfg" ] && ! "$PYTHON_CMD" -m venv "$VENV_DIR"; then
     printf "Error: Failed to create virtual environment in '$VENV_DIR'.\n"
     exit $UNRECOVERABLE_ERROR_EXIT_CODE
 fi
@@ -90,11 +72,9 @@ VENV_PYTHON="$VENV_BIN/python"
 printf "Virtual environment: %s (%s)\n" "$VENV_DIR" "$("$VENV_PYTHON" --version 2>&1)"
 
 # Install requirements if requirements.txt exists
-if [ -f "requirements.txt" ]; then
-    "$VENV_PYTHON" -m pip install --upgrade pip
+if [ -f requirements.txt ] && { [ ! -f "$VENV_DIR/.turri-requirements" ] || [ requirements.txt -nt "$VENV_DIR/.turri-requirements" ]; }; then
     "$VENV_PYTHON" -m pip install -r requirements.txt || exit $?
-else
-    echo "Warning: requirements.txt not found. Cannot proceed with setting up requirements. The requirements may also already be installed"
+    touch "$VENV_DIR/.turri-requirements" || exit 2
 fi
 
 printf "Requirements setup completed in %d seconds\n\n" "$SECONDS"
@@ -104,21 +84,23 @@ printf "Requirements setup completed in %d seconds\n\n" "$SECONDS"
 # script writes into the working folder; none is read from the tests folder, whose files the conformance agent writes.
 STATIC_CHECKS_FAILED=80
 printf "Static checks of the conformance tests in %s...\n" "$CONFORMANCE_TESTS_FOLDER"
-echo "+ $VENV_PYTHON -m pip install ruff mypy"
-"$VENV_PYTHON" -m pip install ruff mypy || exit $?
-cat > .conformance-mypy.ini <<'INI'
+if [ ! -x "$VENV_BIN/ruff" ] || [ ! -x "$VENV_BIN/mypy" ]; then
+  "$VENV_PYTHON" -m pip install ruff mypy || exit $?
+fi
+cat > "$SCRATCH/mypy.ini" <<'INI'
 [mypy]
 disallow_untyped_defs = True
 follow_imports = silent
 ignore_missing_imports = True
 INI
 CHECKS=0
-echo "+ ruff format --check --no-cache --isolated --output-format concise $CONFORMANCE_TESTS_FOLDER"
-"$VENV_BIN/ruff" format --check --no-cache --isolated --output-format concise "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
+echo "+ ruff format --diff --no-cache --isolated $CONFORMANCE_TESTS_FOLDER"
+RUFF="$PWD/$VENV_BIN/ruff"
+(cd "$CONFORMANCE_TESTS_FOLDER" && "$RUFF" format --diff --no-cache --isolated .) || CHECKS=1
 echo "+ ruff check --no-cache --isolated --output-format concise --no-fix $CONFORMANCE_TESTS_FOLDER"
 "$VENV_BIN/ruff" check --no-cache --isolated --output-format concise --no-fix "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
-echo "+ mypy --config-file .conformance-mypy.ini --cache-dir ./.mypy_cache --no-color-output --show-column-numbers $CONFORMANCE_TESTS_FOLDER"
-"$VENV_BIN/mypy" --config-file .conformance-mypy.ini --cache-dir ./.mypy_cache --no-color-output --show-column-numbers "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
+echo "+ mypy --config-file $SCRATCH/mypy.ini $CONFORMANCE_TESTS_FOLDER"
+"$VENV_BIN/mypy" --config-file "$SCRATCH/mypy.ini" --cache-dir "$SCRATCH/cache" --no-color-output --show-column-numbers "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
 [ "$CHECKS" -eq 0 ] && printf "Static checks: passed\n\n" || printf "Static checks: FAILED - the findings are above\n\n"
 
 # Execute all Python conformance tests in the build folder - whatever the checks said, so one run reports both

@@ -5,9 +5,7 @@
 #
 # Designed for an existing codebase built in place:
 # - NEVER copies <codebase_folder> ($1) to /tmp and NEVER wipes/reinstalls its ./node_modules when up to date;
-# - uses a small temporary scratch folder in /tmp ONLY for generated conformance configs, test-results output,
-#   and any conformance-only packages missing from <codebase_folder>/node_modules, so zero untracked debris is
-#   written into either <codebase_folder> or <conformance_tests_folder>;
+# - uses a temporary scratch folder only for verification settings and test output;
 # - discovers only tests from $2, leaving the application's existing tests alone.
 #
 # Portable across macOS (bash 3.2), Linux, and Windows (Git Bash).
@@ -72,31 +70,21 @@ else
   echo "Codebase ./node_modules is already up to date - reusing in place."
 fi
 
-# Install only the conformance-runner packages that the codebase itself does not carry, into $SCRATCH_DIR
-# so $BUILD_FOLDER/node_modules and package.json are never mutated.
+# Use the same local install as the application without changing its manifest or lockfile.
+cd "$BUILD_FOLDER" || exit 2
 EXTRA=""
 for PKG in @playwright/test @types/node typescript typescript-eslint eslint prettier; do
   [ -d "$BUILD_FOLDER/node_modules/$PKG" ] || EXTRA="$EXTRA $PKG"
 done
 if [ -n "$EXTRA" ]; then
-  echo '{"private":true}' > "$SCRATCH_DIR/package.json"
-  echo "+ (cd $SCRATCH_DIR && npm install --no-save --no-audit --no-fund$EXTRA)"
+  echo "+ npm install --no-save --no-audit --no-fund$EXTRA"
   # shellcheck disable=SC2086
-  (cd "$SCRATCH_DIR" && npm install --no-save --no-audit --no-fund $EXTRA) || exit $?
+  npm install --no-save --no-audit --no-fund $EXTRA || exit $?
 fi
-
-tool_bin() {
-  if [ -x "$BUILD_FOLDER/node_modules/.bin/$1" ]; then
-    echo "$BUILD_FOLDER/node_modules/.bin/$1"
-  else
-    echo "$SCRATCH_DIR/node_modules/.bin/$1"
-  fi
-}
-
-PLAYWRIGHT_BIN="$(tool_bin playwright)"
-PRETTIER_BIN="$(tool_bin prettier)"
-ESLINT_BIN="$(tool_bin eslint)"
-TSC_BIN="$(tool_bin tsc)"
+PLAYWRIGHT_BIN="$BUILD_FOLDER/node_modules/.bin/playwright"
+PRETTIER_BIN="$BUILD_FOLDER/node_modules/.bin/prettier"
+ESLINT_BIN="$BUILD_FOLDER/node_modules/.bin/eslint"
+TSC_BIN="$BUILD_FOLDER/node_modules/.bin/tsc"
 
 echo "+ $PLAYWRIGHT_BIN install chromium"
 "$PLAYWRIGHT_BIN" install chromium || exit $UNRECOVERABLE_ERROR_EXIT_CODE
@@ -105,29 +93,21 @@ echo "+ $PLAYWRIGHT_BIN install chromium"
 NATIVE_BUILD="$(node -p 'require("path").resolve(process.argv[1])' "$BUILD_FOLDER")"
 NATIVE_TESTS="$(node -p 'require("path").resolve(process.argv[1])' "$CONFORMANCE_TESTS_FOLDER")"
 NATIVE_SCRATCH="$(node -p 'require("path").resolve(process.argv[1])' "$SCRATCH_DIR")"
-NODE_SEP="$(node -p 'require("path").delimiter')"
-if [ -d "$SCRATCH_DIR/node_modules" ]; then
-  export NODE_PATH="${NATIVE_SCRATCH}/node_modules${NODE_SEP}${NATIVE_BUILD}/node_modules"
-else
-  export NODE_PATH="${NATIVE_BUILD}/node_modules"
-fi
+export NODE_PATH="${NATIVE_BUILD}/node_modules"
 echo "Requirements setup completed in ${SECONDS} seconds (NODE_PATH=$NODE_PATH)"
 
 echo "===== [5/7] Static checks of the conformance tests ====="
-cd "$SCRATCH_DIR" || exit $UNRECOVERABLE_ERROR_EXIT_CODE
-ln -s "$CONFORMANCE_TESTS_FOLDER" "$SCRATCH_DIR/conformance"
 
 cat > "$SCRATCH_DIR/conformance.eslint.config.mjs" <<'EOF'
 import { createRequire } from 'node:module';
 const tseslint = createRequire(import.meta.url)('typescript-eslint');
-export default tseslint.config({ files: ['conformance/**/*.ts'], extends: [...tseslint.configs.recommended] });
+export default tseslint.config({ files: ['**/*.ts'], extends: [...tseslint.configs.recommended] });
 EOF
 
 node -e '
 const fs = require("fs");
-const [scratch, build] = process.argv.slice(1);
+const [scratch, build, tests] = process.argv.slice(1);
 const typeRoots = [build + "/node_modules/@types"];
-if (fs.existsSync(scratch + "/node_modules/@types")) typeRoots.unshift(scratch + "/node_modules/@types");
 fs.writeFileSync(scratch + "/tsconfig.conformance.json", JSON.stringify({
   compilerOptions: {
     strict: true,
@@ -138,19 +118,29 @@ fs.writeFileSync(scratch + "/tsconfig.conformance.json", JSON.stringify({
     module: "ESNext",
     moduleResolution: "Bundler",
     skipLibCheck: true,
-    preserveSymlinks: true,
+    paths: { "*": [build + "/node_modules/*"] },
     typeRoots,
     types: ["node"]
   },
-  include: ["conformance/**/*.ts"]
+  include: [tests + "/**/*.ts"]
 }, null, 2));
-' "$NATIVE_SCRATCH" "$NATIVE_BUILD"
+' "$NATIVE_SCRATCH" "$NATIVE_BUILD" "$NATIVE_TESTS" || exit 69
 
 CHECKS=0
-echo "+ $PRETTIER_BIN --check --no-config --ignore-path /dev/null $CONFORMANCE_TESTS_FOLDER"
-"$PRETTIER_BIN" --check --no-config --ignore-path /dev/null "$CONFORMANCE_TESTS_FOLDER" || CHECKS=1
-echo "+ $ESLINT_BIN --no-config-lookup -c $SCRATCH_DIR/conformance.eslint.config.mjs --max-warnings 0 conformance/"
-"$ESLINT_BIN" --no-config-lookup -c "$SCRATCH_DIR/conformance.eslint.config.mjs" --max-warnings 0 conformance/ || CHECKS=1
+echo "+ $PRETTIER_BIN --list-different --no-config --ignore-path /dev/null $CONFORMANCE_TESTS_FOLDER"
+if ! DIFFERENT="$(cd "$CONFORMANCE_TESTS_FOLDER" && "$PRETTIER_BIN" --list-different --no-config --ignore-path /dev/null .)"; then
+  CHECKS=1
+  (
+    cd "$CONFORMANCE_TESTS_FOLDER" || exit 2
+    while IFS= read -r FILE; do
+      [ -f "./$FILE" ] || continue
+      "$PRETTIER_BIN" --no-config --ignore-path /dev/null --stdin-filepath "./$FILE" < "./$FILE" | diff -u "./$FILE" - || :
+    done <<< "$DIFFERENT"
+  )
+fi
+[ -z "$DIFFERENT" ] || echo "$DIFFERENT"
+echo "+ $ESLINT_BIN --no-config-lookup -c $SCRATCH_DIR/conformance.eslint.config.mjs --max-warnings 0 $CONFORMANCE_TESTS_FOLDER"
+(cd "$CONFORMANCE_TESTS_FOLDER" && "$ESLINT_BIN" --no-config-lookup -c "$SCRATCH_DIR/conformance.eslint.config.mjs" --max-warnings 0 .) || CHECKS=1
 echo "+ $TSC_BIN -p $SCRATCH_DIR/tsconfig.conformance.json --pretty false"
 "$TSC_BIN" -p "$SCRATCH_DIR/tsconfig.conformance.json" --pretty false || CHECKS=1
 [ "$CHECKS" -eq 0 ] && echo "Static checks: passed" || echo "Static checks: FAILED - findings above"
@@ -163,7 +153,8 @@ echo "Serving $BUILD_FOLDER on port $PORT"
 node -e '
 const fs = require("fs");
 const [scratch, build, tests, port] = process.argv.slice(1);
-const config = `import { defineConfig, devices } from "@playwright/test";
+const config = `import { createRequire } from "node:module";
+const { defineConfig, devices } = createRequire(import.meta.url)("@playwright/test");
 export default defineConfig({
   testDir: ${JSON.stringify(tests)},
   testMatch: "**/*.@(spec|test).ts",

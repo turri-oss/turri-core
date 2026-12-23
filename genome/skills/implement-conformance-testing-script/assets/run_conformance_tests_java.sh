@@ -34,38 +34,14 @@ if [ -z "$2" ]; then
   exit 1
 fi
 
-current_dir=$(pwd)
-printf "Current directory: $current_dir\n"
-
 # Resolve the conformance tests folder to an absolute path so it can be used
 # after changing into the working folder ($2 may be relative to the invocation
 # directory on older harnesses; turri passes it as an absolute path - on Windows
 # C:/Users/..., which a test for a leading / would take for a relative one).
-CONFORMANCE_TESTS_SOURCE="$(cd "$2" 2>/dev/null && pwd)" || {
+CONFORMANCE_TESTS_FOLDER="$(cd "$2" 2>/dev/null && pwd)" || {
   printf "Error: the conformance tests folder '%s' does not exist.\n" "$2"
   exit 2
 }
-
-find "$CONFORMANCE_TESTS_SOURCE" -type f
-
-# Working folders of this run's own in the system temp directory - never fixed names, which two runs at once (two
-# projects, two pulses) would share. $1 and $2 may be absolute paths, so only their basenames are in the names.
-JAVA_BUILD_SUBFOLDER="$(mktemp -d "/tmp/java_$(basename "$1").XXXXXX")" || {
-  printf "Error: could not create a working folder in /tmp.\n"
-  exit 2
-}
-CONFORMANCE_TESTS_FOLDER="$(mktemp -d "/tmp/java_conformance_$(basename "$2").XXXXXX")" || {
-  rm -rf "$JAVA_BUILD_SUBFOLDER"
-  printf "Error: could not create a working folder in /tmp.\n"
-  exit 2
-}
-
-# Removed as the script exits, whatever a toolchain left in them read-only.
-trap 'chmod -R u+w "$JAVA_BUILD_SUBFOLDER" "$CONFORMANCE_TESTS_FOLDER" 2>/dev/null; rm -rf "$JAVA_BUILD_SUBFOLDER" "$CONFORMANCE_TESTS_FOLDER"' EXIT
-
-if [ "${VERBOSE:-}" -eq 1 ] 2>/dev/null; then
-  printf "Preparing Java build subfolder: $JAVA_BUILD_SUBFOLDER\n"
-fi
 
 # Conformance tests live in the conformance tests folder and nowhere else. One in the
 # build folder is in the wrong place: nothing would run it as part of the suite. Refuse.
@@ -78,53 +54,12 @@ if [ -n "$MISPLACED" ]; then
   exit 1
 fi
 
-cp -R "$1"/* "$JAVA_BUILD_SUBFOLDER"
-printf "Copied from $1 to $JAVA_BUILD_SUBFOLDER...\n"
-
-# Move to the subfolder
-if ! cd "$JAVA_BUILD_SUBFOLDER" 2>/dev/null; then
-  printf "Error: Java build folder '$JAVA_BUILD_SUBFOLDER' does not exist.\n"
-  exit 2
-fi
-printf "Moved to $JAVA_BUILD_SUBFOLDER...\n"
-
-echo "Runinng maven install in $(pwd)..."
-output=$(mvn clean install -DskipTests 2>&1)
-exit_code=$?
-
-# If there was an error, print the output and exit with the error code
-if [ $exit_code -ne 0 ]; then
-    echo "Command failed: mvn clean install -DskipTests"
-    echo "Error: Running maven build failed with exit code $exit_code"
-    echo "Output: $output"    
-    exit $exit_code
-fi
-
-cd "$current_dir" 2>/dev/null
-printf "Moved to $current_dir...\n"
-printf "Preparing Java conformance tests subfolder: $CONFORMANCE_TESTS_FOLDER\n"
-
-cp -R "$CONFORMANCE_TESTS_SOURCE"/* "$CONFORMANCE_TESTS_FOLDER"
-printf "Copied from $CONFORMANCE_TESTS_SOURCE to $CONFORMANCE_TESTS_FOLDER...\n"
-
-# Move to the subfolder
-if ! cd "$CONFORMANCE_TESTS_FOLDER" 2>/dev/null; then
-  printf "Error: Java conformance tests folder '$CONFORMANCE_TESTS_FOLDER' does not exist.\n"
-  exit 2
-fi
-printf "Moved to $CONFORMANCE_TESTS_FOLDER...\n"
-
-echo "Runinng maven install in $(pwd)..."
-output=$(mvn clean install -DskipTests 2>&1)
-exit_code=$?
-
-# If there was an error, print the output and exit with the error code
-if [ $exit_code -ne 0 ]; then
-    echo "Command failed: mvn clean install -DskipTests"
-    echo "Error: Running maven build failed with exit code $exit_code"
-    echo "Output: $output"    
-    exit $exit_code
-fi
+cd "$1" || exit 2
+echo "Building in $PWD; checking $CONFORMANCE_TESTS_FOLDER"
+REPO="$PWD/target/turri-maven"
+mvn -Dmaven.repo.local="$REPO" install -DskipTests || exit $?
+# The suite pom uses <directory>${turri.output}</directory> to keep its outputs outside the suite.
+SUITE=(-f "$CONFORMANCE_TESTS_FOLDER/pom.xml" -Dmaven.repo.local="$REPO" -Dturri.output="$PWD/target/turri-conformance")
 
 # Static checks of the conformance tests - their own Maven project, so only their findings: compiled with every javac
 # lint warning an error, the flags pinned here rather than in the tests' pom. A formatter runs only when the test reqs
@@ -132,18 +67,16 @@ fi
 STATIC_CHECKS_FAILED=80
 echo "Static checks of the conformance tests in $(pwd)..."
 echo "+ mvn -Dmaven.compiler.showWarnings=true -Dmaven.compiler.failOnWarning=true -Dmaven.compiler.compilerArgument=-Xlint:all test-compile"
-mvn -Dmaven.compiler.showWarnings=true -Dmaven.compiler.failOnWarning=true -Dmaven.compiler.compilerArgument=-Xlint:all test-compile
+mvn "${SUITE[@]}" -Dmaven.compiler.showWarnings=true -Dmaven.compiler.failOnWarning=true -Dmaven.compiler.compilerArgument=-Xlint:all test-compile
 CHECKS=$?
 [ "$CHECKS" -eq 0 ] && echo "Static checks: passed" || echo "Static checks: FAILED - the findings are above"
 
-# Execute all Java conformance tests in the subfolder - whatever the checks said, so one run reports both
-echo "Running Java conformance tests in $(pwd)..."
-output=$(mvn test 2>&1)
+echo "Running Java conformance tests in $CONFORMANCE_TESTS_FOLDER..."
+mvn "${SUITE[@]}" -DfailIfNoTests=true test
 exit_code=$?
 
 # The suite's own exit code when it failed; 80 when only the static checks of the tests did; 0 when both pass
 if [ $exit_code -ne 0 ]; then
-    echo "$output"
     exit $exit_code
 fi
 if [ "$CHECKS" -ne 0 ]; then

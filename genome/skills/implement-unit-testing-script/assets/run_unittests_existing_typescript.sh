@@ -2,6 +2,7 @@
 # Unit tests and static checks for an existing TypeScript / Node.js codebase (`build-into:` in config.turri.yaml).
 #
 #   run_unittests_existing_typescript.sh <codebase_folder>
+# Agent shell: prettier --write <files>, eslint <files> and tsc --noEmit.
 #
 # Runs directly in place in <codebase_folder> without copying the repository to /tmp:
 # - reuses the codebase's existing ./node_modules and incremental TypeScript build caches (*.tsbuildinfo),
@@ -118,7 +119,14 @@ if [ -x "$BIN/prettier" ]; then
   [ -n "$PLAIN_REL" ] && PRETTIER_ARGS+=("!$PLAIN_REL/**")
   [ -n "$CONFORMANCE_REL" ] && PRETTIER_ARGS+=("!$CONFORMANCE_REL/**")
   echo "+ $BIN/prettier ${PRETTIER_ARGS[*]}"
-  "$BIN/prettier" "${PRETTIER_ARGS[@]}" || { echo "prettier: FAILED"; CHECKS=1; }
+  if ! DIFFERENT="$("$BIN/prettier" "${PRETTIER_ARGS[@]}")"; then
+    CHECKS=1
+    while IFS= read -r FILE; do
+      [ -f "./$FILE" ] || continue
+      "$BIN/prettier" --stdin-filepath "./$FILE" < "./$FILE" | diff -u "./$FILE" - || :
+    done <<< "$DIFFERENT"
+  fi
+  [ -z "$DIFFERENT" ] || echo "$DIFFERENT"
 fi
 
 if [ -x "$BIN/eslint" ]; then
@@ -145,24 +153,31 @@ fi
 [ "$CHECKS" -eq 0 ] && echo "Static checks: passed" || echo "Static checks: FAILED - findings above"
 
 echo "===== [6/6] Unit tests ====="
+# Adapt the pinned profile to include the application's setup, aliases and discovery paths.
+# Do not let a config added to the build hide a failing test or accept an empty run.
 if [ -x "$BIN/vitest" ]; then
+  RUNNER_DIR="$(mktemp -d /tmp/turri-vitest.XXXXXX)" || exit 2
+  trap 'rm -rf "$RUNNER_DIR"' EXIT
+  cat > "$RUNNER_DIR/vitest.config.mjs" <<'EOF' || exit 2
+export default { test: { allowOnly: false, passWithNoTests: false } };
+EOF
   VITEST_ARGS=(run --exclude ".turri/**")
   [ -n "$PLAIN_REL" ] && VITEST_ARGS+=(--exclude "$PLAIN_REL/**")
   [ -n "$CONFORMANCE_REL" ] && VITEST_ARGS+=(--exclude "$CONFORMANCE_REL/**")
+  VITEST_ARGS+=(--config "$RUNNER_DIR/vitest.config.mjs")
   echo "+ $BIN/vitest ${VITEST_ARGS[*]}"
   "$BIN/vitest" "${VITEST_ARGS[@]}"
   TESTS=$?
 elif [ -x "$BIN/jest" ]; then
-  JEST_ARGS=(--testPathIgnorePatterns "/node_modules/" "/\\.turri/")
+  JEST_ARGS=(--config '{}' --testPathIgnorePatterns "/node_modules/" "/\\.turri/")
   [ -n "$PLAIN_REL" ] && JEST_ARGS+=("/$PLAIN_REL/")
   [ -n "$CONFORMANCE_REL" ] && JEST_ARGS+=("/$CONFORMANCE_REL/")
   echo "+ $BIN/jest ${JEST_ARGS[*]}"
   "$BIN/jest" "${JEST_ARGS[@]}"
   TESTS=$?
 else
-  echo "+ npm test"
-  npm test
-  TESTS=$?
+  echo "No Vitest or Jest runner found. Configure the project's test runner explicitly in this script." >&2
+  exit 1
 fi
 
 echo "===== Summary ====="
