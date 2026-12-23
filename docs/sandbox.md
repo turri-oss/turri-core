@@ -4,7 +4,7 @@ A regenerating agent is building one module. It has no business reading \*\*\*pl
 
 ## What an agent can reach
 
-The agent's `PATH` omits the launching shell's Python virtual environments. A venv's `bin` (or Windows `Scripts`) alone is not a usable interpreter without its neighbouring `pyvenv.cfg` and packages. Commands use the next installed Python and can create a venv inside their own workspace. No additional host directory needs to be opened to trial a Python project.
+The agent shell uses the `PATH` turri started with, in the same order. It does not search the project for extra tools. Activated environments come through their toolchain variables (`VIRTUAL_ENV`, `CONDA_PREFIX`, `GEM_HOME`); a `node_modules/.bin` entry already on `PATH` gives the shell read access to its packages too. Run installed tools by name, just as in the launching shell.
 
 Each agent's file tools reach its own module and only the parts its role needs:
 
@@ -26,8 +26,8 @@ With [`build-into:`](regenerating.md#building-into-a-folder) an agent's folder i
 Each agent's system prompt says where its walls are, in words generated from its fence, so they say exactly what is enforced and are the same on every platform:
 
 - its own folder or folders, by absolute path, and what its file tools read and write there - a role that only reads is told it writes nothing, "not with your file tools, not with your shell"; the conformance agent that it reads and writes its tests folder and the code under test, both;
-- that its shell runs on this machine, in its folder, with this machine's toolchains, a home folder and a temporary folder of its own (`$HOME`, `$TMPDIR`), the package caches and an open network, and that nothing else exists for it - not \*\*\*plain, not the project's other folders or modules, not your home;
-- what happens on a reach outside, matter-of-fact: a command that names a path outside is refused before it runs, and anything a command changes outside is put back, and it is told;
+- how to run installed tools by name with `bash`, check availability with `command -v` and use files in its allowed folders. Each command starts in its working folder with the host's `PATH`, its own `$HOME` and `$TMPDIR`, the package caches and an open network;
+- that a permission error applies to the named command and path. The agent respects that boundary, tries independent tools directly and reports an environment error when the work needs something blocked or missing;
 - that the project's dependencies are its own, through the build manifest, and installing anything else is not: what the machine lacks it reports with `report_environment_error`, naming what is missing, and goes no further with what depends on it (see [when the environment lacks something](regenerating.md#when-the-environment-lacks-something));
 - that it may stop only what it started, and that a port something else holds means another port; that `ps` may show nothing but what it started, so a server is checked with `kill -0 $!`, its log or a request;
 - that temporary files go in `$TMPDIR`, `/tmp` being outside its walls.

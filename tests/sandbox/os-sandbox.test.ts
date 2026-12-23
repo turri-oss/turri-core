@@ -112,6 +112,13 @@ describe("what of the machine a command reads", () => {
     expect(machine).not.toContain("relative/bin");
   });
 
+  it("includes the installation behind npm launchers on PATH without opening the enclosing project", () => {
+    const machine = machineFor({ PATH: "/work/app/node_modules/.bin:/scratch/.bin" }, TOOLCHAIN_VARIABLES, [], "linux");
+    expect(machine).toContain("/work/app/node_modules");
+    expect(machine).not.toContain("/work/app");
+    expect(machine).not.toContain("/scratch");
+  });
+
   it("is a version manager's whole install, whose bin links its tools into the install beside it - and no other parent", () => {
     const mise = "/Users/t/.local/share/mise/installs/node/24.16.0";
     const machine = machineFor(

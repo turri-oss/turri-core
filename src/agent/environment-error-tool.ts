@@ -19,8 +19,8 @@ export function environmentErrorTool(
       "Say that this machine lacks something the work needs - a toolchain, a system library, a driver, a service, a " +
       "credential - which you cannot and may not install or make up. It ends your turn: the pulse stops, and the person " +
       "is told exactly what you write here - unless the harness's own run of the testing script, outside your sandbox, " +
-      "shows the machine has it: then you are told so, and go on. Use it only for what is missing from the machine, never " +
-      "for a problem in the code or the tests.",
+      "shows the machine has it: then you are told so, and go on. Report only a required capability that is missing or " +
+      "blocked. Check the specific tool in bash first. A failed optional command alone is not a blocker.",
     promptSnippet: `${ENVIRONMENT_ERROR_TOOL}: the machine lacks something the work needs - ends your turn`,
     executionMode: "sequential",
     parameters: Type.Object({

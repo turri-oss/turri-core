@@ -162,9 +162,8 @@ describe("an agent's walls, in its system prompt", () => {
     expect(fence.note).toContain(`You work in one folder: \`${code}\`. Your file tools read and write it, and nothing else.`);
     expect(fence.note).toContain(`Your shell runs on this machine, in \`${code}\`, with this machine's toolchains.`);
     expect(fence.note).toContain("(`$HOME`, `$TMPDIR`)");
-    expect(fence.note).toContain(
-      "A command that names a path outside is refused before it runs. Anything a command changes outside is\n  put back, and you are told.",
-    );
+    expect(fence.note).toContain("Run installed tools by name");
+    expect(fence.note).toContain("If a required operation is blocked");
     expect(fence.note).toContain("If a port is taken by something else, use another port.");
     // What would otherwise cost it a command or two to find out.
     expect(fence.note).toContain("Temporary files go in `$TMPDIR`: `/tmp` is outside your walls.");
@@ -187,6 +186,7 @@ describe("an agent's walls, in its system prompt", () => {
   it("tells a reading role it writes nothing, shell included - and one with no shell that it has none", () => {
     const reader = confinedTools({ workdir: code, read: [code], write: [] });
     expect(reader.note).toContain(`You read \`${code}\`, and write nothing: not with your file tools, not with your shell.`);
+    expect(reader.tools.find((tool) => tool.name === "bash")?.promptSnippet).toContain("read-only");
     const reviewer = confinedTools({ workdir: tests, read: [code, tests], write: [], noBash: true });
     expect(reviewer.note).toContain(`You read \`${code}\` and \`${tests}\`, and write nothing.`);
     expect(reviewer.note).toContain("You have no shell.");
@@ -213,7 +213,8 @@ describe("an agent's bash, on this machine", () => {
     const refused = await run(bash, `touch ran; cat ${join(outside, "secret.ts")}`);
     expect(refused).toMatch(/Not run: .*is outside what this command may reach/);
     expect(existsSync(join(code, "ran"))).toBe(false);
-    expect(bash.description).toContain("You install nothing on the machine");
+    expect(bash.promptSnippet).toContain("format, lint, type-check");
+    expect(bash.description).toContain("command -v");
   });
 
   it("refuses a credential file it would write", async () => {
@@ -224,7 +225,7 @@ describe("an agent's bash, on this machine", () => {
 
   it("gives a command the timeout it asked for, and says when it ran out", async () => {
     const bash = confinedTools({ workdir: code }).tools.find((t) => t.name === "bash")!;
-    expect(bash.description).toContain("start a server or a watcher in the background");
+    expect(bash.description).toContain("without watch mode");
     const outcome = await run(bash, "echo started; sleep 300", 2);
     expect(outcome).toContain("started");
     expect(outcome).toContain("stopped after 2s, the time limit");

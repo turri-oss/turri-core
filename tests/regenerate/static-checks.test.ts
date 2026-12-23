@@ -111,6 +111,8 @@ describe("the static checks a unit testing script runs", () => {
     expect(work()).toHaveLength(2);
     expect(work()[1]).toContain("Exit 80: the tests pass, and the script's static checks");
     expect(work()[1]).toContain("app.py:2: error: BAD is not allowed");
+    expect(work()[1]).toContain("run the formatter itself with `bash`");
+    expect(work()[1]).not.toContain("run just that test");
   });
 
   it("count as the tests do: never clean within the rounds, the work is rolled back, saying it was the static checks", async () => {

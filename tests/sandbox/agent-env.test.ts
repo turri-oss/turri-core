@@ -42,13 +42,17 @@ const host = {
 };
 
 describe("the environment of an agent's command", () => {
-  it("skips an external venv ahead of the machine's Python even if VIRTUAL_ENV is unset", () => {
+  it.runIf(process.platform === "win32")("keeps the Windows host's Path when passed in mixed case", () => {
+    const path = join(home, "tools");
+    expect(agentEnvironment(module, { hostEnv: { Path: path }, home }).env.PATH).toBe(path);
+  });
+  it("preserves the active Python environment's search order even when VIRTUAL_ENV is unset", () => {
     const venv = join(home, "active venv");
     mkdirSync(venv);
     writeFileSync(join(venv, "pyvenv.cfg"), "home = elsewhere\n");
     const system = join(home, "toolchain", "bin");
     const path = [join(venv, "bin"), join(venv, "Scripts"), system].join(delimiter);
-    expect(agentEnvironment(module, { hostEnv: { PATH: path }, home }).env.PATH).toBe(system);
+    expect(agentEnvironment(module, { hostEnv: { PATH: path }, home }).env.PATH).toBe(path);
   });
   it("passes on only what the host may - the path, the locale, the terminal, the user - and no key or token", () => {
     const { env } = agentEnvironment(module, { hostEnv: host, home });

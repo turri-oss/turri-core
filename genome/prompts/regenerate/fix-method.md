@@ -3,8 +3,8 @@ conformance tests. `fixesCode`, `fixesTests`: what the agent fixes - neither, th
 that runs the whole suite. --}}
 Work through it in order:
 1. Understand the failure. Which {{#if unitTests}}test{{else}}conformance test{{/if}} failed, what it expected and what it got, and the exact error
-   with its whole trace and every cause it names. When the output is cut, the whole of it is in the file the cut
-   names: read it. Don't go on the last line alone.
+   with its whole trace and every cause it names. When the output is cut, call `read_output` with the id shown.
+   Don't go on the last line alone.
 {{#if fixesCode}}
 2. Find where it comes from. Read the lines the trace points at, in the code - and the test, to see exactly what it does and expects.
    Hold what the code does against what the memento says. Say to yourself what the root cause is before

@@ -126,6 +126,7 @@ describe("the testing scripts, in an agent's prompt", () => {
     expect(both).toContain("not in your workspace");
     expect(both).toContain("Never copy, recreate or adapt them in the codebase");
     expect(both).toContain("call run_unit_tests and run_conformance_tests");
+    expect(both).toContain("try the formatter itself");
   });
 
   it("show the conformance agents the prepare script before the conformance testing script, and say it runs first", () => {

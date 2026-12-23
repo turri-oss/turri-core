@@ -1,10 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { delimiter, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withActivity, type ActivitySink } from "../../src/context/activity.ts";
 import { agentShell } from "../../src/sandbox/agent-shell.ts";
 import { sandboxAvailable } from "../../src/sandbox/os-sandbox.ts";
+import { slashed } from "../../src/project/paths.ts";
 
 /**
  * An agent's command on this machine, behind every wall at once: the command check before it, the scrubbed environment
@@ -106,6 +107,36 @@ describe("an agent's command", () => {
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain(`home=${join(project, "plain_modules", ".turri", "home", "app")}`);
     expect(result.output).toContain("key=none");
+  });
+
+  it("uses the host's activated environment without adding tools from the checkout", async () => {
+    const venv = join(project, "active environment");
+    const bin = join(venv, process.platform === "win32" ? "Scripts" : "bin");
+    const lib = join(venv, process.platform === "win32" ? "Lib" : "lib");
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(join(lib, "site-packages"), { recursive: true });
+    writeFileSync(join(venv, "pyvenv.cfg"), "environment\n");
+    writeFileSync(join(lib, "site-packages", "version"), "loaded package\n");
+    writeFileSync(
+      join(bin, "example-linter"),
+      `#!/bin/bash\ncd "$(dirname "$0")/.." && cat pyvenv.cfg ${process.platform === "win32" ? "Lib" : "lib"}/site-packages/version\n`,
+      { mode: 0o755 },
+    );
+    mkdirSync(join(project, "node_modules", ".bin"), { recursive: true });
+    const path = `${bin}${delimiter}${process.env.PATH}`;
+    vi.stubEnv("PATH", path);
+    vi.stubEnv("VIRTUAL_ENV", venv);
+    try {
+      const shell = agentShell({ workdir: code });
+      expect(shell.env.PATH).toBe(path);
+      const result = await shell.run("example-linter");
+      expect(result.exitCode, result.output).toBe(0);
+      expect(result.output).toContain("loaded package");
+      expect(shell.check(`cat "${slashed(join(project, "private"))}"`).ok).toBe(false);
+      expect(shell.check(`touch "${slashed(join(lib, "new"))}"`).ok).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("has what it changed outside its role put back, and is told so, where no OS sandbox stopped it", async () => {

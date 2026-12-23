@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { configModuleOf, DEFAULT_CACHE_KEEP_MB, modulesScratchDir, projectRootOf, readProjectConfig } from "../project/index.ts";
 import { registerSecrets } from "../context/index.ts";
 
@@ -26,6 +26,9 @@ const ALLOWED_PREFIXES = ["LC_"];
  * HOME would otherwise hide it. Without a default, only the host's.
  */
 const TOOLCHAIN_LOCATORS: Record<string, string | undefined> = {
+  VIRTUAL_ENV: undefined,
+  CONDA_PREFIX: undefined,
+  GEM_HOME: undefined,
   JAVA_HOME: undefined,
   GOROOT: undefined,
   GOPATH: undefined,
@@ -116,14 +119,9 @@ export function agentEnvironment(moduleDir: string, options: { hostEnv?: NodeJS.
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(hostEnv)) {
     if (value === undefined) continue;
-    if (ALLOWED.includes(key) || ALLOWED_PREFIXES.some((prefix) => key.startsWith(prefix))) env[key] = value;
+    if (process.platform === "win32" && key.toUpperCase() === "PATH") env.PATH = value;
+    else if (ALLOWED.includes(key) || ALLOWED_PREFIXES.some((prefix) => key.startsWith(prefix))) env[key] = value;
   }
-  // The caller's activated venv is not an agent toolchain. Its bin is on PATH but its config and site-packages are outside
-  // the fence. Use the next installed Python; an agent may still create and activate its own venv inside its workspace.
-  if (env.PATH)
-    env.PATH = env.PATH.split(delimiter)
-      .filter((dir) => !(["bin", "scripts"].includes(basename(dir).toLowerCase()) && existsSync(join(dirname(dir), "pyvenv.cfg"))))
-      .join(delimiter);
   for (const [key, inHome] of Object.entries(TOOLCHAIN_LOCATORS)) {
     const given = hostEnv[key];
     if (given !== undefined && given !== "") env[key] = given;

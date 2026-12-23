@@ -49,8 +49,7 @@ import type { TestRun } from "./testing.ts";
  *   stays out of the code, two modules testing at once never share a folder, and nothing a test writes reaches the
  *   code.
  *
- * A copy is named for its module and the run: the scripts work in `/tmp/<lang>_<basename of the build>`, and every
- * module's build is called `code`.
+ * Scripts work directly in the supplied folders. Only the script itself travels with a copy.
  */
 
 /**
@@ -489,13 +488,10 @@ export function createScriptTool(options: {
   return defineTool({
     name,
     label: unit ? "Run unit tests" : "Run conformance tests",
-    description: unit
-      ? `Final check before you finish: run the project's unit testing script, ${script}, ` +
-        "on the code as it is now - exactly as the harness runs it to decide whether this is done. It takes no command. To " +
-        "run one test, one file, or the tests any other way while you work, use bash."
-      : `Run the project's conformance testing script, ${script}, on the code with the whole conformance suite - ` +
-        "exactly as the harness runs it to decide whether this is done. It takes no command. Run one test or file any " +
-        "other way with bash while you work; this is the run that counts, and the final check before you finish.",
+    description:
+      `Run the project's ${unit ? "unit" : "conformance"} testing script, ${script}, exactly as the harness does. ` +
+      "Returns the exit code and output of the full check. Use bash for individual tools, formatting and focused tests; " +
+      "call this before you finish. It takes no command.",
     promptSnippet: `${name}: the final check - the project's ${unit ? "unit" : "conformance"} testing script, as the harness runs it`,
     executionMode: "sequential",
     parameters: Type.Object({}),

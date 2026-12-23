@@ -50,9 +50,8 @@ function real(path: string): string {
 /**
  * What of the machine a command reads, from the environment it runs in: the system's folders, every folder on its PATH,
  * the folders its toolchain variables point at, and the project's `toolchains:`. Only the PATH folders themselves, not
- * their parents - `~/.cargo/bin`, not `~/.cargo`, which holds a registry's credentials - but for a version manager's
- * install: a `bin` whose parent is a version, `…/installs/node/24.16.0/bin`, links its tools into the install beside it
- * (`npm` into `lib/node_modules`), and an install holds the toolchain, never a credential.
+ * their parents - `~/.cargo/bin`, not `~/.cargo`, which holds a registry's credentials - except where the PATH
+ * entry names the launchers for a package installation: a version manager's bin or npm's node_modules/.bin.
  */
 export function machineFor(
   env: Record<string, string | undefined>,
@@ -63,7 +62,7 @@ export function machineFor(
   const base = platform === "darwin" ? MACOS_MACHINE : platform === "linux" ? LINUX_MACHINE : [];
   const onPath = (env.PATH ?? "").split(platform === "win32" ? ";" : ":").filter((dir) => dir.startsWith("/"));
   const installs = onPath.flatMap((dir) => {
-    const install = /^(.*\/v?\d+\.\d+(?:\.\d+)?[^/]*)\/bin\/?$/.exec(dir)?.[1];
+    const install = /^(.*\/v?\d+\.\d+(?:\.\d+)?[^/]*)\/bin\/?$/.exec(dir)?.[1] ?? /^(.*\/node_modules)\/\.bin\/?$/.exec(dir)?.[1];
     return install !== undefined ? [install] : [];
   });
   const located = toolchainVariables.map((name) => env[name]).filter((dir): dir is string => dir !== undefined && dir.startsWith("/"));
@@ -172,9 +171,11 @@ function darwinToolCaches({ temp, cache }: { temp?: string; cache?: string }): s
 /** The bubblewrap arguments for a fence, up to the command. `proc: "bind"` binds the host's /proc where mounting one is refused. */
 export function bubblewrapArgs(fence: SandboxFence, options: { proc: "mount" | "bind" } = { proc: "mount" }): string[] {
   const args = ["--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"];
+  // Bind host tools after the private /tmp so a PATH or virtual environment under it stays visible.
+  args.push("--tmpfs", "/tmp");
   for (const path of fence.machine) args.push("--ro-bind-try", path, path);
   args.push(...(options.proc === "mount" ? ["--proc", "/proc"] : ["--ro-bind", "/proc", "/proc"]));
-  args.push("--dev", "/dev", "--tmpfs", "/tmp");
+  args.push("--dev", "/dev");
   for (const path of fence.read) args.push("--ro-bind", real(path), real(path));
   for (const path of [...fence.write, ...fence.writable]) args.push("--bind", real(path), real(path));
   // The record: covered by an empty file, unreadable and unwritable.

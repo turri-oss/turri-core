@@ -231,7 +231,7 @@ export function checkAgainstScript(
         reply:
           `Not recorded: the harness ran the project's testing script, ${name}, on this machine itself, and it passed - ` +
           "the machine has what the work needs. What failed was your shell: your commands run behind a sandbox the " +
-          "testing scripts do not. Do not work around it, and do not report it again: carry on with the work, and " +
+          "testing scripts do not. Respect the denied path. Other tools on PATH can still work. Carry on with the work and " +
           "check it with the tool that runs the testing script as the harness does.",
       };
     }

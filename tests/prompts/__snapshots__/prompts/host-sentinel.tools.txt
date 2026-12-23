@@ -187,8 +187,8 @@
 {
   "name": "bash",
   "label": "bash",
-  "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.\n\nCommands run on this machine, from your folder, with this machine's toolchains, your own $HOME and $TMPDIR, and the open network. A command that names a path outside your folders is refused before it runs; what one changes outside them is put back, and you are told. You install nothing on the machine: the project's dependencies go into the project, through its manifest.\n\nA command is stopped after 120 seconds unless you give it a timeout, and after 1800 at most. Never run one that does not end on its own in the foreground: start a server or a watcher in the background (`cmd > app.log 2>&1 &`), and give a command that asks for input its input (`--yes`, `-B`, `CI=1`, `< /dev/null`).",
-  "promptSnippet": "Execute bash commands (ls, grep, find, etc.)",
+  "description": "Run read-only commands and inspect installed tools. Each bash command starts in your working folder with the host's PATH. Check availability with `command -v <tool>`. Keep file arguments within your allowed folders. A refusal applies to that command and path. Returns stdout and stderr; use read_output with the supplied id for truncated output.\n\nA command is stopped after 120 seconds unless you give it a timeout, and after 1800 at most. Use commands that finish without interaction. Run tests once, without watch mode.",
+  "promptSnippet": "Run read-only commands and inspect installed tools",
   "parameters": {
     "type": "object",
     "required": [

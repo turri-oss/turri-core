@@ -423,7 +423,10 @@ export function confinedTools(c: Confinement): ConfinedTools {
     // How long a command may run: the project's `command-timeout`, its module's own file over it, the global config under it.
     const limitMs = commandTimeoutMs(projectDirOf(workdir));
     const bash = createBashToolDefinition(workdir, { operations: hostBashOperations(shell, limitMs), exposeSessionEnvironment: false });
-    bash.description = `${bash.description}\n\n${hostEnvironmentNote()}\n\n${timeLimitNote(limitMs)}`;
+    bash.promptSnippet = write.length
+      ? "Run installed tools by name: build, format, lint, type-check, debug or run a focused test"
+      : "Run read-only commands and inspect installed tools";
+    bash.description = `${bash.promptSnippet}. ${hostEnvironmentNote()}\n\n${timeLimitNote(limitMs)}`;
     tools.push(withKeptOutput(bash, workdir));
     description += `, bash - ${shell.description}`;
     // Which walls are up, in the job's log.
@@ -449,10 +452,9 @@ export function confinedTools(c: Confinement): ConfinedTools {
 /** What the agent is told, with its bash, about where its commands run. */
 function hostEnvironmentNote(): string {
   return (
-    "Commands run on this machine, from your folder, with this machine's toolchains, your own $HOME and $TMPDIR, and " +
-    "the open network. A command that names a path outside your folders is refused before it runs; what one changes " +
-    "outside them is put back, and you are told. You install nothing on the machine: the project's dependencies go " +
-    "into the project, through its manifest."
+    "Each bash command starts in your working folder with the host's PATH. Check availability with `command -v <tool>`. " +
+    "Keep file arguments within your allowed folders. A refusal applies to that command and path. " +
+    "Returns stdout and stderr; use read_output with the supplied id for truncated output."
   );
 }
 
@@ -472,8 +474,7 @@ function withKeptOutput(bash: AnyTool, workdir: string): AnyTool {
 function timeLimitNote(limitMs: number): string {
   return (
     `A command is stopped after ${Math.round(limitMs / 1000)} seconds unless you give it a timeout, and ` +
-    `after ${Math.round(Math.max(limitMs, MAX_COMMAND_TIMEOUT_MS) / 1000)} at most. Never run one that does not end on its own in the ` +
-    "foreground: start a server or a watcher in the background (`cmd > app.log 2>&1 &`), and give a command that " +
-    "asks for input its input (`--yes`, `-B`, `CI=1`, `< /dev/null`)."
+    `after ${Math.round(Math.max(limitMs, MAX_COMMAND_TIMEOUT_MS) / 1000)} at most. Use commands that finish without interaction. ` +
+    "Run tests once, without watch mode."
   );
 }
