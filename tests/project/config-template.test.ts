@@ -23,7 +23,7 @@ describe("the quick start config", () => {
     expect(load(text)).not.toHaveProperty("experimental");
     const enabled = text.replace(/^# (?=experimental:|judge-model:|models:|  [a-z-]+:)/gm, "");
     expect(load(enabled)).toMatchObject({
-      experimental: { "minimal-harness": false, "minimal-chat": false },
+      experimental: { minimal: false },
       "judge-model": `${strong}:high`,
       models: {
         default: coding,

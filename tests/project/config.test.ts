@@ -595,14 +595,13 @@ describe("the person's global config, ~/.turri/config.turri.yaml", () => {
   const global = () => join(process.env.TURRI_HOME!, "config.turri.yaml");
   afterEach(() => rmSync(global(), { force: true }));
 
-  it("inherits chat and pulse profiles independently and leaves the chat to the whole project", () => {
-    writeFileSync(global(), "experimental:\n  minimal-chat: true\n  minimal-harness: false\n");
-    writeFileSync(join(root, "config.turri.yaml"), "experimental:\n  minimal-harness: true\n");
-    writeFileSync(join(root, "config.turri.app.yaml"), "experimental:\n  minimal-chat: false\n  minimal-harness: false\n");
-    expect(readProjectConfig(root).experimental).toEqual({ minimalChat: true, minimalHarness: true });
-    expect(readProjectConfig(root, "app").experimental).toEqual({ minimalChat: true, minimalHarness: false });
-    writeFileSync(join(root, "config.turri.yaml"), "experimental:\n  minimal-chat: false\n");
-    expect(readProjectConfig(root).experimental).toEqual({ minimalChat: false, minimalHarness: false });
+  it("reads the former switches as one setting, with explicit minimal taking precedence", () => {
+    writeFileSync(global(), "experimental:\n  minimal-chat: true\n  minimal-harness: true\n");
+    expect(readProjectConfig(root).experimental).toEqual({ minimal: true });
+    writeFileSync(join(root, "config.turri.yaml"), "experimental:\n  minimal: false\n  minimal-chat: true\n");
+    expect(readProjectConfig(root).experimental).toEqual({ minimal: false });
+    writeFileSync(join(root, "config.turri.app.yaml"), "experimental:\n  minimal: true\n");
+    expect(readProjectConfig(root, "app").experimental).toEqual({ minimal: true });
   });
 
   it("is read under the project's: the project's file overrides any key of it, key by key", () => {

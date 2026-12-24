@@ -97,6 +97,8 @@ export interface SessionOverrides {
   judgeModel?: string;
   review?: boolean;
   mutationTesting?: boolean;
+  /** Use the experimental minimal chat and pulse profile for this session. */
+  minimal?: boolean;
   /** Keep what turri writes for a person debugging it (logs, sessions, outputs). */
   debug?: boolean;
   /** Whether `/capture` writes test reqs, testing scenarios and a conformance testing script (`--skip-capture-conformance` sets false). */

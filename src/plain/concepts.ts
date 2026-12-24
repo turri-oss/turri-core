@@ -1,14 +1,18 @@
-/**
- * Concept recognition, validation, and dependency ordering.
- * Implements `plain:recognise-concepts` and `plain:order-definitions`.
- */
-
 import { simpleCycles } from "./cycles.ts";
 import { PlainSyntaxError } from "./errors.ts";
-import { getRawText, type AnyNode, type Section } from "./markdown.ts";
-import type { MarshalledPlainSource, MementoItem } from "./memento.ts";
+import { renderToMarkdown, type AnyNode, type Section } from "./markdown.ts";
+import {
+  DEFINITIONS,
+  FUNCTIONAL_REQUIREMENTS,
+  NON_FUNCTIONAL_REQUIREMENTS,
+  TEST_REQUIREMENTS,
+  getFunctionalSpecs,
+  getSectionItems,
+  type MarshalledPlainSource,
+  type MementoItem,
+} from "./memento.ts";
 
-// plain:recognise-concepts: built-in concept definitions
+// :Plain: func-id: recognise-concepts
 export const DEFAULT_CONCEPT_DEFINITIONS: Readonly<Record<string, string>> = {
   ":ConformanceTests:": "the tests, written apart from the code, that check it conforms to the functional specs",
   ":UnitTests:": "the unit tests written with the code of each functional spec",
@@ -22,342 +26,260 @@ export const DEFAULT_CONCEPT_DEFINITIONS: Readonly<Record<string, string>> = {
   ":plainImplementationCode:": "the code generated from the module",
 };
 
+// :Plain: func-id: recognise-concepts
 export const DEFAULT_CONCEPTS: Set<string> = new Set(Object.keys(DEFAULT_CONCEPT_DEFINITIONS));
 
-const CONCEPT_CHAR_RE = /[A-Za-z0-9+._-]/;
+// :Plain: func-id: order-definitions
+export const MAX_REPORTED_CYCLES = 10;
 
-// plain:recognise-concepts: find complete colon-delimited concepts with half-open offsets
+const CONCEPT_CHARACTERS = "+\\-.0-9A-Z_a-z";
+const DEFINITION_LIST = /^-\s(:[^:]+:)(?:,\s*:[^:]+:)*/;
+const CANDIDATE_TOKENS = /:[^:]+:/g;
+const LEADING_TOKEN = new RegExp(`^:[${CONCEPT_CHARACTERS}]+:$`);
+const COMPLETE_TOKEN = new RegExp(`:[${CONCEPT_CHARACTERS}]+:`, "g");
+const PARTIAL_TOKEN = new RegExp(`:[${CONCEPT_CHARACTERS}]*$`);
+
+// :Plain: func-id: recognise-concepts
 /** Every concept written in a piece of text - `:User:` - with where it is, as the parser reads concepts in a memento. */
 export function findConcepts(text: string): Array<{ concept: string; start: number; end: number }> {
   const results: Array<{ concept: string; start: number; end: number }> = [];
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === ":") {
-      let j = i + 1;
-      while (j < text.length && CONCEPT_CHAR_RE.test(text[j]!)) {
-        j++;
-      }
-      if (j > i + 1 && j < text.length && text[j] === ":") {
-        const end = j + 1;
-        results.push({ concept: text.slice(i, end), start: i, end });
-        i = end;
-        continue;
-      }
-    }
-    i++;
+  COMPLETE_TOKEN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = COMPLETE_TOKEN.exec(text)) !== null) {
+    results.push({ concept: match[0], start: match.index, end: match.index + match[0].length });
   }
   return results;
 }
 
-// plain:recognise-concepts: identify a trailing unfinished concept
+// :Plain: func-id: recognise-concepts
 /** The concept being typed at the end of a piece of text - `:Us` - with where it starts, or undefined when there is none. */
 export function conceptBeingTyped(text: string): { typed: string; start: number } | undefined {
   const complete = findConcepts(text);
-  const lastEnd = complete.length > 0 ? complete[complete.length - 1]!.end : 0;
-  const tail = text.slice(lastEnd);
-  const match = /:([A-Za-z0-9+._-]*)$/.exec(tail);
+  const afterLast = complete.length > 0 ? complete[complete.length - 1]!.end : 0;
+  const tail = text.slice(afterLast);
+  const match = PARTIAL_TOKEN.exec(tail);
   if (!match) return undefined;
-  return {
-    typed: match[0],
-    start: lastEnd + match.index,
-  };
+  return { typed: match[0], start: afterLast + match.index };
 }
 
-// plain:recognise-concepts: strip leading list bullet and declared concept names from definition text
+// :Plain: func-id: recognise-concepts
 export function definitionText(text: string): string {
-  const stripped = text.replace(/^\s*[-*+]\s+/, "").trim();
-  return stripped.replace(/^((?::[A-Za-z0-9+._-]+:\s*,\s*)*:[A-Za-z0-9+._-]+:)/, "").trim();
+  const trimmed = text.trimStart();
+  const match = DEFINITION_LIST.exec(trimmed);
+  if (match) return trimmed.slice(match[0].length).trim();
+  return trimmed.replace(/^-\s+/, "").trim();
 }
 
-// plain:recognise-concepts: extract [definedConcepts, referencedConcepts] from a definition
+// :Plain: func-id: recognise-concepts
 export function extractConceptsFromDefinition(text: string): [string[], string[]] {
-  const body = text.replace(/^\s*[-*+]\s+/, "").trim();
-  const defined: string[] = [];
-  const referenced: string[] = [];
-
-  // Leading comma-separated concepts: e.g. `:A:, :B: is ...`
-  let rest = body;
-  const headMatch = /^((?::[A-Za-z0-9+._-]+:\s*,\s*)*:[A-Za-z0-9+._-]+:)/.exec(body);
-  if (headMatch) {
-    const head = headMatch[1]!;
-    for (const m of findConcepts(head)) {
-      if (!defined.includes(m.concept)) defined.push(m.concept);
-    }
-    rest = body.slice(head.length);
+  const trimmed = text.trimStart();
+  const match = DEFINITION_LIST.exec(trimmed);
+  if (!match) {
+    return [
+      [],
+      [`Syntax error: Invalid definition text: ${text}. Should start with \`- :<concept>:\` (where <concept> is any string that does not contain \`:\`).`],
+    ];
   }
-
-  for (const m of findConcepts(rest)) {
-    if (!referenced.includes(m.concept)) {
-      referenced.push(m.concept);
+  const concepts: string[] = [];
+  const errors: string[] = [];
+  CANDIDATE_TOKENS.lastIndex = 0;
+  let tokenMatch: RegExpExecArray | null;
+  while ((tokenMatch = CANDIDATE_TOKENS.exec(match[0])) !== null) {
+    const candidate = tokenMatch[0];
+    if (LEADING_TOKEN.test(candidate)) {
+      concepts.push(candidate);
+    } else {
+      errors.push(`Syntax error: Invalid concept: ${candidate}. Should contain only letters, numbers, hyphens and dots.`);
     }
   }
-
-  return [defined, referenced];
+  return [concepts, errors];
 }
 
-// plain:recognise-concepts: extract all distinct concepts referenced in text
+// :Plain: func-id: recognise-concepts
 export function extractConceptsFromText(text: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const m of findConcepts(text)) {
-    if (!seen.has(m.concept)) {
-      seen.add(m.concept);
-      out.push(m.concept);
-    }
-  }
-  return out;
+  return findConcepts(text).map((entry) => entry.concept);
 }
 
-function addUnique(list: string[], set: Set<string>, items: string[]): void {
-  for (const c of items) {
-    if (!set.has(c)) {
-      set.add(c);
-      list.push(c);
-    }
-  }
-}
-
-// plain:recognise-concepts: collect [definedConcepts, referencedConcepts] across a marshalled plain source
+// :Plain: func-id: recognise-concepts
 export function collectConcepts(plainSource: MarshalledPlainSource): [string[], string[]] {
   const defined: string[] = [];
-  const definedSet = new Set<string>();
-  const referenced: string[] = [];
-  const referencedSet = new Set<string>();
-
-  const defs = plainSource["definitions"] as MementoItem[] | undefined;
-  if (Array.isArray(defs)) {
-    for (const item of defs) {
-      const [d, r] = extractConceptsFromDefinition(item.markdown);
-      addUnique(defined, definedSet, d);
-      addUnique(referenced, referencedSet, r);
-    }
+  const errors: string[] = [];
+  for (const item of getSectionItems(plainSource, DEFINITIONS) ?? []) {
+    const [concepts, itemErrors] = extractConceptsFromDefinition(item.markdown);
+    defined.push(...concepts);
+    errors.push(...itemErrors);
   }
-
-  for (const key of ["implementation reqs", "test reqs"] as const) {
-    const items = plainSource[key] as MementoItem[] | undefined;
-    if (Array.isArray(items)) {
-      for (const item of items) addUnique(referenced, referencedSet, extractConceptsFromText(item.markdown));
-    }
-  }
-
-  const funcs = plainSource["functional specs"] as Array<{ markdown: string }> | undefined;
-  if (Array.isArray(funcs)) {
-    for (const fn of funcs) addUnique(referenced, referencedSet, extractConceptsFromText(fn.markdown));
-  }
-
-  return [defined, referenced];
+  return [defined, errors];
 }
 
-function checkRefsInText(text: string, definedSet: Set<string>, errors: string[]): void {
-  for (const c of extractConceptsFromText(text)) {
-    if (!definedSet.has(c)) {
-      errors.push(`Undefined concept ${c} referenced in \`${text}\``);
-    }
-  }
-}
-
-function validateDefDeclarations(defs: MementoItem[], definedSet: Set<string>, localDefined: Set<string>, errors: string[]): void {
-  for (const item of defs) {
-    const [defined] = extractConceptsFromDefinition(item.markdown);
-    if (defined.length === 0) {
-      errors.push(`Definition does not introduce a valid concept: \`${item.markdown}\``);
-      continue;
-    }
-    for (const c of defined) {
-      if (DEFAULT_CONCEPTS.has(c)) {
-        errors.push(`Cannot redefine built-in concept ${c} in \`${item.markdown}\``);
-      } else if (localDefined.has(c)) {
-        errors.push(`Duplicate concept definition for ${c} in \`${item.markdown}\``);
-      } else {
-        localDefined.add(c);
-        definedSet.add(c);
+function checkUndefinedInSection(items: Array<{ markdown: string }>, sectionName: string, allowed: Set<string>, errors: string[]): void {
+  for (const item of items) {
+    for (const used of extractConceptsFromText(item.markdown)) {
+      if (!allowed.has(used)) {
+        errors.push(`Syntax error: Concept ${used} is not defined in the definitions. ${sectionName}: ${item.markdown}`);
       }
     }
   }
 }
 
-function validateDefRefs(defs: MementoItem[], definedSet: Set<string>, errors: string[]): void {
-  for (const item of defs) {
-    const [, refs] = extractConceptsFromDefinition(item.markdown);
-    for (const c of refs) {
-      if (!definedSet.has(c)) errors.push(`Undefined concept ${c} referenced in \`${item.markdown}\``);
-    }
-  }
-}
-
-// plain:recognise-concepts: validate concept declarations and references
+// :Plain: func-id: recognise-concepts
 export function validateConcepts(marshalled: MarshalledPlainSource): string[] {
-  const errors: string[] = [];
-  const definedSet = new Set<string>(DEFAULT_CONCEPTS);
-  const localDefined = new Set<string>();
-
-  const defs = marshalled["definitions"] as MementoItem[] | undefined;
-  if (Array.isArray(defs)) {
-    validateDefDeclarations(defs, definedSet, localDefined, errors);
-    validateDefRefs(defs, definedSet, errors);
+  const [definedConcepts, errors] = collectConcepts(marshalled);
+  const seen = new Set<string>();
+  const misused = new Set<string>();
+  for (const concept of definedConcepts) {
+    if (seen.has(concept) || DEFAULT_CONCEPTS.has(concept)) misused.add(concept);
+    seen.add(concept);
+  }
+  if (misused.size > 0) {
+    errors.push(`Syntax error: Concepts were defined multiple times: ${[...misused].join(", ")} .`);
   }
 
-  for (const key of ["implementation reqs", "test reqs"] as const) {
-    const items = (marshalled[key] as MementoItem[] | undefined) ?? [];
-    for (const item of items) checkRefsInText(item.markdown, definedSet, errors);
-  }
-
-  const funcs = (marshalled["functional specs"] as Array<{ markdown: string }> | undefined) ?? [];
-  for (const fn of funcs) checkRefsInText(fn.markdown, definedSet, errors);
-
+  const allowed = new Set<string>([...definedConcepts, ...DEFAULT_CONCEPTS]);
+  checkUndefinedInSection(getSectionItems(marshalled, NON_FUNCTIONAL_REQUIREMENTS) ?? [], NON_FUNCTIONAL_REQUIREMENTS, allowed, errors);
+  checkUndefinedInSection(getSectionItems(marshalled, TEST_REQUIREMENTS) ?? [], TEST_REQUIREMENTS, allowed, errors);
+  checkUndefinedInSection(getFunctionalSpecs(marshalled), FUNCTIONAL_REQUIREMENTS, allowed, errors);
+  checkUndefinedInSection(getSectionItems(marshalled, DEFINITIONS) ?? [], DEFINITIONS, allowed, errors);
   return errors;
 }
 
-// plain:recognise-concepts: find list item AST nodes in definitions that define a given concept
+// :Plain: func-id: recognise-concepts
 export function findConceptDefinitionsInPlainSource(concept: string, definitions: Section | null): AnyNode[] {
   if (!definitions) return [];
-  const matches: AnyNode[] = [];
-  for (const item of definitions.children) {
-    const text = getRawText(item);
-    const [defined] = extractConceptsFromDefinition(text);
-    if (defined.includes(concept)) {
-      matches.push(item);
-    }
+  const matched: AnyNode[] = [];
+  for (const child of definitions.children) {
+    const [defined] = extractConceptsFromDefinition(renderToMarkdown(child).trim());
+    if (defined.includes(concept)) matched.push(child);
   }
-  return matches;
+  return matched;
 }
 
-// plain:order-definitions: maximum number of cycles reported in cycle errors
-export const MAX_REPORTED_CYCLES = 10;
+function compareCycles(a: string[], b: string[], order: Map<string, number>): number {
+  const firstDiff = (order.get(a[0]!) ?? 0) - (order.get(b[0]!) ?? 0);
+  if (firstDiff !== 0) return firstDiff;
+  if (a.length !== b.length) return a.length - b.length;
+  for (let i = 0; i < a.length; i++) {
+    const diff = (order.get(a[i]!) ?? 0) - (order.get(b[i]!) ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
-// plain:order-definitions: format a cycle error message from a dependency adjacency map
+function formatSingleCycle(cycle: string[], index: number, conceptDefinitions: Map<string, MementoItem>): string {
+  const header = `Cycle ${index + 1}: ${[...cycle, cycle[0]!].join(" -> ")}`;
+  const seenItems = new Set<MementoItem>();
+  const lines = [header];
+  for (const concept of cycle) {
+    const item = conceptDefinitions.get(concept);
+    if (item && !seenItems.has(item)) {
+      seenItems.add(item);
+      lines.push(item.markdown);
+    }
+  }
+  return lines.join("\n");
+}
+
+// :Plain: func-id: order-definitions
 export function formatCyclesError(adjacency: Map<string, string[]>, conceptDefinitions: Map<string, MementoItem>): string {
-  const defOrder = new Map<string, number>();
+  const order = new Map<string, number>();
   let idx = 0;
-  for (const name of conceptDefinitions.keys()) {
-    defOrder.set(name, idx++);
+  for (const concept of conceptDefinitions.keys()) order.set(concept, idx++);
+  for (const concept of adjacency.keys()) {
+    if (!order.has(concept)) order.set(concept, idx++);
   }
-  const rawCycles = Array.from(simpleCycles(adjacency, MAX_REPORTED_CYCLES + 1));
-  const normalized = rawCycles.map((cycle) => {
-    const refDir = cycle;
-    let minPos = 0;
-    let minOrder = defOrder.get(refDir[0]!) ?? Infinity;
-    for (let i = 1; i < refDir.length; i++) {
-      const ord = defOrder.get(refDir[i]!) ?? Infinity;
-      if (ord < minOrder) {
-        minOrder = ord;
-        minPos = i;
-      }
-    }
-    return [...refDir.slice(minPos), ...refDir.slice(0, minPos)];
-  });
-  normalized.sort((a, b) => {
-    const firstDiff = (defOrder.get(a[0]!) ?? Infinity) - (defOrder.get(b[0]!) ?? Infinity);
-    if (firstDiff !== 0) return firstDiff;
-    if (a.length !== b.length) return a.length - b.length;
-    for (let i = 1; i < a.length; i++) {
-      const d = (defOrder.get(a[i]!) ?? Infinity) - (defOrder.get(b[i]!) ?? Infinity);
-      if (d !== 0) return d;
-    }
-    return 0;
-  });
-  const hasMore = normalized.length > MAX_REPORTED_CYCLES;
-  const shown = normalized.slice(0, MAX_REPORTED_CYCLES);
-  const header = hasMore
-    ? `Plain syntax error: Found more than ${MAX_REPORTED_CYCLES} cycles in concept definitions. Cycles are not allowed.`
-    : `Plain syntax error: Found ${shown.length} cycle(s) in concept definitions. Cycles are not allowed.`;
-  const blocks = shown.map((cycle, i) => {
-    const names = [...cycle, cycle[0]!];
-    const seenMd = new Set<string>();
-    const defs: string[] = [];
-    for (const c of cycle) {
-      const md = conceptDefinitions.get(c)?.markdown ?? c;
-      if (!seenMd.has(md)) {
-        seenMd.add(md);
-        defs.push(md);
-      }
-    }
-    return `Cycle ${i + 1}: ${names.join(" -> ")}\n${defs.join("\n")}`;
-  });
-  return `${header}\n\n${blocks.join("\n\n")}`;
+
+  const orderedGraph = new Map<string, string[]>();
+  for (const concept of order.keys()) {
+    if (adjacency.has(concept)) orderedGraph.set(concept, adjacency.get(concept)!);
+  }
+
+  const cycles: string[][] = [];
+  for (const cycle of simpleCycles(orderedGraph, 200)) {
+    cycles.push(cycle);
+  }
+  cycles.sort((a, b) => compareCycles(a, b, order));
+
+  const truncated = cycles.length > MAX_REPORTED_CYCLES;
+  const shown = cycles.slice(0, MAX_REPORTED_CYCLES);
+  const intro = truncated
+    ? `Plain syntax error: Found more than ${MAX_REPORTED_CYCLES} cycles in concept definitions. Cycles are not allowed.\nShowing the first ${MAX_REPORTED_CYCLES}.`
+    : `Plain syntax error: Found ${cycles.length} cycle(s) in concept definitions. Cycles are not allowed.`;
+
+  const body = shown.map((cycle, index) => formatSingleCycle(cycle, index, conceptDefinitions)).join("\n\n");
+  return body ? `${intro}\n\n${body}` : intro;
 }
 
-// plain:order-definitions: topologically sort definitions so dependencies precede dependants
-function kahnRank(conceptToItem: Map<string, MementoItem>, inDegree: Map<string, number>, dependents: Map<string, Set<string>>): Map<string, number> {
-  const queue: string[] = [];
-  for (const c of conceptToItem.keys()) {
-    if ((inDegree.get(c) ?? 0) === 0) queue.push(c);
-  }
-  const rank = new Map<string, number>();
-  let nextRank = 1;
-  while (queue.length > 0) {
-    const c = queue.shift()!;
-    rank.set(c, nextRank++);
-    for (const dep of dependents.get(c) ?? []) {
-      const deg = (inDegree.get(dep) ?? 0) - 1;
-      inDegree.set(dep, deg);
-      if (deg === 0) queue.push(dep);
-    }
-  }
-  return rank;
-}
-
-function buildDependencyGraph(
-  definitions: MementoItem[],
-  conceptToItem: Map<string, MementoItem>,
-  itemDefined: Map<MementoItem, string[]>,
-  itemRefs: Map<MementoItem, string[]>,
-): { adjacency: Map<string, string[]>; inDegree: Map<string, number>; dependents: Map<string, Set<string>> } {
-  const adjacency = new Map<string, string[]>();
+function buildDefinitionGraphs(definitions: MementoItem[]): {
+  conceptDefinitions: Map<string, MementoItem>;
+  itemConcepts: Map<MementoItem, string[]>;
+  depGraph: Map<string, string[]>;
+  refGraph: Map<string, string[]>;
+  inDegree: Map<string, number>;
+} {
+  const conceptDefinitions = new Map<string, MementoItem>();
+  const itemConcepts = new Map<MementoItem, string[]>();
+  const depGraph = new Map<string, string[]>();
+  const refGraph = new Map<string, string[]>();
   const inDegree = new Map<string, number>();
-  const dependents = new Map<string, Set<string>>();
-  for (const c of conceptToItem.keys()) {
-    adjacency.set(c, []);
-    inDegree.set(c, 0);
-    dependents.set(c, new Set());
-  }
-  for (const item of definitions) {
-    const defined = itemDefined.get(item)!;
-    const definedSet = new Set(defined);
-    const distinctRefs = Array.from(new Set(itemRefs.get(item))).filter((r) => !DEFAULT_CONCEPTS.has(r) && !definedSet.has(r) && conceptToItem.has(r));
-    for (const c of defined) {
-      for (const r of distinctRefs) {
-        adjacency.get(c)!.push(r);
-        if (!dependents.get(r)!.has(c)) {
-          dependents.get(r)!.add(c);
-          inDegree.set(c, (inDegree.get(c) ?? 0) + 1);
-        }
+
+  for (const def of definitions) {
+    const [introduced] = extractConceptsFromDefinition(def.markdown);
+    itemConcepts.set(def, introduced);
+    for (const concept of introduced) {
+      if (!conceptDefinitions.has(concept)) {
+        conceptDefinitions.set(concept, def);
+        depGraph.set(concept, []);
+        refGraph.set(concept, []);
+        inDegree.set(concept, 0);
       }
     }
   }
-  return { adjacency, inDegree, dependents };
-}
 
-export function sortDefinitions(definitions: MementoItem[]): void {
-  if (definitions.length <= 1) return;
-
-  const conceptToItem = new Map<string, MementoItem>();
-  const itemDefined = new Map<MementoItem, string[]>();
-  const itemRefs = new Map<MementoItem, string[]>();
-
-  for (const item of definitions) {
-    const [defined, refs] = extractConceptsFromDefinition(item.markdown);
-    itemDefined.set(item, defined);
-    itemRefs.set(item, refs);
-    for (const c of defined) {
-      if (!conceptToItem.has(c)) conceptToItem.set(c, item);
+  for (const def of definitions) {
+    const introduced = itemConcepts.get(def) ?? [];
+    const coDefined = new Set(introduced);
+    const body = definitionText(def.markdown);
+    const deps = [...new Set(extractConceptsFromText(body))].filter((dep) => conceptDefinitions.has(dep) && !DEFAULT_CONCEPTS.has(dep) && !coDefined.has(dep));
+    for (const concept of introduced) {
+      for (const dep of deps) {
+        depGraph.get(dep)!.push(concept);
+        refGraph.get(concept)!.push(dep);
+        inDegree.set(concept, (inDegree.get(concept) ?? 0) + 1);
+      }
     }
   }
 
-  const { adjacency, inDegree, dependents } = buildDependencyGraph(definitions, conceptToItem, itemDefined, itemRefs);
-  const rank = kahnRank(conceptToItem, inDegree, dependents);
-  if (rank.size < conceptToItem.size) {
-    throw new PlainSyntaxError(formatCyclesError(adjacency, conceptToItem));
+  return { conceptDefinitions, itemConcepts, depGraph, refGraph, inDegree };
+}
+
+// :Plain: func-id: order-definitions
+export function sortDefinitions(definitions: MementoItem[]): void {
+  const { conceptDefinitions, itemConcepts, depGraph, refGraph, inDegree } = buildDefinitionGraphs(definitions);
+  const queue: string[] = [];
+  for (const [concept, degree] of inDegree) {
+    if (degree === 0) queue.push(concept);
   }
 
-  const originalIndex = new Map<MementoItem, number>();
-  definitions.forEach((item, idx) => originalIndex.set(item, idx));
+  const ranks = new Map<string, number>();
+  let nextRank = 0;
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head++]!;
+    ranks.set(current, nextRank++);
+    for (const dependant of depGraph.get(current) ?? []) {
+      const updated = (inDegree.get(dependant) ?? 0) - 1;
+      inDegree.set(dependant, updated);
+      if (updated === 0) queue.push(dependant);
+    }
+  }
 
-  definitions.sort((a, b) => {
-    const aDefs = itemDefined.get(a)!;
-    const bDefs = itemDefined.get(b)!;
-    const aRank = aDefs.length > 0 ? (rank.get(aDefs[aDefs.length - 1]!) ?? 0) : 0;
-    const bRank = bDefs.length > 0 ? (rank.get(bDefs[bDefs.length - 1]!) ?? 0) : 0;
-    return aRank !== bRank ? aRank - bRank : originalIndex.get(a)! - originalIndex.get(b)!;
-  });
+  if (ranks.size < conceptDefinitions.size) {
+    throw new PlainSyntaxError(formatCyclesError(refGraph, conceptDefinitions));
+  }
+
+  const rankOf = (item: MementoItem): number => {
+    const concepts = itemConcepts.get(item) ?? [];
+    return concepts.length > 0 ? (ranks.get(concepts[concepts.length - 1]!) ?? 0) : 0;
+  };
+  definitions.sort((a, b) => rankOf(a) - rankOf(b));
 }

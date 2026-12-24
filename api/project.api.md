@@ -1023,8 +1023,7 @@ export interface ProjectConfig {
     conformanceTestsScript?: string;
     debug?: boolean;
     experimental?: {
-        minimalHarness?: boolean;
-        minimalChat?: boolean;
+        minimal: boolean;
     };
     harnessModel?: ModelChoice;
     judgeModel?: ModelChoice;
@@ -1303,8 +1302,7 @@ export type SettingValues = {
     "judge-model": string;
     module: string;
     review: boolean;
-    "experimental.minimal-harness": boolean;
-    "experimental.minimal-chat": boolean;
+    "experimental.minimal": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;

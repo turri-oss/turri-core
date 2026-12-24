@@ -1,57 +1,78 @@
-/** FIFO capacity for one pool. Cancellation removes a waiter; only its owner can release an acquired slot. */
+interface Waiter {
+  grant: () => void;
+}
+
+function normalizeLimit(limit?: number): number {
+  if (limit !== undefined && limit >= 1) return Math.floor(limit);
+  return Infinity;
+}
+
 export class ConcurrencyGate {
-  #limit = Infinity;
   #active = 0;
-  readonly #waiting = new Set<() => void>();
+  #limit: number;
+  readonly #waiters: Waiter[] = [];
 
   constructor(limit?: number) {
-    this.resize(limit);
+    this.#limit = normalizeLimit(limit);
   }
 
-  get active() {
+  get active(): number {
     return this.#active;
   }
-  get limit() {
+
+  get limit(): number {
     return this.#limit;
   }
-  get full() {
+
+  get full(): boolean {
     return this.#active >= this.#limit;
   }
 
   resize(limit?: number): void {
-    this.#limit = limit !== undefined && limit >= 1 ? Math.floor(limit) : Infinity;
+    this.#limit = normalizeLimit(limit);
     this.#drain();
   }
 
   acquire(signal?: AbortSignal): Promise<() => void> {
-    return new Promise((resolve, reject) => {
-      signal?.throwIfAborted();
-      const cancel = () => {
-        this.#waiting.delete(grant);
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason);
+    }
+    if (this.#active < this.#limit && this.#waiters.length === 0) {
+      this.#active++;
+      return Promise.resolve(this.#makeRelease());
+    }
+    return new Promise<() => void>((resolve, reject) => {
+      const onAbort = (): void => {
+        const idx = this.#waiters.indexOf(waiter);
+        if (idx >= 0) this.#waiters.splice(idx, 1);
         reject(signal?.reason);
       };
-      const grant = () => {
-        signal?.removeEventListener("abort", cancel);
-        this.#active++;
-        let released = false;
-        resolve(() => {
-          if (released) return;
-          released = true;
-          this.#active--;
-          this.#drain();
-        });
+      const waiter: Waiter = {
+        grant: () => {
+          signal?.removeEventListener("abort", onAbort);
+          this.#active++;
+          resolve(this.#makeRelease());
+        },
       };
-      if (!this.full) return grant();
-      this.#waiting.add(grant);
-      signal?.addEventListener("abort", cancel, { once: true });
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.#waiters.push(waiter);
     });
   }
 
+  #makeRelease(): () => void {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.#active--;
+      this.#drain();
+    };
+  }
+
   #drain(): void {
-    for (const grant of this.#waiting) {
-      if (this.full) break;
-      this.#waiting.delete(grant);
-      grant();
+    while (this.#active < this.#limit && this.#waiters.length > 0) {
+      const next = this.#waiters.shift();
+      next?.grant();
     }
   }
 }

@@ -1615,6 +1615,7 @@ export interface SessionOverrides {
     harnessModel?: string;
     // (undocumented)
     judgeModel?: string;
+    minimal?: boolean;
     // (undocumented)
     mutationTesting?: boolean;
     pulseMode?: PulseMode;
@@ -1654,8 +1655,7 @@ export type SettingValues = {
     "judge-model": string;
     module: string;
     review: boolean;
-    "experimental.minimal-harness": boolean;
-    "experimental.minimal-chat": boolean;
+    "experimental.minimal": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;

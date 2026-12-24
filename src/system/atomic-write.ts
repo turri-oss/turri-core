@@ -1,22 +1,31 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** Publish a complete file by renaming a unique sibling. Callers decide how to handle failed writes. */
 export function writeAtomically(file: string, text: string): void {
-  const parent = dirname(file);
-  mkdirSync(parent, { recursive: true });
-  const temporary = join(parent, `.turri-${randomUUID()}.tmp`);
-  const fd = openSync(temporary, "wx");
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.turri-${randomUUID()}.tmp`);
+  let fd: number | undefined;
   try {
-    try {
-      writeFileSync(fd, text);
-    } finally {
-      closeSync(fd);
+    fd = openSync(tmp, "wx");
+    writeFileSync(fd, text, "utf8");
+    closeSync(fd);
+    fd = undefined;
+    renameSync(tmp, file);
+  } catch (err) {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // ignore close failure during cleanup
+      }
     }
-    renameSync(temporary, file);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // ignore unlink failure during cleanup
+    }
+    throw err;
   }
 }

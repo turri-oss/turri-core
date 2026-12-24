@@ -1,9 +1,7 @@
-import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
-import { isFolder } from "./machine-paths.ts";
 
-/** A command's run, as `spawnSync` gives it - its exit status (null when it did not exit), its output, what kept it from starting. */
 export interface AsyncRun {
   status: number | null;
   stdout: string;
@@ -11,84 +9,147 @@ export interface AsyncRun {
   error?: Error;
 }
 
-/**
- * A command run without holding the thread up - `spawnSync`'s answer, awaited. For what a host asks on its own thread
- * (doctor): a check never keeps the host from answering meanwhile. `timeout` kills it after that many milliseconds.
- */
-export function spawnAsync(command: string, args: string[], options: { env?: NodeJS.ProcessEnv; timeout?: number; cwd?: string } = {}): Promise<AsyncRun> {
+function tryKill(child: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    child.kill(signal);
+  } catch {
+    // process already gone
+  }
+}
+
+export function spawnAsync(command: string, args: string[], options?: { env?: NodeJS.ProcessEnv; timeout?: number; cwd?: string }): Promise<AsyncRun> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
-    let settled = false;
-    const done = (run: AsyncRun) => {
-      if (settled) return;
-      settled = true;
-      if (timer !== undefined) clearTimeout(timer);
-      resolve(run);
+    let done = false;
+    let timedOut = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (result: AsyncRun): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      resolve(result);
     };
-    let child: ReturnType<typeof spawn>;
+
+    let child: ChildProcess;
     try {
-      child = spawn(command, args, { env: options.env, cwd: options.cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    } catch (error) {
-      done({ status: null, stdout, stderr, error: error instanceof Error ? error : new Error(String(error)) });
+      child = spawn(command, args, {
+        cwd: options?.cwd,
+        env: options?.env,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (err) {
+      finish({ status: null, stdout, stderr, error: err as Error });
       return;
     }
-    const timer = options.timeout !== undefined ? setTimeout(() => child.kill("SIGKILL"), options.timeout) : undefined;
-    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
-    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
-    child.on("error", (error) => done({ status: null, stdout, stderr, error }));
-    child.on("close", (status) => done({ status, stdout, stderr }));
+
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", (error: Error) => {
+      finish({ status: null, stdout, stderr, error });
+    });
+    child.on("close", (code: number | null) => {
+      finish({ status: timedOut ? null : code, stdout, stderr });
+    });
+
+    const timer =
+      options?.timeout !== undefined
+        ? setTimeout(() => {
+            timedOut = true;
+            tryKill(child, "SIGTERM");
+            killTimer = setTimeout(() => tryKill(child, "SIGKILL"), 250);
+            killTimer.unref();
+          }, options.timeout)
+        : undefined;
   });
 }
 
-/** The host's turn: whatever waits on its thread runs before the next step of a long piece of work. */
 export const yieldToHost = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** A command `timeout` could not start, or a shell could not find - on a line of its own. */
-const COULD_NOT_RUN = /^(?:[^:]*: )?failed to run command [‘'`"]?([\w.+-]+)[’'`"]?: No such file or directory$/;
-const NOT_FOUND = /^(?:[^:]*: )?(?:line \d+: )?([\w.+-]+): command not found$/;
+const MISSING_COMMAND_PATTERNS: readonly RegExp[] = [
+  /^(?:[^:]*: )?failed to run command [‘'`"]?([\w.+-]+)[’'`"]?: No such file or directory$/,
+  /^(?:[^:]*: )?(?:line \d+: )?([\w.+-]+): command not found$/,
+];
 
-/** Whether a failed command failed because a command or toolchain on this machine could not be found. */
+function extractMissingCommand(line: string): string | undefined {
+  for (const pattern of MISSING_COMMAND_PATTERNS) {
+    const match = pattern.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
 export function missingToolchain(run: { exitCode: number; output: string }): { command?: string } | undefined {
   if (run.exitCode === 0) return undefined;
   const lines = run.output
-    .split("\n")
+    .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line !== "");
-  const named = (line: string): string | undefined => COULD_NOT_RUN.exec(line)?.[1] ?? NOT_FOUND.exec(line)?.[1];
+    .filter((line) => line.length > 0);
   if (run.exitCode === 69 || run.exitCode === 127) {
-    for (let at = lines.length - 1; at >= 0; at -= 1) {
-      const command = named(lines[at]!);
-      if (command !== undefined) return { command };
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const command = extractMissingCommand(lines[i]!);
+      if (command) return { command };
     }
     return {};
   }
   const last = lines.at(-1);
-  const command = last !== undefined ? named(last) : undefined;
-  return command !== undefined ? { command } : undefined;
+  if (!last) return undefined;
+  const command = extractMissingCommand(last);
+  return command ? { command } : undefined;
 }
 
-/** Locate an executable on this machine's PATH (honouring Windows `PATHEXT` and `;` delimiter). */
+const DEFAULT_WINDOWS_PATHEXT = ".COM;.EXE;.BAT;.CMD";
+
+function readEnv(env: NodeJS.ProcessEnv, key: string, ignoreCase: boolean): string | undefined {
+  if (!ignoreCase) return env[key];
+  const target = key.toLowerCase();
+  for (const [k, v] of Object.entries(env)) {
+    if (k.toLowerCase() === target) return v;
+  }
+  return undefined;
+}
+
+function isExecutableFile(candidate: string): boolean {
+  try {
+    if (statSync(candidate).isDirectory()) return false;
+    accessSync(candidate, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function candidateNames(command: string, env: NodeJS.ProcessEnv, isWindows: boolean): string[] {
+  if (!isWindows) return [command];
+  const rawExt = readEnv(env, "PATHEXT", true);
+  const parsed = (rawExt && rawExt.length > 0 ? rawExt : DEFAULT_WINDOWS_PATHEXT)
+    .split(";")
+    .filter((ext) => ext.length > 0)
+    .map((ext) => ext.toLowerCase());
+  const exts = parsed.length > 0 ? parsed : DEFAULT_WINDOWS_PATHEXT.split(";").map((ext) => ext.toLowerCase());
+  return [...exts.map((ext) => `${command}${ext}`), command];
+}
+
 export function onThisMachine(command: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
-  const windows = platform === "win32";
-  const read = (name: string) => (windows ? env[Object.keys(env).find((key) => key.toUpperCase() === name) ?? name] : env[name]);
-  const extensions = windows
-    ? (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD")
-        .split(";")
-        .filter(Boolean)
-        .map((ext) => ext.toLowerCase())
-    : [];
-  const names = [...extensions.map((ext) => `${command}${ext}`), command];
-  for (const dir of (read("PATH") ?? "").split(windows ? ";" : ":")) {
-    if (dir === "") continue;
+  if (!command) return undefined;
+  const isWindows = platform === "win32";
+  const pathValue = readEnv(env, "PATH", isWindows);
+  if (!pathValue) return undefined;
+  const dirs = pathValue.split(isWindows ? ";" : ":").filter((dir) => dir.length > 0);
+  const names = candidateNames(command, env, isWindows);
+  for (const dir of dirs) {
     for (const name of names) {
-      const path = join(dir, name);
-      try {
-        accessSync(path, constants.X_OK);
-      } catch {
-        continue;
-      }
-      if (!isFolder(path)) return path;
+      const candidate = join(dir, name);
+      if (isExecutableFile(candidate)) return candidate;
     }
   }
   return undefined;

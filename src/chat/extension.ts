@@ -607,7 +607,7 @@ function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, 
     }
     const ends = pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true);
     const conformance = conformanceTestsOnIn(cwd);
-    if (config.experimental?.minimalChat && useRuleIndex(event, ctx)) {
+    if (config.experimental?.minimal && useRuleIndex(event, ctx)) {
       return { systemPrompt: conversationSystemPrompt(event.systemPrompt, host, [minimalChatBrief(config, conformance, host.surface), ends], chat) };
     }
     return {

@@ -118,12 +118,7 @@ export async function changeSetting(
     const gave = givenWay(cwd, "codingModel", "the coding model");
     if (gave !== undefined) notes.push(gave);
   }
-  if (setting.key === "capture-conformance" && !projectOverrides) {
-    dropConfigOverride(cwd, "captureConformance");
-  }
-  if (setting.key === "pulse-mode" && !projectOverrides) {
-    dropConfigOverride(cwd, "pulseMode");
-  }
+  if (!projectOverrides) releaseOverride(cwd, setting.key, module);
   if (setting.key === "parallel-jobs" && !projectOverrides) {
     const said = hooks.parallelJobs(typeof value === "number" ? value : undefined);
     if (said !== undefined) notes.push(said);
@@ -135,6 +130,14 @@ export async function changeSetting(
   const what =
     value === undefined ? `${setting.key} unset - ${module !== undefined ? `${CONFIG_FILE}'s holds` : setting.unset}` : `${setting.key}: ${shownValue(value)}`;
   return { file, said: [`${what} - written to ${file}, ${EFFECT_TEXT[setting.effect]}.`, ...notes].join("\n") };
+}
+
+function releaseOverride(cwd: string, key: string, module?: string): void {
+  if (key === "capture-conformance") dropConfigOverride(cwd, "captureConformance");
+  if (key === "pulse-mode") dropConfigOverride(cwd, "pulseMode");
+  // A module edit must not change the profile or review policy of every other module.
+  if (key === "experimental.minimal" && module === undefined) dropConfigOverride(cwd, "experimental");
+  if (key === "review" && module === undefined) dropConfigOverride(cwd, "review");
 }
 
 /** A model this session was opened with, given way to the file's: said, or nothing when there was none. */

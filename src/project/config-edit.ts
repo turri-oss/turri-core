@@ -16,6 +16,7 @@ import {
   shownGlobalConfigFile,
 } from "./config-files.ts";
 import { AGENT_ROLES, THINKING_LEVELS, type AgentRole } from "./config-schema.ts";
+import { parseConfigDocument } from "./config-mapping.ts";
 import { readsConfigKey } from "./config-diagnostics.ts";
 import { parseModelChoice } from "./config-models.ts";
 import { TurriError } from "./errors.ts";
@@ -45,8 +46,7 @@ export type SettingValues = {
   "judge-model": string;
   module: string;
   review: boolean;
-  "experimental.minimal-harness": boolean;
-  "experimental.minimal-chat": boolean;
+  "experimental.minimal": boolean;
   "mutation-testing": boolean;
   "allow-to-stop-jobs": boolean;
   "launch-after-pulse": boolean;
@@ -193,13 +193,11 @@ function regenerationSettings() {
       effect: "next-regenerate",
       projectOnly: true,
     },
-    "experimental.minimal-harness": { about: "use the minimal coding and conformance agent profiles", kind: "boolean", unset: "false", effect: "next-pulse" },
-    "experimental.minimal-chat": {
-      about: "give the conversation a short brief and let it read the enabled authoring rules on demand",
+    "experimental.minimal": {
+      about: "use the experimental minimal profile for chat, coding and conformance",
       kind: "boolean",
       unset: "false",
       effect: "next-message",
-      projectOnly: true,
       personOnly: true,
     },
     review: { about: "whether the code and its tests are reviewed once they pass", kind: "boolean", unset: "true", effect: "next-pulse" },
@@ -489,12 +487,8 @@ export function parseValue(setting: Setting, typed: string, known?: (model: stri
 
 /** The file's top-level mapping, or nothing of it. */
 function loadMapping(text: string): Record<string, unknown> {
-  try {
-    const parsed = loadYaml(text);
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
+  const doc = parseConfigDocument(text);
+  return doc.kind === "mapping" ? doc.values : {};
 }
 
 /** A value as one YAML line's: `true`, `30%`, `[a, b]`, `anthropic/claude-opus-5-5:low`. */

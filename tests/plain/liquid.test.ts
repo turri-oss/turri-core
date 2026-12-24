@@ -1,76 +1,88 @@
-/**
- * Unit tests for Liquid template expansion and custom filters (`plain:expand-source`).
- */
-
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PlainSyntaxError } from "../../src/plain/errors.ts";
-import { getLoadedTemplates } from "../../src/plain/files.ts";
-import { renderPlainSource } from "../../src/plain/liquid.ts";
+import { InvalidLiquidVariableName, PlainSyntaxError } from "../../src/plain/errors.ts";
+import { getLoadedTemplates, liquidErrorMessage } from "../../src/plain/files.ts";
+import { createEnvironment, renderPlainSource } from "../../src/plain/liquid.ts";
+import { FUNCTIONAL_REQUIREMENTS, getFunctionalSpecs } from "../../src/plain/memento.ts";
+import { plainFileParser } from "../../src/plain/parser.ts";
 
 const tempDirs: string[] = [];
 
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
 afterEach(() => {
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
 });
 
 describe("plain:expand-source", () => {
-  it("expands includes with indentation, code_variable, and comment preservation", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plain-liquid-"));
-    tempDirs.push(dir);
-    fs.writeFileSync(path.join(dir, "greet.txt"), 'Hello {{ name | code_variable: "USER" }}\nLine 2   \n');
+  it("expands nested includes with arguments, indentation, and code_variable placeholders", () => {
+    const dir = makeTempDir("plain-liquid-");
+    mkdirSync(join(dir, "nested"));
+    writeFileSync(join(dir, "nested", "inner.txt"), "Visit {{ city | code_variable }}\nLine 2");
+    writeFileSync(join(dir, "outer.txt"), "{% include 'nested/inner.txt', city: 'Oslo' %}");
+    const appPath = join(dir, "app.plain");
+    writeFileSync(appPath, ["***implementation reqs***", "- Use Node.", "", "***functional specs***", "# go", "  {% include 'outer.txt' %}"].join("\n"));
 
-    const src = '  {% include "greet.txt", name: "Alice" %}\n> {% include "missing.txt" %}';
-    const [expanded, loaded] = getLoadedTemplates([dir], src, "app.plain");
-    expect(Object.keys(loaded)).toEqual(["greet.txt"]);
-    expect(expanded).toContain("Line 2");
+    const [, loaded] = getLoadedTemplates([dir], "{% include 'outer.txt' %}");
+    expect(Object.keys(loaded).sort()).toEqual(["nested/inner.txt", "outer.txt"]);
 
-    const codeVars: Record<string, Record<string, string>> = {};
-    const rendered = renderPlainSource(src, loaded, codeVars);
-    expect(rendered).toBe('  Hello {{ USER }}\n  Line 2\n> {% include "missing.txt" %}');
-    expect(codeVars["__all__"]).toEqual({ USER: "Alice" });
+    const [, tree] = plainFileParser(appPath, [dir]);
+    const spec = getFunctionalSpecs(tree)[0]!;
+    expect(spec.markdown).toBe("Visit {{ city }}\nLine 2");
+    expect(spec.code_variables).toEqual([{ name: "city", value: "Oslo" }]);
+    expect(tree[FUNCTIONAL_REQUIREMENTS]).toHaveLength(1);
   });
 
-  it("rejects prohibited_chars and missing templates", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plain-liquid-err-"));
-    tempDirs.push(dir);
-    fs.writeFileSync(path.join(dir, "bad.txt"), '{{ val | prohibited_chars: "<>" }}');
-
-    expect(() => getLoadedTemplates([dir], '{% include "bad.txt", val: "a<b>" %}', "app.plain")).toThrow(PlainSyntaxError);
-    expect(() => getLoadedTemplates([dir], '{% include "none.txt" %}', "app.plain")).toThrow(PlainSyntaxError);
+  it("does not load templates on commented lines", () => {
+    const dir = makeTempDir("plain-liquid-comment-");
+    const [expanded, loaded] = getLoadedTemplates([dir], "> {% include 'does-not-exist.txt' %}");
+    expect(expanded).toBe("> {% include 'does-not-exist.txt' %}");
+    expect(loaded).toEqual({});
   });
 
-  it("rejects invalid filter scope, undefined variables, invalid code_variable names, and Liquid syntax errors", () => {
-    expect(() => renderPlainSource('{{ "x" | prohibited_chars: "a" }}', {}, {})).toThrow(/prohibited_chars/);
-    expect(() => renderPlainSource("{{ missing_var }}", {}, {})).toThrow(/undefined variable: missing_var/);
-    expect(() => renderPlainSource('{% include "badvar.txt" %}', { "badvar.txt": '{{ "v" | code_variable: "123bad" }}' }, {})).toThrow(
-      /Invalid Liquid variable name/,
+  it("validates prohibited_chars, filter scope, undefined variables, and missing templates", () => {
+    const templates: Record<string, string> = { "bad.txt": "{{ x | prohibited_chars: '!' }}" };
+    const env = createEnvironment({ loadTemplateSource: (name) => templates[name] ?? "" });
+    expect(env.parseAndRenderSync("{% include 'bad.txt', x: 'ok' %}")).toBe("ok");
+    expect(() => renderPlainSource("{% include 'bad.txt', x: 'hi!' %}", templates, {})).toThrow(InvalidLiquidVariableName);
+    expect(() => renderPlainSource("{{ 'x' | code_variable }}", {}, {})).toThrow(PlainSyntaxError);
+    expect(() => getLoadedTemplates([], "{{ missing_var }}")).toThrow(PlainSyntaxError);
+    expect(() => getLoadedTemplates([], "{% include 'missing.txt' %}")).toThrow(PlainSyntaxError);
+  });
+
+  it("formats Liquid syntax errors with template name and position", () => {
+    const msg = liquidErrorMessage(Object.assign(new Error("tag not closed"), { token: { begin: 5, input: "line1\n{% if" } }), "demo.plain");
+    expect(msg).toContain("Invalid Liquid");
+    expect(msg).toContain("demo.plain");
+  });
+
+  it("writes nothing to stdout or stderr while parsing", () => {
+    const dir = makeTempDir("plain-quiet-");
+    const appPath = join(dir, "app.plain");
+    writeFileSync(appPath, "***implementation reqs***\n- Use Node.\n\n***functional specs***\n# go\nHello");
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { plainFileParser } from "./src/plain/index.ts";
+         plainFileParser(${JSON.stringify(appPath)}, [${JSON.stringify(dir)}]);
+         plainFileParser(${JSON.stringify(appPath)}, [${JSON.stringify(dir)}]);
+         process.stdout.write(JSON.stringify("done"));`,
+      ],
+      { encoding: "utf8" },
     );
-    expect(() => getLoadedTemplates([], "{% if %}", "app.plain")).toThrow(/app\.plain/);
-  });
-
-  it("uses innermost include first named argument for code_variable without name and returns filtered value in discovery", () => {
-    const vars: Record<string, Record<string, string>> = {};
-    const templates = {
-      "outer.txt": "A {{ 'other' | code_variable }} {% include 'inner.txt', inner_var: 'Val2' %}",
-      "inner.txt": "B {{ inner_var | code_variable }}",
-    };
-    const rendered = renderPlainSource("{% include 'outer.txt', outer_var: 'Val1' %}", templates, vars);
-    expect(rendered).toBe("A {{ outer_var }} B {{ inner_var }}");
-    expect(vars["__all__"]).toEqual({ outer_var: "other", inner_var: "Val2" });
-
-    // Discovery returns filtered value unchanged without placeholder markers
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plain-liquid-disc-"));
-    try {
-      fs.writeFileSync(path.join(dir, "line.txt"), "Visit {{ city | code_variable }}");
-      const [discovered] = getLoadedTemplates([dir], "{% include 'line.txt', city: 'Oslo' %}");
-      expect(discovered).toBe("Visit Oslo");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe('"done"');
+    expect(run.stderr).toBe("");
   });
 });

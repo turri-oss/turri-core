@@ -292,9 +292,11 @@ describe("the ledger", () => {
     const line = (entry: object) => `${JSON.stringify({ v: 1, ts: "2026-10-01T00:00:00.000Z", seq: 1, run: "old", ...entry })}\n`;
     writeFileSync(
       join(ledgerDir(project), "2026-10-01T00-00-00-000Z-old-p999999.jsonl.gz"),
-      gzipSync(line({ kind: "job.stage", label: "earlier" }) + "not json\n" + line({ v: 9, kind: "future.kind" })),
+      gzipSync(
+        line({ kind: "job.stage", label: "earlier" }) + "not json\nnull\n[]\n42\n" + line({ v: 9, kind: "future.kind" }) + line({ kind: "future.kind" }),
+      ),
     );
-    expect(readLedger(project)).toMatchObject([{ kind: "job.stage", label: "earlier", run: "old" }]);
+    expect(readLedger(project)).toMatchObject([{ kind: "job.stage", label: "earlier", run: "old" }, { kind: "future.kind" }]);
   });
 });
 

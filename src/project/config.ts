@@ -64,9 +64,6 @@ function readLayeredConfig(root: string, module?: string): ProjectConfig {
   merged.codingModel = inheritModel(own.codingModel, project.codingModel);
   merged.judgeModel = inheritModel(own.judgeModel, project.judgeModel);
   merged.models = joinModels(project.models, own.models);
-  // The chat spans the whole project. Only the pulse profile may vary by module.
-  merged.experimental = project.experimental;
-  if (own.experimental?.minimalHarness !== undefined) merged.experimental = { ...project.experimental, minimalHarness: own.experimental.minimalHarness };
   return withoutUndefined(merged);
 }
 
@@ -87,7 +84,6 @@ function overGlobal(project: ProjectConfig): ProjectConfig {
   merged.codingModel = inheritModel(project.codingModel, global.codingModel);
   merged.judgeModel = inheritModel(project.judgeModel, global.judgeModel);
   merged.models = joinModels(global.models, project.models, { chat: true });
-  if (global.experimental) merged.experimental = { ...global.experimental, ...project.experimental };
   return withoutUndefined(merged);
 }
 
@@ -114,7 +110,10 @@ export function commandTimeoutMs(root?: string): number {
  * /settings drops the session's value for it.
  */
 export type ConfigOverrides = Partial<
-  Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode">
+  Pick<
+    ProjectConfig,
+    "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode" | "experimental"
+  >
 >;
 
 /** The open sessions' overrides, by their project's folder. */

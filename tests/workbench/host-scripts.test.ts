@@ -43,6 +43,24 @@ const embedded = (extra = "") =>
     extra,
   ].join("\n");
 
+it.each(["copy", "in-place"])("lets scripts in %s mode use sibling helpers without changing its working directory or arguments", async (mode) => {
+  writeFileSync(join(project, "config.yaml"), `testing-scripts-run-on: ${mode}\n`);
+  const dir = join(project, "script helpers");
+  mkdirSync(dir);
+  const unit = join(dir, "run_unittests.sh");
+  const suite = join(dir, "run_conformance_tests.sh");
+  writeFileSync(join(dir, "helper.sh"), 'test -f "$1/src/integrations/hubspot/client.py" || exit 1\necho "checked $#"\n');
+  const entry = 'set -eu\nsource "$TURRI_TEST_SCRIPT_DIR/helper.sh"\n';
+  writeFileSync(unit, entry + (mode === "copy" ? 'test -f "$PWD/run_unittests.sh"\n' : 'test -d "$PWD/test_scripts"\n'));
+  writeFileSync(suite, entry + 'test -f "$2/test_hubspot.py"\n');
+  const checked = await runUnitScript(code, unit);
+  expect(checked.exitCode, checked.output).toBe(0);
+  expect(checked.output).toContain("checked 1");
+  const result = await runConformanceScript(code, [tests], { prepare: unit, conformance: suite });
+  expect(result.exitCode, result.output).toBe(0);
+  expect(result.output).toContain("checked 2");
+});
+
 describe("testing-scripts-run-on: in-place", () => {
   it("is read from the project's config.yaml, beside the mementos", () => {
     expect(readProjectConfig(project).testingScriptsRunOn).toBe("in-place");

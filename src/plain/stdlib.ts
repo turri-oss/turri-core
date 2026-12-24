@@ -1,79 +1,48 @@
-/**
- * Standard library module resolution and reading.
- * Implements `plain:find-files`.
- */
-
-import fs from "node:fs";
-import path from "node:path";
-import { PACKAGE_ROOT } from "../system/index.ts";
+import { basename, dirname, join, resolve } from "node:path";
+import { canonicalPath, PACKAGE_ROOT } from "../system/index.ts";
 import { ModuleDoesNotExistError, PlainSyntaxError } from "./errors.ts";
-import { PLAIN_SOURCE_FILE_EXTENSION } from "./frontmatter.ts";
+import { findIn, isFile, openFrom } from "./files.ts";
 
-// plain:find-files: prefix and directory for standard library modules
+// :Plain: func-id: find-files
 export const STDLIB_PREFIX = "stdlib/";
-export const STDLIB_DIR = path.join(PACKAGE_ROOT, "stdlib");
+// :Plain: func-id: find-files
+export const STDLIB_DIR = join(PACKAGE_ROOT, "stdlib");
 
-function stripLeadingDotSlash(moduleName: string): string {
-  return moduleName.startsWith("./") ? moduleName.slice(2) : moduleName;
+function normalizeStdlibName(moduleName: string): string {
+  return moduleName.replace(/^\.\//, "");
 }
 
-// plain:find-files: test whether a module name refers to the standard library
+// :Plain: func-id: find-files
 export function isStdlibModule(moduleName: string): boolean {
-  const normalized = stripLeadingDotSlash(moduleName.replace(/\\/g, "/"));
-  return normalized.startsWith(STDLIB_PREFIX);
+  return normalizeStdlibName(moduleName).startsWith(STDLIB_PREFIX);
 }
 
-// plain:find-files: resolve a standard library module name to its file path in STDLIB_DIR
+// :Plain: func-id: find-files
 export function stdlibModuleFile(moduleName: string): string | null {
-  const normalized = stripLeadingDotSlash(moduleName.replace(/\\/g, "/"));
-  if (!normalized.startsWith(STDLIB_PREFIX)) {
-    return null;
-  }
-  const rel = normalized.slice(STDLIB_PREFIX.length);
-  if (!rel) {
-    return null;
-  }
-  const withExt = rel.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? rel : `${rel}${PLAIN_SOURCE_FILE_EXTENSION}`;
-  return path.join(STDLIB_DIR, withExt);
+  const name = normalizeStdlibName(moduleName);
+  if (!name.startsWith(STDLIB_PREFIX)) return null;
+  const rel = name.slice(STDLIB_PREFIX.length);
+  const candidate = resolve(STDLIB_DIR, `${rel}.plain`);
+  return isFile(candidate) ? candidate : null;
 }
 
-function isDifferentShadowFile(candidate: string, realStdlib: string): boolean {
-  if (!fs.existsSync(candidate)) return false;
-  try {
-    if (!fs.statSync(candidate).isFile()) return false;
-    return fs.realpathSync(candidate) !== realStdlib;
-  } catch {
-    return false;
-  }
-}
-
-// plain:find-files: read a standard library module, failing if shadowed by a different local file
+// :Plain: func-id: find-files
 export function readStdlibModule(moduleName: string, templateDirs: string[]): string {
-  const stdlibPath = stdlibModuleFile(moduleName);
-  const normalized = stripLeadingDotSlash(moduleName.replace(/\\/g, "/"));
-  const relWithExt = normalized.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? normalized : `${normalized}${PLAIN_SOURCE_FILE_EXTENSION}`;
-
-  let realStdlib = "";
-  if (stdlibPath) {
-    try {
-      realStdlib = fs.realpathSync(stdlibPath);
-    } catch {
-      realStdlib = path.resolve(stdlibPath);
-    }
+  const name = normalizeStdlibName(moduleName);
+  const stdlibFile = stdlibModuleFile(name);
+  const local = findIn(templateDirs, `${name}.plain`);
+  if (local !== null && (stdlibFile === null || canonicalPath(local) !== canonicalPath(stdlibFile))) {
+    throw new PlainSyntaxError(
+      `Plain syntax error: '${name}' is a reserved name - modules under ${STDLIB_PREFIX} are turri's standard library - ` +
+        `but ${local} is a module of that name. Rename it, or the folder it is in.`,
+    );
   }
-
-  for (const dir of templateDirs) {
-    const candidate = path.resolve(dir, relWithExt);
-    if (isDifferentShadowFile(candidate, realStdlib)) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: '${normalized}' is a reserved name - modules under ${STDLIB_PREFIX} are turri's standard library - but ${candidate} is a module of that name. Rename it, or the folder it is in.`,
-      );
-    }
+  if (stdlibFile === null) {
+    throw new ModuleDoesNotExistError(`Module does not exist (${name}): the standard library has no ${name}.`);
   }
-
-  if (!stdlibPath || !fs.existsSync(stdlibPath) || !fs.statSync(stdlibPath).isFile()) {
-    throw new ModuleDoesNotExistError(`Standard library module '${moduleName}' does not exist.`);
+  const content = openFrom([dirname(stdlibFile)], basename(stdlibFile));
+  if (content === null) {
+    throw new ModuleDoesNotExistError(`Module does not exist (${name}): the standard library has no ${name}.`);
   }
-
-  return fs.readFileSync(stdlibPath, "utf-8");
+  return content;
 }

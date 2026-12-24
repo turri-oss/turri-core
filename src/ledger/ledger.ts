@@ -537,10 +537,16 @@ export interface LedgerQuery {
   since?: Date;
 }
 
-/**
- * The project's ledger, oldest first - every run's, the gzipped ones too, as `query` narrows it. A line that does not
- * parse, or a kind this turri does not know, is skipped: the ledger is read as it is, whatever wrote it.
- */
+function ledgerEntry(line: string): LedgerEntry | undefined {
+  try {
+    const value = JSON.parse(line) as LedgerEntry | null;
+    return value?.v === 1 && typeof value.kind === "string" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Read supported records oldest first, including unfamiliar textual kinds. Skip invalid lines independently. */
 export function readLedger(project: string, query: LedgerQuery = {}): LedgerEntry[] {
   const dir = ledgerDir(project);
   if (!existsSync(dir)) return [];
@@ -558,13 +564,8 @@ export function readLedger(project: string, query: LedgerQuery = {}): LedgerEntr
     }
     for (const line of text.split("\n")) {
       if (line.trim() === "") continue;
-      let entry: LedgerEntry;
-      try {
-        entry = JSON.parse(line) as LedgerEntry;
-      } catch {
-        continue;
-      }
-      if (entry.v !== 1 || typeof entry.kind !== "string") continue;
+      const entry = ledgerEntry(line);
+      if (!entry) continue;
       if (query.run !== undefined && entry.run !== query.run) continue;
       if (query.job !== undefined && (entry.job === undefined || !entry.job.startsWith(query.job))) continue;
       if (query.kinds !== undefined && !query.kinds.includes(entry.kind)) continue;

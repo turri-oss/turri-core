@@ -60,8 +60,8 @@ const { reviewFeedbackPrompt } = await import("../../src/review/conformance-revi
 let root: string;
 let file: string;
 let config: string;
-const enabled = "experimental:\n  minimal-harness: true\n";
-const disabled = "experimental:\n  minimal-harness: false\n";
+const enabled = "experimental:\n  minimal: true\n";
+const disabled = "experimental:\n  minimal: false\n";
 const cwd = process.cwd();
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "turri-profiles-")));

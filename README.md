@@ -59,3 +59,24 @@ The TypeScript runs unbuilt, through Node's own type stripping. To try a change 
 ## License
 
 turri is open source, under the [MIT licence](LICENSE).
+
+## Experimental: minimal mode
+
+Try it for one session or one regeneration without changing your configuration:
+
+```bash
+turri --minimal
+turri regenerate app.plain --minimal
+turri conform app.plain --minimal
+```
+
+Minimal mode gives the chat a shorter brief and an index of authoring rules to read as needed. The coding agent gets five tools and the conformance agent seven. The harness still runs the project's checks. Your model, thinking level and review settings stay the same.
+
+To make it the default, use `/settings --global experimental.minimal true` or add this to `~/.turri/config.turri.yaml` (or `config.turri.yaml` for one project):
+
+```yaml
+experimental:
+  minimal: true
+```
+
+This is **experimental** and off by default. The model may miss a rule or need more turns. Set `minimal: false` to return to the standard profile.

@@ -93,14 +93,15 @@ describe("/sentinel", () => {
 });
 
 describe("/settings", () => {
-  it("changes the chat brief on the next message without changing the pulse profile", async () => {
+  it("replaces both previous switches with one profile and unsets it cleanly", async () => {
     const { run, said } = setUp();
-    await run("experimental.minimal-harness true");
-    await run("experimental.minimal-chat true");
+    const file = join(dir, "config.turri.yaml");
+    writeFileSync(file, "experimental:\n  minimal-chat: true\n  minimal-harness: true\n");
+    await run("experimental.minimal false");
     expect(said.at(-1)).toContain("in effect from your next message");
-    expect(readProjectConfig(dir).experimental).toEqual({ minimalChat: true, minimalHarness: true });
-    await run("experimental.minimal-chat unset");
-    expect(readProjectConfig(dir).experimental).toEqual({ minimalHarness: true });
+    expect(readFileSync(file, "utf8")).toBe("experimental:\n  minimal: false\n");
+    await run("experimental.minimal unset");
+    expect(readProjectConfig(dir).experimental).toBeUndefined();
   });
 
   it("completes the first forty signed-in models from the last session or command, even a headless one", async () => {
@@ -311,7 +312,7 @@ describe("the settings tool", () => {
 
   it("refuses what is the user's alone - conformance tests, credentials, folders past the sandbox, the sentinel - and points to /settings", async () => {
     const { call } = setUp();
-    for (const key of ["conformance-tests", "agent-env.vars", "toolchains", "sentinel", "rules-off", "experimental.minimal-chat", "ledger-keep"]) {
+    for (const key of ["conformance-tests", "agent-env.vars", "toolchains", "sentinel", "rules-off", "experimental.minimal", "ledger-keep"]) {
       await expect(call({ key, value: "true" })).rejects.toThrow(`/settings ${key}`);
     }
     expect(() => readFileSync(join(dir, "config.turri.yaml"))).toThrow();

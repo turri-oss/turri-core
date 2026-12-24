@@ -13,11 +13,9 @@ function booleanSetting(value: unknown): boolean | undefined {
 }
 
 function experiments(value: unknown): ProjectConfig["experimental"] {
-  if (!value || typeof value !== "object") return undefined;
-  const settings: NonNullable<ProjectConfig["experimental"]> = {};
-  if ("minimal-harness" in value && typeof value["minimal-harness"] === "boolean") settings.minimalHarness = value["minimal-harness"];
-  if ("minimal-chat" in value && typeof value["minimal-chat"] === "boolean") settings.minimalChat = value["minimal-chat"];
-  return Object.keys(settings).length ? settings : undefined;
+  if (!value || typeof value !== "object" || !("minimal" in value)) return undefined;
+  const minimal = booleanSetting(value.minimal);
+  return minimal === undefined ? undefined : { minimal };
 }
 
 function whatScriptsRunOn(value: unknown): "copy" | "in-place" | undefined {

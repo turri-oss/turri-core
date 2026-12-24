@@ -27,8 +27,8 @@ This skill runs in the background: decide what is open, explain your choices and
 
 Adapt the closest reference: [TypeScript and Playwright](assets/run_conformance_tests_existing_typescript.sh),
 [Python with pytest](assets/run_conformance_tests_existing_python.sh), [Python with unittest](assets/run_conformance_tests_python.sh)
-or [Java with Maven](assets/run_conformance_tests_java.sh). For Node's native runner embed
-[the suite runner](assets/node-test-suite.mjs) in a quoted heredoc. Run it from the build
+or [Java with Maven](assets/run_conformance_tests_java.sh). For Node's native runner use
+[the suite runner](assets/node-test-suite.mjs) as a sibling helper. Run it from the build
 with the absolute suite path. It uses runner events because Node can count a file with no registered tests as a pass.
 
 ## Run against the supplied build
@@ -91,7 +91,11 @@ Use tools on the host's `PATH` by name. Show a unified formatting diff without w
 - Use `#!/usr/bin/env bash`, LF endings and Bash 3.2 on macOS, Linux and Git Bash. Quote all paths including spaces.
   Accept relative arguments and `C:/Users/...`. Avoid `mapfile`, associative arrays, `${var,,}`, GNU-only flags,
   `realpath`, `jq`, `date +%N`, `timeout` and macOS-only JDK discovery. Use `SECONDS` for timing.
-- Only the Bash file travels in copy mode. Embed helpers in quoted heredocs. Use relative paths or a
+- Simple scripts can stand alone. Put larger verification logic in project-owned helpers beside the script,
+  in the language that fits. Only the Bash entry point travels in copy mode. Resolve helpers with
+  `here="${TURRI_TEST_SCRIPT_DIR:-$(cd "$(dirname "$0")" && pwd)}"` before changing directory. Use `exec`
+  with the supplied arguments, preserving the check's exit status. Never take the runner from generated code.
+  Use relative paths or a
   native runtime to resolve paths in generated configs: Git Bash's `/tmp` is not a native Windows path. Venv tools
   are in `bin` or `Scripts`. Verify the interpreter works; a Windows Store placeholder may appear on `PATH`.
 - Scratch is for verification settings and outputs only. Use a unique `mktemp -d` with an `EXIT` trap removing only

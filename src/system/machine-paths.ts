@@ -1,20 +1,23 @@
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-/** Resolve symlinks as far as the path exists, so a link cannot walk out of a root. */
 export function canonicalPath(path: string): string {
-  let head = resolve(path);
+  const abs = resolve(path);
   const tail: string[] = [];
-  for (;;) {
-    if (existsSync(head)) return join(realpathSync(head), ...tail.reverse());
-    const parent = dirname(head);
-    if (parent === head) return resolve(path);
-    tail.push(basename(head));
-    head = parent;
+  let cur = abs;
+  while (true) {
+    try {
+      const real = realpathSync(cur);
+      return tail.length === 0 ? real : join(real, ...tail.reverse());
+    } catch {
+      const parent = dirname(cur);
+      if (parent === cur) return abs;
+      tail.push(basename(cur));
+      cur = parent;
+    }
   }
 }
 
-/** For discovery, a path we cannot inspect counts as absent. */
 export function isFileAt(path: string): boolean {
   try {
     return statSync(path).isFile();
@@ -31,12 +34,7 @@ export function isFolder(path: string): boolean {
   }
 }
 
-/**
- * System folders of this machine that commands need to read beyond project folders and custom toolchains.
- */
-
-/** What of macOS a command needs to read beyond the toolchains, besides `/usr`, `/bin`, `/System`: the loader's caches, the time zone, the developer tools. */
-export const MACOS_MACHINE = [
+export const MACOS_MACHINE: string[] = [
   "/usr",
   "/bin",
   "/sbin",
@@ -56,35 +54,51 @@ export const MACOS_MACHINE = [
   "/dev",
 ];
 
-/** What of Linux a command needs to read beyond the toolchains. */
-export const LINUX_MACHINE = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt", "/nix", "/snap", "/run/systemd/resolve"];
+export const LINUX_MACHINE: string[] = [
+  "/usr",
+  "/bin",
+  "/sbin",
+  "/lib",
+  "/lib32",
+  "/lib64",
+  "/libx32",
+  "/etc",
+  "/opt",
+  "/nix",
+  "/snap",
+  "/run/systemd/resolve",
+];
 
-/** What of the machine an agent's command may read, beside its roots and its toolchains: the system's own folders. */
+const READABLE_NON_WINDOWS: readonly string[] = [
+  "/usr",
+  "/bin",
+  "/sbin",
+  "/lib",
+  "/lib32",
+  "/lib64",
+  "/libexec",
+  "/etc",
+  "/private/etc",
+  "/opt/homebrew",
+  "/opt/local",
+  "/System",
+  "/Library/Java",
+  "/Library/Developer",
+  "/Applications/Xcode.app",
+  "/nix",
+  "/snap",
+  "/proc/self",
+  "/proc/cpuinfo",
+  "/proc/meminfo",
+];
+
 export function machineReadable(platform: NodeJS.Platform = process.platform): string[] {
   if (platform === "win32") {
-    const root = process.env.SystemRoot ?? "C:\\Windows";
-    return [root, process.env.ProgramFiles ?? "C:\\Program Files", process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)"];
+    return [
+      process.env.SystemRoot ?? "C:\\Windows",
+      process.env.ProgramFiles ?? "C:\\Program Files",
+      process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
+    ];
   }
-  return [
-    "/usr",
-    "/bin",
-    "/sbin",
-    "/lib",
-    "/lib32",
-    "/lib64",
-    "/libexec",
-    "/etc",
-    "/private/etc",
-    "/opt/homebrew",
-    "/opt/local",
-    "/System",
-    "/Library/Java",
-    "/Library/Developer",
-    "/Applications/Xcode.app",
-    "/nix",
-    "/snap",
-    "/proc/self",
-    "/proc/cpuinfo",
-    "/proc/meminfo",
-  ];
+  return [...READABLE_NON_WINDOWS];
 }

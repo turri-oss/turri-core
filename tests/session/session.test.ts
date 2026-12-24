@@ -507,6 +507,35 @@ describe("a front end's chats, on sessions it makes itself", () => {
 });
 
 describe("a session's settings", () => {
+  it("selects minimal for this session only, including a module with its own profile", async () => {
+    const file = join(dir, "config.turri.yaml");
+    const settings = "experimental:\n  minimal: false\n";
+    writeFileSync(file, settings);
+    writeFileSync(join(dir, "config.turri.app.yaml"), settings);
+    const turri = await createTurri({ overrides: { minimal: true } });
+    try {
+      expect(readProjectConfig(dir).experimental?.minimal).toBe(true);
+      expect(readProjectConfig(dir, "app").experimental?.minimal).toBe(true);
+      expect(readFileSync(file, "utf8")).toBe(settings);
+    } finally {
+      await turri.dispose();
+    }
+    expect(readProjectConfig(dir).experimental?.minimal).toBe(false);
+  });
+
+  it("lets an explicit project review choice replace only the matching session override", async () => {
+    const turri = await createTurri({ overrides: { review: true, codingModel: "p/code:high" } });
+    try {
+      await turri.settings.set("review", false, { module: "other" });
+      expect(readProjectConfig(dir).review).toBe(true);
+      await turri.settings.set("review", false);
+      expect(turri.settings.get("review")).toBe(false);
+      expect(readProjectConfig(dir)).toMatchObject({ review: false, codingModel: { model: "p/code", thinking: "high" } });
+    } finally {
+      await turri.dispose();
+    }
+  });
+
   it("are written as /settings writes them and read back, a bad value or an unknown key refused", async () => {
     const turri = await createTurri();
     try {

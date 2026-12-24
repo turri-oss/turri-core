@@ -82,7 +82,10 @@ changing the files, and show the command that applies it. For other findings pre
 - Use `#!/usr/bin/env bash`, LF endings and Bash 3.2 on macOS, Linux and Git Bash. Quote all paths. Support both
   relative and absolute arguments, including `C:/Users/Ana Lee/...`. No GNU-only flags, `realpath`, `jq`, `mapfile`,
   associative arrays, `${var,,}`, `date +%N` or platform-specific JDK lookup. Use `SECONDS` for timing.
-- Keep the script self-contained: only the Bash file travels in copy mode. Embed helpers in quoted heredocs.
+- Simple scripts can stand alone. Put larger verification logic in project-owned helpers beside the script,
+  in the language that fits. Only the Bash entry point travels in copy mode. Resolve helpers with
+  `here="${TURRI_TEST_SCRIPT_DIR:-$(cd "$(dirname "$0")" && pwd)}"` before changing directory. Use `exec`
+  with the supplied arguments, preserving the check's exit status. Never take the runner from generated code.
   For a native tool reading paths from a generated file, use relative paths or have
   the native runtime resolve them. Git Bash's `/tmp` is not a native Windows path. Python venv tools live in `bin`
   or `Scripts`; verify the interpreter runs, since a Windows Store placeholder can be on `PATH`.

@@ -1,189 +1,129 @@
-/**
- * Unit tests for module parsing, imports, inheritance, and parse caching
- * (`plain:parse-module`, `plain:import-templates`, `plain:inherit-modules`, `plain:reuse-parses`).
- */
-
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ImportedModuleWithFunctionalitiesError, ModuleDoesNotExistError } from "../../src/plain/errors.ts";
-import { DEFINITIONS, LIST_SECTION_HEADINGS, mementoForFunction } from "../../src/plain/memento.ts";
-import { keptForParse, withParseCache } from "../../src/plain/parse-cache.ts";
+import { ImportedModuleWithFunctionalitiesError, MissingFunctionalitiesError, ModuleDoesNotExistError, PlainSyntaxError } from "../../src/plain/errors.ts";
+import {
+  BASE_FUNCTIONAL_SPECS,
+  DEFINITIONS,
+  getFunctionalSpecs,
+  getInheritedFunctionalSpecs,
+  getSectionItems,
+  NON_FUNCTIONAL_REQUIREMENTS,
+  TEST_REQUIREMENTS,
+} from "../../src/plain/memento.ts";
 import { parseModuleChain, parsePlainFile, plainFileParser } from "../../src/plain/parser.ts";
 import { sectionOf } from "../../src/plain/sections.ts";
 
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plain-parser-"));
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 }
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
 });
 
-describe("plain:parse-module, import-templates, inherit-modules, reuse-parses", () => {
-  it("merges imports depth-first, inherits base chain, and rejects imported functional specs", () => {
-    const dir = makeTempDir();
-    fs.writeFileSync(path.join(dir, "common.plain"), "***implementation reqs***\n\n- Common req.\n");
-    fs.writeFileSync(
-      path.join(dir, "base.plain"),
-      "---\nexported_concepts:\n  - :BaseConcept:\n---\n***definitions***\n\n- :BaseConcept: is base.\n\n***implementation reqs***\n\n- Base req.\n\n***functional specs***\n\n# b-one\n\nBase spec.\n",
+describe("plain:import-templates, inherit-modules, and parse-module", () => {
+  it("tracks importedFrom across all list sections for nested imports without local entries", () => {
+    const dir = makeTempDir("plain-imp-");
+    writeFileSync(
+      join(dir, "common.plain"),
+      "***definitions***\n- :Common: is common.\n\n***implementation reqs***\n- Common req.\n\n***test reqs***\n- Common test.",
     );
-    fs.writeFileSync(
-      path.join(dir, "app.plain"),
-      "---\nbase: base\nimports: common\n---\n***implementation reqs***\n\n- App req.\n\n***functional specs***\n\n# a-one\n\nApp spec using :BaseConcept:.\n",
+    writeFileSync(
+      join(dir, "shared.plain"),
+      "---\nimports: [common]\n---\n***definitions***\n- :Shared: is shared.\n\n***implementation reqs***\n- Shared req.\n\n***test reqs***\n- Shared test.",
     );
-
-    const chain = parseModuleChain(path.join(dir, "app.plain"), [dir]);
-    expect(chain.map(([name]) => name)).toEqual(["base", "app"]);
-    const appTree = chain[1]![1];
-    expect((appTree["implementation reqs"] as Array<{ markdown: string }>).map((i) => i.markdown)).toEqual(["- Common req.", "- App req."]);
-
-    fs.writeFileSync(path.join(dir, "bad-imp.plain"), "***functional specs***\n\n# bad\n\nNot allowed.\n");
-    fs.writeFileSync(path.join(dir, "importer.plain"), "---\nimports: bad-imp\n---\n***implementation reqs***\n\n- Req.\n");
-    expect(() => plainFileParser(path.join(dir, "importer.plain"), [dir], { allowNoFunctionalities: true })).toThrow(ImportedModuleWithFunctionalitiesError);
-  });
-
-  it("shares keptForParse results within a synchronous scope and isolates fresh scopes", () => {
-    let calls = 0;
-    const r1 = withParseCache(() => {
-      const a = keptForParse("k", () => ++calls);
-      const b = withParseCache(() => keptForParse("k", () => ++calls));
-      return [a, b];
-    });
-    expect(r1).toEqual([1, 1]);
-    const r2 = withParseCache(() => keptForParse("k", () => ++calls));
-    expect(r2).toBe(2);
-  });
-
-  it("suppresses identical trimmed definitions and does not inherit implementation reqs", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plain-inherit-"));
-    tempDirs.push(dir);
-    fs.writeFileSync(
-      path.join(dir, "base.plain"),
-      '---\nexported_concepts: ":Shared:"\n---\n***definitions***\n\n- :Shared: same\n\n***implementation reqs***\n\n- Base req.\n\n***functional specs***\n\n# b1\n\nBase.\n',
-    );
-    fs.writeFileSync(
-      path.join(dir, "child.plain"),
-      "---\nbase: base\n---\n***definitions***\n\n- :Shared: same\n\n***implementation reqs***\n\n- Child req.\n\n***functional specs***\n\n# c1\n\nChild.\n",
-    );
-    const [, tree] = plainFileParser(path.join(dir, "child.plain"), [dir]);
-    expect(tree.definitions).toHaveLength(1);
-    expect(tree["implementation reqs"]).toEqual([{ markdown: "- Child req." }]);
-  });
-
-  it("detects indirect circular bases, inherits exported dependencies and ancestor specs, and allows no functionalities", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plain-parser-inherit-"));
-    tempDirs.push(dir);
-
-    // Indirect circular base: m -> n -> m
-    fs.writeFileSync(path.join(dir, "m.plain"), "---\nbase: n\n---\n***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# f\n\nBody\n");
-    fs.writeFileSync(path.join(dir, "n.plain"), "---\nbase: m\n---\n***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# g\n\nBody\n");
-    expect(() => plainFileParser(path.join(dir, "m.plain"), [dir])).toThrow(/Circular base module detected:/);
-
-    // Exported dependency + inherited functional specs returned by plainFileParser directly + allowNoFunctionalities
-    fs.writeFileSync(path.join(dir, "seed.plain"), "***definitions***\n\n- :Seed: origin.\n\n***implementation reqs***\n\n- Req.\n");
-    fs.writeFileSync(
-      path.join(dir, "parent.plain"),
-      '---\nimports: seed\nexported_concepts: ":Fruit:"\n---\n***definitions***\n\n- :Fruit: from :Seed:.\n- :Hidden: secret.\n\n***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# p1\n\nParent body\n',
-    );
-    fs.writeFileSync(path.join(dir, "leaf.plain"), "---\nbase: parent\n---\n***implementation reqs***\n\n- Use :Fruit:.\n");
-    const [, leafTree] = plainFileParser(path.join(dir, "leaf.plain"), [dir], { allowNoFunctionalities: true });
-    expect((leafTree.definitions as Array<{ markdown: string }>).map((d) => d.markdown)).toEqual(["- :Seed: origin.", "- :Fruit: from :Seed:."]);
-    expect((leafTree["base functional specs"] as Array<{ module: string; id: string }>).map((f) => ({ module: f.module, id: f.id }))).toEqual([
-      { module: "parent", id: "p1" },
-    ]);
-
-    // Unrelated base roots rejected
-    fs.writeFileSync(path.join(dir, "u1.plain"), "***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# f1\n\nBody\n");
-    fs.writeFileSync(path.join(dir, "u2.plain"), "***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# f2\n\nBody\n");
-    fs.writeFileSync(
-      path.join(dir, "unrelated.plain"),
-      "---\nbase:\n  - u1\n  - u2\n---\n***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# f3\n\nBody\n",
-    );
-    expect(() => plainFileParser(path.join(dir, "unrelated.plain"), [dir])).toThrow(/Base modules 'u1' and 'u2' do not form a single ordered chain\./);
-  });
-
-  it("pairs only imported items with their writing module in importedFrom across all list sections", () => {
-    const dir = makeTempDir();
-    fs.writeFileSync(path.join(dir, "c.plain"), "***definitions***\n\n- :C: is C.\n\n***implementation reqs***\n\n- C impl.\n\n***test reqs***\n\n- C test.\n");
-    fs.writeFileSync(
-      path.join(dir, "s.plain"),
-      "---\nimports: c\n---\n***definitions***\n\n- :S: is S.\n\n***implementation reqs***\n\n- S impl.\n\n***test reqs***\n\n- S test.\n",
-    );
-    fs.writeFileSync(
-      path.join(dir, "m.plain"),
-      "---\nimports: s\n---\n***definitions***\n\n- :M: is M.\n\n***implementation reqs***\n\n- M impl.\n\n***test reqs***\n\n- M test.\n\n***functional specs***\n\n# go\n\nRun\n",
+    writeFileSync(
+      join(dir, "main.plain"),
+      "---\nimports: [shared]\n---\n***definitions***\n- :Main: is main.\n\n***implementation reqs***\n- Main req.\n\n***test reqs***\n- Main test.\n\n***functional specs***\n# go\nUse :Common:, :Shared:, :Main:.",
     );
 
-    const res = parsePlainFile("m", {}, [dir], [], []);
-    expect(res.importedFrom.size).toBe(6);
-    for (const sec of LIST_SECTION_HEADINGS) {
-      const items = sectionOf(res.plainSource, sec)?.children ?? [];
-      expect(items).toHaveLength(3);
-      expect(res.importedFrom.get(items[0]!)).toBe("c");
-      expect(res.importedFrom.get(items[1]!)).toBe("s");
-      expect(res.importedFrom.has(items[2]!)).toBe(false);
+    const parsed = parsePlainFile("main", {}, [dir], [], []);
+    expect(parsed.importedFrom.size).toBe(6);
+    for (const secName of [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS] as const) {
+      const children = sectionOf(parsed.plainSource, secName)!.children;
+      expect(parsed.importedFrom.get(children[0]!)).toBe("common");
+      expect(parsed.importedFrom.get(children[1]!)).toBe("shared");
+      expect(parsed.importedFrom.has(children[2]!)).toBe(false);
     }
   });
 
-  it("excludes unlisted grandparent exports from entry definitions and selected spec contexts", () => {
-    const dir = makeTempDir();
-    fs.writeFileSync(
-      path.join(dir, "bot.plain"),
-      "---\nexported_concepts:\n  - :G:\n---\n***definitions***\n\n- :G: is grand.\n\n***implementation reqs***\n\n- Bot req.\n\n***functional specs***\n\n# f1\n\nB1\n",
-    );
-    fs.writeFileSync(
-      path.join(dir, "mid.plain"),
-      "---\nbase: bot\n---\n***implementation reqs***\n\n- Mid req.\n\n***functional specs***\n\n# f2\n\nUse :G:.\n",
-    );
-    fs.writeFileSync(
-      path.join(dir, "top.plain"),
-      "---\nbase: mid\n---\n***definitions***\n\n- :L: is local.\n\n***implementation reqs***\n\n- Top req.\n\n***functional specs***\n\n# f3\n\nUse :L:.\n",
-    );
+  it("rejects import cycles, imported functional specs, unsatisfied required_concepts, and invalid exports", () => {
+    const dir = makeTempDir("plain-imp-err-");
+    writeFileSync(join(dir, "a.plain"), "---\nimports: [b]\n---\n***implementation reqs***\n- A.");
+    writeFileSync(join(dir, "b.plain"), "---\nimports: [a]\n---\n***implementation reqs***\n- B.");
+    expect(() => plainFileParser(join(dir, "a.plain"), [dir], { allowNoFunctionalities: true })).toThrow(/Circular import detected:/);
 
-    const [, tree] = plainFileParser(path.join(dir, "top.plain"), [dir]);
-    expect(tree[DEFINITIONS]).toEqual([{ markdown: "- :L: is local." }]);
-    const [ctx] = mementoForFunction(tree, "f3");
-    expect(ctx[DEFINITIONS]).toEqual(["- :L: is local."]);
+    writeFileSync(join(dir, "hasfunc.plain"), "***implementation reqs***\n- R.\n\n***functional specs***\n# go\nHi.");
+    writeFileSync(join(dir, "importer.plain"), "---\nimports: [hasfunc]\n---\n***implementation reqs***\n- R.\n\n***functional specs***\n# x\nHi.");
+    expect(() => plainFileParser(join(dir, "importer.plain"), [dir])).toThrow(ImportedModuleWithFunctionalitiesError);
+
+    writeFileSync(join(dir, "req.plain"), '---\nrequired_concepts: [":Need:"]\n---\n***implementation reqs***\n- R.');
+    writeFileSync(join(dir, "missing-req.plain"), "---\nimports: [req]\n---\n***functional specs***\n# go\nHi.");
+    expect(() => plainFileParser(join(dir, "missing-req.plain"), [dir])).toThrow(/Missing required concepts: :Need:/);
+
+    writeFileSync(
+      join(dir, "bad-exp.plain"),
+      '---\nexported_concepts: [":Implementation:"]\n---\n***implementation reqs***\n- R.\n\n***functional specs***\n# go\nHi.',
+    );
+    expect(() => plainFileParser(join(dir, "bad-exp.plain"), [dir])).toThrow(/cannot export default concept/);
   });
 
-  it("propagates ModuleDoesNotExistError for a missing ordinary base", () => {
-    const dir = makeTempDir();
-    fs.writeFileSync(
-      path.join(dir, "orphan.plain"),
-      "---\nbase: missing\n---\n***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# go\n\nRun.\n",
+  it("handles ordered base chains, exported dependencies, unlisted grandparents, and inherited specs", () => {
+    const dir = makeTempDir("plain-base-");
+    writeFileSync(
+      join(dir, "bottom.plain"),
+      '---\nexported_concepts: [":Tally:"]\n---\n***definitions***\n- :Tally: is count.\n- :Secret: is hidden.\n\n***implementation reqs***\n- Bottom req.\n\n***functional specs***\n# count\nBottom.',
     );
-    expect(() => plainFileParser(path.join(dir, "orphan.plain"), [dir])).toThrowError(new ModuleDoesNotExistError("Module does not exist (missing)."));
-  });
-
-  it("invalidates cached errors and successes when a nested link target is created or deleted", () => {
-    const dir = makeTempDir();
-    const nestedDir = path.join(dir, "resources", "provider");
-    fs.mkdirSync(nestedDir, { recursive: true });
-    const targetFile = path.join(nestedDir, "openapi.yaml");
-    const appFile = path.join(dir, "app.plain");
-    fs.writeFileSync(
-      appFile,
-      "***definitions***\n\n- :Api: is in [resources/provider/openapi.yaml](resources/provider/openapi.yaml).\n\n***implementation reqs***\n\n- Req.\n\n***functional specs***\n\n# call\n\nCall :Api:.\n",
+    writeFileSync(
+      join(dir, "middle.plain"),
+      "---\nbase: [bottom]\n---\n***implementation reqs***\n- Middle req.\n\n***functional specs***\n# sum\nUse :Tally:.",
+    );
+    writeFileSync(
+      join(dir, "top.plain"),
+      "---\nbase: [middle]\n---\n***definitions***\n- :Label: is label.\n\n***implementation reqs***\n- Top req.\n\n***functional specs***\n# show\nUse :Label:.",
     );
 
-    expect(() => plainFileParser(appFile, [dir])).toThrow(/Link resources\/provider\/openapi\.yaml does not exist/);
-    fs.writeFileSync(targetFile, "openapi: 3.1.0\n", "utf-8");
-    const [, tree] = plainFileParser(appFile, [dir]);
-    expect(tree[DEFINITIONS]).toEqual([
-      {
-        markdown: "- :Api: is in `[resource]resources/provider/openapi.yaml`.",
-        linked_resources: [{ text: "resources/provider/openapi.yaml", target: "resources/provider/openapi.yaml" }],
-      },
+    const [name, tree, bases] = plainFileParser(join(dir, "top.plain"), [dir]);
+    expect(name).toBe("top");
+    expect(bases).toEqual(["middle"]);
+    expect(getInheritedFunctionalSpecs(tree)).toEqual([
+      { module: "bottom", funcId: "count", spec: "Bottom.", conformanceTests: [], acceptanceTests: [] },
+      { module: "middle", funcId: "sum", spec: "Use :Tally:.", conformanceTests: [], acceptanceTests: [] },
     ]);
-    fs.unlinkSync(targetFile);
-    expect(() => plainFileParser(appFile, [dir])).toThrow(/Link resources\/provider\/openapi\.yaml does not exist/);
+    expect(getSectionItems(tree, DEFINITIONS)?.map((d) => d.markdown)).toEqual(["- :Label: is label."]);
+    expect(tree[BASE_FUNCTIONAL_SPECS]).toHaveLength(2);
+    expect(parseModuleChain(join(dir, "top.plain"), [dir]).map(([m]) => m)).toEqual(["bottom", "middle", "top"]);
+  });
+
+  it("rejects missing bases, circular bases, unrelated base roots, and missing functionalities unless allowed", () => {
+    const dir = makeTempDir("plain-base-err-");
+    writeFileSync(join(dir, "orphan.plain"), "---\nbase: missing\n---\n***implementation reqs***\n- R.\n\n***functional specs***\n# go\nHi.");
+    expect(() => plainFileParser(join(dir, "orphan.plain"), [dir])).toThrow(ModuleDoesNotExistError);
+    expect(() => plainFileParser(join(dir, "orphan.plain"), [dir])).toThrow(/^Module does not exist \(missing\)\.$/);
+
+    writeFileSync(join(dir, "m.plain"), "---\nbase: n\n---\n***implementation reqs***\n- R.\n\n***functional specs***\n# go\nHi.");
+    writeFileSync(join(dir, "n.plain"), "---\nbase: m\n---\n***implementation reqs***\n- R.\n\n***functional specs***\n# go\nHi.");
+    expect(() => plainFileParser(join(dir, "m.plain"), [dir])).toThrow("Plain syntax error: Circular base module detected: n.");
+
+    writeFileSync(join(dir, "r1.plain"), "***implementation reqs***\n- R.\n\n***functional specs***\n# a\nHi.");
+    writeFileSync(join(dir, "r2.plain"), "***implementation reqs***\n- R.\n\n***functional specs***\n# b\nHi.");
+    writeFileSync(join(dir, "both.plain"), "---\nbase: [r1, r2]\n---\n***implementation reqs***\n- R.\n\n***functional specs***\n# c\nHi.");
+    expect(() => plainFileParser(join(dir, "both.plain"), [dir])).toThrow(PlainSyntaxError);
+
+    const draft = join(dir, "draft.plain");
+    writeFileSync(draft, "***implementation reqs***\n- Use TypeScript.");
+    expect(() => plainFileParser(draft, [dir])).toThrow(MissingFunctionalitiesError);
+    const [draftName, draftTree, draftBases] = plainFileParser(draft, [dir], { allowNoFunctionalities: true });
+    expect(draftName).toBe("draft");
+    expect(getFunctionalSpecs(draftTree)).toEqual([]);
+    expect(draftBases).toEqual([]);
   });
 });

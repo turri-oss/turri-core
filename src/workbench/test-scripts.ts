@@ -50,7 +50,8 @@ import type { TestRun } from "./testing.ts";
  *   stays out of the code, two modules testing at once never share a folder, and nothing a test writes reaches the
  *   code.
  *
- * Scripts work directly in the supplied folders. Only the script itself travels with a copy.
+ * Scripts work directly in the supplied folders. Only the entry point travels with a copy; its original
+ * directory remains available for project-owned helpers in either mode.
  */
 
 /**
@@ -198,8 +199,9 @@ const PROVIDER_KEY =
   /^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|GOOGLE|GOOGLE_GENERATIVE_AI|MISTRAL|GROQ|XAI|OPENROUTER|DEEPSEEK|CEREBRAS|TOGETHER|FIREWORKS)_API_KEY$|^AWS_BEARER_TOKEN_BEDROCK$/;
 
 /** The environment a testing script runs in: the person's own, but for turri's model providers' keys. */
-function scriptEnv(buildDir: string): NodeJS.ProcessEnv {
+function scriptEnv(buildDir: string, script: string): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !PROVIDER_KEY.test(key)));
+  env.TURRI_TEST_SCRIPT_DIR = slashed(dirname(resolve(script)));
   // A project outside the application keeps place.json elsewhere. Scripts should never need to find it.
   const place = placeOfCode(buildDir);
   env.TURRI_CONFORMANCE_REL = place?.testsChosen ? slashed(relative(place.code, place.tests)) : "";
@@ -228,7 +230,7 @@ async function runScript(
   );
   const { exitCode, output, timedOut } = await runCommand(scriptCommand(options.named ?? script, args), {
     cwd,
-    env: scriptEnv(args[0]!),
+    env: scriptEnv(args[0]!, script),
     timeoutMs,
     timeoutNote: (ms) => `\n[stopped after ${Math.round(ms / 1000)}s, the time limit for a test run: counted as failed]`,
   });

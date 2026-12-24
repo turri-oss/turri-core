@@ -8,7 +8,7 @@ import { minimal } from "./minimal.ts";
 const active = new AsyncLocalStorage<AgentProfile>();
 
 export function profileFor(plainFile: string): AgentProfile {
-  return configForPlainFile(plainFile).experimental?.minimalHarness ? minimal : standard;
+  return configForPlainFile(plainFile).experimental?.minimal ? minimal : standard;
 }
 
 export function agentProfile(): AgentProfile {

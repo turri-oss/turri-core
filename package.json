@@ -43,6 +43,8 @@
     "./package.json": "./package.json"
   },
   "scripts": {
+    "verify:regen": "node plain/scripts/verify-regeneration.mjs --libraries",
+    "adopt:regen": "node plain/scripts/adopt-regeneration.mjs",
     "check": "npm run format:check && npm run typecheck && npm run lint && npm run complexity:check && npm run api:check && node scripts/check-consumer-imports.mjs tests/contracts/consumer.mts && npm test",
     "complexity": "node scripts/complexity.ts",
     "complexity:check": "node scripts/complexity.ts --check",

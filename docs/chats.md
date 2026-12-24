@@ -25,9 +25,9 @@ What turri tells a chat's agent itself - a pulse that ended, the sentinel's conc
 
 ## Minimal chat
 
-`/settings experimental.minimal-chat true` gives the conversation's model a shorter system prompt from the next message. Instead of putting every authoring rule in every request, turri lists the enabled files in its own `genome/rules/` folder. The model decides which to read with its existing file tools. The rules still apply, but it can miss a relevant one. The brief points to `settings` and `doctor` for configuration and machine details and keeps the project's conformance choice, pulse notifications and the host's instructions.
+`/settings experimental.minimal true` gives the conversation's model a shorter system prompt from the next message. Instead of putting every authoring rule in every request, turri lists the enabled files in its own `genome/rules/` folder. The model decides which to read with its existing file tools. The rules still apply, but it can miss a relevant one. The brief points to `settings` and `doctor` for configuration and machine details and keeps the project's conformance choice, pulse notifications and the host's instructions.
 
-This changes the conversation prompt only. Its model, thinking level, tools and history stay the same. A capture in progress, the sentinel and a chat without a file reader or shell get the full reference. Skills and sub-agents keep their own prompts. For a clean comparison, open a fresh chat for each setting: changing the setting does not remove earlier messages or tool results. See [configuration](config.md#experimental-agent-profile).
+The same setting selects the minimal coding and conformance profiles for new pulses. The conversation keeps its model, thinking level, tools and history. A capture in progress, the sentinel and a chat without a file reader or shell get the full reference. Skills and sub-agents keep their own prompts. For a clean comparison, open a fresh chat for each setting: changing the setting does not remove earlier messages or tool results. See [configuration](config.md#experimental-agent-profile).
 
 ## In the terminal
 

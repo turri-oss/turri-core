@@ -145,7 +145,7 @@ describe("what the model reads", () => {
       const initial = await systemPromptOf(handlers);
       const declarations = toolsText(tools);
       const config = join(project, "config.turri.yaml");
-      const minimal = "experimental:\n  minimal-chat: true\n";
+      const minimal = "experimental:\n  minimal: true\n";
       writeFileSync(config, minimal);
       const brief = await systemPromptOf(handlers);
       expect(brief.length).toBeLessThan(initial.length / 10);
