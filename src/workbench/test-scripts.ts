@@ -23,6 +23,7 @@ import {
   type ScriptKind,
   type TestScripts,
 } from "../project/index.ts";
+import { agentProfile } from "../profiles/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 import { runCommand } from "../sandbox/index.ts";
 import { missingToolchain } from "../system/index.ts";
@@ -245,7 +246,7 @@ async function runScript(
   const run: ScriptRun = {
     command: shown(script),
     exitCode: timedOut === true ? 124 : exitCode,
-    output: shownTestOutput(noted, log),
+    output: shownTestOutput(noted, log, agentProfile().readOutput),
     timedOut: timedOut === true,
     timeoutMs,
     elapsedMs: Date.now() - started,
@@ -490,8 +491,11 @@ export function createScriptTool(options: {
     label: unit ? "Run unit tests" : "Run conformance tests",
     description:
       `Run the project's ${unit ? "unit" : "conformance"} testing script, ${script}, exactly as the harness does. ` +
-      "Returns the exit code and output of the full check. Use bash for individual tools, formatting and focused tests; " +
-      "call this before you finish. It takes no command.",
+      "Returns the exit code and output of the full check. " +
+      agentProfile().instructions(
+        "Use bash for focused checks.",
+        () => "Use bash for individual tools, formatting and focused tests; call this before you finish. It takes no command.",
+      ),
     promptSnippet: `${name}: the final check - the project's ${unit ? "unit" : "conformance"} testing script, as the harness runs it`,
     executionMode: "sequential",
     parameters: Type.Object({}),
@@ -596,7 +600,7 @@ export function createLoopWatch(...dirs: string[]): LoopWatch {
 
 /** What the agent is told with a run when it is going round in circles. */
 function loopNotice(loop: "warn" | "stop"): string {
-  return formatPrompt("regenerate/test-scripts-going-round", { stop: loop === "stop" });
+  return agentProfile().loopWarning(loop === "stop");
 }
 
 /**
@@ -616,7 +620,7 @@ export function runTiming(run: Pick<ScriptRun, "exitCode" | "timedOut" | "timeou
 
 /** A run the time limit stopped: failed, and what most often keeps a test run from ending. */
 function timedOutFailure(run: ScriptRun, what: string): string {
-  return formatPrompt("regenerate/test-scripts-timed-out", {
+  return agentProfile().timeout({
     what,
     command: run.command,
     limit: String(Math.round(run.timeoutMs / 1000)),
@@ -628,21 +632,14 @@ function timedOutFailure(run: ScriptRun, what: string): string {
 export function scriptFailure(run: ScriptRun, what: string): string {
   if (run.timedOut === true) return timedOutFailure(run, what);
   const missing = missingToolchain(run);
-  const unit = what === "unit testing";
-  return formatPrompt("regenerate/test-scripts-failure", {
+  return agentProfile().failure({
     what,
     command: run.command,
     exitCode: String(run.exitCode),
     staticOnly: missing === undefined && staticChecksOnly(run),
-    staticChecksFailed: String(STATIC_CHECKS_FAILED),
     output: run.output.trimEnd(),
     missing: missing !== undefined,
     needs: missing?.command !== undefined ? `\`${missing.command}\`` : "the toolchain it needs",
-    // How a failure is fixed: the conformance agent fixes whichever is wrong - a test that misreads the memento, or the code.
-    unitTests: unit,
-    fixesCode: unit,
-    fixesTests: false,
-    runTool: unit ? "run_unit_tests" : "run_conformance_tests",
   });
 }
 

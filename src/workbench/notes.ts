@@ -4,6 +4,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { notesPath } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
+import { agentProfile } from "../profiles/index.ts";
 import { codebaseLabelOf, NOTES_FILE } from "../project/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 
@@ -139,6 +140,7 @@ export const REVIEW_LESSON = ["", ...formatPrompt("regenerate/notes-review-lesso
  * once more, so the next agent does not make the same tests the review has to send back again.
  */
 export async function reflectOnReview(buildDir: string, pitfallsBefore: string[], send: (prompt: string) => Promise<unknown>): Promise<void> {
+  if (!agentProfile().workingNotes) return;
   const known = new Set(pitfallsBefore);
   if (readNotes(buildDir).pitfalls.some((line) => !known.has(line))) return;
   await send(formatPrompt("regenerate/notes-no-lesson"));
@@ -466,6 +468,7 @@ export function notesForSession(buildDir: string, source?: string) {
   };
 
   return {
+    undoDirectWrites,
     gapTool: createMementoGapTool(buildDir, source),
     tool: createNotesTool(
       buildDir,

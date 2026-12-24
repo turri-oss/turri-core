@@ -4,6 +4,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import { workDiff } from "../codebase/index.ts";
 import { isWithin } from "../project/index.ts";
+import { agentProfile } from "../profiles/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 import { lastPassingMs, runOnCode, scriptLimitMs, scriptsRunInPlace, type ScriptRun } from "./test-scripts.ts";
 
@@ -24,8 +25,8 @@ export function createMyDiffTool(...folders: Array<{ dir: string; what: "code" |
     label: "My diff",
     description:
       `The diff of the ${named} from where this work started - every file changed, added or taken out, new files ` +
-      "whole - exactly what the reviewer is shown of your work. Read it before you hand the work in: every part of the " +
-      "change should be in it, and nothing else.",
+      "whole - exactly what the reviewer is shown of your work." +
+      agentProfile().instructions("", () => " Read it before you hand the work in: every part of the change should be in it, and nothing else."),
     promptSnippet: `my_diff: your work so far, as the reviewer sees it - the ${named} from where the work started`,
     executionMode: "sequential",
     parameters: Type.Object({}),

@@ -13,7 +13,8 @@ import {
   resourceFile,
   getInheritedFunctionalSpecs,
 } from "../plain/index.ts";
-import { refuseIfModelIsBlind, type createExecutor, ask, BEGIN } from "../agent/index.ts";
+import { agentProfile, withProfileFor } from "../profiles/index.ts";
+import { refuseIfModelIsBlind, type createExecutor, BEGIN } from "../agent/index.ts";
 import {
   newlyBased,
   startWork,
@@ -79,8 +80,6 @@ import {
   DRAFT_ASKS,
   draftPrompt,
   SUBMIT_WORK_MISSING,
-  NOTES_TURN,
-  passedOutcome,
   gapsSince,
 } from "../workbench/index.ts";
 import { describeMementoChange, futureOf, scenarioContext, buildPlainDiffPrompt, sectionModules, reviewedMemento } from "./prompt.ts";
@@ -121,7 +120,8 @@ export async function regeneratePlainDiff(options: regeneratePlainDiffOptions): 
   // What a from-scratch rebuild sealed is opened again however the pulse ends.
   const unseal: Array<() => void> = [];
   try {
-    return await regenerateCode(options, unseal);
+    const target = regenerationTarget(options);
+    return await withProfileFor(target.tip.plainFile, () => regenerateCode(options, unseal, target));
   } finally {
     for (const open of unseal) open();
   }
@@ -134,8 +134,7 @@ type Executor = Awaited<ReturnType<typeof createExecutor>>;
 type Send = (text: string) => Promise<void>;
 
 /** One coding pulse. Keep the starting record, the tests that justify landing and the final target together. */
-async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array<() => void>): Promise<regeneratePlainDiffResult> {
-  const target = regenerationTarget(options);
+async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array<() => void>, target: CodeTarget): Promise<regeneratePlainDiffResult> {
   const { applied, memento, tip, stage, dryRun } = target;
   const { moduleName, tree } = memento;
   const { buildDir } = tip;
@@ -263,14 +262,10 @@ async function implementChange(job: CodingJob): Promise<CodeOutcome> {
     // The code map is the account's: work that lands has handed one over - asked for once, when it has not.
     if (verified && work.count() === 0) {
       stage("asking the coding agent to hand the work over");
-      await turns.send(SUBMIT_WORK_MISSING);
+      await agent.session.askAgent(SUBMIT_WORK_MISSING, agentProfile().handover);
     }
 
-    // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
-    if (verified) {
-      stage("checking the working notes were left");
-      await agent.notes.ensureWritten((next) => ask(executor, next, options.onDelta, NOTES_TURN), passedOutcome("unit testing script"));
-    }
+    if (verified) await agent.session.finishNotes(stage);
     return { verified, unitReviewStopped, response: agent.session.response(), ...checks.progress };
   } finally {
     if (steering !== undefined) steering.deliver = undefined;
@@ -699,19 +694,24 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
   const { resourceFolder, linkedResources, prompt } = brief;
   const runs: TestRun[] = [];
   const session = new PulseAgentSession({ role: "coding", buildDir, resourceFolder, label: `${moduleName} memento change` });
-  const { work, loop, notes } = session;
+  const { work, loop } = session;
   // What it checks its own work with: the diff its reviewer is shown, and whether a test catches a bug - neither decides anything.
   const gate = createUnitGate(buildDir, scripts.unit);
-  // can_it_fail, for the coding agent and its reviewer: on unless mutation-testing says otherwise.
+  // The reviewer can still check a mutation when the coder has no mutation tool.
   const mutationTesting = configForPlainFile(tip.plainFile).mutationTesting !== false;
-  const selfChecks = [createMyDiffTool({ dir: buildDir, what: "code" }), ...(mutationTesting ? [createCanItFailTool({ buildDir, script: scripts.unit })] : [])];
+  const selfChecks = [
+    createMyDiffTool({ dir: buildDir, what: "code" }),
+    ...(mutationTesting && agentProfile().mutationCheck ? [createCanItFailTool({ buildDir, script: scripts.unit })] : []),
+  ];
   // The script its work is judged by.
-  const task = [
-    withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
-    "",
-    ...selfCheckNote([...selfChecks.map((tool) => tool.name), "start_service"]),
-    ...SUBMIT_WORK_NOTE,
-  ].join("\n");
+  const task = agentProfile().instructions(prompt, () =>
+    [
+      withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
+      "",
+      ...selfCheckNote([...selfChecks.map((tool) => tool.name), "start_service"]),
+      ...SUBMIT_WORK_NOTE,
+    ].join("\n"),
+  );
 
   async function open() {
     // The memento's images need a model that reads them: refused before the agent starts.
@@ -721,14 +721,14 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
     const runUnit = () => runUnitScript(buildDir, scripts.unit);
     return session.open({
       checks: [createScriptTool({ kind: "unit", script: scripts.unit, run: runUnit, runs, watch: loop }), ...selfChecks],
-      copy: createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
+      copy: () => createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
       model: options.model,
       onDelta: options.onDelta,
-      workspace: workspaceBlock({ dir: buildDir, hasMyDiff: true }),
+      workspace: () => workspaceBlock({ dir: buildDir, hasMyDiff: true }),
       task,
       images: resourceImages(linkedResources),
       checkEnvironment: { run: runUnit, script: scripts.unit, kind: "unit" },
     });
   }
-  return { task, open, gate, loop, notes, session, work, runs, mutationTesting };
+  return { task, open, gate, loop, session, work, runs, mutationTesting };
 }

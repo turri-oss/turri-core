@@ -1,21 +1,21 @@
-import { ask, confinedTools, createExecutor, createServiceTools, createWebTools, WEB_TOOLS, type TurnOptions } from "../agent/index.ts";
+import { ask, createExecutor, type TurnOptions } from "../agent/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
-import { notesForSession } from "./notes.ts";
+import { agentProfile, type Tool } from "../profiles/index.ts";
+import { notesForSession, passedOutcome, NOTES_TURN } from "./notes.ts";
 import { createWorkLedger } from "./submit-work.ts";
 import { checkFailurePrompts, createLoopWatch } from "./test-scripts.ts";
 import { CODER_COMPACTION, CONFORMANCE_COMPACTION } from "./compaction.ts";
 
 type ExecutorOptions = Parameters<typeof createExecutor>[0];
-type Tool = ExecutorOptions["customTools"][number];
 type Workspace = { buildDir: string; resourceFolder: string; label: string } & ({ role: "coding" } | { role: "conformance"; testsDir: string });
 interface AgentTask {
   task: string;
   model?: string;
   images: ExecutorOptions["images"];
   checkEnvironment: NonNullable<ExecutorOptions["checkEnvironment"]>;
-  workspace: string;
+  workspace: () => string;
   checks: Tool[];
-  copy: Tool;
+  copy: () => Tool;
   conflict?: Tool;
   onDelta?: (delta: string) => void;
 }
@@ -25,8 +25,7 @@ export class PulseAgentSession {
   readonly notes;
   readonly loop;
   readonly work = createWorkLedger();
-  readonly #fence;
-  readonly #services;
+  readonly #equipment;
   readonly #cwd: string;
   readonly #role: Workspace["role"];
   readonly #label: string;
@@ -41,21 +40,17 @@ export class PulseAgentSession {
     this.#label = label;
     // Only conformance may edit both folders. The linked resources are always read-only.
     const write = space.role === "coding" ? [buildDir] : [space.testsDir, buildDir];
-    this.#fence = confinedTools({ workdir: this.#cwd, read: [...write, resourceFolder], write, reportsEnvironment: true });
+    this.#equipment = agentProfile().equip({ cwd: this.#cwd, buildDir, write, resourceFolder, coding: role === "coding" });
     this.notes = notesForSession(this.#cwd, label);
     const dirs = space.role === "coding" ? [buildDir] : [buildDir, space.testsDir];
     this.loop = createLoopWatch(...dirs);
-    this.#services = createServiceTools(space.role === "coding" ? { dir: buildDir } : { dir: buildDir, read: dirs, write: dirs });
   }
 
   async open(input: AgentTask) {
     const cwd = this.#cwd;
     const coding = this.#role === "coding";
     checkFailurePrompts();
-    const fence = this.#fence;
-    const services = this.#services;
-    const conflict = input.conflict ? [input.conflict] : [];
-    // Registration and enabled-tool order are both visible to pi. Preserve each role's order.
+    const equipment = this.#equipment.tools({ ...input, notes: this.notes.tool, gap: this.notes.gapTool, submit: this.work.tool });
     this.#onDelta = input.onDelta;
     this.#executor = await createExecutor({
       cwd,
@@ -63,33 +58,10 @@ export class PulseAgentSession {
       model: input.model,
       label: `${this.#label}${coding ? " coding" : ""} agent`,
       task: input.task,
-      customTools: [
-        this.notes.tool,
-        this.notes.gapTool,
-        this.work.tool,
-        ...createWebTools(),
-        ...(!coding ? fence.tools : []),
-        ...input.checks,
-        ...services.tools,
-        ...(coding ? fence.tools : []),
-        ...conflict,
-        input.copy,
-      ],
-      tools: [
-        ...fence.names,
-        ...input.checks.map((tool) => tool.name),
-        ...services.names,
-        "update_notes",
-        "report_memento_gap",
-        ...conflict.map((tool) => tool.name),
-        "submit_work",
-        "copy_resource",
-        ...WEB_TOOLS,
-      ],
-      system: [fence.note, input.workspace, projectAgentsBlock(projectAgentsFiles(cwd), { code: true })].filter(Boolean).join("\n\n"),
+      ...equipment,
+      system: [equipment.system, projectAgentsBlock(projectAgentsFiles(cwd), { code: true })].filter(Boolean).join("\n\n"),
       compaction: { instructions: coding ? CODER_COMPACTION : CONFORMANCE_COMPACTION },
       images: input.images,
-      checkEnvironment: input.checkEnvironment,
     });
     return this.#executor;
   }
@@ -99,6 +71,19 @@ export class PulseAgentSession {
     this.#response = await ask(this.#executor, text, this.#onDelta, turn);
     return this.#response;
   };
+  /** Once verified, a notes turn may only write notes. Direct changes never count. */
+  async finishNotes(stage: (text: string) => void) {
+    if (!agentProfile().workingNotes) {
+      this.notes.undoDirectWrites();
+      return;
+    }
+    stage("checking the working notes were left");
+    const outcome = passedOutcome(this.#role === "coding" ? "unit testing script" : "conformance testing script");
+    const executor = this.#executor;
+    if (!executor) throw new Error("The pulse agent is not open.");
+    const send = (next: string) => (this.#role === "coding" ? ask(executor, next, this.#onDelta, NOTES_TURN) : this.askAgent(next, NOTES_TURN));
+    await this.notes.ensureWritten(send, outcome);
+  }
   response() {
     return this.#response;
   }
@@ -110,7 +95,7 @@ export class PulseAgentSession {
       try {
         reviewer?.dispose();
       } finally {
-        await this.#services.stopAll();
+        await this.#equipment.dispose?.();
       }
     }
   }

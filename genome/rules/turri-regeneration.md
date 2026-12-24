@@ -52,6 +52,8 @@ The memento is the durable, shared memory of the software, written in ***plain. 
 
 ## What a coding agent sees
 
+- With `experimental.minimal-harness: true` (the `minimal-harness` key under `experimental`), coding and conformance agents use sandboxed Bash for files. They get the memento and linked resources, but no testing script contents or earlier working notes in their tasks. The harness still checks the same work independently. Put required behaviour and interfaces in the memento, whatever the profile.
+
 - A coding agent sees its prompt, its module's code, and the project's `AGENTS.md` (including one in a `build-into:`, `capture-from:` or `base-folder:` codebase) - nothing else. It cannot read `.plain` files, this conversation or the person
 - Its prompt holds the whole memento, in three parts kept apart: what is implemented so far, what its pulse implements now, and the future - the rest of the memento to the last module to be built on its module, those modules included. The future is shown so the code is built knowing where it goes, never built ahead of its pulse
 - It reads every file the memento links whole: its prompt shows a long one cut at 8,000 characters, saying where the rest is, and the agent reads and searches the whole file there. So an interface file or an annex is as long as what it holds needs, never cut down to fit

@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { agentProfile } from "../profiles/index.ts";
 import { confinedTools } from "../agent/index.ts";
 import { diffFiles, digestFiles, workDiff } from "../codebase/index.ts";
 import { reportActivity } from "../context/index.ts";
@@ -235,7 +236,7 @@ export function unitReviewFeedbackPrompt(problems: UnitReviewProblem[]): string 
   return formatPrompt("regenerate/unit-review-feedback", {
     problems: problems.map((problem, index) => `${index + 1}. ${problemLine(problem)}`).join("\n"),
     submitAfterReview: SUBMIT_AFTER_REVIEW.join("\n"),
-    reviewLesson: REVIEW_LESSON.join("\n"),
+    reviewLesson: agentProfile().workingNotes ? REVIEW_LESSON.join("\n") : "",
   });
 }
 

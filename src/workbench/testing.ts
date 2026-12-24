@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { listFiles, readCodeFile } from "../codebase/index.ts";
+import { agentProfile } from "../profiles/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
 import { missingToolchain } from "../system/index.ts";
 import { runUnitScript, scriptFailure, type ScriptRun } from "./test-scripts.ts";
@@ -78,7 +79,7 @@ export const DRAFT_ASKS = 1;
 
 /** For a coding agent that has written nothing yet: write a best-guess draft now, or say why no code is needed. */
 export function draftPrompt(): string {
-  return formatPrompt("regenerate/testing-draft");
+  return agentProfile().draft();
 }
 
 /** How many times a coding agent regenerating functional specs again, having written nothing, is sent back to build them anew. */

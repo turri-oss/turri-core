@@ -7,6 +7,7 @@ export const LIBRARY_ORDER = [
   "models",
   "doctor",
   "agent",
+  "profiles",
   "workbench",
   "plan",
   "review",

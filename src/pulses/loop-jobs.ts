@@ -14,6 +14,7 @@ import {
 import { record, firstLine } from "../ledger/index.ts";
 import type { MarshalledPlainSource } from "../plain/index.ts";
 import { serializeTree, changeDiffInFiles, agentChanges } from "../plan/index.ts";
+import { profileFor, withProfile } from "../profiles/index.ts";
 import { projectDirOf, NOTES_FILE, type ChainEntry, slashed, recordDirOf, RECORD_FILE, placeOfCode, sealOldCode } from "../project/index.ts";
 import { type MementoSnapshot, createSteering } from "../regenerate/index.ts";
 import { recordPulse } from "../workbench/index.ts";
@@ -252,6 +253,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
     // A code job can be steered while it regenerates: its target moves with the memento, inside what it regenerates.
     const steering = conformance ? undefined : createSteering(planned.step.tree, tip.moduleName);
     const description = pulseDescription(state, tip, planned, memento);
+    const profile = profileFor(tip.plainFile);
     const job: Job = options.registry.start({
       kind: conformance ? "conformance" : "regenerate",
       ...description,
@@ -272,18 +274,20 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
             : () => undefined;
         // A conformance job is shown the memento whole - its test reqs and scenarios are its to write from. A code job works
         // to its step of it, and keeps the memento to the end of the chain the look read (`ahead`): the future, and the scenarios.
-        const result = await (conformance ? runConformance : run)(
-          {
-            plainFile: tip.plainFile,
-            moduleName: tip.moduleName,
-            buildDir: tip.buildDir,
-            memento: conformance ? memento : { ...memento, tree: planned.step.tree },
-            planned,
-            model: state.model,
-            cwd: options.cwd,
-            ...(steering !== undefined ? { steering } : {}),
-          },
-          onDelta,
+        const result = await withProfile(profile, () =>
+          (conformance ? runConformance : run)(
+            {
+              plainFile: tip.plainFile,
+              moduleName: tip.moduleName,
+              buildDir: tip.buildDir,
+              memento: conformance ? memento : { ...memento, tree: planned.step.tree },
+              planned,
+              model: state.model,
+              cwd: options.cwd,
+              ...(steering !== undefined ? { steering } : {}),
+            },
+            onDelta,
+          ),
         ).finally(unseal);
         return pulseOutcome(result);
       },

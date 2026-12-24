@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { extname, basename, resolve, relative } from "node:path";
+import { agentProfile, withProfileFor } from "../profiles/index.ts";
 import { refuseIfModelIsBlind, BEGIN } from "../agent/index.ts";
 import {
   type WorkStart,
@@ -85,8 +86,6 @@ import {
   unanswered,
   unansweredPrompt,
   reflectOnReview,
-  NOTES_TURN,
-  passedOutcome,
 } from "../workbench/index.ts";
 import {
   type ConflictScope,
@@ -220,6 +219,10 @@ export interface RegenerateConformanceTestsResult {
  * and this refuses to start without one.
  */
 export async function regenerateConformanceTests(options: RegenerateConformanceTestsOptions): Promise<RegenerateConformanceTestsResult> {
+  return withProfileFor(options.plainFile, () => runConformance(options));
+}
+
+async function runConformance(options: RegenerateConformanceTestsOptions): Promise<RegenerateConformanceTestsResult> {
   const target = conformanceTargetOf(options);
   const { moduleName, funcId } = target;
 
@@ -377,20 +380,22 @@ async function openAgent(run: SuiteRun) {
     unitRuns,
   } = run;
   const session = new PulseAgentSession({ role: "conformance", buildDir, testsDir: conformanceDir, resourceFolder, label: `${label} conformance` });
-  const codeNotes = notesToRead(buildDir);
-  const task = [
-    withNotes(prompt, conformanceDir),
-    ...(codeNotes !== ""
-      ? [
-          "",
-          formatPrompt("regenerate/conformance-code-notes", {
-            notes: codeNotes.replace("<notes from earlier agents>", "<notes on the code>").replace("</notes from earlier agents>", "</notes on the code>"),
-          }),
-        ]
-      : []),
-    "",
-    ...SUBMIT_WORK_NOTE,
-  ].join("\n");
+  const task = agentProfile().instructions(prompt, () => {
+    const codeNotes = notesToRead(buildDir);
+    return [
+      withNotes(prompt, conformanceDir),
+      ...(codeNotes !== ""
+        ? [
+            "",
+            formatPrompt("regenerate/conformance-code-notes", {
+              notes: codeNotes.replace("<notes from earlier agents>", "<notes on the code>").replace("</notes from earlier agents>", "</notes on the code>"),
+            }),
+          ]
+        : []),
+      "",
+      ...SUBMIT_WORK_NOTE,
+    ].join("\n");
+  });
   stage(`starting the conformance agent${options.model ? ` (${options.model})` : ""}`);
   // One session for the whole run: its task is its instructions, its work compacted as it gets longer.
   const runSuite = () => runConformanceScript(buildDir, [conformanceDir], scripts);
@@ -402,8 +407,8 @@ async function openAgent(run: SuiteRun) {
         createMyDiffTool({ dir: conformanceDir, what: "tests" }, { dir: buildDir, what: "code" }),
       ],
       conflict: createSpecConflictTool({ moduleName, scope, onRaise: (conflict) => void (raised.conflict = conflict) }),
-      copy: createCopyResourceTool({ resources: linkedResources, dir: conformanceDir }),
-      workspace: workspaceBlock({ dir: conformanceDir, hasMyDiff: true }),
+      copy: () => createCopyResourceTool({ resources: linkedResources, dir: conformanceDir }),
+      workspace: () => workspaceBlock({ dir: conformanceDir, hasMyDiff: true }),
       model: options.model,
       onDelta: options.onDelta,
       task,
@@ -627,12 +632,7 @@ async function finishRun(run: SuiteRun, agent: SuiteAgent, outcome: Outcome): Pr
     codeChanged,
   } = run;
   const { verified, unlabelled } = outcome;
-  const { notes, askAgent } = agent;
-  // Notes are kept only with work that lands: work that does not is rolled back, notes and all.
-  if (verified) {
-    stage("checking the working notes were left");
-    await notes.ensureWritten((next) => askAgent(next, NOTES_TURN), passedOutcome("conformance testing script"));
-  }
+  if (verified) await agent.finishNotes(stage);
   const changed = codeChanged();
   if (verified) {
     // The tests, and the code when it changed: one commit if they share a module folder.
@@ -833,29 +833,25 @@ async function conformanceBrief(options: RegenerateConformanceTestsOptions, targ
   const touched = forChange ? touchedFunctionalities(tree, funcIds, options.diff!, moduleName, options.cases) : [];
   // What came from the base folder the codebase started from: a fix of the code keeps it.
   const startedFrom = baseOfCodebase(buildDir);
-  const prompt = withTestingScripts(
-    buildConformancePrompt({
-      ...(options.cases !== undefined ? { cases: options.cases } : {}),
-      moduleName,
-      funcId,
-      mementoSections,
-      funcIds,
-      modules: sectionModules(tree, moduleName),
-      linkedResources,
-      manifest,
-      codeDir: buildDir,
-      existingTests: listFiles(conformanceDir),
-      required,
-      diff: options.change ?? options.diff,
-      touched,
-      ...(startedFrom !== undefined ? { base: startedFrom } : {}),
-      ...(place !== undefined ? { buildInto: true } : {}),
-      codeMap: readCodeMap(buildDir),
-    }),
-    scripts,
-    ["conformance", "unit"],
-    root,
-  );
+  const task = buildConformancePrompt({
+    ...(options.cases !== undefined ? { cases: options.cases } : {}),
+    moduleName,
+    funcId,
+    mementoSections,
+    funcIds,
+    modules: sectionModules(tree, moduleName),
+    linkedResources,
+    manifest,
+    codeDir: buildDir,
+    existingTests: listFiles(conformanceDir),
+    required,
+    diff: options.change ?? options.diff,
+    touched,
+    ...(startedFrom !== undefined ? { base: startedFrom } : {}),
+    ...(place !== undefined ? { buildInto: true } : {}),
+    codeMap: readCodeMap(buildDir),
+  });
+  const prompt = agentProfile().instructions(task, () => withTestingScripts(task, scripts, ["conformance", "unit"], root));
 
   return { resourceFolder, linkedResources, required, touched, prompt };
 }

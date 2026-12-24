@@ -24,9 +24,9 @@ it("stops services after disposing the executor even if reviewer cleanup throws"
   const session = new PulseAgentSession({ role: "coding", buildDir: root, resourceFolder: root, label: "app" });
   await session.open({
     task: "hello",
-    workspace: "app",
+    workspace: () => "app",
     checks: [],
-    copy: createCopyResourceTool({ resources: [], dir: root }),
+    copy: () => createCopyResourceTool({ resources: [], dir: root }),
     images: [],
     checkEnvironment: { kind: "unit", script: "unit.sh", run: async () => ({ exitCode: 0, output: "" }) },
   });

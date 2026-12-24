@@ -9,6 +9,7 @@ import {
   type MarshalledPlainSource,
   type MementoSections,
 } from "../plain/index.ts";
+import { agentProfile } from "../profiles/index.ts";
 import { byFileText, marksRegenerateAgain, specKey, type BaseSpec, type CodeMap } from "../codebase/index.ts";
 import {
   codeCasesBlock,
@@ -646,9 +647,7 @@ export function buildPlainDiffPrompt(input: PlainDiffPromptInput): string {
     future,
     scenarios,
   ];
-  return formatPrompt("regenerate/coding-agent", {
-    testReqs: false,
-    context: future !== null || scenarios !== null,
+  return agentProfile().coding({
     module: input.moduleName,
     empty: input.empty,
     fromBase: input.base !== undefined && input.funcIds.length === 0 && input.required.length === 0,
@@ -750,9 +749,7 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
   ];
   // What the tests are, and how they are labelled (see test-kinds.ts): for a memento change, the functional specs it touches.
   const labelled = forChange ? "<func-id>" : input.funcId!;
-  return formatPrompt("regenerate/conformance-agent", {
-    testReqs: true,
-    context: false,
+  return agentProfile().conformance({
     module: input.moduleName,
     codeDir: input.codeDir,
     memento: memento.filter((part): part is string => part !== null).join("\n"),

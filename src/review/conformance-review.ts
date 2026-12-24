@@ -1,5 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { agentProfile } from "../profiles/index.ts";
 import { confinedTools } from "../agent/index.ts";
 import { conformanceReviewCasesBlock, scenariosOf, scenarioText, type JobCases, type TestedSpec } from "../plan/index.ts";
 import { openReviewer, type ReviewSubmission } from "./reviewer-session.ts";
@@ -212,6 +213,6 @@ export function reviewFeedbackPrompt(problems: ReviewProblem[]): string {
   return formatPrompt("regenerate/conformance-review-feedback", {
     problems: problems.map((problem, index) => `${index + 1}. ${problemText(problem)}`).join("\n"),
     submitAfterReview: SUBMIT_AFTER_REVIEW.join("\n"),
-    reviewLesson: REVIEW_LESSON.join("\n"),
+    reviewLesson: agentProfile().workingNotes ? REVIEW_LESSON.join("\n") : "",
   });
 }
