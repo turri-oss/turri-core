@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
@@ -23,12 +23,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  */
 
 /**
- * Where the prompts are: `genome/prompts` in the core's own package, beside `src/` and `dist/` alike. Found from this
+ * A build carries its own prompts so the compiled callers never use a later edit in the source checkout. Found from this
  * file's URL, not with `node:path`: prompts are rendered as modules load, and a test that runs turri's code on Windows
  * paths (`tests/system/windows-paths.test.ts`) has `node:path` give them.
  */
-const PROMPTS_URL = new URL("../../genome/prompts/", import.meta.url);
+const PROMPTS_URL = new URL(new URL(import.meta.url).pathname.endsWith(".js") ? "../genome/prompts/" : "../../genome/prompts/", import.meta.url);
 export const PROMPTS_DIR = fileURLToPath(PROMPTS_URL);
+
+/** A broken core installation or prompt contract cannot be fixed by retrying the agent's work. */
+export class PromptError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `turri could not use its prompts in ${PROMPTS_DIR}: ${cause instanceof Error ? cause.message : String(cause)}. ` +
+        "Check that the core and its prompts match. Rebuild the core (npm run build) or reinstall the package, then restart turri.",
+      { cause },
+    );
+    this.name = "PromptError";
+  }
+}
 
 /** What a prompt needs from the code, by name: a text to put in, or a flag that keeps a passage. */
 export type PromptValueKind = "text" | "flag";
@@ -60,17 +72,24 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
 const VALUE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const TAG = /\\\{\{|\{\{(!--[\s\S]*?--|[^{}]*)\}\}/g;
 
-/** The prompts in the folder `dir` - a path, or a `file:` URL - each read and parsed once. */
+/** Read the entire folder once, including partials a rare failure might first use hours later. */
 export function promptLibrary(dir: string | URL): PromptLibrary {
   const folder = typeof dir === "string" ? pathToFileURL(dir.endsWith("/") || dir.endsWith("\\") ? dir : `${dir}/`) : dir;
   const templates = new Map<string, Template>();
+  const sources = new Map<string, string>();
+  for (const file of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".md")) continue;
+    const name = file.slice(0, -3).replaceAll("\\", "/");
+    if (NAME.test(name)) sources.set(name, readFileSync(new URL(`${name}.md`, folder), "utf8").replace(/\r\n/g, "\n"));
+  }
 
   const load = (name: string, including: string[] = []): Template => {
     const cached = templates.get(name);
     if (cached !== undefined) return cached;
     if (!NAME.test(name)) throw new Error(`prompt ${JSON.stringify(name)}: a prompt is named by its path in its folder, lowercase, without .md`);
     if (including.includes(name)) throw new Error(`prompt ${name} includes itself: ${[...including, name].join(" > ")}`);
-    const source = readFileSync(new URL(`${name}.md`, folder), "utf8").replace(/\r\n/g, "\n");
+    const source = sources.get(name);
+    if (source === undefined) throw new Error(`prompt ${name}: missing from the prompt snapshot`);
     const template = parse(name, source, (partial) => load(partial, [...including, name]));
     templates.set(name, template);
     return template;
@@ -124,11 +143,23 @@ export function promptLibrary(dir: string | URL): PromptLibrary {
   };
 }
 
-const library = promptLibrary(PROMPTS_URL);
+function corePrompts(): PromptLibrary {
+  try {
+    return promptLibrary(PROMPTS_URL);
+  } catch (error) {
+    throw new PromptError(error);
+  }
+}
+
+const library = corePrompts();
 
 /** The prompt `name` in `genome/prompts`, rendered with `values`: every value it uses, and none it does not. */
 export function formatPrompt(name: string, values?: PromptValues): string {
-  return library.render(name, values);
+  try {
+    return library.render(name, values);
+  } catch (error) {
+    throw new PromptError(error);
+  }
 }
 
 /** The values the prompt `name` in `genome/prompts` needs, by name. */

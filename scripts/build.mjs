@@ -21,3 +21,5 @@ function copyAssets(dir) {
   }
 }
 copyAssets(src);
+// Keep a compiled checkout independent of edits to the source templates between builds.
+cpSync(join(root, "genome", "prompts"), join(dist, "genome", "prompts"), { recursive: true });

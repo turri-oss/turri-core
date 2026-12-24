@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFORMANCE_SCRIPT, writePlain, writeTestScripts } from "../support/index.ts";
+import * as promptsApi from "../../src/prompts/index.ts";
+import { createJobRegistry } from "../../src/pulses/jobs.ts";
 
 /**
  * The static checks a unit testing script runs with its tests, with real scripts on this machine. The script is a
@@ -91,6 +93,30 @@ afterEach(() => {
 });
 
 describe("the static checks a unit testing script runs", () => {
+  it("stops an incompatible core before the first agent turn without retrying, diagnosing or repairing the project", async () => {
+    const render = promptsApi.formatPrompt;
+    const spy = vi
+      .spyOn(promptsApi, "formatPrompt")
+      .mockImplementation((name, values) => (name === "regenerate/test-scripts-failure" ? render(name, { ...values, obsolete: "80" }) : render(name, values)));
+    const diagnose = vi.fn(async () => "unexpected diagnosis");
+    const repair = vi.fn(async () => undefined);
+    const registry = createJobRegistry({ retries: 1, diagnose, repair });
+    const run = vi.fn(async () => ({ report: (await regenerate()).response }));
+    try {
+      const job = registry.start({ kind: "regenerate", summary: "app.plain", run });
+      const done = await registry.wait(job.id);
+      expect(done).toMatchObject({ status: "failed", failedForGood: true });
+      expect(done.error).toContain("prompt regenerate/test-scripts-failure: given obsolete, which it does not use");
+      expect(done.error).toContain("restart turri");
+      expect(run).toHaveBeenCalledOnce();
+      expect(prompts).toEqual([]);
+      expect(repair).not.toHaveBeenCalled();
+      expect(diagnose).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("are the script's own: the coding agent has no tool of their own, and is told the formatting is its to run", async () => {
     expect(STATIC_CHECKS_FAILED).toBe(80);
     turn = (prompt) => (prompt === BEGIN ? { "app.py": "def value():\n    return 1\n", "test_app.py": PASSING_TEST } : undefined);

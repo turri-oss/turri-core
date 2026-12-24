@@ -646,6 +646,13 @@ export function scriptFailure(run: ScriptRun, what: string): string {
   });
 }
 
+/** Exercise both correction contracts against the snapshot before spending a turn. No script is run. */
+export function checkFailurePrompts(): void {
+  const probe = { command: "", exitCode: STATIC_CHECKS_FAILED, output: "", timeoutMs: 0 };
+  scriptFailure(probe, "unit testing");
+  scriptFailure({ ...probe, timedOut: true }, "conformance testing");
+}
+
 /** How many rounds running the same failure, taken the same way, is nothing changing. */
 export const STUCK_ROUNDS = 3;
 

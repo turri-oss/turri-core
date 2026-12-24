@@ -2,6 +2,7 @@ import { withActivity, type ActivitySink } from "../context/index.ts";
 import type { ScriptFault } from "../healing/index.ts";
 import { firstLine, healing, record, type LedgerPlace } from "../ledger/index.ts";
 import { MissingBaseFolderError } from "../project/index.ts";
+import { PromptError } from "../prompts/index.ts";
 import { describeEnvironmentError, EnvironmentError, missingCredentials, withPulse } from "../sandbox/index.ts";
 import type { Job, JobOutcome, JobRegistryOptions, StartJobInput } from "./jobs.ts";
 
@@ -153,9 +154,8 @@ type AttemptResult = { outcome: JobOutcome; error?: never } | { error: unknown; 
 async function retryFailure(attempts: GuardedAttempts, failures: string[], result: AttemptResult, repaired: Repair): Promise<"retry" | "repaired"> {
   const { job, place, sink, retries } = attempts;
   const { error, outcome } = result;
-  // What the person alone can put right, found before the pulse starts - a base folder that is not there: no
-  // retry, repair or diagnosis would find it otherwise, so the pulse fails for good at once, saying what to do.
-  if (error instanceof MissingBaseFolderError) {
+  // Neither a retry nor a model diagnosing the project's scripts can fix the core or a missing base folder.
+  if (error instanceof MissingBaseFolderError || error instanceof PromptError) {
     job.failedForGood = true;
     throw error;
   }

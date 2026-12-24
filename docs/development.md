@@ -141,6 +141,8 @@ Suites are independent entry points discovered by Vitest. They can import and mo
 
 What turri's agents are told - each agent's task, the notes the harness sends it as it works, the chat's and the sentinel's system prompts, the instructions compaction follows - is written in `genome/prompts/`, one Markdown file a prompt, by area: `agent/` for what every agent is told, then `regenerate/`, `capture/` and so on. The code decides what an agent is told and works out the values; the files say it. A tool's description and its parameters are still written beside the tool, and so are a tool's results and turri's errors.
 
+The prompt library snapshots all prompt sources and partials when the core loads it, then parses each on first use. A running process keeps that snapshot. Source mode reads `genome/prompts/`; the compiled core reads its own `dist/genome/prompts/` copy from `npm run build`. Restart after editing prompts, rebuilding first for compiled use. Both agent profiles check their correction prompts before opening the agent. Prompt errors are installation or programming errors, so a pulse stops without retrying or attempting to repair the project.
+
 The code formats a prompt with `formatPrompt(name, values)` (`src/prompts/prompts.ts`), its name its path there without `.md`: `formatPrompt("regenerate/fix-method", { unitTests: true, ... })`. A prompt is a template in a small subset of Handlebars, so the file reads as the text the agent gets:
 
 - `{{name}}` - a text value, put in as it is.

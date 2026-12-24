@@ -2,7 +2,7 @@ import { ask, confinedTools, createExecutor, createServiceTools, createWebTools,
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
 import { notesForSession } from "./notes.ts";
 import { createWorkLedger } from "./submit-work.ts";
-import { createLoopWatch } from "./test-scripts.ts";
+import { checkFailurePrompts, createLoopWatch } from "./test-scripts.ts";
 import { CODER_COMPACTION, CONFORMANCE_COMPACTION } from "./compaction.ts";
 
 type ExecutorOptions = Parameters<typeof createExecutor>[0];
@@ -51,6 +51,7 @@ export class PulseAgentSession {
   async open(input: AgentTask) {
     const cwd = this.#cwd;
     const coding = this.#role === "coding";
+    checkFailurePrompts();
     const fence = this.#fence;
     const services = this.#services;
     const conflict = input.conflict ? [input.conflict] : [];

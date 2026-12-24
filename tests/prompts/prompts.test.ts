@@ -64,6 +64,21 @@ describe("a prompt template", () => {
     expect(prompts.partials("task")).toEqual(["shared/rules"]);
   });
 
+  it("keeps the failure prompt and its partials from startup even before their first use", () => {
+    const name = "regenerate/test-scripts-failure";
+    const prompts = library({
+      [name]: "Exit {{staticChecksFailed}}: {{> regenerate/findings}}",
+      "regenerate/findings": "{{output}}",
+    });
+    const dir = dirs.at(-1)!;
+    // A checkout changes during a pulse. The already loaded caller still supplies the original arguments.
+    writeFileSync(join(dir, "regenerate", "test-scripts-failure.md"), "Exit 80: {{output}}");
+    rmSync(join(dir, "regenerate", "findings.md"));
+    const values = { staticChecksFailed: "80", output: "complexity exceeded" };
+    expect(prompts.render(name, values)).toBe("Exit 80: complexity exceeded");
+    expect(() => promptLibrary(dir).render(name, values)).toThrow(/given staticChecksFailed, which it does not use/);
+  });
+
   it("stands a partial alone on its line for the line: indented as its tag, and gone when it renders nothing", () => {
     const prompts = library({ list: "{{#if any}}\n- one\n- two\n{{/if}}\n", task: "Items:\n  {{> list}}\nEnd.\n" });
     expect(prompts.render("task", { any: true })).toBe("Items:\n  - one\n  - two\nEnd.");

@@ -16,9 +16,9 @@ vi.mock("node:fs", async (importOriginal) => {
       before("stat", path);
       return fs.statSync(path);
     },
-    readdirSync(path: string) {
-      before("readdir", path);
-      return fs.readdirSync(path);
+    readdirSync(...args: Parameters<typeof fs.readdirSync>) {
+      before("readdir", args[0]);
+      return fs.readdirSync(...args);
     },
     readFileSync(path: string, encoding?: BufferEncoding) {
       before("read", path);
