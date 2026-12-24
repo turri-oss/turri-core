@@ -31,7 +31,7 @@ const FAILURE_LINE =
   /FAIL|ERROR|Error:|Exception|Traceback|Assertion|AssertionError|expected|Caused by|panicked|✗|✕|×|<<<|BUILD (SUCCESS|FAILURE)|Tests run:|tests? (passed|failed)|\d+ (passed|failed)|Ran \d+ tests?|^(OK|FAILED)\b/;
 const LOG_NOISE = /^\S*\s*\S*\s*(DEBUG|TRACE)\b|^\[?(DEBUG|TRACE)\]?\s/;
 
-export function shownTestOutput(text: string, log?: string): string {
+export function shownTestOutput(text: string, log?: string, canRead = true): string {
   if (text.length <= TEST_OUTPUT_WHOLE) return text;
   const lines = text.split("\n");
   const keep = new Set<number>();
@@ -57,7 +57,9 @@ export function shownTestOutput(text: string, log?: string): string {
   if (body.length > TEST_OUTPUT_WHOLE) body = `... [the start cut] ...\n${body.slice(-TEST_OUTPUT_WHOLE)}`;
   const where =
     log !== undefined
-      ? `the whole is kept as \`${basename(log)}\`: call read_output with that id for the rest - it is not a file in your folder`
+      ? !canRead
+        ? `retained output id: \`${basename(log)}\``
+        : `the whole is kept as \`${basename(log)}\`: call read_output with that id for the rest - it is not a file in your folder`
       : "the rest was not kept";
   return `[turri: the run printed ${lines.length} lines; shown are its failures, its counts and its end - ${where}]\n${body}`;
 }

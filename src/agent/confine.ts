@@ -27,7 +27,7 @@ import {
 import { Type } from "typebox";
 import { formatPrompt } from "../prompts/index.ts";
 import { CODE_MAP_FILE, commandTimeoutMs, NOTES_FILE, projectDirOf, RECORD_FILE, TAKE_OUT_FILE, walledOff } from "../project/index.ts";
-import { keptShellOutput, outputsDir, readOutputTool } from "./outputs.ts";
+import { keptShellOutput, outputsDir, readOutputTool, truncateOutput } from "./outputs.ts";
 import { reportLogNote } from "../context/index.ts";
 
 /**
@@ -343,6 +343,25 @@ export function hostBashOperations(shell: AgentShell, limitMs: number = COMMAND_
       return { exitCode: result.exitCode };
     },
   };
+}
+
+/** The minimal agent's only workspace interface, on the same command check, OS sandbox and audit as other roles. */
+export function pulseShell(workdir: string, write: string[], resources: string) {
+  const shell = agentShell({ workdir, read: [...write, resources], write }, { busy: anotherPulseIn });
+  reportLogNote(`  ${shell.description}`);
+  const limit = commandTimeoutMs(projectDirOf(workdir));
+  return defineTool({
+    name: "bash",
+    label: "Bash",
+    description: `Run a shell command in the working folder. Returns exit status and combined output (last 60,000 characters). Default timeout ${limit / 1000}s.`,
+    promptSnippet: "Inspect, edit and run code in the workspace",
+    parameters: Type.Object({ command: Type.String(), timeout: Type.Optional(Type.Number({ minimum: 1, description: "Seconds" })) }),
+    async execute(_id, { command, timeout }, signal) {
+      const timeoutMs = timeout === undefined ? limit : Math.min(timeout * 1000, Math.max(limit, MAX_COMMAND_TIMEOUT_MS));
+      const { exitCode, output } = await shell.run(command, { signal, timeoutMs });
+      return { content: [{ type: "text" as const, text: `Exit ${exitCode}\n${truncateOutput(output)}` }], details: { exitCode } };
+    },
+  });
 }
 
 export function confinedTools(c: Confinement): ConfinedTools {

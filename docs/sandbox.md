@@ -4,6 +4,8 @@ A regenerating agent is building one module. It has no business reading \*\*\*pl
 
 ## What an agent can reach
 
+With the [minimal profile](regenerating.md#agent-profiles), the coding and conformance agents use only sandboxed `bash` for workspace operations. The same read and write roots, command checks, environment, OS sandbox and audit apply. The shell returns the last 60,000 characters; the agent can narrow a command or redirect it to a file in its workspace. Dedicated file, service, output, web and environment-report tools below are for roles equipped with them in the standard profile.
+
 The agent shell uses the `PATH` turri started with, in the same order. It does not search the project for extra tools. Activated environments come through their toolchain variables (`VIRTUAL_ENV`, `CONDA_PREFIX`, `GEM_HOME`); a `node_modules/.bin` entry already on `PATH` gives the shell read access to its packages too. Run installed tools by name, just as in the launching shell.
 
 Each agent's file tools reach its own module and only the parts its role needs:

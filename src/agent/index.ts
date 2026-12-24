@@ -1,5 +1,5 @@
 export { DECLINED, isChat, runAsk, type AskUser, type AskUserIO, type AskUserRequest, type DialogAsked } from "./ask.ts";
-export { confinedTools, createDeleteTool } from "./confine.ts";
+export { pulseShell, confinedTools, createDeleteTool } from "./confine.ts";
 export { keepTestOutput, shownTestOutput, truncateOutput } from "./outputs.ts";
 export {
   ask,
