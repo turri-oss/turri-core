@@ -3,27 +3,22 @@ import { basename, join } from "node:path";
 import { stdlibCatalogue } from "../plain/index.ts";
 import { formatPrompt } from "./prompts.ts";
 
-/**
- * The ***plain authoring rules.
- *
- * These are loaded in full into every session's system prompt. They are large - around
- * 40k tokens - and that is the deliberate trade: a rule the model has to decide to go and
- * read is a rule it can skip, and these govern every memento this project writes.
- */
-export function loadRules(rulesDir: string, off: readonly string[] = []): Array<{ name: string; content: string }> {
-  let entries: string[];
+/** The minimal chat lists the same enabled rules the full prompt loads, without reading their bodies. */
+export function ruleFiles(rulesDir: string, off: readonly string[] = []): string[] {
   try {
     // A project's config.turri.yaml can leave rules out (rules-off): by name, with or without .md.
     // Older projects may still use the former names of the three concision rules.
     const left = new Set(off.map((name) => name.replace(/\.md$/, "").replace(/^concise-specs(?=-|$)/, "concise-memento")));
-    entries = readdirSync(rulesDir)
+    return readdirSync(rulesDir)
       .filter((entry) => entry.endsWith(".md") && !left.has(basename(entry, ".md")))
       .sort();
   } catch {
     return [];
   }
+}
 
-  return entries.map((entry) => {
+export function loadRules(rulesDir: string, off: readonly string[] = []): Array<{ name: string; content: string }> {
+  return ruleFiles(rulesDir, off).map((entry) => {
     const name = basename(entry, ".md");
     const content = readFileSync(join(rulesDir, entry), "utf8").trim();
     // The standard library's rule carries what is in it, read from the templates themselves.

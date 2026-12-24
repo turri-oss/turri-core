@@ -147,11 +147,15 @@ export function sessionLaunchesOf(jobs: JobRegistry): SessionLaunches | undefine
   return sessionLaunches.get(jobs);
 }
 
-export function captureOf(ctx: ExtensionContext): ChatMessageMap[typeof CAPTURE_MESSAGE] | undefined {
+export function captureOf(ctx: ExtensionContext, unfinishedOnly = false): ChatMessageMap[typeof CAPTURE_MESSAGE] | undefined {
   const entries = ctx.sessionManager.getBranch();
   for (let at = entries.length - 1; at >= 0; at -= 1) {
     const entry = entries[at]!;
     if (isChatEntryOf(entry, CAPTURE_MESSAGE)) return entry.details;
+    if (unfinishedOnly && entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "submit_capture") {
+      const details = entry.message.details as { report?: string } | undefined;
+      if (!entry.message.isError && details?.report) return undefined;
+    }
   }
   return undefined;
 }

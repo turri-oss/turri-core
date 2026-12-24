@@ -100,7 +100,7 @@ A skill is found once, as turri starts: one added while it runs is there the nex
 
 ## Rules
 
-`genome/rules/` holds the \*\*\*plain authoring rules. Every rule, in full, is appended to the system prompt of the conversation and of the agents that write \*\*\*plain - never of the ones that write code. The block is byte-identical every time, so it sits inside the cached prefix - but it is ~40k tokens. The trade is deliberate: a rule the model has to decide to go and read is a rule it can skip. `src/rules.ts` is where to change it.
+`genome/rules/` holds the \*\*\*plain authoring rules. By default the conversation and agents writing \*\*\*plain receive the enabled rules in full, in a stable block for prompt caching. The [minimal chat](chats.md#minimal-chat) lists the enabled files instead. The skill agents still get the full rules. `src/prompts/rules.ts` selects the files for both forms.
 
 ## Trying the gate semantics
 

@@ -55,7 +55,7 @@ export const NEW_PROJECT = formatPrompt("chat/new-project");
 export const CAPTURE_HINT = formatPrompt("chat/new-project-capture");
 
 export function conversationSystemPrompt(base: string, host: TurriHost, blocks: string[], chat: string): string {
-  const prompt = [base, conversationIdentity(host.surface), ...blocks].filter((part) => part !== "").join("\n\n");
+  const prompt = [base, ...blocks].filter((part) => part !== "").join("\n\n");
   return host.systemPrompt !== undefined ? host.systemPrompt(prompt, chat) : prompt;
 }
 

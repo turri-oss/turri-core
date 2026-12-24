@@ -75,14 +75,20 @@ function normalised(text: string): string {
     .replaceAll(chatRulesBlock(), "<the ***plain rules>")
     .replaceAll(project, "<project>")
     .replaceAll(PACKAGE_ROOT, "<turri-core>")
+    .replaceAll(PACKAGE_ROOT.replaceAll("\\", "/"), "<turri-core>")
     .replaceAll(homedir(), "<home>");
 }
 
 /** The system prompt a turn of the chat is sent, as pi asks each before_agent_start handler in turn. */
-async function systemPromptOf(handlers: Map<string, Handler[]>): Promise<string> {
-  const event = { systemPrompt: "<pi's own system prompt>", systemPromptOptions: { skills: [] as unknown[] } };
+async function systemPromptOf(handlers: Map<string, Handler[]>, options: { capture?: boolean; branch?: unknown[]; tools?: string[] } = {}): Promise<string> {
+  const event = {
+    systemPrompt: "<pi's own system prompt>",
+    systemPromptOptions: { skills: [] as unknown[], selectedTools: options.tools ?? ["read", "bash", "write", "edit"] },
+    ...(options.capture ? { messageType: "custom", message: { customType: "turri_capture" } } : { messageType: "user" }),
+  };
+  const ctx = { ...contextOf(), sessionManager: { getBranch: () => options.branch ?? [], getEntries: () => options.branch ?? [] } };
   for (const handler of handlers.get("before_agent_start") ?? []) {
-    const result = (await handler(event, contextOf())) as { systemPrompt?: string } | undefined;
+    const result = (await handler(event, ctx)) as { systemPrompt?: string } | undefined;
     if (result?.systemPrompt !== undefined) event.systemPrompt = result.systemPrompt;
   }
   return event.systemPrompt;
@@ -122,6 +128,53 @@ const SHAPES = {
 } as const;
 
 describe("what the model reads", () => {
+  it("switches the person's brief live while keeping capture, the sentinel and chats without file access on full rules", async () => {
+    const session = createTurriCore({ ...SHAPES.host.host, systemPrompt: (text) => `${text}\nHost instructions.` }, {});
+    const chats: Array<ReturnType<typeof recordingPi>> = [];
+    session.setDriver({
+      create: async () => {
+        const made = recordingPi();
+        chats.push(made);
+        await session.extension(made.pi);
+      },
+      dispose: async () => {},
+    });
+    try {
+      await session.open();
+      const { handlers, tools } = chats[0]!;
+      const initial = await systemPromptOf(handlers);
+      const declarations = toolsText(tools);
+      const config = join(project, "config.turri.yaml");
+      const minimal = "experimental:\n  minimal-chat: true\n";
+      writeFileSync(config, minimal);
+      const brief = await systemPromptOf(handlers);
+      expect(brief.length).toBeLessThan(initial.length / 10);
+      expect(brief).not.toContain("<plain-rules>");
+      expect(brief).toContain("module-structure.md");
+      expect(brief).toContain("Conformance is off");
+      expect(brief).toContain(SHAPES.host.host.surface);
+      expect(brief).toContain("Host instructions.");
+      expect(toolsText(tools)).toBe(declarations);
+      await expect(normalised(brief)).toMatchFileSnapshot("./__snapshots__/prompts/minimal-chat.prompt.txt");
+      writeFileSync(config, minimal + "rules-off: [stdlib, concise-specs.md]\nconformance-tests: true\n");
+      const revised = await systemPromptOf(handlers);
+      expect(revised).not.toMatch(/stdlib\.md|concise-memento\.md/);
+      expect(revised).toContain("Conformance is enabled");
+      const capture = { type: "custom_message", customType: "turri_capture", details: { root: project, plainDir: project } };
+      const done = { type: "message", message: { role: "toolResult", toolName: "submit_capture", details: { report: "report.md" } } };
+      for (const options of [{ capture: true }, { branch: [capture] }, { tools: ["parse"] }]) {
+        expect(await systemPromptOf(handlers, options)).toContain("<plain-rules>");
+      }
+      expect(await systemPromptOf(handlers, { branch: [capture, done] })).toBe(revised);
+      await session.open({ hidden: true, role: "sentinel" });
+      expect(await systemPromptOf(chats[1]!.handlers)).toContain("<plain-rules>");
+      writeFileSync(config, "conformance-tests: false\n");
+      expect(await systemPromptOf(handlers)).toBe(initial);
+    } finally {
+      await session.dispose();
+    }
+  });
+
   for (const [shape, { host }] of Object.entries(SHAPES)) {
     it(`in a ${shape}'s chat and its sentinel`, async () => {
       const session = createTurriCore(host, {});

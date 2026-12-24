@@ -1,5 +1,5 @@
 import { resolve, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { applyBedrockRegion } from "../models/index.ts";
 import { createSubagentRegistry, subagentTool } from "../capture/index.ts";
 import { askUserVia, chatAskUserTool, NO_USER_ANSWER, type Exchange } from "./chat-ask.ts";
@@ -31,6 +31,7 @@ import {
   projectConfigBlock,
   turnOnConformance,
   withGlobalAgents,
+  conversationIdentity,
   conversationSystemPrompt,
   NEW_PROJECT,
   CAPTURE_HINT,
@@ -38,6 +39,7 @@ import {
 } from "./chat-context.ts";
 import {
   sendChatMessage,
+  CAPTURE_MESSAGE,
   SPEC_CONFLICT_MESSAGE,
   SENTINEL_PULSE_MESSAGE,
   SENTINEL_CHECK_MESSAGE,
@@ -51,6 +53,7 @@ import { type HarnessFollower, type NothingSent, nothingSent, followHarnessModel
 import { supersededByTurri } from "./chat-skills.ts";
 import {
   plannedLoop,
+  captureOf,
   sessionLaunchesOf,
   sessionLoop,
   shownJobs,
@@ -81,6 +84,7 @@ import {
   isTestingScriptName,
 } from "../project/index.ts";
 import { loadRules } from "../prompts/index.ts";
+import { minimalChatBrief } from "../profiles/index.ts";
 import { type Job, type JobRegistry, createJobRegistry, failureEvidence, describeModules, didNotPass, testingScriptChanged } from "../pulses/index.ts";
 import {
   sweepOrphanedGroups,
@@ -557,16 +561,10 @@ function connectChat(pi: ExtensionAPI, session: TurriCore, link: ChatLink, harne
 
 function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, discoveredSkills: SkillCatalogue, sentinelTools: ToolDefinition[] | undefined) {
   const { cwd, host } = session;
-  // The ***plain rules go into the system prompt in full, every turn. The block is
-  // identical each time, so it sits inside the cached prefix rather than invalidating it.
-  // With them, the instruction to do turri's work with its tools rather than its command
-  // line - enforced below, not only asked for.
-  const rules = loadRules(join(PACKAGE_ROOT, "genome", "rules"), readProjectConfig(cwd).rulesOff ?? []);
-  // Laid out again once rules-off changes - /settings changes it as turri runs - and the same block in between.
-  let rulesKept = { off: (readProjectConfig(cwd).rulesOff ?? []).join(","), block: chatRulesBlock(rules) };
-  const rulesBlock = (): string => {
-    const off = readProjectConfig(cwd).rulesOff ?? [];
-    if (off.join(",") !== rulesKept.off) rulesKept = { off: off.join(","), block: chatRulesBlock(loadRules(join(PACKAGE_ROOT, "genome", "rules"), off)) };
+  // Only assemble the full reference for chats that use it. Reuse it until rules-off changes.
+  let rulesKept: { off: string; block: string } | undefined;
+  const rulesBlock = (off: string[] = []): string => {
+    if (off.join(",") !== rulesKept?.off) rulesKept = { off: off.join(","), block: chatRulesBlock(loadRules(join(PACKAGE_ROOT, "genome", "rules"), off)) };
     return rulesKept.block;
   };
   // What the project's config.turri.yaml says, read afresh every turn: the agent answers from it, and
@@ -589,11 +587,12 @@ function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, 
         const names = leftOut.map((skill) => skill.name);
         ctx.ui.notify(
           `turri left out ${names.length} of pi's skills it has already - ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", ..." : ""}: ` +
-            "the ***plain reference is in its prompt, and it runs its own skills with cultivate.",
+            "turri supplies the ***plain reference and runs its own skills with cultivate.",
           "info",
         );
       }
     }
+    const config = readProjectConfig(cwd);
     if (sentinelTools !== undefined) {
       const prompt = [
         event.systemPrompt,
@@ -602,29 +601,42 @@ function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, 
           ...(host.sentinel?.surface !== undefined ? { surface: host.sentinel.surface } : {}),
         }),
         projectConfigBlock(cwd),
-        rulesBlock(),
+        rulesBlock(config.rulesOff),
       ].join("\n\n");
       return { systemPrompt: host.systemPrompt !== undefined ? host.systemPrompt(prompt, chat) : prompt };
+    }
+    const ends = pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true);
+    const conformance = conformanceTestsOnIn(cwd);
+    if (config.experimental?.minimalChat && useRuleIndex(event, ctx)) {
+      return { systemPrompt: conversationSystemPrompt(event.systemPrompt, host, [minimalChatBrief(config, conformance, host.surface), ends], chat) };
     }
     return {
       systemPrompt: conversationSystemPrompt(
         event.systemPrompt,
         host,
         [
+          conversationIdentity(host.surface),
           TOOLS_NOT_CLI,
           NEW_PROJECT,
           CAPTURE_HINT,
-          pulseEndsBlock(session.sentinelOn(), host.pulseEndsShown === true),
+          ends,
           // Conformance tests - what they are, whether they are on here, and how they are turned on: every turn, read afresh.
-          conformanceBlock(conformanceTestsOnIn(cwd)),
+          conformanceBlock(conformance),
           projectConfigBlock(cwd),
           machineBlock(cwd, machine.now()),
-          rulesBlock(),
+          rulesBlock(config.rulesOff),
         ],
         chat,
       ),
     };
   });
+}
+
+/** Capture promises the full rules, including on the first turn before its brief enters the transcript. */
+function useRuleIndex(event: BeforeAgentStartEvent, ctx: ExtensionContext): boolean {
+  if (event.messageType === "custom" && event.message.customType === CAPTURE_MESSAGE) return false;
+  const tools = event.systemPromptOptions.selectedTools;
+  return tools.some((name) => name === "read" || name === "bash" || name === "powershell") && !captureOf(ctx, true);
 }
 
 function registerModelGuards(pi: ExtensionAPI, harness: HarnessFollower, host: TurriHost, chat: string) {

@@ -23,6 +23,12 @@ Each finished pulse appears in the session's notifications, and any pulse that f
 
 What turri tells a chat's agent itself - a pulse that ended, the sentinel's conclusion, a launch, the notice you answered - is a hidden message the model reads inside a `<turri-note>`. pi gives the model every such message as the person's; one told with no turn of its own (a pulse end or conclusion a front end shows itself) goes with your next message, in the same turn, and without the note the model read your words as turri's. The transcript keeps the message as it was sent.
 
+## Minimal chat
+
+`/settings experimental.minimal-chat true` gives the conversation's model a shorter system prompt from the next message. Instead of putting every authoring rule in every request, turri lists the enabled files in its own `genome/rules/` folder. The model decides which to read with its existing file tools. The rules still apply, but it can miss a relevant one. The brief points to `settings` and `doctor` for configuration and machine details and keeps the project's conformance choice, pulse notifications and the host's instructions.
+
+This changes the conversation prompt only. Its model, thinking level, tools and history stay the same. A capture in progress, the sentinel and a chat without a file reader or shell get the full reference. Skills and sub-agents keep their own prompts. For a clean comparison, open a fresh chat for each setting: changing the setting does not remove earlier messages or tool results. See [configuration](config.md#experimental-agent-profile).
+
 ## In the terminal
 
 | | |
