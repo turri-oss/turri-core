@@ -206,6 +206,10 @@ export interface ProjectConfig {
     conformanceTests?: boolean;
     conformanceTestsScript?: string;
     debug?: boolean;
+    experimental?: {
+        minimalHarness?: boolean;
+        minimalChat?: boolean;
+    };
     harnessModel?: ModelChoice;
     judgeModel?: ModelChoice;
     launchAfterPulse?: boolean;

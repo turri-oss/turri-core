@@ -12,6 +12,14 @@ function booleanSetting(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
+function experiments(value: unknown): ProjectConfig["experimental"] {
+  if (!value || typeof value !== "object") return undefined;
+  const settings: NonNullable<ProjectConfig["experimental"]> = {};
+  if ("minimal-harness" in value && typeof value["minimal-harness"] === "boolean") settings.minimalHarness = value["minimal-harness"];
+  if ("minimal-chat" in value && typeof value["minimal-chat"] === "boolean") settings.minimalChat = value["minimal-chat"];
+  return Object.keys(settings).length ? settings : undefined;
+}
+
 function whatScriptsRunOn(value: unknown): "copy" | "in-place" | undefined {
   return value === "copy" || value === "in-place" ? value : undefined;
 }
@@ -66,6 +74,7 @@ function readConfigFileNow(path: string): ProjectConfig {
     codingModel: modelChoice(raw[CONFIG_KEYS.codingModel]) ?? modelChoice(raw.model),
     judgeModel: modelChoice(raw[CONFIG_KEYS.judgeModel]),
     review: booleanSetting(raw[CONFIG_KEYS.review]),
+    experimental: experiments(raw[CONFIG_KEYS.experimental]),
     mutationTesting: booleanSetting(raw[CONFIG_KEYS.mutationTesting]),
     allowToStopJobs: booleanSetting(raw[CONFIG_KEYS.allowToStopJobs]),
     launchAfterPulse: booleanSetting(raw[CONFIG_KEYS.launchAfterPulse]),

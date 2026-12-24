@@ -45,6 +45,8 @@ export type SettingValues = {
   "judge-model": string;
   module: string;
   review: boolean;
+  "experimental.minimal-harness": boolean;
+  "experimental.minimal-chat": boolean;
   "mutation-testing": boolean;
   "allow-to-stop-jobs": boolean;
   "launch-after-pulse": boolean;
@@ -190,6 +192,15 @@ function regenerationSettings() {
       unset: "the folder's .plain files",
       effect: "next-regenerate",
       projectOnly: true,
+    },
+    "experimental.minimal-harness": { about: "use the minimal coding and conformance agent profiles", kind: "boolean", unset: "false", effect: "next-pulse" },
+    "experimental.minimal-chat": {
+      about: "give the conversation a short brief and let it read the enabled authoring rules on demand",
+      kind: "boolean",
+      unset: "false",
+      effect: "next-message",
+      projectOnly: true,
+      personOnly: true,
     },
     review: { about: "whether the code and its tests are reviewed once they pass", kind: "boolean", unset: "true", effect: "next-pulse" },
     "mutation-testing": {

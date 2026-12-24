@@ -595,6 +595,16 @@ describe("the person's global config, ~/.turri/config.turri.yaml", () => {
   const global = () => join(process.env.TURRI_HOME!, "config.turri.yaml");
   afterEach(() => rmSync(global(), { force: true }));
 
+  it("inherits chat and pulse profiles independently and leaves the chat to the whole project", () => {
+    writeFileSync(global(), "experimental:\n  minimal-chat: true\n  minimal-harness: false\n");
+    writeFileSync(join(root, "config.turri.yaml"), "experimental:\n  minimal-harness: true\n");
+    writeFileSync(join(root, "config.turri.app.yaml"), "experimental:\n  minimal-chat: false\n  minimal-harness: false\n");
+    expect(readProjectConfig(root).experimental).toEqual({ minimalChat: true, minimalHarness: true });
+    expect(readProjectConfig(root, "app").experimental).toEqual({ minimalChat: true, minimalHarness: false });
+    writeFileSync(join(root, "config.turri.yaml"), "experimental:\n  minimal-chat: false\n");
+    expect(readProjectConfig(root).experimental).toEqual({ minimalChat: false, minimalHarness: false });
+  });
+
   it("is read under the project's: the project's file overrides any key of it, key by key", () => {
     writeFileSync(global(), "harness-model: anthropic/claude-opus-5-5:medium\nreview: true\ncommand-timeout: 300\nmodule: elsewhere.plain\n");
     writeFileSync(join(root, "config.turri.yaml"), "review: false\n");

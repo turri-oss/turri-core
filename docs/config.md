@@ -63,6 +63,7 @@ You can ask the chat too - "regenerate with gpt 5.5 from now on" - and its `sett
 | `agent-env`, `toolchains` | they hand the agents credentials, and folders of this machine past the [sandbox](sandbox.md) |
 | `sentinel` | it checks the chat's own work |
 | `rules-off` | it takes \*\*\*plain rules out of the chat's own prompt |
+| `experimental.minimal-chat` | it changes how the chat receives the authoring rules |
 | `ledger-keep` | the ledger is the record of what the agents did |
 
 A path it writes stays inside the project. For one pulse on another model, the chat passes `model` to `regenerate` or `conform` instead, and the config stays as it is.
@@ -72,8 +73,8 @@ Each change says when it takes effect. None needs turri started again - what tur
 | when | keys |
 | --- | --- |
 | now | `harness-model` and `models.chat` - the conversation switches to it; `parallel-jobs` - a pulse waiting for a slot starts if there is one now; `allow-to-stop-jobs` |
-| your next message | `rules-off` - for the conversation; a skill's agents from the next skill run |
-| the next pulse - one running keeps what it started with | `coding-model`, `judge-model`, every other `models.<role>`, `review`, `mutation-testing`, `turn-limit`, `command-timeout`, `compact-at`, `agent-env`, `toolchains`, `debug` |
+| your next message | `experimental.minimal-chat`, `rules-off` - for the conversation; a skill's agents from the next skill run |
+| the next pulse - one running keeps what it started with | `coding-model`, `judge-model`, every other `models.<role>`, `review`, `experimental.minimal-harness`, `mutation-testing`, `turn-limit`, `command-timeout`, `compact-at`, `agent-env`, `toolchains`, `debug` |
 | the next time the work is planned | `pulse-mode`, `max-specs-per-pulse`, `max-lines-per-pulse` |
 | the next test run - the running pulse's too | the testing scripts, `testing-scripts-run-on` |
 | the next pulse that lands - the running one too | `launch-after-pulse`, `sentinel` |
@@ -117,6 +118,8 @@ models:                              # each agent role's model, thinking and tur
 | `harness-model` | the model `turri` starts on - the one you talk to: every chat of yours is put on it as it opens and again when it changes, and sends nothing while it cannot be reached here - and, in the conversation, the planner that cuts the work into jobs (on whatever model the chat is on when it plans); under `turri regenerate`, the planner too | [pi](https://pi.dev)'s configured model |
 | `coding-model` | every regeneration: functionalities, \*\*\*plain diffs, conformance tests and the code they fix, planning \*\*\*plain diffs | `harness-model` |
 | `judge-model` | the agents that look over the work rather than do it: the reviews - of the code and its unit tests, and of the conformance tests - and the debugger. No agent is called the judge: the name is an earlier turri's | `coding-model` - the debugger: `harness-model` |
+| `experimental.minimal-harness` | use the [minimal profile](#experimental-agent-profile) for newly queued coding and conformance pulses | `false` |
+| `experimental.minimal-chat` | give the [conversation](chats.md#minimal-chat) a short brief and a list of enabled rules to read as needed | `false` |
 | `review` | `true` or `false`: whether the code and its unit tests - and the conformance tests - are reviewed once they pass: two reviews at most, the second weighed by the arbiter; off, a job lands once its tests pass. A module's first pulse of one functional spec - the project set up and the smallest thing that runs - lands on its unit tests with no review - see [regenerating the code](regenerating.md#the-code-and-its-unit-tests-are-reviewed) | `false` |
 | `mutation-testing` | `true` or `false`: whether the coding agent and the reviewer have `can_it_fail` - one change put in the code for one run of the unit testing script, to see that a test catches it; on a copy of the code, or in place and put back after the run (see [regenerating the code](regenerating.md#checking-its-own-work)). `turri regenerate --mutation-testing false` for one run | `true` |
 | `rules-off` | a list of rule names - `integrations`, `concise-memento`, the files of `genome/rules/` without `.md` - left out of the conversation's prompt and every \*\*\*plain-writing agent's: a rule this project's own skills or AGENTS.md replace, such as one that says to probe a live API before any \*\*\*plain is written. `turri login` writes it with `integration-embedded`, `integration-embedded-testing` and `integration-standalone` - take them out when the project writes an integration against a REST API. The project's alone | none |
@@ -148,6 +151,27 @@ models:                              # each agent role's model, thinking and tur
 | `testing-scripts-run-on` | what the testing scripts run on - always on this machine, in your environment. `in-place`: the real build and tests folders (`build-into:` codebases included, so existing installed dependencies and incremental build caches are reused in place), the script at its own path, from the project - so a script that finds a host codebase from its own path finds it. `copy`: a fresh copy of the code, staged in `plain_modules/.turri/scripts/` (or `.turri/scripts/` under `build-into:`, leaving out the \*\*\*plain project and conformance tests folder), with the script copied beside it. `can_it_fail` works on either: on a copy it changes the copy, in place the code itself for the one run, put back after it (see [the testing scripts](regenerating.md#the-testing-scripts)) | `in-place` |
 
 Keys are written with dashes; underscores are read the same (`mutation_testing`). A key turri does not know is ignored - another tool's `config.yaml`, read while it is the old file, may carry several - and so is a value of the wrong type, as if it were not there. `model:`, from before there were separate models, is read as `coding-model`.
+
+## Experimental agent profile
+
+To try the minimal profile everywhere, add this to `~/.turri/config.turri.yaml` or use `/settings --global experimental.minimal-harness true`:
+
+```yaml
+experimental:
+  minimal-harness: true
+```
+
+The same key in a project's `config.turri.yaml` overrides the global one. The selected module config wins over both. Set it to `false` to use the standard profile, or unset it to inherit. The choice is pinned when the pulse is queued, including its retries. Previews use the current choice. Changing the setting does not regenerate existing work.
+
+The [agent profiles](regenerating.md#agent-profiles) change the tools and guidance of the agents that do the work. `models:`, `review:` and `conformance-tests:` remain independent. `mutation-testing:` still applies to the unit reviewer in either profile.
+
+The chat is a separate experiment. Set `/settings --global experimental.minimal-chat true` for all projects, or `/settings experimental.minimal-chat true` for this project. Only the person changes it, and a module cannot override it. It takes effect on the next message. The two flags inherit independently, so you can enable either one or both in the same block:
+
+```yaml
+experimental:
+  minimal-harness: true
+  minimal-chat: true
+```
 
 ## Models per role
 

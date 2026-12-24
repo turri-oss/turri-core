@@ -20,8 +20,10 @@ describe("the quick start config", () => {
     const text = formatQuickStartConfig({ harness, coding, strong });
     expect(load(text)).not.toHaveProperty("models");
     expect(load(text)).not.toHaveProperty("judge-model");
-    const enabled = text.replace(/^# (?=judge-model:|models:|  [a-z-]+:)/gm, "");
+    expect(load(text)).not.toHaveProperty("experimental");
+    const enabled = text.replace(/^# (?=experimental:|judge-model:|models:|  [a-z-]+:)/gm, "");
     expect(load(enabled)).toMatchObject({
+      experimental: { "minimal-harness": false, "minimal-chat": false },
       "judge-model": `${strong}:high`,
       models: {
         default: coding,
