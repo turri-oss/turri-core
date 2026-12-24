@@ -1,0 +1,9 @@
+---
+module: context
+func_id: identify-client
+---
+
+***conformance tests***
+
+# clear-registration
+Registering `desk` version `2` with no revision and an unchanged working tree makes :Context: report `desk`, `2`, null commit and false dirty state. Clearing the registration restores the original core identity named `@turri-dev/core`.

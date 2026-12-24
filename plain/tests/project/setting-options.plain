@@ -1,0 +1,9 @@
+---
+module: project
+func_id: setting-options
+---
+
+***conformance tests***
+
+# filter-folders
+With only directories src, .tmp and node_modules and files .env.dev and .env, :Project: offers test folders src then tests and dotenv files .env then .env.dev.

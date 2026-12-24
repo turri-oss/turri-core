@@ -1,0 +1,9 @@
+---
+module: ledger
+func_id: start-debug-log
+---
+
+***conformance tests***
+
+# session-log
+With debug enabled, :Ledger: starts session `test agent` in a project containing `plain_modules`. Session lookup returns the same log in the project's debug directory with suffix `-test-agent.log`. It contains system prompt `Rules`, prompt 1 `Hello` and note `Ready` in order.

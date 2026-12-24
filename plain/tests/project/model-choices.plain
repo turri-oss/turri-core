@@ -1,0 +1,9 @@
+---
+module: project
+func_id: model-choices
+---
+
+***conformance tests***
+
+# retain-version
+Taking only the identifier from `p/m:0` with the `:low` suffix and inheriting it into `:high` formats as `p/m:0` followed by `:high`.

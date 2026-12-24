@@ -1,0 +1,9 @@
+---
+module: project
+func_id: locate-scenario-files
+---
+
+***conformance tests***
+
+# scenario-owner
+With just `tests/app/open.plain` under `tests`, :Project: lists that absolute path for `app.plain` and identifies its owner as `app` with that module's source path.

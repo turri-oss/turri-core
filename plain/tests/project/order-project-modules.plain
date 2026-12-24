@@ -1,0 +1,9 @@
+---
+module: project
+func_id: order-project-modules
+---
+
+***conformance tests***
+
+# order-selection
+Ordering `app.plain`, `core.plain`, `app.plain` with `app` based on `core` returns the absolute paths of `core.plain` then `app.plain` once each.

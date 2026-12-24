@@ -1,0 +1,9 @@
+---
+module: project
+func_id: diagnose-testing-gaps
+---
+
+***conformance tests***
+
+# first-missing-step
+With conformance enabled, one scenario for `app:open`, no test requirements and no scripts, :Project: names `app:open` and reports test requirements first, followed by the conformance testing script.

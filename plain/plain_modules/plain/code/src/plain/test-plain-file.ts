@@ -1,25 +1,22 @@
-/**
- * Parsing and validation of test `.plain` files (conformance and acceptance scenarios).
- * Implements `plain:read-scenarios`.
- */
-
-import { load as yamlLoad } from "js-yaml";
-import { extractConceptsFromText } from "./concepts.ts";
+import { load as loadYaml } from "js-yaml";
+import { DEFAULT_CONCEPTS, extractConceptsFromText } from "./concepts.ts";
 import { PlainSyntaxError } from "./errors.ts";
 import { getLoadedTemplates } from "./files.ts";
-import { missingLinkError } from "./link-errors.ts";
-import { resolveLinkedResource } from "./linked-resources.ts";
-import { normalizeLineEndings, PLAIN_SOURCE_FILE_EXTENSION, restoreStrippedLines } from "./frontmatter.ts";
+import { normalizeLineEndings, restoreStrippedLines } from "./frontmatter.ts";
+import { findLinkedResources } from "./linked-resources.ts";
 import { renderPlainSource } from "./liquid.ts";
-import { getRawText, parseMarkdown, traverse, type LinkedResource } from "./markdown.ts";
+import { parseMarkdown, type LinkedResource } from "./markdown.ts";
 import { processSectionCodeVariables } from "./marshall.ts";
-import { isSemanticId, type CodeVariable, type ScenarioItem } from "./memento.ts";
+import { ACCEPTANCE_TEST_HEADING, CONFORMANCE_TEST_HEADING, isSemanticId, type CodeVariable, type ScenarioItem } from "./memento.ts";
 
-// plain:read-scenarios: frontmatter and section constants
+// :Plain: func-id: read-scenarios
 export const MODULE_KEY = "module";
+// :Plain: func-id: read-scenarios
 export const FUNC_ID_KEY = "func_id";
-export const FRONTMATTER_KEYS = [MODULE_KEY, FUNC_ID_KEY];
-export const SECTION_HEADINGS = ["conformance tests", "acceptance tests"] as const;
+// :Plain: func-id: read-scenarios
+export const FRONTMATTER_KEYS: string[] = [MODULE_KEY, FUNC_ID_KEY];
+// :Plain: func-id: read-scenarios
+export const SECTION_HEADINGS: readonly ["conformance tests", "acceptance tests"] = [CONFORMANCE_TEST_HEADING, ACCEPTANCE_TEST_HEADING];
 
 export interface Scenario {
   id: string;
@@ -37,255 +34,252 @@ export interface TestPlainFile {
   acceptanceTests: Scenario[];
 }
 
-// plain:read-scenarios: convert a Scenario to a ScenarioItem
+const FRONTMATTER_BLOCK = /^-{3,}[ \t]*\n(?:([\s\S]*?)\n)?-{3,}[ \t]*(?:\n|$)/;
+const SECTION_LINE = /^\*\*\*([^*].*)\*\*\*$/;
+const SCENARIO_HEADING = /^#\s+(.+)$/;
+const FENCE_OPEN = /^[ \t]*(?:(`{3,})[^`]*|(~{3,}).*)$/;
+
+function at(lineNumber: number, name: string): string {
+  return `Syntax error at line ${lineNumber} in test plain file '${name}'`;
+}
+
+function syntax(message: string): PlainSyntaxError {
+  return new PlainSyntaxError(`Plain syntax error: ${message}`);
+}
+
+// :Plain: func-id: read-scenarios
 export function scenarioItem(scenario: Scenario): ScenarioItem {
   const item: ScenarioItem = {
     id: scenario.id,
     text: scenario.text,
-    linked_resources: [...scenario.linkedResources],
+    linked_resources: scenario.linkedResources,
   };
-  if (scenario.codeVariables.length > 0) {
-    item.code_variables = [...scenario.codeVariables];
-  }
+  if (scenario.codeVariables.length > 0) item.code_variables = scenario.codeVariables;
   return item;
 }
 
-// plain:read-scenarios: return all scenarios in a TestPlainFile (conformance then acceptance)
+// :Plain: func-id: read-scenarios
 export function scenariosOf(file: TestPlainFile): Scenario[] {
   return [...file.conformanceTests, ...file.acceptanceTests];
 }
 
-// plain:read-scenarios: check if metadata looks like a test plain file
+// :Plain: func-id: read-scenarios
 export function isTestPlainFile(metadata: Record<string, unknown>): boolean {
   return MODULE_KEY in metadata && FUNC_ID_KEY in metadata;
 }
 
-// plain:read-scenarios: load raw YAML frontmatter and body
+// :Plain: func-id: read-scenarios
 export function loadFrontmatter(text: string): { metadata: Record<string, unknown>; content: string } {
   const normalized = normalizeLineEndings(text);
-  const match = /^---[ \t]*\n([\s\S]*?)^---[ \t]*(?:\n|$)/m.exec(normalized);
-  if (!match || match.index !== 0) {
-    return { metadata: {}, content: normalized };
-  }
-  const loaded = yamlLoad(match[1] ?? "");
-  const metadata = loaded && typeof loaded === "object" && !Array.isArray(loaded) ? { ...(loaded as Record<string, unknown>) } : {};
-  return { metadata, content: normalized.slice(match[0].length) };
+  const match = FRONTMATTER_BLOCK.exec(normalized);
+  if (!match) return { metadata: {}, content: normalized.trim() };
+  const parsed = loadYaml(match[1] ?? "");
+  const metadata = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? { ...(parsed as Record<string, unknown>) } : {};
+  return { metadata, content: normalized.slice(match[0].length).trim() };
 }
 
-// plain:read-scenarios: validate and read test plain file metadata
+// :Plain: func-id: read-scenarios
 export function readMetadata(text: string, name: string): { metadata: Record<string, unknown>; content: string } {
-  let parsed: { metadata: Record<string, unknown>; content: string };
+  let loaded: { metadata: Record<string, unknown>; content: string };
   try {
-    parsed = loadFrontmatter(text);
+    loaded = loadFrontmatter(text);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    throw new PlainSyntaxError(`Test plain file '${name}' has invalid frontmatter: ${msg}`);
+    throw syntax(`Test plain file '${name}' has invalid frontmatter: ${e instanceof Error ? e.message : String(e)}`);
   }
-
+  const { metadata, content } = loaded;
   for (const key of FRONTMATTER_KEYS) {
-    if (!(key in parsed.metadata)) {
-      throw new PlainSyntaxError(`Plain syntax error: '${name}' is not a test plain file; it must have both \`module:\` and \`func_id:\` in its frontmatter.`);
+    if (!(key in metadata)) throw syntax(`Test plain file '${name}' has no \`${key}:\` key in its frontmatter.`);
+    const value = metadata[key];
+    if (typeof value !== "string" || value.trim() === "") {
+      throw syntax(`Test plain file '${name}': the frontmatter key \`${key}:\` must be a non-empty string.`);
     }
-    const val = parsed.metadata[key];
-    if (typeof val !== "string" || !val.trim()) {
-      throw new PlainSyntaxError(`Test plain file '${name}': the frontmatter key \`${key}:\` must be a non-empty string.`);
-    }
+    metadata[key] = value.trim();
   }
-
-  for (const key of Object.keys(parsed.metadata)) {
+  for (const key of Object.keys(metadata)) {
     if (!FRONTMATTER_KEYS.includes(key)) {
-      throw new PlainSyntaxError(`Test plain file '${name}' has the frontmatter key \`${key}:\`; only \`module:\` and \`func_id:\` are allowed.`);
+      throw syntax(`Test plain file '${name}' has the frontmatter key \`${key}:\`; only \`module:\` and \`func_id:\` are allowed.`);
     }
   }
-
-  return parsed;
+  return { metadata, content };
 }
 
-// plain:read-scenarios: parse scenarios from rendered test plain file text
-interface ScenarioParseState {
-  result: Record<string, Scenario[]>;
-  sectionLines: Record<string, number>;
+interface ActiveScenario {
+  id: string;
+  lineNumber: number;
+  lines: string[];
+}
+
+interface ScenarioScanState {
+  name: string;
   currentSection: string | null;
-  currentId: string | null;
-  currentLine: number;
-  currentBody: string[];
+  current: ActiveScenario | null;
   fenceChar: string | null;
   fenceLen: number;
-  seenIds: Map<string, number>;
+  sectionLines: Map<string, number>;
+  headingLines: Map<string, number>;
+  result: Record<string, Scenario[]>;
 }
 
-function flushScenario(state: ScenarioParseState, name: string): void {
-  if (state.currentId === null || state.currentSection === null) return;
-  while (state.currentBody.length > 0 && state.currentBody[0]!.trim() === "") state.currentBody.shift();
-  while (state.currentBody.length > 0 && state.currentBody[state.currentBody.length - 1]!.trim() === "") {
-    state.currentBody.pop();
+function finishScenario(state: ScenarioScanState): void {
+  const current = state.current;
+  if (!current) return;
+  if (state.fenceChar !== null) {
+    throw syntax(`${at(current.lineNumber, state.name)}: Scenario \`${current.id}\` has a code fence that is not closed.`);
   }
-  const bodyText = state.currentBody.join("\n");
-  if (!bodyText.trim()) {
-    throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}', line ${state.currentLine}: scenario '# ${state.currentId}' has an empty body.`);
+  let start = 0;
+  let end = current.lines.length;
+  while (start < end && current.lines[start]!.trim() === "") start++;
+  while (end > start && current.lines[end - 1]!.trim() === "") end--;
+  const text = current.lines.slice(start, end).join("\n");
+  if (!text.trim()) {
+    throw syntax(`${at(current.lineNumber, state.name)}: Scenario \`${current.id}\` has no text.`);
   }
-  state.result[state.currentSection]!.push({
-    id: state.currentId,
-    lineNumber: state.currentLine,
-    text: bodyText,
+  state.result[state.currentSection!]!.push({
+    id: current.id,
+    lineNumber: current.lineNumber,
+    text,
     linkedResources: [],
     codeVariables: [],
   });
-  state.currentId = null;
-  state.currentBody = [];
+  state.current = null;
 }
 
-function handleFenceState(state: ScenarioParseState, line: string): boolean {
+function handleTestSectionLine(state: ScenarioScanState, trimmed: string, lineNumber: number): void {
+  const where = at(lineNumber, state.name);
+  finishScenario(state);
+  const heading = trimmed.slice(3, -3).trim().toLowerCase();
+  if (!(SECTION_HEADINGS as readonly string[]).includes(heading)) {
+    throw syntax(
+      `${where}: Invalid section (\`${trimmed}\`). A test plain file has the sections \`***${SECTION_HEADINGS[0]}***\` and \`***${SECTION_HEADINGS[1]}***\`, in this order.`,
+    );
+  }
+  if (state.sectionLines.has(heading)) {
+    throw syntax(`${where}: Duplicate section \`***${heading}***\`.`);
+  }
+  if (heading === SECTION_HEADINGS[0] && state.sectionLines.has(SECTION_HEADINGS[1])) {
+    throw syntax(`${where}: The \`***${heading}***\` section must come before \`***${SECTION_HEADINGS[1]}***\`.`);
+  }
+  state.sectionLines.set(heading, lineNumber);
+  state.currentSection = heading;
+}
+
+function handleScenarioHeading(state: ScenarioScanState, scenarioId: string, lineNumber: number): void {
+  const where = at(lineNumber, state.name);
+  if (!state.currentSection) {
+    throw syntax(`${where}: Scenario \`${scenarioId}\` comes before the first section; a test plain file starts with \`***${SECTION_HEADINGS[0]}***\`.`);
+  }
+  finishScenario(state);
+  if (!isSemanticId(scenarioId)) {
+    throw syntax(`${where}: Invalid scenario-id (\`${scenarioId}\`). A scenario-id is lowercase letters and digits, with single hyphens between them.`);
+  }
+  if (state.headingLines.has(scenarioId)) {
+    throw syntax(`${where}: Duplicate scenario-id \`${scenarioId}\`; it is first used at line ${state.headingLines.get(scenarioId)}.`);
+  }
+  state.headingLines.set(scenarioId, lineNumber);
+  state.current = { id: scenarioId, lineNumber, lines: [] };
+}
+
+function isClosingFence(line: string, fenceChar: string, fenceLen: number): boolean {
+  const trimmed = line.trim();
+  if (trimmed.length < fenceLen) return false;
+  for (const ch of trimmed) {
+    if (ch !== fenceChar) return false;
+  }
+  return true;
+}
+
+function handleScenarioLine(state: ScenarioScanState, line: string, lineNumber: number): void {
   if (state.fenceChar !== null) {
-    const closeRe = new RegExp(`^[ \\t]*${state.fenceChar}{${state.fenceLen},}[ \\t]*$`);
-    if (closeRe.test(line)) {
+    state.current!.lines.push(line);
+    if (isClosingFence(line, state.fenceChar, state.fenceLen)) {
       state.fenceChar = null;
       state.fenceLen = 0;
     }
-    if (state.currentId !== null) state.currentBody.push(line);
-    return true;
+    return;
   }
-  const openMatch = /^[ \t]*(`{3,}|~{3,})/.exec(line);
-  if (openMatch) {
-    state.fenceChar = openMatch[1]![0]!;
-    state.fenceLen = openMatch[1]!.length;
-    if (state.currentId !== null) state.currentBody.push(line);
-    return true;
+
+  const trimmed = line.trim();
+  if (trimmed === "") {
+    if (state.current) state.current.lines.push("");
+    return;
   }
-  return false;
+  if (trimmed.startsWith(">")) return;
+
+  if (SECTION_LINE.test(trimmed)) {
+    handleTestSectionLine(state, trimmed, lineNumber);
+    return;
+  }
+  const headingMatch = SCENARIO_HEADING.exec(line);
+  if (headingMatch) {
+    handleScenarioHeading(state, headingMatch[1]!.trim(), lineNumber);
+    return;
+  }
+
+  const where = at(lineNumber, state.name);
+  if (!state.currentSection) {
+    throw syntax(`${where}: Content before the first section (\`${trimmed}\`); a test plain file starts with \`***${SECTION_HEADINGS[0]}***\`.`);
+  }
+  if (!state.current) {
+    throw syntax(`${where}: Content before the first \`# <scenario-id>\` heading in the \`${state.currentSection}\` section (\`${trimmed}\`).`);
+  }
+  const fenceMatch = FENCE_OPEN.exec(line);
+  if (fenceMatch) {
+    const fence = (fenceMatch[1] ?? fenceMatch[2])!;
+    state.fenceChar = fence[0]!;
+    state.fenceLen = fence.length;
+  }
+  state.current.lines.push(line);
 }
 
-function handleSectionMarker(state: ScenarioParseState, line: string, lineNo: number, name: string): boolean {
-  const secMatch = /^\*\*\*([^*]+)\*\*\*[ \t]*$/.exec(line.trim());
-  if (!secMatch) return false;
-  flushScenario(state, name);
-  const secName = secMatch[1]!.trim().toLowerCase();
-  if (!(SECTION_HEADINGS as readonly string[]).includes(secName)) {
-    throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}', line ${lineNo}: unrecognised section '***${secName}***'.`);
-  }
-  if (secName in state.result) {
-    throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}', line ${lineNo}: duplicate section '***${secName}***'.`);
-  }
-  if (secName === "conformance tests" && "acceptance tests" in state.result) {
-    throw new PlainSyntaxError(
-      `Plain syntax error: Test plain file '${name}', line ${lineNo}: '***conformance tests***' must precede '***acceptance tests***'.`,
-    );
-  }
-  state.result[secName] = [];
-  state.sectionLines[secName] = lineNo;
-  state.currentSection = secName;
-  return true;
-}
-
-function handleScenarioHeading(state: ScenarioParseState, line: string, lineNo: number, name: string): boolean {
-  const headingMatch = /^#\s+(.+)$/.exec(line);
-  if (!headingMatch) return false;
-  if (state.currentSection === null) {
-    throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}', line ${lineNo}: scenario heading before any section.`);
-  }
-  flushScenario(state, name);
-  const id = headingMatch[1]!.trim();
-  if (!isSemanticId(id)) {
-    throw new PlainSyntaxError(
-      `Plain syntax error: Syntax error at line ${lineNo} in test plain file '${name}': Invalid scenario-id (\`${id}\`). A scenario-id is lowercase letters and digits, with single hyphens between them.`,
-    );
-  }
-  const firstLine = state.seenIds.get(id);
-  if (firstLine !== undefined) {
-    throw new PlainSyntaxError(
-      `Plain syntax error: Test plain file '${name}', line ${lineNo}: duplicate scenario id '${id}' (first defined at line ${firstLine}).`,
-    );
-  }
-  state.seenIds.set(id, lineNo);
-  state.currentId = id;
-  state.currentLine = lineNo;
-  state.currentBody = [];
-  return true;
-}
-
-function validateReadScenariosResult(state: ScenarioParseState, name: string): void {
-  const sections = Object.keys(state.result);
-  if (sections.length === 0) {
-    throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}' has no scenarios.`);
-  }
-  for (const sec of sections) {
-    if (state.result[sec]!.length === 0) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: Syntax error at line ${state.sectionLines[sec]} in test plain file '${name}': ***${sec}*** section has no scenarios. Leave out a section with none.`,
-      );
-    }
-  }
-}
-
+// :Plain: func-id: read-scenarios
 export function readScenarios(renderedText: string, name: string): Record<string, Scenario[]> {
-  const lines = normalizeLineEndings(renderedText).split("\n");
-  const state: ScenarioParseState = {
-    result: {},
-    sectionLines: {},
+  const state: ScenarioScanState = {
+    name,
     currentSection: null,
-    currentId: null,
-    currentLine: 0,
-    currentBody: [],
+    current: null,
     fenceChar: null,
     fenceLen: 0,
-    seenIds: new Map<string, number>(),
+    sectionLines: new Map(),
+    headingLines: new Map(),
+    result: {
+      [CONFORMANCE_TEST_HEADING]: [],
+      [ACCEPTANCE_TEST_HEADING]: [],
+    },
   };
 
+  const lines = normalizeLineEndings(renderedText).split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const lineNo = i + 1;
-    if (handleFenceState(state, line)) continue;
-    if (handleSectionMarker(state, line, lineNo, name)) continue;
-    if (handleScenarioHeading(state, line, lineNo, name)) continue;
-    if (state.currentId !== null) {
-      state.currentBody.push(line);
-    } else if (line.trim() !== "" && !line.trim().startsWith(">")) {
-      throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}', line ${lineNo}: unexpected content outside a scenario.`);
+    handleScenarioLine(state, lines[i]!, i + 1);
+  }
+  finishScenario(state);
+
+  if (state.sectionLines.size === 0) {
+    throw syntax(`Test plain file '${name}' has no scenarios. A functional spec with none has no test plain file: delete it.`);
+  }
+  for (const heading of state.sectionLines.keys()) {
+    if (state.result[heading]!.length === 0) {
+      throw syntax(`${at(state.sectionLines.get(heading)!, name)}: The \`***${heading}***\` section has no scenarios. Leave out a section with none.`);
     }
   }
-
-  if (state.fenceChar !== null) {
-    throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}' has an unclosed code fence.`);
-  }
-  flushScenario(state, name);
-
-  validateReadScenariosResult(state, name);
   return state.result;
 }
 
-// plain:read-scenarios: validate and record linked resources in a scenario
+// :Plain: func-id: read-scenarios
 export function findScenarioLinkedResources(scenario: Scenario, templateDirs: string[], name: string): LinkedResource[] {
-  const tree = parseMarkdown(scenario.text);
-  const links = traverse(tree, "link");
-  const resources: LinkedResource[] = [];
-
-  for (const link of links) {
-    const children = link.children ?? [];
-    if (children.length !== 1) {
-      throw new PlainSyntaxError(`Plain syntax error: Test plain file '${name}', line ${scenario.lineNumber}: link must have a single text child.`);
-    }
-    const label = getRawText(children[0]!);
-    const target = typeof link.url === "string" ? link.url : "";
-    if (!target || target.startsWith("/") || /^[a-zA-Z]+:/.test(target)) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: Test plain file '${name}', line ${scenario.lineNumber}: link target '${target}' must be a relative path.`,
-      );
-    }
-    if (target.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) {
-      throw new PlainSyntaxError(
-        `Plain syntax error: Test plain file '${name}', line ${scenario.lineNumber}: link target '${target}' cannot be a ${PLAIN_SOURCE_FILE_EXTENSION} file.`,
-      );
-    }
-    if (!resolveLinkedResource(templateDirs, target)) {
-      throw missingLinkError(target, templateDirs, `test plain file '${name}', scenario '${scenario.id}'`);
-    }
-    resources.push({ text: label, target });
-  }
-
-  return resources;
+  const doc = parseMarkdown(scenario.text);
+  const where = ` in test plain file '${name}', scenario \`${scenario.id}\``;
+  return findLinkedResources([doc], templateDirs, where);
 }
 
-// plain:read-scenarios: parse a test plain file from source text
+function finalizeScenario(scenario: Scenario, templateDirs: string[], name: string, codeVariables: Record<string, Record<string, string>>): void {
+  scenario.linkedResources = findScenarioLinkedResources(scenario, templateDirs, name);
+  const holder: { code_variables?: CodeVariable[] } & Record<string, unknown> = { text: scenario.text };
+  processSectionCodeVariables(holder, codeVariables, "text");
+  scenario.text = holder.text as string;
+  if (holder.code_variables) scenario.codeVariables = holder.code_variables;
+}
+
+// :Plain: func-id: read-scenarios
 export function parseTestPlainFileSource(
   plainSourceText: string,
   name: string,
@@ -294,38 +288,31 @@ export function parseTestPlainFileSource(
 ): TestPlainFile {
   const { metadata, content } = readMetadata(plainSourceText, name);
   const restored = restoreStrippedLines(plainSourceText, content);
-  const [, loadedTemplates] = getLoadedTemplates(templateDirs, restored, name);
+  const [, loadedTemplates] = getLoadedTemplates(templateDirs, normalizeLineEndings(plainSourceText), name);
   const rendered = renderPlainSource(restored, loadedTemplates, codeVariables);
   const sections = readScenarios(rendered, name);
+  const conformanceTests = sections[CONFORMANCE_TEST_HEADING] ?? [];
+  const acceptanceTests = sections[ACCEPTANCE_TEST_HEADING] ?? [];
 
-  const conformanceTests = sections["conformance tests"] ?? [];
-  const acceptanceTests = sections["acceptance tests"] ?? [];
-
-  for (const s of [...conformanceTests, ...acceptanceTests]) {
-    s.linkedResources = findScenarioLinkedResources(s, templateDirs, name);
-    const holder: { code_variables?: CodeVariable[] } & Record<string, unknown> = { text: s.text };
-    processSectionCodeVariables(holder, codeVariables, "text");
-    if (holder.code_variables) {
-      s.codeVariables = holder.code_variables;
-    }
-  }
+  for (const scenario of conformanceTests) finalizeScenario(scenario, templateDirs, name, codeVariables);
+  for (const scenario of acceptanceTests) finalizeScenario(scenario, templateDirs, name, codeVariables);
 
   return {
     name,
-    module: String(metadata[MODULE_KEY]).trim(),
-    funcId: String(metadata[FUNC_ID_KEY]).trim(),
+    module: metadata[MODULE_KEY] as string,
+    funcId: metadata[FUNC_ID_KEY] as string,
     conformanceTests,
     acceptanceTests,
   };
 }
 
-// plain:read-scenarios: validate that all concepts referenced in scenarios are defined
+// :Plain: func-id: read-scenarios
 export function validateScenarioConcepts(file: TestPlainFile, concepts: Set<string>): string[] {
   const errors: string[] = [];
-  for (const s of scenariosOf(file)) {
-    for (const c of extractConceptsFromText(s.text)) {
-      if (!concepts.has(c)) {
-        errors.push(`Undefined concept ${c} in test plain file '${file.name}', scenario '# ${s.id}'.`);
+  for (const scenario of scenariosOf(file)) {
+    for (const concept of extractConceptsFromText(scenario.text)) {
+      if (!concepts.has(concept) && !DEFAULT_CONCEPTS.has(concept)) {
+        errors.push(`${at(scenario.lineNumber, file.name)}: Concept ${concept} used in scenario \`${scenario.id}\` is not defined in module '${file.module}'.`);
       }
     }
   }

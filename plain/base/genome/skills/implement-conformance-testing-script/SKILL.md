@@ -60,12 +60,14 @@ with the absolute suite path. It uses runner events because Node can count a fil
    error, `1` for no tests, the runner's non-zero status for failed tests, `80` when only static checks failed,
    otherwise `0`.
 
-### Placement and checks
+### Placement
 
 turri checks new misplaced tests against its pre-pulse inventory. In an existing application, do not scan the
 repository for pre-existing examples or labels. For a clean module, if checking for misplaced scenarios, exclude
 the suite itself, `.turri`, `.git`, dependency and output folders and non-empty `TURRI_PROJECT_REL` and
 `TURRI_CONFORMANCE_REL` paths. Never move or remove a test to resolve a collision.
+
+### Static checks of the tests
 
 Show the formatter, lint and type-check commands in the header, relative to the conformance agent's suite folder.
 Use tools on the host's `PATH` by name. Show a unified formatting diff without writing to either input. Prefer

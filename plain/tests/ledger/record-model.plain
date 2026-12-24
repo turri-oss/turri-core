@@ -1,0 +1,9 @@
+---
+module: ledger
+func_id: record-model
+---
+
+***conformance tests***
+
+# retry-details
+During a run a provider retry report labelled `writer` with attempt 2 of 4, delay 75 ms and error lines `slow` and `later` produces a :Ledger: retry entry labelled `writer` with attempt 2 of 4, delay 75 ms and error `slow`.

@@ -1,0 +1,54 @@
+---
+description: Work and chat scopes, activity reporting, masking and cleanup.
+base: [project]
+imports: [core]
+---
+
+***implementation reqs***
+
+- :Context: lives in src/context and uses the system and project libraries and Node asynchronous context. Agent tool imports are type-only.
+
+- :Context: matches the declarations per file, exposing only the declared re-exports at the index.
+
+- :Context: follows the [context compatibility details](resources/annex/context.md) and :ActivityCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
+
+***functional specs***
+
+# route-job-activity
+:Context: routes stage, activity, current work, usage, agent, transcript, building spec and conflict reports to the innermost activity sink across asynchronous work.
+- A note reaches activity then the log; a log-only note skips activity. Reports outside a sink do nothing.
+- The current job comes only from the sink. The current location includes its job id and takes project and module independently from the sink, falling back to the enclosing location. Missing parts are omitted.
+
+# scope-stop-signals
+:Context: exposes the current sink's stop signal, even when absent, or the enclosing work's signal when outside a sink.
+- Callers can wrap an object so its methods run without the work signal while retaining the sink signal.
+- :Context: supplies a distinct error for work stopped on request. Setting a signal alone neither aborts work nor throws.
+
+# track-chat
+:Context: exposes the same chat and pending question set throughout work started in that chat, including across loaded copies of the library. Nested chats restore their caller's chat; outside a chat there is none.
+
+# identify-client
+:Context: reports the last registered front end's name, version and revision state, with unknown revision details set to null. Before registration or after clearing it, :Context: reports the core identity.
+
+# summarize-agents
+:Context: accumulates turns, compactions and usage by agent label in first-seen order, retaining the latest supplied model.
+- Each summary line includes turns, positive compactions, nonempty usage and the model when known. Usage combines ordinary and cached tokens, omits nonpositive cost and is blank for missing usage or zero tokens.
+
+# report-model-events
+:Context: broadcasts model events to subscribed listeners with the current job id when available. Duplicate subscriptions of the same listener deliver once; unsubscribing removes it. A listener throwing does not interrupt delivery.
+- Only provider retries and stalls yield incident messages, naming the role before the label and showing the model when known.
+
+# describe-work
+:Context: labels a module or functional spec and describes each tool call by kind and key arguments, shortening module paths and clipping search and shell text.
+- Test results describe passing or failing only with a numeric exit code, regardless of the error flag. Other results yield a line only on error.
+
+# mask-secrets
+:Context: remembers named secret values of at least four characters and replaces raw and URL-encoded occurrences with bracketed names, longest forms first. Later registrations win for identical forms.
+- Streams mask each write with the retained suffix and flush at end. A shorter registered prefix can be masked before the full value arrives, leaving its remainder visible.
+
+# mask-tool-output
+:Context: wraps tools to mask registered secrets in text parts of updates and final results, preserving other content and metadata. A thrown error is rethrown with its message masked; other thrown values pass through.
+
+# clean-pulse-files
+:Context: tracks files by explicit or current job, ignoring unassigned writes. Ending a pulse forgets that job's files even in debug mode, which keeps everything and returns true.
+- Otherwise :Context: removes tracked files, the current module's temporary and memento copies and other code lanes' installed dependencies. It skips lanes without code, tolerates removal failures and returns false.

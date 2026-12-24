@@ -1,0 +1,9 @@
+---
+module: project
+func_id: layer-settings
+---
+
+***conformance tests***
+
+# combine-grants
+Global, project and app toolchains `[a]`, `[a, b]`, `[c]` give app `[a, b, c]`. Project debug false beats app debug true and app test-dir `checks` resolves under the project root.

@@ -1,0 +1,9 @@
+---
+module: project
+func_id: check-build-place
+---
+
+***conformance tests***
+
+# shared-source
+With existing target `app`, capture `./app` and seed `base`, :Project: recognizes the same codebase and reports no build problem.

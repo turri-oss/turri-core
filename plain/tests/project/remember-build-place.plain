@@ -1,0 +1,9 @@
+---
+module: project
+func_id: remember-build-place
+---
+
+***conformance tests***
+
+# reopen-place
+After choosing `suite` under target `app` and recording module `ui`, :Project: reopens the target with chosen tests `app/suite` and last module `ui`.

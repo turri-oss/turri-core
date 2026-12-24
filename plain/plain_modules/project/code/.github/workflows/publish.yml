@@ -1,0 +1,336 @@
+name: publish
+
+# This workflow owns both paths onto npm for @turri-dev/core, the package turri's
+# command line and hosts such as turri-app build on:
+#
+#   * A published GitHub Release tagged `vX.Y.Z` ships that version to the
+#     `latest` dist-tag. The tag is the source of truth for the version -
+#     nothing is committed back to the repository.
+#   * A push or merge into main ships a prerelease to the `next` dist-tag,
+#     versioned from the current `latest` plus the commit sha. `latest` is never
+#     touched by this path, so `npm install @turri-dev/core` never gets a
+#     prerelease.
+#
+# A release on `latest` is posted in the Discord channel once npm has it, as
+# turri's CLI's are. Run by hand with a release's tag, the workflow announces
+# that release on Discord again - one whose announcement did not go out - and
+# does nothing else: no test, no publish.
+#
+# Auth is OIDC (npm trusted publishing) - no NPM_TOKEN secret. The trusted
+# publisher is configured on npmjs.com for @turri-dev/core against this repo
+# and this exact workflow filename (publish.yml), which is why the prerelease
+# job lives here rather than in a file of its own: a new filename would not be
+# trusted and would need a second publisher entry on npmjs.com. package.json's
+# `repository` must name the repository this runs in, or npm refuses the
+# provenance.
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+  # A published release announced again, by hand: the workflow as main has it.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "the release to announce: its tag, v0.2.0"
+        required: true
+
+# Least privilege by default: jobs get no GITHUB_TOKEN scopes unless they
+# opt in below.
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  PACKAGE: "@turri-dev/core"
+
+jobs:
+  test:
+    name: Test
+    if: ${{ github.event_name != 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A release builds from its tag; a push builds from its commit.
+          ref: ${{ github.event.release.tag_name || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:full
+
+  # ---------------------------------------------------------------------------
+  # Published GitHub Release -> the `latest` dist-tag.
+  publish:
+    name: Publish to npm
+    needs: test
+    if: ${{ github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    # Records the release under Deployments -> npm.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@turri-dev/core
+    permissions:
+      contents: read       # read the tagged tree
+      id-token: write      # OIDC token for trusted publishing
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24      # trusted publishing needs >= 22.14
+          cache: npm
+
+      - name: Use an npm that supports trusted publishing
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - run: npm ci
+
+      # The published package must contain every entry's JavaScript and declarations.
+      - name: Check the built entries are in the package
+        run: |
+          files=$(npm pack --dry-run --json | jq -r '[.[]][0].files[].path')
+          for entry in $(jq -r '.exports[] | objects | .import, .types | ltrimstr("./")' package.json); do
+            grep -qxF "$entry" <<< "$files" \
+              || { echo "::error::$entry is missing from the npm package"; exit 1; }
+          done
+
+      - name: Read the version from the release tag
+        id: pkg
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag '$TAG' is not a semver release tag (expected vX.Y.Z)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse if this version is already on npm
+        run: |
+          if npm view "$PACKAGE@${{ steps.pkg.outputs.version }}" version >/dev/null 2>&1; then
+            echo "::error::$PACKAGE@${{ steps.pkg.outputs.version }} is already published - tag a new version"
+            exit 1
+          fi
+
+      # The tag decides the version, so it is applied here in the runner only
+      # and never committed back to the repository.
+      - name: Set the package version to match the tag
+        run: npm version "${{ steps.pkg.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      # No NODE_AUTH_TOKEN: npm exchanges the GitHub OIDC token for a
+      # short-lived npm token. Provenance is attached automatically.
+      # A release marked as a pre-release goes out under `next`, so `latest`
+      # stays stable.
+      - name: Publish
+        run: |
+          if [ "${{ github.event.release.prerelease }}" = "true" ]; then
+            npm publish --access public --tag next
+          else
+            npm publish --access public
+          fi
+
+  # ---------------------------------------------------------------------------
+  # A release on `latest` -> a post in the Discord channel, so the people who
+  # build on the core hear of it.
+  #
+  # Only once npm has the version, so nobody is told to install what is not
+  # there yet, and never for a pre-release or a push to main. The webhook URL is
+  # the secret DISCORD_RELEASE_WEBHOOK, the organisation's that turri's CLI
+  # posts with too (Discord: the channel's settings -> Integrations ->
+  # Webhooks); without it the job says so and passes.
+  # The release's notes reach the payload only through the environment and jq,
+  # never through an expression, so nothing in them can become a command.
+  # Run by hand, the release is read from GitHub - published, never a
+  # pre-release - and posted only once npm has its version.
+  announce:
+    name: Announce on Discord
+    needs: publish
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease && needs.publish.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Post the release to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          NAME: ${{ github.event.release.name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          URL: ${{ github.event.release.html_url }}
+          NOTES: ${{ github.event.release.body }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK" ]; then
+            echo "::notice::DISCORD_RELEASE_WEBHOOK is not set - no announcement posted"
+            exit 0
+          fi
+          # The URL alone: a secret pasted with a newline, spaces or quotes
+          # around it is taken without them, as curl rejects such a URL.
+          WEBHOOK=$(printf '%s' "$WEBHOOK" | tr -d '[:space:]' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//')
+          if [[ "$WEBHOOK" != https://* ]]; then
+            echo "::warning::DISCORD_RELEASE_WEBHOOK is not an https:// URL - no announcement posted"
+            exit 0
+          fi
+          # Run by hand: the release read from GitHub's public API, with no token.
+          if [ -z "$URL" ]; then
+            release=$(curl --silent --show-error --fail --retry 3 -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPOSITORY/releases/tags/$TAG") \
+              || { echo "::error::no published release $TAG"; exit 1; }
+            if [ "$(printf '%s' "$release" | jq -r '.prerelease')" = true ]; then
+              echo "::notice::$TAG is a pre-release - no announcement posted"
+              exit 0
+            fi
+            NAME=$(printf '%s' "$release" | jq -r '.name // ""')
+            URL=$(printf '%s' "$release" | jq -r '.html_url')
+            NOTES=$(printf '%s' "$release" | jq -r '.body // ""')
+            if ! npm view "$PACKAGE@${TAG#v}" version >/dev/null 2>&1; then
+              echo "::error::$PACKAGE@${TAG#v} is not on npm - nobody is told to install it"
+              exit 1
+            fi
+          fi
+          # Discord holds an embed's description to 4096 characters: longer
+          # notes are cut and point to the release for the rest.
+          payload=$(jq -n \
+            --arg name "${NAME:-turri core ${TAG#v}}" \
+            --arg url "$URL" \
+            --arg notes "$NOTES" \
+            --arg install "npm install $PACKAGE@latest" \
+            '{
+              username: "turri",
+              content: ("**" + $name + "** is out - for a front end built on it: `" + $install + "`"),
+              allowed_mentions: { parse: [] },
+              embeds: [{
+                title: $name,
+                url: $url,
+                color: 3447003,
+                description: (if ($notes | length) > 3900
+                  then ($notes[0:3900] + "\n\n... [the rest on GitHub](" + $url + ")")
+                  else $notes end)
+              }]
+            }')
+          curl --fail-with-body --silent --show-error --retry 3 \
+            -H "Content-Type: application/json" \
+            -d "$payload" "$WEBHOOK"
+          echo "announced $TAG on Discord"
+
+  # ---------------------------------------------------------------------------
+  # Push or merge into main -> a prerelease on the `next` dist-tag.
+  #
+  # Runs in this file, not a file of its own, because npm's trusted publisher is
+  # bound to this exact filename. See the header comment.
+  prerelease:
+    name: Publish prerelease to npm
+    needs: test
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    # The same environment the release path uses, so OIDC sees identical claims
+    # whether or not the trusted publisher pins an environment. It carries no
+    # protection rules, so this never waits for an approval.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@turri-dev/core/v/next
+    permissions:
+      contents: read
+      id-token: write      # OIDC token for trusted publishing
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24      # trusted publishing needs >= 22.14
+          cache: npm
+
+      - name: Use an npm that supports trusted publishing
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - run: npm ci
+
+      - name: Check the built entries are in the package
+        run: |
+          files=$(npm pack --dry-run --json | jq -r '[.[]][0].files[].path')
+          for entry in $(jq -r '.exports[] | objects | .import, .types | ltrimstr("./")' package.json); do
+            grep -qxF "$entry" <<< "$files" \
+              || { echo "::error::$entry is missing from the npm package"; exit 1; }
+          done
+
+      # package.json on main is stale by design, so the published `latest` is
+      # the base - or package.json's version before the first release. Bump its
+      # patch and append the commit sha: the prerelease therefore sits below the
+      # release it anticipates, and names the commit it was built from.
+      - name: Derive the prerelease version
+        id: pre
+        run: |
+          BASE="$(npm view "$PACKAGE" dist-tags.latest 2>/dev/null || true)"
+          if [ -z "$BASE" ]; then
+            BASE="$(node -p 'require("./package.json").version')"
+            echo "no latest on npm yet - building on package.json's $BASE"
+          fi
+          if ! echo "$BASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::the base version is '$BASE', which is not a plain X.Y.Z release - refusing to guess the next version"
+            exit 1
+          fi
+          MAJOR="${BASE%%.*}"
+          REST="${BASE#*.}"
+          MINOR="${REST%%.*}"
+          PATCH="${REST##*.}"
+          VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))-next.${GITHUB_SHA:0:7}"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "latest is $BASE - publishing $VERSION"
+
+      # A re-run of the same commit derives the same version, and npm refuses to
+      # overwrite. Detect that and no-op instead of failing the run red.
+      - name: Skip if this commit was already published
+        id: guard
+        run: |
+          if npm view "$PACKAGE@${{ steps.pre.outputs.version }}" version >/dev/null 2>&1; then
+            echo "::notice::$PACKAGE@${{ steps.pre.outputs.version }} is already on npm - nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Applied in the runner only, never committed back - same as the release
+      # path.
+      - name: Set the package version
+        if: ${{ steps.guard.outputs.skip == 'false' }}
+        run: npm version "${{ steps.pre.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      # `--tag next` is what keeps `latest` stable: without it npm would point
+      # `latest` at this prerelease and every install would get it.
+      - name: Publish under the `next` dist-tag
+        if: ${{ steps.guard.outputs.skip == 'false' }}
+        run: npm publish --access public --tag next
+
+      - name: Summarize
+        if: ${{ steps.guard.outputs.skip == 'false' }}
+        run: |
+          {
+            echo "### Prerelease published"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| version | \`${{ steps.pre.outputs.version }}\` |"
+            echo "| dist-tag | \`next\` |"
+            echo "| \`latest\` still | \`${{ steps.pre.outputs.base }}\` |"
+            echo
+            echo "Try it: \`npm install $PACKAGE@next\`"
+          } >> "$GITHUB_STEP_SUMMARY"

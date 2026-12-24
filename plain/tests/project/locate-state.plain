@@ -1,0 +1,12 @@
+---
+module: project
+func_id: locate-state
+---
+
+***conformance tests***
+
+# merge-state
+For `plain/` building into its parent, :Project: moves `plain/.turri/log` to `.turri/log` but leaves colliding `build-into` directories intact and selects `plain/.turri`.
+
+# explicit-project-state
+From an unrelated working directory, resolve separately configured A, B and A/child in the same temporary workspace. Each returns its own absolute `.turri` under the supplied root. For code/plain configured with build-into `..` and no prior state, the returned directory is absolute code/.turri.

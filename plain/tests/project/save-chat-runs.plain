@@ -1,0 +1,9 @@
+---
+module: project
+func_id: save-chat-runs
+---
+
+***conformance tests***
+
+# prune-ended-run
+Recording six ended runs numbered 1 through 6 in increasing start order with one saved conversation each, :Project: retains runs 6 through 2 newest first and deletes only conversation 1.

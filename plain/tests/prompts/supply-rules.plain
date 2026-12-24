@@ -1,0 +1,9 @@
+---
+module: prompts
+func_id: supply-rules
+---
+
+***conformance tests***
+
+# old-exclusion
+Reading `z.md`, `a.md` and `concise-memento.md` each containing its stem surrounded by spaces and a final newline, excluding `concise-specs.md`, gives only a and z in that order with their stems as bodies.

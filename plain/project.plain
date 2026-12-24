@@ -1,0 +1,259 @@
+---
+description: Project discovery, settings, build locations and memento checks.
+base: [prompts]
+imports: [core]
+---
+
+***implementation reqs***
+
+- :Project: lives in src/project and uses js-yaml, the system, plain and prompts libraries and the bundled genome and stdlib assets. It loads no agent runtime.
+
+- :Project: matches the declarations per file, exposing only the declared re-exports at the index.
+
+- :Project: follows the [project compatibility details](resources/annex/project.md) and :ProjectCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
+
+***functional specs***
+
+# locate-settings
+:Project: locates global guidance and settings, identifies a project's active naming scheme and lists its configuration files and modules in sorted order. Any current configuration name displaces all legacy names.
+
+# migrate-settings
+:Project: copies legacy settings before a project or module setting write, leaving originals untouched. On layered reads, banner requests and adoption it renames the old launch switch in current files without changing its value or comment, unless the new key already exists.
+- Ordinary settings edits copy the legacy project file before module files. Fresh starter creation instead carries selected project settings and copies eligible legacy module files unchanged to their current names without overwriting current files.
+
+# model-choices
+:Project: parses and formats a model identifier with optional thinking level, extracts the identifier alone and fills missing parts independently from an inherited choice. Only a recognized final suffix denotes thinking.
+
+# resolve-models
+:Project: distinguishes directly configured choices from effective harness, coding and judge choices and individual role overrides. Coding inherits from the harness; the judge can inherit the coding identifier but not its thinking. Role turn limits override default and general limits, including zero.
+
+# read-settings-file
+:Project: returns an independent typed settings snapshot for one YAML file, accepting underscore spellings and ignoring unsupported or mistyped values. Missing, unreadable, malformed and non-mapping files yield empty settings.
+
+# select-settings-module
+:Project: lists transitive bases in discovery order and selects a module's own settings file before any base file. Without its own, it selects the sole configured base, reports competing bases as an error or selects none. An asynchronous pin overrides selection even when it selects none.
+- A module without its own settings inherits the sole configured base's test directory through any number of bases. Discovery, placement, checks and graph bindings use the same effective directory resolved against the project, still under the receiving module's own name.
+
+# session-settings
+:Project: replaces or clears a project's in-memory overrides, exposes them to folders in that project and drops individual overrides without editing files. The first registered enclosing project wins.
+
+# layer-settings
+:Project: overlays project settings on global defaults, then the named module and finally session overrides. Project-wide controls resist module overrides; toolchains and environment grants accumulate. For a memento, :Project: uses the selected module or falls back to project settings on selection errors and resolves the test directory from the project root.
+
+# runtime-settings
+:Project: returns a skill's effective harness or coding model, command timeout in milliseconds and project debug flag. Skills and project timeouts respect the pinned module; environment choices take priority for timeout and debugging.
+
+# diagnose-settings
+:Project: reports malformed settings with filename, location when known and cause. It lists global problems before sorted project problems and combines them into a single refusal, absent when no problem exists.
+
+# guard-settings-edit
+:Project: explains why proposed text would break a current configuration file and offers a post-edit check that restores prior text or removes a newly broken file. Already broken files can be edited during repair.
+
+# recover-chat-model
+:Project: returns the effective chat model when the project file parses. Otherwise it returns the problem and only a model recoverable from unambiguous chat settings and session overrides, never a global fallback.
+
+# settings-banner
+:Project: returns typed banner lines for broken files, successful renames, obsolete switches beside their replacements and unknown keys, in that order. Broken-file notices distinguish chat recovery from module fallback.
+
+# settings-catalogue
+:Project: lists editable settings with descriptions, value constraints, defaults on removal, scope and effect timing, looks them up by normalized key and describes accepted input. Rule exclusions offer supplied names or the host's bundled rules.
+
+# parse-setting-input
+:Project: interprets typed setting input as removal, a value of the requested kind or an explanatory error. It checks model notation and, when given a model lookup, availability.
+
+# inspect-setting
+:Project: extracts a raw setting from YAML, displays values and reads one typed setting from the requested project, module or global file without inheritance. Missing values return no result; unknown keys, forbidden scope combinations and incompatible values raise distinct errors.
+
+# edit-settings-text
+:Project: sets or removes one YAML setting in place, inserting new settings below commented examples when present. Nested edits rewrite the enclosing block, preserving sibling values and separating each model from its turn limit.
+
+# clean-settings-text
+:Project: removes unknown top-level settings and their attached comments, renaming obsolete keys or dropping them beside replacements. Unparseable or non-mapping text stays intact.
+
+# persist-settings
+:Project: reads exact settings text by scope and writes a setting to the current filename, returning the resulting text. Missing files read as empty; global writes create missing folders.
+
+# setting-overrides
+:Project: explains which role, project and module settings would take precedence over an edit, in that order, accounting for its scope and additive grants.
+
+# setting-options
+:Project: offers sorted project-relative choices for module, directory, testing script and dotenv settings, including the default test directory even when absent.
+
+# render-starter-settings
+:Project: supplies default model choices and memory-independent parallelism based on available cores, renders annotated starter YAML for a model set and returns the effective global model pair only when both identifiers resolve.
+
+# write-starter-settings
+:Project: writes starter settings for a project or globally and reports destination, reuse, carried and skipped keys and path options. Existing files retain unrelated settings unless forced; active chat and coding choices follow the selected pair. A project can defer its top-level model pair to global settings.
+- A fresh or forced project starter carries recognized non-null settings from `config.yaml` under their commented examples, preserving blocks and normalizing underscores to hyphens. Reusing a current file imports nothing.
+- The returned key-value pairs follow legacy source order, independent of schema and template order. For `prepare-environment-script`, `unittests-script`, `conformance-tests-script` in that order, the report keeps that order. Unknown keys retain their original spellings and order in the skipped list.
+- Null values and legacy `model`, `harness-model` and `coding-model` appear in neither list. The selected models replace active chat and coding choices without losing turn limits.
+
+# project-paths
+:Project: locates a memento's nearest enclosing project by configuration or module output, falling back to the memento's own directory.
+- It provides standard record names and module, code, test and launch paths, inclusive path containment and slash-normalized names.
+
+# locate-state
+:Project: places `.turri` in the project unless it builds into a strict ancestor, in which case it moves state to that ancestor without overwriting existing entries.
+- An explicit project path denotes that resolved directory, not a build folder. Neither an enclosing project nor a capture source redirects its state.
+- If build records remain behind, the project keeps using its original state.
+
+# prepare-scratch
+:Project: distinguishes project and module scratch space, creates requested working, session and skill directories, and returns their paths.
+- Project-scoped storage uses the explicit project's resolved state directory. The parent fallback for an unregistered build folder applies only to build-folder scratch lookup, never to an explicit project.
+- It installs or upgrades the standard scratch ignore rules without replacing custom rules.
+
+# discover-project
+:Project: previews where to open from a starting directory without setting up a project.
+- It prefers a configured `plain/` child, then the current project, then the nearest ancestor project or matching codebase project, then local mementos.
+- It reports how it found the project and whether its codebase is a build target or only a capture source.
+- It proposes setup in `plain/` only for a nonempty codebase outside protected locations with no visible contents in that child.
+
+# open-project
+:Project: opens the discovered project, setting up a proposed `plain/` with global models and capture from its parent, building in place only on request.
+- It reports redirection, setup and missing global models at setup. Setup failure leaves the caller at the start with the reason.
+- With no project it stays put, explaining an occupied child or an in-place request without a codebase.
+- It applies explicit capture conformance and pulse mode choices to existing primary configurations, including newly created ones. Disabling capture conformance also disables enabled conformance tests.
+
+# switch-in-place
+:Project: honors an in-place request on opening an existing capture by setting its build target to the capture source and reporting the change.
+- An existing build target wins. No capture source, modules already built separately or a failed write leave the location unchanged with an explanation.
+
+# register-build-place
+:Project: registers a configured build target for the process, returning its resolved project, code, state and test locations. Absent or unreadable configuration yields no place.
+- Exact code and test lookups redirect records to separate state directories. Containment and project scratch lookups favor the most deeply nested registered target outside the standard modules layout.
+- Ordinary builds keep records alongside their files and tests beside code.
+
+# remember-build-place
+:Project: persists the last module and chosen test folder independently for a build target. Choosing a folder immediately updates the place and returns the resolved path.
+- Reopening accepts only test folders strictly inside the target. Until chosen, tests point to their record directory.
+
+# check-build-place
+:Project: reports the first build obstacle: missing or non-directory target, conflicting seed folder, then modules already built separately.
+- Matching resolved build and capture folders suppress the seed conflict. Missing or unreadable settings yield no match and no build diagnosis when no target can be read.
+
+# locate-histories
+:Project: identifies the codebase directory, label and Git history for a build and lists the distinct histories affected by work on code or tests.
+- Ordinary builds share one module history. Registered targets keep code and chosen tests together but records separately, excluding the user's repository and nested project from code history.
+- It returns history existence, owning build place, file paths, pathspecs and commit tree references for the selected scope.
+
+# mark-history-work
+:Project: marks work in an existing history, recognizes interrupted work from current and legacy markers and clears both when work ends.
+
+# isolate-build-place
+:Project: lists closed, read-only and temporarily sealed paths for agent roots overlapping registered targets, and identifies non-code directories in each target.
+- Agents outside the project cannot reach its nested project or state. Sealing replaces read-only repository access with a block on the repository and supplied outputs until released by the original caller.
+- Project agents retain read-only repository access and bypass those blocks.
+
+# resolve-seed-folder
+:Project: returns the configured seed name and project-relative resolution for a memento unless absent or building into the capture source.
+- Its missing-seed error identifies the module, distinguishes missing paths from non-directories and explains how to resume.
+
+# list-seed-files
+:Project: lists sorted relative seed files synchronously or asynchronously, omitting root working notes.
+- It includes existing tracked and nonignored untracked files in a Git work tree. Without a usable Git listing it walks the folder, skipping dependency, cache, history and generated directories.
+
+# save-chat-runs
+:Project: replaces a run's saved chats in supplied order, keeping the submitted run first and other runs newest first, omitting empty runs.
+- Beyond five positions it retains live runs but removes ended runs and their conversations unless retention is requested.
+- Recording is best effort and creates no chat ledger outside a project.
+
+# resume-chat-run
+:Project: returns the newest ended run with surviving conversations, preserving only those chats in order, or no run if none qualifies.
+
+# forget-chats
+:Project: removes an adopted run's record without deleting its conversations. Closing a chat removes it from the named run and drops empty runs.
+- Closing a chat or forgetting a conversation directly deletes the supplied session file unless retention is requested. Removing the last run removes the ledger.
+
+# collect-agent-guidance
+:Project: selects the first readable nonblank guidance file per folder, preferring overrides, and collects project, build, capture and seed guidance in order.
+- For a subagent it adds working-directory, destination-project and read-folder guidance, including each read folder's project and nearest Git root.
+- It keeps the first occurrence by canonical path or trimmed content.
+
+# render-agent-guidance
+:Project: renders ordered guidance paths and contents in the standard agent prompt, selecting coding guidance on request and returning empty text for no files.
+
+# inspect-project-stack
+:Project: lists implementation requirements including imports per parseable top-level module and reports needed, missing and outdated tools per module against default or supplied machine probes.
+- It checks versions only for available pinned tools, once per toolchain. Unknown versions do not count as outdated.
+- The asynchronous report yields between modules and accepts asynchronous JDK and version probes.
+
+# recognize-project-errors
+:Project: creates coded errors with a message, optional cause and optional missing testing steps. It recognizes them across library copies, optionally matching a specific code.
+
+# resolve-build-chain
+:Project: resolves a module into build entries, each base before its dependents and each module once, with source and build paths, immediate predecessor and functional spec ids.
+- An explicit build root takes precedence over a shared build destination. Parse options apply only to the requested module.
+- Missing bases, cycles and parse failures raise errors.
+
+# discover-project-sources
+:Project: lists sorted absolute module and import paths separately, or just modules. It starts from root sources and the configured module, includes local bases and template files, and excludes test bindings from starting modules.
+- Unreadable metadata or missing references do not stop discovery.
+
+# order-project-modules
+:Project: orders all modules or a supplied selection after their selected bases without duplicates. It follows readable base declarations even on failed parses and keeps unrelated inputs in traversal order.
+
+# trace-importers
+:Project: identifies import modules by location or local references and traces imports back through intermediate templates to distinct consuming modules.
+
+# locate-scenario-files
+:Project: lists the absolute paths of test plain files recursively in a module's configured folder and identifies a test path's module by folder, returning its source path when known.
+
+# guard-module-inputs
+:Project: explains why a test file or test folder cannot stand for a module and offers a throwing guard with the same message. A binding identifies a test file even outside the test folder.
+
+# inventory-project-files
+:Project: inventories sources, active configurations and test plain files across configured roots, reporting the folder owner and placement problems for each test file.
+- Overlapping project, module and inherited test roots yield one entry per absolute file path in sorted order. The declared module's effective root wins when the file lies under its module folder there; otherwise the deepest containing root determines ownership.
+- A copy under an obsolete module folder in another scanned root remains a separate misplaced file. Its problem names the correct project-relative module folder with a trailing slash.
+- It stamps a supplied file list or the inventory in order, including missing files.
+
+# switch-conformance
+:Project: reports whether conformance testing is on for a module or anywhere in a project, defaulting to off. It supplies the matching chat guidance and the refusal for disabled testing.
+- Enabling testing writes true to the applicable module configuration if it sets the switch, otherwise to the project configuration, and returns the written filename.
+
+# classify-testing-scripts
+:Project: recognizes unit, conformance and preparation script names, maps unit and conformance kinds to and from their authoring skills, and identifies static-check-only failures.
+- It derives the project root from a build location or falls back to the source directory.
+
+# discover-testing-scripts
+:Project: finds each testing script by effective configuration before searching the project root and then `test_scripts/`. It returns the configured run location and notes about missing, unsafe or ambiguous choices, even when a fallback succeeds.
+- With no applicable module configuration, automatic discovery excludes scripts claimed by other modules.
+
+# require-testing-scripts
+:Project: requires a unit script first and a conformance script only when requested. A missing script raises an error naming the module, kind, discovery note if present and repair instructions.
+- Disabling conformance on a copy removes conformance and preparation paths and marks testing off without changing the original.
+
+# plan-scenarios
+:Project: lists missing test requirements and the missing conformance script in that order, then the scenarios step, with instructions for the module's stack and configured test folder.
+
+# diagnose-testing-gaps
+:Project: reports the first missing testing prerequisite, all missing steps and both brief and detailed guidance for enabled modules with own or inherited scenarios. It reports no gap otherwise.
+
+# check-plain-source
+:Project: checks a module with its imports, bases and test files, accepting modules without functional specs and specs without scenarios. Success lists bases and each own spec's bound files and scenario counts by kind.
+- Usage errors reject wrong extensions, absent files and test paths. Parse errors retain the original diagnostic and suggest conversion for old syntax.
+- Reusing link text for different files across the module and its scenarios fails with all such clashes.
+
+# check-plain-targets
+:Project: checks a single file or sorted direct `.plain` entries of a directory, then appends one combined placement failure per affected project. A test directory returns only a usage failure.
+
+# format-plain-checks
+:Project: renders checks as pass or failure lines, with aligned scenario summaries and warnings on success or indented diagnostics and next steps on failure.
+
+# check-project-modules
+:Project: extends language checks for one module or a target set with a failure for ambiguous configuration inheritance and warnings for testing gaps, missing seed folders and build destination problems.
+- Disabled modules warn about untested scenarios. Enabled base modules report gaps from each parseable dependent tip instead of their own prerequisites.
+
+# graph-module-links
+:Project: graphs direct root and template sources and their reachable imports and bases with forward and reverse links. It retains unresolved names and parse diagnostics alongside recoverable content.
+- A malformed header, missing import or base, local parse error or failed recovery never aborts the graph. The affected node retains its diagnostic, with metadata errors first. Unrecoverable declarations give empty lists; readable declarations retain order, null paths for missing files and reverse links for resolved files.
+- The next independent graph reflects repairs, removing obsolete errors and edges.
+
+# graph-source-items
+:Project: links each graph module to its own section items by source location. It records rendered text, functional spec ids, resources, definitions and uses, with reverse references from known concepts.
+- Even on a failed parse, independently readable local items retain their original lines, link labels and targets, with null paths for missing resources. An unreadable item or unresolved concept does not suppress other items or their links. A module with no recoverable items remains in the graph with an empty item list.
+
+# graph-scenario-bindings
+:Project: links graph test files to functional specs and records scenario ids, text and source lines by kind. Invalid, misplaced or unbound files carry errors instead of links.
+- Each inventoried path yields one node. Only a correctly placed file links to the exact declared module and func-id, never to a same-named spec in another module. A misplaced copy retains its placement error and null item without replacing a valid binding or contributing scenarios to the spec.
+- When several valid files bind to one spec, each links to it but the spec displays only the last file and its scenarios.

@@ -1,0 +1,9 @@
+---
+module: project
+func_id: inventory-project-files
+---
+
+***conformance tests***
+
+# stamp-inventory
+With only `config.turri.yaml`, `app.plain`, `core.plain`, `template/shared.plain` and `tests/app/open.plain`, the project stamp equals the file stamp in that order. The test entry belongs to `app` without a placement problem.

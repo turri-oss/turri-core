@@ -1,14 +1,7 @@
-/*
- * Standard library template discovery, pairing, and catalogue formatting.
- * Implements `plain:list-stacks`.
- */
-
-import fs from "node:fs";
-import path from "node:path";
-import { IMPORTS_DIRECTIVE, PLAIN_SOURCE_FILE_EXTENSION, readPlainSourceMetadata } from "./frontmatter.ts";
-import { STDLIB_DIR, STDLIB_PREFIX } from "./stdlib.ts";
-
-export type StdlibKind = "backend" | "frontend" | "cli" | "library" | "lang";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { IMPORTS_DIRECTIVE, readPlainSourceMetadata } from "./frontmatter.ts";
+import { STDLIB_DIR } from "./stdlib.ts";
 
 /**
  * The ***plain standard library, as the agents that write mementos are told it: every stack's import name,
@@ -33,8 +26,10 @@ export interface StdlibTemplate {
   tests?: string;
 }
 
+export type StdlibKind = "backend" | "frontend" | "cli" | "library" | "lang";
+
+// :Plain: func-id: list-stacks
 /** The standard library's kinds, in the order they are listed, each with its title. Only the first four have stacks. */
-// plain:list-stacks: ordered stdlib kinds and their display titles
 export const STDLIB_KINDS: ReadonlyArray<{ kind: StdlibKind; title: string }> = [
   { kind: "backend", title: "Backends" },
   { kind: "frontend", title: "Frontends" },
@@ -43,150 +38,137 @@ export const STDLIB_KINDS: ReadonlyArray<{ kind: StdlibKind; title: string }> = 
   { kind: "lang", title: "Languages" },
 ];
 
-function walkPlainFiles(dir: string, rootDir: string, out: Array<{ rel: string; file: string }>): void {
-  let entries: fs.Dirent[];
+const DESCRIPTION_LINE = /^description:\s*(.+)$/m;
+const VALID_KINDS = new Set<string>(STDLIB_KINDS.map((entry) => entry.kind));
+
+function walkPlainFiles(dir: string, out: string[]): void {
+  let entries;
   try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return;
   }
-  for (const e of entries) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      walkPlainFiles(full, rootDir, out);
-    } else if (e.isFile() && e.name.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) {
-      const rel = path.relative(rootDir, full).split(path.sep).join("/");
-      out.push({ rel, file: full });
-    }
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkPlainFiles(full, out);
+    else if (entry.isFile() && entry.name.endsWith(".plain")) out.push(full);
   }
 }
 
-function extractDescription(body: string): string {
-  for (const line of body.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed && !trimmed.startsWith(">") && !trimmed.startsWith("***")) {
-      return trimmed.replace(/^[-*+]\s+/, "").trim();
-    }
+function readImports(raw: string): string[] {
+  try {
+    const { metadata } = readPlainSourceMetadata(raw);
+    const imports = metadata[IMPORTS_DIRECTIVE];
+    return Array.isArray(imports) ? (imports as string[]) : [];
+  } catch {
+    return [];
   }
-  return "";
 }
 
-// plain:list-stacks: test whether a template is a stack (excludes /common, /conformance/, stdlib/lang/)
+// :Plain: func-id: list-stacks
 /** A stack to import - not a kind's `common`, not a conformance template, and not a language's. */
 export function isStack(template: Pick<StdlibTemplate, "name">): boolean {
-  const n = template.name;
-  if (n.endsWith("/common") || n.includes("/conformance/") || n.startsWith("stdlib/lang/")) {
-    return false;
-  }
-  return true;
+  return !template.name.endsWith("/common") && !template.name.includes("/conformance/") && !template.name.startsWith("stdlib/lang/");
 }
 
-// plain:list-stacks: compute conformance partner name for a stack
+// :Plain: func-id: list-stacks
 export function conformanceOf(stack: string): string {
-  const idx = stack.lastIndexOf("/");
-  if (idx === -1) return `conformance/${stack}`;
-  return `${stack.slice(0, idx)}/conformance/${stack.slice(idx + 1)}`;
+  const slash = stack.lastIndexOf("/");
+  return `${stack.slice(0, slash)}/conformance/${stack.slice(slash + 1)}`;
 }
 
-// plain:list-stacks: read all stdlib templates afresh from dir
+// :Plain: defaults: dir=STDLIB_DIR; func-id: list-stacks
 export function stdlibTemplates(dir: string = STDLIB_DIR): StdlibTemplate[] {
-  const found: Array<{ rel: string; file: string }> = [];
-  walkPlainFiles(dir, dir, found);
-
+  const files: string[] = [];
+  walkPlainFiles(dir, files);
   const templates: StdlibTemplate[] = [];
-  for (const { rel, file } of found) {
-    const withoutExt = rel.slice(0, -PLAIN_SOURCE_FILE_EXTENSION.length);
-    const name = `${STDLIB_PREFIX}${withoutExt}`;
-    const firstPart = withoutExt.split("/")[0] as StdlibKind;
-    const kind: StdlibKind = ["backend", "frontend", "cli", "library", "lang"].includes(firstPart) ? firstPart : "library";
 
-    let raw = "";
+  for (const file of files) {
+    let raw: string;
     try {
-      raw = fs.readFileSync(file, "utf-8").trim();
+      raw = readFileSync(file, "utf8");
     } catch {
       continue;
     }
-
-    let imports: string[] = [];
-    let body = raw;
-    try {
-      const meta = readPlainSourceMetadata(raw, name);
-      if (Array.isArray(meta.metadata[IMPORTS_DIRECTIVE])) {
-        imports = meta.metadata[IMPORTS_DIRECTIVE] as string[];
-      }
-      body = meta.content;
-    } catch {
-      imports = [];
-    }
-
-    templates.push({
-      name,
-      file,
-      kind,
-      description: extractDescription(body),
-      text: raw,
-      imports,
-    });
+    const rel = relative(dir, file).split(sep).join("/");
+    const name = `stdlib/${rel.replace(/\.plain$/, "")}`;
+    const segment = rel.split("/")[0] ?? "";
+    const kind: StdlibKind = VALID_KINDS.has(segment) ? (segment as StdlibKind) : "lang";
+    const description = DESCRIPTION_LINE.exec(raw)?.[1]?.trim() ?? "";
+    templates.push({ name, file, kind, description, text: raw.trim(), imports: readImports(raw) });
   }
 
   templates.sort((a, b) => a.name.localeCompare(b.name));
-
   const byName = new Map(templates.map((t) => [t.name, t]));
-  for (const t of templates) {
-    if (isStack(t)) {
-      const confName = conformanceOf(t.name);
-      if (byName.has(confName)) {
-        t.conformance = confName;
-        byName.get(confName)!.tests = t.name;
-      }
+  for (const template of templates) {
+    if (!isStack(template)) continue;
+    const partnerName = conformanceOf(template.name);
+    const partner = byName.get(partnerName);
+    if (partner) {
+      template.conformance = partnerName;
+      partner.tests = template.name;
     }
   }
-
   return templates;
 }
 
-// plain:list-stacks: count stacks in templates
+// :Plain: defaults: templates=stdlibTemplates(); func-id: list-stacks
 export function stdlibStackCount(templates: StdlibTemplate[] = stdlibTemplates()): number {
   return templates.filter(isStack).length;
 }
 
-// plain:list-stacks: format grouped Markdown catalogue
+// :Plain: defaults: templates=stdlibTemplates(), dir=STDLIB_DIR; func-id: list-stacks
 export function stdlibCatalogue(templates: StdlibTemplate[] = stdlibTemplates(), dir: string = STDLIB_DIR): string {
-  const stacks = templates.filter(isStack);
-  if (stacks.length === 0) return "";
+  if (templates.length === 0) return "";
+  const names = new Set(templates.map((t) => t.name));
+  const sections: string[] = [
+    "## What there is",
+    `Every template is a file in ${dir}: \`stdlib/backend/python-fastapi\` is \`${dir}/backend/python-fastapi.plain\`. Read the ones a module imports - the stack, its language, its kind's \`common\`, and their conformance templates - before writing its functional specs.`,
+  ];
 
-  const lines: string[] = ["## What there is", "", `Every template is a file in ${dir}.`, ""];
-
-  for (const { kind, title } of STDLIB_KINDS) {
-    const group = stacks.filter((s) => s.kind === kind);
-    if (group.length === 0) continue;
-    lines.push(`### ${title}`, "", "| import | its conformance tests | what it is |", "| --- | --- | --- |");
-    for (const s of group) {
-      lines.push(`| \`${s.name}\` | \`${s.conformance ?? ""}\` | ${s.description} |`);
-    }
-    lines.push("");
+  for (const { kind, title } of STDLIB_KINDS.slice(0, 4)) {
+    const stacks = templates.filter((t) => t.name.startsWith(`stdlib/${kind}/`) && isStack(t));
+    if (stacks.length === 0) continue;
+    const rows = stacks.map((template) => {
+      const conf = names.has(conformanceOf(template.name)) ? `\`${conformanceOf(template.name)}\`` : "none";
+      return `| \`${template.name}\` | ${conf} | ${template.description} |`;
+    });
+    sections.push([`### ${title}`, "", "| import | its conformance tests | what it is |", "| --- | --- | --- |", ...rows].join("\n"));
   }
 
-  return lines.join("\n").trimEnd();
+  const shared = templates.filter((t) => !isStack(t) && !t.name.includes("/conformance/"));
+  if (shared.length > 0) {
+    const rows = shared.map((t) => `| \`${t.name}\` | ${t.description} |`);
+    sections.push(["### What the stacks import", "", "| template | what it is |", "| --- | --- |", ...rows].join("\n"));
+  }
+  return sections.join("\n\n");
 }
 
-// plain:list-stacks: format grouped plain-text description of stdlib stacks
-export function describeStdlib(templates: StdlibTemplate[] = stdlibTemplates(), _dir: string = STDLIB_DIR): string {
+// :Plain: defaults: templates=stdlibTemplates(), dir=STDLIB_DIR; func-id: list-stacks
+export function describeStdlib(templates: StdlibTemplate[] = stdlibTemplates(), dir: string = STDLIB_DIR): string {
   const stacks = templates.filter(isStack);
-  if (stacks.length === 0) return "No standard library stacks found.";
+  if (stacks.length === 0) return "The standard library is empty: turri's stdlib/ folder holds no templates.";
 
-  const maxWidth = Math.max(...stacks.map((s) => s.name.length));
-  const lines: string[] = [`The ***plain standard library - ${stacks.length} stacks:`, ""];
+  const width = Math.max(...stacks.map((t) => t.name.length));
+  const blocks: string[] = [
+    `The ***plain standard library - ${stdlibStackCount(templates)} stacks a module can import instead of writing its implementation reqs:`,
+  ];
 
-  for (const { kind, title } of STDLIB_KINDS) {
-    const group = stacks.filter((s) => s.kind === kind);
+  for (const { kind, title } of STDLIB_KINDS.slice(0, 4)) {
+    const group = stacks.filter((t) => t.name.startsWith(`stdlib/${kind}/`));
     if (group.length === 0) continue;
-    lines.push(`${title}:`);
-    for (const s of group) {
-      lines.push(`  ${s.name.padEnd(maxWidth + 2)}${s.description}`);
-    }
-    lines.push("");
+    const rows = group.map((t) => `  ${t.name.padEnd(width)}  ${t.description}`);
+    blocks.push([`${title}:`, ...rows].join("\n"));
   }
 
-  return lines.join("\n").trimEnd();
+  blocks.push(
+    [
+      "Import one in a module's frontmatter, and its conformance tests beside it when you want them:",
+      "  imports:",
+      "    - stdlib/backend/python-flask",
+      "    - stdlib/backend/conformance/python-flask",
+    ].join("\n"),
+  );
+  blocks.push(`The templates are in ${dir}. Or ask - "build this as a Flask backend" - and the agent imports it.`);
+  return blocks.join("\n\n");
 }

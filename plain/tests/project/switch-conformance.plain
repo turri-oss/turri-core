@@ -1,0 +1,9 @@
+---
+module: project
+func_id: switch-conformance
+---
+
+***conformance tests***
+
+# enable-project
+With conformance off in project configuration and no module overrides, enabling it for `app.plain` returns `config.turri.yaml` and both module and project report on.

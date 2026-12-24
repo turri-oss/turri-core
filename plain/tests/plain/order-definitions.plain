@@ -11,4 +11,4 @@ Given definitions B then A, with B referring to A only in a nested bullet, the p
 ***acceptance tests***
 
 # closed-cycle
-Definitions `- :Language: uses :Directives:.` and `- :Directives: uses :Language:.` in that order fail with `Plain syntax error: Found 1 cycle(s) in concept definitions. Cycles are not allowed.` followed by a blank line, `Cycle 1: :Language: -> :Directives: -> :Language:` and both original bullets on separate lines in that order.
+Definitions `- :Plain: uses :Directives:.` and `- :Directives: uses :Plain:.` in that order fail with `Plain syntax error: Found 1 cycle(s) in concept definitions. Cycles are not allowed.` followed by a blank line, `Cycle 1: :Plain: -> :Directives: -> :Plain:` and both original bullets on separate lines in that order.

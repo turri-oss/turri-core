@@ -1,0 +1,9 @@
+---
+module: project
+func_id: list-seed-files
+---
+
+***conformance tests***
+
+# plain-seed
+Given `z`, `a/b`, `.turri-notes.md` and `node_modules/x` outside Git, both :Project: listings return only `a/b`, `z` in that order.

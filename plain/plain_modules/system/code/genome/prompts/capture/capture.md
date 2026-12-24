@@ -114,6 +114,8 @@ What must hold:
   `config.turri.<module>.yaml` and its own unit testing script. It is no phase of your plan{{#if earlier}}; a piece before
   may have written it already{{/if}}.
 {{/if}}
+- Preserve development tool versions, settings and commands. Keep manifests, lockfiles and configuration, not
+  installed dependencies. Agent commands use the host's `PATH`.
 - What the code leaves open, you decide, and say in the report.
 {{#if unattended}}
   Nobody is here to answer: never ask.
@@ -136,8 +138,8 @@ The level - where a capture most often goes wrong:
     `func-id:`. Never list source filenames with symbol inventories (`sprites.ts (WORM_SIZE, getWormSprites)`) in
     `***implementation reqs***`.
 - **Preserve user-observable content, visuals and authored data embedded in code - in `resources/`, never paraphrased
-  away.** `{{plainDir}}/base` only receives *non-code* files; anything authored inside source files is **not** in
-  `base/`. Separate *incidental mechanics* (helper decomposition, internal data structures, caching - left to the coding
+  away.** `{{plainDir}}/base` preserves resources and development infrastructure, not the application's source.
+  Separate *incidental mechanics* (helper decomposition, internal data structures, caching - left to the coding
   agent) from *authored definitions that shape what a user actually sees, reads or receives*: visual designs, colour
   palettes, theme and layout tokens, inline or procedural graphics/icons/artwork, shaders, terminal formatting, embedded
   prompts or HTML/email/document templates, user-facing copy and message catalogues, and curated presets or domain
@@ -159,7 +161,8 @@ The level - where a capture most often goes wrong:
   say. An interface file the codebase has - an OpenAPI file, its .proto files - is copied in as it is, its func-ids
   added. The prose of the functional specs stays short and speaks in `:Concepts:`.
 
-The codebase was mapped by code, with no model: every file sorted into code, tests and the rest; each code file parsed -
+The codebase was mapped by code, with no model: files sorted into application code, tests, development infrastructure
+and the rest. Each code file was parsed -
 its definitions with their signatures and lines, the code it uses, the tests that use it; the code in build order, each
 file after the files it uses. The map is a hint, not the truth: a call made by name at runtime, or through a framework,
 is not in it.{{#if part}} It maps the whole codebase, not this piece: what is this piece's is yours to find.{{/if}} Here
@@ -231,9 +234,10 @@ You are done when:
   that runs everything comes last. The stack, the conventions and the concepts more than one module uses are in import
   modules, in {{plainDir}}/template, each defined once.
 {{/if}}
-- What the software needs that is not code - prompts, templates, assets, data, anything it reads as it runs - is in
-  {{plainDir}}/base already, at the paths it has: turri copied there every file of the codebase that is neither code nor
-  tests, and named it in `base-folder:` in `config.turri.yaml` (a seed directory on disk for the chain's bottom module -
+- turri copied resources (prompts, templates, assets and data) and recognised development infrastructure into
+  {{plainDir}}/base at their original paths. Check the map's classification against what the software does: capture
+  any product behaviour a tool also implements, and flag missing tooling or misclassified files in the report.
+  turri named this folder in `base-folder:` in `config.turri.yaml` (a seed directory on disk for the chain's bottom module -
   not a `.plain` module, so never list it under `base:` in `.plain` frontmatter), and copies them again at each /capture. {{#if buildsInto}}The regenerated code is
   built on the codebase itself, where those files are, so the base folder is not used while {{plainDir}} builds into it.
   {{else}}The regenerated code starts from that folder. {{/if}}The ***plain refers to what the software reads there by its

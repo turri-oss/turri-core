@@ -1,0 +1,9 @@
+---
+module: ledger
+func_id: record-healing
+---
+
+***conformance tests***
+
+# describe-result
+:Ledger: runs healer `check` returning 7 with description lines `fixed` and `details`. It returns 7 and delivers start then completion recording `fixed`.

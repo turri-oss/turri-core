@@ -1,0 +1,9 @@
+---
+module: project
+func_id: resolve-seed-folder
+---
+
+***conformance tests***
+
+# relative-seed
+For `api.plain` and `base-folder: seed`, :Project: returns `seed` and its absolute path under the project even before the folder exists.

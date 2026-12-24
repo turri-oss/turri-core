@@ -8,7 +8,56 @@ func_id: reuse-parses
 # scope-boundary
 A caller counts evaluations of a calculation kept under key `k`. The calculation first returns 1, then returns 1 again in a nested scope despite a supplied result of 2. A fresh outer scope returns 3 for the same key when supplied 3. The evaluation count is exactly two across both outer scopes.
 
+# entry-lifecycle
+Run this lifecycle separately for an absolute entry outside cwd, a relative `app.plain` in cwd and a basename `app.plain` found only through a supplied template folder. Each sequence uses identical arguments without a test root. At every step compare the entire tuple: name app, tree with only the stated definition, requirement and ordered functional specs, and no bases. Every spec has empty resources and both scenario lists empty. Decode JSON colon escapes.
+- Initially the sole definition is `":Tone\u003a is soft."`, the sole implementation requirement `Use ink.` and the only spec `greet` with `Say hello.`. Use list bullets for the first two sections.
+- Change only greet to `Say goodbye.`. Append `wave` with `Wave twice.`. Remove greet. Rename wave to `signal`. Replace soft with loud in Tone. Replace the requirement with `Use chalk.`. Parse after each individual operation, expecting only that delta to the exact previous expected tree.
+
+# immediate-equal-length
+Parse an absolute app.plain outside cwd with implementation requirement `Use ink.` and sole spec `paint` reading `Print red.`. Immediately overwrite red with sky. The next independent parse returns exactly paint with `Print sky.` and unchanged requirement.
+
+# recursive-import-edits
+App imports shared, which imports style. Shared defines Tone as `is soft.`; style supplies the only implementation requirement `Use ink.`. App's only spec is greet with `Say hello.`. Parse, replace soft with loud in shared, then ink with dye in style. After each state the sole definition body and sole requirement respectively are `is soft.` and `Use ink.`, `is loud.` and `Use ink.`, then `is loud.` and `Use dye.`. The local spec remains unchanged.
+
+# ancestor-edits
+Root defines `start` with `Open.`. Base builds on root, exports Tone defined as `is soft.` and defines `wave` with `Wave once.`. App builds only on base and defines `greet` with `Say hello.`. Each has its own implementation requirement. Parse app, then separately change root's body to `Begin.`, base's body to `Wave twice.` and Tone to `is loud.`. At every step check exactly the current inherited root:start and base:wave in order with those bodies, the sole current Tone definition, unchanged local greet and direct bases `[base]`.
+
+# binding-lifecycle
+Parse app:greet (`Say hello.`) with fixed test root tests. At every state check both ordered lists of exact id and text pairs with empty resources, the unchanged body and the entire relative file mapping. Only the current file maps to app:greet; without a file the mapping and lists are empty.
+- Start without tests. Create tests/app/greet.plain binding only acceptance `quiet` with `No sound.`. Prepend conformance `hi` with `Say hi.`. Append conformance `bye` with `Say bye.`. Change hi text to `Say ho.` then rename hi to `ho`. Remove bye. Rename the file to tests/app/other.plain then move it to tests/app/nested/other.plain. Delete it. Parse after each operation; all unmentioned pairs remain unchanged.
+- Create tests/app/new.plain with only conformance `one` reading `First.`. Append acceptance `two` reading `Second.`. Remove tests recursively while populated. Recreate tests/app empty. Restore new.plain with only acceptance `three` reading `Third.`. Parse after each operation.
+
+# coordinated-rename
+With tests/app/example.plain bound to app:greet, the first parse returns only greet `Say hello.` with conformance `hello` reading `Hello.` and that sole file mapping. Before the next parse change greet to farewell with `Say goodbye.` and update the binding and scenario to `bye` reading `Goodbye.`. The result has only farewell, that new body and scenario, empty acceptance and the same sole path mapped to app:farewell.
+
+# search-order
+An absolute app.plain imports style. Two external template folders red and sky each supply style.plain with the sole requirement `Use red.` or `Use sky.` respectively. Alternate twice between search orders red then sky and sky then red. Each parse returns only the first folder's requirement. With order red then sky remove red/style.plain, then restore it as `Use ink.`. The next results respectively contain only `Use sky.` then only `Use ink.`.
+
+# independent-trees
+App based on core defines greet `Say hello.`. Core defines start `Begin.`. Roots red and sky each contain app/greet.plain binding one conformance scenario with id equal to the root and text `Red.` or `Sky.` respectively. Parse with red and corrupt the returned local and inherited bodies, scenario text, mapping and direct base list. Parse with sky, no root, red, then sky. Each result has original bodies and direct base core, only the selected scenario and its exact relative path mapped to app:greet, or no scenarios and no mapping section without a root.
+
 ***acceptance tests***
+
+# scenario-repair
+With app:greet and initially absent tests, require complete test bindings. The first parse reports `Functionality app:greet has no test plain file`. Create tests/app/a.plain binding conformance `first` reading `Say hi.` to app:greet. The next parse returns exactly that pair, empty acceptance and only that mapping. Change only the binding to app:lost; parsing fails naming lost and the file. Restore greet and add tests/app/b.plain with duplicate first. The next parse reports duplicate first for app:greet naming both files. Change b to acceptance `other` reading `Say no.`. The next parse returns just first and other in their respective lists and exactly both mappings to app:greet. Delete both files; the original missing-test error returns.
+
+# dependency-repair
+An absolute app.plain builds on core and imports style. Initially core defines start `Begin.` and style supplies `Use ink.`. Parse app, delete core.plain, then recreate it with start `Again.`. The inherited list goes from only core:start `Begin.` to a missing core error to only core:start `Again.`. Delete style.plain; parsing fails naming style. Restore it with `Use dye.`. The only requirement changes from `Use ink.` to `Use dye.` and core:start remains `Again.`.
+
+# syntax-and-repair
+App with requirement `Use ink.` returns only greet `Say hello.`. Change its heading to `Bad_ID`; the next parse raises PlainSyntaxError containing `Invalid func-id` and `Bad_ID`. Repair it as `wave` with `Wave twice.`. Only that id and body return with the original requirement.
+
+# missing-entry-repair
+An absolute app.plain returns greet `Say hello.`. Delete it. The next parse raises ModuleDoesNotExistError with `Module does not exist (app).`. Recreate it with only wave `Wave twice.` and the same implementation requirement. The next result contains only that new spec.
+
+# nested-include-repair
+App's greet body includes outer.txt which includes nested/word.txt. Only the inner file changes. Start missing: the error names word.txt. Create it with `Hello.`; greet renders `Hello.`. Replace it with `World.`; greet renders `World.`. Delete it; the missing error returns. Restore `Again.`; greet renders `Again.`.
+
+# directory-shadows-guide
+App's greet body is `See [Guide](guide.md).`. Only the template folder has guide.md initially. Full parsing succeeds. Create a local guide.md directory: full parsing fails with `Plain syntax error: Link guide.md` and `must be a file (resolved to PATH).` substituting the absolute local path. Remove it, create a local regular guide.md, then delete that file. At every successful step assert the returned link label and target and the public resolution's absolute path: template, template, local, template respectively.
+
+# option-separation
+With app:greet and empty test root tests, alternate twice between ordinary parsing with that root (only greet, empty mapping) and required completeness (error containing `Functionality app:greet has no test plain file`). On a separate module with only `Use ink.` as implementation requirement alternate twice between allowing no functionality (that requirement, no specs) and default parsing (missing functional section error).
 
 # nested-target-lifecycle
 Parse `app.plain` with test root `tests` and a valid `tests/app/call-the-api.plain` binding scenario `ok` to app:call-the-api. The module has definition `"- :Api\u003a is the API in [resources/provider/openapi.yaml](resources/provider/openapi.yaml)."`, implementation requirement `- Python.` and functional spec `# call-the-api` with body `"Call the :Api\u003a."` (decode JSON escapes as literal colons).

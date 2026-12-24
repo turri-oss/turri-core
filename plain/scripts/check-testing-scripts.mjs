@@ -1,7 +1,7 @@
 // Exercise the same two shell entry points turri calls, with deliberately misleading candidate tooling.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 
@@ -12,7 +12,7 @@ const slashed = (path) => path.split(sep).join("/");
 function check(script, expected, pattern, ...args) {
   const entry = `run_${script}_typescript.sh`;
   const result = spawnSync("bash", [entry, ...[dir, ...args].map(slashed)], {
-    cwd: join(root, script),
+    cwd: join(root, "test_scripts"),
     encoding: "utf8",
     env: { ...process.env, EXPECTED_BUILD: dir, EXPECTED_SUITE: args[0] },
   });
@@ -24,12 +24,8 @@ function check(script, expected, pattern, ...args) {
 }
 
 try {
-  // Each entry point runs alone, with no sibling helpers or original project directory.
-  for (const script of ["unittests", "conformance_tests"]) {
-    const entry = `run_${script}_typescript.sh`;
-    mkdirSync(join(root, script));
-    copyFileSync(join(project, "test_scripts", entry), join(root, script, entry));
-  }
+  cpSync(join(project, "test_scripts"), join(root, "test_scripts"), { recursive: true });
+  cpSync(join(project, "base"), join(root, "base"), { recursive: true, filter: (file) => !file.endsWith("node_modules") });
   mkdirSync(dir);
   for (const folder of ["src", "tests", "scripts"]) mkdirSync(join(dir, folder));
   for (const file of ["package-lock.json", "eslint.config.mjs", "tsconfig.json", ".prettierrc.json", "scripts/complexity.ts", "complexity-baseline.json"]) {
@@ -56,18 +52,41 @@ try {
   mkdirSync(interfaces, { recursive: true });
   mkdirSync(join(dir, "src", "system"));
   const sdk = join(dir, "src", "system", "checks.ts");
-  writeFileSync(join(interfaces, "system.d.ts"), [
-    "// src/system/checks.ts", "// SDK: Check, verdict", "export interface Check {",
-    "    /** Suggested fix. */", "    fix?: string;", "}", "/** A verdict.\n * @returns True when ready.\n */",
-    "export declare function verdict(): boolean;", "// src/system/later.ts", "// SDK: Later", "export type Later = string;", "",
-  ].join("\r\n"));
+  writeFileSync(
+    join(interfaces, "system.d.ts"),
+    [
+      "// src/system/checks.ts",
+      "// SDK: Check, verdict",
+      "export interface Check {",
+      "    /** Suggested fix. */",
+      "    fix?: string;",
+      "}",
+      "/** A verdict.\n * @returns True when ready.\n */",
+      "export declare function verdict(): boolean;",
+      "// src/system/later.ts",
+      "// SDK: Later",
+      "export type Later = string;",
+      "",
+    ].join("\r\n"),
+  );
   const documented = [
-    "export interface Check {", "  /** Suggested fix. */", "  fix?: string;", "}", "",
-    "/** A verdict. @returns True when ready. */", "export function verdict(): boolean {", "  return true;", "}", "",
+    "export interface Check {",
+    "  /** Suggested fix. */",
+    "  fix?: string;",
+    "}",
+    "",
+    "/** A verdict. @returns True when ready. */",
+    "export function verdict(): boolean {",
+    "  return true;",
+    "}",
+    "",
   ].join("\n");
   writeFileSync(sdk, documented);
   check("unittests", 0, /checked 3 declarations and members \(partial system\)/);
-  writeFileSync(sdk, "/** File summary. */\n" + documented.replace("/** Suggested fix. */", "// Suggested fix.").replace("True when ready", "False when ready"));
+  writeFileSync(
+    sdk,
+    "/** File summary. */\n" + documented.replace("/** Suggested fix. */", "// Suggested fix.").replace("True when ready", "False when ready"),
+  );
   check("unittests", 80, /Check: unexpected emitted JSDoc[\s\S]*Check\.fix: missing emitted JSDoc[\s\S]*verdict: changed emitted JSDoc/);
   rmSync(join(dir, "src", "system"), { recursive: true });
   const unformatted = "export const answer=()=>42\n";

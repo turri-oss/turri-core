@@ -1,10 +1,5 @@
-/**
- * LiquidJS template expansion with custom filters for plain sources.
- * Implements `plain:expand-source`.
- */
-
-import crypto from "node:crypto";
-import { Liquid } from "liquidjs";
+import { randomBytes } from "node:crypto";
+import { Liquid, type TagToken, type TopLevelToken } from "liquidjs";
 import { InvalidLiquidVariableName, PlainSyntaxError } from "./errors.ts";
 
 export type LoadTemplateSource = (name: string) => string | null;
@@ -15,200 +10,133 @@ export interface PlainLiquidOptions {
   strictVariables?: boolean;
 }
 
-const VALID_VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const INCLUDE_NAME = /^\s*(["'])(.*?)\1/;
+const NAMED_ARGUMENTS = /([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(["'])(.*?)\2/g;
 
-function indentAfterFirstLine(text: string, indent: string): string {
-  if (!indent) return text;
-  const lines = text.split("\n");
-  if (lines.length <= 1) return text;
-  return lines.map((line, idx) => (idx === 0 || line === "" ? line : indent + line)).join("\n");
+function parseIncludeArgs(args: string): { name: string; scope: Record<string, string> } {
+  const nameMatch = INCLUDE_NAME.exec(args);
+  if (!nameMatch) throw new PlainSyntaxError(`Invalid include tag arguments: ${args}`);
+  const name = nameMatch[2]!;
+  const rest = args.slice(nameMatch[0].length);
+  const scope: Record<string, string> = {};
+  let cursor = 0;
+
+  NAMED_ARGUMENTS.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = NAMED_ARGUMENTS.exec(rest)) !== null) {
+    const gap = rest.slice(cursor, match.index);
+    if (!/^[\s,]*$/.test(gap)) throw new PlainSyntaxError(`Invalid include tag arguments: ${args}`);
+    scope[match[1]!] = match[3]!;
+    cursor = match.index + match[0].length;
+  }
+  if (!/^[\s,]*$/.test(rest.slice(cursor))) {
+    throw new PlainSyntaxError(`Invalid include tag arguments: ${args}`);
+  }
+  return { name, scope };
 }
 
-function parseIncludeArgs(args: string): { templateName: string; params: Map<string, string> } {
-  const nameMatch = /^(['"])([^'"]+)\1(.*)$/.exec(args.trim());
-  if (!nameMatch) {
-    throw new PlainSyntaxError(`Plain syntax error: Invalid include tag: ${args}`);
-  }
-  const templateName = nameMatch[2]!;
-  const rest = (nameMatch[3] ?? "").trim();
-  const params = new Map<string, string>();
-  if (rest) {
-    const cleanRest = rest.startsWith(",") ? rest.slice(1).trim() : rest;
-    const pairRe = /([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(['"])((?:\\.|(?!\2).)*)\2/g;
-    let consumed = 0;
-    let m: RegExpExecArray | null;
-    while ((m = pairRe.exec(cleanRest)) !== null) {
-      params.set(m[1]!, m[3]!.replace(/\\(.)/g, "$1"));
-      consumed = pairRe.lastIndex;
-    }
-    if (cleanRest.slice(consumed).replace(/[\s,]/g, "").length > 0) {
-      throw new PlainSyntaxError(`Plain syntax error: Invalid include arguments: ${rest}`);
-    }
-  }
-  return { templateName, params };
+function isCommentedInclude(input: string, begin: number): boolean {
+  const lineStart = input.lastIndexOf("\n", begin - 1) + 1;
+  return input.slice(lineStart, begin).trimStart().startsWith(">");
 }
 
-// plain:expand-source: create a configured LiquidJS environment for plain source expansion
+function lineIndentAt(input: string, begin: number): string {
+  const lineStart = input.lastIndexOf("\n", begin - 1) + 1;
+  const match = /^[ \t]*/.exec(input.slice(lineStart, begin));
+  return match ? match[0] : "";
+}
+
+function currentIncludeVariableName(includeScopes: Array<Record<string, string>>, errorMessage: string): string {
+  if (includeScopes.length === 0) throw new PlainSyntaxError(errorMessage);
+  const scope = includeScopes[includeScopes.length - 1]!;
+  const keys = Object.keys(scope);
+  if (keys.length === 0) throw new PlainSyntaxError(errorMessage);
+  return keys[0]!;
+}
+
+// :Plain: func-id: expand-source
 export function createEnvironment(options: PlainLiquidOptions): Liquid {
   const { loadTemplateSource, codeVariables, strictVariables = true } = options;
+  const includeScopes: Array<Record<string, string>> = [];
+  const engine = new Liquid({ strictVariables });
 
-  const env = new Liquid({
-    strictVariables,
-    strictFilters: true,
-    ownPropertyOnly: true,
-    relativeReference: false,
-    fs: {
-      readFileSync(file: string): string {
-        const loaded = loadTemplateSource(file);
-        if (loaded === null) throw new Error(`Template '${file}' not found`);
-        return loaded;
-      },
-      async readFile(file: string): Promise<string> {
-        return this.readFileSync(file);
-      },
-      existsSync(file: string): boolean {
-        return loadTemplateSource(file) !== null;
-      },
-      async exists(file: string): Promise<boolean> {
-        return this.existsSync(file);
-      },
-      resolve(_root: string, file: string): string {
-        return file;
-      },
-      sep: "/",
+  engine.registerTag("include", {
+    parse(tagToken: TagToken, _remainTokens: TopLevelToken[]) {
+      this.rawArgs = tagToken.args;
+      this.tokenBegin = tagToken.begin;
+      this.tokenInput = tagToken.input;
     },
-  });
+    render() {
+      const args = this.rawArgs as string;
+      const begin = this.tokenBegin as number;
+      const input = this.tokenInput as string;
+      const { name, scope } = parseIncludeArgs(args);
 
-  let includeDepth = 0;
-  const firstIncludeArgNames: string[] = [];
-
-  env.registerTag("include", {
-    parse(tagToken) {
-      const parsed = parseIncludeArgs(tagToken.args);
-      this.templateName = parsed.templateName;
-      this.params = parsed.params;
-    },
-    *render() {
-      const name = this.templateName as string;
-      const params = this.params as Map<string, string>;
-      const scopeObj = Object.fromEntries(params.entries());
-      const firstArgName = params.keys().next().value ?? "";
-      const rawTemplate = loadTemplateSource(name);
-      if (rawTemplate === null) throw new Error(`Template '${name}' not found`);
-      includeDepth++;
-      firstIncludeArgNames.push(firstArgName);
-      try {
-        return env.parseAndRenderSync(rawTemplate, scopeObj).replace(/[ \t\r\n]+$/, "");
-      } finally {
-        firstIncludeArgNames.pop();
-        includeDepth--;
+      if (isCommentedInclude(input, begin)) {
+        return `{% include '${name}' %}`;
       }
+
+      const source = loadTemplateSource(name);
+      if (source === null) {
+        throw new PlainSyntaxError(`Template not found: ${name}`);
+      }
+
+      includeScopes.push(scope);
+      let rendered: string;
+      try {
+        rendered = engine.parseAndRenderSync(source, scope) as string;
+      } finally {
+        includeScopes.pop();
+      }
+      rendered = rendered.replace(/\s+$/, "");
+      const indent = lineIndentAt(input, begin);
+      return indent ? rendered.replace(/\n/g, `\n${indent}`) : rendered;
     },
   });
 
-  env.registerFilter("prohibited_chars", (value: unknown, chars: unknown) => {
-    if (includeDepth <= 0) {
-      throw new PlainSyntaxError("Plain syntax error: `prohibited_chars` filter can only be used inside an include.");
-    }
-    const str = String(value ?? "");
-    for (const ch of String(chars ?? "")) {
-      if (str.includes(ch)) throw new PlainSyntaxError(`Plain syntax error: Prohibited character '${ch}' in value '${str}'.`);
-    }
-    return str;
-  });
-
-  env.registerFilter("code_variable", (value: unknown, varName?: unknown) => {
-    if (includeDepth <= 0) {
-      throw new PlainSyntaxError("Plain syntax error: `code_variable` filter can only be used inside an include.");
-    }
-    const explicit = varName !== undefined && varName !== null ? String(varName).trim() : "";
-    const name = explicit || (firstIncludeArgNames[firstIncludeArgNames.length - 1] ?? "");
-    if (!name || !VALID_VAR_NAME_RE.test(name)) throw new InvalidLiquidVariableName(`Invalid Liquid variable name: '${name}'`);
-    if (!codeVariables) {
-      return String(value ?? "");
-    }
-    const marker = crypto.randomBytes(16).toString("hex");
-    codeVariables["__pending__"] ??= {};
-    codeVariables["__pending__"][marker] = `${name}\0${String(value ?? "")}`;
+  engine.registerFilter("code_variable", (value: unknown) => {
+    const variableName = currentIncludeVariableName(includeScopes, "Invalid use of code_variable filter!");
+    const text = String(value);
+    if (!codeVariables) return text;
+    const marker = randomBytes(16).toString("hex");
+    codeVariables[marker] = { [variableName]: text };
     return marker;
   });
 
-  return env;
-}
-
-function preprocessCommentIncludes(source: string): { text: string; placeholders: Map<string, string> } {
-  const placeholders = new Map<string, string>();
-  const lines = source.split("\n");
-  const out = lines.map((line) => {
-    if (/^\s*>/.test(line)) {
-      return line.replace(/\{%-?\s*include\s+(['"])([^'"]+)\1[^%]*-?%\}/g, (full) => {
-        const key = `__COMMENT_INCLUDE_${placeholders.size}__`;
-        placeholders.set(key, full);
-        return key;
-      });
+  engine.registerFilter("prohibited_chars", (value: unknown, prohibited: unknown) => {
+    const variableName = currentIncludeVariableName(includeScopes, "Invalid use of prohibited_chars filter!");
+    const text = String(value);
+    for (const char of String(prohibited ?? "")) {
+      if (text.includes(char)) {
+        throw new InvalidLiquidVariableName(`'${char}' is not a valid character for variable '${variableName}' (value: '${text}').`);
+      }
     }
-    return line;
+    return text;
   });
-  return { text: out.join("\n"), placeholders };
+
+  return engine;
 }
 
-function restoreCommentIncludes(text: string, placeholders: Map<string, string>): string {
-  let result = text;
-  for (const [key, original] of placeholders.entries()) {
-    result = result.replace(key, original);
+function unwrapError(error: unknown): unknown {
+  let current = error;
+  while (current && typeof current === "object" && "originalError" in current && current.originalError) {
+    current = current.originalError;
   }
-  return result;
+  return current;
 }
 
-function preserveIncludeIndentation(source: string, env: Liquid): string {
-  const placeholders = new Map<string, string>();
-  const lines = source.split("\n");
-  const replaced = lines
-    .map((line) => {
-      const m = /^([ \t]*)(\{%-?\s*include\s+[\s\S]*?-?%\})([ \t]*)$/.exec(line);
-      if (!m) return line;
-      const key = `__INCLUDE_INDENT_${placeholders.size}__`;
-      const rendered = env.parseAndRenderSync(m[2]!, {});
-      placeholders.set(key, m[1]! + indentAfterFirstLine(rendered, m[1]!) + m[3]!);
-      return key;
-    })
-    .join("\n");
-  let result = env.parseAndRenderSync(replaced, {});
-  for (const [key, val] of placeholders.entries()) {
-    result = result.replace(key, val);
-  }
-  return result;
-}
-
-// plain:expand-source: render plain source using loaded templates and restore code_variable markers
+// :Plain: func-id: expand-source
 export function renderPlainSource(plainSource: string, loadedTemplates: Record<string, string>, codeVariables: Record<string, Record<string, string>>): string {
-  const { text: preprocessed, placeholders } = preprocessCommentIncludes(plainSource);
-  const env = createEnvironment({
-    loadTemplateSource: (name) => (name in loadedTemplates ? loadedTemplates[name]! : null),
+  const engine = createEnvironment({
+    loadTemplateSource: (name) => loadedTemplates[name] ?? null,
     codeVariables,
     strictVariables: true,
   });
-
-  const rendered = preserveIncludeIndentation(preprocessed, env);
-  let result = restoreCommentIncludes(rendered, placeholders);
-
-  // Restore any pending code_variable markers to {{ name }}
-  const pending = codeVariables["__pending__"];
-  if (pending) {
-    const resolved: Record<string, string> = {};
-    for (const [marker, encoded] of Object.entries(pending)) {
-      const sepIdx = encoded.indexOf("\0");
-      const name = encoded.slice(0, sepIdx);
-      const val = encoded.slice(sepIdx + 1);
-      result = result.split(marker).join(`{{ ${name} }}`);
-      codeVariables[marker] = { [name]: val };
-      resolved[name] = val;
-    }
-    delete codeVariables["__pending__"];
-    if (Object.keys(resolved).length > 0) {
-      codeVariables["__all__"] = resolved;
-    }
+  try {
+    return engine.parseAndRenderSync(plainSource) as string;
+  } catch (error) {
+    const cause = unwrapError(error);
+    if (cause instanceof InvalidLiquidVariableName || cause instanceof PlainSyntaxError) throw cause;
+    throw error;
   }
-
-  return result;
 }

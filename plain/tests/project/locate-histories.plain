@@ -1,0 +1,9 @@
+---
+module: project
+func_id: locate-histories
+---
+
+***conformance tests***
+
+# two-histories
+For chosen `suite` in a target containing its `plain/` project, :Project: returns code then record histories with trees `HEAD:suite` and `HEAD:tests`. The code history excludes `/.git/` and `/plain/` and the target itself uses `HEAD^{tree}`.

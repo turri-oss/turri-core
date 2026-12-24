@@ -1,0 +1,12 @@
+---
+module: ledger
+func_id: read-history
+---
+
+***conformance tests***
+
+# inclusive-history
+For run `r`, job prefix `ab`, model turns since midnight UTC on 2026-01-01, :Ledger: returns job `ab2` at midnight from `a.jsonl.gz` then `ab3` one second later from `b.jsonl`, excluding `ab1` one second before midnight and `xy` at midnight.
+
+# independent-runs
+In an isolated workspace record and stop a run in configured A with planner failure `a1`. Create separately configured sibling B; its absolute .turri/ledger has no run files and history is empty. Record and stop three more independent runs in B, A, B with failures `b1`, `a2`, `b2`. After each run, each project's absolute .turri/ledger holds exactly one file per run directed there and no others. Read each file and compare with history filtered by run: start, that exact failure, end. Unfiltered histories contain exactly their own run ids and events, even with cwd outside both projects.

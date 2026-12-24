@@ -1,0 +1,9 @@
+---
+module: project
+func_id: render-starter-settings
+---
+
+***conformance tests***
+
+# starter-levels
+For harness p/h, coding p/c and strong p/s, starter YAML names p/h:medium and p/c:low and comments out judge-model p/s:high. Seven cores give three parallel jobs.

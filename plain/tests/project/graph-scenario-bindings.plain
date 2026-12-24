@@ -1,0 +1,17 @@
+---
+module: project
+func_id: graph-scenario-bindings
+---
+
+***conformance tests***
+
+# link-scenario
+With `tests/app/open.plain` bound to `app:open` and conformance scenario `opens` headed on line 8, the graph links file and spec both ways and shows `opens` at line 8 with no acceptance scenarios.
+
+***acceptance tests***
+
+# inherited-overlapping-roots
+Set project test-dir to tests and config.turri.base.yaml test-dir to tests/stack. Base defines sign-up and app builds on base with fill-cart and no own configuration. Under tests/stack place base/sign-up.plain and app/fill-cart.plain each bound to the corresponding module and id with only conformance `works` headed on line 8 reading `It works.`. Copy the latter unchanged to tests/app/old.plain.
+- In the same fixture both effective roots resolve to tests/stack. Inventory and graph each list exactly those three absolute paths once; only old.plain has a placement error naming `tests/stack/app/`.
+- Checking each source reports exactly one conformance and zero acceptance scenarios for its own spec with only the correct stack file. Checking app as a target also reports the obsolete path once. Checking each stack module test folder as a target refuses it naming its module.
+- Both graph items and valid file nodes refer to each other by the correct absolute path and item identity. Each has only conformance works at line 8 with the stated text. The obsolete node has no item; neither valid binding is replaced or duplicated.

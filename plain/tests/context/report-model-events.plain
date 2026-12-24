@@ -1,0 +1,10 @@
+---
+module: context
+func_id: report-model-events
+---
+
+***conformance tests***
+
+# subscribe-once
+The same listener subscribes twice to :Context:. Job J reports a provider stall of 60500 ms for role `writer`, label `W`, model `m`. After one unsubscribe another turn is reported.
+- The listener receives only the stall with job J. Its description is `The model provider has sent nothing back to writer (m) for 1m 1s - still waiting.`

@@ -1,130 +1,108 @@
-/**
- * Node runtime compatibility, package/pi identity, and synchronous command checks.
- * Implements system:node-support, system:core-identity, and runs for system:run-command.
- */
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The oldest Node that runs .ts files by itself, which is how turri runs. */
-// system:node-support - minimum Node.js version tuple
-export const MIN_NODE: readonly [22, 19] = [22, 19];
+export const MIN_NODE: readonly [22, 19] = [22, 19] as const;
 
-// system:node-support - compare major and minor version segments against MIN_NODE
 export function nodeVersionOk(version: string = process.versions.node): boolean {
-  const [maj = "0", min = "0"] = version.replace(/^v/, "").split(".");
-  const major = Number.parseInt(maj, 10) || 0;
-  const minor = Number.parseInt(min, 10) || 0;
+  const parts = version.split(".");
+  const major = Number(parts[0] ?? 0);
+  const minor = Number(parts[1] ?? 0);
   return major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1]);
 }
 
-// system:core-identity - package root two folders above src/system or dist/system
-export const PACKAGE_ROOT: string = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const PACKAGE_ROOT: string = resolve(import.meta.dirname, "..", "..");
 
-// system:core-identity - default pi agent directory under user home
 export const AGENT_DIR: string = join(homedir(), ".pi", "agent");
 
-// system:core-identity - resolve installed @earendil-works/pi-coding-agent version from this library
-export function piVersion(): string | undefined {
+const PI_PACKAGE = "@earendil-works/pi-coding-agent";
+
+function readPackageField(file: string): { name?: unknown; version?: unknown } | undefined {
   try {
-    let dir = dirname(fileURLToPath(import.meta.url));
-    while (true) {
-      const candidate = join(dir, "node_modules", "@earendil-works", "pi-coding-agent", "package.json");
-      if (existsSync(candidate)) {
-        const pkg = JSON.parse(readFileSync(candidate, "utf8")) as {
-          name?: unknown;
-          version?: unknown;
-        };
-        if (pkg.name === "@earendil-works/pi-coding-agent" && typeof pkg.version === "string" && pkg.version.length > 0) {
-          return pkg.version;
-        }
-      }
-      const parent = dirname(dir);
-      if (parent === dir) return undefined;
-      dir = parent;
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed && typeof parsed === "object") {
+      return parsed;
     }
+    return undefined;
   } catch {
     return undefined;
   }
 }
 
-// system:core-identity - read package version and git HEAD/dirty state from PACKAGE_ROOT
-export function coreIdentity(): {
-  version: string | null;
-  git_commit: string | null;
-  git_dirty: boolean | null;
-} {
-  let version: string | null = null;
+export function piVersion(): string | undefined {
+  let resolvedPath: string;
   try {
-    const pkg = JSON.parse(readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8")) as {
-      version?: unknown;
-    };
-    if (typeof pkg.version === "string") {
-      version = pkg.version;
-    }
+    resolvedPath = fileURLToPath(import.meta.resolve(PI_PACKAGE));
   } catch {
-    version = null;
+    return undefined;
   }
+  let dir = dirname(resolvedPath);
+  while (true) {
+    const pkg = readPackageField(join(dir, "package.json"));
+    if (pkg && pkg.name === PI_PACKAGE) {
+      return typeof pkg.version === "string" && pkg.version.length > 0 ? pkg.version : undefined;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
 
+function readGitCommit(root: string): string | null {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    windowsHide: true,
+  });
+  if (result.error || result.status !== 0) return null;
+  const commit = result.stdout.trim();
+  return commit.length > 0 ? commit : null;
+}
+
+function readGitDirty(root: string): boolean | null {
+  const result = spawnSync("git", ["status", "--porcelain", "--untracked-files=no"], {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    windowsHide: true,
+  });
+  if (result.error || result.status !== 0) return null;
+  return result.stdout.trim().length > 0;
+}
+
+export function coreIdentity(): { version: string | null; git_commit: string | null; git_dirty: boolean | null } {
+  const pkg = readPackageField(join(PACKAGE_ROOT, "package.json"));
+  const version = typeof pkg?.version === "string" ? pkg.version : null;
   if (!existsSync(join(PACKAGE_ROOT, ".git"))) {
     return { version, git_commit: null, git_dirty: null };
   }
-
-  let git_commit: string | null = null;
-  try {
-    const head = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: PACKAGE_ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    git_commit = head.length > 0 ? head : null;
-  } catch {
-    git_commit = null;
-  }
-
-  let git_dirty: boolean | null = null;
-  try {
-    const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], {
-      cwd: PACKAGE_ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    git_dirty = status.length > 0;
-  } catch {
-    git_dirty = null;
-  }
-
-  return { version, git_commit, git_dirty };
+  return {
+    version,
+    git_commit: readGitCommit(PACKAGE_ROOT),
+    git_dirty: readGitDirty(PACKAGE_ROOT),
+  };
 }
 
 /** The core's own version - and its commit, when it runs from a clone - with the pi it runs on. */
-// system:core-identity - combine coreIdentity and piVersion
-export function coreVersion(): {
-  version: string | null;
-  commit: string | null;
-  changed: boolean | null;
-  pi: string | null;
-} {
-  const identity = coreIdentity();
+export function coreVersion(): { version: string | null; commit: string | null; changed: boolean | null; pi: string | null } {
+  const { version, git_commit, git_dirty } = coreIdentity();
   return {
-    version: identity.version,
-    commit: identity.git_commit,
-    changed: identity.git_dirty,
+    version,
+    commit: git_commit,
+    changed: git_dirty,
     pi: piVersion() ?? null,
   };
 }
 
-// system:run-command - synchronous command availability check
 export function runs(command: string, args: string[] = ["--version"]): boolean {
-  try {
-    execFileSync(command, args, {
-      timeout: 15_000,
-      stdio: "ignore",
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  const result = spawnSync(command, args, {
+    stdio: "ignore",
+    timeout: 15_000,
+    windowsHide: true,
+  });
+  return !result.error && result.status === 0;
 }

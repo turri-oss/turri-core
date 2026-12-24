@@ -17,22 +17,30 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { candidateHead, exportCandidate, git, latestReport, selection } from "./selection.mjs";
 import { copyModule } from "./copy-module.mjs";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
     existing: { type: "boolean" },
+    libraries: { type: "boolean" },
+    full: { type: "boolean" },
     "from-scratch": { type: "boolean" },
     "sanity-only": { type: "boolean" },
     help: { type: "boolean" },
   },
 });
-const top = positionals[0]?.replace(/\.plain$/, "");
-if (values.help || positionals.length !== 1 || !/^[\w-][\w.-]*$/.test(top ?? "") || (values.existing && values["from-scratch"])) {
+if (values.libraries && (values.help || !positionals.length || values["from-scratch"] || values["sanity-only"])) {
+  console.log("Usage: npm run verify:regen -- <library>... [--full] (base first, tip last)");
+  process.exit(values.help ? 0 : 1);
+}
+const selected = values.libraries ? selection(positionals) : undefined;
+const top = selected?.top ?? positionals[0]?.replace(/\.plain$/, "");
+if (values.help || (!selected && positionals.length !== 1) || !/^[\w-][\w.-]*$/.test(top ?? "") || (values.existing && values["from-scratch"])) {
   console.log("Usage: ./plain/scripts/verify-regeneration.mjs <top-module> [--existing | --from-scratch] [--sanity-only]");
   process.exit(values.help ? 0 : 1);
 }
@@ -53,7 +61,6 @@ delete env.NODE_OPTIONS;
 delete env.TURRI_IN_PLACE;
 const summary = { top, node: process.version, options: values, started: new Date(), status: "running", stages: [] };
 const save = () => writeFileSync(join(evidence, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
-const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 
 function run(stage, cwd, command, ...args) {
   const file = join(evidence, `${stage}.log`);
@@ -96,8 +103,7 @@ function checkLink(from) {
 }
 
 function candidate() {
-  const history = join(project, "plain_modules", top, ".plaingit");
-  if (!values.existing) {
+  if (!selected && !values.existing) {
     const report = join(evidence, "regeneration.json");
     run(
       "regenerate",
@@ -119,11 +125,8 @@ function candidate() {
     }
     return exported.commit;
   }
-  const commit = git(project, "--git-dir", history, "rev-parse", "HEAD").trim();
-  const archive = join(temp, "code.tar");
-  git(project, "--git-dir", history, "archive", "--output", archive, `${commit}:code`, "src", "tests");
-  mkdirSync(code);
-  execFileSync("tar", ["-xf", archive, "-C", code]);
+  const commit = candidateHead(project, top);
+  exportCandidate(project, top, commit, code, selected?.libraries);
   return commit;
 }
 
@@ -153,6 +156,7 @@ function installLibraries() {
 
 console.log(`Verification evidence: ${evidence}`);
 try {
+  if (selected) latestReport(reports, selected.key, basename(evidence));
   summary.reference = git(repo, "rev-parse", "HEAD").trim();
   git(repo, "clone", "--quiet", "--no-hardlinks", "--no-checkout", repo, core);
   git(core, "checkout", "--quiet", "--detach", summary.reference);
@@ -165,6 +169,15 @@ try {
   if (readProjectConfig(project).buildInto) throw new Error("Remove build-into: first. Verification requires plain_modules/.");
   summary.candidate = candidate();
   summary.libraries = installLibraries();
+  if (selected) {
+    if (summary.libraries.length !== selected.libraries.length || selected.libraries.some((lib) => !summary.libraries.includes(lib)))
+      throw new Error("Incomplete library selection");
+    summary.libraries = selected.libraries;
+    summary.groups = values.full ? ["all"] : selected.groups;
+    // The checker refuses regressions before writing a tighter baseline. Never change the live checkout.
+    npm("complexity", core, "run", "complexity:update");
+    summary.baseline = readFileSync(join(core, "complexity-baseline.json"), "utf8");
+  }
   npm("sanity", core, "run", "check:full");
   if (values["sanity-only"]) {
     summary.status = "sanity-only";
@@ -177,15 +190,21 @@ try {
     env.E2E_WORK_DIR = mkdtempSync(join(tmpdir(), "turri-e2e-projects-"));
     env.E2E_STRICT = "1";
     delete env.E2E_SKIP_DOCTOR;
-    npm("e2e", suite, "run", "e2e");
+    npm("e2e", suite, "run", "e2e", ...(selected && !values.full ? ["--", ...selected.groups] : []));
     const results = readdirSync(env.E2E_RESULTS_DIR)
       .filter((f) => f.endsWith(".json"))
       .map((f) => JSON.parse(readFileSync(join(env.E2E_RESULTS_DIR, f), "utf8")));
     if (!results.length || results.some((test) => test.state !== "pass")) throw new Error("Missing or unsuccessful E2E results");
+    if (selected) {
+      for (const group of selected.groups)
+        if (!results.some((test) => test.file === `tests/e2e/${group}.test.ts`)) throw new Error(`No acceptance results for ${group}`);
+      if (candidateHead(project, top) !== summary.candidate || git(repo, "rev-parse", "HEAD").trim() !== summary.reference)
+        throw new Error("Reference or candidate changed while verifying. Run verification again.");
+    }
     summary.scenarios = results.length;
     summary.status = "passed";
   }
-  console.log(`Finished: ${summary.status}`);
+  console.log(`Finished: ${summary.status} - ${summary.scenarios ?? 0} scenarios, ${summary.reference.slice(0, 8)} + ${summary.candidate.slice(0, 8)}`);
 } catch (error) {
   summary.status = "failed";
   summary.error = error.message;

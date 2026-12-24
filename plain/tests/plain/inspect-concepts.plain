@@ -21,6 +21,15 @@ With a local concept Local in view.plain and concept Shared imported from shared
 
 ***acceptance tests***
 
+# malformed-header-recovery
+App with header `imports: [shared]` imports Token, declares Local and defines greet `Hello.`. Confirm both concepts with origins shared and app plus built-ins and the local greet body. Drop the closing bracket. Full parsing reports invalid YAML frontmatter for app; both module and concept inspection return without throwing, retaining built-ins in concept inspection and no invented imports. Restore the bracket and change greet to `Welcome.`. Both concepts and the repaired body return.
+
+# unreadable-local-section
+App imports shared defining Token and has a valid implementation requirement but a functional heading `Bad_ID`. Full parsing reports the invalid id. Module inspection returns without throwing and concept inspection retains Token from shared plus built-ins. Replacing the heading with greet returns greet with the original body `Hello.`.
+
+# absent-base-only
+App with sole base missing defines Local and greet `Hello.`. Full parsing reports `Module does not exist (missing).`. Both inspections retain Local from app, and module inspection retains greet and its body.
+
 # recover-export-order
 Module base defines in order User (`is a person who signs up.`), Order (`"is what a :User\u003a pays for."`) and Secret (`is kept to itself.`). It exports only Order. Template shared defines Money. Module broken imports missing then shared, lists base then nowhere as bases, and defines Thing locally. Neither missing nor nowhere exists. Decode JSON escapes as literal colons.
 - Inspecting broken returns exactly `[[":Money\u003a","shared"],[":Thing\u003a","broken"],[":Order\u003a","base"],[":User\u003a","base"]]` as its ordered concept and origin pairs before the built-ins. Secret is absent.

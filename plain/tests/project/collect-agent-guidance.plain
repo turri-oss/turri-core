@@ -1,0 +1,9 @@
+---
+module: project
+func_id: collect-agent-guidance
+---
+
+***conformance tests***
+
+# override-and-copy
+With project guidance `default`, override `local`, capture guidance `source` and seed guidance ` source `, :Project: returns only `local`, `source` in order.

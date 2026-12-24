@@ -1,4 +1,4 @@
-// :SystemLibrary: Direct exports by file under src/system. index.ts re-exports
+// :System: Direct exports by file under src/system. index.ts re-exports
 // all entries except those marked direct only.
 
 // src/system/environment.ts

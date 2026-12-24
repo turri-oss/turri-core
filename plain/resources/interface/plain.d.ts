@@ -24,24 +24,24 @@ export interface StdlibTemplate {
     tests?: string;
 }
 export type StdlibKind = "backend" | "frontend" | "cli" | "library" | "lang";
-// :Language: defaults: dir=STDLIB_DIR; func-id: list-stacks
+// :Plain: defaults: dir=STDLIB_DIR; func-id: list-stacks
 export function stdlibTemplates(dir?: string): StdlibTemplate[];
-// :Language: func-id: list-stacks
+// :Plain: func-id: list-stacks
 /** A stack to import - not a kind's `common`, not a conformance template, and not a language's. */
 export function isStack(template: Pick<StdlibTemplate, "name">): boolean;
-// :Language: func-id: list-stacks
+// :Plain: func-id: list-stacks
 export function conformanceOf(stack: string): string;
-// :Language: func-id: list-stacks
+// :Plain: func-id: list-stacks
 /** The standard library's kinds, in the order they are listed, each with its title. Only the first four have stacks. */
 export const STDLIB_KINDS: ReadonlyArray<{
     kind: StdlibKind;
     title: string;
 }>;
-// :Language: defaults: templates=stdlibTemplates(), dir=STDLIB_DIR; func-id: list-stacks
+// :Plain: defaults: templates=stdlibTemplates(), dir=STDLIB_DIR; func-id: list-stacks
 export function stdlibCatalogue(templates?: StdlibTemplate[], dir?: string): string;
-// :Language: defaults: templates=stdlibTemplates(); func-id: list-stacks
+// :Plain: defaults: templates=stdlibTemplates(); func-id: list-stacks
 export function stdlibStackCount(templates?: StdlibTemplate[]): number;
-// :Language: defaults: templates=stdlibTemplates(), dir=STDLIB_DIR; func-id: list-stacks
+// :Plain: defaults: templates=stdlibTemplates(), dir=STDLIB_DIR; func-id: list-stacks
 export function describeStdlib(templates?: StdlibTemplate[], dir?: string): string;
 }
 
@@ -50,49 +50,49 @@ export function describeStdlib(templates?: StdlibTemplate[], dir?: string): stri
 declare module "src/plain/concepts.ts" {
 import { type AnyNode, type Section } from "src/plain/markdown.ts";
 import { type MarshalledPlainSource, type MementoItem } from "src/plain/memento.ts";
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export const DEFAULT_CONCEPT_DEFINITIONS: Readonly<Record<string, string>>;
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export const DEFAULT_CONCEPTS: Set<string>;
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 /** Every concept written in a piece of text - `:User:` - with where it is, as the parser reads concepts in a memento. */
 export function findConcepts(text: string): Array<{
     concept: string;
     start: number;
     end: number;
 }>;
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 /** The concept being typed at the end of a piece of text - `:Us` - with where it starts, or undefined when there is none. */
 export function conceptBeingTyped(text: string): {
     typed: string;
     start: number;
 } | undefined;
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export function definitionText(text: string): string;
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export function extractConceptsFromDefinition(text: string): [string[], string[]];
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export function extractConceptsFromText(text: string): string[];
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export function collectConcepts(plainSource: MarshalledPlainSource): [string[], string[]];
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export function validateConcepts(marshalled: MarshalledPlainSource): string[];
-// :Language: func-id: recognise-concepts
+// :Plain: func-id: recognise-concepts
 export function findConceptDefinitionsInPlainSource(concept: string, definitions: Section | null): AnyNode[];
-// :Language: func-id: order-definitions
+// :Plain: func-id: order-definitions
 export const MAX_REPORTED_CYCLES = 10;
-// :Language: func-id: order-definitions
+// :Plain: func-id: order-definitions
 export function formatCyclesError(adjacency: Map<string, string[]>, conceptDefinitions: Map<string, MementoItem>): string;
-// :Language: func-id: order-definitions
+// :Plain: func-id: order-definitions
 export function sortDefinitions(definitions: MementoItem[]): void;
 }
 
 // src/plain/cycles.ts
 declare module "src/plain/cycles.ts" {
 export type Graph<T> = Map<T, Iterable<T>>;
-// :Language: func-id: order-definitions
+// :Plain: func-id: order-definitions
 export function stronglyConnectedComponents<T>(graph: Graph<T>): Array<Set<T>>;
-// :Language: func-id: order-definitions
+// :Plain: func-id: order-definitions
 export function simpleCycles<T>(graph: Graph<T>, limit?: number): Generator<T[]>;
 }
 
@@ -111,9 +111,9 @@ export type DiffWhere = Record<number, {
     section?: string;
     written?: string;
 }>;
-// :Language: func-id: locate-changes
+// :Plain: func-id: locate-changes
 export const SECTION: RegExp;
-// :Language: func-id: locate-changes
+// :Plain: func-id: locate-changes
 /**
  * Place a ***plain diff's lines in the .plain files they come from - `files`, the module's and every one it
  * reads, named as they are to be shown. A plain diff is of the memento as read, the files it imports laid into
@@ -124,42 +124,42 @@ export function locateDiffLines(diff: string, files: Array<{
     name: string;
     text: string;
 }>): DiffWhere;
-// :Language: func-id: locate-changes
+// :Plain: func-id: locate-changes
 /** git's own header lines of a file's part of a diff - not the memento's. */
 export const DIFF_HEADER: RegExp;
 }
 
 // src/plain/errors.ts
 declare module "src/plain/errors.ts" {
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export class PlainSyntaxError extends Error {
     constructor(message: string);
 }
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export class UnsupportedBase64Content extends Error {
     constructor(message: string);
 }
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export class ModuleDoesNotExistError extends Error {
     constructor(message: string);
 }
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export class MissingFunctionalitiesError extends Error {
     constructor(message: string);
 }
-// :Language: func-id: import-templates
+// :Plain: func-id: import-templates
 export class ImportedModuleWithFunctionalitiesError extends Error {
     constructor(message: string);
 }
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export class MissingTestPlainFileError extends Error {
     constructor(message: string);
 }
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export class InvalidFridArgument extends Error {
     constructor(message: string);
 }
-// :Language: func-id: expand-source
+// :Plain: func-id: expand-source
 export class InvalidLiquidVariableName extends Error {
     constructor(message: string);
 }
@@ -168,42 +168,42 @@ export class InvalidLiquidVariableName extends Error {
 // src/plain/files.ts
 // SDK: resolveTemplateDirs
 declare module "src/plain/files.ts" {
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function openFrom(dirs: string[], fileName: string): string | null;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function findIn(dirs: string[], fileName: string): string | null;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function isFile(path: string): boolean;
 const FOUND: unique symbol;
 const MISSING: unique symbol;
 export type Reads = Map<string, string | typeof FOUND | typeof MISSING>;
-// :Language: func-id: reuse-parses
+// :Plain: func-id: reuse-parses
 export function noteReads<T>(run: () => T): {
     value: T;
     reads: Reads;
 };
-// :Language: defaults: into=noted; func-id: reuse-parses
+// :Plain: defaults: into=noted; func-id: reuse-parses
 export function addReads(into: Reads | undefined, reads: Reads): void;
-// :Language: func-id: reuse-parses
+// :Plain: func-id: reuse-parses
 export function withScopedReads<T>(run: () => T): T;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function readsHold(reads: Reads): boolean;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function relativeResourcePath(baseDir: string, resourceDir: string, target: string): string;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function resourceFile(target: string, templateDirs: string[]): string | null;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function findLargeBase64Blob(text: string): string | null;
-// :Language: func-id: expand-source
+// :Plain: func-id: expand-source
 export function getLoadedTemplates(templateDirs: string[], plainSource: string, templateName?: string): [string, Record<string, string>];
-// :Language: func-id: expand-source
+// :Plain: func-id: expand-source
 export function liquidErrorMessage(error: Error & {
     token?: {
         begin?: number;
         input?: string;
     };
 }, templateName?: string): string;
-// :Language: defaults: extra=[]; func-id: find-files
+// :Plain: defaults: extra=[]; func-id: find-files
 /**
  * Template search order, matching file_utils.get_template_directories: the plain file's
  * own directory first, then a sibling `template/` directory if there is one (where a
@@ -216,29 +216,29 @@ export {};
 
 // src/plain/frontmatter.ts
 declare module "src/plain/frontmatter.ts" {
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const BASE_DIRECTIVE = "base";
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const IMPORTS_DIRECTIVE = "imports";
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const REQUIRED_CONCEPTS_DIRECTIVE = "required_concepts";
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const EXPORTED_CONCEPTS_DIRECTIVE = "exported_concepts";
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const OUTDATED_DIRECTIVES: Readonly<Record<string, string>>;
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const OUTDATED_FUNCTIONALITY_SYNTAX_HINT = "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.";
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export const PLAIN_SOURCE_FILE_EXTENSION = ".plain";
 export interface FrontmatterPost {
     metadata: Record<string, unknown>;
     content: string;
 }
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export function normalizeLineEndings(plainSourceText: string): string;
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export function restoreStrippedLines(plainSourceText: string, content: string): string;
-// :Language: func-id: read-directives
+// :Plain: func-id: read-directives
 export function readPlainSourceMetadata(plainSourceText: string, moduleName?: string | null): FrontmatterPost;
 }
 
@@ -254,7 +254,7 @@ export interface Token {
 export interface HighlightState {
     readonly __highlightState: true;
 }
-// :Language: func-id: highlight-source
+// :Plain: func-id: highlight-source
 /**
  * One line of ***plain, highlighted: its tokens, and the state the next line starts from - the blocks
  * still open at its end.
@@ -263,7 +263,7 @@ export function highlightLine(line: string, state?: HighlightState): {
     tokens: Token[];
     state: HighlightState;
 };
-// :Language: func-id: highlight-source
+// :Plain: func-id: highlight-source
 /** Lines of ***plain, highlighted one after another - a block opened on one carried to the next. */
 export function highlightLines(lines: string[]): Token[][];
 /**
@@ -272,7 +272,7 @@ export function highlightLines(lines: string[]): Token[][];
  * functional spec or a scenario.
  */
 export type PlainRole = "section" | "concept" | "link" | "literal" | "keyword" | "module" | "comment" | "bullet" | "id";
-// :Language: func-id: highlight-source
+// :Plain: func-id: highlight-source
 /** A token's role: its innermost scope that has one. */
 export function roleOf(scopes: string[]): PlainRole | undefined;
 }
@@ -301,27 +301,27 @@ export { FUNC_ID_KEY, loadFrontmatter, MODULE_KEY, parseTestPlainFileSource, typ
 declare module "src/plain/linked-resources.ts" {
 import { type AnyNode, type LinkedResource } from "src/plain/markdown.ts";
 import { type ParsedPlainSource } from "src/plain/sections.ts";
-// :Language: func-id: track-links
+// :Plain: func-id: track-links
 export function hasScheme(target: string): boolean;
-// :Language: func-id: track-links
+// :Plain: func-id: track-links
 export function resolveLinkedResource(dirs: string[], target: string): string | null;
-// :Language: func-id: track-links
+// :Plain: func-id: track-links
 export function parseNoting<T>(run: () => T): {
     parsed?: T;
     error?: unknown;
     linked: string[];
 };
-// :Language: func-id: track-links
+// :Plain: func-id: track-links
 export function linksIn(section: AnyNode): Array<{
     text: string;
     target: string;
     node: AnyNode;
 }>;
-// :Language: defaults: dirs=[], where=""; func-id: track-links
+// :Plain: defaults: dirs=[], where=""; func-id: track-links
 export function findLinkedResources(nodes: AnyNode[], dirs?: string[], where?: string): LinkedResource[];
-// :Language: defaults: dirs=[]; func-id: track-links
+// :Plain: defaults: dirs=[]; func-id: track-links
 export function checkSectionForLinkedResources(section: AnyNode, dirs?: string[]): void;
-// :Language: defaults: dirs=[]; func-id: track-links
+// :Plain: defaults: dirs=[]; func-id: track-links
 export function checkForLinkedResources(plainSource: ParsedPlainSource, dirs?: string[]): void;
 }
 
@@ -334,16 +334,16 @@ export interface PlainLiquidOptions {
     codeVariables?: Record<string, Record<string, string>>;
     strictVariables?: boolean;
 }
-// :Language: func-id: expand-source
+// :Plain: func-id: expand-source
 export function createEnvironment(options: PlainLiquidOptions): Liquid;
-// :Language: func-id: expand-source
+// :Plain: func-id: expand-source
 export function renderPlainSource(plainSource: string, loadedTemplates: Record<string, string>, codeVariables: Record<string, Record<string, string>>): string;
 }
 
 // src/plain/markdown.ts
 // SDK: RESOURCE_MARKER
 declare module "src/plain/markdown.ts" {
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 /**
  * The markdown layer.
  *
@@ -400,21 +400,21 @@ export type Root = AnyNode;
 export interface Section {
     children: AnyNode[];
 }
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function parseMarkdown(text: string): Root;
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function lineNumber(node: AnyNode): number;
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function removeQuotes(node: AnyNode): void;
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function getRawText(node: AnyNode): string;
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function traverse(node: AnyNode, type: string): AnyNode[];
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function blocksToLines(nodes: AnyNode[]): string[];
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function renderToMarkdown(node: AnyNode): string;
-// :Language: func-id: render-markdown
+// :Plain: func-id: render-markdown
 export function renderTokens(nodes: AnyNode[]): string;
 }
 
@@ -422,15 +422,15 @@ export function renderTokens(nodes: AnyNode[]): string;
 declare module "src/plain/marshall.ts" {
 import { type CodeVariable, type MarshalledPlainSource, type FunctionalSpecItem } from "src/plain/memento.ts";
 import { type Functionality, type ParsedPlainSource } from "src/plain/sections.ts";
-// :Language: defaults: textKey="markdown"; func-id: expand-source
+// :Plain: defaults: textKey="markdown"; func-id: expand-source
 export function processSectionCodeVariables(section: {
     code_variables?: CodeVariable[];
 } & Record<string, unknown>, codeVariables: Record<string, Record<string, string>>, textKey?: string): void;
-// :Language: func-id: expand-source
+// :Plain: func-id: expand-source
 export function processCodeVariables(marshalled: MarshalledPlainSource, codeVariables: Record<string, Record<string, string>>): void;
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export function marshallFunctionality(functionality: Functionality): FunctionalSpecItem;
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export function marshallPlainSource(input: ParsedPlainSource): MarshalledPlainSource;
 }
 
@@ -438,39 +438,39 @@ export function marshallPlainSource(input: ParsedPlainSource): MarshalledPlainSo
 // SDK: DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS, CONFORMANCE_TESTS, ACCEPTANCE_TESTS, CONFORMANCE_TEST_HEADING, ACCEPTANCE_TEST_HEADING, ScenarioText, MarshalledPlainSource, MementoSections, iterateFunctionalSpecs
 declare module "src/plain/memento.ts" {
 import type { LinkedResource } from "src/plain/markdown.ts";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 /**
  * Port of plain_spec.py. The reference keeps its names for a functional spec's id - `frid`, `get_frids` - and so do
  * the ports here: a frid is the functional spec's func-id, the `# <func-id>` heading it is written under.
  */
 export const DEFINITIONS = "definitions";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const NON_FUNCTIONAL_REQUIREMENTS = "implementation reqs";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const TEST_REQUIREMENTS = "test reqs";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const FUNCTIONAL_REQUIREMENTS = "functional specs";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const CONFORMANCE_TESTS = "conformance_tests";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const ACCEPTANCE_TESTS = "acceptance_tests";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const CONFORMANCE_TEST_HEADING = "conformance tests";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const ACCEPTANCE_TEST_HEADING = "acceptance tests";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const BASE_FUNCTIONAL_SPECS = "base functional specs";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const TEST_PLAIN_FILES = "test plain files";
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const LIST_SECTION_HEADINGS: string[];
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const ALLOWED_SECTION_HEADINGS: string[];
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const ALLOWED_IMPORT_SECTION_HEADINGS: string[];
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export const SEMANTIC_ID_PATTERN: RegExp;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function isSemanticId(text: string): boolean;
 export interface CodeVariable {
     name: string;
@@ -507,7 +507,7 @@ export interface ScenarioText {
     id: string;
     text: string;
 }
-// :Language: defaults: replaceCodeVariables=true; func-id: select-context
+// :Plain: defaults: replaceCodeVariables=true; func-id: select-context
 export function getInheritedFunctionalSpecs(tree: MarshalledPlainSource, replaceCodeVariables?: boolean): Array<{
     module: string;
     funcId: string;
@@ -519,36 +519,36 @@ export function getInheritedFunctionalSpecs(tree: MarshalledPlainSource, replace
 export interface MarshalledPlainSource {
     [heading: string]: unknown;
 }
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getSectionItems(tree: MarshalledPlainSource, heading: string): MementoItem[] | undefined;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getFunctionalSpecs(tree: MarshalledPlainSource): FunctionalSpecItem[];
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function hasAcceptanceTests(tree: MarshalledPlainSource): boolean;
 export interface CollectedLinkedResource extends LinkedResource {
     sections: string[];
 }
-// :Language: func-id: inspect-resources
+// :Plain: func-id: inspect-resources
 export function collectItemResources(sectionItem: {
     linked_resources?: LinkedResource[];
 }, sectionHeading: string, linkedResourcesList: CollectedLinkedResource[]): void;
-// :Language: defaults: frid=null; func-id: inspect-resources
+// :Plain: defaults: frid=null; func-id: inspect-resources
 export function collectLinkedResources(tree: MarshalledPlainSource, linkedResourcesList: CollectedLinkedResource[], sectionItems: string[] | null, includeTestScenarios: boolean, frid?: string | null): boolean;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getFrids(tree: MarshalledPlainSource): Generator<string>;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getFirstFrid(tree: MarshalledPlainSource): string | null;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getNextFrid(tree: MarshalledPlainSource, frid: string): string | null;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getPreviousFrid(tree: MarshalledPlainSource, frid: string): string | null;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getFridsBefore(tree: MarshalledPlainSource, targetFrid: string): string[];
-// :Language: defaults: key="markdown"; func-id: select-context
+// :Plain: defaults: key="markdown"; func-id: select-context
 export function getItemMarkdown(sectionItem: {
     code_variables?: CodeVariable[];
 }, codeVariables: Record<string, string>, replaceCodeVariables: boolean, key?: string): string;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function sectionMarkdown(tree: MarshalledPlainSource, heading: string): string[];
 export interface MementoSections {
     [DEFINITIONS]: string[];
@@ -558,24 +558,24 @@ export interface MementoSections {
     [CONFORMANCE_TESTS]: ScenarioText[];
     [ACCEPTANCE_TESTS]: ScenarioText[];
 }
-// :Language: defaults: replaceCodeVariables=true; func-id: select-context
+// :Plain: defaults: replaceCodeVariables=true; func-id: select-context
 export function mementoForFunction(tree: MarshalledPlainSource, frid: string, replaceCodeVariables?: boolean): [MementoSections, Record<string, string> | null];
-// :Language: defaults: replaceCodeVariables=true; func-id: select-context
+// :Plain: defaults: replaceCodeVariables=true; func-id: select-context
 /** Iterate every functional spec with the context that should be rendered for it. turri's, for a host. */
 export function iterateFunctionalSpecs(tree: MarshalledPlainSource, replaceCodeVariables?: boolean): Generator<{
     funcId: string;
     mementoSections: MementoSections;
     codeVariables: Record<string, string> | null;
 }>;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function hashText(text: string): string;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getHashValue(mementoSections: unknown): string;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function getFridsRange(tree: MarshalledPlainSource, start: string, end?: string): string[];
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function hasScenarios(item: unknown): boolean;
-// :Language: func-id: select-context
+// :Plain: func-id: select-context
 export function testedFuncIds(tree: MarshalledPlainSource | null | undefined): string[];
 }
 
@@ -598,28 +598,28 @@ export interface ReadModule {
         module: string;
     }>;
 }
-// :Language: func-id: inspect-concepts
+// :Plain: func-id: inspect-concepts
 export function readModule(moduleName: string, plainFile: string, templateDirs: string[]): ReadModule;
-// :Language: defaults: templateDirs=resolveTemplateDirs(plainFile); func-id: inspect-concepts
+// :Plain: defaults: templateDirs=resolveTemplateDirs(plainFile); func-id: inspect-concepts
 /**
  * Every concept a module can name: its own definitions, those its imports bring, those its base modules export,
  * and ***plain's own - read as the parser reads them. A module that does not parse gives what can be read of it.
  */
 export function conceptsOf(plainFile: string, templateDirs?: string[]): ModuleConcept[];
-// :Language: func-id: inspect-concepts
+// :Plain: func-id: inspect-concepts
 export function attempt<T>(run: () => T): T | undefined;
-// :Language: func-id: inspect-concepts
+// :Plain: func-id: inspect-concepts
 export function namesIn(value: unknown): string[];
 }
 
 // src/plain/parse-cache.ts
 declare module "src/plain/parse-cache.ts" {
 import type { MarshalledPlainSource } from "src/plain/memento.ts";
-// :Language: func-id: reuse-parses
+// :Plain: func-id: reuse-parses
 export function withParseCache<T>(run: () => T): T;
-// :Language: func-id: reuse-parses
+// :Plain: func-id: reuse-parses
 export function cachedModule(key: string, templateDirs: string[], testDir: string | undefined, parse: (modules: Map<string, ParsedModule>) => ParsedModule): ParsedModule;
-// :Language: func-id: reuse-parses
+// :Plain: func-id: reuse-parses
 export function keptForParse<T>(key: string, compute: () => T): T;
 export type ParsedModule = [string, MarshalledPlainSource, string[]];
 }
@@ -638,25 +638,25 @@ export interface PlainFileParseResult {
     requiredConcepts: string[];
     importedFrom: Map<AnyNode, string>;
 }
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export function getFilenameFromModuleName(moduleName: string): string;
-// :Language: func-id: parse-module
+// :Plain: func-id: parse-module
 export function getModuleNameFromFilename(filename: string): string;
-// :Language: func-id: import-templates
+// :Plain: func-id: import-templates
 export function parsePlainSource(plainSourceText: string, codeVariables: Record<string, Record<string, string>>, templateDirs: string[], importedModules: string[], modulesTrace: string[], moduleName?: string): PlainFileParseResult;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function modulePlainFile(moduleName: string, templateDirs: string[]): string | null;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function readModulePlainSource(moduleName: string, templateDirs: string[]): string;
-// :Language: func-id: import-templates
+// :Plain: func-id: import-templates
 export function parsePlainFile(moduleName: string, codeVariables: Record<string, Record<string, string>>, templateDirs: string[], importedModules: string[], modulesTrace: string[]): PlainFileParseResult;
-// :Language: func-id: reuse-parses
+// :Plain: func-id: reuse-parses
 export function sharedPlainFileParse(moduleName: string, templateDirs: string[]): PlainFileParseResult;
-// :Language: defaults: exports=new Map(); func-id: inherit-modules
+// :Plain: defaults: exports=new Map(); func-id: inherit-modules
 export function processBaseModules(baseModules: string[], templateDirs: string[], processedBaseModules: string[], modulesTrace: string[], exports?: Map<string, AnyNode[]>): AnyNode[];
-// :Language: func-id: inherit-modules
+// :Plain: func-id: inherit-modules
 export function exportedDefinitionsOf(result: PlainFileParseResult): AnyNode[];
-// :Language: func-id: inherit-modules
+// :Plain: func-id: inherit-modules
 export function processExportedDefinitions(plainSource: ParsedPlainSource, exportedDefinitions: AnyNode[]): void;
 /**
  * Parse a .plain file into the marshalled tree.
@@ -684,9 +684,9 @@ export interface ParseOptions {
      */
     requireTestPlainFiles?: boolean;
 }
-// :Language: defaults: options={}; func-id: parse-module
+// :Plain: defaults: options={}; func-id: parse-module
 export function plainFileParser(plainSourceFileName: string, templateDirs: string[], options?: ParseOptions): [string, MarshalledPlainSource, string[]];
-// :Language: defaults: options={}; func-id: inherit-modules
+// :Plain: defaults: options={}; func-id: inherit-modules
 export function parseModuleChain(plainSourceFileName: string, templateDirs: string[], options?: ParseOptions): Array<[string, MarshalledPlainSource]>;
 }
 
@@ -698,7 +698,7 @@ export interface ProjectParseResult {
     chain: Array<[string, MarshalledPlainSource]>;
     testPlainFiles: BoundTestPlainFile[];
 }
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export function parseProject(plainFileName: string, templateDirs: string[], testDirs: string[], requireTestPlainFiles: boolean): ProjectParseResult;
 }
 
@@ -712,41 +712,41 @@ export interface Functionality {
     linkedResources: LinkedResource[];
 }
 export type ParsedPlainSource = Record<string, Section | Functionality[] | null | undefined>;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function sectionOf(plainSource: ParsedPlainSource, heading: string): Section | null | undefined;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function functionalitiesOf(plainSource: ParsedPlainSource): Functionality[];
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function newPlainSource(): ParsedPlainSource;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function hasFunctionalSpecsSection(plainSource: ParsedPlainSource): boolean;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function countFunctionalities(plainSource: ParsedPlainSource): number;
-// :Language: defaults: hasBase=false; func-id: read-sections
+// :Plain: defaults: hasBase=false; func-id: read-sections
 export function validateFunctionalitiesHaveImplementationReqs(plainSource: ParsedPlainSource, moduleName: string, hasBase?: boolean): void;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function syntaxErrorAt(line: number | null | undefined, moduleName: string | null | undefined): string;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export const TEST_PLAIN_FILE_SECTION_HEADINGS: string[];
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function checkNoTestSections(plainSourceFullText: string, moduleName?: string | null): void;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function sectionMarker(token: AnyNode): string | null;
-// :Language: func-id: read-sections
+// :Plain: func-id: read-sections
 export function readSections(plainSource: ParsedPlainSource, document: AnyNode, moduleName?: string | null): void;
 }
 
 // src/plain/stdlib.ts
 declare module "src/plain/stdlib.ts" {
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export const STDLIB_PREFIX = "stdlib/";
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export const STDLIB_DIR: string;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function isStdlibModule(moduleName: string): boolean;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function stdlibModuleFile(moduleName: string): string | null;
-// :Language: func-id: find-files
+// :Plain: func-id: find-files
 export function readStdlibModule(moduleName: string, templateDirs: string[]): string;
 }
 
@@ -759,15 +759,15 @@ export interface BoundTestPlainFile {
     name: string;
     parsed: TestPlainFile;
 }
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export function discoverTestPlainFiles(testDirs: string[], entryDir: string): Array<[string, string]>;
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export function readTestPlainFileText(path: string, name: string): string;
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export function bindTestPlainFiles(chain: Array<[string, MarshalledPlainSource]>, testDirs: string[], templateDirs: string[], entryDir: string): BoundTestPlainFile[];
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export function checkTestPlainFiles(chain: Array<[string, MarshalledPlainSource]>, bound: BoundTestPlainFile[]): void;
-// :Language: func-id: bind-scenarios
+// :Plain: func-id: bind-scenarios
 export function missingTestPlainFiles(chain: Array<[string, MarshalledPlainSource]>, bound: BoundTestPlainFile[]): Array<{
     module: string;
     funcId: string;
@@ -778,13 +778,13 @@ export function missingTestPlainFiles(chain: Array<[string, MarshalledPlainSourc
 declare module "src/plain/test-plain-file.ts" {
 import { type LinkedResource } from "src/plain/markdown.ts";
 import { type CodeVariable, type ScenarioItem } from "src/plain/memento.ts";
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export const MODULE_KEY = "module";
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export const FUNC_ID_KEY = "func_id";
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export const FRONTMATTER_KEYS: string[];
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export const SECTION_HEADINGS: readonly ["conformance tests", "acceptance tests"];
 export interface Scenario {
     id: string;
@@ -793,7 +793,7 @@ export interface Scenario {
     linkedResources: LinkedResource[];
     codeVariables: CodeVariable[];
 }
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function scenarioItem(scenario: Scenario): ScenarioItem;
 export interface TestPlainFile {
     name: string;
@@ -802,27 +802,27 @@ export interface TestPlainFile {
     conformanceTests: Scenario[];
     acceptanceTests: Scenario[];
 }
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function scenariosOf(file: TestPlainFile): Scenario[];
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function isTestPlainFile(metadata: Record<string, unknown>): boolean;
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function loadFrontmatter(text: string): {
     metadata: Record<string, unknown>;
     content: string;
 };
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function readMetadata(text: string, name: string): {
     metadata: Record<string, unknown>;
     content: string;
 };
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function readScenarios(renderedText: string, name: string): Record<string, Scenario[]>;
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function findScenarioLinkedResources(scenario: Scenario, templateDirs: string[], name: string): LinkedResource[];
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function parseTestPlainFileSource(plainSourceText: string, name: string, templateDirs: string[], codeVariables: Record<string, Record<string, string>>): TestPlainFile;
-// :Language: func-id: read-scenarios
+// :Plain: func-id: read-scenarios
 export function validateScenarioConcepts(file: TestPlainFile, concepts: Set<string>): string[];
 }
 

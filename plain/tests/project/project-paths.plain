@@ -1,0 +1,9 @@
+---
+module: project
+func_id: project-paths
+---
+
+***conformance tests***
+
+# nested-module
+With `config.old.yaml` at the root, :Project: locates `src/api.plain` there and returns `plain_modules/api/code`, `plain_modules/api/tests` and `dist/api` under that root.

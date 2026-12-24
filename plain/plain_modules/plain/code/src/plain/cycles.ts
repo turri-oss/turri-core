@@ -1,140 +1,134 @@
-/**
- * Graph strongly connected components and elementary cycle enumeration.
- * Implements `plain:order-definitions`.
- */
-
 export type Graph<T> = Map<T, Iterable<T>>;
 
-// plain:order-definitions: Tarjan's strongly connected components algorithm
+// :Plain: func-id: order-definitions
 export function stronglyConnectedComponents<T>(graph: Graph<T>): Array<Set<T>> {
   let index = 0;
   const indices = new Map<T, number>();
   const lowlink = new Map<T, number>();
   const onStack = new Set<T>();
   const stack: T[] = [];
-  const sccs: Array<Set<T>> = [];
+  const components: Array<Set<T>> = [];
 
-  function strongConnect(v: T): void {
-    indices.set(v, index);
-    lowlink.set(v, index);
+  function strongConnect(node: T): void {
+    indices.set(node, index);
+    lowlink.set(node, index);
     index++;
-    stack.push(v);
-    onStack.add(v);
+    stack.push(node);
+    onStack.add(node);
 
-    const neighbors = graph.get(v) ?? [];
-    for (const w of neighbors) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+    for (const neighbor of graph.get(node) ?? []) {
+      if (!indices.has(neighbor)) {
+        strongConnect(neighbor);
+        lowlink.set(node, Math.min(lowlink.get(node)!, lowlink.get(neighbor)!));
+      } else if (onStack.has(neighbor)) {
+        lowlink.set(node, Math.min(lowlink.get(node)!, indices.get(neighbor)!));
       }
     }
 
-    if (lowlink.get(v) === indices.get(v)) {
-      const scc = new Set<T>();
-      let w: T;
-      do {
-        w = stack.pop()!;
-        onStack.delete(w);
-        scc.add(w);
-      } while (w !== v);
-      sccs.push(scc);
+    if (lowlink.get(node) === indices.get(node)) {
+      const component = new Set<T>();
+      while (stack.length > 0) {
+        const member = stack.pop()!;
+        onStack.delete(member);
+        component.add(member);
+        if (member === node) break;
+      }
+      components.push(component);
     }
   }
 
-  for (const v of graph.keys()) {
-    if (!indices.has(v)) {
-      strongConnect(v);
-    }
+  for (const node of graph.keys()) {
+    if (!indices.has(node)) strongConnect(node);
   }
-
-  return sccs;
+  return components;
 }
 
-function buildSubGraph<T>(graph: Graph<T>, allowed: Set<T>): Graph<T> {
-  const subGraph: Graph<T> = new Map();
-  for (const u of allowed) {
-    const filtered: T[] = [];
-    for (const w of graph.get(u) ?? []) {
-      if (allowed.has(w)) filtered.push(w);
+function inducedSubgraph<T>(graph: Graph<T>, allowed: Set<T>): Map<T, T[]> {
+  const sub = new Map<T, T[]>();
+  for (const node of allowed) {
+    const edges: T[] = [];
+    for (const next of graph.get(node) ?? []) {
+      if (allowed.has(next)) edges.push(next);
     }
-    subGraph.set(u, filtered);
+    sub.set(node, edges);
   }
-  return subGraph;
+  return sub;
 }
 
-// plain:order-definitions: enumerate elementary cycles in a directed graph
-export function* simpleCycles<T>(graph: Graph<T>, limit?: number): Generator<T[]> {
-  let yielded = 0;
-  const nodes = Array.from(graph.keys());
+function unblock<T>(node: T, blocked: Set<T>, blockMap: Map<T, Set<T>>): void {
+  const stack: T[] = [node];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (!blocked.delete(current)) continue;
+    const waiting = blockMap.get(current);
+    if (!waiting) continue;
+    for (const item of waiting) stack.push(item);
+    waiting.clear();
+  }
+}
+
+function addBlockWaiters<T>(node: T, neighbors: T[], blockMap: Map<T, Set<T>>): void {
+  for (const next of neighbors) {
+    let waiting = blockMap.get(next);
+    if (!waiting) {
+      waiting = new Set<T>();
+      blockMap.set(next, waiting);
+    }
+    waiting.add(node);
+  }
+}
+
+function collectFromComponent<T>(start: T, sub: Map<T, T[]>, limit: number | undefined, emitted: { count: number }): T[][] {
+  const found: T[][] = [];
   const blocked = new Set<T>();
-  const bMap = new Map<T, Set<T>>();
-  const stack: T[] = [];
+  const blockMap = new Map<T, Set<T>>();
+  const path: T[] = [];
+  const reachedLimit = () => limit !== undefined && emitted.count >= limit;
 
-  function unblock(u: T): void {
-    blocked.delete(u);
-    const bSet = bMap.get(u);
-    if (!bSet) return;
-    for (const w of Array.from(bSet)) {
-      bSet.delete(w);
-      if (blocked.has(w)) unblock(w);
-    }
-  }
+  function circuit(node: T): boolean {
+    if (reachedLimit()) return false;
+    let closed = false;
+    path.push(node);
+    blocked.add(node);
 
-  function recordB(w: T, v: T): void {
-    let bSet = bMap.get(w);
-    if (!bSet) {
-      bSet = new Set();
-      bMap.set(w, bSet);
-    }
-    bSet.add(v);
-  }
-
-  function recordBlockedFor(v: T, scc: Set<T>): void {
-    for (const w of graph.get(v) ?? []) {
-      if (scc.has(w)) recordB(w, v);
-    }
-  }
-
-  function* circuit(v: T, s: T, scc: Set<T>): Generator<T[], boolean> {
-    let found = false;
-    stack.push(v);
-    blocked.add(v);
-
-    for (const w of graph.get(v) ?? []) {
-      if (!scc.has(w)) continue;
-      if (w === s) {
-        yield [...stack];
-        yielded++;
-        found = true;
-      } else if (!blocked.has(w)) {
-        if (yield* circuit(w, s, scc)) found = true;
-      }
-      if (limit !== undefined && yielded >= limit) {
-        stack.pop();
-        return true;
+    const neighbors = sub.get(node) ?? [];
+    for (const next of neighbors) {
+      if (reachedLimit()) break;
+      if (next === start) {
+        found.push([...path]);
+        emitted.count++;
+        closed = true;
+      } else if (!blocked.has(next) && circuit(next)) {
+        closed = true;
       }
     }
 
-    if (found) unblock(v);
-    else recordBlockedFor(v, scc);
-
-    stack.pop();
-    return found;
+    if (closed) unblock(node, blocked, blockMap);
+    else addBlockWaiters(node, neighbors, blockMap);
+    path.pop();
+    return closed;
   }
 
-  for (let i = 0; i < nodes.length; i++) {
-    if (limit !== undefined && yielded >= limit) return;
-    const s = nodes[i]!;
-    const subGraph = buildSubGraph(graph, new Set(nodes.slice(i)));
-    const targetScc = stronglyConnectedComponents(subGraph).find((c) => c.has(s));
-    if (!targetScc) continue;
-    const hasSelfLoop = Array.from(subGraph.get(s) ?? []).includes(s);
-    if (targetScc.size === 1 && !hasSelfLoop) continue;
+  circuit(start);
+  return found;
+}
 
-    blocked.clear();
-    bMap.clear();
-    yield* circuit(s, s, targetScc);
+// :Plain: func-id: order-definitions
+export function* simpleCycles<T>(graph: Graph<T>, limit?: number): Generator<T[]> {
+  const nodes = [...graph.keys()];
+  const remaining = new Set<T>(nodes);
+  const emitted = { count: 0 };
+
+  for (const start of nodes) {
+    if (limit !== undefined && emitted.count >= limit) return;
+    const sub = inducedSubgraph(graph, remaining);
+    const sccs = stronglyConnectedComponents(sub);
+    const component = sccs.find((scc) => scc.has(start));
+    if (component && (component.size > 1 || (sub.get(start) ?? []).includes(start))) {
+      const compSub = inducedSubgraph(sub, component);
+      const cycles = collectFromComponent(start, compSub, limit, emitted);
+      for (const cycle of cycles) yield cycle;
+    }
+    remaining.delete(start);
   }
 }

@@ -1,0 +1,9 @@
+---
+module: project
+func_id: inspect-project-stack
+---
+
+***conformance tests***
+
+# older-go
+For module `tidy` requiring Go 1.25 with only Go 1.24.3 available, both :Project: reports identify Go as outdated with found version `1.24.3`.

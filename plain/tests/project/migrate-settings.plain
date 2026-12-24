@@ -1,0 +1,9 @@
+---
+module: project
+func_id: migrate-settings
+---
+
+***conformance tests***
+
+# preserve-legacy
+Writing review true beside config.yaml containing `release-after-pulse: false # old` and config.z.yaml containing `debug: true` keeps both originals. The new project file starts with `launch-after-pulse: false # old` and the new module file contains `debug: true`.

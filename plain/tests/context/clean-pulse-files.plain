@@ -1,0 +1,11 @@
+---
+module: context
+func_id: clean-pulse-files
+---
+
+***conformance tests***
+
+# clean-by-lane
+With debug off, :Context: ends job J for `tip` with code lanes `base` and `tip` under `plain_modules`. It returns false.
+- J's recorded log and the `tip` folders under `.turri/tmp` and `.turri/memento` in `plain_modules` disappear. Another job's log remains.
+- Of the two code folders' `node_modules` directories, only the one in `tip` remains.

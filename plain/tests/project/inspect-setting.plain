@@ -1,0 +1,9 @@
+---
+module: project
+func_id: inspect-setting
+---
+
+***conformance tests***
+
+# separate-limit
+A coding role with model p/c, thinking low and turn limit 5 reads as `p/c:low` for the role and 5 for its limit. Displaying the raw limit yields `5`.

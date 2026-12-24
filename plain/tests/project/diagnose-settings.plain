@@ -1,0 +1,9 @@
+---
+module: project
+func_id: diagnose-settings
+---
+
+***conformance tests***
+
+# duplicate-location
+Checking config.turri.yaml with review true then review false on consecutive lines reports `config.turri.yaml, line 2: review is set twice` as the sole problem and the start of the combined refusal.

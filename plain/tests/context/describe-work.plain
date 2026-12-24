@@ -1,0 +1,9 @@
+---
+module: context
+func_id: describe-work
+---
+
+***conformance tests***
+
+# describe-test-work
+For module `app` and spec `save`, :Context: returns `functional spec app:save`. Reading `/p/plain_modules/app/code/a` is described as `○ read app/code/a`. A unit test run with exit code 2 and no error flag yields `  ✗ failing (exit 2)` with two leading spaces.

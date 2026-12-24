@@ -1,0 +1,9 @@
+---
+module: project
+func_id: check-project-modules
+---
+
+***conformance tests***
+
+# tip-gap-warning
+With conformance enabled and only `app` building on `core`, a scenario for `app:open` but no test requirements or scripts, checking `core` passes with a warning naming `app` and `app:open`.

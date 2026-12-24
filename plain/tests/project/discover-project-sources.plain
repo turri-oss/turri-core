@@ -1,0 +1,9 @@
+---
+module: project
+func_id: discover-project-sources
+---
+
+***conformance tests***
+
+# split-sources
+With root modules `core` and `app`, template `shared` imported by `app` and a test file under `tests/app`, :Project: lists only `app` then `core` as modules and only `shared` as an import.

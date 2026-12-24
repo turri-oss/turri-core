@@ -1,8 +1,4 @@
-/*
- * Mapping unified diff lines back to original `.plain` files, lines, and sections.
- * Implements `plain:locate-changes`.
- */
-
+import { normalizeLineEndings } from "./frontmatter.ts";
 import { RESOURCE_MARKER } from "./markdown.ts";
 
 /**
@@ -21,140 +17,158 @@ export type DiffWhere = Record<
   }
 >;
 
-// plain:locate-changes: section marker regex
-export const SECTION = /^\*\*\*([^*]+)\*\*\*\s*$/;
+// :Plain: func-id: locate-changes
+export const SECTION = /^\*\*\*[^*\n]+\*\*\*$/;
 
+// :Plain: func-id: locate-changes
 /** git's own header lines of a file's part of a diff - not the memento's. */
-// plain:locate-changes: unified diff file header regex
-export const DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ |@@ |\\ No newline at end of file)/;
+export const DIFF_HEADER =
+  /^(?:diff --git |index |--- |\+\+\+ |@@ |\\ No newline|new file mode |deleted file mode |old mode |new mode |rename from |rename to |similarity index )/;
 
-function normaliseLinks(line: string): string {
-  return line.replace(/\[([^\]]+)\]\(([^)]+)\)/g, `\`${RESOURCE_MARKER}$1\``);
+const MARKDOWN_LINK = /\[([^\]\n]+)\]\([^)\n]+\)/g;
+const TEST_FRONTMATTER = /^-{3,}[ \t]*\n[\s\S]*?^func_id:[ \t]*\S+[\s\S]*?\n-{3,}[ \t]*(?:\n|$)/m;
+
+interface IndexedLine {
+  line: number;
+  written: string;
+  normalized: string;
+  section?: string;
+  used: boolean;
 }
 
-interface FileLines {
+interface IndexedFile {
   name: string;
-  raw: string[];
-  lines: string[];
-  sections: Array<string | undefined>;
   isTestFile: boolean;
+  lines: IndexedLine[];
 }
 
-function prepareFiles(files: Array<{ name: string; text: string }>): FileLines[] {
-  return files.map((f) => {
-    const rawLines = f.text.replace(/\r\n|\r/g, "\n").split("\n");
-    const lines = rawLines.map((l) => normaliseLinks(l.trimEnd()));
-    const sections: Array<string | undefined> = [];
-    let currentSection: string | undefined;
-    for (const l of lines) {
-      const m = SECTION.exec(l.trim());
-      if (m) currentSection = m[0].trim();
-      sections.push(currentSection);
-    }
-    const isTestFile = f.text.startsWith("---") && /\nfunc_id\s*:/.test(f.text);
-    return { name: f.name, raw: rawLines, lines, sections, isTestFile };
-  });
-}
-
-function matchPath(headerPath: string, fileName: string): boolean {
-  const clean = headerPath.replace(/^b\//, "");
-  return clean === fileName || clean.endsWith(`/${fileName}`) || fileName.endsWith(`/${clean}`);
-}
-
-interface DiffState {
-  prepared: FileLines[];
-  consumed: Set<string>;
+interface LocateState {
+  indexed: IndexedFile[];
+  where: DiffWhere;
   lastFileIdx: number;
-  lastLineIdx: number;
-  restrictedFileIdx: number | null;
+  lastLine: number;
+  restrictedIdx: number;
 }
 
-function makeHit(f: FileLines, lineIdx: number): DiffWhere[number] {
-  return {
-    file: f.name,
-    line: lineIdx + 1,
-    ...(f.sections[lineIdx] ? { section: f.sections[lineIdx] } : {}),
-    written: f.raw[lineIdx]!.trimEnd(),
-  };
+function normalizeLinks(text: string): string {
+  return text.replace(MARKDOWN_LINK, (_match, label: string) => `\`${RESOURCE_MARKER}${label}\``);
 }
 
-function findUnconsumedLine(f: FileLines, fi: number, trimmed: string, range: [number, number], consumed: Set<string>): number {
-  for (let li = range[0]; li < range[1]; li++) {
-    if (!consumed.has(`${fi}:${li}`) && f.lines[li] === trimmed) return li;
+function indexFile(file: { name: string; text: string }): IndexedFile {
+  const normalizedText = normalizeLineEndings(file.text);
+  const rawLines = normalizedText.split("\n");
+  const lines: IndexedLine[] = [];
+  let currentSection: string | undefined;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const written = rawLines[i]!.replace(/[ \t]+$/, "");
+    const trimmed = written.trim();
+    if (SECTION.test(trimmed)) currentSection = trimmed;
+    lines.push({
+      line: i + 1,
+      written,
+      normalized: normalizeLinks(written),
+      section: currentSection,
+      used: false,
+    });
   }
-  return -1;
+  return { name: file.name, isTestFile: TEST_FRONTMATTER.test(normalizedText), lines };
 }
 
-function tryMatchInFile(
-  state: DiffState,
-  fi: number,
-  line: { trimmed: string; written: string },
-  opts: { startAfter: number; wrap: boolean },
-): DiffWhere[number] | undefined {
-  const f = state.prepared[fi]!;
-  const len = f.lines.length;
-  if (line.trimmed === "") {
-    const nextIdx = state.lastLineIdx + 1;
-    if (fi === state.lastFileIdx && state.lastLineIdx >= 0 && nextIdx < len && f.lines[nextIdx] === "") {
-      const key = `${fi}:${nextIdx}`;
-      if (!state.consumed.has(key)) {
-        state.consumed.add(key);
-        state.lastLineIdx = nextIdx;
-        return makeHit(f, nextIdx);
-      }
+function matchesHeaderPath(headerPath: string, fileName: string): boolean {
+  const cleanHeader = headerPath.replace(/^b\//, "").replace(/\\/g, "/");
+  const cleanFile = fileName.replace(/\\/g, "/");
+  if (cleanHeader === cleanFile) return true;
+  return cleanHeader.endsWith(`/${cleanFile}`) || cleanFile.endsWith(`/${cleanHeader}`);
+}
+
+function orderedFiles(indexed: IndexedFile[], lastFileIdx: number, restrictedIdx: number): number[] {
+  if (restrictedIdx !== -1) return [restrictedIdx];
+  const order: number[] = [];
+  if (lastFileIdx !== -1) order.push(lastFileIdx);
+  for (let i = 0; i < indexed.length; i++) {
+    if (i !== lastFileIdx) order.push(i);
+  }
+  return order;
+}
+
+function searchInFile(file: IndexedFile, needle: string, startIndex: number, consume: boolean): IndexedLine | undefined {
+  const count = file.lines.length;
+  for (let offset = 0; offset < count; offset++) {
+    const idx = (startIndex + offset) % count;
+    const entry = file.lines[idx]!;
+    if (consume && entry.used) continue;
+    if (entry.normalized === needle) {
+      if (consume) entry.used = true;
+      return entry;
     }
-    return undefined;
-  }
-
-  const start = Math.max(0, opts.startAfter + 1);
-  let li = findUnconsumedLine(f, fi, line.trimmed, [start, len], state.consumed);
-  if (li === -1 && opts.wrap) {
-    li = findUnconsumedLine(f, fi, line.trimmed, [0, Math.min(start, len)], state.consumed);
-  }
-  if (li === -1) return undefined;
-  state.consumed.add(`${fi}:${li}`);
-  state.lastFileIdx = fi;
-  state.lastLineIdx = li;
-  return makeHit(f, li);
-}
-
-function findRemovalHit(prepared: FileLines[], trimmed: string): DiffWhere[number] | undefined {
-  if (trimmed.trim() === "" || SECTION.test(trimmed.trim())) return undefined;
-  for (const f of prepared) {
-    const li = f.lines.indexOf(trimmed);
-    if (li !== -1) return makeHit(f, li);
   }
   return undefined;
 }
 
-function matchAddOrContext(state: DiffState, trimmed: string, written: string): DiffWhere[number] | undefined {
-  const line = { trimmed, written };
-  if (state.restrictedFileIdx !== null) {
-    const startAfter = state.lastFileIdx === state.restrictedFileIdx ? state.lastLineIdx : -1;
-    return tryMatchInFile(state, state.restrictedFileIdx, line, { startAfter, wrap: true });
-  }
-  if (state.lastFileIdx >= 0) {
-    const hit = tryMatchInFile(state, state.lastFileIdx, line, { startAfter: state.lastLineIdx, wrap: true });
-    if (hit) return hit;
-  }
-  for (let fi = 0; fi < state.prepared.length; fi++) {
-    if (fi === state.lastFileIdx) continue;
-    const hit = tryMatchInFile(state, fi, line, { startAfter: -1, wrap: false });
-    if (hit) return hit;
-  }
-  return undefined;
+function makeHit(fileName: string, entry: IndexedLine): DiffWhere[number] {
+  const hit: DiffWhere[number] = { file: fileName, line: entry.line, written: entry.written };
+  if (entry.section !== undefined) hit.section = entry.section;
+  return hit;
 }
 
-function processDiffLine(state: DiffState, raw: string): DiffWhere[number] | undefined {
-  const isRemoval = raw.startsWith("-");
-  const content = isRemoval || raw.startsWith("+") || raw.startsWith(" ") ? raw.slice(1) : raw;
-  const trimmed = normaliseLinks(content.trimEnd());
-  const written = content.trimEnd();
-  if (!isRemoval) return matchAddOrContext(state, trimmed, written);
-  return state.restrictedFileIdx === null ? findRemovalHit(state.prepared, trimmed) : undefined;
+function matchBlankAfter(indexed: IndexedFile[], lastFileIdx: number, lastLine: number): IndexedLine | undefined {
+  if (lastFileIdx === -1) return undefined;
+  const next = indexed[lastFileIdx]!.lines[lastLine];
+  if (!next || next.used || next.normalized !== "") return undefined;
+  next.used = true;
+  return next;
 }
 
-// plain:locate-changes: map diff lines to original files, lines, sections and written text
+function locateRemoval(state: LocateState, offset: number, needle: string): void {
+  if (state.restrictedIdx !== -1 || needle === "" || SECTION.test(needle.trim())) return;
+  for (const fileIdx of orderedFiles(state.indexed, state.lastFileIdx, -1)) {
+    const file = state.indexed[fileIdx]!;
+    const start = fileIdx === state.lastFileIdx ? state.lastLine % Math.max(1, file.lines.length) : 0;
+    const found = searchInFile(file, needle, start, false);
+    if (found) {
+      state.where[offset] = makeHit(file.name, found);
+      return;
+    }
+  }
+}
+
+function locateAddition(state: LocateState, offset: number, needle: string): void {
+  if (needle === "") {
+    const blank = matchBlankAfter(state.indexed, state.lastFileIdx, state.lastLine);
+    if (blank) {
+      state.lastLine = blank.line;
+      state.where[offset] = makeHit(state.indexed[state.lastFileIdx]!.name, blank);
+    }
+    return;
+  }
+  for (const fileIdx of orderedFiles(state.indexed, state.lastFileIdx, state.restrictedIdx)) {
+    const file = state.indexed[fileIdx]!;
+    const start = fileIdx === state.lastFileIdx ? state.lastLine % Math.max(1, file.lines.length) : 0;
+    const found = searchInFile(file, needle, start, true);
+    if (found) {
+      state.lastFileIdx = fileIdx;
+      state.lastLine = found.line;
+      state.where[offset] = makeHit(file.name, found);
+      return;
+    }
+  }
+}
+
+function handleDiffHeader(state: LocateState, raw: string): boolean {
+  if (raw.startsWith("+++ ")) {
+    const headerPath = raw.slice(4).trim();
+    state.restrictedIdx = state.indexed.findIndex((file) => file.isTestFile && matchesHeaderPath(headerPath, file.name));
+    return true;
+  }
+  if (raw.startsWith("diff --git ")) {
+    state.restrictedIdx = -1;
+    return true;
+  }
+  return DIFF_HEADER.test(raw);
+}
+
+// :Plain: func-id: locate-changes
 /**
  * Place a ***plain diff's lines in the .plain files they come from - `files`, the module's and every one it
  * reads, named as they are to be shown. A plain diff is of the memento as read, the files it imports laid into
@@ -162,27 +176,23 @@ function processDiffLine(state: DiffState, raw: string): DiffWhere[number] | und
  * before it was found in first, from there on, and each place once.
  */
 export function locateDiffLines(diff: string, files: Array<{ name: string; text: string }>): DiffWhere {
-  const result: DiffWhere = {};
-  const state: DiffState = {
-    prepared: prepareFiles(files),
-    consumed: new Set<string>(),
+  const state: LocateState = {
+    indexed: files.map(indexFile),
+    where: {},
     lastFileIdx: -1,
-    lastLineIdx: -1,
-    restrictedFileIdx: null,
+    lastLine: 0,
+    restrictedIdx: -1,
   };
-  const diffLines = diff.replace(/\r\n|\r/g, "\n").split("\n");
+  const diffLines = normalizeLineEndings(diff).split("\n");
 
   for (let offset = 0; offset < diffLines.length; offset++) {
     const raw = diffLines[offset]!;
-    if (raw.startsWith("+++ ")) {
-      const foundIdx = state.prepared.findIndex((f) => f.isTestFile && matchPath(raw.slice(4).trim(), f.name));
-      state.restrictedFileIdx = foundIdx !== -1 ? foundIdx : null;
-      continue;
-    }
-    if (DIFF_HEADER.test(raw)) continue;
-    const hit = processDiffLine(state, raw);
-    if (hit) result[offset] = hit;
+    if (handleDiffHeader(state, raw)) continue;
+    const prefix = raw[0];
+    const stripped = prefix === "+" || prefix === "-" || prefix === " " ? raw.slice(1) : raw;
+    const needle = normalizeLinks(stripped.replace(/[ \t]+$/, ""));
+    if (prefix === "-") locateRemoval(state, offset, needle);
+    else locateAddition(state, offset, needle);
   }
-
-  return result;
+  return state.where;
 }

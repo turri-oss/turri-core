@@ -1,10 +1,4 @@
-/**
- * Error classes for the plain language parser and validator.
- * Implements `plain:parse-module`, `plain:import-templates`, `plain:bind-scenarios`,
- * `plain:select-context`, and `plain:expand-source`.
- */
-
-// plain:parse-module: syntax error in plain source or frontmatter
+// :Plain: func-id: parse-module
 export class PlainSyntaxError extends Error {
   constructor(message: string) {
     super(message);
@@ -12,7 +6,7 @@ export class PlainSyntaxError extends Error {
   }
 }
 
-// plain:parse-module: unsupported large base64 blob in plain source
+// :Plain: func-id: parse-module
 export class UnsupportedBase64Content extends Error {
   constructor(message: string) {
     super(message);
@@ -20,7 +14,7 @@ export class UnsupportedBase64Content extends Error {
   }
 }
 
-// plain:parse-module: referenced module file does not exist
+// :Plain: func-id: parse-module
 export class ModuleDoesNotExistError extends Error {
   constructor(message: string) {
     super(message);
@@ -28,7 +22,7 @@ export class ModuleDoesNotExistError extends Error {
   }
 }
 
-// plain:parse-module: missing functional specs section
+// :Plain: func-id: parse-module
 export class MissingFunctionalitiesError extends Error {
   constructor(message: string) {
     super(message);
@@ -36,7 +30,7 @@ export class MissingFunctionalitiesError extends Error {
   }
 }
 
-// plain:import-templates: imported module illegally declares functional specs
+// :Plain: func-id: import-templates
 export class ImportedModuleWithFunctionalitiesError extends Error {
   constructor(message: string) {
     super(message);
@@ -44,7 +38,7 @@ export class ImportedModuleWithFunctionalitiesError extends Error {
   }
 }
 
-// plain:bind-scenarios: missing test plain file for a functional spec
+// :Plain: func-id: bind-scenarios
 export class MissingTestPlainFileError extends Error {
   constructor(message: string) {
     super(message);
@@ -52,7 +46,7 @@ export class MissingTestPlainFileError extends Error {
   }
 }
 
-// plain:select-context: invalid frid argument
+// :Plain: func-id: select-context
 export class InvalidFridArgument extends Error {
   constructor(message: string) {
     super(message);
@@ -60,7 +54,7 @@ export class InvalidFridArgument extends Error {
   }
 }
 
-// plain:expand-source: invalid liquid variable name
+// :Plain: func-id: expand-source
 export class InvalidLiquidVariableName extends Error {
   constructor(message: string) {
     super(message);

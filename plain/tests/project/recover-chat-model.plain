@@ -1,0 +1,9 @@
+---
+module: project
+func_id: recover-chat-model
+---
+
+***conformance tests***
+
+# recover-distinct-key
+For config.turri.yaml naming harness `p/h:high` followed by review true then review false, :Project: returns `p/h:high` with `config.turri.yaml, line 3: review is set twice`.

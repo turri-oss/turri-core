@@ -7,7 +7,7 @@ that says only the static checks failed. --}}
 {{scripts}}
 </testing scripts>
 
-The harness decides whether your work is done by running {{#if one}}this script{{else}}these scripts{{/if}} itself, {{#if inPlace}}on this machine, in place{{#if buildInto}}, directly in the codebase{{else}}, against the host codebase it merges your code into{{/if}}: {{else}}on this machine, on a fresh copy of your work: {{/if}}{{runs}}. Make the tests pass the way the script runs them.
+The harness decides whether your work is done by running {{#if one}}this script{{else}}these scripts{{/if}} itself, {{#if inPlace}}on this machine, in place{{#if buildInto}}, directly in the existing application{{else}}, in the module's build folder{{/if}}: {{else}}on this machine, on a fresh copy of your work: {{/if}}{{runs}}. Make the tests pass the way the script runs them.
 
 - **While working, use `bash`** for the individual tools: build, run a focused test, lint and type-check. Formatting is yours: run the project's formatter in write mode on changed files before the final check. Use the command in the script header or output when provided. For example, `prettier --write src/app.ts` or `ruff format app.py`. A failure of `npm test` says nothing about whether `prettier` works: try the formatter itself.
 - **For the full check, call {{tools}}.** The testing {{#if one}}script is{{else}}scripts are{{/if}} not in your workspace. Never copy, recreate or adapt {{#if one}}it{{else}}them{{/if}} in the codebase. The harness runs {{#if one}}it{{else}}them{{/if}} outside your sandbox and may use a separate installation. Its result decides whether the work passes. Static checks count as tests do: exit {{staticChecksFailed}} means the tests passed and only the checks did not.

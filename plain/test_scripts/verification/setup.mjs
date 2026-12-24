@@ -1,0 +1,11 @@
+import { afterAll } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.TURRI_PROVIDER_RETRY_DELAY = "0";
+process.env.TURRI_LEDGER = "off";
+process.env.TURRI_UPDATE_CHECK = "off";
+delete process.env.TURRI_COMMAND_TIMEOUT;
+const home = mkdtempSync(join(tmpdir(), "turri-home-"));
+process.env.TURRI_HOME = home;
+afterAll(() => rmSync(home, { recursive: true, force: true }));

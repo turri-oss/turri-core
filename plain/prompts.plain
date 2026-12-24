@@ -1,0 +1,30 @@
+---
+description: Markdown prompts, authoring rules and toolchain guidance.
+base: [plain]
+imports: [core]
+---
+
+***implementation reqs***
+
+- :Prompts: lives in src/prompts and uses package assets under genome/prompts, genome/rules and stdlib through the system and plain libraries.
+
+- :Prompts: matches the declarations per file, exposing only the declared re-exports at the index.
+
+- :Prompts: follows the [compatibility details](resources/annex/prompts.md) and :PromptsCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
+
+***functional specs***
+
+# inspect-prompts
+:Prompts: loads a named Markdown template from the package or a supplied folder and reports its required text and flag values in first-use order, including both branches and all nested partials. It lists direct partials in source order, including repeats.
+- Invalid names, syntax, conflicting value kinds and recursive inclusions fail with the offending prompt and location or inclusion chain.
+
+# format-prompts
+:Prompts: fills a template with unescaped text, selecting passages by boolean flags and expanding partials with the same values. Missing, mistyped and unused values fail even for an unselected branch.
+- Standalone controls and comments remove their lines. Standalone partials inherit indentation on every line and disappear when empty. Each expansion removes one final newline.
+
+# supply-rules
+:Prompts: reads a folder's Markdown rules in filename order, trims each body and appends the live stack catalogue to the standard library rule. Exclusions accept current and former concision names with or without the extension. An unreadable directory gives no rules.
+- Callers can request a count and token estimate or the complete authoring block in supplied order, empty for no rules.
+
+# describe-toolchains
+:Prompts: reports ready and missing standard library languages and their commands in catalogue order, using a supplied availability check or the machine's tools. It distinguishes no ready languages from a nonempty selection and omits the missing list when all are ready.

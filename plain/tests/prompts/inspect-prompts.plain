@@ -1,0 +1,9 @@
+---
+module: prompts
+func_id: inspect-prompts
+---
+
+***conformance tests***
+
+# nested-inclusion
+Filling `questioning/note` with level low, first false, capped and hasCap true, cap text 2, breadth b and phases all includes `What the questions leave open: Decide what is left yourself,`.

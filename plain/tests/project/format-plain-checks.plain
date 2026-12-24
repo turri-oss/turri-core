@@ -1,0 +1,9 @@
+---
+module: project
+func_id: format-plain-checks
+---
+
+***conformance tests***
+
+# no-tests-row
+The passing check for `core.plain` with one spec `start` and no tests renders `PASS  core.plain  1 functional spec` then eight spaces and `start  no test plain file  no scenarios - not tested`.

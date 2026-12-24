@@ -1,0 +1,9 @@
+---
+module: ledger
+func_id: summarize-failure
+---
+
+***conformance tests***
+
+# short-signature
+:Ledger: fingerprints `abc` as `a9993e364706` and shortens `  hello` followed by a line `next` to `hel…` at limit 4.

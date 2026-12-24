@@ -1,0 +1,9 @@
+---
+module: project
+func_id: plan-scenarios
+---
+
+***conformance tests***
+
+# plan-first-scenario
+With no test requirements or scripts for `core`, :Project: lists test requirements, conformance testing script and scenarios in order and directs scenarios to `tests/core/<func-id>.plain`.

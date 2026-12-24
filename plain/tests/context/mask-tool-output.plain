@@ -1,0 +1,9 @@
+---
+module: context
+func_id: mask-tool-output
+---
+
+***conformance tests***
+
+# mask-text-only
+:Context: registers `key789` as KEY and wraps a tool that sends the same update and result with text `key789` and detail `key789`. Both show `[KEY]` in text and keep `key789` in the detail.

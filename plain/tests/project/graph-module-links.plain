@@ -1,0 +1,20 @@
+---
+module: project
+func_id: graph-module-links
+---
+
+***conformance tests***
+
+# reverse-links
+For `app` importing `shared` and based on `core`, the graph links `app` to both and lists `app` as importer of `shared` and dependent of `core`.
+
+***acceptance tests***
+
+# unavailable-import
+With valid core:start and app:open `Open.` importing only missing, the graph keeps core:start error-free, app's error naming missing, the import with null path and app:open with its body.
+
+# unavailable-base
+With valid core:start and app:open `Open.` based only on missing, the graph keeps core:start error-free, app's missing-module error, the base with null path and app:open with its body.
+
+# broken-section
+With valid core:start and app based on core with a local `Bad_ID` functional heading, the graph retains core:start, app's invalid-id error and the resolved base and reverse dependency. Repair the heading to open. The next graph has app:open with its body `Open.` and no errors.

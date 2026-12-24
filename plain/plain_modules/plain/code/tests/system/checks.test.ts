@@ -1,61 +1,34 @@
-/**
- * Unit tests for checks.ts: checkNode, MARK, verdictOf, and describeChecks.
- * Covers system:node-support (checkNode) and system:report-checks.
- */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { MARK, checkNode, describeChecks, verdictOf } from "../../src/system/checks.ts";
+import { describe, expect, it } from "vitest";
+import { describeChecks, MARK, verdictOf, type Check } from "../../src/system/checks.ts";
 
-describe("system:node-support checkNode", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("returns an ok Check on supported Node", () => {
-    const res = checkNode();
-    expect(res.name).toBe("Node");
-    expect(res.level).toBe("ok");
-    expect(res.detail).toBe(process.versions.node);
-  });
-
-  it("returns a missing Check with minimum and fix when Node is below 22.19", () => {
-    vi.spyOn(process.versions, "node", "get").mockReturnValue("22.18.0");
-    const res = checkNode();
-    expect(res).toEqual({
-      level: "missing",
-      name: "Node",
-      detail: "22.18.0 - turri needs 22.19 or newer",
-      fix: "install a newer Node (https://nodejs.org, or `brew install node`)",
-    });
-  });
-});
-
-describe("system:report-checks", () => {
-  it("maps each level to its mark", () => {
+describe("report-checks", () => {
+  it("uses the exact level marks", () => {
     expect(MARK).toEqual({ ok: "✓", missing: "✗", limited: "!", info: "·" });
   });
 
-  it("computes verdictOf for empty, ok, limited, and missing checks", () => {
+  it("computes verdicts with missing winning over limited", () => {
     expect(verdictOf([])).toEqual({ ready: true, limited: false, text: "Ready." });
-    expect(verdictOf([{ level: "ok", name: "A", detail: "1" }])).toEqual({
-      ready: true,
-      limited: false,
-      text: "Ready.",
-    });
-    expect(verdictOf([{ level: "limited", name: "A", detail: "1" }])).toEqual({
+    expect(verdictOf([{ level: "ok", name: "Node", detail: "22.19.0" }])).toEqual({ ready: true, limited: false, text: "Ready." });
+    expect(verdictOf([{ level: "info", name: "Mode", detail: "local" }])).toEqual({ ready: true, limited: false, text: "Ready." });
+    expect(verdictOf([{ level: "limited", name: "Shell", detail: "slow" }])).toEqual({
       ready: true,
       limited: true,
       text: "Ready, with limits (! above).",
     });
-    expect(verdictOf([{ level: "missing", name: "A", detail: "1" }])).toEqual({
+    expect(
+      verdictOf([
+        { level: "limited", name: "Shell", detail: "slow" },
+        { level: "missing", name: "Git", detail: "absent", fix: "install" },
+      ]),
+    ).toEqual({
       ready: false,
       limited: false,
       text: "Not ready: 1 thing to fix (✗ above).",
     });
     expect(
       verdictOf([
-        { level: "missing", name: "A", detail: "1" },
-        { level: "missing", name: "B", detail: "2" },
-        { level: "limited", name: "C", detail: "3" },
+        { level: "missing", name: "Git", detail: "absent" },
+        { level: "missing", name: "Node", detail: "old" },
       ]),
     ).toEqual({
       ready: false,
@@ -64,12 +37,31 @@ describe("system:report-checks", () => {
     });
   });
 
-  it("formats checks with extra lines, non-ok fixes, and verdict", () => {
-    const out = describeChecks([
-      { level: "ok", name: "Node", detail: "22.19.0", fix: "ignored" },
-      { level: "limited", name: "Shell", detail: "slow", more: ["extra line"], fix: "tune" },
-    ]);
-    expect(out).toBe("✓ Node: 22.19.0\n! Shell: slow\n    extra line\n    → tune\n\nReady, with limits (! above).");
+  it("formats checks in input order with indented extras, non-ok fixes and verdict", () => {
+    const checks: Check[] = [
+      { level: "ok", name: "Node", detail: "22.19.0", more: ["extra line"], fix: "ignored on ok" },
+      { level: "info", name: "Cache", detail: "empty", fix: "warm it" },
+      { level: "limited", name: "Shell", detail: "slow", fix: "" },
+      { level: "missing", name: "Git", detail: "absent", more: ["line 1", "line 2"], fix: "install" },
+    ];
+    expect(describeChecks(checks)).toBe(
+      [
+        "✓ Node: 22.19.0",
+        "    extra line",
+        "· Cache: empty",
+        "    → warm it",
+        "! Shell: slow",
+        "✗ Git: absent",
+        "    line 1",
+        "    line 2",
+        "    → install",
+        "",
+        "Not ready: 1 thing to fix (✗ above).",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps two leading line feeds for empty checks", () => {
     expect(describeChecks([])).toBe("\n\nReady.");
   });
 });

@@ -1,0 +1,61 @@
+---
+description: Run history and session debug logs.
+base: [context]
+imports: [core]
+---
+
+***implementation reqs***
+
+- :Ledger: lives in src/ledger and uses the project and context libraries, with type-only imports for plain and the agent runtime.
+
+- :Ledger: matches the declarations per file, exposing only the declared re-exports at the index.
+
+- :Ledger: follows the [ledger compatibility details](resources/annex/ledger.md) and :LedgerCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
+
+***functional specs***
+
+# summarize-failure
+:Ledger: fingerprints a failure signature and separately shortens text to its first line, marking truncation with an ellipsis.
+
+# track-run
+:Ledger: recommends recording unless TURRI_LEDGER is exactly `off`. Explicit start always replaces the active run and exposes a fresh id until stopped.
+- Each project's first event announces the run there. Stop, replacement or process exit announces elapsed time to each project reached. A returned stop action affects only its own run.
+- Subscribers hear new entries with their project synchronously, even without storage, until unsubscribed. A failing subscriber cannot interrupt delivery.
+
+# route-event
+:Ledger: records events only during a run with a destination, masking secret values and attaching the current chat and work details.
+- The first available project wins: explicit placement, current work, current chat assignment, run default. Clearing a chat assignment restores fallback routing. The same resolved absolute project identifies storage and subscriber delivery.
+
+# record-model
+:Ledger: records model calls, turns, compactions, retries, stalls and stopped turns reported during a run, with available agent and job details.
+
+# record-healing
+:Ledger: runs a healer even outside a run and returns its result. Each event requires an active run and destination: start, then timed completion with an optional finding.
+- A failure in the work or finding description returns no result and, under the same recording conditions, records a timed failure instead of completion.
+
+# read-history
+:Ledger: reads a project's plain and compressed run files in filename then line order, combining exact run, job prefix, event kinds and inclusive start time filters.
+- History reads only `ledger` under the requested project's resolved state directory, never falling back to a parent or sibling ledger.
+- A missing directory gives no entries. Unreadable files, malformed JSON lines and unsupported versions are skipped. Unknown textual kinds remain readable.
+
+# save-run
+:Ledger: appends one file per run and project, announcing the start before storage and delivering subsequent entries after the write attempt.
+- An explicit project uses its own `.turri/ledger`, following project state relocation only for a configured build into a strict ancestor. Opening, appending, compression and pruning use that same directory and the destination project's retention budget. Projects sharing a parent do not share history or affect one another's retention.
+- After the start announcement, each successful append is visible to a synchronous history read from that entry's subscriber, including the first failure, provider error and run end. Disabled or failed storage does not suppress delivery.
+- A default folder that is not a project stays untouched. Once it becomes a project, recording there begins with a fresh start entry without repeating the announcement or replaying events.
+- A storage failure warns once and disables further writes for that project in this run without stopping delivery.
+
+# limit-history
+:Ledger: compresses inactive runs then prunes oldest eligible files to the configured budget before opening a project's run file. Zero retention suppresses new files. Live and unidentified plain runs are protected.
+
+# start-debug-log
+:Ledger: streams a masked debug log per session during a job or in debug mode. Otherwise starting returns no log.
+- The session's latest successful log exposes its path, numbered prompts and timestamped notes. The header identifies the session and includes its system prompt when present.
+- Creation failure returns no log. Append failure stops further writes. Both report activity without failing the session.
+
+# trace-response
+:Ledger: streams thinking and reply blocks to the debug log, retaining whole blocks received without deltas. Assistant responses conclude with stop details, available usage and errors.
+- The log shows provider retries and context compaction outcomes. An event that cannot be formatted leaves a diagnostic instead of interrupting the session.
+
+# trace-tools
+:Ledger: logs whole tool arguments and results, matching concurrent completions to numbered starts and showing elapsed time. Calls cut off before execution appear separately as not run.

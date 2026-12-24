@@ -1,0 +1,9 @@
+---
+module: project
+func_id: locate-settings
+---
+
+***conformance tests***
+
+# switch-family
+With config.yaml and config.z.yaml, :Project: lists module z. Adding config.turri.b.yaml leaves only that absolute file path and module b in the inventory.

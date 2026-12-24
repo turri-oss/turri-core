@@ -1,0 +1,9 @@
+---
+module: project
+func_id: discover-testing-scripts
+---
+
+***conformance tests***
+
+# prefer-root-runner
+With no configured scripts and `run_unittests.sh` in both the root and `test_scripts/`, :Project: selects the root copy.

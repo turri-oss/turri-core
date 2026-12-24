@@ -1,0 +1,9 @@
+---
+module: project
+func_id: resolve-models
+---
+
+***conformance tests***
+
+# separate-judge-thinking
+With harness `p/h:high`, coding role `p/c:low`, default limit 9 seconds and reviewer limit 0, :Project: resolves coding to `p/c:low`, judge to `p/c` without a level and reviewer limit to 0 milliseconds.

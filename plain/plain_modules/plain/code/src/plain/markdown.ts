@@ -1,13 +1,8 @@
-/**
- * Markdown parsing, AST annotation, comment removal, and lossless/normalised rendering.
- * Implements `plain:render-markdown` and `plain:track-links`.
- */
-
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 
-// plain:render-markdown: marker prefix for rendered resource links
+// :Plain: func-id: render-markdown
 /**
  * The markdown layer.
  *
@@ -22,11 +17,6 @@ import { gfmTable } from "micromark-extension-gfm-table";
  * are recovered here from the source.
  */
 export const RESOURCE_MARKER = "[resource]";
-
-export interface LinkedResource {
-  text: string;
-  target: string;
-}
 
 export interface PlainAnnotations {
   linked_resources?: LinkedResource[];
@@ -43,6 +33,11 @@ export interface PlainAnnotations {
     delimiter: string;
     infoString: string;
   };
+}
+
+export interface LinkedResource {
+  text: string;
+  target: string;
 }
 
 export interface AnyNode extends PlainAnnotations {
@@ -70,313 +65,339 @@ export interface Section {
   children: AnyNode[];
 }
 
-function annotateInlineDelimiters(node: AnyNode, source: string, startOffset: number, endOffset: number): void {
-  const rawSlice = source.slice(startOffset, endOffset);
+const MAX_MARKDOWN_CACHE = 1000;
+const markdownCache = new Map<string, Root>();
+const OPENING_FENCE = /^([ \t]*)(`{3,}|~{3,})([^\n]*)/;
+const LIST_ITEM_PREFIX = /^([ \t]*)([-+*]|\d+[.)])([ \t]*)/;
+const SETEXT_UNDERLINE = /^[ \t]*(=+|-+)[ \t]*$/;
+
+function annotateInlineDelimiters(node: AnyNode, source: string): void {
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  if (typeof start !== "number" || typeof end !== "number") return;
   if (node.type === "emphasis") {
-    node.openDelimiter = rawSlice[0] ?? "*";
-    node.closeDelimiter = rawSlice[rawSlice.length - 1] ?? "*";
+    node.openDelimiter = source.slice(start, start + 1);
+    node.closeDelimiter = source.slice(end - 1, end);
   } else if (node.type === "strong") {
-    node.openDelimiter = rawSlice.slice(0, 2) || "**";
-    node.closeDelimiter = rawSlice.slice(-2) || "**";
-  } else if (node.type === "inlineCode") {
-    const openMatch = /^`+/.exec(rawSlice);
-    const closeMatch = /`+$/.exec(rawSlice);
-    node.openDelimiter = openMatch ? openMatch[0] : "`";
-    node.closeDelimiter = closeMatch ? closeMatch[0] : "`";
-    node.value = rawSlice.slice(node.openDelimiter.length, rawSlice.length - node.closeDelimiter.length);
+    node.openDelimiter = source.slice(start, start + 2);
+    node.closeDelimiter = source.slice(end - 2, end);
   }
 }
 
-function annotateBlockNode(node: AnyNode, lines: string[], startLineNo: number, endLineNo: number): void {
-  const startLine = lines[startLineNo - 1] ?? "";
-  if (node.type === "code") {
-    const fenceMatch = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(startLine);
-    if (fenceMatch) {
-      node.fence = {
-        indentation: fenceMatch[1]!.length,
-        delimiter: fenceMatch[2]!,
-        infoString: fenceMatch[3]!.trimEnd(),
-      };
+function annotateBlockSource(node: AnyNode, lines: string[]): void {
+  const startLine = node.position?.start.line;
+  const endLine = node.position?.end.line;
+  if (!startLine) return;
+  const firstLine = lines[startLine - 1] ?? "";
+
+  if (node.type === "thematicBreak") {
+    node.sourceLine = firstLine.trim();
+  } else if (node.type === "heading" && endLine && endLine > startLine) {
+    const lastLine = lines[endLine - 1] ?? "";
+    if (SETEXT_UNDERLINE.test(lastLine)) node.sourceLine = lastLine.trimEnd();
+  } else if (node.type === "code") {
+    const match = OPENING_FENCE.exec(firstLine);
+    if (match) {
+      node.fence = { indentation: match[1]!.length, delimiter: match[2]!, infoString: match[3]! };
     }
   } else if (node.type === "listItem") {
-    const itemMatch = /^([ \t]*)([-*+]|\d+[.)])([ \t]*)/.exec(startLine);
-    if (itemMatch) {
-      node.indentation = itemMatch[1]!.length;
-      node.leader = itemMatch[2]!;
+    const match = LIST_ITEM_PREFIX.exec(firstLine);
+    if (match) {
+      node.indentation = match[1]!.length;
+      node.leader = match[2]!;
+      node.prepend = match[1]!.length + match[2]!.length + Math.max(1, match[3]!.length);
     }
-  } else if (node.type === "thematicBreak") {
-    node.sourceLine = startLine || "---";
-  } else if (node.type === "heading" && node.depth === 1) {
-    const endLine = lines[endLineNo - 1] ?? "";
-    if (/^[=-]+\s*$/.test(endLine)) node.sourceLine = endLine;
   }
 }
 
-function annotateNode(node: AnyNode, source: string, lines: string[]): void {
-  const pos = node.position;
-  if (pos) {
-    if (typeof pos.start.offset === "number" && typeof pos.end.offset === "number") {
-      annotateInlineDelimiters(node, source, pos.start.offset, pos.end.offset);
-    }
-    annotateBlockNode(node, lines, pos.start.line, pos.end.line);
-  }
-  for (const child of node.children ?? []) {
-    annotateNode(child, source, lines);
-  }
+function annotateTree(node: AnyNode, source: string, lines: string[]): void {
+  annotateInlineDelimiters(node, source);
+  annotateBlockSource(node, lines);
+  if (!node.children) return;
+  for (const child of node.children) annotateTree(child, source, lines);
 }
 
-// plain:render-markdown: parse Markdown into an annotated mdast Root
+// :Plain: func-id: render-markdown
 export function parseMarkdown(text: string): Root {
-  const normalized = text.replace(/\r\n|\r/g, "\n");
-  const tree = fromMarkdown(normalized, {
+  const cached = markdownCache.get(text);
+  if (cached) return structuredClone(cached);
+
+  const tree = fromMarkdown(text, {
     extensions: [gfmTable()],
     mdastExtensions: [gfmTableFromMarkdown()],
-  }) as unknown as AnyNode;
-  const lines = normalized.split("\n");
-  annotateNode(tree, normalized, lines);
-  return tree;
+  }) as unknown as Root;
+
+  const lines = text.split("\n");
+  annotateTree(tree, text, lines);
+
+  if (markdownCache.size >= MAX_MARKDOWN_CACHE) {
+    const oldest = markdownCache.keys().next().value;
+    if (oldest !== undefined) markdownCache.delete(oldest);
+  }
+  markdownCache.set(text, tree);
+  return structuredClone(tree);
 }
 
-// plain:render-markdown: return 1-based start line of a node
+// :Plain: func-id: render-markdown
 export function lineNumber(node: AnyNode): number {
   return node.position?.start.line ?? 0;
 }
 
-// plain:render-markdown: remove blockquote nodes (comments) recursively
-export function removeQuotes(node: AnyNode): void {
-  if (!Array.isArray(node.children)) return;
-  const kept: AnyNode[] = [];
-  for (const child of node.children) {
-    if (child.type === "blockquote") {
+function removedLinesBetween(removed: Array<{ start: number; end: number }>, prevEnd: number, nextStart: number): number {
+  let count = 0;
+  for (const span of removed) {
+    if (span.start > prevEnd && span.end < nextStart) count += span.end - span.start + 1;
+  }
+  return count;
+}
+
+function computeBlankRuns(kept: AnyNode[], removed: Array<{ start: number; end: number }>): number[] {
+  const runs: number[] = [];
+  for (let i = 0; i < kept.length - 1; i++) {
+    const prevEnd = kept[i]!.position?.end.line;
+    const nextStart = kept[i + 1]!.position?.start.line;
+    if (!prevEnd || !nextStart) {
+      runs.push(1);
       continue;
     }
-    removeQuotes(child);
-    kept.push(child);
+    const gap = Math.max(0, nextStart - prevEnd - 1 - removedLinesBetween(removed, prevEnd, nextStart));
+    runs.push(kept[i]!.type === "list" ? Math.min(gap, 1) : gap);
+  }
+  return runs;
+}
+
+// :Plain: func-id: render-markdown
+export function removeQuotes(node: AnyNode): void {
+  if (!node.children) return;
+  const kept: AnyNode[] = [];
+  const removedLines: Array<{ start: number; end: number }> = [];
+
+  for (const child of node.children) {
+    if (child.type === "blockquote") {
+      const start = child.position?.start.line;
+      const end = child.position?.end.line;
+      if (start && end) removedLines.push({ start, end });
+    } else {
+      removeQuotes(child);
+      kept.push(child);
+    }
+  }
+
+  if (removedLines.length > 0 && kept.length > 1) {
+    node.blankRuns = computeBlankRuns(kept, removedLines);
   }
   node.children = kept;
 }
 
-// plain:render-markdown: extract plain text from a node and its descendants
+// :Plain: func-id: render-markdown
 export function getRawText(node: AnyNode): string {
-  if (node.type === "text" || node.type === "inlineCode" || node.type === "code" || node.type === "html") {
-    return node.value ?? "";
-  }
-  if (node.type === "break") {
-    return "\n";
-  }
-  if (!Array.isArray(node.children)) {
-    return node.value ?? "";
-  }
-  return node.children.map((c) => getRawText(c)).join("");
+  if (typeof node.value === "string") return node.value;
+  if (node.type === "break") return "\n";
+  if (!node.children) return "";
+  return node.children.map(getRawText).join("");
 }
 
-// plain:render-markdown: collect all descendant nodes of a given type
+// :Plain: func-id: render-markdown
 export function traverse(node: AnyNode, type: string): AnyNode[] {
-  const results: AnyNode[] = [];
-  if (node.type === type) {
-    results.push(node);
-  }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) {
-      results.push(...traverse(child, type));
+  const found: AnyNode[] = [];
+  function visit(current: AnyNode): void {
+    if (current.type === type) found.push(current);
+    if (current.children) {
+      for (const child of current.children) visit(child);
     }
   }
-  return results;
+  visit(node);
+  return found;
 }
 
-const INLINE_RENDERERS: Record<string, (node: AnyNode) => string> = {
-  text: (node) => node.value ?? "",
-  html: (node) => node.value ?? "",
-  break: () => "  \n",
-  inlineCode: (node) => `${node.openDelimiter ?? "`"}${node.value ?? ""}${node.closeDelimiter ?? "`"}`,
-  emphasis: (node) => `${node.openDelimiter ?? "*"}${(node.children ?? []).map(renderInline).join("")}${node.closeDelimiter ?? "*"}`,
-  strong: (node) => `${node.openDelimiter ?? "**"}${(node.children ?? []).map(renderInline).join("")}${node.closeDelimiter ?? "**"}`,
-  link: (node) => `\`${RESOURCE_MARKER}${(node.children ?? []).map(renderInline).join("")}\``,
-  image: (node) => `![${(node.children ?? []).map(renderInline).join("")}](${typeof node.url === "string" ? node.url : ""})`,
-};
-
-function renderInline(node: AnyNode): string {
-  const renderer = INLINE_RENDERERS[node.type];
-  if (renderer) return renderer(node);
-  return Array.isArray(node.children) ? node.children.map(renderInline).join("") : (node.value ?? "");
-}
-
-function padCell(text: string, width: number, align: string | null | undefined): string {
-  const diff = width - text.length;
-  if (diff <= 0) return text;
-  if (align === "right") {
-    return " ".repeat(diff) + text;
+function renderInlineNode(node: AnyNode): string {
+  switch (node.type) {
+    case "text":
+    case "html":
+      return (node.value as string) ?? "";
+    case "inlineCode":
+      return `\`${node.value as string}\``;
+    case "emphasis":
+      return `${node.openDelimiter ?? "*"}${renderInlineChildren(node)}${node.closeDelimiter ?? "*"}`;
+    case "strong":
+      return `${node.openDelimiter ?? "**"}${renderInlineChildren(node)}${node.closeDelimiter ?? "**"}`;
+    case "link":
+      return `\`${RESOURCE_MARKER}${renderInlineChildren(node)}\``;
+    case "image":
+      return `![${renderInlineChildren(node)}](${node.url as string})`;
+    case "break":
+      return "\n";
+    case "delete":
+      return `~~${renderInlineChildren(node)}~~`;
+    default:
+      if (node.children) return renderInlineChildren(node);
+      if (typeof node.value === "string") return node.value;
+      throw new Error(`Unknown token type: ${node.type}`);
   }
+}
+
+function renderInlineChildren(node: AnyNode): string {
+  return (node.children ?? []).map(renderInlineNode).join("");
+}
+
+function padTableCell(value: string, width: number, align: string | null | undefined): string {
+  if (align === "right") return value.padStart(width);
   if (align === "center") {
-    const left = Math.floor(diff / 2);
-    const right = diff - left;
-    return " ".repeat(left) + text + " ".repeat(right);
+    const pad = Math.max(0, width - value.length);
+    const left = Math.floor(pad / 2);
+    const right = pad - left;
+    return `${" ".repeat(left)}${value}${" ".repeat(right)}`;
   }
-  return text + " ".repeat(diff);
+  return value.padEnd(width);
 }
 
-function renderTable(node: AnyNode): string {
-  const rows = node.children ?? [];
-  if (rows.length === 0) return "";
-  const alignList = Array.isArray(node.align) ? (node.align as Array<string | null>) : [];
+function tableSeparatorCell(width: number, align: string | null | undefined): string {
+  if (align === "center") return `:${"-".repeat(width - 2)}:`;
+  if (align === "right") return `${"-".repeat(width - 1)}:`;
+  return "-".repeat(width);
+}
 
-  const grid: string[][] = rows.map((row) =>
+function renderTable(node: AnyNode): string[] {
+  const rows = (node.children ?? []).map((row) =>
     (row.children ?? []).map((cell) => {
-      const rendered = (cell.children ?? []).map(renderInline).join("");
-      const firstLine = rendered.split("\n")[0] ?? "";
-      return firstLine.replace(/\|/g, "\\|");
+      const firstLine = renderInlineChildren(cell).split("\n")[0] ?? "";
+      return firstLine.replace(/\\\|/g, "|").replace(/\|/g, "\\|");
     }),
   );
-
-  const colCount = Math.max(...grid.map((r) => r.length), 0);
+  if (rows.length === 0) return [];
+  const colCount = Math.max(...rows.map((r) => r.length));
+  const aligns = (node.align as Array<string | null | undefined> | undefined) ?? [];
   const widths: number[] = [];
   for (let c = 0; c < colCount; c++) {
-    let maxW = 3;
-    for (const r of grid) {
-      const cell = r[c] ?? "";
-      if (cell.length > maxW) maxW = cell.length;
-    }
-    widths.push(maxW);
+    widths.push(Math.max(3, ...rows.map((r) => (r[c] ?? "").length)));
   }
 
-  const formatRow = (cells: string[]): string => {
-    const parts: string[] = [];
-    for (let c = 0; c < colCount; c++) {
-      parts.push(padCell(cells[c] ?? "", widths[c]!, alignList[c]));
-    }
-    return `| ${parts.join(" | ")} |`;
-  };
-
-  const sepParts: string[] = [];
-  for (let c = 0; c < colCount; c++) {
-    const w = widths[c]!;
-    const align = alignList[c];
-    if (align === "center") {
-      sepParts.push(`:${"-".repeat(Math.max(1, w - 2))}:`);
-    } else if (align === "right") {
-      sepParts.push(`${"-".repeat(Math.max(2, w - 1))}:`);
-    } else {
-      sepParts.push("-".repeat(w));
+  const lines: string[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    const cells = widths.map((w, c) => padTableCell(rows[r]![c] ?? "", w, aligns[c]));
+    lines.push(`| ${cells.join(" | ")} |`);
+    if (r === 0) {
+      const separator = widths.map((w, c) => tableSeparatorCell(w, aligns[c]));
+      lines.push(`| ${separator.join(" | ")} |`);
     }
   }
-  const sepRow = `| ${sepParts.join(" | ")} |`;
-
-  const out: string[] = [formatRow(grid[0] ?? []), sepRow];
-  for (let r = 1; r < grid.length; r++) {
-    out.push(formatRow(grid[r]!));
-  }
-  return out.join("\n");
+  return lines;
 }
 
-function renderListItem(item: AnyNode, indentPrefix: string): string {
-  const leader = item.leader ?? "-";
-  const actualIndent = item.indentation !== undefined ? " ".repeat(item.indentation) : indentPrefix;
-  const prefix = `${actualIndent}${leader} `;
-  const contIndent = " ".repeat(prefix.length);
-  const children = item.children ?? [];
-  if (children.length === 0) return prefix.trimEnd();
+function renderCodeBlock(node: AnyNode): string[] {
+  const raw = (node.value as string) ?? "";
+  const contentLines = raw === "" ? [] : raw.split("\n");
+  if (node.fence) {
+    const indent = " ".repeat(node.fence.indentation);
+    const open = `${indent}${node.fence.delimiter}${node.fence.infoString}`;
+    const close = `${indent}${node.fence.delimiter}`;
+    return [open, ...contentLines.map((line) => (line ? `${indent}${line}` : "")), close];
+  }
+  return contentLines.map((line) => `    ${line}`);
+}
 
-  const parts: string[] = [];
+function renderListChild(child: AnyNode, isFirstParagraph: boolean, prefix: string, continuation: string): string[] {
+  const childLines = renderBlockLines(child);
+  if (isFirstParagraph) {
+    return childLines.map((line, idx) => (idx === 0 ? `${prefix}${line}` : line ? `${continuation}${line}` : ""));
+  }
+  if (child.type === "list") return childLines;
+  return childLines.map((line) => (line ? `${continuation}${line}` : ""));
+}
+
+function renderListItem(node: AnyNode): string[] {
+  const indent = " ".repeat(node.indentation ?? 0);
+  const leader = node.leader ?? "-";
+  const prependWidth = node.prepend ?? (node.indentation ?? 0) + leader.length + 1;
+  const continuation = " ".repeat(prependWidth);
+  const children = node.children ?? [];
+  if (children.length === 0) return [`${indent}${leader}`];
+
+  const out: string[] = [];
   for (let i = 0; i < children.length; i++) {
     const child = children[i]!;
-    if (child.type === "list") {
-      parts.push(renderList(child, contIndent));
-    } else if (child.type === "paragraph") {
-      const text = (child.children ?? []).map(renderInline).join("");
-      const lines = text.split("\n");
-      if (i === 0) {
-        parts.push(prefix + lines.map((l, idx) => (idx === 0 ? l : contIndent + l)).join("\n"));
-      } else {
-        parts.push(lines.map((l) => contIndent + l).join("\n"));
-      }
-    } else {
-      const rendered = renderToMarkdown(child);
-      const lines = rendered.split("\n");
-      if (i === 0) {
-        parts.push(prefix + lines.map((l, idx) => (idx === 0 ? l : contIndent + l)).join("\n"));
-      } else {
-        parts.push(lines.map((l) => contIndent + l).join("\n"));
-      }
+    if (i > 0) {
+      const gap = gapBetween(children[i - 1]!, child, node.blankRuns?.[i - 1]);
+      for (let g = 0; g < gap; g++) out.push("");
     }
+    const isFirstPara = i === 0 && child.type === "paragraph";
+    out.push(...renderListChild(child, isFirstPara, `${indent}${leader} `, continuation));
   }
-  return parts.join("\n");
+  return out;
 }
 
-function renderList(list: AnyNode, indentPrefix = ""): string {
-  const items = list.children ?? [];
-  const out: string[] = [];
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i]!;
-    out.push(renderListItem(item, indentPrefix));
-    if (i < items.length - 1) {
-      const prevEnd = item.position?.end.line;
-      const nextStart = items[i + 1]!.position?.start.line;
-      if (prevEnd !== undefined && nextStart !== undefined && nextStart - prevEnd > 1) {
-        out.push("");
-      }
-    }
+function gapBetween(prev: AnyNode, next: AnyNode, explicit?: number): number {
+  if (explicit !== undefined) return explicit;
+  const prevEnd = prev.position?.end.line;
+  const nextStart = next.position?.start.line;
+  if (prevEnd && nextStart) {
+    const raw = Math.max(0, nextStart - prevEnd - 1);
+    return prev.type === "list" ? Math.min(raw, 1) : raw;
   }
-  return out.join("\n");
+  if (prev.type === "listItem" && next.type === "listItem") return 0;
+  return 1;
 }
 
-const BLOCK_RENDERERS: Record<string, (node: AnyNode) => string> = {
-  root: (node) => renderTokens(node.children ?? []),
-  paragraph: (node) => (node.children ?? []).map(renderInline).join(""),
-  heading: (node) => {
-    const depth = typeof node.depth === "number" ? node.depth : 1;
-    const text = (node.children ?? []).map(renderInline).join("");
-    return node.sourceLine && depth === 1 ? `${text}\n${node.sourceLine}` : `${"#".repeat(depth)} ${text}`;
-  },
-  thematicBreak: (node) => node.sourceLine ?? "---",
-  code: (node) => {
-    const val = node.value ?? "";
-    if (!node.fence)
-      return val
-        .split("\n")
-        .map((l) => `    ${l}`)
-        .join("\n");
-    const ind = " ".repeat(node.fence.indentation);
-    return `${ind}${node.fence.delimiter}${node.fence.infoString}\n${val}\n${ind}${node.fence.delimiter}`;
-  },
-  list: (node) => renderList(node),
-  listItem: (node) => renderListItem(node, ""),
-  table: (node) => renderTable(node),
-  blockquote: (node) =>
-    renderTokens(node.children ?? [])
-      .split("\n")
-      .map((l) => (l ? `> ${l}` : ">"))
-      .join("\n"),
-  html: (node) => node.value ?? "",
-};
-
-// plain:render-markdown: render a single mdast node back to Markdown
-export function renderToMarkdown(node: AnyNode): string {
-  const renderer = BLOCK_RENDERERS[node.type];
-  return renderer ? renderer(node) : renderInline(node);
-}
-
-// plain:render-markdown: render an array of block nodes, preserving blank-line spacing
-export function renderTokens(nodes: AnyNode[]): string {
-  if (nodes.length === 0) return "";
-  const parts: string[] = [];
+function blocksToLinesWithRuns(nodes: AnyNode[], blankRuns?: number[]): string[] {
+  const lines: string[] = [];
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!;
-    parts.push(renderToMarkdown(node));
-    if (i < nodes.length - 1) {
-      const prevEnd = node.position?.end.line;
-      const nextStart = nodes[i + 1]!.position?.start.line;
-      let blankLines = 1;
-      if (prevEnd !== undefined && nextStart !== undefined) {
-        blankLines = Math.max(1, nextStart - prevEnd - 1);
-      }
-      parts.push("\n".repeat(blankLines + 1));
+    if (i > 0) {
+      const gap = gapBetween(nodes[i - 1]!, node, blankRuns?.[i - 1]);
+      for (let g = 0; g < gap; g++) lines.push("");
     }
+    lines.push(...renderBlockLines(node));
   }
-  return parts.join("").replace(/^\n+|\n+$/g, "");
+  return lines;
 }
 
-// plain:render-markdown: render block nodes and split into lines
+function renderBlockLines(node: AnyNode): string[] {
+  switch (node.type) {
+    case "root":
+      return blocksToLinesWithRuns(node.children ?? [], node.blankRuns);
+    case "paragraph":
+      return renderInlineChildren(node).split("\n");
+    case "heading": {
+      const text = renderInlineChildren(node);
+      if (node.sourceLine) return [text, node.sourceLine];
+      return [`${"#".repeat(node.depth as number)}${text ? ` ${text}` : ""}`];
+    }
+    case "list":
+      return blocksToLinesWithRuns(node.children ?? [], node.blankRuns);
+    case "listItem":
+      return renderListItem(node);
+    case "code":
+      return renderCodeBlock(node);
+    case "blockquote":
+      return blocksToLinesWithRuns(node.children ?? [], node.blankRuns).map((line) => `> ${line}`);
+    case "thematicBreak":
+      return [node.sourceLine ?? "---"];
+    case "table":
+      return renderTable(node);
+    case "html":
+      return ((node.value as string) ?? "").split("\n");
+    case "definition":
+      return [`[${node.label as string}]: ${node.url as string}${node.title ? ` "${node.title as string}"` : ""}`];
+    default:
+      throw new Error(`Unknown token type: ${node.type}`);
+  }
+}
+
+// :Plain: func-id: render-markdown
 export function blocksToLines(nodes: AnyNode[]): string[] {
-  const rendered = renderTokens(nodes);
-  return rendered ? rendered.split("\n") : [];
+  return blocksToLinesWithRuns(nodes);
+}
+
+// :Plain: func-id: render-markdown
+export function renderToMarkdown(node: AnyNode): string {
+  return renderBlockLines(node)
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
+}
+
+// :Plain: func-id: render-markdown
+export function renderTokens(nodes: AnyNode[]): string {
+  return blocksToLines(nodes)
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
 }

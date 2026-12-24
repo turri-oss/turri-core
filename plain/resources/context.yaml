@@ -1,0 +1,136 @@
+jobActivity:
+  # Error reported for work stopped on request.
+  stoppedMessage: "Stopped on request."
+  stoppedErrorName: "JobStoppedError"
+  # Only methods run without the work signal.
+  methodType: "function"
+  # Work labels take the module name, then the functional spec id when present.
+  moduleLabel: "module ${1}"
+  specLabel: "functional spec ${1}:${2}"
+  # Counts take the number and a suffix, empty for one. Join summary parts in order.
+  turnCount: "${1} turn${2}"
+  pluralSuffix: "s"
+  compactionCount: "${1} compaction${2}"
+  summarySeparator: " · "
+  # Token totals use one decimal when scaled, otherwise the exact count.
+  tokensInMillions: "${1}M"
+  tokensInThousands: "${1}k"
+  unscaledTokens: "${1}"
+  # Usage takes the formatted count and, for positive cost, dollars to two decimals.
+  usageWithCost: "${1} tok · $${2}"
+  usageWithoutCost: "${1} tok"
+  # Name the role or label, falling back to this phrase. Append the model if known.
+  unnamedAgent: "an agent"
+  modelSuffix: " (${1})"
+  # Retry slots: model suffix, error, agent, wait in seconds, attempt, attempt limit.
+  retryEvent: "provider_retry"
+  retryMessage: "The model provider failed${1}: ${2} - trying ${3}'s request again in ${4}s (${5} of ${6})."
+  # Stall slots: agent, model suffix, elapsed time.
+  stallEvent: "provider_stall"
+  stallMessage: "The model provider has sent nothing back to ${1}${2} for ${3} - still waiting."
+  # Show whole minutes, minutes with remaining seconds, or seconds alone.
+  minutesOnly: "${1}m"
+  minutesAndSeconds: "${1}m ${2}s"
+  secondsOnly: "${1}s"
+  # Collapse whitespace before clipping; append an ellipsis to the retained prefix.
+  whitespacePattern: "/\\s+/g"
+  collapsedSpace: " "
+  clippedText: "${1}…"
+  # Strip project module prefixes from string arguments.
+  modulePrefixPattern: "/(?:(?:\\/|~\\/)(?:[^\\s'\"`/]+\\/)*|(?<![\\w.-]))plain_modules\\//g"
+  argumentType: "string"
+  pathArgument: "path"
+  commandArgument: "command"
+  patternArgument: "pattern"
+  # File operations show the shortened path.
+  writeTool: "write"
+  writeLine: "✎ write ${1}"
+  editTool: "edit"
+  editLine: "✎ edit ${1}"
+  readTool: "read"
+  readLine: "○ read ${1}"
+  # Local searches show the tool and clipped pattern or path.
+  listTool: "ls"
+  findTool: "find"
+  grepTool: "grep"
+  localSearchLine: "⌕ ${1} ${2}"
+  # Web calls show the tool and clipped query or URL.
+  webSearchTool: "web_search"
+  webFetchTool: "web_fetch"
+  webLine: "⇢ ${1} ${2}"
+  queryArgument: "query"
+  urlArgument: "url"
+  # Shell calls show the clipped command.
+  shellTool: "bash"
+  shellLine: "$ ${1}"
+  # Both test tools substitute their suite label into the script announcement.
+  unitTestTool: "run_unit_tests"
+  conformanceTestTool: "run_conformance_tests"
+  testScriptLine: "▶ ${1}: the project's script"
+  unitTestLabel: "unit tests"
+  conformanceTestLabel: "conformance tests"
+  # Output, diff and notes calls have fixed labels.
+  readOutputTool: "read_output"
+  readOutputLine: "○ read_output"
+  diffTool: "my_diff"
+  diffLine: "± my_diff"
+  updateNotesTool: "update_notes"
+  updateNotesLine: "✐ update_notes"
+  # A gap report shows its question.
+  gapReportTool: "report_memento_gap"
+  gapReportLine: "? memento gap: ${1}"
+  questionArgument: "question"
+  # A resource copy shows the path or, if absent, the destination.
+  copyResourceTool: "copy_resource"
+  copyResourceLine: "⎘ copy_resource ${1}"
+  destinationArgument: "to"
+  # Failure checks use a fixed label.
+  failureCheckTool: "can_it_fail"
+  failureCheckLine: "? can_it_fail"
+  # Conflict reports show the joined functional spec list.
+  conflictReportTool: "report_spec_conflict"
+  conflictReportLine: "? memento conflict: ${1}"
+  conflictSeparator: " & "
+  # Other calls show a marker and tool name; submissions get a check mark.
+  genericToolLine: "${1} ${2}"
+  submissionPattern: "/^submit_/"
+  submissionMarker: "✓"
+  defaultMarker: "•"
+  # Non-test failures name the tool. Result lines begin with two spaces.
+  toolFailureLine: "  ✗ ${1} failed"
+  # Only numeric test exits produce results; show the exit code on failure.
+  exitCodeType: "number"
+  passingLine: "  ✓ passing"
+  failingLine: "  ✗ failing (exit ${1})"
+
+chatScope:
+  # Loaded copies share the chat scope through this global symbol key.
+  sharedSymbolKey: "turri.chat-scope"
+
+clientIdentity:
+  # Report the core package when no front end is registered.
+  defaultClientName: "@turri-dev/core"
+
+secretMasking:
+  # Also recognize encoded values with spaces represented by plus signs.
+  encodedSpacePattern: "/%20/g"
+  encodedSpaceReplacement: "+"
+  # Replace each matched value with its registered name in brackets.
+  maskedName: "[${1}]"
+  # Decode and emit stream buffers in this encoding.
+  streamEncoding: "utf8"
+  # In tool result objects, mask only string content of text parts.
+  resultType: "object"
+  textPartType: "text"
+  textValueType: "string"
+
+pulseCleanup:
+  # Remove these dependency directories from other lanes' code trees.
+  nodeDependencies: "node_modules"
+  hiddenVirtualEnvironment: ".venv"
+  virtualEnvironment: "venv"
+  # Only lanes with this directory participate in cleanup.
+  laneCodeDirectory: "code"
+  # Remove the current module's copies under these scratch directories.
+  temporaryCopies: "tmp"
+  mementoCopies: "memento"

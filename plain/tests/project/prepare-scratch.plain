@@ -1,0 +1,9 @@
+---
+module: project
+func_id: prepare-scratch
+---
+
+***conformance tests***
+
+# working-directories
+:Project: creates `.turri/sessions` and `.turri/runs/lint` without changing a custom `logs/` ignore rule and creates module scratch `plain_modules/.turri/tmp` with its own ignore file.

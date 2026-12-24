@@ -1,0 +1,9 @@
+---
+module: project
+func_id: check-plain-targets
+---
+
+***conformance tests***
+
+# direct-files-only
+A directory check with valid modules `core.plain` and `app.plain`, import `template/shared.plain` and scenario file `tests/app/open.plain` returns only passing results for `app.plain` then `core.plain`.

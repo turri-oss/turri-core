@@ -1,0 +1,1 @@
+Keep what has been done - the files written or changed, and what each is for - what is still failing and why, the last test run's result, every decision made and why, every review problem and what became of it (fixed, or declined and why), and what was tried that did not work. Leave out file contents and full test output: they can be read or run again.

@@ -1,0 +1,23 @@
+---
+module: project
+func_id: write-starter-settings
+---
+
+***conformance tests***
+
+# carry-shared
+Starting a project with harness p/h, coding p/c and strong p/s beside config.yaml setting test_dir to checks and odd to 7 reports a new file, carries test-dir checks and lists odd as left behind. The new settings read test-dir as checks.
+
+# legacy-script-order
+Start fresh with selected harness p/h, coding p/c and strong p/s. The only config.yaml is the following UTF-8 text with LF endings including a final LF:
+```
+template_dir: template
+prepare-environment-script: test_scripts/prepare_environment_java.sh
+unittests-script: test_scripts/run_unittests.sh
+conformance-tests-script: test_scripts/run_conformance_tests.sh
+verbose: true
+api: https://api.example.com
+coding-model: somebody/else
+```
+- The original bytes are unchanged. The result names a new config.turri.yaml, carries exactly the three script key-value pairs in source order and leaves exactly `template_dir`, `verbose`, `api` in that order.
+- Each active script setting occurs once in its starter slot below its commented example and reads back with the original value. The active coding model is p/c. No obsolete model value or unrelated application setting is copied.

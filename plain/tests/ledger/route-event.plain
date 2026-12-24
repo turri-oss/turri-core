@@ -1,0 +1,12 @@
+---
+module: ledger
+func_id: route-event
+---
+
+***conformance tests***
+
+# chat-destination
+During a run defaulting to project A, chat `blue` assigned to B records three model turns: unplaced, explicitly in A, then unplaced after clearing its assignment. :Ledger: delivers them to B, A, A, all tagged `blue`.
+
+# read-during-delivery
+From unrelated cwd route to explicit configured A a healer failure `refused`, transient provider error `overloaded`, permanent provider error `credit`, history failure `locked` and planner failure `no answer`, then stop. During each synchronous callback after the start announcement capture the project, the public history and the parsed JSONL under absolute A/.turri/ledger. Assert afterward that every callback named A and both captured sequences contained the initial start and exactly the expected prefix through the delivered entry, including its sequence and run id. Failure and error counts are 1, 2, 3, 4, 5 and 5 at end. The final entry is run end.

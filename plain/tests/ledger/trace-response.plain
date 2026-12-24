@@ -1,0 +1,9 @@
+---
+module: ledger
+func_id: trace-response
+---
+
+***conformance tests***
+
+# response-blocks
+A debug session receives thinking `idea` only at block end, then reply `yes` as both a delta and end content, then assistant stop `stop`. :Ledger: logs thinking `idea`, reply `yes` once and `end of response · stop: stop` in order.

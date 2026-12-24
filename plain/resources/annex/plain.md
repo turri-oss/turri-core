@@ -1,4 +1,4 @@
-## :Language:
+## :Plain:
 - The declaration bundle is a sequence of independent files, split at each `// src/plain/…ts` heading. Keep the index export subset distinct from direct file exports. Errors carry their class name. The language data lists literal source spellings, including escapes, interpolation slots and message fragments; catalogue examples use a stand-in directory, not fixed contents.
 
 ## read-directives
@@ -23,7 +23,7 @@
 - Omit absent sections. Each list item carries trimmed Markdown and only populated optional annotations. Each functional spec has its id, rendered body, resources and both scenario arrays even if empty. Aggregate concept errors after expansion in implementation, test, functional, definition order following declaration errors. The option permitting no functionality does not bypass the implementation requirement check.
 
 ## reuse-parses
-- Bound Markdown cache 1000 texts, independent file parses 500, cross-call module results 200 (oldest out). Recheck recorded reads by contents or presence as originally consulted, propagating nested reads. Full fingerprint: SHA-1 of newline-joined sorted file details per directory (cwd then template roots, immediate files only: absolute path, size, mtime in ms and for .plain also UTF-8 contents, colon-separated; missing dir uses dir:-), preceded by recursively sorted test .plain paths and text when applicable. Track consulted link stamps separately, including misses. Bypass reuse if fingerprint unavailable.
+- Bound Markdown cache 1000 texts, independent file parses 500, cross-call module results 200 (oldest out). Validate the fingerprint AND the entire transitive read set on every independent hit (including errors). Propagate the dependencies of cached children as well as fresh reads. Record resolved entry text even outside search roots, imports, ancestors, nested Liquid inputs of any extension, test folder membership and binding text. Compare exact contents for content reads; for every search probe including misses check absent/directory/regular file and resolution in search order. Include link probes before the winner. A matching size and mtime is not proof of unchanged content. Full fingerprint: SHA-1 of newline-joined sorted file details per directory (cwd then template roots, immediate files only: absolute path, size, mtime in ms and for .plain also UTF-8 contents, colon-separated; missing dir uses dir:-), preceded by recursively sorted test .plain paths and text when applicable. Track consulted link stamps separately, including misses. Bypass reuse if fingerprint unavailable.
 
 ## select-context
 - Digest UTF-8 text as lowercase SHA-256 hex; for structured sections first serialise JSON with four-space indentation. Use null for no variables. Substitute exact spaced placeholders only.

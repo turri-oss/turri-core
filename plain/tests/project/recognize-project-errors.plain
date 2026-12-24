@@ -1,0 +1,9 @@
+---
+module: project
+func_id: recognize-project-errors
+---
+
+***conformance tests***
+
+# match-error-code
+:Project: recognizes a refusal with message `halt` and cause `stop` as a refusal but not as an abort, preserving both message and cause.

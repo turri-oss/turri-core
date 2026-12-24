@@ -1,0 +1,9 @@
+---
+module: project
+func_id: classify-testing-scripts
+---
+
+***conformance tests***
+
+# recognize-unit-run
+:Project: classifies `RUN_UNIT_TESTS.sh` as unit, maps it to `implement-unit-testing-script` and back, and identifies exit 80 as static-only unless timed out.

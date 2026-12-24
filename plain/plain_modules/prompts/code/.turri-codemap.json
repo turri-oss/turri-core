@@ -1,0 +1,22 @@
+{
+  "prompts:describe-toolchains": {
+    "src/prompts/index.ts": "Added the prompts entry point re-exporting formatPrompt, loadRules, formatRulesBlock, and toolchainsBlock.",
+    "src/prompts/toolchains-prompt.ts": "Implemented toolchainsBlock using languagesOnMachine and the agent/toolchains prompt template.",
+    "tests/prompts/toolchains-prompt.test.ts": "Added unit tests covering none-ready, all-ready, partial-ready, and default machine toolchain guidance formatting verified against languagesOnMachine()."
+  },
+  "prompts:format-prompts": {
+    "src/prompts/index.ts": "Added the prompts entry point re-exporting formatPrompt, loadRules, formatRulesBlock, and toolchainsBlock.",
+    "src/prompts/prompts.ts": "Implemented PROMPTS_DIR, PromptValueKind, PromptValues, PromptLibrary, promptLibrary, formatPrompt, promptValues, and promptPartials with template caching, CRLF normalization, standalone line handling, partial indentation, value-kind/cycle validation, and strict rendering.",
+    "tests/prompts/prompts.test.ts": "Added unit tests covering bundled prompt inspection, path/URL loading and caching, value order, syntax/conflict/cycle/invalid-partial diagnostics, standalone and inline partial formatting, and strict value validation."
+  },
+  "prompts:inspect-prompts": {
+    "src/prompts/index.ts": "Added the prompts entry point re-exporting formatPrompt, loadRules, formatRulesBlock, and toolchainsBlock.",
+    "src/prompts/prompts.ts": "Implemented PROMPTS_DIR, PromptValueKind, PromptValues, PromptLibrary, promptLibrary, formatPrompt, promptValues, and promptPartials with template caching, CRLF normalization, standalone line handling, partial indentation, value-kind/cycle validation, and strict rendering.",
+    "tests/prompts/prompts.test.ts": "Added unit tests covering bundled prompt inspection, path/URL loading and caching, value order, syntax/conflict/cycle/invalid-partial diagnostics, standalone and inline partial formatting, and strict value validation."
+  },
+  "prompts:supply-rules": {
+    "src/prompts/index.ts": "Added the prompts entry point re-exporting formatPrompt, loadRules, formatRulesBlock, and toolchainsBlock.",
+    "src/prompts/rules.ts": "Implemented loadRules (lexicographic .md loading, legacy concision exclusion normalization, live stdlib catalogue appending), formatRulesBlock, and rulesSummary.",
+    "tests/prompts/rules.test.ts": "Added unit tests covering rule loading order, former/current/ordinary exclusion normalization with and without .md, stdlib catalogue appending, error handling, block formatting, and token estimation."
+  }
+}

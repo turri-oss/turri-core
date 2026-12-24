@@ -1,0 +1,9 @@
+---
+module: prompts
+func_id: format-prompts
+---
+
+***conformance tests***
+
+# raw-text
+Filling `rules/plain-rules` with rules text `<a>&` ends with `<a>&` and `</plain-rules>` on consecutive lines without a trailing newline.

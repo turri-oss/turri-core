@@ -4,6 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 turri is a harness that regenerates code from mementos written in \*\*\*plain (`.plain` files). The harness, not the agent, decides what runs next and when work is done. This repository is turri's core, the package `@turri-dev/core`: everything that decides and does - the session and its chats, the work loop and its agents, the sandbox, the parser, the genome and the standard library - built on [pi](https://github.com/earendil-works/pi), without the terminal UI or the command line. It is one interface every front end builds on - turri's CLI (`../turri-cli`), turri-app, an editor's extension - or none, for unattended work: each opens the same session (`createTurri`, `src/session/session.ts`) and says what it does differently in a `Frontend`. `docs/core.md` is that interface. `docs/` describes the behaviour in detail. `docs/regenerating.md`, `docs/sandbox.md` and `docs/skills-and-gates.md` are the ones to read before changing the harness.
 
+## Libraries managed by turri
+
+**All changes to `system` and `plain` go through turri. Never hand-edit `src/system/`, `tests/system/`, `src/plain/` or `tests/plain/`.** This includes adding, moving or deleting code and tests, even for a small fix or a change that starts in another library.
+
+Change the memento in `plain/system.plain` or `plain/plain.plain`, its linked resources and the scenarios under `plain/tests/<module>/` as needed. Run `turri regenerate plain.plain` from `plain/` - `plain` builds on `system`. Once the regeneration and conformance tests pass, use `node plain/scripts/copy-module.mjs plain <library>` from the repository root for each affected library (`system` or `plain`). This replaces both its source and unit tests. Run `npm run check:full` and the corresponding `turri-e2e` group (`system` or `parser`). If a check fails, correct the memento or scenarios and regenerate.
+
 ## Commands
 
 ```bash

@@ -1,29 +1,23 @@
-/**
- * Host path inspection and platform-specific readable machine root lists.
- * Implements system:inspect-paths and system:machine-roots.
- */
 import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-// system:inspect-paths - resolve longest existing prefix via realpathSync, keeping missing tail
 export function canonicalPath(path: string): string {
-  let current = resolve(path);
+  const abs = resolve(path);
   const tail: string[] = [];
+  let cur = abs;
   while (true) {
     try {
-      return join(realpathSync(current), ...tail);
+      const real = realpathSync(cur);
+      return tail.length === 0 ? real : join(real, ...tail.reverse());
     } catch {
-      const parent = dirname(current);
-      if (parent === current) {
-        return join(current, ...tail);
-      }
-      tail.unshift(basename(current));
-      current = parent;
+      const parent = dirname(cur);
+      if (parent === cur) return abs;
+      tail.push(basename(cur));
+      cur = parent;
     }
   }
 }
 
-// system:inspect-paths - check whether path resolves to a regular file
 export function isFileAt(path: string): boolean {
   try {
     return statSync(path).isFile();
@@ -32,7 +26,6 @@ export function isFileAt(path: string): boolean {
   }
 }
 
-// system:inspect-paths - check whether path resolves to a directory
 export function isFolder(path: string): boolean {
   try {
     return statSync(path).isDirectory();
@@ -41,7 +34,6 @@ export function isFolder(path: string): boolean {
   }
 }
 
-// system:machine-roots - macOS machine root directories
 export const MACOS_MACHINE: string[] = [
   "/usr",
   "/bin",
@@ -62,7 +54,6 @@ export const MACOS_MACHINE: string[] = [
   "/dev",
 ];
 
-// system:machine-roots - Linux machine root directories
 export const LINUX_MACHINE: string[] = [
   "/usr",
   "/bin",
@@ -78,7 +69,7 @@ export const LINUX_MACHINE: string[] = [
   "/run/systemd/resolve",
 ];
 
-const READABLE_NON_WINDOWS: string[] = [
+const READABLE_NON_WINDOWS: readonly string[] = [
   "/usr",
   "/bin",
   "/sbin",
@@ -101,7 +92,6 @@ const READABLE_NON_WINDOWS: string[] = [
   "/proc/meminfo",
 ];
 
-// system:machine-roots - readable system directories for the selected platform
 export function machineReadable(platform: NodeJS.Platform = process.platform): string[] {
   if (platform === "win32") {
     return [

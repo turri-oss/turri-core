@@ -1,0 +1,9 @@
+---
+module: project
+func_id: render-agent-guidance
+---
+
+***conformance tests***
+
+# guidance-block
+:Project: returns empty text for no guidance and wraps `Use tabs` from `AGENTS.md` in a path-labelled `agents-md` element in the coding prompt.

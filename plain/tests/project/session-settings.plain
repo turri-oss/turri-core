@@ -1,0 +1,9 @@
+---
+module: project
+func_id: session-settings
+---
+
+***conformance tests***
+
+# drop-from-child
+After setting review true and debug false for a project, dropping review from a child folder leaves only debug false for the project. Clearing the project removes the child's overrides.

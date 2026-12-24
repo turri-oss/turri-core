@@ -1,17 +1,20 @@
-/**
- * Unit tests for concurrency.ts: ConcurrencyGate FIFO grants, resize, abort, and release ownership.
- * Covers system:share-capacity.
- */
 import { describe, expect, it } from "vitest";
 import { ConcurrencyGate } from "../../src/system/concurrency.ts";
 
-describe("system:share-capacity", () => {
-  it("normalizes limits and grants slots in FIFO order", async () => {
-    const gate = new ConcurrencyGate(1.9);
-    expect(gate.limit).toBe(1);
-    expect(gate.full).toBe(false);
+describe("share-capacity", () => {
+  it("normalizes omitted, invalid and fractional limits", () => {
+    expect(new ConcurrencyGate().limit).toBe(Infinity);
+    expect(new ConcurrencyGate(0).limit).toBe(Infinity);
+    expect(new ConcurrencyGate(-2).limit).toBe(Infinity);
+    expect(new ConcurrencyGate(0.9).limit).toBe(Infinity);
+    expect(new ConcurrencyGate(Number.NaN).limit).toBe(Infinity);
+    expect(new ConcurrencyGate(2.8).limit).toBe(2);
+  });
 
-    const releaseA = await gate.acquire();
+  it("enforces FIFO order, ownership, idempotent release and resizing", async () => {
+    const gate = new ConcurrencyGate(1);
+    const acA = new AbortController();
+    const releaseA = await gate.acquire(acA.signal);
     expect(gate.active).toBe(1);
     expect(gate.full).toBe(true);
 
@@ -25,82 +28,56 @@ describe("system:share-capacity", () => {
       return rel;
     });
 
-    releaseA();
-    releaseA(); // second release is a no-op
-    const releaseB = await pB;
+    acA.abort("cancel-A");
+    await Promise.resolve();
+    expect(order).toEqual([]);
     expect(gate.active).toBe(1);
 
-    gate.resize(2.5);
+    releaseA();
+    releaseA();
+    const releaseB = await pB;
+    expect(order).toEqual(["B"]);
+    expect(gate.active).toBe(1);
+    expect(gate.full).toBe(true);
+
+    gate.resize(2.8);
     expect(gate.limit).toBe(2);
     const releaseC = await pC;
+    expect(order).toEqual(["B", "C"]);
     expect(gate.active).toBe(2);
     expect(gate.full).toBe(true);
-    expect(order).toEqual(["B", "C"]);
+
+    gate.resize(1);
+    expect(gate.active).toBe(2);
+    expect(gate.full).toBe(true);
 
     releaseB();
+    expect(gate.active).toBe(1);
+    expect(gate.full).toBe(true);
+
     releaseC();
     expect(gate.active).toBe(0);
+    expect(gate.full).toBe(false);
   });
 
-  it("rejects aborted waiters with the abort reason", async () => {
+  it("rejects cancelled waiters and already-aborted signals with the abort reason", async () => {
     const gate = new ConcurrencyGate(1);
-    const rel = await gate.acquire();
+    const releaseFirst = await gate.acquire();
 
-    const controller = new AbortController();
-    const pending = gate.acquire(controller.signal);
-    controller.abort(new Error("cancelled"));
-
-    await expect(pending).rejects.toThrow("cancelled");
-    rel();
-  });
-
-  it("treats omitted or < 1 limits as unlimited", () => {
-    expect(new ConcurrencyGate().limit).toBe(Infinity);
-    expect(new ConcurrencyGate(0).limit).toBe(Infinity);
-    expect(new ConcurrencyGate(-3).limit).toBe(Infinity);
-  });
-
-  it("keeps active grants and queues waiters when resized below active", async () => {
-    const gate = new ConcurrencyGate(2);
-    const rel1 = await gate.acquire();
-    const rel2 = await gate.acquire();
-    gate.resize(1);
-    expect(gate.limit).toBe(1);
-    expect(gate.active).toBe(2);
-    expect(gate.full).toBe(true);
-
-    let granted = false;
-    const p3 = gate.acquire().then((rel) => {
-      granted = true;
-      return rel;
-    });
-    await Promise.resolve();
-    expect(granted).toBe(false);
-
-    rel1();
-    await Promise.resolve();
-    expect(gate.active).toBe(1);
-    expect(gate.full).toBe(true);
-    expect(granted).toBe(false);
-
-    rel2();
-    const rel3 = await p3;
-    expect(granted).toBe(true);
-    expect(gate.active).toBe(1);
-    rel3();
-  });
-
-  it("rejects pre-aborted signal and ignores abort after grant", async () => {
-    const gate = new ConcurrencyGate(1);
     const preAborted = new AbortController();
-    preAborted.abort(new Error("already aborted"));
-    await expect(gate.acquire(preAborted.signal)).rejects.toThrow("already aborted");
+    preAborted.abort("already-stopped");
+    await expect(gate.acquire(preAborted.signal)).rejects.toBe("already-stopped");
 
-    const afterGrant = new AbortController();
-    const rel = await gate.acquire(afterGrant.signal);
-    afterGrant.abort(new Error("too late"));
+    const waitingAc = new AbortController();
+    const waitingPromise = gate.acquire(waitingAc.signal);
+    const survivorPromise = gate.acquire();
+    waitingAc.abort("cancelled-in-queue");
+    await expect(waitingPromise).rejects.toBe("cancelled-in-queue");
+
+    releaseFirst();
+    const releaseSurvivor = await survivorPromise;
     expect(gate.active).toBe(1);
-    rel();
+    releaseSurvivor();
     expect(gate.active).toBe(0);
   });
 });

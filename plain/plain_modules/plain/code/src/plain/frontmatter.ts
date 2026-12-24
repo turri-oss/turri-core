@@ -1,24 +1,22 @@
-/**
- * YAML frontmatter parsing and directive normalisation for `.plain` files.
- * Implements `plain:read-directives`.
- */
-
-import { load as yamlLoad } from "js-yaml";
+import { load as loadYaml } from "js-yaml";
 import { PlainSyntaxError } from "./errors.ts";
 
-// plain:read-directives: frontmatter directive names and constants
+// :Plain: func-id: read-directives
 export const BASE_DIRECTIVE = "base";
+// :Plain: func-id: read-directives
 export const IMPORTS_DIRECTIVE = "imports";
+// :Plain: func-id: read-directives
 export const REQUIRED_CONCEPTS_DIRECTIVE = "required_concepts";
+// :Plain: func-id: read-directives
 export const EXPORTED_CONCEPTS_DIRECTIVE = "exported_concepts";
-
+// :Plain: func-id: read-directives
 export const OUTDATED_DIRECTIVES: Readonly<Record<string, string>> = {
   requires: BASE_DIRECTIVE,
   import: IMPORTS_DIRECTIVE,
 };
-
+// :Plain: func-id: read-directives
 export const OUTDATED_FUNCTIONALITY_SYNTAX_HINT = "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.";
-
+// :Plain: func-id: read-directives
 export const PLAIN_SOURCE_FILE_EXTENSION = ".plain";
 
 export interface FrontmatterPost {
@@ -26,62 +24,37 @@ export interface FrontmatterPost {
   content: string;
 }
 
-// plain:read-directives: normalise CRLF and CR line endings to LF
+const FRONTMATTER_BLOCK = /^-{3,}[ \t]*\n(?:([\s\S]*?)\n)?-{3,}[ \t]*(?:\n|$)/;
+const MODULE_DIRECTIVES = [IMPORTS_DIRECTIVE, BASE_DIRECTIVE] as const;
+const CONCEPT_DIRECTIVES = [EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE] as const;
+
+// :Plain: func-id: read-directives
 export function normalizeLineEndings(plainSourceText: string): string {
-  return plainSourceText.replace(/\r\n|\r/g, "\n");
+  return plainSourceText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
-function splitFrontmatter(text: string): { yamlText: string | null; body: string } {
-  const match = /^---[ \t]*\n([\s\S]*?)^---[ \t]*(?:\n|$)/m.exec(text);
-  if (!match || match.index !== 0) {
-    return { yamlText: null, body: text };
-  }
-  const yamlText = match[1] ?? "";
-  const body = text.slice(match[0].length);
-  return { yamlText, body };
-}
-
-function parseFrontmatterYaml(yamlText: string | null): Record<string, unknown> {
-  if (yamlText === null) {
-    return {};
-  }
-  let loaded: unknown;
-  try {
-    loaded = yamlLoad(yamlText);
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    throw new PlainSyntaxError(`Plain syntax error: Invalid frontmatter: ${msg}`);
-  }
-  if (loaded === null || loaded === undefined || typeof loaded !== "object" || Array.isArray(loaded)) {
-    return {};
-  }
-  return { ...(loaded as Record<string, unknown>) };
-}
-
-// plain:read-directives: restore as many leading newlines as the stripped prefix contained
+// :Plain: func-id: read-directives
 export function restoreStrippedLines(plainSourceText: string, content: string): string {
   const normalized = normalizeLineEndings(plainSourceText);
-  const { body } = splitFrontmatter(normalized);
-  const strippedPrefix = normalized.slice(0, normalized.length - body.length);
-  let newlineCount = 0;
-  for (let i = 0; i < strippedPrefix.length; i++) {
-    if (strippedPrefix[i] === "\n") {
-      newlineCount++;
-    }
-  }
-  return "\n".repeat(newlineCount) + content;
+  const match = FRONTMATTER_BLOCK.exec(normalized);
+  const afterFrontmatter = match ? normalized.slice(match[0].length) : normalized;
+  const leadingSpaces = afterFrontmatter.length - afterFrontmatter.trimStart().length;
+  const strippedPrefix = normalized.slice(0, (match ? match[0].length : 0) + leadingSpaces);
+  const lineBreaks = (strippedPrefix.match(/\n/g) ?? []).length;
+  return "\n".repeat(lineBreaks) + content;
 }
 
 function formatEntryForError(entry: unknown): string {
   if (entry === null || entry === undefined) return "None";
   if (entry === true) return "True";
   if (entry === false) return "False";
-  if (typeof entry === "string") return JSON.stringify(entry);
+  if (typeof entry === "string") return `'${entry}'`;
+  if (Array.isArray(entry)) return `[${entry.map(formatEntryForError).join(", ")}]`;
+  if (typeof entry === "object") {
+    const pairs = Object.entries(entry as Record<string, unknown>).map(([k, v]) => `${formatEntryForError(k)}: ${formatEntryForError(v)}`);
+    return `{${pairs.join(", ")}}`;
+  }
   return String(entry);
-}
-
-function subjectFor(moduleName?: string | null): string {
-  return moduleName ? `Module '${moduleName}'` : "The frontmatter";
 }
 
 function checkOutdatedDirectives(metadata: Record<string, unknown>, subject: string): void {
@@ -95,121 +68,90 @@ function checkOutdatedDirectives(metadata: Record<string, unknown>, subject: str
   }
   for (const [outdatedDirective, directive] of Object.entries(OUTDATED_DIRECTIVES)) {
     if (outdatedDirective in metadata) {
-      throw new PlainSyntaxError(`Plain syntax error: ${subject} uses outdated \`${outdatedDirective}:\`. ` + `Rename it to \`${directive}:\`.`);
+      throw new PlainSyntaxError(`Plain syntax error: ${subject} uses \`${outdatedDirective}:\`, an outdated format. Rename it to \`${directive}:\`.`);
     }
   }
 }
 
-function normalizeModuleEntry(entry: unknown, directive: string, subject: string): string {
-  if (typeof entry !== "string") {
-    throw new PlainSyntaxError(
-      `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(entry)}\`). Expected a string.`,
-    );
-  }
-  const trimmed = entry.trim();
-  if (!trimmed) {
+function isPlainMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeDirectiveItem(entry: unknown, directive: string, subject: string, isConcept: boolean): string[] {
+  const expected = isConcept ? "a concept, e.g. :ConceptName:" : "a module name";
+  if (entry === null || entry === undefined || (typeof entry === "string" && entry.trim() === "")) {
     throw new PlainSyntaxError(`Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`);
   }
-  return trimmed;
-}
-
-function normalizeModuleListDirective(metadata: Record<string, unknown>, directive: string, subject: string): void {
-  if (!(directive in metadata)) return;
-  const raw = metadata[directive];
-  const what = directive === BASE_DIRECTIVE ? "base module" : "imported module";
-  const example = directive === BASE_DIRECTIVE ? "common" : "[common]";
-
-  if (raw === null || raw === undefined) {
-    throw new PlainSyntaxError(`Plain syntax error: ${subject} has an empty \`${directive}:\`. List at least one ${what}, or remove the key.`);
-  }
-  if (typeof raw === "string") {
-    metadata[directive] = [normalizeModuleEntry(raw, directive, subject)];
-    return;
-  }
-  if (Array.isArray(raw)) {
-    metadata[directive] = raw.map((entry) => normalizeModuleEntry(entry, directive, subject));
-    return;
-  }
-  if (typeof raw === "object") {
-    throw new PlainSyntaxError(`Plain syntax error: ${subject} has a mapping under \`${directive}:\`. Expected a list, e.g. \`${directive}: ${example}\`.`);
-  }
-  throw new PlainSyntaxError(
-    `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(raw)}\`). Expected a string or list.`,
-  );
-}
-
-function normalizeConceptEntry(entry: unknown, directive: string, subject: string): string {
   if (typeof entry === "string") {
-    const trimmed = entry.trim();
-    if (!trimmed) {
-      throw new PlainSyntaxError(`Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`);
-    }
-    return `- ${trimmed}`;
+    const value = entry.trim();
+    return [isConcept ? `- ${value}` : value];
   }
-  if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
-    const keys = Object.keys(entry);
-    if (keys.length === 0) {
-      throw new PlainSyntaxError(`Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`);
+  if (isConcept && isPlainMapping(entry)) {
+    const pairs = Object.entries(entry);
+    if (pairs.length > 0) {
+      return pairs.map(([k, v]) => `- ${k}: ${v}`);
     }
-    const lines: string[] = [];
-    for (const [k, v] of Object.entries(entry as Record<string, unknown>)) {
-      const valStr = v === null ? "null" : String(v);
-      lines.push(`- ${k}: ${valStr}`);
-    }
-    return lines.join("\n");
   }
   throw new PlainSyntaxError(
-    `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(entry)}\`). Expected a string or mapping.`,
+    `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(entry)}\`). Expected ${expected}.`,
   );
 }
 
-function normalizeConceptListDirective(metadata: Record<string, unknown>, directive: string, subject: string): void {
+function normalizeDirective(metadata: Record<string, unknown>, directive: string, subject: string, isConcept: boolean): void {
   if (!(directive in metadata)) return;
   const raw = metadata[directive];
-  const what = "concept";
-  const example = "[concept]";
+  const what = isConcept ? "concept" : "module";
+  const example = isConcept ? '[":ConceptName:"]' : "[module_name]";
+  const expected = isConcept ? "a concept, e.g. :ConceptName:" : "a module name";
 
-  if (raw === null || raw === undefined) {
+  if (raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "")) {
     throw new PlainSyntaxError(`Plain syntax error: ${subject} has an empty \`${directive}:\`. List at least one ${what}, or remove the key.`);
   }
   if (typeof raw === "string") {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      throw new PlainSyntaxError(`Plain syntax error: ${subject} lists an empty entry under \`${directive}:\`. Remove it, or fill it in.`);
-    }
-    metadata[directive] = [`- ${trimmed}`];
+    const value = raw.trim();
+    metadata[directive] = [isConcept ? `- ${value}` : value];
     return;
   }
   if (Array.isArray(raw)) {
     const result: string[] = [];
     for (const entry of raw) {
-      result.push(normalizeConceptEntry(entry, directive, subject));
+      result.push(...normalizeDirectiveItem(entry, directive, subject, isConcept));
     }
     metadata[directive] = result;
     return;
   }
-  if (typeof raw === "object") {
-    throw new PlainSyntaxError(
-      `Plain syntax error: ${subject} has a mapping under \`${directive}:\`. ` + `Expected a list, e.g. \`${directive}: ${example}\`.`,
-    );
+  if (isPlainMapping(raw)) {
+    throw new PlainSyntaxError(`Plain syntax error: ${subject} has a mapping under \`${directive}:\`. Expected a list, e.g. \`${directive}: ${example}\`.`);
   }
   throw new PlainSyntaxError(
-    `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(raw)}\`). Expected a string or list.`,
+    `Plain syntax error: ${subject} lists an invalid entry under \`${directive}:\` (\`${formatEntryForError(raw)}\`). Expected ${expected}.`,
   );
 }
 
-// plain:read-directives: parse frontmatter metadata and return trimmed body
+function extractRawFrontmatter(normalized: string): FrontmatterPost {
+  const match = FRONTMATTER_BLOCK.exec(normalized);
+  if (!match) return { metadata: {}, content: normalized.trim() };
+  const yamlText = match[1] ?? "";
+  const content = normalized.slice(match[0].length).trim();
+  if (yamlText.trim() === "") return { metadata: {}, content };
+  let parsed: unknown;
+  try {
+    parsed = loadYaml(yamlText);
+  } catch (error) {
+    throw new PlainSyntaxError(`Plain syntax error: Invalid frontmatter: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const metadata = isPlainMapping(parsed) ? { ...parsed } : {};
+  return { metadata, content };
+}
+
+// :Plain: func-id: read-directives
 export function readPlainSourceMetadata(plainSourceText: string, moduleName?: string | null): FrontmatterPost {
   const normalized = normalizeLineEndings(plainSourceText);
-  const { yamlText, body } = splitFrontmatter(normalized);
-  const metadata = parseFrontmatterYaml(yamlText);
-  const subject = subjectFor(moduleName);
+  const post = extractRawFrontmatter(normalized);
+  const subject = moduleName ? `Module '${moduleName}'` : "Plain file";
 
-  checkOutdatedDirectives(metadata, subject);
-  normalizeModuleListDirective(metadata, IMPORTS_DIRECTIVE, subject);
-  normalizeModuleListDirective(metadata, BASE_DIRECTIVE, subject);
-  normalizeConceptListDirective(metadata, EXPORTED_CONCEPTS_DIRECTIVE, subject);
-  normalizeConceptListDirective(metadata, REQUIRED_CONCEPTS_DIRECTIVE, subject);
-
-  return { metadata, content: body.trim() };
+  checkOutdatedDirectives(post.metadata, subject);
+  for (const directive of MODULE_DIRECTIVES) normalizeDirective(post.metadata, directive, subject, false);
+  for (const directive of CONCEPT_DIRECTIVES) normalizeDirective(post.metadata, directive, subject, true);
+  return post;
 }

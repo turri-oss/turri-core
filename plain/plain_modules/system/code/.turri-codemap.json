@@ -1,79 +1,82 @@
 {
   "system:available-languages": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/toolchains.test.ts": "Added tests for jdkHere/Async, unknown tool version probing, memoized absence, and readScript."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/toolchains.ts": "Added StackNeed, OlderNeed, MachineNeeds, olderThan, stackOf, needsAgainst, onMachinePath, STDLIB_LANGUAGES, jdkHere, jdkHereAsync, toolchainCheck, languagesOnMachine, versionIn, versionHere, versionHereAsync, probeCommandVersion, scriptAgainstMachine and readScript.",
+    "tests/system/toolchains.test.ts": "Added unit tests for onMachinePath, stack inference, multi-module version comparison, stdlib language availability, sync/async version probing (including stderr, nonzero exit and absence caching) and script inspection."
   },
   "system:compare-needs": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/toolchains.ts": "Added StackNeed, OlderNeed, MachineNeeds, olderThan, stackOf, needsAgainst, onMachinePath, STDLIB_LANGUAGES, jdkHere, jdkHereAsync, toolchainCheck, languagesOnMachine, versionIn, versionHere, versionHereAsync, probeCommandVersion, scriptAgainstMachine and readScript.",
+    "tests/system/toolchains.test.ts": "Added unit tests for onMachinePath, stack inference, multi-module version comparison, stdlib language availability, sync/async version probing (including stderr, nonzero exit and absence caching) and script inspection."
   },
   "system:core-identity": {
-    "src/system/environment.ts": "Updated JSDoc on MIN_NODE and coreVersion to match resources/interface/system.d.ts, removed JSDoc from nodeVersionOk, and converted the file header comment to ordinary // comments.",
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/environment.test.ts": "Strengthened tests for PACKAGE_ROOT, piVersion, coreIdentity, nodeVersionOk(), and runs()."
+    "src/system/environment.ts": "Added MIN_NODE, nodeVersionOk, PACKAGE_ROOT, AGENT_DIR, piVersion, coreIdentity, coreVersion and runs.",
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "tests/system/environment.test.ts": "Added unit tests for node version checks, checkNode, isolated git/non-git/unborn/no-manifest/caller-manifest coreIdentity/coreVersion/piVersion fixtures and runs."
   },
   "system:find-command": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/process.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/process.test.ts": "Added timeout, cwd, non-shell, POSIX non-exec/dir skipping, Windows PATHEXT, and missingToolchain tests."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/process.ts": "Added AsyncRun, spawnAsync, yieldToHost, missingToolchain and onThisMachine.",
+    "src/system/toolchains.ts": "Added StackNeed, OlderNeed, MachineNeeds, olderThan, stackOf, needsAgainst, onMachinePath, STDLIB_LANGUAGES, jdkHere, jdkHereAsync, toolchainCheck, languagesOnMachine, versionIn, versionHere, versionHereAsync, probeCommandVersion, scriptAgainstMachine and readScript.",
+    "tests/system/process.test.ts": "Added unit tests for spawnAsync (streams, cwd/env inheritance and overrides, forced timeout, zero timeout, async/sync launch errors), yieldToHost, onThisMachine (POSIX case-sensitivity and Windows PATHEXT ordering/defaults/bare fallback) and missingToolchain.",
+    "tests/system/toolchains.test.ts": "Added unit tests for onMachinePath, stack inference, multi-module version comparison, stdlib language availability, sync/async version probing (including stderr, nonzero exit and absence caching) and script inspection."
   },
   "system:infer-stack": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/toolchains.ts": "Added StackNeed, OlderNeed, MachineNeeds, olderThan, stackOf, needsAgainst, onMachinePath, STDLIB_LANGUAGES, jdkHere, jdkHereAsync, toolchainCheck, languagesOnMachine, versionIn, versionHere, versionHereAsync, probeCommandVersion, scriptAgainstMachine and readScript.",
+    "tests/system/toolchains.test.ts": "Added unit tests for onMachinePath, stack inference, multi-module version comparison, stdlib language availability, sync/async version probing (including stderr, nonzero exit and absence caching) and script inspection."
   },
   "system:inspect-paths": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/machine-paths.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/machine-paths.test.ts": "Added exact Windows path assertions, default machineReadable(), and directory symlink canonicalPath test."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/machine-paths.ts": "Added canonicalPath, isFileAt, isFolder, MACOS_MACHINE, LINUX_MACHINE and machineReadable.",
+    "tests/system/machine-paths.test.ts": "Added unit tests for canonicalPath, isFileAt, isFolder and platform machine root lists including custom/default Windows env vars, default platform and immutability."
   },
   "system:inspect-script": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/toolchains.test.ts": "Added tests for jdkHere/Async, unknown tool version probing, memoized absence, and readScript."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/toolchains.ts": "Added StackNeed, OlderNeed, MachineNeeds, olderThan, stackOf, needsAgainst, onMachinePath, STDLIB_LANGUAGES, jdkHere, jdkHereAsync, toolchainCheck, languagesOnMachine, versionIn, versionHere, versionHereAsync, probeCommandVersion, scriptAgainstMachine and readScript.",
+    "tests/system/toolchains.test.ts": "Added unit tests for onMachinePath, stack inference, multi-module version comparison, stdlib language availability, sync/async version probing (including stderr, nonzero exit and absence caching) and script inspection."
   },
   "system:machine-roots": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/machine-paths.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/machine-paths.test.ts": "Added exact Windows path assertions, default machineReadable(), and directory symlink canonicalPath test."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/machine-paths.ts": "Added canonicalPath, isFileAt, isFolder, MACOS_MACHINE, LINUX_MACHINE and machineReadable.",
+    "tests/system/machine-paths.test.ts": "Added unit tests for canonicalPath, isFileAt, isFolder and platform machine root lists including custom/default Windows env vars, default platform and immutability."
   },
   "system:missing-command": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/process.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/process.test.ts": "Added timeout, cwd, non-shell, POSIX non-exec/dir skipping, Windows PATHEXT, and missingToolchain tests."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/process.ts": "Added AsyncRun, spawnAsync, yieldToHost, missingToolchain and onThisMachine.",
+    "tests/system/process.test.ts": "Added unit tests for spawnAsync (streams, cwd/env inheritance and overrides, forced timeout, zero timeout, async/sync launch errors), yieldToHost, onThisMachine (POSIX case-sensitivity and Windows PATHEXT ordering/defaults/bare fallback) and missingToolchain."
   },
   "system:node-support": {
-    "src/system/checks.ts": "Updated JSDoc on Check.more, Check.fix, checkNode, verdictOf, and describeChecks to match resources/interface/system.d.ts, removed JSDoc from Level and Check, and converted the file header comment to ordinary // comments.",
-    "src/system/environment.ts": "Updated JSDoc on MIN_NODE and coreVersion to match resources/interface/system.d.ts, removed JSDoc from nodeVersionOk, and converted the file header comment to ordinary // comments.",
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/checks.test.ts": "Added checkNode test for Node version below 22.19.",
-    "tests/system/environment.test.ts": "Strengthened tests for PACKAGE_ROOT, piVersion, coreIdentity, nodeVersionOk(), and runs()."
+    "src/system/checks.ts": "Added Level, Check, MARK, checkNode, verdictOf and describeChecks with preserved SDK JSDoc.",
+    "src/system/environment.ts": "Added MIN_NODE, nodeVersionOk, PACKAGE_ROOT, AGENT_DIR, piVersion, coreIdentity, coreVersion and runs.",
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "tests/system/environment.test.ts": "Added unit tests for node version checks, checkNode, isolated git/non-git/unborn/no-manifest/caller-manifest coreIdentity/coreVersion/piVersion fixtures and runs."
   },
   "system:probe-versions": {
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/toolchains.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/toolchains.test.ts": "Added tests for jdkHere/Async, unknown tool version probing, memoized absence, and readScript."
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/toolchains.ts": "Added StackNeed, OlderNeed, MachineNeeds, olderThan, stackOf, needsAgainst, onMachinePath, STDLIB_LANGUAGES, jdkHere, jdkHereAsync, toolchainCheck, languagesOnMachine, versionIn, versionHere, versionHereAsync, probeCommandVersion, scriptAgainstMachine and readScript.",
+    "tests/system/toolchains.test.ts": "Added unit tests for onMachinePath, stack inference, multi-module version comparison, stdlib language availability, sync/async version probing (including stderr, nonzero exit and absence caching) and script inspection."
   },
   "system:publish-file": {
-    "src/system/atomic-write.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/atomic-write.test.ts": "Added error cleanup test when renaming over an existing directory."
+    "src/system/atomic-write.ts": "Added writeAtomically using an exclusive sibling temp file closed before atomic rename and cleaned up on failure.",
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "tests/system/atomic-write.test.ts": "Added unit tests for writeAtomically parent creation, UTF-8 replacement and temp file cleanup on rename failure."
   },
   "system:report-checks": {
-    "src/system/checks.ts": "Updated JSDoc on Check.more, Check.fix, checkNode, verdictOf, and describeChecks to match resources/interface/system.d.ts, removed JSDoc from Level and Check, and converted the file header comment to ordinary // comments.",
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments."
+    "src/system/checks.ts": "Added Level, Check, MARK, checkNode, verdictOf and describeChecks with preserved SDK JSDoc.",
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "tests/system/checks.test.ts": "Added unit tests for MARK, verdictOf and describeChecks."
   },
   "system:run-command": {
-    "src/system/environment.ts": "Made nodeVersionOk undocumented to match api/system.api.md and fixed piVersion to walk node_modules for package.json.",
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/process.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/environment.test.ts": "Strengthened tests for PACKAGE_ROOT, piVersion, coreIdentity, nodeVersionOk(), and runs().",
-    "tests/system/process.test.ts": "Added timeout, cwd, non-shell, POSIX non-exec/dir skipping, Windows PATHEXT, and missingToolchain tests."
+    "src/system/environment.ts": "Added MIN_NODE, nodeVersionOk, PACKAGE_ROOT, AGENT_DIR, piVersion, coreIdentity, coreVersion and runs.",
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "src/system/process.ts": "Added AsyncRun, spawnAsync, yieldToHost, missingToolchain and onThisMachine.",
+    "tests/system/environment.test.ts": "Added unit tests for node version checks, checkNode, isolated git/non-git/unborn/no-manifest/caller-manifest coreIdentity/coreVersion/piVersion fixtures and runs.",
+    "tests/system/process.test.ts": "Added unit tests for spawnAsync (streams, cwd/env inheritance and overrides, forced timeout, zero timeout, async/sync launch errors), yieldToHost, onThisMachine (POSIX case-sensitivity and Windows PATHEXT ordering/defaults/bare fallback) and missingToolchain."
   },
   "system:share-capacity": {
-    "src/system/concurrency.ts": "Converted the file header comment to ordinary // comments.",
-    "src/system/index.ts": "Converted the file header comment to ordinary // comments.",
-    "tests/system/concurrency.test.ts": "Added tests for resize below active, pre-aborted signal, and abort after grant."
+    "src/system/concurrency.ts": "Added ConcurrencyGate with FIFO queueing, limit normalization, dynamic resizing, abort cancellation and idempotent release.",
+    "src/system/index.ts": "Added the src/system entry point re-exporting all non-direct-only system declarations.",
+    "tests/system/concurrency.test.ts": "Added unit tests for ConcurrencyGate limit normalization, FIFO ordering, resizing, cancellation and release ownership."
   }
 }

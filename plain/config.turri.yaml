@@ -1,6 +1,7 @@
 # Any model pi supports works (https://pi.dev): a capable one to talk to, a smaller, cheaper one for the coding.
 # harness-model: your global ~/.turri/config.turri.yaml's - set it here to override it for this project
 # coding-model: your global ~/.turri/config.turri.yaml's - set it here to override it for this project
+coding-model: google/gemini-4-neon:medium
 # The :level is how hard each thinks - off, minimal, low, medium, high, xhigh or max. The reviews and judges run on the
 # coding model but think medium, as models: below shows.
 
@@ -11,9 +12,10 @@
 # Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of
 # their test plain files, run with the whole suite as more lands. They make each change take about twice as long.
 # false: none - no scenarios written or tested. /conform in the chat turns them on, or true here.
-conformance-tests: true
+conformance-tests: false
 # Whether /capture writes ***test reqs***, testing scenarios and a conformance testing script (default: true; false skips them).
 # capture-conformance: true
+capture-conformance: false
 
 # Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter.
 # review: inherited from ~/.turri/config.turri.yaml
@@ -31,7 +33,7 @@ launch-after-pulse: true
 # Whether a chat of its own, the sentinel, checks every pulse that finishes - and, with launch-after-pulse, tests what
 # was launched - and tells you in the chat you are in when something needs you. ask: you are asked, with what it does,
 # before it first opens in a session; true: it opens without asking; false: none.
-sentinel: ask
+sentinel: true
 
 # What the testing scripts run on: in-place - the code itself; copy - a fresh copy of it.
 testing-scripts-run-on: in-place

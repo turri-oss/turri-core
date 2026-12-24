@@ -1,0 +1,9 @@
+---
+module: project
+func_id: setting-overrides
+---
+
+***conformance tests***
+
+# role-then-module
+With project coding role p/c and app coding-model p/a, advice for editing project coding-model names models.coding first and config.turri.app.yaml second.

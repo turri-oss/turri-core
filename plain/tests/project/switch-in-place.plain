@@ -1,0 +1,9 @@
+---
+module: project
+func_id: switch-in-place
+---
+
+***conformance tests***
+
+# promote-capture
+Opening `plain/` configured with `capture-from: ..` in place, :Project: writes `build-into: ..` and reports the parent as the active build target.

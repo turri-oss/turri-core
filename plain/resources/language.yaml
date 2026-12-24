@@ -1,0 +1,589 @@
+builtins:
+  ":ConformanceTests:": "the tests, written apart from the code, that check it conforms to the functional specs"
+  ":UnitTests:": "the unit tests written with the code of each functional spec"
+  ":AcceptanceTest:": "a test that checks one functional spec does what its acceptance tests say"
+  ":AcceptanceTests:": "the tests that check a functional spec does what its acceptance tests say"
+  ":Implementation:": "the software that implements the module's functional specs"
+  ":plainDefinitions:": "the content of the module's ***definitions*** section"
+  ":plainImplementationReqs:": "the content of the module's ***implementation reqs*** section"
+  ":plainFunctionality:": "the content of the module's ***functional specs*** section"
+  ":plainTestReqs:": "the content of the module's ***test reqs*** section"
+  ":plainImplementationCode:": "the code generated from the module"
+
+examples:
+  catalogue: |-
+    ## What there is
+
+    Every template is a file in /stdlib: `stdlib/backend/python-fastapi` is `/stdlib/backend/python-fastapi.plain`. Read the ones a module imports - the stack, its language, its kind's `common`, and their conformance templates - before writing its functional specs.
+
+    ### Backends
+
+    | import | its conformance tests | what it is |
+    | --- | --- | --- |
+    | `stdlib/backend/go-gin` | `stdlib/backend/conformance/go-gin` | A backend in Go 1.25 with Gin, validator tags and slog. |
+    | `stdlib/backend/go-nethttp` | `stdlib/backend/conformance/go-nethttp` | A backend in Go 1.25 with the standard library's net/http and slog, and no framework. |
+    | `stdlib/backend/java-springboot` | `stdlib/backend/conformance/java-springboot` | A backend in Java 21 with Spring Boot 3, Maven, Bean Validation and Logback JSON logs. |
+    | `stdlib/backend/python-django` | `stdlib/backend/conformance/python-django` | A backend in Python 3.12 with Django 5, Django REST Framework, Gunicorn and python-json-logger. |
+    | `stdlib/backend/python-fastapi` | `stdlib/backend/conformance/python-fastapi` | A backend in Python 3.12 with FastAPI, Pydantic v2, Uvicorn and structlog. |
+    | `stdlib/backend/python-flask` | `stdlib/backend/conformance/python-flask` | A backend in Python 3.12 with Flask 3, Pydantic v2, Gunicorn and structlog. |
+    | `stdlib/backend/rust-axum` | `stdlib/backend/conformance/rust-axum` | A backend in Rust with axum 0.8 on tokio, serde, validator and tracing JSON logs. |
+    | `stdlib/backend/typescript-express` | `stdlib/backend/conformance/typescript-express` | A backend in TypeScript on Node.js 24 with Express 5, zod and pino. |
+    | `stdlib/backend/typescript-fastify` | `stdlib/backend/conformance/typescript-fastify` | A backend in TypeScript on Node.js 24 with Fastify 5, TypeBox and its built-in pino logs. |
+    | `stdlib/backend/typescript-nestjs` | `stdlib/backend/conformance/typescript-nestjs` | A backend in TypeScript on Node.js 24 with NestJS 11, class-validator and nestjs-pino. |
+
+    ### Frontends
+
+    | import | its conformance tests | what it is |
+    | --- | --- | --- |
+    | `stdlib/frontend/angular` | `stdlib/frontend/conformance/angular` | A frontend in Angular 20 and TypeScript with standalone components, signals and HttpClient. |
+    | `stdlib/frontend/react-vite` | `stdlib/frontend/conformance/react-vite` | A frontend in React 19 and TypeScript with Vite, React Router, TanStack Query and react-hook-form. |
+    | `stdlib/frontend/sveltekit-spa` | `stdlib/frontend/conformance/sveltekit-spa` | A frontend in Svelte 5 and TypeScript with SvelteKit as a single-page app on adapter-static. |
+    | `stdlib/frontend/vue-vite` | `stdlib/frontend/conformance/vue-vite` | A frontend in Vue 3 and TypeScript with Vite, Vue Router and Pinia. |
+
+    ### Command-line tools
+
+    | import | its conformance tests | what it is |
+    | --- | --- | --- |
+    | `stdlib/cli/go-cobra` | `stdlib/cli/conformance/go-cobra` | A command-line tool in Go 1.25 with Cobra. |
+    | `stdlib/cli/go-flag` | `stdlib/cli/conformance/go-flag` | A command-line tool in Go 1.25 with the standard library's flag package and no dependencies. |
+    | `stdlib/cli/java-picocli` | `stdlib/cli/conformance/java-picocli` | A command-line tool in Java 21 with picocli 4 and Maven. |
+    | `stdlib/cli/python-argparse` | `stdlib/cli/conformance/python-argparse` | A command-line tool in Python 3.12 with the standard library's argparse and no dependencies. |
+    | `stdlib/cli/python-click` | `stdlib/cli/conformance/python-click` | A command-line tool in Python 3.12 with Click 8. |
+    | `stdlib/cli/python-typer` | `stdlib/cli/conformance/python-typer` | A command-line tool in Python 3.12 with Typer. |
+    | `stdlib/cli/rust-clap` | `stdlib/cli/conformance/rust-clap` | A command-line tool in Rust with clap 4. |
+    | `stdlib/cli/typescript-commander` | `stdlib/cli/conformance/typescript-commander` | A command-line tool in TypeScript on Node.js 24 with Commander. |
+
+    ### Libraries
+
+    | import | its conformance tests | what it is |
+    | --- | --- | --- |
+    | `stdlib/library/go` | `stdlib/library/conformance/go` | A library in Go 1.25, as one Go module. |
+    | `stdlib/library/java-gradle` | `stdlib/library/conformance/java-gradle` | A library in Java 21, built with Gradle's Kotlin DSL into one jar. |
+    | `stdlib/library/java-maven` | `stdlib/library/conformance/java-maven` | A library in Java 21, built with Maven into one jar. |
+    | `stdlib/library/python` | `stdlib/library/conformance/python` | A library in Python 3.12, packaged with uv. |
+    | `stdlib/library/rust` | `stdlib/library/conformance/rust` | A library in Rust, as one Cargo library package. |
+    | `stdlib/library/typescript` | `stdlib/library/conformance/typescript` | A library in TypeScript for Node.js 24, packaged with npm. |
+
+    ### What the stacks import
+
+    | template | what it is |
+    | --- | --- |
+    | `stdlib/backend/common` | What every stdlib backend shares - a layered JSON HTTP service, its configuration, errors, logs and shutdown. |
+    | `stdlib/cli/common` | What every stdlib command-line tool shares - arguments in, results out, its errors, exit codes and logs. |
+    | `stdlib/frontend/common` | What every stdlib frontend shares - a single-page app, its API layer, errors, logs and test ids. |
+    | `stdlib/lang/go` | Go 1.25 with slog and go test - what every stdlib Go stack shares. |
+    | `stdlib/lang/java` | Java 21 with SLF4J, JUnit 5 and AssertJ - what every stdlib Java stack shares. |
+    | `stdlib/lang/python` | Python 3.12 with uv, ruff and pytest - what every stdlib Python stack shares. |
+    | `stdlib/lang/rust` | Stable Rust with Cargo, thiserror and tracing - what every stdlib Rust stack shares. |
+    | `stdlib/lang/typescript` | TypeScript 5 in strict mode with npm - what every stdlib TypeScript stack shares. |
+    | `stdlib/library/common` | What every stdlib library shares - one public API, its errors and its logs. |
+  description: |-
+    The ***plain standard library - 28 stacks a module can import instead of writing its implementation reqs:
+
+    Backends:
+      stdlib/backend/go-gin              A backend in Go 1.25 with Gin, validator tags and slog.
+      stdlib/backend/go-nethttp          A backend in Go 1.25 with the standard library's net/http and slog, and no framework.
+      stdlib/backend/java-springboot     A backend in Java 21 with Spring Boot 3, Maven, Bean Validation and Logback JSON logs.
+      stdlib/backend/python-django       A backend in Python 3.12 with Django 5, Django REST Framework, Gunicorn and python-json-logger.
+      stdlib/backend/python-fastapi      A backend in Python 3.12 with FastAPI, Pydantic v2, Uvicorn and structlog.
+      stdlib/backend/python-flask        A backend in Python 3.12 with Flask 3, Pydantic v2, Gunicorn and structlog.
+      stdlib/backend/rust-axum           A backend in Rust with axum 0.8 on tokio, serde, validator and tracing JSON logs.
+      stdlib/backend/typescript-express  A backend in TypeScript on Node.js 24 with Express 5, zod and pino.
+      stdlib/backend/typescript-fastify  A backend in TypeScript on Node.js 24 with Fastify 5, TypeBox and its built-in pino logs.
+      stdlib/backend/typescript-nestjs   A backend in TypeScript on Node.js 24 with NestJS 11, class-validator and nestjs-pino.
+
+    Frontends:
+      stdlib/frontend/angular            A frontend in Angular 20 and TypeScript with standalone components, signals and HttpClient.
+      stdlib/frontend/react-vite         A frontend in React 19 and TypeScript with Vite, React Router, TanStack Query and react-hook-form.
+      stdlib/frontend/sveltekit-spa      A frontend in Svelte 5 and TypeScript with SvelteKit as a single-page app on adapter-static.
+      stdlib/frontend/vue-vite           A frontend in Vue 3 and TypeScript with Vite, Vue Router and Pinia.
+
+    Command-line tools:
+      stdlib/cli/go-cobra                A command-line tool in Go 1.25 with Cobra.
+      stdlib/cli/go-flag                 A command-line tool in Go 1.25 with the standard library's flag package and no dependencies.
+      stdlib/cli/java-picocli            A command-line tool in Java 21 with picocli 4 and Maven.
+      stdlib/cli/python-argparse         A command-line tool in Python 3.12 with the standard library's argparse and no dependencies.
+      stdlib/cli/python-click            A command-line tool in Python 3.12 with Click 8.
+      stdlib/cli/python-typer            A command-line tool in Python 3.12 with Typer.
+      stdlib/cli/rust-clap               A command-line tool in Rust with clap 4.
+      stdlib/cli/typescript-commander    A command-line tool in TypeScript on Node.js 24 with Commander.
+
+    Libraries:
+      stdlib/library/go                  A library in Go 1.25, as one Go module.
+      stdlib/library/java-gradle         A library in Java 21, built with Gradle's Kotlin DSL into one jar.
+      stdlib/library/java-maven          A library in Java 21, built with Maven into one jar.
+      stdlib/library/python              A library in Python 3.12, packaged with uv.
+      stdlib/library/rust                A library in Rust, as one Cargo library package.
+      stdlib/library/typescript          A library in TypeScript for Node.js 24, packaged with npm.
+
+    Import one in a module's frontmatter, and its conformance tests beside it when you want them:
+      imports:
+        - stdlib/backend/python-flask
+        - stdlib/backend/conformance/python-flask
+
+    The templates are in /stdlib. Or ask - "build this as a Flask backend" - and the agent imports it.
+
+# Quoted source fragments retain their own delimiters (quotes, backticks or regex slashes).
+# ${...} marks source substitutions; adjacent message parts retain their joining spaces.
+patternsAndCopy:
+  standardLibraryCatalogue:
+    # Derive the import name from the file relative to dir; extract its description.
+    importName: |-
+      `stdlib/${relative(dir, file)
+              .split(sep)
+              .join("/")
+              .replace(/\.plain$/, "")}`
+    fileExtension: "/\\.plain$/"
+    descriptionLine: "/^description:\\s*(.+)$/m"
+    # Identify test and language templates and insert conformance before the stack basename.
+    conformanceSegment: "\"/conformance/\""
+    languagePrefix: "\"stdlib/lang/\""
+    conformanceName: "`${stack.slice(0, slash)}/conformance/${stack.slice(slash + 1)}`"
+    # Titles for template families.
+    frontendTitle: "\"Frontends\""
+    cliTitle: "\"Command-line tools\""
+    libraryTitle: "\"Libraries\""
+    languageTitle: "\"Languages\""
+    # Stack rows show the matching test import or none.
+    stackRow: "`| \\`${template.name}\\` | ${names.has(conformanceOf(template.name)) ? `\\`${conformanceOf(template.name)}\\`` : \"none\"} | ${template.description} |`"
+    conformanceCell: "`\\`${conformanceOf(template.name)}\\``"
+    # Markdown introduction and stack tables by kind, with dir as the library root.
+    catalogueTitle: "\"## What there is\""
+    catalogueIntroduction: "`Every template is a file in ${dir}: \\`stdlib/backend/python-fastapi\\` is \\`${dir}/backend/python-fastapi.plain\\`. Read the ones a module imports - the stack, its language, its kind's \\`common\\`, and their conformance templates - before writing its functional specs.`"
+    kindPrefix: "`stdlib/${kind}/`"
+    kindHeading: "`### ${title}`"
+    stackHeader: "\"| import | its conformance tests | what it is |\""
+    stackDivider: "\"| --- | --- | --- |\""
+    # Shared template names and descriptions.
+    dependencyHeading: "\"### What the stacks import\""
+    dependencyHeader: "\"| template | what it is |\""
+    dependencyDivider: "\"| --- | --- |\""
+    dependencyRow: "`| \\`${template.name}\\` | ${template.description} |`"
+    # Plain text summary, with stack count and names padded to width.
+    emptyLibrary: "\"The standard library is empty: turri's stdlib/ folder holds no templates.\""
+    summaryTitle: "`The ***plain standard library - ${stdlibStackCount(templates)} stacks a module can import instead of writing its implementation reqs:`"
+    summaryKind: "`${title}:`"
+    summaryRow: "`  ${template.name.padEnd(width)}  ${template.description}`"
+    # Sample paired imports and location of the templates.
+    exampleIntroduction: "\"Import one in a module's frontmatter, and its conformance tests beside it when you want them:\""
+    exampleKey: "\"  imports:\""
+    exampleStack: "\"    - stdlib/backend/python-flask\""
+    exampleTests: "\"    - stdlib/backend/conformance/python-flask\""
+    summaryClosing: "`The templates are in ${dir}. Or ask - \"build this as a Flask backend\" - and the agent imports it.`"
+
+  conceptDefinitions:
+    # Built-in testing tokens paired with their source descriptions.
+    conformanceToken: "\":ConformanceTests:\""
+    conformanceMeaning: "\"the tests, written apart from the code, that check it conforms to the functional specs\""
+    unitToken: "\":UnitTests:\""
+    unitMeaning: "\"the unit tests written with the code of each functional spec\""
+    acceptanceTestToken: "\":AcceptanceTest:\""
+    acceptanceTestMeaning: "\"a test that checks one functional spec does what its acceptance tests say\""
+    acceptanceTestsToken: "\":AcceptanceTests:\""
+    acceptanceTestsMeaning: "\"the tests that check a functional spec does what its acceptance tests say\""
+    # Built-in implementation, section and generated code tokens.
+    implementationToken: "\":Implementation:\""
+    implementationMeaning: "\"the software that implements the module's functional specs\""
+    definitionsToken: "\":plainDefinitions:\""
+    definitionsMeaning: "\"the content of the module's ***definitions*** section\""
+    implementationReqsToken: "\":plainImplementationReqs:\""
+    implementationReqsMeaning: "\"the content of the module's ***implementation reqs*** section\""
+    functionalityToken: "\":plainFunctionality:\""
+    functionalityMeaning: "\"the content of the module's ***functional specs*** section\""
+    testReqsToken: "\":plainTestReqs:\""
+    testReqsMeaning: "\"the content of the module's ***test reqs*** section\""
+    generatedCodeToken: "\":plainImplementationCode:\""
+    generatedCodeMeaning: "\"the code generated from the module\""
+    # Extract candidate tokens, then match allowed characters at a prefix, anywhere or in an unfinished token.
+    characterSet: "\"+\\\\-.0-9A-Z_a-z\""
+    definitionList: "/-\\s(:[^:]+:)(?:,\\s*:[^:]+:)*/"
+    candidateTokens: "/:[^:]+:/g"
+    leadingToken: "`^:[${CONCEPT_CHARACTERS}]+:`"
+    completeToken: "`:[${CONCEPT_CHARACTERS}]+:`"
+    partialToken: "`:[${CONCEPT_CHARACTERS}]*$`"
+    # Report malformed text, bad names, undefined uses with section context and repeated names.
+    invalidDefinition: "`Syntax error: Invalid definition text: ${text}. Should start with \\`- :<concept>:\\` `"
+    definitionHint: "\"(where <concept> is any string that does not contain `:`).\""
+    invalidName: "`Syntax error: Invalid concept: ${candidate}. Should contain only letters, numbers, hyphens and dots.`"
+    undefinedUse: "`Syntax error: Concept ${used} is not defined in the definitions. ${sectionName}: ${item.markdown}`"
+    repeatedDefinitions: "`Syntax error: Concepts were defined multiple times: ${[...misused].join(\", \")} .`"
+    # Distinguish capped and exact cycle counts; number cycles from one.
+    excessCycles: "`Plain syntax error: Found more than ${MAX_REPORTED_CYCLES} cycles in concept definitions. Cycles are not allowed.`"
+    cycleLimit: "`Showing the first ${MAX_REPORTED_CYCLES}.`"
+    cycleCount: "`Plain syntax error: Found ${cycles.length} cycle(s) in concept definitions. Cycles are not allowed.`"
+    cycleLabel: "`Cycle ${index + 1}: `"
+
+  diffLocations:
+    # Recognise sections, normalise links by their text and identify test frontmatter.
+    sectionHeading: "/^\\*\\*\\*[^*].*\\*\\*\\*$/"
+    markdownLink: "/\\[([^\\]]*)\\]\\([^)]*\\)/g"
+    resourceLabel: "`\\`${RESOURCE_MARKER}${text}\\``"
+    testHeader: "/^---\\n(?:.*\\n)*?func_id:/"
+    # File and line coordinates, trailing breaks and destination path matching.
+    sourceLocation: "`${file}:${line}`"
+    trailingBreaks: "/\\n+$/"
+    destinationHeader: "/^\\+\\+\\+ (?:b\\/)?(.+)$/"
+    destinationSuffix: "`/${named[1]}`"
+    candidateSuffix: "`/${candidate.name}`"
+    # Git boundaries and positions relative to the last line or the current offset.
+    gitPrefix: "\"diff --git \""
+    followingLocation: "`${last.file}:${last.line + 1}`"
+    offsetLocation: "`${file}:${at}`"
+    metadataLine: "/^(diff --git |index |--- |new file mode |deleted file mode )/"
+
+  errorNames:
+    # Error identities for syntax, embedded data, modules and test files.
+    syntax: "\"PlainSyntaxError\""
+    embeddedData: "\"UnsupportedBase64Content\""
+    absentModule: "\"ModuleDoesNotExistError\""
+    absentFunctionalities: "\"MissingFunctionalitiesError\""
+    importedFunctionalities: "\"ImportedModuleWithFunctionalitiesError\""
+    absentTestFile: "\"MissingTestPlainFileError\""
+    # Invalid functionality and Liquid arguments.
+    functionalityArgument: "\"InvalidFridArgument\""
+    liquidVariableName: "\"InvalidLiquidVariableName\""
+
+  fileReads:
+    # Distinguish content reads from presence checks and join relative paths with forward slashes.
+    contentKey: "`text\\0${path}`"
+    presenceKey: "`there\\0${path}`"
+    relativeTarget: "`${relativeDir.split(sep).join(\"/\")}/${target}`"
+    # Match long base64 data with an optional media prefix at the configured length threshold.
+    embeddedBlob: "`(?:data:[\\\\w.+-]+/[\\\\w.+-]+;base64,)?[A-Za-z0-9+/_-]{${MAX_BASE64_BLOB_LENGTH},}={0,2}`"
+    # Identify undefined variables and separate Liquid's position suffix from its message.
+    undefinedVariablePattern: "/undefined variable/i"
+    undefinedVariableMessage: "`Undefined liquid variable: ${message}`"
+    positionSuffix: "/, line:\\d+, col:\\d+$/"
+    # Location variants use the template name and available line and column.
+    templateOnly: "` in ${templateName}`"
+    lineBreak: "/\\n/g"
+    templatePosition: "` at ${templateName}:${line}:${column}`"
+    sourcePosition: "` at ${line}:${column}`"
+    invalidLiquid: "`Plain syntax error: Invalid Liquid${where}: ${message}`"
+
+  moduleFrontmatter:
+    # Concept directives and guidance for obsolete functionality syntax.
+    requiredConceptsKey: "\"required_concepts\""
+    exportedConceptsKey: "\"exported_concepts\""
+    headingHint: "\"A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.\""
+    # Locate trailing whitespace and newlines.
+    trailingWhitespace: "/\\s+$/"
+    lineBreak: "/\\n/g"
+    # Render offending entries recursively in diagnostics.
+    quotedEntry: "`'${entry}'`"
+    entryList: "`[${entry.map(formatEntryForError).join(\", \")}]`"
+    entryPair: "`${formatEntryForError(k)}: ${formatEntryForError(v)}`"
+    entryMapping: "`{${pairs.join(\", \")}}`"
+    # Show the directive, expected list shape and example for modules or concepts.
+    emptyDirective: "`Plain syntax error: ${subject} has an empty \\`${directive}:\\`. List at least one ${what}, or remove the key.`"
+    moduleListExample: "\"[module_name]\""
+    conceptListExample: "'[\":ConceptName:\"]'"
+    unexpectedMapping: "`Plain syntax error: ${subject} has a mapping under \\`${directive}:\\`. `"
+    listHint: "`Expected a list, e.g. \\`${directive}: ${example}\\`.`"
+    # Distinguish missing entries from values of the wrong kind.
+    emptyEntry: "`Plain syntax error: ${subject} lists an empty entry under \\`${directive}:\\`. Remove it, or fill it in.`"
+    expectedModule: "\"a module name\""
+    expectedConcept: "\"a concept, e.g. :ConceptName:\""
+    invalidEntry: "`Plain syntax error: ${subject} lists an invalid entry under \\`${directive}:\\` (\\`${formatEntryForError(entry)}\\`). `"
+    expectedEntry: "`Expected ${expected}.`"
+    # Capture the delimited block and surface the parser's error.
+    frontmatterBlock: "/^-{3,}[ \\t]*\\n(?:([\\s\\S]*?)\\n)?-{3,}[ \\t]*(?:\\n|$)/"
+    invalidFrontmatter: "`Plain syntax error: Invalid frontmatter: ${error instanceof Error ? error.message : String(error)}`"
+    # Identify the module and advise merging or renaming an outdated key.
+    moduleSubject: "`Module '${moduleName}'`"
+    conflictingKeys: "`Plain syntax error: ${subject} declares both \\`${outdatedDirective}:\\` and \\`${directive}:\\`. `"
+    mergeHint: "`Merge the entries into \\`${directive}:\\` and remove the outdated \\`${outdatedDirective}:\\` key.`"
+    outdatedKey: "`Plain syntax error: ${subject} uses \\`${outdatedDirective}:\\`, an outdated format. `"
+    renameHint: "`Rename it to \\`${directive}:\\`.`"
+    # Render mapping and scalar list items.
+    mappingBullet: "`- ${k}: ${v}`"
+    scalarBullet: "`- ${String(item)}`"
+
+  syntaxHighlighting:
+    # Grammar and scope names for entities, punctuation and strings.
+    grammarPath: "\"./plain.tmLanguage.json\""
+    functionScope: "\"entity.name.function\""
+    tagIdScope: "\"entity.name.tag.id\""
+    typeScope: "\"entity.name.type\""
+    moduleScope: "\"entity.name.module\""
+    entityPunctuationScope: "\"entity.punctuation\""
+    punctuationScope: "\"punctuation\""
+    stringScope: "\"string.quoted.other.plain\""
+    # Match nested scopes below a prefix.
+    nestedScopePrefix: "`${prefix}.`"
+
+  resourceLinks:
+    # Identify URI schemes and report the location, label and target of a nonrelative link.
+    uriScheme: "/^[A-Za-z][A-Za-z0-9+.-]*:/"
+    relativeOnly: "`Plain syntax error: Only relative links are allowed${where} (text: ${text}, target: ${target}).`"
+    # Missing targets list search directories in precedence order, numbered from one.
+    directoryRow: "`  ${index + 1}. ${dir}`"
+    missingTarget: "`Plain syntax error: Link ${target}${where} does not exist. `"
+    searchIntroduction: "\"Linked resources are looked up relative to the following directories \""
+    directoryList: "`(highest to lowest precedence):\\n${searched}`"
+    # Identify a non-file resolution or missing label.
+    notFile: "`Plain syntax error: Link ${target}${where} must be a file (resolved to ${file}).`"
+    missingText: "`Plain syntax error: Link${where} must have text specified (link: ${target}).`"
+    # Redirect module references to imports.
+    moduleTarget: "`Referenced resource '${target}'${where} is a .plain file. `"
+    unsupportedLink: "\"Referencing .plain files through Linked Resources is not supported. \""
+    importHint: "\"Please list the module under `imports:` to include definitions or implementation/test requirements from another module.\""
+
+  liquidTemplates:
+    # Extract a quoted template name and named string arguments; report invalid arguments or missing templates.
+    includeName: "/^\\s*([\"'])(.*?)\\1/"
+    invalidArguments: "`Invalid include tag arguments: ${args}`"
+    namedArguments: "/([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*([\"'])(.*?)\\2/g"
+    includeTag: "`{% include '${name}' %}`"
+    missingTemplate: "`Template not found: ${name}`"
+    trailingWhitespace: "/\\s+$/"
+    # Filter names and misuse messages; identify the offending character, variable and value.
+    codeVariableFilter: "\"code_variable\""
+    invalidCodeVariable: "\"Invalid use of code_variable filter!\""
+    prohibitedCharsFilter: "\"prohibited_chars\""
+    invalidProhibitedChars: "\"Invalid use of prohibited_chars filter!\""
+    invalidCharacter: "`'${char}' is not a valid character for variable '${variableName}' (value: '${text}').`"
+
+  markdownRendering:
+    # Resource marker, recognised token kinds, indentation and fence matching.
+    resourceMarker: "\"[resource]\""
+    inlineCodeKind: "\"inlineCode\""
+    blockquoteKind: "\"blockquote\""
+    indentedBreak: "/\\n[ \\t]*/g"
+    thematicBreakKind: "\"thematicBreak\""
+    openingFence: "/^(`{3,}|~{3,})([^\\n]*)/"
+    definitionKind: "\"definition\""
+    unknownToken: "`Unknown token type: ${node.type}`"
+    # Inline content retains delimiters when present; links use the marker and images include a URL.
+    inlineCode: "`\\`${node.value as string}\\``"
+    emphasis: "`${(node.openDelimiter as string) ?? \"*\"}${renderInlineChildren(node)}${(node.closeDelimiter as string) ?? \"*\"}`"
+    strongEmphasis: "`${(node.openDelimiter as string) ?? \"**\"}${renderInlineChildren(node)}${(node.closeDelimiter as string) ?? \"**\"}`"
+    resourceReference: "`\\`${RESOURCE_MARKER}${renderInlineChildren(node)}\\``"
+    image: "`![${renderInlineChildren(node)}](${node.url as string})`"
+    # Match escaped and literal pipes and join table separators.
+    escapedPipe: "/\\\\\\|/g"
+    pipe: "/\\|/g"
+    separatorRow: "`| ${separator.join(\" | \")} |`"
+    # Block text, heading depth and optional title, quoted lines and outer line breaks.
+    paragraphKind: "\"paragraph\""
+    heading: "`${\"#\".repeat(node.depth as number)}${text ? ` ${text}` : \"\"}`"
+    headingText: "` ${text}`"
+    quoteLine: "`> ${line}`"
+    outerBreaks: "/^\\n+|\\n+$/g"
+
+  variableSerialization:
+    # Preserve the variable name inside spaced Liquid braces.
+    variablePlaceholder: "`{{ ${variableName} }}`"
+
+  mementoContent:
+    # Section labels and test keys, including inherited specs and test files.
+    definitionsLabel: "\"definitions\""
+    implementationReqsLabel: "\"implementation reqs\""
+    testReqsLabel: "\"test reqs\""
+    functionalSpecsLabel: "\"functional specs\""
+    conformanceKey: "\"conformance_tests\""
+    acceptanceKey: "\"acceptance_tests\""
+    conformanceLabel: "\"conformance tests\""
+    acceptanceLabel: "\"acceptance tests\""
+    baseSpecsLabel: "\"base functional specs\""
+    testFilesLabel: "\"test plain files\""
+    # Match lowercase alphanumeric id components joined with single hyphens.
+    semanticId: "/^[a-z0-9]+(?:-[a-z0-9]+)*$/"
+    # Identify repeated labels, targets and duplicate links.
+    repeatedTargetText: "`The file ${resource.target} is linked to multiple linked resources with the same text: ${resource.text}`"
+    multipleFiles: "`The linked resource ${resource.text} is linked to multiple files: ${resourceMap.target}`"
+    duplicateLink: "`Duplicate linked resource found: ${resource.text} (${resource.target})`"
+    # Source tree shape and distinct missing id diagnostics.
+    invalidTree: "\"plain_source_tree must be a dictionary.\""
+    missingFrid: "`frid ${frid} does not exist.`"
+    missingFunctionality: "`Functionality ${frid} does not exist.`"
+    # Show conflicting values and format a named code placeholder.
+    conflictingValues: "`Code variable ${codeVariable.name} has multiple values: ${codeVariables[codeVariable.name]} and ${codeVariable.value}`"
+    codePlaceholder: "`{{ ${codeVariable.name} }}`"
+    # Render valid ids and report invalid or reversed bounds.
+    validIds: "`[${frids.map((frid) => `'${frid}'`).join(\", \")}]`"
+    quotedId: "`'${frid}'`"
+    invalidStart: "`Invalid start functionality ID: ${start}. Valid IDs are: ${valid}.`"
+    invalidEnd: "`Invalid end functionality ID: ${end}. Valid IDs are: ${valid}.`"
+    invalidOrder: "`Start functionality ID: ${start} must be before end functionality ID: ${end}.`"
+
+  conceptOwnership:
+    # Associate a concept in the definitions section with its module.
+    definitionsSection: "\"definitions\""
+    conceptModuleKey: "`${concept}\\0${module}`"
+
+  parseFingerprints:
+    # Path metadata, unavailable paths and ordered search settings with optional test folder.
+    fileMetadata: "`${path}:${stat.size}:${stat.mtimeMs}`"
+    unavailableFile: "`${path}:-`"
+    searchSettings: "`${templateDirs.join(\"\\0\")}\\0${testDir ?? \"\"}`"
+    # Content reads and directory entries, including source text for .plain files.
+    fileContent: "`${path}:${readFileSync(path, \"utf8\")}`"
+    unavailableDirectory: "`${dir}:-`"
+    directoryEntry: "`${path}:${stat.size}:${stat.mtimeMs}${entry.name.endsWith(\".plain\") ? `:${readFileSync(path, \"utf8\")}` : \"\"}`"
+    sourceSuffix: "`:${readFileSync(path, \"utf8\")}`"
+
+  moduleParsing:
+    # Resolve a module filename and diagnose import cycles or imported functionality.
+    moduleFilename: "`${moduleName}${PLAIN_SOURCE_FILE_EXTENSION}`"
+    circularImport: "`Plain syntax error: Circular import detected: ${moduleName}.`"
+    importedSpecs: "`Module '${moduleName}' is imported but contains functional specs. `"
+    importScope: "\"Imported modules may only provide definitions, implementation reqs, and test reqs — \""
+    baseHint: "\"use 'base' instead of 'imports' if this module's functionalities should be built on.\""
+    # List permitted import sections for a rejected heading.
+    invalidImportHeading: "`Plain syntax error: Invalid section heading (\\`${heading}\\`). `"
+    allowedImportHeadings: "`Allowed headings: ${ALLOWED_IMPORT_SECTION_HEADINGS.join(\", \")}`"
+    # Identify the exporting module and distinguish malformed, built-in and undefined exports.
+    exportSubject: "`Module '${tracedModule}'`"
+    invalidExport: "`Plain syntax error: ${subject} exports an invalid concept (\\`${entry}\\`). `"
+    exportExample: "\"Expected a concept token, e.g. :ConceptName:.\""
+    builtinExport: "`Plain syntax error: ${subject} cannot export default concept ${exportedConcept}. `"
+    userDefinedOnly: "\"Only user-defined concepts can be exported.\""
+    undefinedExport: "`Plain syntax error: ${subject} exports undefined concept ${exportedConcept}.`"
+    exportOrigin: "\" An exported concept must be defined in this module's definitions or in an \""
+    inheritedExportHint: "\"imported module; a concept inherited from a base module cannot be re-exported.\""
+    # Missing module or embedded data, with length in characters and removal advice.
+    missingModule: "`Module does not exist (${moduleName}).`"
+    embeddedBlob: "`Module '${moduleName}' contains a base64-encoded blob (${blob.length} characters) `"
+    inlineUnsupported: "\"inlined in the memento. This is not supported. \""
+    removeBlob: "\"Remove the base64 data from the .plain file or if necessary, \""
+    pathHint: "\"include the binary file path in the memento.\""
+    # Module lookup context and base dependency errors.
+    moduleLookupKey: "`${process.cwd()}\\0${templateDirs.join(\"\\0\")}\\0${moduleName}`"
+    circularBase: "`Plain syntax error: Circular base module detected: ${moduleName}.`"
+    unorderedBases: "`Plain syntax error: There must be a fixed order how base modules are dependent (${moduleName}).`"
+    # Include test path, required-test flag and functionality policy in the parse identity.
+    testSettings: "`${resolve(options.testDir)}${options.requireTestPlainFiles === true ? \"!\" : \"\"}`"
+    parseKey: "`${options.allowNoFunctionalities ? \"any\" : \"regenerable\"}\\0${process.cwd()}\\0${templateDirs.join(\"\\0\")}\\0${plainSourceFileName}\\0${tests}`"
+    regenerationMode: "\"regenerable\""
+    # Source names, module-qualified keys and slash-separated references.
+    sourceFilename: "`${name}${PLAIN_SOURCE_FILE_EXTENSION}`"
+    namedItemKey: "`${name}\\0${item.id}`"
+    moduleItemKey: "`${item.module}\\0${item.id}`"
+    moduleItemPath: "`${item.module}/${item.id}`"
+    # Report the supplied extension and missing required concepts.
+    invalidExtension: "`Plain syntax error: Invalid plain file extension: ${suffix}. Expected: ${PLAIN_SOURCE_FILE_EXTENSION}.`"
+    missingConcepts: "\"Plain syntax error: Not all required concepts were defined. Missing required concepts: \""
+    missingConceptList: "`${result.requiredConcepts.join(\", \")}.`"
+    # Distinguish an empty module from a section without functionality headings.
+    noFunctionality: "`Module '${moduleName}' does not have any functionality specified. `"
+    regenerationHint: "\"At least one functionality is required for regeneration.\""
+    unheadedSection: "`Plain syntax error: Module '${moduleName}' has a '${FUNCTIONAL_REQUIREMENTS}' section `"
+    missingHeading: "`without a \\`# <func-id>\\` heading. ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`"
+    # Count and join validation failures or prefix a single syntax message.
+    validationSummary: "`Found ${validationErrors.length} errors in the plain file:\\n${validationErrors.join(\"\\n\")}`"
+    syntaxMessage: "`Plain syntax error: ${msg}`"
+
+  moduleSections:
+    # Missing implementation requirements and where to provide them.
+    missingRequirements: "`Plain syntax error: Module '${moduleName}' defines functionalities but specifies no `"
+    requiredSection: "`${NON_FUNCTIONAL_REQUIREMENTS}. At least one implementation req is required.`"
+    inheritanceWarning: "\" Implementation reqs are not inherited from base modules — \""
+    importAdvice: "\"add them to this module, or list a module that provides them under 'imports'.\""
+    # Build a location from line and module and wrap section titles.
+    syntaxLabel: "\"Syntax error\""
+    lineLocation: "` at line ${line}`"
+    moduleLocation: "` in module '${moduleName}'`"
+    sectionTitle: "`***${heading}***`"
+    # Direct test sections to test files and locate empty functionality bodies.
+    testSection: "`Plain syntax error: ${syntaxErrorAt(index + 1, moduleName)}: The \\`${heading}\\` section is not `"
+    testFileHint: "\"allowed in a module file; test scenarios live in test plain files.\""
+    functionalityLocation: "`Plain syntax error: ${syntaxErrorAt(currentFunctionality.lineNumber, moduleName)}: `"
+    emptyBody: "`Functionality \\`${currentFunctionality.id}\\` has no body.`"
+    # Report headings in the wrong section or at the wrong depth.
+    misplacedHeading: "`Plain syntax error: ${where}: A \\`# <func-id>\\` heading is allowed only in the `"
+    expectedSection: "`${FUNCTIONAL_REQUIREMENTS} section (\\`${tokenText}\\`).`"
+    invalidDepth: "`Plain syntax error: ${where}: Invalid heading level ${token.depth as number} (\\`${tokenText}\\`). `"
+    headingExample: "\"A functionality heading is `# <func-id>`.\""
+    # Identify malformed ids and give the first line for duplicates.
+    invalidId: "`Plain syntax error: ${where}: Invalid func-id (\\`${tokenText}\\`). A func-id is lowercase letters `"
+    idFormat: "\"and digits, with single hyphens between them.\""
+    duplicateId: "`Plain syntax error: ${where}: Duplicate func-id \\`${tokenText}\\`; it is first used at line `"
+    firstIdLine: "`${functionalityLines.get(tokenText)}.`"
+    # Paragraphs and content outside the expected structure.
+    paragraphKind: "\"paragraph\""
+    invalidSection: "`Plain syntax error: ${where}: Invalid section (\\`${tokenText}\\`)`"
+    earlyContent: "`Plain syntax error: ${where}: Content before the first \\`# <func-id>\\` heading in the `"
+    earlyContentHint: "`${FUNCTIONAL_REQUIREMENTS} section (\\`${tokenText}\\`). ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`"
+    # Heading names, repetition, ordering and malformed source diagnostics.
+    unknownHeading: "`Plain syntax error: ${where}: Invalid section heading (\\`${sectionHeading}\\`). `"
+    allowedHeadings: "`Allowed headings: ${ALLOWED_SECTION_HEADINGS.join(\", \")}`"
+    duplicateHeading: "`Plain syntax error: ${where}: Duplicate section heading (\\`${sectionHeading}\\`)`"
+    definitionsOrder: "`Plain syntax error: ${where}: Definitions must be the first section (\\`${tokenText}\\`)`"
+    missingHeading: "`Plain syntax error: ${where}: Missing section heading (\\`${tokenText}\\`)`"
+    invalidStructure: "`Plain syntax error: ${where}: Invalid source structure (\\`${tokenText}\\`)`"
+
+  standardLibraryResolution:
+    # Remove an initial ./ and form source filenames.
+    relativePrefix: "/^\\.\\//"
+    normalizedFilename: "`${moduleName.replace(/^\\.\\//, \"\")}.plain`"
+    templateFilename: "`${name}.plain`"
+    # Separate a local collision (with conflicting path) from an unknown standard name.
+    reservedName: "`Plain syntax error: '${name}' is a reserved name - modules under ${STDLIB_PREFIX} are turri's standard library - `"
+    localConflict: "`but ${local} is a module of that name. Rename it, or the folder it is in.`"
+    missingTemplate: "`Module does not exist (${name}): the standard library has no ${name}.`"
+
+  testBindings:
+    # Test folder diagnostics for binary content, embedded data and missing or invalid binding keys.
+    nonTextFile: "`Plain syntax error: File '${name}' under a test folder is not a text file.`"
+    embeddedBlob: "`Test plain file '${name}' contains a base64-encoded blob (${blob.length} characters) inlined in the `"
+    removeBlob: "\"scenarios. This is not supported. Remove the base64 data from the file.\""
+    invalidFrontmatter: "`Plain syntax error: File '${name}' under a test folder has invalid frontmatter: ${e instanceof Error ? e.message : String(e)}`"
+    notTestFile: "`Plain syntax error: File '${name}' is under a test folder but is not a test plain file: its `"
+    requiredKeys: "\"frontmatter needs the keys `module:` and `func_id:`.\""
+    # Test identity includes path, name, search folders and source text.
+    testFileKey: "`testPlainFile\\0${path}\\0${name}\\0${templateDirs.join(\"\\0\")}\\0${text}`"
+    # Name invalid bindings and list eligible modules or the missing qualified id.
+    unrelatedModule: "`Plain syntax error: Test plain file '${name}' binds to module '${parsed.module}', which is not the `"
+    eligibleModules: "`entry module or one of its base modules (${[...trees.keys()].join(\", \")}).`"
+    unknownFunctionality: "`Plain syntax error: Test plain file '${name}' binds to functionality `"
+    missingQualifiedId: "`'${parsed.module}:${parsed.funcId}', which module '${parsed.module}' does not have.`"
+    # Resolve concepts by module and search folders; collect errors by file and group scenarios by binding.
+    conceptKey: "`concepts\\0${parsed.module}\\0${templateDirs.join(\"\\0\")}`"
+    fileErrors: "`Plain syntax error: Found ${errors.length} errors in test plain file '${name}':\\n${errors.join(\"\\n\")}`"
+    bindingKey: "`${parsed.module}\\0${parsed.funcId}`"
+    # Locate both occurrences of a duplicate scenario for the same functionality.
+    duplicateLocation: "`Plain syntax error: Syntax error at line ${scenario.lineNumber} in test plain file `"
+    duplicateScenario: "`'${name}': Duplicate scenario-id \\`${scenario.id}\\` for functionality `"
+    firstOccurrence: "`'${parsed.module}:${parsed.funcId}'; it is first used ${places.get(scenario.id)}.`"
+    scenarioLocation: "`at line ${scenario.lineNumber} in test plain file '${name}'`"
+    # Identify missing tests by module and func-id and suggest the conventional path.
+    missingTestFile: "`Functionality ${missing.module}:${missing.funcId} has no test plain file. Add one, by convention `"
+    suggestedPath: "`tests/${missing.module}/${missing.funcId}.plain, with the add-test-scenarios skill.`"
+    # Corresponding identities from parsed files and module functionalities.
+    parsedBindingKey: "`${item.parsed.module}\\0${item.parsed.funcId}`"
+    functionalityKey: "`${moduleName}\\0${functionality.id}`"
+
+  testFileParsing:
+    # Wrap a diagnostic and identify the file and line.
+    syntaxMessage: "`Plain syntax error: ${message}`"
+    errorLocation: "`Syntax error at line ${lineNumber} in test plain file '${name}'`"
+    # Extract frontmatter; distinguish parsing, missing key, value and extra key failures.
+    frontmatterBlock: "/^-{3,}[ \\t]*\\n(?:([\\s\\S]*?)\\n)?-{3,}[ \\t]*(?:\\n|$)/"
+    invalidFrontmatter: "`Test plain file '${name}' has invalid frontmatter: ${e instanceof Error ? e.message : String(e)}`"
+    missingKey: "`Test plain file '${name}' has no \\`${key}:\\` key in its frontmatter.`"
+    invalidValue: "`Test plain file '${name}': the frontmatter key \\`${key}:\\` must be a non-empty string.`"
+    extraKey: "`Test plain file '${name}' has the frontmatter key \\`${key}:\\`; only \\`module:\\` and \\`func_id:\\` are allowed.`"
+    # Scenario body failures point to its heading.
+    openFence: "`${at(current.lineNumber, name)}: Scenario \\`${current.id}\\` has a code fence that is not closed.`"
+    emptyScenario: "`${at(current.lineNumber, name)}: Scenario \\`${current.id}\\` has no text.`"
+    # Show allowed section names, ordering and duplicate headings.
+    invalidSection: "`${where}: Invalid section (\\`${trimmed}\\`). A test plain file has the sections `"
+    allowedSections: "`\\`***${SECTION_HEADINGS[0]}***\\` and \\`***${SECTION_HEADINGS[1]}***\\`, in this order.`"
+    duplicateSection: "`${where}: Duplicate section \\`***${heading}***\\`.`"
+    sectionOrder: "`${where}: The \\`***${heading}***\\` section must come before \\`***${SECTION_HEADINGS[1]}***\\`.`"
+    # Scenario heading position, id format and first occurrence of repeated ids.
+    earlyScenario: "`${where}: Scenario \\`${scenarioId}\\` comes before the first section; a test plain file starts `"
+    firstSectionHint: "`with \\`***${SECTION_HEADINGS[0]}***\\`.`"
+    invalidScenarioId: "`${where}: Invalid scenario-id (\\`${scenarioId}\\`). A scenario-id is lowercase letters and digits, `"
+    scenarioIdFormat: "\"with single hyphens between them.\""
+    duplicateScenarioId: "`${where}: Duplicate scenario-id \\`${scenarioId}\\`; it is first used at line ${headingLines.get(scenarioId)}.`"
+    # Quote misplaced content and identify empty sections or files.
+    beforeSection: "`${where}: Content before the first section (\\`${line.trim()}\\`); a test plain file starts with `"
+    expectedFirstSection: "`\\`***${SECTION_HEADINGS[0]}***\\`.`"
+    beforeScenario: "`${where}: Content before the first \\`# <scenario-id>\\` heading in the \\`${currentSection}\\` section (\\`${line.trim()}\\`).`"
+    emptySection: "`${at(sectionLines.get(heading)!, name)}: The \\`***${heading}***\\` section has no scenarios. Leave out a section with none.`"
+    emptyFile: "`Test plain file '${name}' has no scenarios. A functional spec with none has no test plain file: delete it.`"
+    # Scenario context for resource references and undefined concepts in the bound module.
+    scenarioContext: "` in test plain file '${name}', scenario \\`${scenario.id}\\``"
+    undefinedConcept: "`${at(scenario.lineNumber, file.name)}: Concept ${concept} used in scenario \\`${scenario.id}\\` is not defined in module '${file.module}'.`"

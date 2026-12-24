@@ -1,0 +1,9 @@
+---
+module: project
+func_id: runtime-settings
+---
+
+***conformance tests***
+
+# environment-first
+With harness `p/h:high`, command timeout 20 and debug true, setting TURRI_COMMAND_TIMEOUT to `1.5` and TURRI_DEBUG to `False` yields 1500 milliseconds, debugging off and default skill model `p/h:high`.

@@ -1,0 +1,9 @@
+---
+module: context
+func_id: scope-stop-signals
+---
+
+***conformance tests***
+
+# isolate-work-signal
+With work signal A, an ordinary method sees A and its wrapped counterpart sees no signal. Under an activity sink with no signal even the ordinary method sees none; under a sink with signal B the wrapped method sees B. After both sinks :Context: again exposes A.

@@ -1,0 +1,9 @@
+---
+module: project
+func_id: discover-project
+---
+
+***conformance tests***
+
+# preview-capture
+In a folder containing only `src/`, :Project: proposes setup without creating `plain/`. After `plain/config.turri.yaml` names `capture-from: ..`, preview from `src/` finds `plain/` as `built-into` with in-place building false.

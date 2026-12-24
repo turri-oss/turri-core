@@ -1,0 +1,18 @@
+---
+module: ledger
+func_id: save-run
+---
+
+***conformance tests***
+
+# become-project
+A run records a model turn in an empty default directory, then a model compaction after creating `plain_modules`. :Ledger: leaves the directory empty until project creation, announces start once and after stop reads back only start, compaction and end.
+
+# sibling-ledgers
+From an unrelated cwd, explicitly route planner failures with distinct errors `only-A` and `only-B` in one run to separately configured workspace/A and workspace/B. After stopping, each absolute project path has its own .turri/.gitignore and exactly one JSONL in its .turri/ledger, none at workspace/.turri/ledger. Parse each disk file and compare with public history: exactly start, its own failure and end, all with that shared run id and no sibling data.
+
+# nested-ledgers
+A and A/inner each have their own config.turri.yaml. Record separate runs with planner failures `outer` and `inner` respectively. Each absolute root's .turri/ledger contains exactly its own run file with start, its own failure and end, matching its public history. Neither history includes the other's id.
+
+# build-into-ledger
+With workspace/code/plain configured to build into `..`, explicitly record one planner failure `built` there and stop. Only the absolute workspace/code/.turri/ledger contains a run file, not plain/.turri/ledger or workspace/.turri/ledger. Its JSONL and public history for plain agree on start, that failure and end with this run id.

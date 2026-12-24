@@ -1,0 +1,9 @@
+---
+module: project
+func_id: require-testing-scripts
+---
+
+***conformance tests***
+
+# unit-only-copy
+Disabling conformance on paths `u`, `c`, `p` for unit, conformance and preparation leaves only `u` and the off marker on the copy. The copy meets unit-only requirements for `app` and the original retains all three paths.

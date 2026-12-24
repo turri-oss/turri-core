@@ -1,13 +1,41 @@
+***definitions***
+
+- :System: checks host readiness, runs commands, manages file access and shares capacity through the [system interface](resources/interface/system.d.ts).
+
+- :Plain: parses and inspects modules, resolves imports and bases, and binds scenarios through the [language interface](resources/interface/plain.d.ts).
+
+- :Prompts: renders Markdown templates, assembles authoring rules and reports toolchain availability through the [prompts interface](resources/interface/prompts.d.ts).
+
+- :Project: discovers projects, resolves settings and build locations, and checks mementos through the [project interface](resources/interface/project.d.ts).
+
+- :Context: tracks work and chat scopes, routes activity reports, masks secrets and cleans up pulse files through the [context interface](resources/interface/context.d.ts).
+
+- :Ledger: records and reads run history and writes session debug logs through the [ledger interface](resources/interface/ledger.d.ts).
+
+- :ProjectCatalogue: supplies the [project wording, formats and patterns](resources/project.yaml).
+
+- :ActivityCatalogue: supplies the [context wording, formats and patterns](resources/context.yaml).
+
+- :PromptsCatalogue: supplies the [literal wording, formats and patterns](resources/prompts.yaml).
+
+- :LedgerCatalogue: supplies the [ledger wording, formats and patterns](resources/ledger.yaml).
+
+- :LanguageData: supplies the [built-in definitions, patterns, diagnostics and catalogue formats](resources/language.yaml).
+
 ***implementation reqs***
 
 - :Implementation: uses the existing npm package, strict TypeScript ESM, explicit .ts imports and erasable syntax for Node's native type stripping.
 
 - :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux.
 
-- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including their members. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc.
+- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including members, individual union variants and recursively nested type declarations. Keep documentation on the corresponding variant even when alternatives are reordered. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc.
 
 - :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks.
+
+- :Implementation: meets the reviewed complexity limits in the project's base folder, not older allowances in a build copy. Keep cognitive complexity at most 15 for both frontmatter reading and source parsing.
 
 ***test reqs***
 
 - :ConformanceTests: use Node's test runner with native TypeScript stripping and strict assertions, run with node --test on the suite's .test.ts files. Import only the library entry point, use temporary fixtures and local processes, and make no network calls.
+
+- :ConformanceTests: run each filesystem lifecycle in one process on one fixture with fixed working directory and identical arguments for each repeated operation. Use independent calls without shared outer scopes, resets, sleeps, timestamp manipulation or unrelated writes. Check actual returned data after each step against independently specified values, not another parse or a snapshot of the first result. For option comparisons repeat each fixed argument set separately within the same process.

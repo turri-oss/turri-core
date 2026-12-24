@@ -1,0 +1,9 @@
+---
+module: project
+func_id: check-plain-source
+---
+
+***conformance tests***
+
+# own-counts
+Checking `app.plain` based on `core` passes with only its own spec `open`, bound to `tests/app/open.plain` with one conformance and zero acceptance scenarios.

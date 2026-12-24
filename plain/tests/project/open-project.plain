@@ -1,0 +1,9 @@
+---
+module: project
+func_id: open-project
+---
+
+***conformance tests***
+
+# new-capture
+Opening a folder containing only `app.txt` with capture conformance off and module pulses, :Project: sets up `plain/` capturing `..` without building there and saves both choices.

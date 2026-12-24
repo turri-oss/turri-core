@@ -1,0 +1,9 @@
+---
+module: project
+func_id: persist-settings
+---
+
+***conformance tests***
+
+# isolated-writes
+Writing review true globally and review false for module app in an empty project returns and stores `review: true` and `review: false` respectively, each with a final newline. Project text stays empty.

@@ -1,0 +1,79 @@
+# Numbered slots are substitutions in order, not template tags. Patterns include delimiters and flags.
+promptTemplates:
+  # Locate bundled templates and restrict the names accepted in paths and tags.
+  packageRelativeDirectory: '../../genome/prompts/'
+  promptNamePattern: '/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/'
+  valueNamePattern: '/^[A-Za-z][A-Za-z0-9_]*$/'
+  escapedOpeningOrTagPattern: '/\\\{\{|\{\{(!--[\s\S]*?--|[^{}]*)\}\}/g'
+  directoryPathType: string
+  forwardSeparator: '/'
+  windowsSeparator: '\'
+  directoryWithSeparator: '${1}/'
+  # Show the rejected name or the full chain of inclusions leading back to it.
+  invalidName: 'prompt ${1}: a prompt is named by its path in its folder, lowercase, without .md'
+  recursiveInclude: 'prompt ${1} includes itself: ${2}'
+  includeChainSeparator: ' > '
+  templateFile: '${1}.md'
+  # Normalise line endings before locating errors or indenting partials.
+  fileEncoding: utf8
+  windowsLineEndingPattern: '/\r\n/g'
+  lineEnding: "\n"
+  literalTextKind: text
+  substitutionKind: value
+  conditionalKind: if
+  # Nonempty standalone partial: indented expansion followed by the original line ending, if any.
+  standalonePartial: '${1}${2}'
+  lineStartPattern: '/^/gm'
+  # Required inputs: prompt, optional conditional prefix, then name.
+  missingInput: 'prompt ${1}: no value for {{${2}${3}}}'
+  conditionInputKind: flag
+  conditionPrefix: '#if '
+  conditionType: boolean
+  # Report prompt, input name, expected kind and actual type.
+  wrongInputType: 'prompt ${1}: ${2} is a ${3} - given a ${4}'
+  expectedCondition: 'flag, a boolean'
+  expectedText: 'text, a string'
+  unusedInput: 'prompt ${1}: given ${2}, which it does not use'
+  inclusionKind: partial
+  # Syntax errors identify the prompt and location before the offending token.
+  invalidValueName: 'prompt ${1}, ${2}: ${3} is not a value''s name'
+  conflictingInputKinds: 'prompt ${1}, ${2}: ${3} is used both as a text and as a flag'
+  sourceLine: 'line ${1}'
+  openingBraces: '{{'
+  unmatchedOpening: 'prompt ${1}, ${2}: two braces that open no tag - write \{{ for them as they are'
+  unescapedTripleOpeningPattern: '/(?<!\\)\{\{\{/'
+  tripleOpening: 'prompt ${1}, ${2}: three braces - every value goes in as it is, with two'
+  literalOpeningEscape: '\{{'
+  commentPrefix: '!--'
+  blockPrefix: '#'
+  alternativeTag: else
+  partialPrefix: '>'
+  tagWordSeparatorPattern: '/\s+/'
+  unsupportedBlock: 'prompt ${1}, ${2}: {{${3}}} - the only block is {{#if name}}'
+  unexpectedAlternative: 'prompt ${1}, ${2}: {{else}} outside an {{#if}}'
+  unexpectedClose: 'prompt ${1}, ${2}: {{${3}}} closes no {{#if}}'
+  locationThroughPartial: '${1}, through ${2}'
+  unclosedCondition: 'prompt ${1}: {{#if ${2}}} is never closed'
+
+ruleAssembly:
+  # Apply exclusions to extensionless names and recognise the former concision rule name.
+  extensionPattern: '/\.md$/'
+  legacyExclusionPrefix: '/^concise-specs(?=-|$)/'
+  currentExclusionPrefix: concise-memento
+  ruleFileExtension: .md
+  fileEncoding: utf8
+  # Append the live stack catalogue to this rule before wrapping each name and body.
+  catalogueRule: stdlib
+  sectionSeparator: "\n\n"
+  namedRule: |-
+    <rule name="${1}">
+    ${2}
+    </rule>
+  rulesTemplate: rules/plain-rules
+  countAndEstimatedSize: '${1} rules, ~${2}k tokens'
+
+toolchainGuidance:
+  # Both readiness lists use the same language and command formatting.
+  languageWithCommands: '${1} (${2})'
+  listSeparator: ', '
+  guidanceTemplate: agent/toolchains

@@ -1,8 +1,3 @@
-/**
- * Stack inference, requirement comparison, language availability, version probing, and script inspection.
- * Implements system:find-command (onMachinePath), system:infer-stack, system:compare-needs,
- * system:available-languages, system:probe-versions, and system:inspect-script.
- */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { runs } from "./environment.ts";
@@ -15,121 +10,79 @@ export interface StackNeed {
   version?: string;
 }
 
-// system:compare-needs - present toolchain whose known version is below requested minimum
 export type OlderNeed = StackNeed & { version: string; found: string };
 
-export type MachineNeeds = Array<{
-  module: string;
-  needs: StackNeed[];
-  missing: StackNeed[];
-  older: OlderNeed[];
-}>;
+export type MachineNeeds = Array<{ module: string; needs: StackNeed[]; missing: StackNeed[]; older: OlderNeed[] }>;
 
-interface StackSpec {
+interface ToolchainSpec {
   toolchain: string;
   commands: string[];
   pattern: RegExp;
-  pinPattern?: RegExp;
 }
 
-const STACK_CATALOGUE: StackSpec[] = [
-  {
-    toolchain: "Python",
-    commands: ["python3", "python"],
-    pattern: /\b(python|fastapi|django|flask|pytest|pydantic|sqlalchemy|uvicorn)\b/gi,
-  },
+interface PinSpec {
+  pattern: RegExp;
+  command: string;
+  args: string[];
+  output: RegExp;
+}
+
+const TOOLCHAIN_CATALOGUE: readonly ToolchainSpec[] = [
+  { toolchain: "Python", commands: ["python3", "python"], pattern: /\b(python|fastapi|django|flask|pytest|pydantic|sqlalchemy|uvicorn)\b/gi },
   {
     toolchain: "Node",
     commands: ["node"],
     pattern: /\b(node(\.js)?|typescript|javascript|react|vite|next\.js|express|vue|svelte|npm|vitest|jest|playwright)\b/gi,
-    pinPattern: /\bnode(?:\.js)? (\d+(?:\.\d+)*)\b/gi,
   },
-  {
-    toolchain: "Java",
-    commands: ["java"],
-    pattern: /\b(java|spring( boot)?|maven|gradle|junit|kotlin)\b/gi,
-    pinPattern: /\bjava (\d+)\b/gi,
-  },
-  {
-    toolchain: "Go",
-    commands: ["go"],
-    pattern: /\b(golang|go \d+\.\d+|go modules?|written in go)\b/gi,
-    pinPattern: /\bgo (\d+\.\d+(?:\.\d+)?)\b/gi,
-  },
-  {
-    toolchain: "Rust",
-    commands: ["cargo"],
-    pattern: /\b(rust|cargo|tokio|axum)\b/gi,
-    pinPattern: /\brust (\d+\.\d+(?:\.\d+)?)\b/gi,
-  },
-  {
-    toolchain: "C/C++",
-    commands: ["cc", "gcc", "clang"],
-    pattern: /(\bc\+\+|\bcmake\b|\bgcc\b|\bclang\b|\bwritten in c\b)/gi,
-  },
-  {
-    toolchain: "Zig",
-    commands: ["zig"],
-    pattern: /\bzig\b/gi,
-  },
-  {
-    toolchain: "Odin",
-    commands: ["odin"],
-    pattern: /\bodin\b/gi,
-  },
-  {
-    toolchain: "Ruby",
-    commands: ["ruby"],
-    pattern: /\b(ruby|rails)\b/gi,
-  },
-  {
-    toolchain: "PHP",
-    commands: ["php"],
-    pattern: /\b(php|laravel|symfony)\b/gi,
-  },
-  {
-    toolchain: "Elixir",
-    commands: ["elixir"],
-    pattern: /\b(elixir|phoenix)\b/gi,
-  },
+  { toolchain: "Java", commands: ["java"], pattern: /\b(java|spring( boot)?|maven|gradle|junit|kotlin)\b/gi },
+  { toolchain: "Go", commands: ["go"], pattern: /\b(golang|go \d+\.\d+|go modules?|written in go)\b/gi },
+  { toolchain: "Rust", commands: ["cargo"], pattern: /\b(rust|cargo|tokio|axum)\b/gi },
+  { toolchain: "C/C++", commands: ["cc", "gcc", "clang"], pattern: /(\bc\+\+|\bcmake\b|\bgcc\b|\bclang\b|\bwritten in c\b)/gi },
+  { toolchain: "Zig", commands: ["zig"], pattern: /\bzig\b/gi },
+  { toolchain: "Odin", commands: ["odin"], pattern: /\bodin\b/gi },
+  { toolchain: "Ruby", commands: ["ruby"], pattern: /\b(ruby|rails)\b/gi },
+  { toolchain: "PHP", commands: ["php"], pattern: /\b(php|laravel|symfony)\b/gi },
+  { toolchain: "Elixir", commands: ["elixir"], pattern: /\b(elixir|phoenix)\b/gi },
 ];
 
-// system:compare-needs - compare numeric version a against requested precision of b
+const PIN_SPECS: Readonly<Record<string, PinSpec>> = {
+  Go: { pattern: /\bgo (\d+\.\d+(?:\.\d+)?)\b/gi, command: "go", args: ["version"], output: /\bgo(\d+\.\d+(?:\.\d+)?)/ },
+  Java: { pattern: /\bjava (\d+)\b/gi, command: "java", args: ["-version"], output: /version "(\d+(?:\.\d+)*)/ },
+  Node: { pattern: /\bnode(?:\.js)? (\d+(?:\.\d+)*)\b/gi, command: "node", args: ["--version"], output: /\bv(\d+(?:\.\d+)*)/ },
+  Rust: { pattern: /\brust (\d+\.\d+(?:\.\d+)?)\b/gi, command: "cargo", args: ["--version"], output: /\bcargo (\d+\.\d+(?:\.\d+)?)/ },
+};
+
 export function olderThan(a: string, b: string): boolean {
-  const pa = a.split(".").map((s) => Number.parseInt(s, 10) || 0);
-  const pb = b.split(".").map((s) => Number.parseInt(s, 10) || 0);
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
   for (let i = 0; i < pb.length; i++) {
-    const va = pa[i] ?? 0;
-    const vb = pb[i] ?? 0;
-    if (va < vb) return true;
-    if (va > vb) return false;
+    const av = pa[i] ?? 0;
+    const bv = pb[i] ?? 0;
+    if (av !== bv) return av < bv;
   }
   return false;
 }
 
-function highestPin(text: string, pinPattern: RegExp): string | undefined {
+function highestPin(toolchain: string, text: string): string | undefined {
+  const spec = PIN_SPECS[toolchain];
+  if (!spec) return undefined;
   let best: string | undefined;
-  pinPattern.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = pinPattern.exec(text)) !== null) {
+  for (const match of text.matchAll(spec.pattern)) {
     const candidate = match[1];
     if (!candidate) continue;
-    if (best === undefined || olderThan(best, candidate)) {
+    if (!best || olderThan(best, candidate)) {
       best = candidate;
     }
   }
   return best;
 }
 
-// system:infer-stack - infer recognised toolchains, distinct lowercase words, and highest pin
 export function stackOf(text: string): StackNeed[] {
-  const results: StackNeed[] = [];
-  for (const spec of STACK_CATALOGUE) {
-    spec.pattern.lastIndex = 0;
+  const result: StackNeed[] = [];
+  for (const entry of TOOLCHAIN_CATALOGUE) {
     const words: string[] = [];
     const seen = new Set<string>();
-    let match: RegExpExecArray | null;
-    while ((match = spec.pattern.exec(text)) !== null) {
+    for (const match of text.matchAll(entry.pattern)) {
       const word = match[0].toLowerCase();
       if (!seen.has(word)) {
         seen.add(word);
@@ -137,23 +90,14 @@ export function stackOf(text: string): StackNeed[] {
       }
     }
     if (words.length === 0) continue;
-    const need: StackNeed = {
-      toolchain: spec.toolchain,
-      commands: [...spec.commands],
-      words,
-    };
-    if (spec.pinPattern) {
-      const version = highestPin(text, spec.pinPattern);
-      if (version !== undefined) {
-        need.version = version;
-      }
-    }
-    results.push(need);
+    const version = highestPin(entry.toolchain, text);
+    const need: StackNeed = { toolchain: entry.toolchain, commands: [...entry.commands], words };
+    if (version !== undefined) need.version = version;
+    result.push(need);
   }
-  return results;
+  return result;
 }
 
-// system:compare-needs - compare module requirements against available commands and versions
 export function needsAgainst(
   modules: Array<{ module: string; reqs: string[] }>,
   here: (command: string) => boolean,
@@ -164,12 +108,9 @@ export function needsAgainst(
     const missing: StackNeed[] = [];
     const older: OlderNeed[] = [];
     for (const need of needs) {
-      const present = need.commands.some((cmd) => here(cmd));
-      if (!present) {
+      if (!need.commands.some((cmd) => here(cmd))) {
         missing.push(need);
-        continue;
-      }
-      if (need.version !== undefined) {
+      } else if (need.version !== undefined) {
         const found = versions.get(need.toolchain);
         if (found !== undefined && olderThan(found, need.version)) {
           older.push({ ...need, version: need.version, found });
@@ -180,10 +121,8 @@ export function needsAgainst(
   });
 }
 
-// system:find-command - presence check for a command on the current host PATH
 export const onMachinePath = (command: string): boolean => onThisMachine(command) !== undefined;
 
-// system:available-languages - standard library languages and their required commands
 export const STDLIB_LANGUAGES: Array<{ language: string; commands: string[] }> = [
   { language: "Python", commands: ["uv"] },
   { language: "TypeScript", commands: ["node", "npm"] },
@@ -192,29 +131,21 @@ export const STDLIB_LANGUAGES: Array<{ language: string; commands: string[] }> =
   { language: "Java", commands: ["java"] },
 ];
 
-// system:available-languages - asynchronous JDK discovery
 export async function jdkHereAsync(): Promise<boolean> {
-  if (process.platform !== "darwin") {
-    return true;
-  }
-  const res = await spawnAsync("/usr/libexec/java_home", []);
-  return res.status === 0;
+  if (process.platform !== "darwin") return true;
+  const result = await spawnAsync("/usr/libexec/java_home", []);
+  return !result.error && result.status === 0;
 }
 
-// system:available-languages - synchronous JDK discovery
 export function jdkHere(): boolean {
-  if (process.platform !== "darwin") {
-    return true;
-  }
+  if (process.platform !== "darwin") return true;
   return runs("/usr/libexec/java_home", []);
 }
 
-// system:available-languages - combined command and JDK availability check
 export function toolchainCheck(has: (command: string) => boolean, jdk: () => boolean = jdkHere): (command: string) => boolean {
-  return (command: string) => has(command) && (command !== "java" || jdk());
+  return (command: string): boolean => has(command) && (command !== "java" || jdk());
 }
 
-// system:available-languages - partition STDLIB_LANGUAGES into ready and missing
 export function languagesOnMachine(has: (command: string) => boolean = toolchainCheck(onMachinePath)): {
   ready: typeof STDLIB_LANGUAGES;
   missing: typeof STDLIB_LANGUAGES;
@@ -222,74 +153,44 @@ export function languagesOnMachine(has: (command: string) => boolean = toolchain
   const ready: typeof STDLIB_LANGUAGES = [];
   const missing: typeof STDLIB_LANGUAGES = [];
   for (const entry of STDLIB_LANGUAGES) {
-    if (entry.commands.every((cmd) => has(cmd))) {
-      ready.push(entry);
-    } else {
-      missing.push(entry);
-    }
+    if (entry.commands.every((cmd) => has(cmd))) ready.push(entry);
+    else missing.push(entry);
   }
   return { ready, missing };
 }
 
-interface VersionProbeSpec {
-  command: string;
-  args: string[];
-  outputPattern: RegExp;
-}
-
-const VERSION_PROBES: Record<string, VersionProbeSpec> = {
-  Go: { command: "go", args: ["version"], outputPattern: /\bgo(\d+\.\d+(?:\.\d+)?)/ },
-  Java: { command: "java", args: ["-version"], outputPattern: /version "(\d+(?:\.\d+)*)/ },
-  Node: { command: "node", args: ["--version"], outputPattern: /\bv(\d+(?:\.\d+)*)/ },
-  Rust: { command: "cargo", args: ["--version"], outputPattern: /\bcargo (\d+\.\d+(?:\.\d+)?)/ },
-};
-
-// system:probe-versions - extract numeric version from combined command output
 export function versionIn(toolchain: string, output: string): string | undefined {
-  const spec = VERSION_PROBES[toolchain];
+  const spec = PIN_SPECS[toolchain];
   if (!spec) return undefined;
-  const match = spec.outputPattern.exec(output);
-  return match?.[1];
+  return spec.output.exec(output)?.[1];
 }
 
 function probeEnv(): NodeJS.ProcessEnv {
   return { ...process.env, JAVA_TOOL_OPTIONS: "" };
 }
 
-function syncCombinedOutput(command: string, args: string[]): string | undefined {
-  const res = spawnSync(command, args, {
-    timeout: 10_000,
-    encoding: "utf8",
-    env: probeEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (res.error || typeof res.status !== "number") {
-    return undefined;
-  }
-  const out = typeof res.stdout === "string" ? res.stdout : "";
-  const errOut = typeof res.stderr === "string" ? res.stderr : "";
-  return `${out}\n${errOut}`;
-}
-
-// system:probe-versions - synchronously probe installed toolchain version
 export function versionHere(toolchain: string): string | undefined {
-  const spec = VERSION_PROBES[toolchain];
+  const spec = PIN_SPECS[toolchain];
   if (!spec) return undefined;
-  const output = syncCombinedOutput(spec.command, spec.args);
-  if (output === undefined) return undefined;
-  return versionIn(toolchain, output);
+  const result = spawnSync(spec.command, spec.args, {
+    encoding: "utf8",
+    timeout: 10_000,
+    windowsHide: true,
+    env: probeEnv(),
+  });
+  if (result.error) return undefined;
+  return versionIn(toolchain, `${result.stdout ?? ""}\n${result.stderr ?? ""}`);
 }
 
-// system:probe-versions - asynchronously probe installed toolchain version
 export async function versionHereAsync(toolchain: string): Promise<string | undefined> {
-  const spec = VERSION_PROBES[toolchain];
+  const spec = PIN_SPECS[toolchain];
   if (!spec) return undefined;
-  const res = await spawnAsync(spec.command, spec.args, { env: probeEnv() });
-  if (res.error) return undefined;
-  return versionIn(toolchain, `${res.stdout}\n${res.stderr}`);
+  const result = await spawnAsync(spec.command, spec.args, { env: probeEnv() });
+  if (result.error) return undefined;
+  return versionIn(toolchain, `${result.stdout}\n${result.stderr}`);
 }
 
-const commandBannerCache = new Map<string, string | undefined>();
+const commandVersionCache = new Map<string, string | undefined>();
 
 function bannerArgs(command: string): string[] {
   if (command === "java") return ["-version"];
@@ -298,27 +199,33 @@ function bannerArgs(command: string): string[] {
   return ["--version"];
 }
 
-// system:probe-versions - probe first-line command banner, memoized for process lifetime
 export function probeCommandVersion(command: string): string | undefined {
-  if (commandBannerCache.has(command)) {
-    return commandBannerCache.get(command);
+  if (commandVersionCache.has(command)) {
+    return commandVersionCache.get(command);
   }
-  const output = syncCombinedOutput(command, bannerArgs(command));
-  let result: string | undefined;
-  if (output !== undefined) {
-    for (const rawLine of output.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (line.length > 0 && !line.startsWith("Picked up")) {
-        result = line;
-        break;
-      }
-    }
+  const result = spawnSync(command, bannerArgs(command), {
+    encoding: "utf8",
+    timeout: 10_000,
+    windowsHide: true,
+    env: probeEnv(),
+  });
+  if (result.error || result.status === null) {
+    commandVersionCache.set(command, undefined);
+    return undefined;
   }
-  commandBannerCache.set(command, result);
-  return result;
+  const combined = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+  const banner = combined
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0 && !line.startsWith("Picked up"));
+  commandVersionCache.set(command, banner);
+  return banner;
 }
 
-const SYSTEM_PATH_PATTERN = /(?:^|[\s"'`$(=])(\/(?:usr|opt|Library|Applications|bin|sbin|lib|etc)\/[\w.+/-]+)/g;
+const SCRIPT_PATH_PATTERN = /(?:^|[\s"'`$(=])(\/(?:usr|opt|Library|Applications|bin|sbin|lib|etc)\/[\w.+/-]+)/g;
+const ENV_ASSIGN_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const DURATION_PATTERN = /^\d+[smh]?$/;
+const SKIP_WRAPPERS = new Set(["exec", "export", "timeout"]);
 
 const RECOGNISED_COMMANDS = new Set([
   "python3",
@@ -360,26 +267,23 @@ const RECOGNISED_COMMANDS = new Set([
   "swift",
 ]);
 
-function extractCommandToken(segment: string): string | undefined {
-  const tokens = segment.trim().split(/\s+/);
+function firstCommandToken(segment: string): string | undefined {
+  const tokens = segment.trim().split(/\s+/).filter(Boolean);
   for (const token of tokens) {
-    if (!token) continue;
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) continue;
-    if (token === "exec" || token === "export" || token === "timeout") continue;
-    if (/^\d+[smh]?$/.test(token)) continue;
+    if (ENV_ASSIGN_PATTERN.test(token) || SKIP_WRAPPERS.has(token) || DURATION_PATTERN.test(token)) {
+      continue;
+    }
     return token;
   }
   return undefined;
 }
 
-// system:inspect-script - inspect script text for missing system paths and commands
 export function scriptAgainstMachine(text: string, machine?: { has?: (command: string) => boolean; exists?: (path: string) => boolean }): string[] {
   const has = machine?.has ?? onMachinePath;
   const exists = machine?.exists ?? existsSync;
-  const findings: string[] = [];
   const seen = new Set<string>();
-
-  const addFinding = (finding: string) => {
+  const findings: string[] = [];
+  const add = (finding: string): void => {
     if (!seen.has(finding)) {
       seen.add(finding);
       findings.push(finding);
@@ -388,29 +292,22 @@ export function scriptAgainstMachine(text: string, machine?: { has?: (command: s
 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.replace(/(^|\s)#.*$/, "");
-
-    SYSTEM_PATH_PATTERN.lastIndex = 0;
-    let pathMatch: RegExpExecArray | null;
-    while ((pathMatch = SYSTEM_PATH_PATTERN.exec(line)) !== null) {
-      const p = pathMatch[1];
-      if (p && !exists(p)) {
-        addFinding(`names \`${p}\`, which this machine does not have`);
+    for (const match of line.matchAll(SCRIPT_PATH_PATTERN)) {
+      const path = match[1]!;
+      if (!exists(path)) {
+        add(`names \`${path}\`, which this machine does not have`);
       }
     }
-
-    const segments = line.split(/&&|\|\||[;|`]|\$\(/);
-    for (const segment of segments) {
-      const cmd = extractCommandToken(segment);
-      if (cmd && RECOGNISED_COMMANDS.has(cmd) && !has(cmd)) {
-        addFinding(`runs \`${cmd}\`, which is not on this machine's PATH`);
+    for (const segment of line.split(/&&|\|\||[;|`]|\$\(/)) {
+      const command = firstCommandToken(segment);
+      if (command && RECOGNISED_COMMANDS.has(command) && !has(command)) {
+        add(`runs \`${command}\`, which is not on this machine's PATH`);
       }
     }
   }
-
   return findings;
 }
 
-// system:inspect-script - read UTF-8 script file or return undefined on failure
 export function readScript(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");

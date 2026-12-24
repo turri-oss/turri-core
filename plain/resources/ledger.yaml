@@ -1,0 +1,172 @@
+sessionDebugLog:
+  # Scratch subdirectory and filename cleanup for the UTC timestamp and agent label.
+  directory: "debug"
+  timestampPunctuation: "/[:.]/g"
+  filenameReplacement: "-"
+  unsafeLabelCharacters: "/[^\\w.-]+/g"
+  labelEdgeHyphens: "/^-+|-+$/g"
+  emptyLabelFallback: "agent"
+  # Timestamp, label and, on collision, sequence number.
+  filename: "${1}-${2}.log"
+  collisionFilename: "${1}-${2}-${3}.log"
+  exclusiveCreateMode: "wx"
+  # Activity reports take a failure reason; the in-log diagnostic also includes local time.
+  creationWarning: "debug log not started: ${1}"
+  appendWarning: "debug log stopped: ${1}"
+  eventDiagnostic: "\n${1} (an event could not be logged: ${2})\n"
+  # Divider, prompt number, local time, divider, prompt text.
+  promptBlock: "\n\n${1} prompt ${2} · ${3} ${4}\n${5}\n"
+  dividerCharacter: "="
+  # Local time and note; transcript stage announcing the file path.
+  timestampedNote: "\n${1} ${2}\n"
+  transcriptStage: "stage"
+  pathAnnouncement: "debug log: ${1}"
+  # Session events for streamed responses and tool execution.
+  messageUpdateEvent: "message_update"
+  toolStartEvent: "tool_execution_start"
+  toolEndEvent: "tool_execution_end"
+  messageEndEvent: "message_end"
+  # Retry start: time, attempt, maximum attempts, delay and error.
+  retryStartEvent: "auto_retry_start"
+  retryStartLine: "\n${1} provider retry ${2} of ${3} in ${4}: ${5}\n"
+  # Retry end: time and outcome, with an optional final error on failure.
+  retryEndEvent: "auto_retry_end"
+  retryEndLine: "${1} provider retry ${2}\n"
+  retrySuccess: "succeeded"
+  retryFailure: "gave up${1}"
+  retryErrorSuffix: ": ${1}"
+  # Compaction lines pair time with the reason at start and the outcome at end.
+  compactionStartEvent: "compaction_start"
+  compactionStartLine: "\n${1} compacting the context (${2})\n"
+  compactionEndEvent: "compaction_end"
+  compactionEndLine: "${1} compaction ${2}\n"
+  abortedOutcome: "aborted"
+  compactionFailure: "failed: ${1}"
+  completedOutcome: "done"
+  # Tool start: time, call number, name and formatted arguments.
+  toolStartBlock: "\n${1} → #${2} ${3}\n${4}"
+  # A matched completion includes the call number and elapsed time.
+  callNumberPrefix: "#${1} "
+  durationSuffix: " · ${1}"
+  # Time, number prefix, tool name, outcome, duration suffix and indented result.
+  toolEndBlock: "\n${1} ← ${2}${3} ${4}${5}\n${6}"
+  toolFailure: "failed"
+  # Streamed block boundaries, headings and incremental content events.
+  textStartEvent: "text_start"
+  thinkingStartEvent: "thinking_start"
+  replyHeading: "reply"
+  thinkingHeading: "thinking"
+  textDeltaEvent: "text_delta"
+  thinkingDeltaEvent: "thinking_delta"
+  textEndEvent: "text_end"
+  thinkingEndEvent: "thinking_end"
+  # Whole block when no deltas arrived, or just the terminating line break.
+  wholeBlockLine: "${1}\n"
+  lineBreak: "\n"
+  # Assistant stop reason and fallback for an absent value.
+  assistantRole: "assistant"
+  stopDetail: "stop: ${1}"
+  unknownValue: "unknown"
+  # Input, output, cache read and cache write counts; numeric cost in dollars.
+  tokenUsage: "tokens: ${1} in, ${2} out, ${3} cache read, ${4} cache write"
+  costType: "number"
+  dollarCost: "$${1}"
+  # Time and joined response details, then time and error message if present.
+  responseEndLine: "\n${1} end of response · ${2}\n"
+  detailSeparator: " · "
+  responseErrorLine: "${1} error: ${2}\n"
+  # Interrupted responses can contain unexecuted calls: time, name and arguments.
+  errorStop: "error"
+  lengthStop: "length"
+  toolCallPart: "toolCall"
+  interruptedCallBlock: "${1} (cut off, not run) → ${2}\n${3}"
+  unnamedTool: "a tool"
+  # Provider and model id, with fallbacks for missing provider or model.
+  modelReference: "${1}/${2}"
+  missingProvider: "?"
+  defaultModel: "pi's default"
+  # Header: original label, UTC start and job description (id, kind, summary).
+  title: "turri debug log · ${1}"
+  startHeader: "started   ${1}"
+  jobHeader: "job       ${1}"
+  jobDescription: "${1} · ${2} · ${3}"
+  noJobDescription: "none - run from the command line, or waited on"
+  # Model reference and optional thinking level, working directory and session file.
+  modelHeader: "model     ${1}${2}"
+  thinkingLevelSuffix: " · thinking ${1}"
+  workingDirectoryHeader: "cwd       ${1}"
+  sessionHeader: "session   ${1}"
+  unsavedSession: "not saved"
+  # Optional list of tool names.
+  toolsHeader: "tools     ${1}"
+  toolNameSeparator: ", "
+  # Header lines and following text; system prompt framed by two dividers.
+  headerWithPrompt: "${1}\n${2}"
+  systemPromptBlock: "\n${1} system prompt ${2}\n${3}\n"
+  # Local hours, minutes, seconds and milliseconds, padded with zeros.
+  timePadding: "0"
+  localTimestamp: "[${1}:${2}:${3}.${4}]"
+  # Elapsed time in milliseconds, seconds, or minutes and remaining seconds.
+  millisecondsDuration: "${1}ms"
+  secondsDuration: "${1}s"
+  minutesDuration: "${1}m ${2}s"
+  # Tool arguments: indented line, type checks and key/value layouts.
+  indentedLine: "    ${1}"
+  argumentObjectType: "object"
+  argumentStringType: "string"
+  multilineArgument: "  ${1}:\n${2}"
+  inlineArgument: "  ${1}: ${2}\n"
+  # Text result parts are literal; other parts show their content type.
+  textPart: "text"
+  nonTextPart: "[${1} content]"
+runHistory:
+  # Project history location, recording opt-out and process exit notification.
+  directory: "ledger"
+  disabledSetting: "off"
+  processExitEvent: "exit"
+  runEndKind: "run.ended"
+  # Healer lifecycle entries.
+  healerStartKind: "healer.started"
+  healerEndKind: "healer.ended"
+  healerFailureKind: "healer.failed"
+  # Failure fingerprint and first-line summary with a truncated prefix.
+  fingerprintAlgorithm: "sha1"
+  fingerprintEncoding: "hex"
+  lineBreak: "\n"
+  truncatedSummary: "${1}…"
+  # Each model report is paired with its recorded history kind.
+  callReport: "call"
+  callKind: "model.call"
+  turnReport: "turn"
+  turnKind: "model.turn"
+  compactionReport: "compaction"
+  compactionKind: "model.compaction"
+  retryReport: "provider_retry"
+  retryKind: "provider.retry"
+  stallReport: "provider_stall"
+  stallKind: "provider.stall"
+  stoppedReport: "stopped"
+  stoppedKind: "turn.stopped"
+  # Serialized entry and append failure warning with project and reason.
+  entryLine: "${1}\n"
+  appendWarning: "turri's ledger for ${1} cannot be written, and is not from now on: ${2}"
+  # Start entry and filename built from sanitized UTC start, run id and process id.
+  runStartKind: "run.started"
+  timestampPunctuation: "/[:.]/g"
+  timestampReplacement: "-"
+  filename: "${1}-${2}-p${3}.jsonl"
+  appendMode: "a"
+  # Opening failure: project and reason.
+  openWarning: "turri's ledger for ${1} cannot be written: ${2}"
+  # Value types used in recursive secret masking.
+  stringType: "string"
+  objectType: "object"
+  # Process id in a history filename and permission error on a liveness check.
+  processIdSuffix: "/-p(\\d+)\\.jsonl(?:\\.gz)?$/"
+  processPermissionError: "EPERM"
+  # Recognized files, plain suffix, compressed path from the original and read encoding.
+  historyFileSuffix: "/\\.jsonl(?:\\.gz)?$/"
+  plainSuffix: ".jsonl"
+  compressedPath: "${1}.gz"
+  compressedSuffix: ".gz"
+  textEncoding: "utf8"

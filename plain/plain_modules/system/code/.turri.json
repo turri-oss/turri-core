@@ -3,48 +3,148 @@
     {
       "linked_resources": [
         {
-          "digest": "6b275341edca67905fa953d93bad0059aa56027c752a46830d385aa37b083505",
+          "digest": "6537464cbd6764cd3812f334ee0517c5e5b050ec3062369d173bcc57982e60da",
           "target": "resources/interface/system.d.ts",
-          "text": "TypeScript interface"
+          "text": "system interface"
         }
       ],
-      "markdown": "- :SystemLibrary: is the host library defined by the `[resource]TypeScript interface`."
+      "markdown": "- :System: checks host readiness, runs commands, manages file access and shares capacity through the `[resource]system interface`."
     },
     {
-      "markdown": "- :NodeSupport: of :SystemLibrary: is the runtime compatibility check."
+      "linked_resources": [
+        {
+          "digest": "88808af44be33e358bcb669945d471a9010b1bdab708e2fde16c5bfc45477157",
+          "target": "resources/interface/plain.d.ts",
+          "text": "language interface"
+        }
+      ],
+      "markdown": "- :Plain: parses and inspects modules, resolves imports and bases, and binds scenarios through the `[resource]language interface`."
     },
     {
-      "markdown": "- :CoreIdentity: of :SystemLibrary: identifies the loaded package and its pi installation."
+      "linked_resources": [
+        {
+          "digest": "0cb88146e51b9defbc27d29eb94c0a4324257dda95529d5080d5ac3756050fa2",
+          "target": "resources/interface/prompts.d.ts",
+          "text": "prompts interface"
+        }
+      ],
+      "markdown": "- :Prompts: renders Markdown templates, assembles authoring rules and reports toolchain availability through the `[resource]prompts interface`."
     },
     {
-      "markdown": "- :Checks: of :SystemLibrary: are named readiness results with detail, optional extra lines and a suggested fix."
+      "linked_resources": [
+        {
+          "digest": "843b5e2c6cbf81621ebb1de8efc56958087ab175a6cee0a906b85c1ddb06edd5",
+          "target": "resources/interface/project.d.ts",
+          "text": "project interface"
+        }
+      ],
+      "markdown": "- :Project: discovers projects, resolves settings and build locations, and checks mementos through the `[resource]project interface`."
     },
     {
-      "markdown": "- :FilePublication: of :SystemLibrary: replaces a text file as one operation."
+      "linked_resources": [
+        {
+          "digest": "da062ce96271ec0e682ad57172e64eb5097ee7c3ead016e159d295fe75c323bd",
+          "target": "resources/interface/context.d.ts",
+          "text": "context interface"
+        }
+      ],
+      "markdown": "- :Context: tracks work and chat scopes, routes activity reports, masks secrets and cleans up pulse files through the `[resource]context interface`."
     },
     {
-      "markdown": "- :Paths: of :SystemLibrary: describe files and directories on the host."
+      "linked_resources": [
+        {
+          "digest": "a7d45fe756abe8681364ad38a918fe3eba9d816578d4594b43d3e1edf8770d2a",
+          "target": "resources/interface/ledger.d.ts",
+          "text": "ledger interface"
+        }
+      ],
+      "markdown": "- :Ledger: records and reads run history and writes session debug logs through the `[resource]ledger interface`."
     },
     {
-      "markdown": "- :MachineRoots: of :SystemLibrary: are system directories readable beyond project and toolchain folders."
+      "linked_resources": [
+        {
+          "digest": "9d3f95e5363e6690e07d96ce02b834f209ee82a1ab2b459af211983d5b89b13a",
+          "target": "resources/project.yaml",
+          "text": "project wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :ProjectCatalogue: supplies the `[resource]project wording, formats and patterns`."
     },
     {
-      "markdown": "- :Capacity: of :SystemLibrary: is an independent pool of simultaneous grants."
+      "linked_resources": [
+        {
+          "digest": "2424a7664a98c43900f6298a680cfa366c345b2873073b56a7371ed96094618f",
+          "target": "resources/context.yaml",
+          "text": "context wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :ActivityCatalogue: supplies the `[resource]context wording, formats and patterns`."
     },
     {
-      "markdown": "- :Commands: of :SystemLibrary: are host programs and their run results."
+      "linked_resources": [
+        {
+          "digest": "7c3ea04987a1e07706d996c1e8a7c85081dac05a0e698ecd78239d1053af20f2",
+          "target": "resources/prompts.yaml",
+          "text": "literal wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :PromptsCatalogue: supplies the `[resource]literal wording, formats and patterns`."
     },
     {
-      "markdown": "- :StackNeeds: of :SystemLibrary: are toolchains named by implementation requirements, their alternative commands, matching words and optional minimum versions."
+      "linked_resources": [
+        {
+          "digest": "9a1cfc4f50b9efc23173e2d77a8ec71ba51fdf9da6050344a3037bdd3ec9706e",
+          "target": "resources/ledger.yaml",
+          "text": "ledger wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :LedgerCatalogue: supplies the `[resource]ledger wording, formats and patterns`."
     },
     {
-      "markdown": "- :Languages: of :SystemLibrary: are standard library choices and the commands needed to build and test them."
+      "linked_resources": [
+        {
+          "digest": "de3908d61c5134a44093546146d4070c30cce9f4bcecbf09361557412137726a",
+          "target": "resources/language.yaml",
+          "text": "built-in definitions, patterns, diagnostics and catalogue formats"
+        }
+      ],
+      "markdown": "- :LanguageData: supplies the `[resource]built-in definitions, patterns, diagnostics and catalogue formats`."
     },
     {
-      "markdown": "- :VersionProbe: of :SystemLibrary: reports an installed version or command banner."
+      "markdown": "- :CoreIdentity: of :System: identifies the loaded package and its pi installation."
     },
     {
-      "markdown": "- :ScriptInspection: of :SystemLibrary: identifies dependencies in testing scripts without executing them."
+      "markdown": "- :Paths: of :System: describe files and directories on the host."
+    },
+    {
+      "markdown": "- :Commands: of :System: are host programs and their run results."
+    },
+    {
+      "markdown": "- :StackNeeds: of :System: are toolchains named by implementation requirements, their alternative commands, matching words and optional minimum versions."
+    },
+    {
+      "markdown": "- :Languages: of :System: are standard library choices and the commands needed to build and test them."
+    },
+    {
+      "markdown": "- :VersionProbe: of :System: reports an installed version or command banner."
+    },
+    {
+      "markdown": "- :ScriptInspection: of :System: identifies dependencies in testing scripts without executing them."
+    },
+    {
+      "markdown": "- :NodeSupport: of :System: is the runtime compatibility check."
+    },
+    {
+      "markdown": "- :Checks: of :System: are named readiness results with detail, optional extra lines and a suggested fix."
+    },
+    {
+      "markdown": "- :FilePublication: of :System: replaces a text file as one operation."
+    },
+    {
+      "markdown": "- :MachineRoots: of :System: are system directories readable beyond project and toolchain folders."
+    },
+    {
+      "markdown": "- :Capacity: of :System: is an independent pool of simultaneous grants."
     }
   ],
   "implementation reqs": [
@@ -55,16 +155,19 @@
       "markdown": "- :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux."
     },
     {
-      "markdown": "- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including their members. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc."
+      "markdown": "- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including members, individual union variants and recursively nested type declarations. Keep documentation on the corresponding variant even when alternatives are reordered. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc."
     },
     {
       "markdown": "- :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks."
     },
     {
+      "markdown": "- :Implementation: meets the reviewed complexity limits in the project's base folder, not older allowances in a build copy. Keep cognitive complexity at most 15 for both frontmatter reading and source parsing."
+    },
+    {
       "markdown": "- :Implementation: keeps src/system independent of other libraries and loadable before pi. Preserve direct exports at their existing paths and the named entry point."
     },
     {
-      "markdown": "- :SystemLibrary: preserves the published API report's distinction between documented and undocumented entries. Caller-facing documentation covers the minimum Node version, runtime check result, combined version report, readiness verdict, plain-text report and the optional extra lines and fix on each check."
+      "markdown": "- :System: preserves the published API report's distinction between documented and undocumented entries. Caller-facing documentation covers the minimum Node version, runtime check result, combined version report, readiness verdict, plain-text report and the optional extra lines and fix on each check."
     },
     {
       "linked_resources": [
@@ -75,6 +178,12 @@
         }
       ],
       "markdown": "- :Implementation: uses the exact `[resource]platform lists, recognition patterns and report formats`."
+    },
+    {
+      "markdown": "- :UnitTests: for :CoreIdentity: run unchanged inside and outside Git. Isolated fixtures cover a package without Git and a repository with known HEAD, clean, untracked-only and tracked changes. They never modify the host checkout or assume its revision or cleanliness."
+    },
+    {
+      "markdown": "- :UnitTests: derive expected versions independently from the loaded package manifest and the installed pi peer's own manifest resolved from that package, not fixed versions, dependency ranges or the identity results under test."
     },
     {
       "markdown": "- :FilePublication: closes an exclusively created sibling named `.turri-<random UUID>.tmp` before renaming it over the destination."
@@ -89,7 +198,7 @@
     {
       "id": "core-identity",
       "linked_resources": [],
-      "markdown": ":CoreIdentity: locates the package root two folders above the library directory and reads its version from package.json. Only a root with a .git entry reports HEAD and tracked changes, ignoring untracked files. Unknown values are independently null.\n\n- Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.\n- Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory."
+      "markdown": ":CoreIdentity: locates the package root two folders above the library directory and reads its version from package.json. Without a .git entry at that root, both revision fields are null even inside an enclosing checkout. With a .git entry, the revision is that root's HEAD and the dirty flag reflects tracked changes only. Unknown values are independently null.\n\n- Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.\n- Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory."
     },
     {
       "id": "report-checks",

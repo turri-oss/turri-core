@@ -1,0 +1,9 @@
+---
+module: context
+func_id: track-chat
+---
+
+***conformance tests***
+
+# nested-chats
+:Context: runs chat B inside A. After an asynchronous pause the current chat is the original B with its own question set; after B returns it is the original A, and after A returns there is no chat.

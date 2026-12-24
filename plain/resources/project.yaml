@@ -1,0 +1,1604 @@
+# Editable settings in display order. Each entry uses this schema:
+# key: setting name, dotted for nested values; about: help text; kind: input type.
+# options: choices, list members or numeric examples as strings; min: inclusive numeric minimum.
+# unset: description of the fallback after removal; effect: timing key in effects.
+# projectOnly: excludes module overrides; personOnly: reserves the change for the person.
+settings:
+  - key: harness-model
+    about: "the model you talk to: it writes the ***plain and plans the work"
+    kind: model
+    unset: "pi's own choice"
+    effect: now
+    projectOnly: true
+  - key: coding-model
+    about: "the model that writes the code"
+    kind: model
+    unset: harness-model
+    effect: next-pulse
+  - key: judge-model
+    about: "the test review of a conformance run"
+    kind: model
+    unset: coding-model
+    effect: next-pulse
+  - key: module
+    about: "the .plain file turri regenerate builds when none is named"
+    kind: path
+    unset: "the folder's .plain files"
+    effect: next-regenerate
+    projectOnly: true
+  - key: review
+    about: "whether the code and its tests are reviewed once they pass"
+    kind: boolean
+    unset: "true"
+    effect: next-pulse
+  - key: mutation-testing
+    about: "whether the coding agent and the reviewer can put a bug in the code for one test run (can_it_fail)"
+    kind: boolean
+    unset: "true"
+    effect: next-pulse
+  - key: allow-to-stop-jobs
+    about: "whether turri stops a running pulse the ***plain has moved on from"
+    kind: boolean
+    unset: "true"
+    effect: now
+  - key: launch-after-pulse
+    about: "whether every pulse that lands code is launched, in the background"
+    kind: boolean
+    unset: "false"
+    effect: next-landing
+  - key: sentinel
+    about: "whether a chat of its own checks every finished pulse, tests what is launched, and tells you what is wrong - ask: you are asked before it first opens"
+    kind: choice
+    options: ["ask", "true", "false"]
+    unset: ask
+    effect: next-landing
+    personOnly: true
+  - key: conformance-tests
+    about: "whether functional specs' scenarios are written and conformance tested - false: none, and the chat's conform refused"
+    kind: boolean
+    unset: "false"
+    effect: now
+    personOnly: true
+  - key: capture-conformance
+    about: "whether /capture writes test reqs, testing scenarios and a conformance testing script - false skips them"
+    kind: boolean
+    unset: "true"
+    effect: now
+    projectOnly: true
+  - key: test-dir
+    about: "the folder of the test plain files, a folder per module in it, by path from the project root"
+    kind: path
+    unset: tests
+    effect: now
+  - key: base-folder
+    about: "a folder a codebase with no base module starts from, by path from the project root - code to build on, files to use, copied in once"
+    kind: path
+    unset: "none: it starts empty"
+    effect: next-pulse
+  - key: unittests-script
+    about: "the unit testing script, by path from the project root"
+    kind: path
+    unset: "the one run_unittests*.sh found"
+    effect: next-test-run
+  - key: conformance-tests-script
+    about: "the conformance testing script, by path from the project root"
+    kind: path
+    unset: "the one run_conformance_tests*.sh found"
+    effect: next-test-run
+  - key: prepare-environment-script
+    about: "run on the build before every conformance testing script run, by path from the project root - optional"
+    kind: path
+    unset: "the one prepare_environment*.sh found, else none"
+    effect: next-test-run
+  - key: testing-scripts-run-on
+    about: "what the testing scripts run on: the code itself, or a fresh copy"
+    kind: choice
+    options: ["in-place", "copy"]
+    unset: in-place
+    effect: next-test-run
+  - key: parallel-jobs
+    about: "how many pulses run at once, on modules that share nothing"
+    kind: number
+    options: ["1", "2", "3", "4", "6"]
+    min: 1
+    unset: "half this machine's cores, one to four"
+    effect: now
+    projectOnly: true
+  - key: pulse-mode
+    about: "how work is cut into pulses: auto (planner groups up to max-specs-per-pulse) or module (one whole pulse per module)"
+    kind: choice
+    options: ["auto", "module"]
+    unset: auto
+    effect: next-plan
+  - key: max-specs-per-pulse
+    about: "the most functional specs the planner groups into one pulse"
+    kind: number
+    options: ["1", "2", "3", "4", "5", "6"]
+    min: 1
+    unset: "3"
+    effect: next-plan
+  - key: max-lines-per-pulse
+    about: "the most lines of ***plain in one pulse before a group is split"
+    kind: number
+    options: ["60", "120", "200", "300"]
+    min: 1
+    unset: "120"
+    effect: next-plan
+  - key: turn-limit
+    about: "seconds each agent turn has, for every role without its own - 0 for none"
+    kind: number
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+    unset: "120"
+    effect: next-pulse
+  - key: command-timeout
+    about: "seconds a command may run before it is stopped - an agent's own, and each test run, which counts as failed when stopped; TURRI_COMMAND_TIMEOUT wins over it"
+    kind: number
+    options: ["120", "300", "600", "1200"]
+    min: 1
+    unset: "120"
+    effect: next-pulse
+  - key: compact-at
+    about: "tokens of work an agent holds before it is compacted between turns"
+    kind: number
+    options: ["50000", "100000", "150000", "200000"]
+    min: 1000
+    unset: "100000"
+    effect: next-pulse
+    projectOnly: true
+  - key: rules-off
+    about: "***plain rules left out of the prompts of the agents that write ***plain"
+    kind: list
+    options: []
+    unset: none
+    effect: next-message
+    projectOnly: true
+    personOnly: true
+  - key: agent-env.files
+    about: "dotenv files whose variables the agents' commands get"
+    kind: list
+    unset: none
+    effect: next-pulse
+    projectOnly: true
+    personOnly: true
+  - key: agent-env.vars
+    about: "variables from turri's environment the agents' commands get, by name"
+    kind: list
+    unset: none
+    effect: next-pulse
+    projectOnly: true
+    personOnly: true
+  - key: toolchains
+    about: "folders of this machine an agent's commands may read beside the usual ones"
+    kind: list
+    unset: none
+    effect: next-pulse
+    projectOnly: true
+    personOnly: true
+  - key: debug
+    about: "whether turri keeps what it writes for debugging it - agents' logs and sessions, pulse logs, outputs"
+    kind: boolean
+    unset: "false"
+    effect: next-pulse
+    projectOnly: true
+  - key: cache-keep
+    about: "megabytes of package caches the project keeps; 0 keeps none"
+    kind: number
+    options: ["0", "1024", "4096", "16384"]
+    min: 0
+    unset: "4096"
+    effect: next-start
+    projectOnly: true
+  - key: ledger-keep
+    about: "megabytes of the ledger - what turri did, as facts - the project keeps; 0 keeps none"
+    kind: number
+    options: ["0", "50", "100", "500"]
+    min: 0
+    unset: "100"
+    effect: next-start
+    projectOnly: true
+    personOnly: true
+  - key: models.default
+    about: "the default role's model and thinking - every role not named"
+    kind: model
+    unset: "harness-model's, for the conversation's side; coding-model's for the rest"
+    effect: next-pulse
+  - key: models.default.turn-limit
+    about: "seconds each turn of the default role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.chat
+    about: "the chat role's model and thinking - the conversation - as harness-model, which it wins over"
+    kind: model
+    unset: "default's"
+    effect: now
+    projectOnly: true
+  - key: models.chat.turn-limit
+    about: "seconds each turn of the chat role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.sentinel
+    about: "the sentinel role's model and thinking - the sentinel: checks every finished pulse and tests what is launched"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.sentinel.turn-limit
+    about: "seconds each turn of the sentinel role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.planner
+    about: "the planner role's model and thinking - cuts the work into pulses"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.planner.turn-limit
+    about: "seconds each turn of the planner role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.diagnosis
+    about: "the diagnosis role's model and thinking - looks into a pulse that failed for good"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.diagnosis.turn-limit
+    about: "seconds each turn of the diagnosis role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.launch
+    about: "the launch role's model and thinking - the launch agent"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.launch.turn-limit
+    about: "seconds each turn of the launch role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.coding
+    about: "the coding role's model and thinking - writes the code, and is the chat's sub-agents - as coding-model, which it wins over"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.coding.turn-limit
+    about: "seconds each turn of the coding role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.conformance
+    about: "the conformance role's model and thinking - writes the conformance tests, and fixes the code they find wrong"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.conformance.turn-limit
+    about: "seconds each turn of the conformance role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.reviewer
+    about: "the reviewer role's model and thinking - reviews the code and its unit tests"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.reviewer.turn-limit
+    about: "seconds each turn of the reviewer role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.test-reviewer
+    about: "the test-reviewer role's model and thinking - reviews the conformance tests - unnamed, on judge-model"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.test-reviewer.turn-limit
+    about: "seconds each turn of the test-reviewer role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.arbiter
+    about: "the arbiter role's model and thinking - weighs a second review"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.arbiter.turn-limit
+    about: "seconds each turn of the arbiter role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+  - key: models.debugger
+    about: "the debugger role's model and thinking - a fresh look at tests that keep failing the same way"
+    kind: model
+    unset: "default's"
+    effect: next-pulse
+  - key: models.debugger.turn-limit
+    about: "seconds each turn of the debugger role's agents has - 0 for none"
+    kind: number
+    unset: "default's, else turn-limit"
+    effect: next-pulse
+    options: ["0", "60", "120", "180", "300"]
+    min: 0
+
+# Display text for each point at which a setting takes effect.
+effects:
+  now: "in effect now"
+  next-message: "in effect from your next message"
+  next-pulse: "in effect from the next pulse - one running now keeps what it started with"
+  next-plan: "in effect the next time the work is planned - at the next pulse"
+  next-test-run: "in effect from the next test run - the running pulse's too"
+  next-landing: "in effect from the next pulse that lands - the running one too"
+  next-regenerate: "in effect for the next regeneration that names no .plain file"
+  next-start: "in effect the next time turri starts here"
+
+# Canonical configuration spelling for each settings property.
+keys:
+  module: module
+  harnessModel: harness-model
+  codingModel: coding-model
+  judgeModel: judge-model
+  review: review
+  mutationTesting: mutation-testing
+  allowToStopJobs: allow-to-stop-jobs
+  launchAfterPulse: launch-after-pulse
+  sentinel: sentinel
+  testDir: test-dir
+  conformanceTests: conformance-tests
+  captureConformance: capture-conformance
+  baseFolder: base-folder
+  buildInto: build-into
+  captureFrom: capture-from
+  unittestsScript: unittests-script
+  conformanceTestsScript: conformance-tests-script
+  prepareEnvironmentScript: prepare-environment-script
+  testingScriptsRunOn: testing-scripts-run-on
+  parallelJobs: parallel-jobs
+  rulesOff: rules-off
+  compactAt: compact-at
+  pulseMode: pulse-mode
+  maxSpecsPerPulse: max-specs-per-pulse
+  maxLinesPerPulse: max-lines-per-pulse
+  agentEnv: agent-env
+  toolchains: toolchains
+  ledgerKeep: ledger-keep
+  debug: debug
+  cacheKeep: cache-keep
+  models: models
+  turnLimit: turn-limit
+  commandTimeout: command-timeout
+
+# Starter identifiers for conversation, coding and stronger model examples.
+choices:
+  harness: anthropic/claude-opus-5-5
+  coding: google/gemini-3.1-flash-lite
+  strong: google/gemini-3.1-pro-preview
+
+# Published thinking level by role, separate from model resolution.
+thinking:
+  coding: low
+  conformance: low
+  launch: low
+  reviewer: medium
+  test-reviewer: medium
+  arbiter: medium
+  debugger: medium
+  planner: medium
+  diagnosis: medium
+
+# Complete starter text, including alignment, blank lines and the final LF.
+starterExample: |
+  # Any model pi supports works (https://pi.dev): a capable one to talk to, a smaller, cheaper one for the coding.
+  harness-model: anthropic/claude-opus-5-5:medium  # you talk to it: it writes the memento and plans the work
+  coding-model: google/gemini-3.1-flash-lite:low   # it writes the code
+  # The :level is how hard each thinks - off, minimal, low, medium, high, xhigh or max. The reviews and judges run on the
+  # coding model but think medium, as models: below shows.
+
+  # Every other setting is written out below with the value turri uses for it, so the file says how the project is
+  # built: change one to change it. The optional ones, which have no value of their own, are commented out - uncomment
+  # one to use it. docs/config.md has them all.
+
+  # Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of
+  # their test plain files, run with the whole suite as more lands. They make each change take about twice as long.
+  # false: none - no scenarios written or tested. /conform in the chat turns them on, or true here.
+  conformance-tests: false
+  # Whether /capture writes ***test reqs***, testing scenarios and a conformance testing script (default: true; false skips them).
+  # capture-conformance: true
+
+  # Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter.
+  review: false
+
+  # Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),
+  # to see that a test catches it - on a copy of the code, or in place and put back after.
+  mutation-testing: true
+
+  # Whether turri stops a running pulse the memento has moved on from. false: it lands, the change regenerated on top.
+  allow-to-stop-jobs: true
+
+  # Whether every pulse that lands code is launched, in the background, as the project's launch guidance says.
+  launch-after-pulse: true
+
+  # Whether a chat of its own, the sentinel, checks every pulse that finishes - and, with launch-after-pulse, tests what
+  # was launched - and tells you in the chat you are in when something needs you. ask: you are asked, with what it does,
+  # before it first opens in a session; true: it opens without asking; false: none.
+  sentinel: ask
+
+  # What the testing scripts run on: in-place - the code itself; copy - a fresh copy of it.
+  testing-scripts-run-on: in-place
+
+  # Seconds each agent turn has, for every role without its own; 0 for none.
+  turn-limit: 120
+
+  # Seconds a command may run before it is stopped - an agent's own, and each run of a testing script, which counts as
+  # failed when stopped. Raise it for a suite that installs or builds a lot on every run. TURRI_COMMAND_TIMEOUT wins over it.
+  command-timeout: 120
+
+  # How many pulses run at once, on modules that share nothing - half this machine's cores, one to four.
+  parallel-jobs: 4
+
+  # Tokens of work an agent holds before it is compacted between turns; at least 1000.
+  compact-at: 100000
+
+  # How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its
+  # functional specs with the definitions they bring - before a group is split again.
+  # Set pulse-mode to module to regenerate each module in one whole pulse, skipping the planner.
+  # pulse-mode: auto
+  max-specs-per-pulse: 3
+  max-lines-per-pulse: 120
+
+  # Rules left out of the memento-writing agents' prompts - the files of genome/rules/, without .md. The integration rules
+  # are left out to start with: take one out of this list when this project writes an integration against a REST API.
+  rules-off: [integration-embedded, integration-embedded-testing, integration-standalone]
+
+  # Credentials the agents' commands need while they work: dotenv files by path, and variables from turri's
+  # environment by name - files: [.env], vars: [MY_SERVICE_API_KEY]. Their values are masked in everything an agent is shown.
+  agent-env:
+    files: []
+    vars: []
+
+  # Folders of this machine an agent's commands may read beside the usual ones - a toolchain somewhere unusual: [/srv/zig].
+  toolchains: []
+
+  # Megabytes of the ledger - what turri did, as facts, in .turri/ledger, never committed - the project keeps; past it,
+  # the oldest runs' are pruned. 0 keeps none.
+  ledger-keep: 100
+
+  # Megabytes of package caches - npm's, pip's, Maven's... in plain_modules/.turri/cache - the project keeps; past it,
+  # the least recently written are removed. 0 keeps none.
+  cache-keep: 4096
+
+  # Whether turri keeps what it writes for debugging it: every agent's whole log and session, each pulse's log, the
+  # test runs' outputs, the agents' temporary files. Off, only what turri reads to work is kept. TURRI_DEBUG=1 for one run.
+  debug: false
+
+  # The testing scripts, by path from the project root - written here by the skill that writes them. One not named is
+  # looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the
+  # linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare
+  # script, optional, runs on the build before every conformance testing script run.
+  # unittests-script: test_scripts/run_unittests_python.sh
+  # conformance-tests-script: test_scripts/run_conformance_tests_python.sh
+  # prepare-environment-script: test_scripts/prepare_environment_python.sh
+
+  # Optional: the .plain file turri regenerate builds when none is named.
+  # module: app.plain
+
+  # Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder
+  # per module in it: tests/<module>/<func-id>.plain. Without it, tests.
+  # test-dir: tests
+
+  # Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is
+  # copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.
+  # base-folder: existing-app
+
+  # Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code
+  # is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in
+  # plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.
+  # build-into: ..
+
+  # Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures
+  # it, and capture copies resources and recognised development infrastructure into base/, named as base-folder.
+  # capture-from: ..
+
+  # Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,
+  # provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max.
+  # judge-model: google/gemini-3.1-pro-preview:high
+
+  # Optional: each agent role's own model, thinking and turn limit. Without it, every role runs on coding-model and the
+  # conversation's side on harness-model, each thinking as written here. What an entry leaves out it takes from default.
+  # models:
+  #   default: google/gemini-3.1-flash-lite
+  #   chat: anthropic/claude-opus-5-5                                     # the conversation - as harness-model, which it wins over
+  #   sentinel: anthropic/claude-opus-5-5                                 # the sentinel: checks every finished pulse and tests what is launched
+  #   planner: { model: anthropic/claude-opus-5-5, thinking: medium }     # cuts the work into pulses
+  #   diagnosis: { model: anthropic/claude-opus-5-5, thinking: medium }   # looks into a pulse that failed for good
+  #   launch: { model: google/gemini-3.1-flash-lite, thinking: low }      # the launch agent: turri launch's, the chat's and launch-after-pulse's
+  #   coding: { model: google/gemini-3.1-flash-lite, thinking: low, turn-limit: 180 } # as coding-model, which it wins over
+  #   conformance: { model: google/gemini-3.1-flash-lite, thinking: low } # writes the conformance tests, and fixes the code they find wrong
+  #   reviewer: { thinking: medium }                                      # reviews the code and its unit tests
+  #   test-reviewer: { model: google/gemini-3.1-pro-preview, thinking: medium } # reviews the conformance tests - unnamed, on judge-model
+  #   arbiter: { model: google/gemini-3.1-pro-preview, thinking: medium } # weighs a second review
+  #   debugger: { model: google/gemini-3.1-pro-preview, thinking: medium } # a fresh look at tests that keep failing the same way
+
+# Parallel jobs used in the example above.
+exampleParallelism: 4
+
+# Numbered substitutions restart in each fragment. Spaces at fragment boundaries are literal.
+seedFolder:
+  # Build refusal: module, seed path and setting; then cause and detail. Repair names the setting.
+  stopReason: "Stopped before building ${1}: its codebase is to start from the base folder ${2} (${3}: in config.turri.yaml), "
+  stopDetail: "and ${1} - ${2}."
+  wrongType: "that is not a folder"
+  missingPath: "there is no such folder"
+  repair: "Make the folder, or name the right one in ${1}:, by path from the project's folder - or take the key out to start from nothing. Then build again."
+  lineBreak: "\n"
+  errorName: "MissingBaseFolderError"
+  # Short warning takes folder, key and status.
+  warning: "its base folder ${1} (${2}:) is ${3} - its codebase's first pulse stops until it is"
+  notDirectory: "not a folder"
+  absent: "not there"
+  # Directory names omitted by the fallback walk.
+  skipGit: ".git"
+  skipNodePackages: "node_modules"
+  skipHiddenEnvironment: ".venv"
+  skipEnvironment: "venv"
+  skipPythonCache: "__pycache__"
+  skipTestCache: ".pytest_cache"
+  skipTypeCache: ".mypy_cache"
+  skipLintCache: ".ruff_cache"
+  skipState: ".turri"
+  skipBuilds: "plain_modules"
+  # Git work-tree probe and tracked plus unignored file listing.
+  probeCommand: "rev-parse"
+  workTreeFlag: "--is-inside-work-tree"
+  listCommand: "ls-files"
+  nullDelimited: "-z"
+  tracked: "--cached"
+  untracked: "--others"
+  respectIgnores: "--exclude-standard"
+  endOptions: "--"
+  folderScope: "."
+  executable: "git"
+  workingDirectoryFlag: "-C"
+  outputEncoding: "utf8"
+  insideWorkTree: "true"
+  fileSeparator: "\u0000"
+  pathSeparator: "/"
+
+# Chat ledger format, run ID type and live-process signal response.
+chatLedger:
+  fileName: "chats.json"
+  encoding: "utf8"
+  runIdType: "string"
+  terminatedJson: "${1}\n"
+  signalDenied: "EPERM"
+
+settingsDiagnostics:
+  # Additional recognized spellings, scan filter and module name capture.
+  legacyModel: "model"
+  alternateLimit: "turn_limit"
+  scannedFiles: '/^config\.turri(\.[^.]+)?\.yaml$/'
+  moduleFile: '/^config\.turri\.(.+)\.yaml$/'
+  # Consequences for a module and fallback file, or for chat with or without a recovered model.
+  moduleFallback: "nothing is regenerated, and module ${1} is read with ${2}'s settings alone"
+  chatFallback: "nothing is regenerated, every other setting is at its default, and the chat "
+  recoveredModel: "talks to ${1}, the harness-model the file still names for certain, so it can put the file right"
+  noModel: "sends nothing, as the file names no harness-model for certain - put it right by hand"
+  # Banner categories and messages: problem, file, consequence; or file, old and new keys.
+  brokenTag: "broken"
+  brokenNotice: "${1} - so none of ${2} applies: ${3}. Set each key once."
+  renamedTag: "renamed"
+  renamedNotice: "${1}: ${2} is called ${3} now - turri renamed it there, its value kept."
+  redundantTag: "old-beside-new"
+  redundantNotice: "${1} has ${2}, the old name of ${3}, which it sets too: ${4} does nothing - take it out."
+  # Unknown keys: file, noun, joined names, verb phrase and pronoun.
+  unknownTag: "unknown"
+  unknownNotice: "${1} has ${2} turri does not read - ${3}: no setting turri has, so ${4} nothing. Take ${5} out, or see docs/config.md for the spelling."
+  singularKey: "a key"
+  pluralKeys: "keys"
+  keySeparator: ", "
+  singularVerb: "it does"
+  pluralVerb: "they do"
+  singularPronoun: "it"
+  pluralPronoun: "them"
+  # Recover top-level chat settings from a damaged document.
+  encoding: "utf8"
+  splitLines: '/\r?\n/'
+  topLevelKey: '/^([A-Za-z_][\w.-]*)\s*:/'
+  underscorePattern: '/_/g'
+  normalizedSeparator: "-"
+  blockBoundary: '/^[^\s#]/'
+  joinLines: "\n"
+  mappingTag: "mapping"
+  # Protected filenames and rejected edit (problem and unchanged file).
+  guardedFiles: '/^config\.turri(\.[^/\\]+)?\.yaml$/'
+  editRefusal: "${1} - so nothing was written, and ${2} is as it was. A config that does not parse is read as empty: "
+  editRepair: "none of it would apply. Set each key once, in a line of its own, and keep every comment line whole."
+  # Parse diagnostics use filename, optional one-based line and key or parser reason.
+  nonMappingTag: "non-mapping"
+  nonMappingMessage: "${1} is not a list of settings, a key and its value a line"
+  invalidTag: "invalid"
+  lineType: "number"
+  lineLocation: ", line ${1}"
+  keyAtLine: '/^\s*([\w.-]+)\s*:/'
+  duplicateReason: "duplicated mapping key"
+  duplicateMessage: "${1}${2}: ${3} set twice"
+  identifiedKey: "${1} is"
+  unidentifiedKey: "a key is"
+  parseFailure: "${1}${2} does not parse: ${3}"
+  reasonType: "string"
+  # Displayed global path and combined refusal for joined problems.
+  globalFile: "the global ${1}"
+  refusalStart: "${1}. A config that does not parse is read as empty: none of it would apply - "
+  problemSeparator: "; "
+  refusalEnd: "not the models, not conformance tests, no other setting - and turri would run on its defaults and pi's. Fix it - each key set once - then ask again."
+
+settingsEditor:
+  # Effect names and explanations in the editor.
+  immediateText: "in effect now"
+  messageEffect: "next-message"
+  messageText: "in effect from your next message"
+  pulseEffect: "next-pulse"
+  pulseText: "in effect from the next pulse - one running now keeps what it started with"
+  planEffect: "next-plan"
+  planText: "in effect the next time the work is planned - at the next pulse"
+  testEffect: "next-test-run"
+  testText: "in effect from the next test run - the running pulse's too"
+  landingEffect: "next-landing"
+  landingText: "in effect from the next pulse that lands - the running one too"
+  regenerateEffect: "next-regenerate"
+  regenerateText: "in effect for the next regeneration that names no .plain file"
+  startEffect: "next-start"
+  startText: "in effect the next time turri starts here"
+  # Turn-limit examples in seconds.
+  unlimited: "0"
+  oneMinute: "60"
+  twoMinutes: "120"
+  threeMinutes: "180"
+  fiveMinutes: "300"
+  # Role descriptions used in model help.
+  defaultDescription: "every role not named"
+  chatDescription: "the conversation - as harness-model, which it wins over"
+  sentinelDescription: "the sentinel: checks every finished pulse and tests what is launched"
+  plannerDescription: "cuts the work into pulses"
+  diagnosisDescription: "looks into a pulse that failed for good"
+  launchDescription: "the launch agent"
+  codingDescription: "writes the code, and is the chat's sub-agents - as coding-model, which it wins over"
+  conformanceDescription: "writes the conformance tests, and fixes the code they find wrong"
+  reviewerDescription: "reviews the code and its unit tests"
+  testReviewerName: "test-reviewer"
+  testReviewerDescription: "reviews the conformance tests - unnamed, on judge-model"
+  arbiterDescription: "weighs a second review"
+  debuggerDescription: "a fresh look at tests that keep failing the same way"
+  # Role name fills the key and help; the second substitution describes its work.
+  defaultRole: "default"
+  roleKey: "models.${1}"
+  roleHelp: "the ${1} role's model and thinking - ${2}"
+  modelKind: "model"
+  defaultModelFallback: "harness-model's, for the conversation's side; coding-model's for the rest"
+  roleFallback: "default's"
+  immediateRole: "chat"
+  immediateEffect: "now"
+  roleLimitKey: "models.${1}.turn-limit"
+  roleLimitHelp: "seconds each turn of the ${1} role's agents has - 0 for none"
+  numberKind: "number"
+  limitFallback: "default's, else turn-limit"
+  # Model and default module keys, help and inherited values.
+  harnessKey: "harness-model"
+  harnessHelp: "the model you talk to: it writes the ***plain and plans the work"
+  harnessFallback: "pi's own choice"
+  codingKey: "coding-model"
+  codingHelp: "the model that writes the code"
+  judgeKey: "judge-model"
+  judgeHelp: "the test review of a conformance run"
+  moduleHelp: "the .plain file turri regenerate builds when none is named"
+  pathKind: "path"
+  moduleFallback: "the folder's .plain files"
+  # Review, job, launch and testing switches, including choice labels.
+  reviewHelp: "whether the code and its tests are reviewed once they pass"
+  booleanKind: "boolean"
+  enabled: "true"
+  mutationKey: "mutation-testing"
+  mutationHelp: "whether the coding agent and the reviewer can put a bug in the code for one test run (can_it_fail)"
+  stopKey: "allow-to-stop-jobs"
+  stopHelp: "whether turri stops a running pulse the ***plain has moved on from"
+  launchKey: "launch-after-pulse"
+  launchHelp: "whether every pulse that lands code is launched, in the background"
+  disabled: "false"
+  sentinelHelp: "whether a chat of its own checks every finished pulse, tests what is launched, and tells you what is wrong - ask: you are asked before it first opens"
+  choiceKind: "choice"
+  askFirst: "ask"
+  conformanceKey: "conformance-tests"
+  conformanceHelp: "whether functional specs' scenarios are written and conformance tested - false: none, and the chat's conform refused"
+  captureKey: "capture-conformance"
+  captureHelp: "whether /capture writes test reqs, testing scenarios and a conformance testing script - false skips them"
+  # Folder and script settings with fallback descriptions and execution modes.
+  testFolderKey: "test-dir"
+  testFolderHelp: "the folder of the test plain files, a folder per module in it, by path from the project root"
+  testFolderDefault: "tests"
+  seedKey: "base-folder"
+  seedHelp: "a folder a codebase with no base module starts from, by path from the project root - code to build on, files to use, copied in once"
+  seedFallback: "none: it starts empty"
+  unitKey: "unittests-script"
+  unitHelp: "the unit testing script, by path from the project root"
+  unitFallback: "the one run_unittests*.sh found"
+  suiteKey: "conformance-tests-script"
+  suiteHelp: "the conformance testing script, by path from the project root"
+  suiteFallback: "the one run_conformance_tests*.sh found"
+  prepareKey: "prepare-environment-script"
+  prepareHelp: "run on the build before every conformance testing script run, by path from the project root - optional"
+  prepareFallback: "the one prepare_environment*.sh found, else none"
+  executionKey: "testing-scripts-run-on"
+  executionHelp: "what the testing scripts run on: the code itself, or a fresh copy"
+  originalMode: "in-place"
+  copyMode: "copy"
+  # Planning keys, help, modes and numeric examples shared across settings.
+  jobsKey: "parallel-jobs"
+  jobsHelp: "how many pulses run at once, on modules that share nothing"
+  oneJob: "1"
+  twoJobs: "2"
+  threeJobs: "3"
+  fourJobs: "4"
+  sixJobs: "6"
+  jobsFallback: "half this machine's cores, one to four"
+  modeKey: "pulse-mode"
+  modeHelp: "how work is cut into pulses: auto (planner groups up to max-specs-per-pulse) or module (one whole pulse per module)"
+  automaticMode: "auto"
+  moduleMode: "module"
+  specLimitKey: "max-specs-per-pulse"
+  specLimitHelp: "the most functional specs the planner groups into one pulse"
+  fiveSpecs: "5"
+  lineLimitKey: "max-lines-per-pulse"
+  lineLimitHelp: "the most lines of ***plain in one pulse before a group is split"
+  twoHundredLines: "200"
+  # Turn and command seconds, then compaction token examples.
+  turnKey: "turn-limit"
+  turnHelp: "seconds each agent turn has, for every role without its own - 0 for none"
+  timeoutKey: "command-timeout"
+  timeoutHelp: "seconds a command may run before it is stopped - an agent's own, and each test run, which counts as failed when stopped; TURRI_COMMAND_TIMEOUT wins over it"
+  tenMinutes: "600"
+  twentyMinutes: "1200"
+  compactKey: "compact-at"
+  compactHelp: "tokens of work an agent holds before it is compacted between turns"
+  tokens50k: "50000"
+  tokens100k: "100000"
+  tokens150k: "150000"
+  tokens200k: "200000"
+  # Rule exclusions and command access lists.
+  rulesKey: "rules-off"
+  rulesHelp: "***plain rules left out of the prompts of the agents that write ***plain"
+  listKind: "list"
+  emptyFallback: "none"
+  filesKey: "agent-env.files"
+  filesHelp: "dotenv files whose variables the agents' commands get"
+  variablesKey: "agent-env.vars"
+  variablesHelp: "variables from turri's environment the agents' commands get, by name"
+  toolchainHelp: "folders of this machine an agent's commands may read beside the usual ones"
+  # Debugging and retention help with megabyte examples.
+  debugHelp: "whether turri keeps what it writes for debugging it - agents' logs and sessions, pulse logs, outputs"
+  cacheKey: "cache-keep"
+  cacheHelp: "megabytes of package caches the project keeps; 0 keeps none"
+  cacheSmall: "1024"
+  cacheDefault: "4096"
+  cacheLarge: "16384"
+  ledgerKey: "ledger-keep"
+  ledgerHelp: "megabytes of the ledger - what turri did, as facts - the project keeps; 0 keeps none"
+  ledgerSmall: "50"
+  ledgerDefault: "100"
+  ledgerLarge: "500"
+  # Bundled rule location and key normalization.
+  bundleFolder: "genome"
+  rulesFolder: "rules"
+  underscorePattern: '/_/g'
+  normalizedSeparator: "-"
+  # Removal and boolean aliases. Validation names the key, then fallback, options or minimum.
+  removeValue: "unset"
+  blankValue: "${1} needs a value - or unset, for ${2}."
+  affirmative: "yes"
+  switchedOn: "on"
+  negative: "no"
+  switchedOff: "off"
+  invalidBoolean: "${1} is true or false."
+  invalidChoice: "${1} is one of ${2}."
+  optionSeparator: ", "
+  invalidNumber: "${1} is a whole number of at least ${2}."
+  # Model separators, numeric suffix exception, level list and rejected input.
+  levelSeparator: ":"
+  providerSeparator: "/"
+  numericSuffix: '/^\d+$/'
+  invalidLevel: "How hard it thinks is one of ${1}: ${2} is not."
+  modelUsage: "${1} is a model, provider/id - with :thinking if you like, such as :low."
+  invalidIdentifier: "A model is written provider/id, such as anthropic/claude-opus-5-5: ${1} is not."
+  unavailableModel: "${1} is not a model turri can reach here - sign in to its provider, or choose another."
+  # List split and refusal with key, rejected members and choices.
+  listSeparator: ","
+  invalidMembers: "Not one of ${1}'s: ${2}. It takes ${3}."
+  # Locate a setting block and keep trailing comments outside quoted spans.
+  mappingType: "object"
+  keyPrefix: "${1}:"
+  blankOrComment: '/^\s*(?:#|$)/'
+  indentation: '/^\s/'
+  lineBreak: "\n"
+  trailingComment: '/\s+#.*$/'
+  quotedSpans: "/\"[^\"]*\"|'[^']*'/g"
+  withComment: "${1}${2}"
+  # Match a commented key and continuation lines; terminate inserted text with LF.
+  examplePattern: '^#\s?${1}:'
+  patternSpecials: '/[.*+?^${}()|[\]\\]/g'
+  escapedMatch: '\$&'
+  exampleContinuation: '/^#\s{2,}\S/'
+  terminatedLine: "${1}\n"
+  appendedLine: "${1}${2}\n"
+  # Model suffix, key/value line, nesting and column-zero comment syntax.
+  textType: "string"
+  thinkingSuffix: ":${1}"
+  settingLine: "${1}: ${2}"
+  nestedSeparator: "."
+  rolesKey: "models"
+  commentMarker: "#"
+  # Match an escaped old key at line start during cleanup.
+  renamePattern: '^${1}(?=[ \t]*:)'
+  hyphenPattern: '/[-]/g'
+  escapedHyphen: '\-'
+  multiline: "m"
+  # Input hints use optional allowed values or numeric examples.
+  booleanHint: "true or false"
+  modelHint: "a model, provider/model-id[:thinking]"
+  pathHint: "a path from the project root"
+  listHint: "a list${1}"
+  memberHint: " of ${1}"
+  numberExampleHint: "a number - e.g. ${1}"
+  numberHint: "a number"
+  choiceHint: "one of ${1}"
+  # Lookup errors distinguish unknown keys, scope conflicts and file/key/value/type mismatches.
+  missingCode: "not-found"
+  missingMessage: "There is no setting ${1}."
+  scopeCode: "refused"
+  combinedScopes: "module and global cannot be given together: a module's config file is a project's."
+  globalModule: "module is a project's alone: a global one in ${1} is never read."
+  invalidCode: "config-invalid"
+  wrongKind: "${1}'s ${2} is ${3}: it takes ${4}."
+  wrongTag: "wrong"
+  encoding: "utf8"
+  # Role overrides identify the winning key, shadowed setting and edit command.
+  chatOverride: "models.chat"
+  codingOverride: "models.coding"
+  globalRoleNotice: "${1} is set in ${2} too, and wins over ${3} - change it with /settings --global ${4}."
+  roleNotice: "${1} is set too, and wins over ${2} - change it with /settings ${3}."
+  # Additive toolchains and notices for overriding project or module files.
+  toolchainsKey: "toolchains"
+  projectNotice: "${1} sets ${2} in this project, and wins over ${3} here - unset it with /settings ${4} unset to follow your global one."
+  moduleNotice: "${1} sets ${2} too, and wins for ${3}.plain and the modules built on it."
+  # Path choices: folder/name, module suffix, excluded folders and script or dotenv filters.
+  relativePath: "${1}/${2}"
+  moduleSuffix: ".plain"
+  excludedBuilds: "plain_modules"
+  excludedPackages: "node_modules"
+  unitPrefix: "run_unittests"
+  suitePrefix: "run_conformance_tests"
+  preparePrefix: "prepare_environment"
+  scriptSuffix: '/\.(sh|ps1)$/'
+  scriptFolder: "test_scripts"
+  dotenvPattern: '/^\.env(\..+)?$/'
+
+settingsFiles:
+  # Project and global files, home abbreviation and module filenames by name.
+  currentName: "config.turri.yaml"
+  homeFolder: ".turri"
+  guidanceName: "AGENTS.md"
+  homeDisplay: "~"
+  legacyName: "config.yaml"
+  currentModule: "config.turri.${1}.yaml"
+  legacyModule: "config.${1}.yaml"
+  # Active naming scheme detection and module extraction.
+  legacyModulePattern: '/^config\.(?!turri(?:\.|$))(.+)\.yaml$/'
+  currentPattern: '/^config\.turri(?:\..+)?\.yaml$/'
+  modulePattern: '/^config\.turri\.(.+)\.yaml$/'
+  # Rename the old launch key by matching its escaped spelling on eligible lines and files.
+  obsoleteKey: "release-after-pulse"
+  replacementKey: "launch-after-pulse"
+  keyPattern: '^${1}(?=[ \t]*:)'
+  hyphenPattern: '/[-]/g'
+  escapedHyphen: '\-'
+  multiline: "m"
+  migrationFiles: '/^config\.turri(\.[^.]+)?\.yaml$/'
+
+# YAML document classification, object type check and file encoding.
+settingsDocuments:
+  emptyTag: "empty"
+  objectType: "object"
+  nonMappingTag: "non-mapping"
+  mappingTag: "mapping"
+  invalidTag: "invalid"
+  encoding: "utf8"
+
+modelSelection:
+  # Default levels and roles with judge or conversation inheritance.
+  lowThinking: "low"
+  mediumThinking: "medium"
+  testReviewerRole: "test-reviewer"
+  chatRole: "chat"
+  sentinelRole: "sentinel"
+  plannerRole: "planner"
+  # String choice joins identifier and optional thinking suffix.
+  choiceType: "string"
+  formattedChoice: "${1}${2}"
+  levelSuffix: ":${1}"
+  levelSeparator: ":"
+  # Role lookup prefix and roles with separate resolution rules.
+  rolePrefix: "models."
+  defaultRole: "default"
+  codingRole: "coding"
+  debuggerRole: "debugger"
+  # Structured model choice, turn limit and role name normalization.
+  mappingType: "object"
+  limitKey: "turn-limit"
+  limitType: "number"
+  underscorePattern: '/_/g'
+  normalizedSeparator: "-"
+
+moduleSettings:
+  # Competing base files: module and joined filenames, module and proposed filename.
+  stripExtension: '/\.plain$/'
+  fileSeparator: ", "
+  ambiguousBases: "${1}.plain builds on base modules that each have a config file of their own - ${2} - and a module built on others "
+  ownFileRemedy: "takes theirs, so which builds ${1}.plain cannot be told. Give ${2}.plain its own ${3}, "
+  singleBaseRemedy: "or keep only one of them."
+  # Resolve base references from leading YAML frontmatter.
+  localPrefix: '/^\.\//'
+  extension: ".plain"
+  sourceName: "${1}.plain"
+  headerPattern: '/^-{3,}[ \t]*\n(?:([\s\S]*?)\n)?-{3,}[ \t]*(?:\n|$)/'
+  encoding: "utf8"
+  referenceType: "string"
+
+settingsReader:
+  # Accepted value types and script execution modes.
+  numberType: "number"
+  booleanType: "boolean"
+  copyMode: "copy"
+  originalMode: "in-place"
+  mappingType: "object"
+  textType: "string"
+  # Three-part file stamp and top-level key spelling.
+  fileStamp: "${1}:${2}:${3}"
+  underscorePattern: '/_/g'
+  normalizedSeparator: "-"
+  # Sentinel confirmation and pulse planning choices.
+  askFirst: "ask"
+  automaticMode: "auto"
+  moduleMode: "module"
+
+settingsVocabulary:
+  # Recognized final thinking levels.
+  thinkingOff: "off"
+  thinkingMinimal: "minimal"
+  thinkingLow: "low"
+  thinkingMedium: "medium"
+  thinkingHigh: "high"
+  thinkingExtraHigh: "xhigh"
+  thinkingMax: "max"
+  # Model roles in declaration order.
+  chatRole: "chat"
+  sentinelRole: "sentinel"
+  plannerRole: "planner"
+  diagnosisRole: "diagnosis"
+  launchRole: "launch"
+  codingRole: "coding"
+  conformanceRole: "conformance"
+  reviewerRole: "reviewer"
+  testReviewerRole: "test-reviewer"
+  arbiterRole: "arbiter"
+  debuggerRole: "debugger"
+  # Top-level keys for model selection and pulse controls.
+  moduleKey: "module"
+  harnessKey: "harness-model"
+  codingKey: "coding-model"
+  judgeKey: "judge-model"
+  reviewKey: "review"
+  mutationKey: "mutation-testing"
+  stopKey: "allow-to-stop-jobs"
+  launchKey: "launch-after-pulse"
+  # Test, folder and script keys.
+  testsKey: "test-dir"
+  conformanceKey: "conformance-tests"
+  captureTestsKey: "capture-conformance"
+  seedKey: "base-folder"
+  destinationKey: "build-into"
+  sourceKey: "capture-from"
+  unitScriptKey: "unittests-script"
+  suiteScriptKey: "conformance-tests-script"
+  prepareScriptKey: "prepare-environment-script"
+  runLocationKey: "testing-scripts-run-on"
+  # Planning, agent access, retention and limit keys; string type for text values.
+  jobsKey: "parallel-jobs"
+  rulesKey: "rules-off"
+  compactKey: "compact-at"
+  modeKey: "pulse-mode"
+  specLimitKey: "max-specs-per-pulse"
+  lineLimitKey: "max-lines-per-pulse"
+  environmentKey: "agent-env"
+  toolchainsKey: "toolchains"
+  ledgerKey: "ledger-keep"
+  debugKey: "debug"
+  cacheKey: "cache-keep"
+  rolesKey: "models"
+  turnKey: "turn-limit"
+  timeoutKey: "command-timeout"
+  textType: "string"
+
+starterSettings:
+  # Starter model choices, harness thinking, sentinel and test execution defaults.
+  harnessModel: "anthropic/claude-opus-5-5"
+  codingModel: "google/gemini-3.1-flash-lite"
+  strongModel: "google/gemini-3.1-pro-preview"
+  harnessThinking: "medium"
+  sentinelMode: "ask"
+  scriptMode: "in-place"
+  # Role example: pad the entry, join model and thinking fields, add the description.
+  paddedEntry: "${1} "
+  modelField: "model: ${1}"
+  thinkingField: "thinking: ${1}"
+  fieldSeparator: ", "
+  annotatedEntry: "${1}# ${2}"
+  roleExample: "#   ${1}: { ${2} }"
+  # Model and level pairs, then aligned setting lines with comments.
+  harnessLine: "harness-model: ${1}:${2}"
+  codingLine: "coding-model: ${1}:${2}"
+  harnessComment: "${1}# you talk to it: it writes the memento and plans the work"
+  codingComment: "${1}# it writes the code"
+  lineBreak: "\n"
+  # Locate existing model blocks by key and indentation.
+  harnessKey: "harness-model"
+  codingKey: "coding-model"
+  keyPrefix: "${1}:"
+  continuation: '/^\s+\S/'
+  # Starter introduction and override instructions.
+  modelIntro: "# Any model pi supports works (https://pi.dev): a capable one to talk to, a smaller, cheaper one for the coding."
+  thinkingIntro: "# The :level is how hard each thinks - off, minimal, low, medium, high, xhigh or max. The reviews and judges run on the"
+  reviewThinking: "# coding model but think medium, as models: below shows."
+  settingsIntro: "# Every other setting is written out below with the value turri uses for it, so the file says how the project is"
+  optionalIntro: "# built: change one to change it. The optional ones, which have no value of their own, are commented out - uncomment"
+  settingsReference: "# one to use it. docs/config.md has them all."
+  # Conformance and capture defaults.
+  conformanceIntro: "# Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of"
+  conformanceCost: "# their test plain files, run with the whole suite as more lands. They make each change take about twice as long."
+  conformanceSwitch: "# false: none - no scenarios written or tested. /conform in the chat turns them on, or true here."
+  conformanceLine: "conformance-tests: false"
+  captureIntro: "# Whether /capture writes ***test reqs***, testing scenarios and a conformance testing script (default: true; false skips them)."
+  captureExample: "# capture-conformance: true"
+  # Each active setting line takes its starter value.
+  reviewIntro: "# Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter."
+  reviewLine: "review: ${1}"
+  mutationIntro: "# Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),"
+  mutationScope: "# to see that a test catches it - on a copy of the code, or in place and put back after."
+  mutationLine: "mutation-testing: ${1}"
+  stopIntro: "# Whether turri stops a running pulse the memento has moved on from. false: it lands, the change regenerated on top."
+  stopLine: "allow-to-stop-jobs: ${1}"
+  launchIntro: "# Whether every pulse that lands code is launched, in the background, as the project's launch guidance says."
+  launchLine: "launch-after-pulse: ${1}"
+  sentinelIntro: "# Whether a chat of its own, the sentinel, checks every pulse that finishes - and, with launch-after-pulse, tests what"
+  sentinelPrompt: "# was launched - and tells you in the chat you are in when something needs you. ask: you are asked, with what it does,"
+  sentinelOptions: "# before it first opens in a session; true: it opens without asking; false: none."
+  sentinelLine: "sentinel: ${1}"
+  # Script location and limits on time, jobs, context and pulse size.
+  scriptIntro: "# What the testing scripts run on: in-place - the code itself; copy - a fresh copy of it."
+  scriptLine: "testing-scripts-run-on: ${1}"
+  turnIntro: "# Seconds each agent turn has, for every role without its own; 0 for none."
+  turnLine: "turn-limit: ${1}"
+  timeoutIntro: "# Seconds a command may run before it is stopped - an agent's own, and each run of a testing script, which counts as"
+  timeoutOverride: "# failed when stopped. Raise it for a suite that installs or builds a lot on every run. TURRI_COMMAND_TIMEOUT wins over it."
+  timeoutLine: "command-timeout: ${1}"
+  jobsIntro: "# How many pulses run at once, on modules that share nothing - half this machine's cores, one to four."
+  jobsLine: "parallel-jobs: ${1}"
+  compactIntro: "# Tokens of work an agent holds before it is compacted between turns; at least 1000."
+  compactLine: "compact-at: ${1}"
+  pulseIntro: "# How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its"
+  pulseSplit: "# functional specs with the definitions they bring - before a group is split again."
+  moduleMode: "# Set pulse-mode to module to regenerate each module in one whole pulse, skipping the planner."
+  pulseExample: "# pulse-mode: auto"
+  specLimitLine: "max-specs-per-pulse: ${1}"
+  lineLimitLine: "max-lines-per-pulse: ${1}"
+  # Initial rule exclusions and agent access settings.
+  rulesIntro: "# Rules left out of the memento-writing agents' prompts - the files of genome/rules/, without .md. The integration rules"
+  integrationRules: "# are left out to start with: take one out of this list when this project writes an integration against a REST API."
+  rulesLine: "rules-off: [integration-embedded, integration-embedded-testing, integration-standalone]"
+  environmentIntro: "# Credentials the agents' commands need while they work: dotenv files by path, and variables from turri's"
+  environmentExample: "# environment by name - files: [.env], vars: [MY_SERVICE_API_KEY]. Their values are masked in everything an agent is shown."
+  environmentLine: "agent-env:"
+  filesLine: "  files: []"
+  variablesLine: "  vars: []"
+  toolchainsIntro: "# Folders of this machine an agent's commands may read beside the usual ones - a toolchain somewhere unusual: [/srv/zig]."
+  toolchainsLine: "toolchains: []"
+  # Retention budgets and debug switch.
+  ledgerIntro: "# Megabytes of the ledger - what turri did, as facts, in .turri/ledger, never committed - the project keeps; past it,"
+  ledgerPruning: "# the oldest runs' are pruned. 0 keeps none."
+  ledgerLine: "ledger-keep: ${1}"
+  cacheIntro: "# Megabytes of package caches - npm's, pip's, Maven's... in plain_modules/.turri/cache - the project keeps; past it,"
+  cachePruning: "# the least recently written are removed. 0 keeps none."
+  cacheLine: "cache-keep: ${1}"
+  debugIntro: "# Whether turri keeps what it writes for debugging it: every agent's whole log and session, each pulse's log, the"
+  debugOverride: "# test runs' outputs, the agents' temporary files. Off, only what turri reads to work is kept. TURRI_DEBUG=1 for one run."
+  debugLine: "debug: ${1}"
+  # Script discovery, checks and example paths.
+  scriptsIntro: "# The testing scripts, by path from the project root - written here by the skill that writes them. One not named is"
+  scriptSearch: "# looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the"
+  staticChecks: "# linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare"
+  preparation: "# script, optional, runs on the build before every conformance testing script run."
+  unitExample: "# unittests-script: test_scripts/run_unittests_python.sh"
+  suiteExample: "# conformance-tests-script: test_scripts/run_conformance_tests_python.sh"
+  prepareExample: "# prepare-environment-script: test_scripts/prepare_environment_python.sh"
+  # Optional module, test root, seed, build and capture paths.
+  moduleIntro: "# Optional: the .plain file turri regenerate builds when none is named."
+  moduleExample: "# module: app.plain"
+  testsIntro: "# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder"
+  testsLayout: "# per module in it: tests/<module>/<func-id>.plain. Without it, tests."
+  testsExample: "# test-dir: tests"
+  seedIntro: "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is"
+  seedCopy: "# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it."
+  seedExample: "# base-folder: existing-app"
+  buildIntro: "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code"
+  buildState: "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in"
+  buildConflict: "# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored."
+  buildExample: "# build-into: .."
+  sourceIntro: "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures"
+  sourceCopy: "# it, and capture copies resources and recognised development infrastructure into base/, named as base-folder."
+  sourceExample: "# capture-from: .."
+  # Judge example takes the strong model; role examples pair a choice with its explanation.
+  judgeIntro: "# Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,"
+  choiceFormats: "# provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max."
+  judgeExample: "# judge-model: ${1}:high"
+  rolesIntro: "# Optional: each agent role's own model, thinking and turn limit. Without it, every role runs on coding-model and the"
+  roleDefaults: "# conversation's side on harness-model, each thinking as written here. What an entry leaves out it takes from default."
+  rolesExample: "# models:"
+  defaultExample: "#   default: ${1}"
+  chatComment: "${1}# the conversation - as harness-model, which it wins over"
+  chatExample: "#   chat: ${1}"
+  sentinelComment: "${1}# the sentinel: checks every finished pulse and tests what is launched"
+  sentinelExample: "#   sentinel: ${1}"
+  plannerRole: "planner"
+  plannerDescription: "cuts the work into pulses"
+  diagnosisRole: "diagnosis"
+  diagnosisDescription: "looks into a pulse that failed for good"
+  launchRole: "launch"
+  launchDescription: "the launch agent: turri launch's, the chat's and launch-after-pulse's"
+  codingRoleComment: "${1}# as coding-model, which it wins over"
+  codingExample: "#   coding: { model: ${1}, thinking: ${2}, turn-limit: 180 }"
+  conformanceRole: "conformance"
+  conformanceDescription: "writes the conformance tests, and fixes the code they find wrong"
+  reviewerRole: "reviewer"
+  reviewerDescription: "reviews the code and its unit tests"
+  testReviewerRole: "test-reviewer"
+  testReviewerDescription: "reviews the conformance tests - unnamed, on judge-model"
+  arbiterRole: "arbiter"
+  arbiterDescription: "weighs a second review"
+  debuggerRole: "debugger"
+  debuggerDescription: "a fresh look at tests that keep failing the same way"
+  # Legacy key normalization and role choice updates from identifier and level.
+  oldModelKey: "model"
+  underscorePattern: '/_/g'
+  normalizedSeparator: "-"
+  encoding: "utf8"
+  chatRole: "chat"
+  modelChoice: "${1}:${2}"
+  codingRole: "coding"
+  roleKey: "models.${1}"
+  # Find active or commented settings by key; defer to global settings or supply a local path.
+  activeLine: '^${1}:.*$'
+  multiline: "m"
+  globalComment: "# ${1}: your global ${2}'s - set it here to override it for this project"
+  commentedLine: '^# ${1}:.*$'
+  pathLine: "${1}: ${2}"
+
+settingsLayers:
+  # Default skill choice and project properties excluded from module overrides.
+  harnessChoice: "harness"
+  moduleProperty: "module"
+  buildProperty: "buildInto"
+  captureProperty: "captureFrom"
+  harnessProperty: "harnessModel"
+  jobsProperty: "parallelJobs"
+  rulesProperty: "rulesOff"
+  compactProperty: "compactAt"
+  ledgerProperty: "ledgerKeep"
+  debugProperty: "debug"
+  cacheProperty: "cacheKeep"
+  # Additive grants, debug switch spellings, parent path and default test folder.
+  toolchainsProperty: "toolchains"
+  environmentProperty: "agentEnv"
+  debugZero: "0"
+  debugFalse: "false"
+  parentPath: ".."
+  enabledText: "true"
+  testFolder: "tests"
+
+conformanceSwitch:
+  # Disabled-testing refusal, in concatenation order.
+  disabled: "Conformance tests are off for this project (conformance-tests: false, or unset), and turning them on is the person's "
+  decision: "decision: they make each change take about twice as long, and the person keeps them off to iterate fast. Tell the "
+  guidance: "person, in a line or two, why you want conformance tests here; they decide, and turn them on with /conform - which "
+  alternatives: "also starts them - or /settings conformance-tests true. Nothing was started."
+  # Settings file encoding and chat guidance prompt.
+  encoding: "utf8"
+  prompt: "chat/conformance-switch"
+
+# Shared error marker, public name and recognized value type.
+projectErrors:
+  marker: "turri.error"
+  name: "TurriError"
+  valueType: "object"
+
+moduleChecks:
+  # Base lookup cache and source normalization.
+  baseLookup: "baseOf\u0000${1}"
+  encoding: "utf8"
+  windowsBreak: "\r\n"
+  lineBreak: "\n"
+  localPrefix: '/^\.\//'
+  # Disabled testing lists module:spec labels.
+  disabledWarning: "its scenarios are not tested - ${1}: conformance tests are off (conformance-tests: false, or unset). /conform in the chat turns them on, or conformance-tests: true in config.turri.yaml."
+  specLabel: "${1}:${2}"
+  labelSeparator: ", "
+  # Cache key and warning for a base, dependent tip and its missing prerequisites.
+  gapLookup: "testingGap\u0000${1}\u0000${2}"
+  cacheSeparator: "\u0000"
+  inheritedGap: "${1}'s conformance tests are written in ${2}, which builds on it: ${3}"
+
+projectOpening:
+  # Project markers and hidden entry prefix.
+  childFolder: "plain"
+  primarySettings: "config.turri.yaml"
+  moduleSettings: '/^config\.turri\..+\.yaml$/'
+  sourceSuffix: ".plain"
+  hiddenPrefix: "."
+  # Discovery outcomes for a child, project, matching codebase, no match or proposed setup.
+  childTag: "plain-folder"
+  projectTag: "project"
+  codebaseTag: "built-into"
+  absentTag: "none"
+  setupTag: "set-up"
+  # No setup: occupied child path or no codebase for an in-place build.
+  occupiedChild: "${1} holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there."
+  emptyStart: "This folder holds no codebase to build into - --in-place does nothing here."
+  # Redirection names the project and optionally its relation to a codebase.
+  childNotice: "turri runs in ${1}, this folder's project${2}."
+  relationship: ", which ${1} ${2}"
+  buildVerb: "builds into"
+  captureVerb: "is captured from"
+  sameFolder: "it"
+  codebaseNotice: "turri runs in ${1}, the project that ${2} ${3}."
+  noticeSeparator: " "
+  parentPath: ".."
+  # New project path, optional error and global model hint.
+  setupFailure: "turri could not set up a project in ${1}: ${2}"
+  inPlaceSetup: "turri set this codebase's project up in ${1} and runs there: it builds into the codebase (build-into: ..), on the code already in it."
+  separateSetup: "turri set this codebase's project up in ${1} and runs there: it is captured from the codebase (capture-from: ..) and regenerated in plain_modules/, the codebase never written - turri --in-place builds into it instead."
+  loginHint: " Your global config names no models yet - turri login --global sets them."
+  # Switch refusal: absent capture or existing builds (output folder, target, modules, verb, removal folder).
+  noCapture: "It is captured from no codebase (capture-from:), so there is none to build into: name the folder in build-into: to build there."
+  codeFolder: "code"
+  separateBuilds: "It goes on building in ${1}/, not into ${2}: ${3} ${4} built there already - remove ${5}/ to build into the codebase from the start."
+  moduleSeparator: ", "
+  singularVerb: "is"
+  pluralVerb: "are"
+  # Target and error on failure, configured path on success.
+  switchFailure: "It could not be made to build into ${1}: ${2}"
+  switchSuccess: "It builds into the codebase now (build-into: ${1}), on the code already in it."
+
+projectPaths:
+  # Record and history basenames.
+  record: ".turri.json"
+  notes: ".turri-notes.md"
+  baseRecord: ".turri-base.json"
+  codeMap: ".turri-codemap.json"
+  removalRecord: ".turri-take-out.json"
+  history: ".plaingit"
+  # Containment checks use parent plus native separator; display uses slash.
+  parent: ".."
+  parentPrefix: "..${1}"
+  displaySeparator: "/"
+  # Output and state roots, settings lookup and migration identity for project and target.
+  modules: "plain_modules"
+  state: ".turri"
+  settings: "config.turri.yaml"
+  legacySettings: "config.yaml"
+  encoding: "utf8"
+  buildKey: "build-into"
+  pathType: "string"
+  migrationPair: "${1}\u0000${2}"
+  # Project search marker and standard scratch, build, test and launch names.
+  ignoreFile: ".gitignore"
+  code: "code"
+  settingsPattern: '/^config\..+\.yaml$/'
+  tests: "tests"
+  launches: "dist"
+  skillRuns: "runs"
+  # Scratch ignore file header and ordered exclusions and exceptions.
+  ignoreIntro: "# turri's own folder. What it keeps for this machine alone - the ledger, sessions, caches, logs, its histories - is"
+  ignorePolicy: "# ignored; what is the project's work is committed, so a clone goes on where the work left off: the project's own"
+  ignoreExceptions: "# skills, and the records and notes of the code a build-into: folder holds."
+  ignoreAll: "*"
+  keepIgnoreFile: "!.gitignore"
+  keepSkills: "!skills/"
+  keepSkillFiles: "!skills/**"
+  keepBuildState: "!build-into/"
+  keepPlace: "!build-into/place.json"
+  keepCode: "!build-into/code/"
+  keepCodeRecords: "!build-into/code/**"
+  keepTests: "!build-into/tests/"
+  keepTestRecords: "!build-into/tests/**"
+  lineBreak: "\n"
+  # Earlier ignore texts eligible for replacement and session subfolder.
+  originalIgnore: "*\n"
+  skillsIgnore: "*\n!skills/\n!skills/**\n"
+  sessions: "sessions"
+
+buildDestination:
+  # Build state names and saved place format; serialized JSON ends in LF.
+  stateFolder: "build-into"
+  placeFile: "place.json"
+  testsFolder: "tests"
+  encoding: "utf8"
+  savedTextType: "string"
+  savedJson: "${1}\n"
+  codeFolder: "code"
+  # Git options, separate history, root exclusions and empty scope.
+  configFlag: "-c"
+  lineEndingOption: "core.autocrlf=false"
+  historyFolder: "history"
+  excludeHistory: "/history/"
+  excludeRootEntry: "/${1}"
+  excludeRepository: "/.git/"
+  excludeProject: "/${1}/"
+  rootScope: "."
+  # Current and legacy work markers; commit alone or commit plus scope.
+  workMarker: "turri-work-under-way"
+  legacyMarker: "work-under-way"
+  rootTree: "${1}^{tree}"
+  scopedTree: "${1}:${2}"
+  repository: ".git"
+  # Target path and status, conflicting seed, or built modules, verb, old folders and new target.
+  invalidTarget: "the folder it builds into, ${1} (build-into:), is ${2} - nothing is built until it is"
+  notDirectory: "not a folder"
+  absent: "not there"
+  seedConflict: "build-into: and base-folder: are both set - the folder built into is what the code starts from, so take base-folder: out (it is ignored only when build-into: names the codebase capture-from: does)"
+  separateBuilds: "${1} ${2} built in ${3}/, before build-into: was set - remove ${4}/ to build into ${5} from the start"
+  moduleSeparator: ", "
+  singularVerb: "is"
+  pluralVerb: "are"
+
+sourceChecks:
+  # Old syntax detection and conversion suggestion for the named source.
+  obsoleteSyntax: "is not allowed in a module file; test scenarios live in test plain files"
+  conversionStart: "${1} is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, "
+  conversionEnd: "proposing func-ids and test plain files, and asks you before writing anything."
+  # Wrong extension, usage category and missing file.
+  wrongExtension: "Not a ${1} file."
+  usageError: "UsageError"
+  missingFile: "File does not exist."
+  # Link clash count and plural suffix; each detail names a label and joined targets.
+  clashCount: "${1} link text${2} naming more than one file"
+  pluralSuffix: "s"
+  clashDetail: "[${1}] links ${2} - one link text names one file in a module, its scenarios included: give each file a text of its own"
+  targetSeparator: " and "
+  defaultError: "Error"
+  # Misplaced-file summary and path/problem pairs.
+  directory: "${1}/"
+  listSeparator: ", "
+  misplacedCount: "${1} test plain file${2} outside a module's folder"
+  placementDetail: "${1} - ${2}"
+  # Report indentation, columns and scenario counts.
+  indentedLine: "        ${1}"
+  columnSeparator: "  "
+  conformanceCount: "${1} conformance"
+  acceptanceCount: "${1} acceptance"
+  noScenarios: "no scenarios - not tested"
+  directorySuffix: "/"
+  # Status lines take name and detail; passing modules include count, suffix and optional bases.
+  baseList: ", base ${1}"
+  emptyPass: "PASS  ${1}  no functional specs yet${2}"
+  pass: "PASS  ${1}  ${2} functional spec${3}${4}"
+  noTestFile: "no test plain file"
+  warning: "WARN  ${1}  ${2}"
+  failure: "FAIL  ${1}  ${2}"
+  lineBreak: "\n"
+
+sourceGraph:
+  # Template lookup source, compound identifiers and import directory.
+  lookupSource: "project${1}"
+  identityPrefix: "${1}\u0000"
+  identityPair: "${1}\u0000${2}"
+  importFolder: "template"
+  # Source encoding and line endings.
+  encoding: "utf8"
+  windowsBreak: "\r\n"
+  lineBreak: "\n"
+  # Spec label, heading and linked target; binding error names file, module and spec.
+  specLabel: "${1}:${2}"
+  headingKind: "heading"
+  headingText: "# ${1}"
+  linkTarget: "](${1})"
+  unboundFile: "${1} binds to ${2}:${3}, and there is no such functional spec"
+  # Source fragments and line/list boundaries.
+  joinedFragments: "${1}${2}"
+  splitLines: '/\r?\n/'
+  bulletPrefix: '/^[-*+]\s+/'
+
+agentGuidance:
+  # Candidate filenames in preference order; text decoding and repository boundary.
+  overrideFile: "AGENTS.override.md"
+  standardFile: "AGENTS.md"
+  alternateFile: "AGENTS.MD"
+  encoding: "utf8"
+  leadingBom: '/^\uFEFF/'
+  repository: ".git"
+  # Unescaped path and content, separation between files and shared prompt name.
+  fileBlock: "<agents-md path=\"${1}\">\n${2}\n</agents-md>"
+  fileSeparator: "\n\n"
+  prompt: "agents-guidance"
+
+# Inventory stamp: path, modification time and size, or the missing path alone.
+fileInventory:
+  presentStamp: "${1}:${2}:${3}"
+  missingStamp: "${1}:gone"
+  separator: "\n"
+
+# Stack inspection source suffix, joined requirements and tool needing a JDK probe.
+stackInspection:
+  sourceSuffix: ".plain"
+  requirementSeparator: "\n"
+  javaCommand: "java"
+
+buildChain:
+  # Missing base name and joined search paths.
+  missingBase: "Base module '${1}' not found in: ${2}"
+  pathSeparator: ", "
+  # Five-part cache identity for the source and its lookup, build and parse context.
+  chainIdentity: "chain\u0000${1}\u0000${2}\u0000${3}\u0000${4}\u0000${5}"
+  identitySeparator: "\u0000"
+  # Cycle report and chain separator.
+  circularBase: "Circular base: ${1}"
+  cycleSeparator: " -> "
+  # Source decoding and template directory.
+  encoding: "utf8"
+  windowsBreak: "\r\n"
+  lineBreak: "\n"
+  importFolder: "template"
+  # Discovery stamp combines configured path and file stamps; normalize local references.
+  discoveryStamp: "${1}\n${2}"
+  fileStamp: "${1}:${2}:${3}"
+  missingStamp: "${1}:gone"
+  localPrefix: '/^\.\//'
+  joinedName: "${1}${2}"
+
+scenarioPlacement:
+  # Test file decoding, binding type, directory lookup stand-in and display separator.
+  encoding: "utf8"
+  windowsBreak: "\r\n"
+  lineBreak: "\n"
+  bindingType: "string"
+  lookupFile: "x.plain"
+  separator: "/"
+  # Refuse a test path as module input, naming the owner and module or spec alternative when known.
+  projectFolder: "`${1}` is the test folder of the project, which holds the test plain files; name a module's .plain file."
+  moduleFolder: "`${1}` is the test folder of `${2}`; name `${3}.plain`."
+  ownerUnknown: "`${1}` is in the test folder, where test plain files are; name a module's .plain file."
+  ownerKnown: "`${1}` is a test plain file of `${2}`; name `${3}.plain`, or `${4}:${5}` for that one functional spec."
+  # Placement repairs use a destination with trailing slash, declared module and current folder owner.
+  destination: "${1}/"
+  noFolder: "move it to the folder of its module, in the test folder"
+  knownDestination: "move it to ${1} (its module: ${2})"
+  unknownModule: "no module ${1}"
+  unknownFolder: "no module ${1}; module: ${2} is in ${3}"
+  wrongOwner: "its module: is ${1}, not ${2}; move it to ${3}"
+  wrongRoot: "move it to ${1} (the test folder configured for ${2})"
+
+testingScripts:
+  # Automatic filename filters, search folder and prohibited generated tree.
+  unitPattern: '/^run_unit_?tests[^/]*\.sh$/i'
+  conformancePattern: '/^run_conformance_?tests[^/]*\.sh$/i'
+  preparationPattern: '/^prepare_environment[^/]*\.sh$/i'
+  searchFolder: "test_scripts"
+  excludedFolder: "plain_modules"
+  # Preparation and unit labels; configuration precedence and alternate module scope.
+  prepareKind: "prepare"
+  precedence: "${1} (over ${2})"
+  moduleSettings: "the module's own config.turri.<module>.yaml"
+  alternativeSettings: "${1} - or the module's own config.turri.<module>.yaml"
+  unitKind: "unit"
+  # Explicit path problems name the settings file, path and script label.
+  unsafePath: "${1} names ${2} as the ${3}, inside plain_modules - where agents write, so it is not used."
+  missingPath: "${1} names ${2} as the ${3}, and there is no such file."
+  # Ambiguity names the search folder, candidate list, settings location and applicable key.
+  ambiguousChoice: "${1} holds ${2} - name the one to use in ${3}."
+  rootLabel: "The project root"
+  folderLabel: "${1}/"
+  candidateSeparator: ", "
+  ambiguousSetting: "${1} holds ${2} - name the one to use in ${3}, as ${4}:."
+  # When no module settings apply, list the other files and their script choices.
+  namedChoice: "${1} names ${2}"
+  projectOnly: "No module config file applies here, so ${1} alone is read - the modules' own are ${2}${3}. "
+  extraChoices: ", and ${1}"
+  choiceSeparator: "; "
+  overrideHint: "A module takes its own config.turri.<module>.yaml, else the one of a base module: name its scripts in its own file - in the chat, the settings tool with module."
+  noteSeparator: " "
+  # Authoring skill, script prefix and display label for each test kind.
+  unitSkill: "implement-unit-testing-script"
+  unitPrefix: "run_unittests"
+  unitLabel: "unit testing script"
+  conformanceSkill: "implement-conformance-testing-script"
+  conformancePrefix: "run_conformance_tests"
+  conformanceLabel: "conformance testing script"
+  # Build refusal gives module, script label and test kind. Repair names skill, folder, prefix and settings.
+  missingScript: "Stopped before building ${1}: it has no ${2}, so nothing can decide when its ${3} tests pass."
+  conformanceKind: "conformance"
+  repairHeading: "What to change in the project:"
+  authorScript: "- Add one with the `${1}` skill: it writes `${2}/${3}_<language>.sh`."
+  configuredSearch: "- It is looked for in `${1}` at the project root (`${2}: <path>`) - or the module's own"
+  inheritedSearch: "  `config.turri.<module>.yaml` beside it, or the one of a base module - then in the root,"
+  fallbackSearch: "  then in `${1}/` - one ${2}*.sh in either folder is used."
+  retry: "Then build again."
+  lineBreak: "\n"
+  errorName: "MissingTestScriptError"
+
+scenarioPlanning:
+  # Normalize source and import paths before stack lookup.
+  encoding: "utf8"
+  windowsBreak: "\r\n"
+  lineBreak: "\n"
+  localPrefix: '/^\.\//'
+  pathSeparator: "/"
+  # Excluded kind and stack, module filename and conformance template from kind and stack.
+  languageKind: "lang"
+  commonStack: "common"
+  moduleFile: "${1}.plain"
+  stackTemplate: "stdlib/${1}/conformance/${2}"
+  # Module:spec labels and remaining count beyond the displayed list.
+  specLabel: "${1}:${2}"
+  labelSeparator: ", "
+  remainingCount: "${1} and ${2} more"
+  # Prerequisite actions and step names.
+  writeScript: "write the conformance testing script with the implement-conformance-testing-script skill"
+  importTemplate: "import the stack's conformance template, ${1}"
+  writeRequirements: "write the module's own ***test reqs***"
+  requirementsStep: "test reqs"
+  scriptStep: "conformance testing script"
+  # Missing requirements: module, affected specs, next action and optional follow-up.
+  missingRequirements: "${1} has scenarios to test - ${2} - but no ***test reqs***, so its conformance tests cannot be written - the test reqs are "
+  requirementsRemedy: "the first step of adding tests. Next step: ${1}${2}."
+  followUp: "; then ${1}"
+  requirementsSummary: "scenarios not tested: no test reqs"
+  # Missing script: module, affected specs, next action and optional discovery note.
+  missingScript: "${1} has scenarios to test - ${2} - and ***test reqs*** but no conformance testing script, so nothing can run its conformance "
+  scriptRemedy: "tests - the script is the second step of adding tests. Next step: ${1}.${2}"
+  discoveryNote: " ${1}"
+  scriptSummary: "scenarios not tested: no conformance testing script"
+  # Scenario path takes test root and module. Plan combines optional introduction and ordered actions.
+  projectRoot: "."
+  scenariosStep: "scenarios"
+  writeScenarios: "write the scenarios, each functional spec's in ${1}/${2}/<func-id>.plain, then regenerate"
+  planIntro: "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. "
+  nextAction: "${1}Next step: ${2}."
+  stepSeparator: "; then "

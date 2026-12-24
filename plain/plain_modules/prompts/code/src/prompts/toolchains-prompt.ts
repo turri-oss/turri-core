@@ -1,0 +1,23 @@
+// :Prompts:
+// func-id: describe-toolchains
+import { languagesOnMachine } from "../system/index.ts";
+import { formatPrompt } from "./prompts.ts";
+
+function formatLanguageList(list: Array<{ language: string; commands: string[] }>): string {
+  return list.map((entry) => `${entry.language} (${entry.commands.join(", ")})`).join(", ");
+}
+
+/**
+ * What a memento-writing agent and the conversation are told of this machine before a stack is chosen: the languages it
+ * can build now. The agents install nothing, so a stack in a language the machine lacks stops at its first build -
+ * offering one is offering a project that cannot be regenerated here until the person installs it.
+ */
+export function toolchainsBlock(has?: (command: string) => boolean): string {
+  const { ready, missing } = languagesOnMachine(has);
+  return formatPrompt("agent/toolchains", {
+    ready: formatLanguageList(ready),
+    anyReady: ready.length > 0,
+    missing: formatLanguageList(missing),
+    anyMissing: missing.length > 0,
+  });
+}

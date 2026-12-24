@@ -1,0 +1,9 @@
+---
+module: project
+func_id: forget-chats
+---
+
+***conformance tests***
+
+# keep-adopted-session
+After adopting run `old` with chat `a` then closing chat `b` of the only remaining run `new`, :Project: leaves conversation `a`, deletes `b` and removes the ledger.

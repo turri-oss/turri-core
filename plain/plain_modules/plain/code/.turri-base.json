@@ -1,6 +1,6 @@
 {
   "folder": "base",
-  "hash": "5074136a59cc0c960a128b6ed502e78a73bc9ad9ca4f3e4d1cf0eb03955d3622",
+  "hash": "4fb4fc3e5b35b61b506f77c19b4cae22f0b42a82cbcead32302578ecb13cb2fd",
   "files": [
     ".agents/skills/LICENSE-mattpocock-skills",
     ".agents/skills/domain-modeling/ADR-FORMAT.md",
@@ -187,8 +187,6 @@
     "genome/prompts/regenerate/testing-again.md",
     "genome/prompts/regenerate/testing-draft.md",
     "genome/prompts/regenerate/testing-removed-tests.md",
-    "genome/prompts/regenerate/tests-folder-none.md",
-    "genome/prompts/regenerate/tests-folder.md",
     "genome/prompts/regenerate/touched-scenarios.md",
     "genome/prompts/regenerate/unit-review-feedback.md",
     "genome/prompts/regenerate/unit-review-request.md",

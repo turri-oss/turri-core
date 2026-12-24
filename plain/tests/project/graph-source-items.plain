@@ -1,0 +1,16 @@
+---
+module: project
+func_id: graph-source-items
+---
+
+***conformance tests***
+
+# imported-definition
+For `app` spec `open` headed on line 12 using concept Ticket defined on line 3 of `template/shared.plain`, the graph links the use to that definition and lists the `app` item at line 12 as its user.
+
+***acceptance tests***
+
+# graph-survives-broken-header
+In one project template/shared.plain defines Ticket. Base defines start `Begin.`. App imports shared, builds on base and defines open using Ticket and `[Guide](guide.md)` with a local file. tests/app/open.plain binds conformance works `It works.`. Extra imports shared, defines Local and defines wave `Wave.`. Supply implementation requirements for all three modules.
+- Graph the project, remove only the closing bracket from extra's `imports: [shared]`, graph again, restore the bracket with wave changed to `Wave twice.` and graph again. At each step all four files remain, app links to shared and base with corresponding reverse links, start and open retain their bodies, Ticket's definition and open's use link both ways, Guide resolves locally and works remains attached once to open with its text and absolute test path.
+- Initially and after repair extra has no error, links to shared both ways and owns Local and wave with the current body. While broken extra has a frontmatter error and empty imports, no reverse import from shared to extra, and the other files have no errors.

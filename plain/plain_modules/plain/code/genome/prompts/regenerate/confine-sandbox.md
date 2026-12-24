@@ -19,23 +19,19 @@ You work in {{write}}. Your file tools read and write {{#if oneWrite}}it{{else}}
 {{/if}}
 {{#if shell}}
 
-Your shell runs on this machine, in {{home}}, with this machine's toolchains. Every command starts there, already in your folder. It also has a home folder and a temporary folder of its own (`$HOME`, `$TMPDIR`), and the package caches your build tools already use. The network is open. Nothing else on the machine exists for you: not the memento files, not the project's other folders or modules, not the person's home.{{#if readOnlyInShell}} {{readOnly}} {{#if oneReadOnly}}is{{else}}are{{/if}} read only in your shell too.{{/if}}
+Your shell runs on this machine, in {{home}}, with this machine's toolchains. Each `bash` call starts there with the host's `PATH`, your own home and temporary folder (`$HOME`, `$TMPDIR`), package caches and network access.{{#if readOnlyInShell}} {{readOnly}} {{#if oneReadOnly}}is{{else}}are{{/if}} read only in your shell too.{{/if}}
 
-- Everything you need is in this prompt. Do not look outside your folder: no parent folders, no absolute paths
-  elsewhere. A command that names a path outside is refused before it runs. Anything a command changes outside is
-  put back, and you are told.
-- A command refused a file outside your folder - `Operation not permitted`, `Permission denied`, a lock it could not
-  take - is these walls, not the code, and nothing you change gets past them: {{> regenerate/confine-report}} at once, naming the file
-  and the command that wanted it.
+- Run installed tools by name. If unsure, check `command -v <tool>` and `<tool> --version`. The tool can live
+  outside your folders; give it files inside them. You can inspect dependency source installed in your folders.
+- A permission error concerns the command and path named. Respect that boundary. It does not mean other tools
+  are unavailable. If a required operation is blocked, {{> regenerate/confine-report}}, naming the command and path.
 {{#if writesNothing}}
-- You install nothing.
-  Nor is installing anything on the machine yours: no toolchains, system packages, drivers, global packages or `sudo`. If the
+- Use read-only commands. You install nothing.
 {{else}}
-- The project's dependencies are yours: declare them in the build manifest, and let the build tools fetch them.
-  Installing anything else is not: no toolchains, system packages, drivers, global packages or `sudo`. If the
+- Use `bash` to build, debug, run focused tests and check your work. You can fetch the project's declared
+  dependencies into the project through its package manager. Leave machine-wide installations to the person.
 {{/if}}
-  machine lacks something the code needs, {{> regenerate/confine-report}}, name what is missing, and go no further with what depends on it.
-  The person decides.
+- If the machine lacks something essential, {{> regenerate/confine-report}}. Say what needs it.
 - Ports and processes: you may stop only what you started. If a port is taken by something else, use another port.
   `ps` may show nothing but what you started: check a server you started with `kill -0 $!`, its log, or a request to it.
 - Temporary files go in `$TMPDIR`: `/tmp` is outside your walls.

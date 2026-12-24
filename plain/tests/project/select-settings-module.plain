@@ -1,0 +1,9 @@
+---
+module: project
+func_id: select-settings-module
+---
+
+***conformance tests***
+
+# suspend-inheritance
+With tip based on mid based on root and only root configured, :Project: lists mid then root and selects root for tip. Pinning no module suppresses selection across an asynchronous wait; leaving that scope restores root.

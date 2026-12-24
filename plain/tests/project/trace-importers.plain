@@ -1,0 +1,9 @@
+---
+module: project
+func_id: trace-importers
+---
+
+***conformance tests***
+
+# find-consumer
+When only `app` imports `shared`, :Project: identifies `template/shared.plain` as an import and returns only `app.plain` as its consumer.

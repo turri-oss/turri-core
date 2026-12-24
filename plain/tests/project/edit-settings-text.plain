@@ -1,0 +1,9 @@
+---
+module: project
+func_id: edit-settings-text
+---
+
+***conformance tests***
+
+# compact-role
+Removing the coding turn limit from `models: {coding: {model: p/c, thinking: low, turn-limit: 5}}` yields `models:` followed by `coding: p/c:low` indented two spaces, keeping the final newline.

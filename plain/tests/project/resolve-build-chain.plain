@@ -1,0 +1,9 @@
+---
+module: project
+func_id: resolve-build-chain
+---
+
+***conformance tests***
+
+# base-before-app
+Resolving `app` based on `core` returns `core` with `start` and no predecessor, then `app` with `open` and predecessor `core`.

@@ -1,0 +1,1072 @@
+{
+  "definitions": [
+    {
+      "linked_resources": [
+        {
+          "digest": "6537464cbd6764cd3812f334ee0517c5e5b050ec3062369d173bcc57982e60da",
+          "target": "resources/interface/system.d.ts",
+          "text": "system interface"
+        }
+      ],
+      "markdown": "- :System: checks host readiness, runs commands, manages file access and shares capacity through the `[resource]system interface`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "88808af44be33e358bcb669945d471a9010b1bdab708e2fde16c5bfc45477157",
+          "target": "resources/interface/plain.d.ts",
+          "text": "language interface"
+        }
+      ],
+      "markdown": "- :Plain: parses and inspects modules, resolves imports and bases, and binds scenarios through the `[resource]language interface`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "0cb88146e51b9defbc27d29eb94c0a4324257dda95529d5080d5ac3756050fa2",
+          "target": "resources/interface/prompts.d.ts",
+          "text": "prompts interface"
+        }
+      ],
+      "markdown": "- :Prompts: renders Markdown templates, assembles authoring rules and reports toolchain availability through the `[resource]prompts interface`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "843b5e2c6cbf81621ebb1de8efc56958087ab175a6cee0a906b85c1ddb06edd5",
+          "target": "resources/interface/project.d.ts",
+          "text": "project interface"
+        }
+      ],
+      "markdown": "- :Project: discovers projects, resolves settings and build locations, and checks mementos through the `[resource]project interface`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "da062ce96271ec0e682ad57172e64eb5097ee7c3ead016e159d295fe75c323bd",
+          "target": "resources/interface/context.d.ts",
+          "text": "context interface"
+        }
+      ],
+      "markdown": "- :Context: tracks work and chat scopes, routes activity reports, masks secrets and cleans up pulse files through the `[resource]context interface`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "a7d45fe756abe8681364ad38a918fe3eba9d816578d4594b43d3e1edf8770d2a",
+          "target": "resources/interface/ledger.d.ts",
+          "text": "ledger interface"
+        }
+      ],
+      "markdown": "- :Ledger: records and reads run history and writes session debug logs through the `[resource]ledger interface`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "9d3f95e5363e6690e07d96ce02b834f209ee82a1ab2b459af211983d5b89b13a",
+          "target": "resources/project.yaml",
+          "text": "project wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :ProjectCatalogue: supplies the `[resource]project wording, formats and patterns`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "2424a7664a98c43900f6298a680cfa366c345b2873073b56a7371ed96094618f",
+          "target": "resources/context.yaml",
+          "text": "context wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :ActivityCatalogue: supplies the `[resource]context wording, formats and patterns`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "7c3ea04987a1e07706d996c1e8a7c85081dac05a0e698ecd78239d1053af20f2",
+          "target": "resources/prompts.yaml",
+          "text": "literal wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :PromptsCatalogue: supplies the `[resource]literal wording, formats and patterns`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "9a1cfc4f50b9efc23173e2d77a8ec71ba51fdf9da6050344a3037bdd3ec9706e",
+          "target": "resources/ledger.yaml",
+          "text": "ledger wording, formats and patterns"
+        }
+      ],
+      "markdown": "- :LedgerCatalogue: supplies the `[resource]ledger wording, formats and patterns`.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "de3908d61c5134a44093546146d4070c30cce9f4bcecbf09361557412137726a",
+          "target": "resources/language.yaml",
+          "text": "built-in definitions, patterns, diagnostics and catalogue formats"
+        }
+      ],
+      "markdown": "- :LanguageData: supplies the `[resource]built-in definitions, patterns, diagnostics and catalogue formats`.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :CoreIdentity: of :System: identifies the loaded package and its pi installation.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Paths: of :System: describe files and directories on the host.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Commands: of :System: are host programs and their run results.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :StackNeeds: of :System: are toolchains named by implementation requirements, their alternative commands, matching words and optional minimum versions.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Languages: of :System: are standard library choices and the commands needed to build and test them.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :VersionProbe: of :System: reports an installed version or command banner.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :ScriptInspection: of :System: identifies dependencies in testing scripts without executing them.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :NodeSupport: of :System: is the runtime compatibility check.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Checks: of :System: are named readiness results with detail, optional extra lines and a suggested fix.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :FilePublication: of :System: replaces a text file as one operation.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :MachineRoots: of :System: are system directories readable beyond project and toolchain folders.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Capacity: of :System: is an independent pool of simultaneous grants.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Directives: of :Plain: describe imports, bases and concept visibility in YAML frontmatter.",
+      "module": "plain"
+    },
+    {
+      "markdown": "- :ModuleTree: of :Plain: is the ordered text of a module's sections, with resource references, code variables, local and inherited functional specs and bound scenarios.",
+      "module": "plain"
+    }
+  ],
+  "implementation reqs": [
+    {
+      "markdown": "- :Implementation: uses the existing npm package, strict TypeScript ESM, explicit .ts imports and erasable syntax for Node's native type stripping.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including members, individual union variants and recursively nested type declarations. Keep documentation on the corresponding variant even when alternatives are reordered. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Implementation: meets the reviewed complexity limits in the project's base folder, not older allowances in a build copy. Keep cognitive complexity at most 15 for both frontmatter reading and source parsing.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Implementation: keeps src/system independent of other libraries and loadable before pi. Preserve direct exports at their existing paths and the named entry point.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :System: preserves the published API report's distinction between documented and undocumented entries. Caller-facing documentation covers the minimum Node version, runtime check result, combined version report, readiness verdict, plain-text report and the optional extra lines and fix on each check.",
+      "module": "system"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "5b5f41700949777abc6ce819e03f5f2be2bc3866b77eb067f287528051780645",
+          "target": "resources/annex/system.md",
+          "text": "platform lists, recognition patterns and report formats"
+        }
+      ],
+      "markdown": "- :Implementation: uses the exact `[resource]platform lists, recognition patterns and report formats`.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :UnitTests: for :CoreIdentity: run unchanged inside and outside Git. Isolated fixtures cover a package without Git and a repository with known HEAD, clean, untracked-only and tracked changes. They never modify the host checkout or assume its revision or cleanliness.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :UnitTests: derive expected versions independently from the loaded package manifest and the installed pi peer's own manifest resolved from that package, not fixed versions, dependency ranges or the identity results under test.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :FilePublication: closes an exclusively created sibling named `.turri-<random UUID>.tmp` before renaming it over the destination.",
+      "module": "system"
+    },
+    {
+      "markdown": "- :Plain: lives in src/plain and depends only on the system library within the package.",
+      "module": "plain"
+    },
+    {
+      "markdown": "- :Plain: matches each file in the language interface exactly, including type and value exports, signatures, optional fields and return shapes. The index re-exports all and only its declared names from their declared files.",
+      "module": "plain"
+    },
+    {
+      "linked_resources": [
+        {
+          "digest": "276887572590d791f430d01842fa81fbb081f6a81d9a516f985d7d30ef9f7800",
+          "target": "resources/annex/plain.md",
+          "text": "language compatibility rules"
+        }
+      ],
+      "markdown": "- :Plain: uses :LanguageData: and the `[resource]language compatibility rules`. Diagnostic wording, punctuation and locations match the supplied message fragments.",
+      "module": "plain"
+    },
+    {
+      "markdown": "- :Plain: validates the bounded cross-call cache against the full fingerprint and all consulted paths, including direct reads and dependencies of nested cache hits and failures. It bypasses reuse when validation is incomplete. File size and timestamps alone never establish unchanged text.",
+      "module": "plain"
+    }
+  ],
+  "test reqs": [
+    {
+      "markdown": "- :ConformanceTests: use Node's test runner with native TypeScript stripping and strict assertions, run with node --test on the suite's .test.ts files. Import only the library entry point, use temporary fixtures and local processes, and make no network calls."
+    },
+    {
+      "markdown": "- :ConformanceTests: run each filesystem lifecycle in one process on one fixture with fixed working directory and identical arguments for each repeated operation. Use independent calls without shared outer scopes, resets, sleeps, timestamp manipulation or unrelated writes. Check actual returned data after each step against independently specified values, not another parse or a snapshot of the first result. For option comparisons repeat each fixed argument set separately within the same process."
+    }
+  ],
+  "base functional specs": [
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "minimum",
+          "linked_resources": [],
+          "text": ":NodeSupport: rejects 22.18.99 and accepts 22.19.0 and 23.0.0."
+        }
+      ],
+      "id": "node-support",
+      "linked_resources": [],
+      "markdown": ":NodeSupport: accepts Node 22.19 and newer by major and minor alone, defaulting to the running version. The running version check reports its version and, when missing, the minimum and installation advice.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "loaded-package",
+          "linked_resources": [],
+          "text": "From a working directory outside the package, :CoreIdentity: reports the loaded package's root and package.json version in both version results, not the caller's version.\n- With @earendil-works/pi-coding-agent installed for the library and its manifest not publicly exported, the combined result reports the exact version from that installation's own manifest. The expected version is established independently of :CoreIdentity: and must be a nonempty string. Direct peer lookup returns the same installed version.\n- Read the loaded package's own manifest independently. If its root has no .git entry, both revision fields are null even inside a parent checkout. For a Git root with a valid HEAD compare against that root's independently queried HEAD and tracked-only status, not the caller's repository."
+        }
+      ],
+      "id": "core-identity",
+      "linked_resources": [],
+      "markdown": ":CoreIdentity: locates the package root two folders above the library directory and reads its version from package.json. Without a .git entry at that root, both revision fields are null even inside an enclosing checkout. With a .git entry, the revision is that root's HEAD and the dirty flag reflects tracked changes only. Unknown values are independently null.\n\n- Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.\n- Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "missing-wins",
+          "linked_resources": [],
+          "text": "For limited Shell detail slow and missing Git detail absent with fix install, :Checks: returns both flags false and exactly `! Shell: slow\\n✗ Git: absent\\n    → install\\n\\nNot ready: 1 thing to fix (✗ above).` with LF breaks."
+        },
+        {
+          "id": "limits-only",
+          "linked_resources": [],
+          "text": "One limited Shell result makes both flags true. No results means ready without limits."
+        }
+      ],
+      "id": "report-checks",
+      "linked_resources": [],
+      "markdown": ":Checks: retain input order, marks and indented details in plain text, showing nonempty fixes except on successes, then a blank line and the verdict.\n\n- Any missing results mean not ready and not limited, with their count. Otherwise limited results mean ready with limits; all other sets are ready without limits.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "replace",
+          "linked_resources": [],
+          "text": ":FilePublication: writes `abcdef` to a new nested destination then replaces it with `é`. Only that file remains in the new directory, containing exactly the two UTF-8 bytes of `é`."
+        }
+      ],
+      "id": "publish-file",
+      "linked_resources": [],
+      "markdown": ":FilePublication: creates missing parents and atomically publishes complete UTF-8 text. A failed write or rename cleans up its temporary file and propagates the error.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "missing-tail",
+          "linked_resources": [],
+          "text": "For a directory link alias pointing to real, :Paths: resolves alias/new/file to the absolute real/new/file before new exists. The link is a folder, not a file; its missing descendant is neither."
+        }
+      ],
+      "id": "inspect-paths",
+      "linked_resources": [],
+      "markdown": ":Paths: resolve an absolute normalised path through the longest existing prefix, preserving the remaining names. Without an existing prefix the absolute path stands. File and directory checks follow links and return false on inspection errors.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "separate-lists",
+          "linked_resources": [],
+          "text": ":MachineRoots: includes /opt in the Linux list but not the Linux readable list. The latter includes /proc/self and equals the macOS readable list."
+        }
+      ],
+      "id": "machine-roots",
+      "linked_resources": [],
+      "markdown": ":MachineRoots: provides distinct macOS and Linux lists and a separate readable list for the selected platform, defaulting to the host. Windows uses configured system and programme folders; all other platforms share one readable list.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "ownership",
+          "linked_resources": [],
+          "text": "With :Capacity: limited to one, A holds the grant and B then C wait. Cancelling A leaves both waiting. Releasing A twice grants only B with one active. Raising the limit to 2.8 grants C and leaves two active and full."
+        }
+      ],
+      "id": "share-capacity",
+      "linked_resources": [],
+      "markdown": ":Capacity: grants slots in arrival order up to the limit, rounded down or unlimited when omitted or not at least one. Active counts grants, not waiters; full includes running above a reduced limit.\n\n- Resizing fills available places immediately without revoking grants. Cancellation before grant rejects with the cancellation reason. After grant only the owner's first release frees the slot.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "synchronous-launch-failure",
+          "linked_resources": [],
+          "text": "With an empty command name and no arguments, :Commands: returns a pending run that rejects with `ReferenceError` and the exact message `Cannot access 'timer' before initialization`."
+        },
+        {
+          "id": "asynchronous-start-failure",
+          "linked_resources": [],
+          "text": "With a nonexistent executable path in an empty temporary directory, :Commands: resolves the run with null status, empty streams and a start error rather than rejecting it."
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "streams",
+          "linked_resources": [],
+          "text": ":Commands: runs the current Node executable with a supplied environment containing LABEL=é. A child writing that value to standard output and `note` to standard error without line breaks then exiting 3 returns exactly those separate strings and status 3 with no launch error and no timeout supplied."
+        },
+        {
+          "id": "forced-stop",
+          "linked_resources": [],
+          "text": ":Commands: runs a Node child with a 1500 ms timeout. The child ignores ordinary termination requests, writes its process ID to standard output and `ready` to standard error, then would exit normally after 10 seconds.\n- The run finishes before the normal exit, with the child no longer alive, null status, both outputs intact and no launch error."
+        },
+        {
+          "id": "zero-timeout",
+          "linked_resources": [],
+          "text": ":Commands: runs a silent Node child with a timeout of zero milliseconds. Without a timeout the child would exit successfully after 10 seconds. The child is stopped before its normal exit and the result has null status, empty streams and no launch error."
+        }
+      ],
+      "id": "run-command",
+      "linked_resources": [],
+      "markdown": ":Commands: run asynchronously without a shell, ignoring input and hiding Windows consoles. They inherit the working directory and environment unless supplied, collect separate UTF-8 streams and return the exit status or null without an exit code. Only omitting the timeout leaves the run unlimited.\n\n- At the timeout in milliseconds, including zero for immediate expiry, the child is forcibly stopped even if it ignores a normal termination request. The run completes after the child stops, with null status, output collected so far and no launch error.\n- An asynchronous start failure resolves with null status and the start error. A synchronous launch exception rejects the pending run with the exact reference error recorded in the interface, not the underlying exception or a run result.\n- Callers can yield to the host until the next immediate turn. The synchronous availability check ignores output and requires exit zero within 15 seconds, defaulting to `--version`.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "windows-order",
+          "linked_resources": [],
+          "text": "With Windows selected, Path listing directories A then B and PathExt `.CMD;.EXE`, :Commands: finds executable A/demo.exe before bare A/demo and B/demo.cmd when those are the only candidates."
+        }
+      ],
+      "id": "find-command",
+      "linked_resources": [],
+      "markdown": ":Commands: return the first executable non-directory in nonempty PATH entries or no match, with a presence check for the current host.\n\n- Windows ignores environment key case, splits on semicolons and tries lowercased nonempty PATHEXT suffixes in order before the bare name in each directory. Missing or empty PATHEXT defaults to `.COM;.EXE;.BAT;.CMD`. Other platforms split on colons and try only the bare name.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "warning-or-cause",
+          "linked_resources": [],
+          "text": "Given `bash: cargo: command not found` followed by `tests failed`, :Commands: identifies cargo for exit 127 but no missing tool for exit 1 or 0. Exit 69 with empty output gives an unnamed missing tool."
+        }
+      ],
+      "id": "missing-command",
+      "linked_resources": [],
+      "markdown": ":Commands: never diagnose success as missing. Exit 69 or 127 signals a missing tool even without a name, taking the last recognised shell or timeout diagnostic. Other failures count only if the last nonblank line matches.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "pins",
+          "linked_resources": [],
+          "text": "For `Go 1.9 Go 1.25 React REACT Node.js 22 Python 3.12`, :StackNeeds: returns Python without a pin, Node pinned to 22 with words react and node.js once each, then Go pinned to 1.25."
+        }
+      ],
+      "id": "infer-stack",
+      "linked_resources": [],
+      "markdown": ":StackNeeds: lists each recognised toolchain once in catalogue order with distinct lowercase matches in encounter order. The highest explicit supported version wins, keeping the first on ties.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "alternatives",
+          "linked_resources": [],
+          "text": "For module app requiring `Python Go 1.25 Java 21 Node 24`, only python, go and node present, Go 1.24.9 and Java 17 known, :StackNeeds: reports only Java missing and only Go older with found version 1.24.9."
+        }
+      ],
+      "id": "compare-needs",
+      "linked_resources": [],
+      "markdown": ":StackNeeds: compares each module's newline-joined requirements in input order. A toolchain is missing only if none of its alternatives is present. Only present tools with a known version below a pin count as older, including the found version. Comparison uses numeric components through the requested precision, padding missing components with zero.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "combined-check",
+          "linked_resources": [],
+          "text": "With only uv, node and java present and the JDK check false, :Languages: reports only Python ready through the combined check. Using command presence alone also admits Java but not TypeScript."
+        }
+      ],
+      "id": "available-languages",
+      "linked_resources": [],
+      "markdown": ":Languages: partitions the catalogue in order into ready and missing, requiring every listed command. A supplied availability check replaces the default.\n\n- The default checks PATH and requires a JDK for Java. The combined check accepts custom command and JDK checks. Synchronous and asynchronous JDK checks require successful Java home discovery on macOS and return true elsewhere.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "banner-and-number",
+          "linked_resources": [],
+          "text": "With the running Node executable first on PATH, :VersionProbe: returns its numeric version both synchronously and asynchronously, while its command banner includes the leading v."
+        }
+      ],
+      "id": "probe-versions",
+      "linked_resources": [],
+      "markdown": ":VersionProbe: extracts the first matching numeric version from combined output for supported toolchains, synchronously or asynchronously, even on nonzero exit. Unknown tools and unmatched output give no version.\n\n- The command banner instead returns the first trimmed nonblank line not starting with `Picked up` on normal exit, including nonzero status. It remembers each command's result, including absence, for the process lifetime. Synchronous probe errors give no result.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "wrapped-command",
+          "linked_resources": [],
+          "text": "With no commands or paths present, :ScriptInspection: of `timeout 5s npm test && npm run lint; /usr/bin/java # cargo` reports /usr/bin/java first and npm once, with no other findings."
+        }
+      ],
+      "id": "inspect-script",
+      "linked_resources": [],
+      "markdown": ":ScriptInspection: reads UTF-8 text or returns no value on read failure. It reports missing system paths then missing recognised commands per line, suppressing duplicate findings in encounter order. It ignores comments and recognises wrapped commands and shell separators. Path existence and command availability can each be supplied instead of using the host.",
+      "module": "system"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "single-import",
+          "linked_resources": [],
+          "text": "Reading CRLF frontmatter with `imports: common` and `priority: 3` above `Hello` returns the single-item import list `common`, numeric priority 3 and body `Hello`."
+        }
+      ],
+      "id": "read-directives",
+      "linked_resources": [],
+      "markdown": ":Plain: reads :Directives: and returns metadata and trimmed body, preserving unrelated keys. A module or concept list accepts one nonblank string or a list. Concept entries become definition bullets and also accept nonempty mappings within lists. Invalid YAML, blank or mistyped entries and obsolete keys give syntax errors with merge guidance before rename guidance.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "reserved-import",
+          "linked_resources": [],
+          "text": "Importing `stdlib/lang/typescript` with a separate `stdlib/lang/typescript.plain` in an extra folder fails with exactly the complete message below, replacing `<path>` with that file's native absolute path. Compare the entire message including punctuation and spaces.\n`Plain syntax error: 'stdlib/lang/typescript' is a reserved name - modules under stdlib/ are turri's standard library - but <path> is a module of that name. Rename it, or the folder it is in.`"
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "extra-folder",
+          "linked_resources": [],
+          "text": "Only the extra folder contains `shared.plain` defining Shared and `guide.md`. Parsing an entry importing shared and using Shared succeeds. Looking up `guide.md` returns its absolute path there."
+        },
+        {
+          "id": "missing-resource",
+          "linked_resources": [],
+          "text": "Standalone lookup of `absent.md` missing from the search folders and working directory returns exactly null."
+        },
+        {
+          "id": "search-order",
+          "linked_resources": [],
+          "text": "For an entry beside a template subfolder, explicitly adding the entry folder again then a sibling extras folder yields entry folder, template folder, extras folder first, without repeating the entry folder."
+        }
+      ],
+      "id": "find-files",
+      "linked_resources": [],
+      "markdown": ":Plain: finds the first matching module, template or resource in search order, returning null for a miss. The module's folder and its template subfolder precede extra and environment folders. Imports and includes use the full search order. Standalone resource lookup also checks the working directory last and returns an absolute file path on success.\n\n- Each independent lookup uses the current working directory and ordered search folders. Creating, removing or changing the kind of an earlier candidate or template folder affects the next lookup, including standard library shadow checks.\n- Only the package's stdlib directory supplies standard imports, including those prefixed with `./`. Reading one checks every search folder for a different file before reporting a missing standard module. A shadow error uses the exact reserved-name diagnostic in :LanguageData:, including the module name, absolute conflicting path and rename advice. Reading a missing module or one containing a large base64 blob raises the corresponding named error.\n- A missing ordinary module raises `ModuleDoesNotExistError` with exactly `Module does not exist (<name>).` using the requested module name. A missing standard module uses the distinct standard library diagnostic in :LanguageData:.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "filtered-argument",
+          "linked_resources": [],
+          "text": "With `line.txt` containing `Visit {{ city | code_variable }}`, parsing a functional body `{% include 'line.txt', city: 'Oslo' %}` returns Markdown `Visit {{ city }}` and exactly one code variable named `city` with value `Oslo`."
+        },
+        {
+          "id": "quiet-parse",
+          "linked_resources": [],
+          "text": "A process parsing a valid module with body `Hello` twice and printing only the JSON string `\"done\"` writes exactly `\"done\"` to standard output and nothing to standard error."
+        },
+        {
+          "id": "include-argument",
+          "linked_resources": [],
+          "text": "A functional spec including `line.txt` with quoted argument `city` set to `Oslo` renders the template text `Visit ` followed by that variable as `Visit Oslo`."
+        }
+      ],
+      "id": "expand-source",
+      "linked_resources": [],
+      "markdown": ":Plain: expands Liquid before reading sections, preserving original line numbers across stripped frontmatter. It returns expanded source and loaded template texts on discovery. Includes take named values, retain indentation and do not load on commented lines. Parsing writes no messages or warnings to standard output or standard error.\n\n- Discovery and parsing follow the current contents and resolution of every nested include, including non-plain files and includes in scenarios. Missing or broken includes fail only while the problem persists.\n- The code variable filter needs no name argument. It uses the innermost include's first named argument as the name, even when filtering another value. Discovery returns the filtered value unchanged. Parsed items and scenarios retain the spaced placeholder and its name and string value. Missing templates, undefined values, invalid filter scope and prohibited characters fail; Liquid syntax errors identify the template and position.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "render-link",
+          "linked_resources": [],
+          "text": "Rendering a Markdown bullet containing only a link labelled `A` to `t` gives a hyphen and space followed by the code span `[resource]A`."
+        }
+      ],
+      "id": "render-markdown",
+      "linked_resources": [],
+      "markdown": ":Plain: reads Markdown into positioned blocks and renders them back with original inline delimiters, list indentation, code fences and blank-line spacing. It normalises tables, renders links as resource markers and can remove block quotes as comments without losing adjacent blank lines.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "unknown-heading",
+          "linked_resources": [],
+          "text": "Parsing `broken.plain` containing `***definitions***`, a blank line and `***Nope:***` raises an error named `PlainSyntaxError` with exactly this message:\n``Plain syntax error: Syntax error at line 3 in module 'broken': Invalid section heading (`Nope:`). Allowed headings: definitions, implementation reqs, test reqs, functional specs``"
+        },
+        {
+          "id": "obsolete-bullet",
+          "linked_resources": [],
+          "text": "Parsing `todo.plain` containing `***implementation reqs***`, `- A requirement.`, `***functional specs***` and `- A task can be added.` on lines 1, 3, 5 and 7 respectively with intervening blank lines raises an error named `PlainSyntaxError` with exactly this message:\n``Plain syntax error: Syntax error at line 7 in module 'todo': Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.``"
+        },
+        {
+          "id": "original-heading-line",
+          "linked_resources": [],
+          "text": "In m.plain with three frontmatter lines, implementation marker on line 4, bullet on 6, functional marker on 8 and `# Bad_ID` on 10, parsing fails with ``Plain syntax error: Syntax error at line 10 in module 'm': Invalid func-id (`Bad_ID`). A func-id is lowercase letters and digits, with single hyphens between them.``"
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "preserve-body",
+          "linked_resources": [],
+          "text": "With functional headings `z` then `a`, paragraph `First` and a separate bullet `More` before the second heading stay together under `z`; only `Last` belongs to `a`."
+        }
+      ],
+      "id": "read-sections",
+      "linked_resources": [],
+      "markdown": ":Plain: reads each recognised module section once, with definitions first if present. Outside functional specs only list items belong under a section. Each functional spec starts at a unique first-level id heading and has a nonempty Markdown body. Misplaced text or headings, obsolete syntax and test sections give located syntax errors.\n\n- An invalid func-id error quotes the offending id and gives the module, original one-based heading line and allowed spelling. A duplicate identifies both heading lines.\n- An unknown section heading and an obsolete bullet before the first func-id raise `PlainSyntaxError` with the exact :LanguageData: message, original one-based line and module name.\n  - `Invalid section heading` quotes the heading text in its original case and lists the allowed headings in module section order.\n  - `Content before the first` quotes the bullet content without its list marker and ends with the full obsolete functionality syntax hint.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "missing-target",
+          "linked_resources": [],
+          "text": "Parsing a body `See [Doc](x.md).` with only the entry folder and an extra folder searched and neither containing x.md fails with `Plain syntax error: Link x.md does not exist.` followed by the search precedence explanation and the two absolute folders numbered 1 and 2 in that order."
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "keep-target",
+          "linked_resources": [],
+          "text": "A functional spec linking `Guide` to an existing `docs/start.md` records one resource with label `Guide` and relative target `docs/start.md`."
+        }
+      ],
+      "id": "track-links",
+      "linked_resources": [],
+      "markdown": ":Plain: records each Markdown link's first child value and written target on its item. It requires one child and a relative path to an existing regular file other than a plain file. Validation stops at the first existing target in the supplied search folders, even if it is a directory. A miss raises a syntax error listing the numbered folders in precedence order, with file and scenario id for a scenario link. Resolution records each attempted path and its presence or absence, including earlier misses before a hit, even on failure.\n\n- The next independent validation distinguishes absence, a regular file and a directory at each consulted path. An earlier directory blocks a later file until removed or replaced by a regular file.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "definition-body",
+          "linked_resources": [],
+          "text": "Extracting definition text directly from each Markdown bullet returns exactly the indicated string. Decode JSON escapes as literal colons.\n- `\"- :User\\u003a is a person who signs up.\"` gives `is a person who signs up.`\n- `\"- :Money\\u003a is an amount in euros.\"` gives `is an amount in euros.`\n- `\"- :Order\\u003a is what a :User\\u003a pays for.\"` gives `\"is what a :User\\u003a pays for.\"`\n- `\"- :Cart\\u003a is the :Order\\u003a a :User\\u003a is making, priced in :Money\\u003a.\"` gives `\"is the :Order\\u003a a :User\\u003a is making, priced in :Money\\u003a.\"`\n- `\"- :Person\\u003a, :Buyer\\u003a **pays** a :User\\u003a.\"` gives `\"**pays** a :User\\u003a.\"`"
+        },
+        {
+          "id": "unfinished-concept",
+          "linked_resources": [],
+          "text": "The complete unfinished-concept results are exactly:\n- `Then :Us` gives `{\"typed\":\":Us\",\"start\":5}`.\n- `Then :` gives `{\"typed\":\":\",\"start\":5}`.\n- `\"Then :User\\u003a\"` and `\"Then :User\\u003a and\"` (decode JSON escapes as literal colons) each give `undefined`.\n- `use :Foo_1` gives `{\"typed\":\":Foo_1\",\"start\":4}`."
+        },
+        {
+          "id": "closing-colon",
+          "linked_resources": [],
+          "text": "In `a ` followed by `x_2` enclosed in colons, the complete concept spans offsets 2 through 7 exclusive. No partial concept starts at its closing colon."
+        }
+      ],
+      "id": "recognise-concepts",
+      "linked_resources": [],
+      "markdown": ":Plain: finds complete colon-delimited concepts with half-open offsets and identifies a trailing unfinished concept. Names accept ASCII letters of either case, digits, plus, hyphen, dot and underscore. A definition can introduce comma-separated names. Validation reports malformed declarations, repeated or reserved names and undefined references, retaining the offending text.\n\n- The unfinished text includes its opening colon, even for `:` alone. Its start is the colon's zero-based offset. A closing colon never doubles as an opening colon. At or after a complete concept the result is `undefined` unless a new unfinished concept ends the input.\n- Definition text is the trimmed body after the list marker and all leading declared names, including comma-separated declarations. It preserves references, formatting and punctuation. The :ModuleTree: retains the full definition Markdown.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "closed-cycle",
+          "linked_resources": [],
+          "text": "Definitions `- :Plain: uses :Directives:.` and `- :Directives: uses :Plain:.` in that order fail with `Plain syntax error: Found 1 cycle(s) in concept definitions. Cycles are not allowed.` followed by a blank line, `Cycle 1: :Plain: -> :Directives: -> :Plain:` and both original bullets on separate lines in that order."
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "nested-reference",
+          "linked_resources": [],
+          "text": "Given definitions B then A, with B referring to A only in a nested bullet, the parsed definitions are A then B."
+        }
+      ],
+      "id": "order-definitions",
+      "linked_resources": [],
+      "markdown": ":Plain: orders definitions before their dependants, including references in sub-bullets. References to built-ins or names defined together do not create dependencies. Independent peers retain discovery order. A cycle error gives the cycle count, or reports more than ten and shows the first ten.\n\n- Each numbered cycle starts at its earliest definition, follows references back to that name and lists each distinct definition's full Markdown once. Cycles sort by first definition, then length, then definition positions.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "imported-items-only",
+          "linked_resources": [],
+          "text": "Through the :Plain: entry point, read main importing shared which imports common. Each writes one definition, one implementation requirement and one test requirement, distinguished by Common, Shared and Main respectively.\n- For each section, look up the actual returned list items in the import origin map. The Common item maps to `common`, the Shared item to `shared`, and the Main item is not a key, even with an empty or undefined value.\n- The map has exactly six entries."
+        },
+        {
+          "id": "shared-import",
+          "linked_resources": [],
+          "text": "Modules left and right both import common. Importing left then right yields the implementation bullets Common, Left, Right, Local in that order, with Common only once."
+        }
+      ],
+      "id": "import-templates",
+      "linked_resources": [],
+      "markdown": ":Plain: merges imported list sections before local items, depth first in directive order, once per module. Across all list sections, the import origin map pairs each imported item with the module that wrote it, even through nested imports. Local items have no entry. Import cycles and imported functional sections fail. Each definition satisfies one matching required name. An import passes on outstanding nested requirements only when it declares required concepts itself. Exports must name local or imported concepts, never built-ins or inherited names.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "missing-base",
+          "linked_resources": [],
+          "text": "Parsing an otherwise valid `orphan.plain` with `base: missing` and no `missing.plain` in any search directory raises an error named exactly `ModuleDoesNotExistError` with message exactly `Module does not exist (missing).`"
+        },
+        {
+          "id": "indirect-loop",
+          "linked_resources": [],
+          "text": "Parsing m based on n with n based on m fails with `Plain syntax error: Circular base module detected: n.`"
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "exported-dependency",
+          "linked_resources": [],
+          "text": "Base b imports common defining Seed and defines Fruit referring to Seed and unrelated Hidden. It exports only Fruit. Parsing its child using Fruit succeeds with definitions Seed then Fruit, without Hidden."
+        },
+        {
+          "id": "unlisted-grandparent",
+          "linked_resources": [],
+          "text": "Bottom defines and exports Tally. Middle lists only bottom as base, uses Tally and exports nothing. Top lists only middle as base and imports a template defining only Label. Each module has its own implementation requirement and one functional spec: bottom:count, middle:sum and top:show respectively. Top uses Label.\n- Parsing top inherits exactly bottom:count then middle:sum.\n- The definitions in both the entry tree and the selected context for top:show consist of Label alone, never Tally."
+        },
+        {
+          "id": "repeat-ancestor",
+          "linked_resources": [],
+          "text": "With middle based on bottom and top listing bottom then middle as bases, each defining `a`, top inherits bottom:a then middle:a exactly once each in the entry tree's inherited list, separate from top:a."
+        }
+      ],
+      "id": "inherit-modules",
+      "linked_resources": [],
+      "markdown": ":Plain: requires bases to form one ordered chain, rejecting unrelated roots and reporting a circular base error naming the repeated base even for indirect loops.\n\n- A missing ordinary base propagates the exact missing-module error from file reading: for base `missing`, `ModuleDoesNotExistError` with `Module does not exist (missing).`\n- Only explicitly listed bases contribute exported definitions and their recursive dependencies from local and imported definitions. They follow the entry's imports and local definitions before dependency ordering, suppressing identical trimmed Markdown.\n- An unlisted ancestor's exports are absent from the entry's :ModuleTree: definitions and selected functional spec contexts, even when a listed base uses them.\n- Each module's :ModuleTree: includes all ancestors' functional specs separately from local specs, ancestor first, once per defining module and id. Each retains its defining module, even when several modules use the same id. Neither implementation nor test requirements pass through a base.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "entry-contract",
+          "linked_resources": [],
+          "text": "A consumer of the :Plain: entry point finds exactly the declared runtime names and can use every declared type and value with its captured signature and return shape. Compare against the captured entry declarations, not the implementation's export list."
+        },
+        {
+          "id": "ordinary-inheritance",
+          "linked_resources": [],
+          "text": "Given bottom, middle based only on bottom, and top based only on middle, each defining `go` with its own module name as body, parsing top without tests returns direct bases `[middle]`, local `go` with body `top` and inherited `go` entries with origins and bodies `bottom` then `middle`. The tree has no test file mapping."
+        },
+        {
+          "id": "no-functionality",
+          "linked_resources": [],
+          "text": "Parsing `draft.plain` containing only an implementation bullet `Use TypeScript.` with functionality optional returns name `draft`, no functional specs and no bases."
+        }
+      ],
+      "id": "parse-module",
+      "linked_resources": [],
+      "markdown": ":Plain: parses a .plain entry into its name, :ModuleTree: and direct bases. It rejects unresolved import requirements, missing or empty functional sections and missing implementation requirements. Allowing modules without functionality relaxes only the functional section checks. The returned :ModuleTree: includes inherited specs even without a test root or separate chain request. It retains local functional file order, validated resources, code variables and dependency-ordered definitions. Concept validation errors are reported together.\n\n- Absolute paths, relative paths and names found through template search all use the current entry text and current recursive imports and bases. A change at any depth updates local and inherited content, origins, direct bases or diagnostics on the next independent call.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "invalid-heading",
+          "linked_resources": [],
+          "text": "With four binding lines for m:go, conformance marker on line 5 and `# Bad_ID` on line 6, parsing fails with ``Plain syntax error: Syntax error at line 6 in test plain file 'tests/m/a.plain': Invalid scenario-id (`Bad_ID`). A scenario-id is lowercase letters and digits, with single hyphens between them.``"
+        },
+        {
+          "id": "empty-first",
+          "linked_resources": [],
+          "text": "In `tests/m/a.plain` bound to m:go, an empty conformance section on line 5 followed by an acceptance section containing `ok` fails at line 5 naming the file and conformance section and saying `section has no scenarios. Leave out a section with none.`"
+        },
+        {
+          "id": "empty-last",
+          "linked_resources": [],
+          "text": "In `tests/m/a.plain` bound to m:go, conformance `ok` with body `Body` followed by an empty acceptance section on line 8 fails at line 8 naming the file and acceptance section and saying `section has no scenarios. Leave out a section with none.`"
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "literal-heading",
+          "linked_resources": [],
+          "text": "With four frontmatter lines, a conformance section on line 5 and `ok` on line 6, a backtick-fenced block containing `# raw` is the literal body of the sole scenario `ok` at line 6."
+        }
+      ],
+      "id": "read-scenarios",
+      "linked_resources": [],
+      "markdown": ":Plain: reads test plain files with exactly two nonblank string directives, module and func_id. Conformance precedes acceptance when both appear. At least one section is required and each needs scenarios with distinct semantic ids and nonblank bodies. It preserves heading lines as locations, trims outer blank lines and keeps comments and headings literal inside matching code fences. It expands templates and records scenario links and variables. Invalid structure and unfinished fences fail with file context.\n\n- An invalid scenario-id error quotes the offending id and gives its original one-based heading line and allowed spelling. A duplicate identifies both heading lines.\n- An empty section error names the section and its heading line even when the other section has scenarios. A file with neither section reports that it has no scenarios.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "duplicate-files",
+          "linked_resources": [],
+          "text": "For m:go, conformance `ok` at line 6 of `tests/m/a.plain` and acceptance `ok` at line 7 of `tests/m/z.plain` fail with duplicate scenario-id `ok` for functionality `m:go`, locating z at line 7 and first use in a at line 6, with both relative names."
+        },
+        {
+          "id": "stray-file",
+          "linked_resources": [],
+          "text": "Parsing m with test root `tests` and `tests/m/extra.plain` containing only `Notes` fails naming `tests/m/extra.plain` as not a test plain file and requiring both `module:` and `func_id:`."
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "merge-by-binding",
+          "linked_resources": [],
+          "text": "In the test root under m, z.plain and a.plain bind to m:a with conformance ids last and first respectively. Parsing m with that root named `tests` beside m.plain attaches first then last to a. The tree's test file mapping has exactly `tests/m/a.plain` and `tests/m/z.plain` as keys, both bound to module `m` and func-id `a`."
+        },
+        {
+          "id": "basename-outside-cwd",
+          "linked_resources": [],
+          "text": "In a temporary directory distinct from the unchanged working directory, `hello.plain` defines `greet` and `examples/hello/greet.plain` binds scenario `welcome` to hello:greet. Parse the basename `hello.plain` with that temporary directory as the sole template directory and its absolute `examples` path as test root. The test file mapping is exactly `{\"examples/hello/greet.plain\":{\"module\":\"hello\",\"func_id\":\"greet\"}}`, with forward slashes and no parent prefix."
+        },
+        {
+          "id": "empty-root",
+          "linked_resources": [],
+          "text": "Parsing m with an empty test root returns an empty mapping, not an array or an absent section."
+        },
+        {
+          "id": "inherited-tests",
+          "linked_resources": [],
+          "text": "Both b and its child m define `go`. Only `tests/b/other.plain` binds to b:go with conformance `ok` and acceptance `bad`. Parsing m with root `tests` attaches both to the inherited b:go, neither to local go, and maps the relative filename to b:go."
+        }
+      ],
+      "id": "bind-scenarios",
+      "linked_resources": [],
+      "markdown": ":Plain: binds test files by metadata, not filename, across the entry and base chain. It visits supplied folders in order, sorted files before sorted subfolders, skipping missing folders. Files for the same functional spec merge in discovery order. Unknown modules, ids or concepts and duplicate scenario ids across either kind fail. Optional completeness checking reports the first missing file in chain order.\n\n- Each independent parse reflects the current recursive membership and text of the selected test folders, including previously absent roots and module subfolders. Adding, moving, editing or deleting a file updates bindings, both scenario lists, completeness and errors without retaining earlier results.\n- Discovery returns each disk path paired with its slash-separated name relative to the entry folder. For both project and module parsing, the entry folder contains the resolved entry file, even when only its basename is supplied and a template folder provides it. A discovered .plain file missing either binding key fails as a non-test file, naming the file and both required keys.\n- A duplicate across files reports the scenario id, bound module and func-id, and both filenames and heading lines.\n- Project parsing returns the bound chain and file records. Module parsing with a test root scans only the chain's module subfolders, ancestor first. Inherited specs carry both scenario lists from their defining module.\n- With a test root the entry tree's test plain files are a mapping from each relative name to its module and func-id, never a numbered list. The mapping is empty when nothing binds and absent without a test root.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "scenario-repair",
+          "linked_resources": [],
+          "text": "With app:greet and initially absent tests, require complete test bindings. The first parse reports `Functionality app:greet has no test plain file`. Create tests/app/a.plain binding conformance `first` reading `Say hi.` to app:greet. The next parse returns exactly that pair, empty acceptance and only that mapping. Change only the binding to app:lost; parsing fails naming lost and the file. Restore greet and add tests/app/b.plain with duplicate first. The next parse reports duplicate first for app:greet naming both files. Change b to acceptance `other` reading `Say no.`. The next parse returns just first and other in their respective lists and exactly both mappings to app:greet. Delete both files; the original missing-test error returns."
+        },
+        {
+          "id": "dependency-repair",
+          "linked_resources": [],
+          "text": "An absolute app.plain builds on core and imports style. Initially core defines start `Begin.` and style supplies `Use ink.`. Parse app, delete core.plain, then recreate it with start `Again.`. The inherited list goes from only core:start `Begin.` to a missing core error to only core:start `Again.`. Delete style.plain; parsing fails naming style. Restore it with `Use dye.`. The only requirement changes from `Use ink.` to `Use dye.` and core:start remains `Again.`."
+        },
+        {
+          "id": "syntax-and-repair",
+          "linked_resources": [],
+          "text": "App with requirement `Use ink.` returns only greet `Say hello.`. Change its heading to `Bad_ID`; the next parse raises PlainSyntaxError containing `Invalid func-id` and `Bad_ID`. Repair it as `wave` with `Wave twice.`. Only that id and body return with the original requirement."
+        },
+        {
+          "id": "missing-entry-repair",
+          "linked_resources": [],
+          "text": "An absolute app.plain returns greet `Say hello.`. Delete it. The next parse raises ModuleDoesNotExistError with `Module does not exist (app).`. Recreate it with only wave `Wave twice.` and the same implementation requirement. The next result contains only that new spec."
+        },
+        {
+          "id": "nested-include-repair",
+          "linked_resources": [],
+          "text": "App's greet body includes outer.txt which includes nested/word.txt. Only the inner file changes. Start missing: the error names word.txt. Create it with `Hello.`; greet renders `Hello.`. Replace it with `World.`; greet renders `World.`. Delete it; the missing error returns. Restore `Again.`; greet renders `Again.`."
+        },
+        {
+          "id": "directory-shadows-guide",
+          "linked_resources": [],
+          "text": "App's greet body is `See [Guide](guide.md).`. Only the template folder has guide.md initially. Full parsing succeeds. Create a local guide.md directory: full parsing fails with `Plain syntax error: Link guide.md` and `must be a file (resolved to PATH).` substituting the absolute local path. Remove it, create a local regular guide.md, then delete that file. At every successful step assert the returned link label and target and the public resolution's absolute path: template, template, local, template respectively."
+        },
+        {
+          "id": "option-separation",
+          "linked_resources": [],
+          "text": "With app:greet and empty test root tests, alternate twice between ordinary parsing with that root (only greet, empty mapping) and required completeness (error containing `Functionality app:greet has no test plain file`). On a separate module with only `Use ink.` as implementation requirement alternate twice between allowing no functionality (that requirement, no specs) and default parsing (missing functional section error)."
+        },
+        {
+          "id": "nested-target-lifecycle",
+          "linked_resources": [],
+          "text": "Parse `app.plain` with test root `tests` and a valid `tests/app/call-the-api.plain` binding scenario `ok` to app:call-the-api. The module has definition `\"- :Api\\u003a is the API in [resources/provider/openapi.yaml](resources/provider/openapi.yaml).\"`, implementation requirement `- Python.` and functional spec `# call-the-api` with body `\"Call the :Api\\u003a.\"` (decode JSON escapes as literal colons).\n- Run the entire sequence in two fresh fixtures: first with no resources directory, then with both nested directories already present and empty.\n- Parsing fails with a diagnostic containing `Link resources/provider/openapi.yaml does not exist`. Create the target with contents `openapi: 3.1.0`, making directories only as needed. The next parse succeeds and binds `ok`. Delete only the file. The next parse fails with the same diagnostic fragment.\n- Use consecutive independent calls with identical arguments in one process, without delays, source or test edits, cache clearing or restarts."
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "scope-boundary",
+          "linked_resources": [],
+          "text": "A caller counts evaluations of a calculation kept under key `k`. The calculation first returns 1, then returns 1 again in a nested scope despite a supplied result of 2. A fresh outer scope returns 3 for the same key when supplied 3. The evaluation count is exactly two across both outer scopes."
+        },
+        {
+          "id": "entry-lifecycle",
+          "linked_resources": [],
+          "text": "Run this lifecycle separately for an absolute entry outside cwd, a relative `app.plain` in cwd and a basename `app.plain` found only through a supplied template folder. Each sequence uses identical arguments without a test root. At every step compare the entire tuple: name app, tree with only the stated definition, requirement and ordered functional specs, and no bases. Every spec has empty resources and both scenario lists empty. Decode JSON colon escapes.\n- Initially the sole definition is `\":Tone\\u003a is soft.\"`, the sole implementation requirement `Use ink.` and the only spec `greet` with `Say hello.`. Use list bullets for the first two sections.\n- Change only greet to `Say goodbye.`. Append `wave` with `Wave twice.`. Remove greet. Rename wave to `signal`. Replace soft with loud in Tone. Replace the requirement with `Use chalk.`. Parse after each individual operation, expecting only that delta to the exact previous expected tree."
+        },
+        {
+          "id": "immediate-equal-length",
+          "linked_resources": [],
+          "text": "Parse an absolute app.plain outside cwd with implementation requirement `Use ink.` and sole spec `paint` reading `Print red.`. Immediately overwrite red with sky. The next independent parse returns exactly paint with `Print sky.` and unchanged requirement."
+        },
+        {
+          "id": "recursive-import-edits",
+          "linked_resources": [],
+          "text": "App imports shared, which imports style. Shared defines Tone as `is soft.`; style supplies the only implementation requirement `Use ink.`. App's only spec is greet with `Say hello.`. Parse, replace soft with loud in shared, then ink with dye in style. After each state the sole definition body and sole requirement respectively are `is soft.` and `Use ink.`, `is loud.` and `Use ink.`, then `is loud.` and `Use dye.`. The local spec remains unchanged."
+        },
+        {
+          "id": "ancestor-edits",
+          "linked_resources": [],
+          "text": "Root defines `start` with `Open.`. Base builds on root, exports Tone defined as `is soft.` and defines `wave` with `Wave once.`. App builds only on base and defines `greet` with `Say hello.`. Each has its own implementation requirement. Parse app, then separately change root's body to `Begin.`, base's body to `Wave twice.` and Tone to `is loud.`. At every step check exactly the current inherited root:start and base:wave in order with those bodies, the sole current Tone definition, unchanged local greet and direct bases `[base]`."
+        },
+        {
+          "id": "binding-lifecycle",
+          "linked_resources": [],
+          "text": "Parse app:greet (`Say hello.`) with fixed test root tests. At every state check both ordered lists of exact id and text pairs with empty resources, the unchanged body and the entire relative file mapping. Only the current file maps to app:greet; without a file the mapping and lists are empty.\n- Start without tests. Create tests/app/greet.plain binding only acceptance `quiet` with `No sound.`. Prepend conformance `hi` with `Say hi.`. Append conformance `bye` with `Say bye.`. Change hi text to `Say ho.` then rename hi to `ho`. Remove bye. Rename the file to tests/app/other.plain then move it to tests/app/nested/other.plain. Delete it. Parse after each operation; all unmentioned pairs remain unchanged.\n- Create tests/app/new.plain with only conformance `one` reading `First.`. Append acceptance `two` reading `Second.`. Remove tests recursively while populated. Recreate tests/app empty. Restore new.plain with only acceptance `three` reading `Third.`. Parse after each operation."
+        },
+        {
+          "id": "coordinated-rename",
+          "linked_resources": [],
+          "text": "With tests/app/example.plain bound to app:greet, the first parse returns only greet `Say hello.` with conformance `hello` reading `Hello.` and that sole file mapping. Before the next parse change greet to farewell with `Say goodbye.` and update the binding and scenario to `bye` reading `Goodbye.`. The result has only farewell, that new body and scenario, empty acceptance and the same sole path mapped to app:farewell."
+        },
+        {
+          "id": "search-order",
+          "linked_resources": [],
+          "text": "An absolute app.plain imports style. Two external template folders red and sky each supply style.plain with the sole requirement `Use red.` or `Use sky.` respectively. Alternate twice between search orders red then sky and sky then red. Each parse returns only the first folder's requirement. With order red then sky remove red/style.plain, then restore it as `Use ink.`. The next results respectively contain only `Use sky.` then only `Use ink.`."
+        },
+        {
+          "id": "independent-trees",
+          "linked_resources": [],
+          "text": "App based on core defines greet `Say hello.`. Core defines start `Begin.`. Roots red and sky each contain app/greet.plain binding one conformance scenario with id equal to the root and text `Red.` or `Sky.` respectively. Parse with red and corrupt the returned local and inherited bodies, scenario text, mapping and direct base list. Parse with sky, no root, red, then sky. Each result has original bodies and direct base core, only the selected scenario and its exact relative path mapped to app:greet, or no scenarios and no mapping section without a root."
+        }
+      ],
+      "id": "reuse-parses",
+      "linked_resources": [],
+      "markdown": ":Plain: shares a result by key and a read-only file view within one synchronous parse scope, including nested scopes. Sharing ends when the outer scope exits, even on failure.\n\n- Across independent calls :Plain: reuses unchanged full parses and errors. Each call gives the same result or diagnostic as a fresh parse of the current filesystem, even immediately after an equal-size edit with unchanged timestamps, deletion, replacement or repair. No delay, reset or restart is required.\n- Reuse respects the entry request and resolution, working directory, ordered template search including environment settings, test root or its absence, functionality and completeness options. Mutating any returned tree, nested list, mapping or base list cannot affect another full parse.\n- Creating or deleting a consulted link target at any depth invalidates cached errors and successes on the very next independent parse with the same arguments, even when all parent directories already existed and no source changed.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [
+        {
+          "id": "malformed-header-recovery",
+          "linked_resources": [],
+          "text": "App with header `imports: [shared]` imports Token, declares Local and defines greet `Hello.`. Confirm both concepts with origins shared and app plus built-ins and the local greet body. Drop the closing bracket. Full parsing reports invalid YAML frontmatter for app; both module and concept inspection return without throwing, retaining built-ins in concept inspection and no invented imports. Restore the bracket and change greet to `Welcome.`. Both concepts and the repaired body return."
+        },
+        {
+          "id": "unreadable-local-section",
+          "linked_resources": [],
+          "text": "App imports shared defining Token and has a valid implementation requirement but a functional heading `Bad_ID`. Full parsing reports the invalid id. Module inspection returns without throwing and concept inspection retains Token from shared plus built-ins. Replacing the heading with greet returns greet with the original body `Hello.`."
+        },
+        {
+          "id": "absent-base-only",
+          "linked_resources": [],
+          "text": "App with sole base missing defines Local and greet `Hello.`. Full parsing reports `Module does not exist (missing).`. Both inspections retain Local from app, and module inspection retains greet and its body."
+        },
+        {
+          "id": "recover-export-order",
+          "linked_resources": [],
+          "text": "Module base defines in order User (`is a person who signs up.`), Order (`\"is what a :User\\u003a pays for.\"`) and Secret (`is kept to itself.`). It exports only Order. Template shared defines Money. Module broken imports missing then shared, lists base then nowhere as bases, and defines Thing locally. Neither missing nor nowhere exists. Decode JSON escapes as literal colons.\n- Inspecting broken returns exactly `[[\":Money\\u003a\",\"shared\"],[\":Thing\\u003a\",\"broken\"],[\":Order\\u003a\",\"base\"],[\":User\\u003a\",\"base\"]]` as its ordered concept and origin pairs before the built-ins. Secret is absent."
+        },
+        {
+          "id": "unresolved-guide",
+          "linked_resources": [],
+          "text": "In `view.plain` with an implementation requirement, `# show` on line 7 and `See [Guide](guide.md).` on line 8, `guide.md` is absent. Full parsing fails naming `guide.md` and standalone lookup returns null. Module inspection returns parsed local sections with `show` and its paragraph on line 8, including `See `, the link labelled `Guide` targeting `guide.md` on line 8 and the final period."
+        },
+        {
+          "id": "guide-lifecycle",
+          "linked_resources": [],
+          "text": "In one process, without changing `view.plain` or its search folders, parse and inspect `show` with `See [Guide](guide.md).` on line 8. With the target absent full parsing fails; after creating `guide.md` containing `Help` it succeeds; after deleting the target it fails again. At every stage inspection retains the parsed `show` body and the `Guide` link targeting `guide.md` on line 8."
+        },
+        {
+          "id": "unresolved-import",
+          "linked_resources": [],
+          "text": "With `imports: [absent]` in three-line frontmatter, `view.plain` defines Local, supplies an implementation requirement and defines `show` with body `Display local.`. No absent template exists. Full parsing fails naming `absent`. Module inspection still returns parsed local sections with the Local definition and `show` with body `Display local.`; the definition list attributes Local to view."
+        }
+      ],
+      "conformance_tests": [
+        {
+          "id": "base-origins",
+          "linked_resources": [],
+          "text": "Base b imports common defining Seed and defines Fruit and unrelated Hidden. It exports only Fruit. Use the bodies below. Inspecting its child with no other definitions returns exactly these triples of concept, origin and definition in order, followed only by built-ins (decode JSON escapes as literal colons): `[[\":Fruit\\u003a\",\"b\",\"is from :Seed\\u003a.\"],[\":Seed\\u003a\",\"common\",\"is origin.\"]]`. Hidden is absent."
+        },
+        {
+          "id": "visible-bodies",
+          "linked_resources": [],
+          "text": "Module app imports shared defining Money, defines Cart and lists base exporting only Order. Base defines User then Order. Use valid modules with the following bodies, decoding JSON escapes as literal colons.\n- Inspection gives exactly these non-built-in triples in order: `[[\":Money\\u003a\",\"shared\",\"is an amount in euros.\"],[\":Cart\\u003a\",\"app\",\"is the :Order\\u003a a :User\\u003a is making, priced in :Money\\u003a.\"],[\":Order\\u003a\",\"base\",\"is what a :User\\u003a pays for.\"],[\":User\\u003a\",\"base\",\"is a person who signs up.\"]]`.\n- Full parsing retains all four complete Markdown bullets exactly, including declared names, with User before Order."
+        },
+        {
+          "id": "shared-body",
+          "linked_resources": [],
+          "text": "In view, after defining User, declare Person and Buyer in one comma-separated bullet with body `\"**pays** a :User\\u003a.\"` (decode the JSON escape as a literal colon). Inspection returns both Person and Buyer from view, each with exactly that body."
+        },
+        {
+          "id": "origins",
+          "linked_resources": [],
+          "text": "With a local concept Local in view.plain and concept Shared imported from shared, the concept list attributes Shared to shared, Local to view and built-ins to no module."
+        }
+      ],
+      "id": "inspect-concepts",
+      "linked_resources": [],
+      "markdown": ":Plain: lists visible concepts once per name and origin, then built-ins with no module. Each declared name gets the same body-only definition text, preserving references, formatting and punctuation, and the module that wrote it.\n\n- Inspection lists readable imports, local definitions, then readable direct base exports, even when another import or base is missing. If parsing fails, inspection reads each part separately and skips only unreadable parts.\n- Neither module nor concept inspection throws on unreadable files, malformed YAML, cycles, local syntax errors or failures during recovery. Recovery stops at a repeated dependency and keeps independently readable parts. With nothing recoverable, module inspection returns no parsed source and an empty definition list; concept inspection still lists built-ins. The next inspection reflects repairs.\n- For each direct base, explicit exports precede their recursive dependencies regardless of declaration order or whether the base wrote or imported them. Unrelated unexported definitions stay hidden. Full parsing still orders dependencies first.\n- When an import or link target is missing, module inspection still returns the parsed local sections if readable, including functional spec ids, Markdown bodies, link labels, written targets and original source positions. Full parsing still fails.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "prefix",
+          "linked_resources": [],
+          "text": "For three functional specs a, b, c with bodies One, Two, Three and no variables, context for b contains functional text One then Two and a null variable map."
+        }
+      ],
+      "id": "select-context",
+      "linked_resources": [],
+      "markdown": ":Plain: presents a functional spec's context as every list section, local functional text through that id and only that id's scenarios. It returns the variables used, rejects conflicting values and expands placeholders unless disabled. It exposes inherited text separately, iterates contexts and tested ids in file order and provides stable text and section digests. Neighbour lookups return no neighbour at boundaries; ranges are inclusive through the specified end or last item. Unknown selection ids and reversed ranges fail.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "inclusive-limit",
+          "linked_resources": [],
+          "text": "With local functional specs a, b, c linking labels Z, A, M to distinct files, collection through b reports the limit reached and returns A then Z."
+        }
+      ],
+      "id": "inspect-resources",
+      "linked_resources": [],
+      "markdown": ":Plain: collects links from selected sections of a :ModuleTree: or all when unspecified or empty, through an optional local functional id. Optional scenario links apply only to that id when given. It records each section occurrence, sorts by label and reports whether the id was reached. Unknown ids, duplicate inventory entries and conflicting label or target associations fail.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "semantic-spans",
+          "linked_resources": [],
+          "text": "Highlighting the frontmatter lines `---`, `module: demo`, `func_id: add-task`, `---` together gives keyword spans `module:` and `func_id:`, unstyled spaces and values `demo` as module and `add-task` as id. Following lines `***functional specs***`, `# add-task` and ``:Plain: uses `ok`.`` give the whole section marker as section, whole heading as id, `:Plain:` as concept and the backtick-delimited word including delimiters as literal. Intervening prose and final period are unstyled."
+        },
+        {
+          "id": "heading-role",
+          "linked_resources": [],
+          "text": "Highlighting the line `# add-task` returns a single span covering the entire line with the id role."
+        }
+      ],
+      "id": "highlight-source",
+      "linked_resources": [],
+      "markdown": ":Plain: highlights source with the bundled src/plain/plain.tmLanguage.json grammar, carrying multiline scopes between lines. It returns contiguous text spans with scope stacks and maps the innermost recognised scope to its display role. Unreadable grammar leaves text unstyled.\n\n- In frontmatter, module and func-id keys are keywords, their values have module and id roles respectively, and module list names have the module role. Separating whitespace stays unstyled. Section markers, valid whole id headings, concepts and backtick literals have section, id, concept and literal roles respectively.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "authored-link",
+          "linked_resources": [],
+          "text": "For m.plain with `***functional specs***` on line 1, `# go` on line 2 and `  See [Doc](x.md).  ` on line 3, diff ``+  See `[resource]Doc`.`` maps offset 0 to m.plain line 3, section `***functional specs***`, written text `  See [Doc](x.md).` with both leading spaces and no trailing spaces. Compare the section literally, including all six asterisks."
+        },
+        {
+          "id": "multi-file-markers",
+          "linked_resources": [],
+          "text": "Locate a four-line diff against `app.plain` and `template/engine.plain`. Unspecified source lines are blank. Decode JSON escapes as literal colons.\n- App lines 1, 3, 4, 6 and 8 are `***definitions***`, `\"- :User\\u003a is a person.\"`, `\"- :Board\\u003a is a grid.\"`, `***functional specs***` and `\"- A :User\\u003a sees the :Board\\u003a.\"` respectively.\n- Engine lines 1, 3, 5 and 7 are `***definitions***`, `\"- :Engine\\u003a draws the :Board\\u003a.\"`, `***implementation reqs***` and `- Use the engine.` respectively.\n- Prefix each of app lines 3 and 8 then engine lines 3 and 7 with `+` in that order. At offsets 0 through 3 the exact file, line and section triples are `[[\"app.plain\",3,\"***definitions***\"],[\"app.plain\",8,\"***functional specs***\"],[\"template/engine.plain\",3,\"***definitions***\"],[\"template/engine.plain\",7,\"***implementation reqs***\"]]`. Each written value equals the full corresponding source line without the added plus."
+        },
+        {
+          "id": "duplicate-lines",
+          "linked_resources": [],
+          "text": "Two consecutive `+Same` lines at diff offsets 0 and 1 map to lines 1 and 2 respectively in m.plain containing `Same` twice on separate lines."
+        }
+      ],
+      "id": "locate-changes",
+      "linked_resources": [],
+      "markdown": ":Plain: maps diff lines to original files, lines, sections and written text, preferring continuation in the same file. Diff offsets are zero-based and source lines one-based. When a section applies, its value is the complete source marker, including both sets of three asterisks and the original case, for example `***functional specs***`. Rendered resource markers serve only for matching. Every hit returns the source line with trailing whitespace removed, preserving indentation and authored Markdown links. Additions and context consume locations once. Test file headers restrict matches to that file. Removals can locate surviving text without consuming it. Unmatched lines have no location.",
+      "module": "plain"
+    },
+    {
+      "acceptance_tests": [],
+      "conformance_tests": [
+        {
+          "id": "test-partner",
+          "linked_resources": [],
+          "text": "In a standard library with only cli/demo.plain and cli/conformance/demo.plain, only stdlib/cli/demo is a stack. Each template names the other as its counterpart."
+        }
+      ],
+      "id": "list-stacks",
+      "linked_resources": [],
+      "markdown": ":Plain: reads standard library templates afresh from the supplied directory or package stdlib. It returns sorted import names, file paths, text, kind, description, imports and reciprocal stack and conformance associations. It distinguishes stacks from shared, language and conformance templates and presents grouped Markdown and plain text catalogues, including the empty-library case.",
+      "module": "plain"
+    }
+  ]
+}

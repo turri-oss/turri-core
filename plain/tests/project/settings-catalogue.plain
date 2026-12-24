@@ -1,0 +1,9 @@
+---
+module: project
+func_id: settings-catalogue
+---
+
+***conformance tests***
+
+# normalize-lookup
+Looking up ` RULES_OFF ` with rule names a and b returns rules-off with the hint `a list of a, b`.

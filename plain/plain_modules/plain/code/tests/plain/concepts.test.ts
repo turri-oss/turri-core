@@ -1,47 +1,80 @@
-/**
- * Unit tests for concept recognition and dependency ordering (`plain:recognise-concepts`, `plain:order-definitions`).
- */
-
 import { describe, expect, it } from "vitest";
-import { conceptBeingTyped, definitionText, extractConceptsFromDefinition, findConcepts, sortDefinitions, validateConcepts } from "../../src/plain/concepts.ts";
+import {
+  conceptBeingTyped,
+  definitionText,
+  extractConceptsFromDefinition,
+  extractConceptsFromText,
+  findConcepts,
+  formatCyclesError,
+  sortDefinitions,
+  validateConcepts,
+} from "../../src/plain/concepts.ts";
+import { simpleCycles, stronglyConnectedComponents } from "../../src/plain/cycles.ts";
+import { DEFINITIONS, FUNCTIONAL_REQUIREMENTS, type MarshalledPlainSource, type MementoItem } from "../../src/plain/memento.ts";
 
-describe("plain:recognise-concepts & plain:order-definitions", () => {
-  it("finds concepts with half-open offsets and detects trailing unfinished concepts", () => {
-    expect(findConcepts("a :x_2:b")).toEqual([{ concept: ":x_2:", start: 2, end: 7 }]);
-    expect(conceptBeingTyped(":Done:")).toBeUndefined();
+describe("plain:recognise-concepts", () => {
+  it("finds complete concepts with half-open offsets and detects trailing unfinished concepts", () => {
+    expect(findConcepts("a :x_2: b")).toEqual([{ concept: ":x_2:", start: 2, end: 7 }]);
+    expect(conceptBeingTyped("a :x_2:")).toBeUndefined();
+    expect(conceptBeingTyped("Then :Us")).toEqual({ typed: ":Us", start: 5 });
     expect(conceptBeingTyped("Then :")).toEqual({ typed: ":", start: 5 });
+    expect(conceptBeingTyped("Then :User:")).toBeUndefined();
+    expect(conceptBeingTyped("Then :User: and")).toBeUndefined();
     expect(conceptBeingTyped("use :Foo_1")).toEqual({ typed: ":Foo_1", start: 4 });
+  });
+
+  it("extracts body-only definition text for single and comma-separated declarations", () => {
+    expect(definitionText("- :User: is a person who signs up.")).toBe("is a person who signs up.");
+    expect(definitionText("- :Order: is what a :User: pays for.")).toBe("is what a :User: pays for.");
     expect(definitionText("- :Person:, :Buyer: **pays** a :User:.")).toBe("**pays** a :User:.");
+    expect(extractConceptsFromDefinition("- :Person:, :Buyer: **pays** a :User:.")).toEqual([[":Person:", ":Buyer:"], []]);
+    expect(extractConceptsFromText("Use :Alpha: and :Beta:.")).toEqual([":Alpha:", ":Beta:"]);
   });
 
-  it("extracts comma-separated definitions and sorts dependencies before dependants", () => {
-    const [defs, refs] = extractConceptsFromDefinition("- :A:, :B: uses :C: and :Implementation:");
-    expect(defs).toEqual([":A:", ":B:"]);
-    expect(refs).toEqual([":C:", ":Implementation:"]);
+  it("validates malformed declarations, duplicates, reserved built-ins, and undefined references", () => {
+    const source: MarshalledPlainSource = {
+      [DEFINITIONS]: [
+        { markdown: "- No concept here" },
+        { markdown: "- :User: is a person." },
+        { markdown: "- :User: is duplicated." },
+        { markdown: "- :Implementation: overrides built-in." },
+      ],
+      [FUNCTIONAL_REQUIREMENTS]: [{ id: "go", markdown: "Use :Missing:.", linked_resources: [], conformance_tests: [], acceptance_tests: [] }],
+    };
+    const errors = validateConcepts(source);
+    expect(errors.some((e) => e.includes("No concept here"))).toBe(true);
+    expect(errors.some((e) => e.includes(":User:") && e.includes(":Implementation:") && e.includes("defined multiple times"))).toBe(true);
+    expect(errors.some((e) => e.includes(":Missing:") && e.includes("not defined"))).toBe(true);
+  });
+});
 
-    const items = [{ markdown: "- :B: uses :A:" }, { markdown: "- :A: is base" }];
-    sortDefinitions(items);
-    expect(items.map((i) => i.markdown)).toEqual(["- :A: is base", "- :B: uses :A:"]);
-
-    expect(() => sortDefinitions([{ markdown: "- :X: uses :Y:" }, { markdown: "- :Y: uses :X:" }])).toThrow(
-      "Plain syntax error: Found 1 cycle(s) in concept definitions. Cycles are not allowed.\n\nCycle 1: :X: -> :Y: -> :X:\n- :X: uses :Y:\n- :Y: uses :X:",
-    );
-    expect(() => sortDefinitions([{ markdown: "- :A: uses :B:" }, { markdown: "- :B: uses :C:" }, { markdown: "- :C: uses :A:" }])).toThrow(
-      "Cycle 1: :A: -> :B: -> :C: -> :A:",
-    );
-    const manyCycles = Array.from({ length: 11 }, (_, i) => [{ markdown: `- :M${i}a: uses :M${i}b:` }, { markdown: `- :M${i}b: uses :M${i}a:` }]).flat();
-    expect(() => sortDefinitions(manyCycles)).toThrow(/Found more than 10 cycles in concept definitions/);
-
-    expect(validateConcepts({ definitions: [{ markdown: "- :Implementation: override" }] })).toHaveLength(1);
+describe("plain:order-definitions", () => {
+  it("orders definitions before dependants including nested bullets and keeps peer order", () => {
+    const defs: MementoItem[] = [{ markdown: "- :B: is b.\n  - refers to :A: and :Implementation:" }, { markdown: "- :C: is c." }, { markdown: "- :A: is a." }];
+    sortDefinitions(defs);
+    expect(defs.map((d) => extractConceptsFromDefinition(d.markdown)[0][0])).toEqual([":C:", ":A:", ":B:"]);
   });
 
-  it("reports duplicate/malformed declarations, undefined refs, and orders sub-bullet/peer definitions", () => {
-    expect(validateConcepts({ definitions: [{ markdown: "- :A: one" }, { markdown: "- :A: two" }] })).toHaveLength(1);
-    expect(validateConcepts({ definitions: [{ markdown: "- no concept" }] })).toHaveLength(1);
-    expect(validateConcepts({ definitions: [{ markdown: "- :A: uses :Missing:" }] })).toHaveLength(1);
+  it("reports closed cycles in exact format and truncates past ten cycles", () => {
+    const defs: MementoItem[] = [{ markdown: "- :Plain: uses :Directives:." }, { markdown: "- :Directives: uses :Plain:." }];
+    expect(() => sortDefinitions(defs)).toThrow(
+      "Plain syntax error: Found 1 cycle(s) in concept definitions. Cycles are not allowed.\n\nCycle 1: :Plain: -> :Directives: -> :Plain:\n- :Plain: uses :Directives:.\n- :Directives: uses :Plain:.",
+    );
 
-    const items = [{ markdown: "- :B:\n  - uses :A:" }, { markdown: "- :A: base" }, { markdown: "- :C: peer" }];
-    sortDefinitions(items);
-    expect(items.map((i) => i.markdown)).toEqual(["- :A: base", "- :C: peer", "- :B:\n  - uses :A:"]);
+    const graph = new Map<string, string[]>();
+    const map = new Map<string, MementoItem>();
+    const nodes = [":N1:", ":N2:", ":N3:", ":N4:", ":N5:"];
+    for (const n of nodes) {
+      graph.set(
+        n,
+        nodes.filter((o) => o !== n),
+      );
+      map.set(n, { markdown: `- ${n} links others.` });
+    }
+    expect(stronglyConnectedComponents(graph)).toHaveLength(1);
+    expect([...simpleCycles(graph, 11)]).toHaveLength(11);
+    const err = formatCyclesError(graph, map);
+    expect(err).toContain("Found more than 10 cycles");
+    expect(err).toContain("Showing the first 10.");
   });
 });

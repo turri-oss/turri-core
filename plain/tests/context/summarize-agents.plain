@@ -1,0 +1,10 @@
+---
+module: context
+func_id: summarize-agents
+---
+
+***conformance tests***
+
+# combine-spending
+:Context: receives one turn for `writer` on `m` with 700 input tokens and $0.10, one turn for `reader`, then another turn and one compaction for `writer` with 300 cached reads and $0.20. Other usage is zero.
+- The lines are `writer · 2 turns · 1 compaction · 1.0k tok · $0.30 · m` and `reader · 1 turn`, in order.

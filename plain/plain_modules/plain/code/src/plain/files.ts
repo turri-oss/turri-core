@@ -1,182 +1,222 @@
-/**
- * File discovery, read tracking, base64 blob detection, and Liquid template loading.
- * Implements `plain:find-files`, `plain:reuse-parses`, and `plain:expand-source`.
- */
-
-import fs from "node:fs";
-import path from "node:path";
-import { isFileAt, isFolder } from "../system/index.ts";
-import { PlainSyntaxError } from "./errors.ts";
+import { readFileSync, statSync } from "node:fs";
+import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
+import { isFolder } from "../system/index.ts";
+import { InvalidLiquidVariableName, PlainSyntaxError } from "./errors.ts";
 import { createEnvironment } from "./liquid.ts";
 
 const FOUND: unique symbol = Symbol("FOUND");
 const MISSING: unique symbol = Symbol("MISSING");
 export type Reads = Map<string, string | typeof FOUND | typeof MISSING>;
 
-let activeReads: Reads | undefined;
+const MAX_BASE64_BLOB_LENGTH = 8192;
+const BASE64_BLOB_PATTERN = new RegExp(`(?:data:[\\w.+-]+/[\\w.+-]+;base64,)?[A-Za-z0-9+/_-]{${MAX_BASE64_BLOB_LENGTH},}={0,2}`);
 
-function recordRead(filePath: string, value: string | typeof FOUND | typeof MISSING): void {
-  if (activeReads) {
-    const existing = activeReads.get(filePath);
-    if (existing === undefined || (existing === FOUND && typeof value === "string")) {
-      activeReads.set(filePath, value);
-    }
-  }
-}
+let noted: Reads | undefined;
+let scoped: Map<string, string | typeof FOUND | typeof MISSING> | undefined;
 
-// plain:reuse-parses: run a synchronous function while recording all file reads and presence checks
-export function noteReads<T>(run: () => T): { value: T; reads: Reads } {
-  const previous = activeReads;
-  const reads: Reads = new Map();
-  activeReads = reads;
+function pathKindUncached(path: string): "file" | "dir" | "other" | "missing" {
   try {
-    const value = run();
-    return { value, reads };
-  } finally {
-    activeReads = previous;
-  }
-}
-
-// plain:reuse-parses: merge recorded reads into an existing Reads map
-export function addReads(into: Reads | undefined, reads: Reads): void {
-  const target = into ?? activeReads;
-  if (!target) return;
-  for (const [k, v] of reads.entries()) {
-    if (!target.has(k)) {
-      target.set(k, v);
-    }
-  }
-}
-
-// plain:reuse-parses: run a function with an isolated read scope
-export function withScopedReads<T>(run: () => T): T {
-  const previous = activeReads;
-  activeReads = new Map();
-  try {
-    return run();
-  } finally {
-    activeReads = previous;
-  }
-}
-
-function singleReadHolds(filePath: string, recorded: string | typeof FOUND | typeof MISSING): boolean {
-  if (recorded === MISSING) return !isFileAt(filePath);
-  if (recorded === FOUND) return isFileAt(filePath);
-  if (!isFileAt(filePath)) return false;
-  try {
-    return fs.readFileSync(filePath, "utf-8") === recorded;
+    const st = statSync(path);
+    if (st.isFile()) return "file";
+    if (st.isDirectory()) return "dir";
+    return "other";
   } catch {
-    return false;
+    return "missing";
   }
 }
 
-// plain:find-files: check whether all previously recorded reads still hold on disk
-export function readsHold(reads: Reads): boolean {
-  for (const [filePath, recorded] of reads.entries()) {
-    if (!singleReadHolds(filePath, recorded)) return false;
-  }
-  return true;
+function isFileUncached(path: string): boolean {
+  return pathKindUncached(path) === "file";
 }
 
-// plain:find-files: check whether a path is an existing regular file, recording the observation
-export function isFile(filePath: string): boolean {
-  const exists = isFileAt(filePath);
-  recordRead(filePath, exists ? FOUND : MISSING);
+function recordRead(key: string, value: string | typeof FOUND | typeof MISSING): void {
+  if (noted && !noted.has(key)) noted.set(key, value);
+}
+
+// :Plain: func-id: find-files
+export function isFile(path: string): boolean {
+  const key = `there\0${path}`;
+  if (scoped?.has(key)) {
+    const cached = scoped.get(key)!;
+    recordRead(key, cached);
+    return cached === FOUND;
+  }
+  const exists = isFileUncached(path);
+  const val = exists ? FOUND : MISSING;
+  scoped?.set(key, val);
+  recordRead(key, val);
   return exists;
 }
 
-// plain:find-files: find the first matching file in search directories
-export function findIn(dirs: string[], fileName: string): string | null {
+function readUtf8(path: string): string | null {
+  const key = `text\0${path}`;
+  if (scoped?.has(key)) {
+    const cached = scoped.get(key)!;
+    recordRead(key, cached);
+    return typeof cached === "string" ? cached : null;
+  }
+  try {
+    const text = readFileSync(path, "utf8");
+    scoped?.set(key, text);
+    recordRead(key, text);
+    return text;
+  } catch {
+    scoped?.set(key, MISSING);
+    recordRead(key, MISSING);
+    return null;
+  }
+}
+
+// :Plain: func-id: find-files
+export function openFrom(dirs: string[], fileName: string): string | null {
   for (const dir of dirs) {
-    const candidate = path.join(dir, fileName);
+    const candidate = resolve(dir, fileName);
     if (isFile(candidate)) {
-      return candidate;
+      const text = readUtf8(candidate);
+      if (text !== null) return text;
     }
   }
   return null;
 }
 
-// plain:find-files: open and read the first matching file in search directories
-export function openFrom(dirs: string[], fileName: string): string | null {
-  const found = findIn(dirs, fileName);
-  if (!found) return null;
-  const content = fs.readFileSync(found, "utf-8");
-  recordRead(found, content);
-  return content;
+// :Plain: func-id: find-files
+export function findIn(dirs: string[], fileName: string): string | null {
+  for (const dir of dirs) {
+    const candidate = resolve(dir, fileName);
+    if (isFile(candidate)) return candidate;
+  }
+  return null;
 }
 
-// plain:find-files: compute a slash-separated relative path from baseDir to target inside resourceDir
+// :Plain: func-id: reuse-parses
+export function noteReads<T>(run: () => T): { value: T; reads: Reads } {
+  const prev = noted;
+  const current: Reads = new Map();
+  noted = current;
+  try {
+    const value = run();
+    return { value, reads: current };
+  } finally {
+    noted = prev;
+    if (prev) addReads(prev, current);
+  }
+}
+
+// :Plain: defaults: into=noted; func-id: reuse-parses
+export function addReads(into: Reads | undefined = noted, reads: Reads): void {
+  if (!into) return;
+  for (const [key, value] of reads) {
+    if (!into.has(key)) into.set(key, value);
+  }
+}
+
+// :Plain: func-id: reuse-parses
+export function withScopedReads<T>(run: () => T): T {
+  if (scoped) return run();
+  scoped = new Map();
+  try {
+    return run();
+  } finally {
+    scoped = undefined;
+  }
+}
+
+function textReadHolds(path: string, expected: string | typeof FOUND | typeof MISSING): boolean {
+  if (expected === MISSING) return !isFileUncached(path);
+  if (typeof expected !== "string") return false;
+  try {
+    return readFileSync(path, "utf8") === expected;
+  } catch {
+    return false;
+  }
+}
+
+function singleReadHolds(key: string, expected: string | typeof FOUND | typeof MISSING): boolean {
+  if (key.startsWith("text\0")) return textReadHolds(key.slice(5), expected);
+  if (key.startsWith("there\0")) return (isFileUncached(key.slice(6)) ? FOUND : MISSING) === expected;
+  if (key.startsWith("kind\0")) return pathKindUncached(key.slice(5)) === expected;
+  return true;
+}
+
+// :Plain: func-id: find-files
+export function readsHold(reads: Reads): boolean {
+  for (const [key, expected] of reads) {
+    if (!singleReadHolds(key, expected)) return false;
+  }
+  return true;
+}
+
+// :Plain: func-id: find-files
 export function relativeResourcePath(baseDir: string, resourceDir: string, target: string): string {
-  const absTarget = path.isAbsolute(target) ? target : path.resolve(resourceDir, target);
-  const rel = path.relative(baseDir, absTarget);
-  return rel.split(path.sep).join("/");
+  const relativeDir = relative(baseDir, resourceDir);
+  if (!relativeDir || relativeDir === ".") return target;
+  return `${relativeDir.split(sep).join("/")}/${target}`;
 }
 
-// plain:find-files: resolve a relative resource target across template directories and cwd
+// :Plain: func-id: find-files
 export function resourceFile(target: string, templateDirs: string[]): string | null {
-  const found = findIn([...templateDirs, process.cwd()], target);
-  return found ? path.resolve(found) : null;
+  return findIn([...templateDirs, process.cwd()], target);
 }
 
-const BASE64_BLOB_RE = /(?:data:[a-zA-Z0-9/+.-]+;base64,)?[A-Za-z0-9+/_-]{8192,}={0,2}/;
-
-// plain:find-files: detect a large contiguous base64 blob (>= 8192 base64 chars)
+// :Plain: func-id: find-files
 export function findLargeBase64Blob(text: string): string | null {
-  const match = BASE64_BLOB_RE.exec(text);
+  const match = BASE64_BLOB_PATTERN.exec(text);
   return match ? match[0] : null;
 }
 
-// plain:expand-source: format a Liquid error with template name and 0-based line/column
-export function liquidErrorMessage(error: Error & { token?: { begin?: number; input?: string } }, templateName?: string): string {
-  const where = templateName ? ` in '${templateName}'` : "";
-  const begin = error.token?.begin;
-  const input = error.token?.input;
-  if (typeof begin === "number" && typeof input === "string") {
-    const prefix = input.slice(0, begin);
-    const lines = prefix.split("\n");
-    const line = lines.length - 1;
-    const col = lines[lines.length - 1]!.length;
-    return `Plain syntax error: Liquid syntax error${where} at line ${line}, col ${col}: ${error.message}`;
+function unwrapLiquidError(error: unknown): unknown {
+  let current = error;
+  while (current && typeof current === "object" && "originalError" in current && current.originalError) {
+    current = current.originalError;
   }
-  return `Plain syntax error: Liquid syntax error${where}: ${error.message}`;
+  return current;
 }
 
-// plain:expand-source: expand Liquid in plainSource and return [expanded, loadedTemplates]
+// :Plain: func-id: expand-source
+export function liquidErrorMessage(error: Error & { token?: { begin?: number; input?: string } }, templateName?: string): string {
+  const rawMessage = error.message ?? String(error);
+  if (/undefined variable/i.test(rawMessage)) {
+    return `Undefined liquid variable: ${rawMessage}`;
+  }
+  const cleanMessage = rawMessage.replace(/, line:\d+, col:\d+$/, "");
+  let where = "";
+  if (error.token && typeof error.token.begin === "number" && typeof error.token.input === "string") {
+    const before = error.token.input.slice(0, error.token.begin);
+    const lines = before.split("\n");
+    const line = lines.length;
+    const column = lines[lines.length - 1]!.length;
+    where = templateName ? ` at ${templateName}:${line}:${column}` : ` at ${line}:${column}`;
+  } else if (templateName) {
+    where = ` in ${templateName}`;
+  }
+  return `Plain syntax error: Invalid Liquid${where}: ${cleanMessage}`;
+}
+
+// :Plain: func-id: expand-source
 export function getLoadedTemplates(templateDirs: string[], plainSource: string, templateName?: string): [string, Record<string, string>] {
   const loadedTemplates: Record<string, string> = {};
-
-  const env = createEnvironment({
-    loadTemplateSource(name: string): string | null {
-      if (name in loadedTemplates) {
-        return loadedTemplates[name]!;
-      }
+  const engine = createEnvironment({
+    loadTemplateSource: (name) => {
       const content = openFrom(templateDirs, name);
-      if (content !== null) {
-        loadedTemplates[name] = content;
-      }
+      if (content !== null) loadedTemplates[name] = content;
       return content;
     },
     strictVariables: true,
   });
 
-  const stripped = plainSource
-    .split("\n")
-    .map((line) => (/^\s*>/.test(line) ? "" : line))
-    .join("\n");
-
   try {
-    const expanded = env.parseAndRenderSync(stripped, {});
-    return [expanded, loadedTemplates];
-  } catch (err) {
-    if (err instanceof PlainSyntaxError) {
-      throw err;
-    }
-    const error = err instanceof Error ? err : new Error(String(err));
-    throw new PlainSyntaxError(liquidErrorMessage(error, templateName));
+    const rendered = engine.parseAndRenderSync(plainSource) as string;
+    return [rendered, loadedTemplates];
+  } catch (error) {
+    const root = unwrapLiquidError(error);
+    if (root instanceof InvalidLiquidVariableName) throw root;
+    if (root instanceof PlainSyntaxError) throw root;
+    const errObj = (error instanceof Error ? error : new Error(String(error))) as Error & { token?: { begin?: number; input?: string } };
+    throw new PlainSyntaxError(liquidErrorMessage(errObj, templateName));
   }
 }
 
-// plain:find-files: resolve ordered, deduplicated template search directories
+// :Plain: defaults: extra=[]; func-id: find-files
 /**
  * Template search order, matching file_utils.get_template_directories: the plain file's
  * own directory first, then a sibling `template/` directory if there is one (where a
@@ -184,40 +224,19 @@ export function getLoadedTemplates(templateDirs: string[], plainSource: string, 
  * A `stdlib/...` import is not looked for in them: it is turri's (see plain/stdlib.ts).
  */
 export function resolveTemplateDirs(plainFile: string, extra: string[] = []): string[] {
-  const seen = new Set<string>();
-  const dirs: string[] = [];
-
-  const addDir = (dir: string): void => {
-    const resolved = path.resolve(dir);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      dirs.push(resolved);
-    }
-  };
-
-  const entryDir = path.dirname(path.resolve(plainFile));
-  addDir(entryDir);
-
-  const siblingTemplate = path.join(entryDir, "template");
-  if (isFolder(siblingTemplate)) {
-    addDir(siblingTemplate);
+  const entryDir = dirname(resolve(plainFile));
+  const candidates: string[] = [entryDir];
+  const templateSubdir = join(entryDir, "template");
+  if (isFolder(templateSubdir)) candidates.push(templateSubdir);
+  for (const dir of extra) {
+    if (dir) candidates.push(resolve(dir));
   }
-
-  for (const e of extra) {
-    if (e) {
-      addDir(e);
-    }
-  }
-
-  const envDirs = process.env["PLAIN_TEMPLATE_DIRS"];
+  const envDirs = process.env.PLAIN_TEMPLATE_DIRS;
   if (envDirs) {
-    for (const part of envDirs.split(path.delimiter)) {
+    for (const part of envDirs.split(delimiter)) {
       const trimmed = part.trim();
-      if (trimmed) {
-        addDir(trimmed);
-      }
+      if (trimmed) candidates.push(resolve(trimmed));
     }
   }
-
-  return dirs;
+  return [...new Set(candidates)];
 }

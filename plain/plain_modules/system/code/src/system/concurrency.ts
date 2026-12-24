@@ -1,23 +1,16 @@
-// FIFO concurrency gate with dynamic resizing and abortable waiters.
-// Implements system:share-capacity.
-
 interface Waiter {
   grant: () => void;
-  cleanup: () => void;
 }
 
 function normalizeLimit(limit?: number): number {
-  if (limit === undefined || !Number.isFinite(limit) || limit < 1) {
-    return Infinity;
-  }
-  return Math.floor(limit);
+  if (limit !== undefined && limit >= 1) return Math.floor(limit);
+  return Infinity;
 }
 
-// system:share-capacity - independent pool of simultaneous grants
 export class ConcurrencyGate {
-  #limit: number;
   #active = 0;
-  #queue: Waiter[] = [];
+  #limit: number;
+  readonly #waiters: Waiter[] = [];
 
   constructor(limit?: number) {
     this.#limit = normalizeLimit(limit);
@@ -44,39 +37,25 @@ export class ConcurrencyGate {
     if (signal?.aborted) {
       return Promise.reject(signal.reason);
     }
-
-    if (this.#active < this.#limit) {
+    if (this.#active < this.#limit && this.#waiters.length === 0) {
       this.#active++;
       return Promise.resolve(this.#makeRelease());
     }
-
     return new Promise<() => void>((resolve, reject) => {
+      const onAbort = (): void => {
+        const idx = this.#waiters.indexOf(waiter);
+        if (idx >= 0) this.#waiters.splice(idx, 1);
+        reject(signal?.reason);
+      };
       const waiter: Waiter = {
         grant: () => {
-          waiter.cleanup();
+          signal?.removeEventListener("abort", onAbort);
           this.#active++;
           resolve(this.#makeRelease());
         },
-        cleanup: () => {
-          if (signal) {
-            signal.removeEventListener("abort", onAbort);
-          }
-        },
       };
-
-      const onAbort = () => {
-        const idx = this.#queue.indexOf(waiter);
-        if (idx !== -1) {
-          this.#queue.splice(idx, 1);
-        }
-        waiter.cleanup();
-        reject(signal?.reason);
-      };
-
-      if (signal) {
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
-      this.#queue.push(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.#waiters.push(waiter);
     });
   }
 
@@ -91,8 +70,8 @@ export class ConcurrencyGate {
   }
 
   #drain(): void {
-    while (this.#active < this.#limit && this.#queue.length > 0) {
-      const next = this.#queue.shift();
+    while (this.#active < this.#limit && this.#waiters.length > 0) {
+      const next = this.#waiters.shift();
       next?.grant();
     }
   }

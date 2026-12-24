@@ -1,0 +1,9 @@
+---
+module: project
+func_id: guard-settings-edit
+---
+
+***conformance tests***
+
+# restore-mapping
+Guarding config.turri.yaml containing `review: true` before replacing it with `[]` returns the same refusal as checking that proposal and restores the original line including its final newline.

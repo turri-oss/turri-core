@@ -1,0 +1,9 @@
+---
+module: project
+func_id: clean-settings-text
+---
+
+***conformance tests***
+
+# remove-obsolete-comment
+Cleaning consecutive lines `# unused`, `odd: 7` and `release-after-pulse: true` leaves only `launch-after-pulse: true` with the original final newline.

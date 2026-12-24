@@ -1,0 +1,9 @@
+---
+module: project
+func_id: settings-banner
+---
+
+***conformance tests***
+
+# notice-order
+For a project file setting release-after-pulse true and odd true, :Project: returns a renamed notice followed by an unknown notice naming odd.

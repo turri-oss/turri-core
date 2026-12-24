@@ -1,0 +1,11 @@
+---
+module: context
+func_id: route-job-activity
+---
+
+***conformance tests***
+
+# combine-location-and-route-notes
+Within project P and module M, :Context: runs job J with sink project Q. After an asynchronous pause the location is J, Q, M.
+- A note `ready` followed by log-only `done` yields activity `ready`, log `ready`, log `done` in order.
+- Outside both scopes there is no job and the location is empty.

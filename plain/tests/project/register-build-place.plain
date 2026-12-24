@@ -1,0 +1,9 @@
+---
+module: project
+func_id: register-build-place
+---
+
+***conformance tests***
+
+# external-target
+For `build-into: app`, :Project: registers `app/`, associates `app/src` with the project and puts code records and provisional tests under `.turri/build-into/code` and `.turri/build-into/tests`.

@@ -1,33 +1,139 @@
+// conformance tests of plain:select-context
+// conformance tests of plain:inspect-resources
 // conformance tests of plain:highlight-source
 // conformance tests of plain:locate-changes
 // conformance tests of plain:list-stacks
+
 import assert from "node:assert/strict";
-import {
-  mkdtempSync,
-  mkdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { plain } from "./support.ts";
+import { pathToFileURL } from "node:url";
+
+const plainEntryUrl = pathToFileURL(
+  path.resolve(process.cwd(), "src/plain/index.ts"),
+).href;
+
+const {
+  plainFileParser,
+  mementoForFunction,
+  collectLinkedResources,
+  highlightLine,
+  highlightLines,
+  roleOf,
+  locateDiffLines,
+  stdlibTemplates,
+  isStack,
+  FUNCTIONAL_REQUIREMENTS,
+} = await import(plainEntryUrl);
 
 function makeTempDir(prefix: string): string {
-  return realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
-// conformance scenario heading-role of plain:highlight-source
-test("highlight-source: heading-role", () => {
-  const { tokens } = plain.highlightLine("# add-task");
-  assert.equal(tokens.length, 1);
-  assert.equal(tokens[0]?.text, "# add-task");
-  assert.equal(plain.roleOf(tokens[0]!.scopes), "id");
+function writeFile(filePath: string, content: string): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, content, "utf8");
+}
+
+// conformance scenario prefix of plain:select-context
+test("conformance scenario prefix of plain:select-context", () => {
+  const tmpDir = makeTempDir("turri-select-prefix-");
+  try {
+    const appFile = path.join(tmpDir, "app.plain");
+    writeFile(
+      appFile,
+      [
+        "***implementation reqs***",
+        "",
+        "- Use TypeScript.",
+        "",
+        "***functional specs***",
+        "",
+        "# a",
+        "",
+        "One",
+        "",
+        "# b",
+        "",
+        "Two",
+        "",
+        "# c",
+        "",
+        "Three",
+        "",
+      ].join("\n"),
+    );
+
+    const [, tree] = plainFileParser(appFile, [tmpDir]);
+    const [sections, codeVariables] = mementoForFunction(tree, "b");
+
+    assert.deepStrictEqual(sections[FUNCTIONAL_REQUIREMENTS], ["One", "Two"]);
+    assert.strictEqual(codeVariables, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// conformance scenario inclusive-limit of plain:inspect-resources
+test("conformance scenario inclusive-limit of plain:inspect-resources", () => {
+  const tmpDir = makeTempDir("turri-inspect-resources-limit-");
+  try {
+    writeFile(path.join(tmpDir, "z.md"), "Z\n");
+    writeFile(path.join(tmpDir, "a.md"), "A\n");
+    writeFile(path.join(tmpDir, "m.md"), "M\n");
+    const appFile = path.join(tmpDir, "app.plain");
+    writeFile(
+      appFile,
+      [
+        "***implementation reqs***",
+        "",
+        "- Use TypeScript.",
+        "",
+        "***functional specs***",
+        "",
+        "# a",
+        "",
+        "See [Z](z.md).",
+        "",
+        "# b",
+        "",
+        "See [A](a.md).",
+        "",
+        "# c",
+        "",
+        "See [M](m.md).",
+        "",
+      ].join("\n"),
+    );
+
+    const [, tree] = plainFileParser(appFile, [tmpDir]);
+    const collected: Array<{
+      text: string;
+      target: string;
+      sections: string[];
+    }> = [];
+    const reached = collectLinkedResources(
+      tree,
+      collected,
+      [FUNCTIONAL_REQUIREMENTS],
+      false,
+      "b",
+    );
+
+    assert.strictEqual(reached, true);
+    assert.deepStrictEqual(collected, [
+      { text: "A", target: "a.md", sections: [FUNCTIONAL_REQUIREMENTS] },
+      { text: "Z", target: "z.md", sections: [FUNCTIONAL_REQUIREMENTS] },
+    ]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 // conformance scenario semantic-spans of plain:highlight-source
-test("highlight-source: semantic-spans", () => {
+test("conformance scenario semantic-spans of plain:highlight-source", () => {
   const lines = [
     "---",
     "module: demo",
@@ -35,103 +141,122 @@ test("highlight-source: semantic-spans", () => {
     "---",
     "***functional specs***",
     "# add-task",
-    ":Language: uses `ok`.",
+    ":Plain: uses `ok`.",
   ];
-  const highlighted = plain.highlightLines(lines);
-  assert.equal(highlighted.length, lines.length);
-  const toRoles = (idx: number) =>
-    highlighted[idx]!.map((t) => ({
-      text: t.text,
-      role: plain.roleOf(t.scopes),
-    }));
 
-  assert.deepEqual(toRoles(1), [
-    { text: "module:", role: "keyword" },
-    { text: " ", role: undefined },
-    { text: "demo", role: "module" },
+  const highlighted = highlightLines(lines) as Array<
+    Array<{ text: string; scopes: string[] }>
+  >;
+  const spansOf = (lineIdx: number) => {
+    const line = highlighted[lineIdx];
+    assert.ok(line);
+    return line.map((t) => [t.text, roleOf(t.scopes)]);
+  };
+
+  // module: demo
+  assert.deepStrictEqual(spansOf(1), [
+    ["module:", "keyword"],
+    [" ", undefined],
+    ["demo", "module"],
   ]);
-  assert.deepEqual(toRoles(2), [
-    { text: "func_id:", role: "keyword" },
-    { text: " ", role: undefined },
-    { text: "add-task", role: "id" },
+
+  // func_id: add-task
+  assert.deepStrictEqual(spansOf(2), [
+    ["func_id:", "keyword"],
+    [" ", undefined],
+    ["add-task", "id"],
   ]);
-  assert.deepEqual(toRoles(4), [
-    { text: "***functional specs***", role: "section" },
-  ]);
-  assert.deepEqual(toRoles(5), [{ text: "# add-task", role: "id" }]);
-  assert.deepEqual(toRoles(6), [
-    { text: ":Language:", role: "concept" },
-    { text: " uses ", role: undefined },
-    { text: "`ok`", role: "literal" },
-    { text: ".", role: undefined },
+
+  // ***functional specs***
+  assert.deepStrictEqual(spansOf(4), [["***functional specs***", "section"]]);
+
+  // # add-task
+  assert.deepStrictEqual(spansOf(5), [["# add-task", "id"]]);
+
+  // :Plain: uses `ok`.
+  assert.deepStrictEqual(spansOf(6), [
+    [":Plain:", "concept"],
+    [" uses ", undefined],
+    ["`ok`", "literal"],
+    [".", undefined],
   ]);
 });
 
-// conformance scenario duplicate-lines of plain:locate-changes
-test("locate-changes: duplicate-lines", () => {
-  const diff = "+Same\n+Same";
-  const files = [{ name: "m.plain", text: "Same\nSame\n" }];
-  const located = plain.locateDiffLines(diff, files);
-  assert.equal(located[0]?.file, "m.plain");
-  assert.equal(located[0]?.line, 1);
-  assert.equal(located[1]?.file, "m.plain");
-  assert.equal(located[1]?.line, 2);
+// conformance scenario heading-role of plain:highlight-source
+test("conformance scenario heading-role of plain:highlight-source", () => {
+  const { tokens } = highlightLine("# add-task") as {
+    tokens: Array<{ text: string; scopes: string[] }>;
+  };
+
+  assert.strictEqual(tokens.length, 1);
+  const first = tokens[0];
+  assert.ok(first);
+  assert.strictEqual(first.text, "# add-task");
+  assert.strictEqual(roleOf(first.scopes), "id");
 });
 
 // conformance scenario authored-link of plain:locate-changes
-test("locate-changes: authored-link", () => {
-  const diff = "+  See `[resource]Doc`.";
+test("conformance scenario authored-link of plain:locate-changes", () => {
   const files = [
     {
       name: "m.plain",
-      text: "***functional specs***\n# go\n  See [Doc](x.md).  \n",
+      text: ["***functional specs***", "# go", "  See [Doc](x.md).  "].join(
+        "\n",
+      ),
     },
   ];
-  const located = plain.locateDiffLines(diff, files);
-  assert.deepEqual(located[0], {
-    file: "m.plain",
-    line: 3,
-    section: "***functional specs***",
-    written: "  See [Doc](x.md).",
+  const diff = "+  See `[resource]Doc`.";
+  const where = locateDiffLines(diff, files);
+
+  assert.deepStrictEqual(where, {
+    0: {
+      file: "m.plain",
+      line: 3,
+      section: "***functional specs***",
+      written: "  See [Doc](x.md).",
+    },
   });
 });
 
 // conformance scenario multi-file-markers of plain:locate-changes
-test("locate-changes: multi-file-markers", () => {
+test("conformance scenario multi-file-markers of plain:locate-changes", () => {
   const appLines = [
-    "***definitions***",
-    "",
-    "- :User: is a person.",
-    "- :Board: is a grid.",
-    "",
-    "***functional specs***",
-    "",
-    "- A :User: sees the :Board:.",
+    "***definitions***", // line 1
+    "", // line 2
+    "- :User: is a person.", // line 3
+    "- :Board: is a grid.", // line 4
+    "", // line 5
+    "***functional specs***", // line 6
+    "", // line 7
+    "- A :User: sees the :Board:.", // line 8
   ];
   const engineLines = [
-    "***definitions***",
-    "",
-    "- :Engine: draws the :Board:.",
-    "",
-    "***implementation reqs***",
-    "",
-    "- Use the engine.",
+    "***definitions***", // line 1
+    "", // line 2
+    "- :Engine: draws the :Board:.", // line 3
+    "", // line 4
+    "***implementation reqs***", // line 5
+    "", // line 6
+    "- Use the engine.", // line 7
   ];
+
   const diff = [
     `+${appLines[2]}`,
     `+${appLines[7]}`,
     `+${engineLines[2]}`,
     `+${engineLines[6]}`,
   ].join("\n");
-  const located = plain.locateDiffLines(diff, [
+
+  const where = locateDiffLines(diff, [
     { name: "app.plain", text: appLines.join("\n") },
     { name: "template/engine.plain", text: engineLines.join("\n") },
   ]);
-  assert.deepEqual(
-    [0, 1, 2, 3].map((i) => [
-      located[i]?.file,
-      located[i]?.line,
-      located[i]?.section,
+
+  assert.deepStrictEqual(
+    [0, 1, 2, 3].map((offset) => [
+      where[offset].file,
+      where[offset].line,
+      where[offset].section,
     ]),
     [
       ["app.plain", 3, "***definitions***"],
@@ -140,34 +265,58 @@ test("locate-changes: multi-file-markers", () => {
       ["template/engine.plain", 7, "***implementation reqs***"],
     ],
   );
-  assert.equal(located[0]?.written, appLines[2]);
-  assert.equal(located[1]?.written, appLines[7]);
-  assert.equal(located[2]?.written, engineLines[2]);
-  assert.equal(located[3]?.written, engineLines[6]);
+  assert.strictEqual(where[0].written, appLines[2]);
+  assert.strictEqual(where[1].written, appLines[7]);
+  assert.strictEqual(where[2].written, engineLines[2]);
+  assert.strictEqual(where[3].written, engineLines[6]);
+});
+
+// conformance scenario duplicate-lines of plain:locate-changes
+test("conformance scenario duplicate-lines of plain:locate-changes", () => {
+  const files = [{ name: "m.plain", text: "Same\nSame" }];
+  const diff = "+Same\n+Same";
+  const where = locateDiffLines(diff, files);
+
+  assert.strictEqual(where[0].file, "m.plain");
+  assert.strictEqual(where[0].line, 1);
+  assert.strictEqual(where[1].file, "m.plain");
+  assert.strictEqual(where[1].line, 2);
 });
 
 // conformance scenario test-partner of plain:list-stacks
-test("list-stacks: test-partner", () => {
-  const dir = makeTempDir("plain-list-stacks-");
+test("conformance scenario test-partner of plain:list-stacks", () => {
+  const tmpDir = makeTempDir("turri-list-stacks-partner-");
   try {
-    mkdirSync(path.join(dir, "cli", "conformance"), { recursive: true });
-    writeFileSync(path.join(dir, "cli", "demo.plain"), "Demo stack.\n");
-    writeFileSync(
-      path.join(dir, "cli", "conformance", "demo.plain"),
-      "Demo conformance.\n",
+    writeFile(
+      path.join(tmpDir, "cli", "demo.plain"),
+      "> A demo CLI stack.\n\n***implementation reqs***\n\n- Demo.\n",
     );
-    const templates = plain.stdlibTemplates(dir);
+    writeFile(
+      path.join(tmpDir, "cli", "conformance", "demo.plain"),
+      "> Conformance tests for demo.\n\n***test reqs***\n\n- Demo tests.\n",
+    );
+
+    const templates = stdlibTemplates(tmpDir) as Array<{
+      name: string;
+      conformance?: string;
+      tests?: string;
+    }>;
+
+    const stacks = templates.filter((t) => isStack(t));
+    assert.deepStrictEqual(
+      stacks.map((s) => s.name),
+      ["stdlib/cli/demo"],
+    );
+
     const stack = templates.find((t) => t.name === "stdlib/cli/demo");
-    const conf = templates.find(
+    const conformance = templates.find(
       (t) => t.name === "stdlib/cli/conformance/demo",
     );
     assert.ok(stack);
-    assert.ok(conf);
-    assert.equal(plain.isStack(stack), true);
-    assert.equal(plain.isStack(conf), false);
-    assert.equal(stack.conformance, "stdlib/cli/conformance/demo");
-    assert.equal(conf.tests, "stdlib/cli/demo");
+    assert.ok(conformance);
+    assert.strictEqual(stack.conformance, "stdlib/cli/conformance/demo");
+    assert.strictEqual(conformance.tests, "stdlib/cli/demo");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

@@ -1,0 +1,9 @@
+---
+module: project
+func_id: isolate-build-place
+---
+
+***conformance tests***
+
+# nested-seal
+For a code root containing its `plain/` project, :Project: closes `plain/` and `.turri/`. Sealing with output `dist/` then releasing a nested seal leaves `.git` and `dist/` sealed. Releasing the first restores read-only `.git`.

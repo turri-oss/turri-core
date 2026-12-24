@@ -1,0 +1,9 @@
+---
+module: project
+func_id: read-settings-file
+---
+
+***conformance tests***
+
+# independent-read
+Reading `turn_limit: 2.6` and `toolchains: [' sdk ', 9]` returns a 3-second limit and only `sdk`. Adding `extra` to the returned list leaves the next read with only `sdk`.

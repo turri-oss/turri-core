@@ -1,0 +1,12 @@
+---
+module: ledger
+func_id: limit-history
+---
+
+***conformance tests***
+
+# no-retention
+With `ledger-keep: 0`, an existing `old.jsonl.gz` and `live.jsonl` without a process suffix, recording one model turn then stopping leaves only `live.jsonl` in the :Ledger: directory.
+
+# zero-retention-is-local
+In a temporary workspace with configured sibling projects A and B, store a run in A with planner failure `keep` and also place a valid older compressed run in A's absolute .turri/ledger. Record its filenames, bytes and public history including both runs. Configure B with ledger-keep zero and place a separate eligible compressed run in B's own .turri/ledger. Record a failure in B and stop. B's ledger directory has no run files and B's history is empty. A's files and history are byte-for-byte and entry-for-entry unchanged. No ledger appears at the workspace root.

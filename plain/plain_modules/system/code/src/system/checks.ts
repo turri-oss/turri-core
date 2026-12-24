@@ -1,6 +1,4 @@
-// Readiness check types, Node runtime check, and plain-text verdict reporting.
-// Implements system:node-support (checkNode) and system:report-checks.
-import { nodeVersionOk } from "./environment.ts";
+import { MIN_NODE, nodeVersionOk } from "./environment.ts";
 
 export type Level = "ok" | "missing" | "limited" | "info";
 
@@ -14,7 +12,6 @@ export interface Check {
   fix?: string;
 }
 
-// system:report-checks - status markers for each check level
 export const MARK: Record<Level, string> = {
   ok: "✓",
   missing: "✗",
@@ -23,7 +20,6 @@ export const MARK: Record<Level, string> = {
 };
 
 /** The first doctor result, available even before the CLI loads pi or asks about providers. */
-// system:node-support - build Check for running Node.js version
 export function checkNode(): Check {
   const version = process.versions.node;
   if (nodeVersionOk(version)) {
@@ -32,50 +28,36 @@ export function checkNode(): Check {
   return {
     level: "missing",
     name: "Node",
-    detail: `${version} - turri needs 22.19 or newer`,
+    detail: `${version} - turri needs ${MIN_NODE[0]}.${MIN_NODE[1]} or newer`,
     fix: "install a newer Node (https://nodejs.org, or `brew install node`)",
   };
 }
 
 /** What the checks add up to: whether turri can run here, and a line saying so - with its marks, uncoloured. */
-// system:report-checks - summarise missing and limited counts into readiness verdict
 export function verdictOf(checks: Check[]): { ready: boolean; limited: boolean; text: string } {
-  const missingCount = checks.filter((c) => c.level === "missing").length;
-  if (missingCount > 0) {
-    const noun = missingCount === 1 ? "thing" : "things";
-    return {
-      ready: false,
-      limited: false,
-      text: `Not ready: ${missingCount} ${noun} to fix (✗ above).`,
-    };
+  const missing = checks.filter((c) => c.level === "missing").length;
+  if (missing > 0) {
+    const noun = missing === 1 ? "thing" : "things";
+    return { ready: false, limited: false, text: `Not ready: ${missing} ${noun} to fix (✗ above).` };
   }
-  const hasLimited = checks.some((c) => c.level === "limited");
-  if (hasLimited) {
-    return {
-      ready: true,
-      limited: true,
-      text: "Ready, with limits (! above).",
-    };
+  const limited = checks.some((c) => c.level === "limited");
+  if (limited) {
+    return { ready: true, limited: true, text: "Ready, with limits (! above)." };
   }
-  return {
-    ready: true,
-    limited: false,
-    text: "Ready.",
-  };
+  return { ready: true, limited: false, text: "Ready." };
 }
 
 /** The checks as plain text, a line each and what to do under it, and the verdict - for a reader that is not a terminal. */
-// system:report-checks - render checks with marks, indented details/fixes, and verdict
 export function describeChecks(checks: Check[]): string {
   const lines: string[] = [];
   for (const check of checks) {
     lines.push(`${MARK[check.level]} ${check.name}: ${check.detail}`);
     if (check.more) {
-      for (const extra of check.more) {
-        lines.push(`    ${extra}`);
+      for (const line of check.more) {
+        lines.push(`    ${line}`);
       }
     }
-    if (check.level !== "ok" && check.fix && check.fix.length > 0) {
+    if (check.fix && check.level !== "ok") {
       lines.push(`    → ${check.fix}`);
     }
   }

@@ -8,8 +8,31 @@ func_id: expand-source
 # filtered-argument
 {% raw %}With `line.txt` containing `Visit {{ city | code_variable }}`, parsing a functional body `{% include 'line.txt', city: 'Oslo' %}` returns Markdown `Visit {{ city }}` and exactly one code variable named `city` with value `Oslo`.{% endraw %}
 
+# first-argument-name
+{% raw %}With `line.txt` containing `{{ city | code_variable }}`, parsing a functional body `{% include 'line.txt', word: "hello", city: "Oslo" %}` returns Markdown `{{ word }}` and exactly one code variable named `word` with value `Oslo`.{% endraw %}
+
+# ignored-alias
+{% raw %}With `line.txt` containing `{{ city | code_variable: "alias" }}`, parsing a functional body `{% include 'line.txt', word: "hello", city: "Oslo" %}` returns Markdown `{{ word }}` and exactly one code variable named `word` with value `Oslo`.{% endraw %}
+
+# ignored-invalid-name
+{% raw %}With `line.txt` containing `{{ city | code_variable: "123bad" }}`, parsing a functional body `{% include 'line.txt', word: "hello", city: "Oslo" %}` returns Markdown `{{ word }}` and exactly one code variable named `word` with value `Oslo`.{% endraw %}
+
+# discovery-without-placeholder
+{% raw %}Discovering `{% include 'line.txt', word: "hello", city: "Oslo" %}` returns expanded source `Oslo` without a placeholder for each of three separate contents of `line.txt`: `{{ city | code_variable }}`, `{{ city | code_variable: "alias" }}` and `{{ city | code_variable: "123bad" }}`.{% endraw %}
+
 # quiet-parse
 A process parsing a valid module with body `Hello` twice and printing only the JSON string `"done"` writes exactly `"done"` to standard output and nothing to standard error.
 
 # include-argument
 A functional spec including `line.txt` with quoted argument `city` set to `Oslo` renders the template text `Visit ` followed by that variable as `Visit Oslo`.
+
+***acceptance tests***
+
+# prohibited-character
+{% raw %}Parsing `{% include 'line.txt', city: "Oslo" %}` fails when `line.txt` contains `{{ city | prohibited_chars: "s" }}`.{% endraw %}
+
+# undefined-variable
+{% raw %}Parsing `{% include 'line.txt', word: "hello" %}` fails when `line.txt` contains `{{ city | code_variable }}`.{% endraw %}
+
+# filters-outside-include
+{% raw %}Parsing a functional body containing only `{{ "Oslo" | code_variable }}` or only `{{ "Oslo" | prohibited_chars: "x" }}` fails in both cases because neither filter is inside an include.{% endraw %}

@@ -1,0 +1,9 @@
+---
+module: prompts
+func_id: describe-toolchains
+---
+
+***conformance tests***
+
+# no-commands
+When no command is available the guidance says `It can build none of the standard library's languages now.` immediately followed on the next line by `It lacks, to build:` and the missing list.

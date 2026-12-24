@@ -14,12 +14,18 @@ function checkDirectory(path) {
 
 /** Copy from a generated code tree into either a live or disposable core checkout. */
 export function copyModule(code, root, library) {
-  if (!moduleName.test(library)) throw new Error(`Invalid library name: ${library}`);
-  const folders = ["src", "tests"].map((kind) => ({
-    kind,
-    source: join(code, kind, library),
-    target: join(root, kind, library),
-  }));
+  copyLibraries(code, root, [library]);
+}
+
+/** Stage the complete selection before touching a destination. Roll back the whole batch on an error. */
+export function copyLibraries(code, root, libraries, baseline) {
+  for (const name of libraries) if (!moduleName.test(name)) throw new Error(`Invalid library name: ${name}`);
+  const folders = libraries.flatMap((library) =>
+    ["src", "tests"].map((kind) => ({
+      source: join(code, kind, library),
+      target: join(root, kind, library),
+    })),
+  );
   // Validate both halves before replacing either. Never use the separate conformance suite.
   for (const { source, target } of folders) {
     checkDirectory(dirname(source));
@@ -29,11 +35,12 @@ export function copyModule(code, root, library) {
     if (existsSync(target)) checkDirectory(target);
   }
 
+  if (baseline) folders.push({ source: baseline, target: join(root, "complexity-baseline.json") });
   const staging = mkdtempSync(join(root, ".copy-module-"));
   const undo = [];
   try {
-    for (const { kind, source } of folders) {
-      cpSync(source, join(staging, kind), {
+    for (const [index, { source }] of folders.entries()) {
+      cpSync(source, join(staging, String(index)), {
         recursive: true,
         filter(path) {
           if (lstatSync(path).isSymbolicLink()) throw new Error(`Unexpected link in candidate: ${path}`);
@@ -42,9 +49,9 @@ export function copyModule(code, root, library) {
       });
     }
     // Replace whole directories so files dropped by regeneration cannot mask a missing implementation.
-    for (const { kind, target } of folders) {
-      const previous = join(staging, `old-${kind}`);
-      const next = join(staging, kind);
+    for (const [index, { target }] of folders.entries()) {
+      const previous = join(staging, `old-${index}`);
+      const next = join(staging, String(index));
       if (existsSync(target)) {
         renameSync(target, previous);
         undo.push(() => renameSync(previous, target));

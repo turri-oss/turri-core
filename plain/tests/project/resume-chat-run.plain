@@ -1,0 +1,9 @@
+---
+module: project
+func_id: resume-chat-run
+---
+
+***conformance tests***
+
+# skip-live
+With ended run `old` containing chats `a`, `b`, `c` and newer live run `new`, :Project: resumes `old` with `a`, `c` in order when only `b` has lost its conversation.

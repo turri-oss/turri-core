@@ -1,0 +1,9 @@
+---
+module: project
+func_id: parse-setting-input
+---
+
+***conformance tests***
+
+# known-tag
+Parsing ` p/m:tag ` for coding-model with only `p/m:tag` known returns the value `p/m:tag`.

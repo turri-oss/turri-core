@@ -1,0 +1,9 @@
+---
+module: project
+func_id: guard-module-inputs
+---
+
+***conformance tests***
+
+# direct-to-module
+For `tests/app/open.plain` bound to `app:open`, the refusal names `app.plain` and `app:open`. The throwing guard raises the same message.
