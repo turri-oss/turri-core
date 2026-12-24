@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -50,6 +50,8 @@ const { agentProfile, withProfileFor, profileFor } = await import("../../src/pro
 const { runWork } = await import("../../src/pulses/work.ts");
 const { createJobRegistry } = await import("../../src/pulses/jobs.ts");
 const { createWorkLoop } = await import("../../src/pulses/loop.ts");
+const { asJob, pulseView } = await import("../../src/pulses/ledger-view.ts");
+const { startLedger, readLedger } = await import("../../src/ledger/ledger.ts");
 const { regenerateConformanceTests } = await import("../../src/conformance/conformance.ts");
 const { regeneratePlainDiff } = await import("../../src/regenerate/regenerate.ts");
 const { scriptFailure } = await import("../../src/workbench/test-scripts.ts");
@@ -122,15 +124,20 @@ it("layers the opt-in per module and keeps concurrent profiles isolated across c
   expect(standard.feedback).toContain("read_output");
 });
 
-it("runs both minimal agents through the shared gates", async () => {
+it("runs both minimal agents through the shared gates and records the selection on each pulse", async () => {
   writeFileSync(config, enabled + "conformance-tests: true\nreview: true\nmutation-testing: true\n");
+  const stop = startLedger({ project: root, mode: "test" });
   const jobs = createJobRegistry({ retries: 0 });
   const loop = createWorkLoop({ registry: jobs, cwd: root, planner: false });
   const report = join(root, "report.json");
-  const run = await runWork({ loop, jobs, onFinish: () => () => {} }, "regenerate", { plainFile: file, report });
-  const result = await run.done;
-  expect(result.jobs.map((j) => j.error)).toEqual([undefined, undefined]);
-  expect(result.status).toBe("completed");
+  try {
+    const run = await runWork({ loop, jobs, onFinish: () => () => {} }, "regenerate", { plainFile: file, report });
+    const result = await run.done;
+    expect(result.jobs.map((j) => j.error)).toEqual([undefined, undefined]);
+    expect(result.status).toBe("completed");
+  } finally {
+    stop();
+  }
   const names = (role: string) => agents.find((a) => a.role === role)?.tools.map((t) => t.name);
   expect(names("coding")).toEqual(["bash", "run_unit_tests", "my_diff", "report_memento_gap", "submit_work"]);
   expect(names("conformance")).toEqual([
@@ -148,6 +155,14 @@ it("runs both minimal agents through the shared gates", async () => {
   for (const agent of agents.filter((a) => a.role === "coding" || a.role === "conformance")) {
     expect(agent.task + agent.system).not.toMatch(/<script kind=|<notes|update_notes|report_environment_error|copy_resource|read_output|can_it_fail/);
   }
+  const entries = readLedger(root);
+  const queued = entries.filter((e) => e.kind === "job.queued");
+  expect(queued.map((e) => e.harnessProfile)).toEqual(["minimal", "minimal"]);
+  for (const entry of queued) expect(asJob(pulseView(entry.job!, entries)!).harnessProfile).toBe("minimal");
+  expect(JSON.parse(readFileSync(report, "utf8")).pulses.list).toMatchObject([
+    { harness_profile: "minimal", landed: true },
+    { harness_profile: "minimal", landed: true },
+  ]);
 });
 
 it("previews the selected coding and conformance tasks without opening sessions", async () => {

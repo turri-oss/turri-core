@@ -202,6 +202,7 @@ function pulsesOf(jobs: Job[], events: ModelEvent[], startedAt: number, now: num
       module: job.module ?? null,
       number: job.pulse ?? null,
       kind: pulseKind(job),
+      harness_profile: job.harnessProfile ?? null,
       title: job.title ?? job.summary,
       status: job.status,
       landed,

@@ -353,6 +353,7 @@ interface Job {
     // (undocumented)
     finishedAt?: number;
     follows?: string;
+    harnessProfile?: "standard" | "minimal";
     // (undocumented)
     id: string;
     // (undocumented)
@@ -609,6 +610,7 @@ export type LedgerEvent = {
 } | {
     kind: "job.queued";
     jobKind: string;
+    harnessProfile?: "standard" | "minimal";
     summary: string;
     pulse?: number;
     title?: string;

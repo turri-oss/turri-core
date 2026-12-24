@@ -110,6 +110,8 @@ A module with `base` modules is built in its own codebase on top of theirs: the 
 
 ### The run report
 
+Each work-loop pulse in `pulses.list` records `harness_profile` (`standard` or `minimal`), the same choice recorded as `harnessProfile` on its `job.queued` ledger event. This is the profile the pulse used even if the config changed later.
+
 `--report <file.json>` writes one JSON summary of the run, for a benchmark or CI to read rather than the log. It is written as the run starts, again as each pulse ends, and last as the process exits - whether the run is done, a pulse failed, the provider failed, it crashed, or `SIGTERM` / `SIGINT` / `SIGHUP` stopped it. Only a process killed outright (`SIGKILL`) keeps the one written as its last pulse ended. Each write replaces the file whole (written beside it, then renamed), so a reader never sees half of one. Keys are snake_case, numbers are numbers, and `schema_version` changes only when a field changes meaning or goes; new fields may appear in the same version. Paths in `pulses`, `functionalities` and `logs` are relative to `project_dir`.
 
 ```jsonc

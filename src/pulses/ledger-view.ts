@@ -366,11 +366,7 @@ export function asJob(view: PulseView): Job {
     id: view.id,
     kind: view.queued?.jobKind ?? "regenerate",
     summary: view.queued?.summary ?? view.id,
-    ...(view.queued?.module !== undefined ? { module: view.queued.module } : {}),
-    ...(view.queued?.pulse !== undefined ? { pulse: view.queued.pulse } : {}),
-    ...(view.queued?.title !== undefined ? { title: view.queued.title } : {}),
-    ...(view.queued?.model !== undefined ? { model: view.queued.model } : {}),
-    ...(view.queued?.cases !== undefined ? { cases: view.queued.cases } : {}),
+    ...queuedDetails(view.queued),
     // Its ***plain diff, shown a file at a time as this session's pulses' are.
     ...(view.diff !== undefined ? { diff: view.diff.diff, ...(view.diff.where !== undefined ? { diffWhere: view.diff.where } : {}) } : {}),
     status,
@@ -395,5 +391,17 @@ export function asJob(view: PulseView): Job {
         .slice(1)
         .map((line) => line.replace(/^  /, "")),
     },
+  };
+}
+
+function queuedDetails(queued: PulseView["queued"]) {
+  if (!queued) return {};
+  return {
+    ...(queued.module !== undefined ? { module: queued.module } : {}),
+    ...(queued.pulse !== undefined ? { pulse: queued.pulse } : {}),
+    ...(queued.title !== undefined ? { title: queued.title } : {}),
+    ...(queued.model !== undefined ? { model: queued.model } : {}),
+    ...(queued.harnessProfile !== undefined ? { harnessProfile: queued.harnessProfile } : {}),
+    ...(queued.cases !== undefined ? { cases: queued.cases } : {}),
   };
 }

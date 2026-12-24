@@ -106,6 +106,7 @@ export type LedgerEvent =
   | {
       kind: "job.queued";
       jobKind: string;
+      harnessProfile?: "standard" | "minimal";
       summary: string;
       pulse?: number;
       title?: string;

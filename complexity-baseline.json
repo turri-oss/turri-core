@@ -70,7 +70,7 @@
   "src/pulses/jobs.ts::pulseModule": {"cognitive":22},
   "src/pulses/ledger-view.ts::pulseView": {"cyclomatic":35},
   "src/pulses/ledger-view.ts::describePulseView": {"cyclomatic":52,"cognitive":63},
-  "src/pulses/ledger-view.ts::asJob": {"cyclomatic":34,"cognitive":16},
+  "src/pulses/ledger-view.ts::asJob": {"cyclomatic":24},
   "src/pulses/loop-conformance.ts::narrowToSelectedSpecs": {"cognitive":18},
   "src/pulses/loop-describe.ts::describeDrift::map()": {"cyclomatic":23,"cognitive":35},
   "src/pulses/loop-drift.ts::describeDriftOf": {"cyclomatic":39,"cognitive":38},

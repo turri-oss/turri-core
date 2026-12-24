@@ -56,6 +56,8 @@ export interface Job {
   note?: string;
   /** "provider/model-id" its agents run on, when known. */
   model?: string;
+  /** Agent profile selected when this pulse was queued. */
+  harnessProfile?: "standard" | "minimal";
   /** The module whose config.turri.<module>.yaml it is built with, over config.turri.yaml - as worked out when it was queued. */
   configModule?: string;
   /** The chat it was asked for in (chat-scope.ts): the one told how it went. */
@@ -169,6 +171,8 @@ export interface StartJobInput {
   cases?: PulseCases;
   /** "provider/model-id" its agents run on, to show where the job is shown. */
   model?: string;
+  /** Agent profile selected when this pulse was queued. */
+  harnessProfile?: "standard" | "minimal";
   /** For a conformance job: the code pulse it checks. */
   follows?: string;
   /**
@@ -370,6 +374,7 @@ function newJob(input: StartJobInput, sequence: number, blockers: string[], conf
     ...(input.diffWhere !== undefined ? { diffWhere: input.diffWhere } : {}),
     ...(input.cases !== undefined ? { cases: input.cases } : {}),
     model: input.model,
+    harnessProfile: input.harnessProfile,
     ...(configModule !== undefined ? { configModule } : {}),
     ...(chat !== undefined ? { chat } : {}),
     ...(input.follows !== undefined ? { follows: input.follows } : {}),
@@ -710,6 +715,7 @@ function recordQueuedJob(input: StartJobInput, place: LedgerPlace, blockers: str
     {
       kind: "job.queued",
       jobKind: input.kind,
+      harnessProfile: input.harnessProfile,
       summary: firstLine(input.summary, 300),
       ...(input.pulse !== undefined ? { pulse: input.pulse } : {}),
       ...(input.title !== undefined ? { title: input.title } : {}),

@@ -257,6 +257,7 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
     const job: Job = options.registry.start({
       kind: conformance ? "conformance" : "regenerate",
       ...description,
+      harnessProfile: profile.name,
       ...(state.model !== undefined ? { model: state.model } : {}),
       lanes: [...moduleLanes(tip.plainFile)],
       rerun: `turri regenerate ${relative(options.cwd, tip.plainFile) || basename(tip.plainFile)}`,
