@@ -23,6 +23,10 @@ Each finished pulse appears in the session's notifications, and any pulse that f
 
 What turri tells a chat's agent itself - a pulse that ended, the sentinel's conclusion, a launch, the notice you answered - is a hidden message the model reads inside a `<turri-note>`. pi gives the model every such message as the person's; one told with no turn of its own (a pulse end or conclusion a front end shows itself) goes with your next message, in the same turn, and without the note the model read your words as turri's. The transcript keeps the message as it was sent.
 
+## Images in the chat
+
+Pasted images and images returned by tools go to the selected chat model. For a text-only model, turri sends a placeholder instead. If a provider explicitly rejects image input despite the model's advertised support, turri warns you and retries once using text. The same model gets text on later turns with that rejection in the chat history, including after reopening the chat. Switch to an image-capable model to use the original images. The chat keeps them on disk. Invalid or oversized images and unrelated provider errors do not trigger this retry.
+
 ## Minimal chat
 
 `/settings experimental.minimal true` gives the conversation's model a shorter system prompt from the next message. Instead of putting every authoring rule in every request, turri lists the enabled files in its own `genome/rules/` folder. The model decides which to read with its existing file tools. The rules still apply, but it can miss a relevant one. The brief points to `settings` and `doctor` for configuration and machine details and keeps the project's conformance choice, pulse notifications and the host's instructions.

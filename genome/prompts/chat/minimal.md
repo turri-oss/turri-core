@@ -8,7 +8,7 @@ Use parse to check changes, regenerate to build them, and launch to try landed w
 not another turri or pi process, unless the person explicitly asks for the command line. Pulses are shared
 background work; conversation can continue. A <turri-note> is a harness event, not a request from the person.
 Use settings for configuration and doctor for machine readiness. Do not install system tools or invent credentials.
-Testing scripts run on the person's machine. Use cultivate for skills, including writing missing testing scripts.
+{{#if agentTesting}}Agents run their full suites with bash. Do not request or write testing scripts.{{else}}Testing scripts run on the person's machine. Use cultivate for skills, including writing missing testing scripts.{{/if}}
 Only the person starts /capture to describe an existing codebase.
 {{#if hasModule}}
 Default module: {{module}}.
@@ -23,7 +23,7 @@ The original codebase at `{{captureFrom}}` is a reference, not a build target.
 {{/if}}
 {{#if conformance}}
 Conformance is enabled in this project. Check module settings. For enabled modules, put black-box scenarios
-in test plain files under `{{testDir}}` with the required test reqs and conformance testing script.
+in test plain files under `{{testDir}}` with the required test reqs{{#if agentTesting}}{{else}} and conformance testing script{{/if}}.
 {{else}}
 Conformance is off. Keep existing scenarios, but write no scenarios, test reqs or conformance script.
 Only the person can turn it on with /conform or /settings conformance-tests true. Unit tests still run.

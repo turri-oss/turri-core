@@ -13,7 +13,7 @@ import {
   takeOutTests,
   landWork,
 } from "../codebase/index.ts";
-import { type JobCases, summarizeDiff } from "../plan/index.ts";
+import { itemKey, type JobCases, summarizeDiff } from "../plan/index.ts";
 import type { MementoSnapshot } from "./plain-diff.ts";
 
 /** The functional specs a change touches - added, changed or taken out of `before` to `after` - as `module:func-id`. */
@@ -21,9 +21,9 @@ function touchedSpecs(before: MarshalledPlainSource, after: MarshalledPlainSourc
   const items = (tree: MarshalledPlainSource) => {
     const byKey = new Map<string, string>();
     for (const item of (tree[FUNCTIONAL_REQUIREMENTS] as Array<{ id?: string }> | undefined) ?? [])
-      byKey.set(specKey(moduleName, item.id ?? ""), JSON.stringify(item));
+      byKey.set(specKey(moduleName, item.id ?? ""), itemKey(item));
     for (const item of (tree[BASE_FUNCTIONAL_SPECS] as Array<{ id?: string; module?: string }> | undefined) ?? [])
-      byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), JSON.stringify(item));
+      byKey.set(specKey(item.module ?? moduleName, item.id ?? ""), itemKey(item));
     return byKey;
   };
   const was = items(before);

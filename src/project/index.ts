@@ -65,6 +65,7 @@ export {
 export {
   commandTimeoutMs,
   configForPlainFile,
+  agentTestingFor,
   configOverrides,
   debugMode,
   DEFAULT_CACHE_KEEP_MB,

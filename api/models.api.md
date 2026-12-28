@@ -207,7 +207,8 @@ export interface ProjectConfig {
     conformanceTestsScript?: string;
     debug?: boolean;
     experimental?: {
-        minimal: boolean;
+        minimal?: boolean;
+        agentTesting?: boolean;
     };
     harnessModel?: ModelChoice;
     judgeModel?: ModelChoice;

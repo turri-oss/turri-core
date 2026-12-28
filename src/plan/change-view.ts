@@ -1,5 +1,6 @@
 import { BASE_FUNCTIONAL_SPECS, DEFINITIONS, FUNCTIONAL_REQUIREMENTS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, type DiffWhere } from "../plain/index.ts";
-import { diffFileTexts, resourceDiff, testPlainFileText, type PlainChange, type TestPlainPath } from "./plain-steps.ts";
+import { diffFileTexts, itemKey, resourceDiff, testPlainFileText, type PlainChange, type TestPlainPath } from "./plain-steps.ts";
+import { markdownKey } from "../codebase/index.ts";
 
 /**
  * A job's change as its agent is given it, for the panels: the same items `describeMementoChange` writes into
@@ -98,7 +99,7 @@ function laidOut(changes: PlainChange[], file: string, asGiven = false, testPlai
       // Where it is found: its first line now, or - removed - its first line as it was.
       starts.set(change, offset + body.length + (change.kind === "change" && after.length > 0 ? before.length : 0));
       // Only what a file it links holds changed: the item as it is, the file's change after the memento's.
-      if (change.kind === "change" && before.join("\n") === after.join("\n")) {
+      if (change.kind === "change" && markdownKey(before.join("\n")) === markdownKey(after.join("\n"))) {
         body.push(...after.map((line) => ` ${line}`));
         continue;
       }
@@ -118,7 +119,7 @@ function scenariosOnly(change: PlainChange): boolean {
   const rest = (serialized: string) => {
     try {
       const { conformance_tests: _conformance, acceptance_tests: _acceptance, ...others } = JSON.parse(serialized) as Record<string, unknown>;
-      return JSON.stringify(others);
+      return itemKey(others);
     } catch {
       return undefined;
     }

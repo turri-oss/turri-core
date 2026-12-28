@@ -61,7 +61,7 @@ export interface ProjectConfig {
    */
   review?: boolean;
   /** Experimental features, off unless explicitly enabled. */
-  experimental?: { minimal: boolean };
+  experimental?: { minimal?: boolean; agentTesting?: boolean };
   /**
    * Whether the coding agent and the reviewer have can_it_fail: a bug put in the code for one run of the unit tests,
    * to see that a test catches it - on a copy, or in place and put back after. Unset: true.

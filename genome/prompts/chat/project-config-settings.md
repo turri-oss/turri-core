@@ -53,7 +53,8 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 {{#if showLimits}}
 - turn limits: {{#if hasAll}}{{all}}s each{{else}}two minutes each{{/if}}{{#if hasLimits}}; {{limits}}{{/if}}.
 {{/if}}
-- unit testing script: {{#if hasUnit}}{{unit}}{{else}}{{#if perModule}}none for the whole project - each module's file below names its own{{else}}none found - every build stops until there is one{{/if}}{{/if}}
+{{#if agentTesting}}- experimental.agent-testing: true - agents run the full suites directly, without testing scripts. Do not request or write them.
+{{else}}- unit testing script: {{#if hasUnit}}{{unit}}{{else}}{{#if perModule}}none for the whole project - each module's file below names its own{{else}}none found - every build stops until there is one{{/if}}{{/if}}
 - conformance testing script: {{#if hasConformance}}{{conformance}}{{else}}{{#if perModule}}none for the whole project - see each module's file{{else}}none found{{/if}}{{/if}}
 {{#if hasPrepare}}
 - prepare script: {{prepare}} - run on the build before every conformance testing script run, which runs only once it passes
@@ -70,6 +71,7 @@ sets itself (each `show...`). A project whose modules have files of their own (`
 - testing-scripts-run-on: copy - the testing scripts run on this machine, on a fresh copy of each module's code; `testing-scripts-run-on: in-place` (the default) runs them on the code in place.
 {{else}}
 - testing-scripts-run-on: in-place - the testing scripts run on this machine on the code in place, from the project, against the host codebase; `testing-scripts-run-on: copy` runs them on a fresh copy of each module's code.
+{{/if}}
 {{/if}}
 {{/if}}
 {{/if}}

@@ -1,6 +1,7 @@
 import { ask, createExecutor, type TurnOptions } from "../agent/index.ts";
 import { projectAgentsBlock, projectAgentsFiles } from "../project/index.ts";
 import { agentProfile, type Tool } from "../profiles/index.ts";
+import { formatPrompt } from "../prompts/index.ts";
 import { notesForSession, passedOutcome, NOTES_TURN } from "./notes.ts";
 import { createWorkLedger } from "./submit-work.ts";
 import { checkFailurePrompts, createLoopWatch } from "./test-scripts.ts";
@@ -12,7 +13,7 @@ interface AgentTask {
   task: string;
   model?: string;
   images: ExecutorOptions["images"];
-  checkEnvironment: NonNullable<ExecutorOptions["checkEnvironment"]>;
+  checkEnvironment: ExecutorOptions["checkEnvironment"];
   workspace: () => string;
   checks: Tool[];
   copy: () => Tool;
@@ -24,7 +25,11 @@ interface AgentTask {
 export class PulseAgentSession {
   readonly notes;
   readonly loop;
-  readonly work = createWorkLedger();
+  readonly work = createWorkLedger(agentProfile().agentTesting);
+  #beforeTurn = 0;
+  testingReport() {
+    return this.work.count() > this.#beforeTurn ? this.work.last()?.testing : undefined;
+  }
   readonly #equipment;
   readonly #cwd: string;
   readonly #role: Workspace["role"];
@@ -49,7 +54,7 @@ export class PulseAgentSession {
   async open(input: AgentTask) {
     const cwd = this.#cwd;
     const coding = this.#role === "coding";
-    checkFailurePrompts();
+    if (!agentProfile().agentTesting) checkFailurePrompts();
     const equipment = this.#equipment.tools({ ...input, notes: this.notes.tool, gap: this.notes.gapTool, submit: this.work.tool });
     this.#onDelta = input.onDelta;
     this.#executor = await createExecutor({
@@ -68,6 +73,7 @@ export class PulseAgentSession {
 
   readonly askAgent = async (text: string, turn?: TurnOptions) => {
     if (!this.#executor) throw new Error("The pulse agent is not open.");
+    this.#beforeTurn = this.work.count();
     this.#response = await ask(this.#executor, text, this.#onDelta, turn);
     return this.#response;
   };
@@ -78,7 +84,9 @@ export class PulseAgentSession {
       return;
     }
     stage("checking the working notes were left");
-    const outcome = passedOutcome(this.#role === "coding" ? "unit testing script" : "conformance testing script");
+    const outcome = agentProfile().agentTesting
+      ? formatPrompt("regenerate/agent-testing-passed")
+      : passedOutcome(this.#role === "coding" ? "unit testing script" : "conformance testing script");
     const executor = this.#executor;
     if (!executor) throw new Error("The pulse agent is not open.");
     const send = (next: string) => (this.#role === "coding" ? ask(executor, next, this.#onDelta, NOTES_TURN) : this.askAgent(next, NOTES_TURN));

@@ -66,6 +66,8 @@ import {
   type TestRun,
   type TestRemoval,
   withTestingScripts,
+  agentTestRound,
+  withAgentTesting,
   type ScriptRun,
   recordNote,
   PulseAgentSession,
@@ -247,7 +249,7 @@ async function runConformance(options: RegenerateConformanceTestsOptions): Promi
     };
   }
   mkdirSync(conformanceDir, { recursive: true });
-  reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
+  if (scripts.conformance) reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance))}`);
   reportActivity(`  the suite so far: ${listFiles(conformanceDir).length} files in ${relative(root, conformanceDir)}`);
 
   const run = prepareRun(options, target, workspace, brief);
@@ -402,8 +404,12 @@ async function openAgent(run: SuiteRun) {
   try {
     await session.open({
       checks: [
-        createScriptTool({ kind: "conformance", script: scripts.conformance, run: runSuite, runs, onRun: options.onRun, watch: session.loop }),
-        createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit!), runs: unitRuns }),
+        ...(agentProfile().agentTesting
+          ? []
+          : [
+              createScriptTool({ kind: "conformance", script: scripts.conformance, run: runSuite, runs, onRun: options.onRun, watch: session.loop }),
+              createScriptTool({ kind: "unit", script: scripts.unit, run: () => runUnitScript(buildDir, scripts.unit!), runs: unitRuns }),
+            ]),
         createMyDiffTool({ dir: conformanceDir, what: "tests" }, { dir: buildDir, what: "code" }),
       ],
       conflict: createSpecConflictTool({ moduleName, scope, onRaise: (conflict) => void (raised.conflict = conflict) }),
@@ -412,7 +418,7 @@ async function openAgent(run: SuiteRun) {
       model: options.model,
       onDelta: options.onDelta,
       task,
-      checkEnvironment: { run: runSuite, script: scripts.conformance!, kind: "conformance" },
+      checkEnvironment: agentProfile().agentTesting ? undefined : { run: runSuite, script: scripts.conformance!, kind: "conformance" },
       images: resourceImages(linkedResources),
     });
     return session;
@@ -439,7 +445,17 @@ function startingStage({ options, carriedOut }: SuiteRun): string {
   return `turri is writing the conformance tests of its ${scenarios} scenario${scenarios === 1 ? "" : "s"}`;
 }
 
-/** The turn budget includes label repairs and conflict checks. Only a harness run counts as a round. */
+function verificationRound(run: SuiteRun, agent: SuiteAgent, outcome: Outcome, maxRounds: number) {
+  if (agentProfile().agentTesting)
+    return (turn: number) => {
+      outcome.rounds++;
+      return agentTestRound(agent, run.workspace.stage, true, turn + 1 < maxRounds);
+    };
+  const verify = suiteRounds(run, agent, outcome, maxRounds);
+  return async () => ((await verify()) ? "pass" : outcome.stuck ? "blocked" : "repeat");
+}
+
+/** The turn budget includes label repairs and conflict checks. Only verification counts as a round. */
 async function verifySuite(run: SuiteRun, agent: SuiteAgent): Promise<Outcome> {
   const { stage, buildDir, conformanceDir } = run.workspace;
   const { askAgent } = agent;
@@ -449,7 +465,7 @@ async function verifySuite(run: SuiteRun, agent: SuiteAgent): Promise<Outcome> {
 
   const outcome: Outcome = { verified: false, rounds: 0, diagnosed: [] };
   const maxRounds = run.options.maxRounds ?? DEFAULT_MAX_ROUNDS;
-  const checkRound = suiteRounds(run, agent, outcome, maxRounds);
+  const checkRound = verificationRound(run, agent, outcome, maxRounds);
   for (let turn = 0; turn < maxRounds; turn++) {
     run.checkVerification();
     const issue = check();
@@ -458,10 +474,9 @@ async function verifySuite(run: SuiteRun, agent: SuiteAgent): Promise<Outcome> {
       await askAgent(issue.ask);
       continue;
     }
-    if (!(await checkRound())) {
-      if (outcome.stuck) break;
-      continue;
-    }
+    const decision = await checkRound(turn);
+    if (decision === "blocked") break;
+    if (decision === "repeat") continue;
     outcome.green = { code: digestFiles(buildDir), tests: digestFiles(conformanceDir) };
     outcome.lastReview = await reviewSuite(run, agent, testsAtStart, outcome.rounds);
     if (outcome.lastReview === undefined) return { ...outcome, verified: true };
@@ -777,6 +792,20 @@ type ConformanceTarget = ReturnType<typeof conformanceTargetOf>;
 type ConformanceWorkspace = Awaited<ReturnType<typeof conformanceWorkspace>>;
 type ConformanceBrief = Awaited<ReturnType<typeof conformanceBrief>>;
 
+function conformanceScripts(
+  root: string,
+  options: RegenerateConformanceTestsOptions,
+  buildDir: string,
+  moduleName: string,
+  stage: (message: string) => void,
+): ReturnType<typeof findTestScripts> {
+  if (agentProfile().agentTesting) return {};
+  stage("finding the project's testing scripts");
+  const scripts = findTestScripts(root, options.plainFile, buildDir);
+  if (!options.dryRun) requireTestScripts(moduleName, scripts, { conformance: true });
+  return scripts;
+}
+
 async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, target: ConformanceTarget) {
   const { moduleName, tree, forChange, funcId, funcIds } = target;
   const buildDir = resolve(options.buildDir ?? defaultBuildDir(moduleName, projectDirOf(options.plainFile)));
@@ -789,7 +818,7 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
   const place = placeOfCode(buildDir);
   if (place !== undefined && !options.dryRun) {
     if (conformanceDir !== place.tests) throw new Error(`Use the recorded conformance folder for ${buildDir}.`);
-    conformanceDir = chooseTestsFolder(place, findTestScripts(place.project, options.plainFile, buildDir).unit);
+    conformanceDir = chooseTestsFolder(place, agentProfile().agentTesting ? undefined : findTestScripts(place.project, options.plainFile, buildDir).unit);
   }
   stage(options.diff !== undefined ? "conformance tests for the memento change" : `conformance tests for functionality ${funcId}`);
   if (!options.dryRun && !forChange) reportSpec(buildingSpec(moduleName, funcId!, funcIds.length, mementoForFunction(tree, funcId!)[0]));
@@ -810,12 +839,8 @@ async function conformanceWorkspace(options: RegenerateConformanceTestsOptions, 
 
   const mementoSections = sectionsToTest(target);
 
-  // Whether the tests pass is the project's conformance testing script - and, as the code may change, its unit testing
-  // script: without them, nothing is written.
-  stage("finding the project's testing scripts");
   const root = projectRootFor(options.plainFile, buildDir);
-  const scripts = findTestScripts(root, options.plainFile, buildDir);
-  if (!options.dryRun) requireTestScripts(moduleName, scripts, { conformance: true });
+  const scripts = conformanceScripts(root, options, buildDir, moduleName, stage);
 
   return { buildDir, judgeModel, conformanceDir, stage, place, start, manifest, mementoSections, root, scripts };
 }
@@ -851,7 +876,10 @@ async function conformanceBrief(options: RegenerateConformanceTestsOptions, targ
     ...(place !== undefined ? { buildInto: true } : {}),
     codeMap: readCodeMap(buildDir),
   });
-  const prompt = agentProfile().instructions(task, () => withTestingScripts(task, scripts, ["conformance", "unit"], root));
+  const prompt = withAgentTesting(
+    agentProfile().instructions(task, () => withTestingScripts(task, scripts, ["conformance", "unit"], root)),
+    true,
+  );
 
   return { resourceFolder, linkedResources, required, touched, prompt };
 }

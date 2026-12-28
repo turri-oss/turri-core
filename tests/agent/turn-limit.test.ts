@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 process.env.TURRI_TURN_GRACE = "1";
@@ -76,89 +76,38 @@ describe("an agent's turn", () => {
     await reply;
   });
 
-  it("keeps a coding/conformance turn alive past turn-limit while tokens stream or tools run, stopping only on silence or at the outer cap", async () => {
-    // 1. Active tokens + a long running tool keep the turn alive well past `limitMs` (150ms) and `silenceMs` (120ms), finishing naturally!
-    {
-      const listeners: Array<(event: unknown) => void> = [];
-      let aborted = 0;
-      const session = {
-        subscribe(listener: (event: unknown) => void) {
-          listeners.push(listener);
-          return () => void listeners.splice(listeners.indexOf(listener), 1);
-        },
-        async prompt() {
-          const emit = (event: unknown) => {
-            for (const listener of [...listeners]) listener(event);
-          };
-          for (let i = 0; i < 4; i += 1) {
-            await new Promise((resolve) => setTimeout(resolve, 60));
-            emit({ type: "message_update", assistantMessageEvent: { type: "toolcall_delta", delta: "x", partial: { content: [] }, contentIndex: 0 } });
-          }
-          // A tool runs longer than silenceMs: must NOT be killed while toolsRunning > 0!
-          emit({ type: "tool_execution_start", toolCallId: "t1", toolName: "run_unit_tests", args: {} });
-          await new Promise((resolve) => setTimeout(resolve, 220));
-          emit({ type: "tool_execution_end", toolCallId: "t1", toolName: "run_unit_tests", isError: false, result: { content: [] } });
-          emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "All tests pass." } });
-        },
-        async abort() {
-          aborted += 1;
-        },
-      } as unknown as AgentSession;
-
-      timeTurns(session, 150, { silenceMs: 120, maxMs: 2000 });
-      const reply = await ask(session, "Build the module.");
-      expect(aborted).toBe(0);
-      expect(reply).toBe("All tests pass.");
-    }
-
-    // 2. Past `limitMs`, 0 tokens and 0 running tools for `silenceMs` stops the stalled turn early.
-    {
+  it.each(["coding", "conformance"] as const)("allows a silent %s request until the ten-minute deadline and grace", async (role) => {
+    vi.useFakeTimers();
+    try {
       const { session, aborted } = slowSession();
-      timeTurns(session, 150, { silenceMs: 120, maxMs: 5000 });
-      const started = Date.now();
-      const reply = await ask(session, "Build the module.");
-      expect(Date.now() - started).toBeLessThan(1500);
+      timeTurns(session, 120_000, role);
+      const reply = ask(session, "Build the module.");
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(aborted()).toBe(0);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(aborted()).toBe(1);
-      expect(reply).toContain("[the turn was stopped:");
+      expect(await reply).toContain("10 minutes were up");
+    } finally {
+      vi.useRealTimers();
     }
+  });
 
-    // 3. Churning continuously up to `maxMs` yields cleanly at `turn_start` once the in-flight step finishes.
-    {
-      const listeners: Array<(event: unknown) => void> = [];
-      let finish: () => void = () => {};
-      let aborted = 0;
-      const session = {
-        subscribe(listener: (event: unknown) => void) {
-          listeners.push(listener);
-          return () => void listeners.splice(listeners.indexOf(listener), 1);
-        },
-        prompt: () =>
-          new Promise<void>((resolve) => {
-            finish = resolve;
-            const emit = (event: unknown) => {
-              for (const listener of [...listeners]) listener(event);
-            };
-            let ticks = 0;
-            const interval = setInterval(() => {
-              ticks += 1;
-              emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", delta: "." } });
-              if (ticks === 8) {
-                clearInterval(interval);
-                emit({ type: "message_end", message: { role: "assistant", stopReason: "toolUse" } });
-                emit({ type: "turn_start" });
-              }
-            }, 50);
-          }),
-        abort: async () => {
-          aborted += 1;
-          finish();
-        },
-      } as unknown as AgentSession;
-
-      timeTurns(session, 100, { silenceMs: 120, maxMs: 300 });
-      const reply = await ask(session, "Keep churning.");
-      expect(aborted).toBe(1);
-      expect(reply).toContain("[the turn was stopped:");
+  it.each([
+    ["coding", 0, 0],
+    ["conformance", 900_000, 0],
+    ["reviewer", 120_000, 1],
+  ] as const)("respects %s limit %i", async (role, limit, stops) => {
+    vi.useFakeTimers();
+    try {
+      const { session, aborted } = slowSession();
+      timeTurns(session, limit, role);
+      const reply = ask(session, "Check it.");
+      await vi.advanceTimersByTimeAsync(601_000);
+      expect(aborted()).toBe(stops);
+      if (!stops) await session.abort();
+      await reply;
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

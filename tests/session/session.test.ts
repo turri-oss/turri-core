@@ -507,6 +507,21 @@ describe("a front end's chats, on sessions it makes itself", () => {
 });
 
 describe("a session's settings", () => {
+  it("layers the two experiments independently and releases only the one explicitly set", async () => {
+    writeFileSync(join(dir, "config.turri.yaml"), "experimental:\n  minimal: false\n");
+    writeFileSync(join(dir, "config.turri.app.yaml"), "experimental:\n  agent-testing: false\n");
+    const turri = await createTurri({ overrides: { minimal: true, agentTesting: true } });
+    try {
+      expect(readProjectConfig(dir, "app").experimental).toEqual({ minimal: true, agentTesting: true });
+      await turri.settings.set("experimental.minimal", false);
+      expect(readProjectConfig(dir, "app").experimental).toEqual({ minimal: false, agentTesting: true });
+      await turri.settings.set("experimental.agent-testing", true);
+      expect(readProjectConfig(dir).experimental).toEqual({ minimal: false, agentTesting: true });
+      expect(readProjectConfig(dir, "app").experimental).toEqual({ minimal: false, agentTesting: false });
+    } finally {
+      await turri.dispose();
+    }
+  });
   it("selects minimal for this session only, including a module with its own profile", async () => {
     const file = join(dir, "config.turri.yaml");
     const settings = "experimental:\n  minimal: false\n";

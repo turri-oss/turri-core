@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { conformanceTestsOn } from "./conformance-switch.ts";
 import { configModuleFor, configModulePinned, withConfigModule } from "./config-module.ts";
-import { testDirOf } from "./config.ts";
+import { testDirOf, agentTestingFor } from "./config.ts";
 import {
   BASE_FUNCTIONAL_SPECS,
   FUNCTIONAL_REQUIREMENTS,
@@ -120,21 +120,22 @@ export function testingGap(input: { moduleName: string; plainFile: string; tree:
   if (!conformanceTestsOn(plainFile)) return undefined;
   const tested = withScenarios(input.tree, moduleName);
   if (tested.length === 0) return undefined;
-  const found = conformanceScriptOf(plainFile, input.buildDir);
+  const found = agentTestingFor(plainFile) ? undefined : conformanceScriptOf(plainFile, input.buildDir);
+  const needsScript = found !== undefined && found.script === undefined;
   const scriptStep = "write the conformance testing script with the implement-conformance-testing-script skill";
   if (((input.tree[TEST_REQUIREMENTS] as unknown[] | undefined) ?? []).length === 0) {
     const conformance = conformanceTemplateOf(plainFile);
     const reqs = conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***";
     return {
       step: "test reqs",
-      steps: found.script === undefined ? ["test reqs", "conformance testing script"] : ["test reqs"],
+      steps: needsScript ? ["test reqs", "conformance testing script"] : ["test reqs"],
       text:
         `${moduleName} has scenarios to test - ${named(tested)} - but no ***test reqs***, so its conformance tests cannot be written - the test reqs are ` +
-        `the first step of adding tests. Next step: ${reqs}${found.script === undefined ? `; then ${scriptStep}` : ""}.`,
+        `the first step of adding tests. Next step: ${reqs}${needsScript ? `; then ${scriptStep}` : ""}.`,
       short: "scenarios not tested: no test reqs",
     };
   }
-  if (found.script === undefined) {
+  if (needsScript) {
     const note = found.note;
     return {
       step: "conformance testing script",
@@ -165,13 +166,15 @@ export function stepsToScenarios(input: { moduleName: string; plainFile: string;
     steps.push("test reqs");
     said.push(conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***");
   }
-  if (conformanceScriptOf(plainFile, input.buildDir).script === undefined) {
+  const delegated = agentTestingFor(plainFile);
+  if (!delegated && conformanceScriptOf(plainFile, input.buildDir).script === undefined) {
     steps.push("conformance testing script");
     said.push("write the conformance testing script with the implement-conformance-testing-script skill");
   }
   const testDir = relative(projectDirOf(resolve(plainFile)), testDirOf(plainFile)) || ".";
   steps.push("scenarios");
   said.push(`write the scenarios, each functional spec's in ${testDir}/${moduleName}/<func-id>.plain, then regenerate`);
-  const order = said.length > 1 ? "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " : "";
+  const order =
+    said.length > 1 && !delegated ? "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " : "";
   return { steps, text: `${order}Next step: ${said.join("; then ")}.` };
 }

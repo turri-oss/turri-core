@@ -1,3 +1,4 @@
+import { agentTesting } from "../profiles/index.ts";
 import { relative } from "node:path";
 import { abandonWork, sectionsOf, startWork } from "../codebase/index.ts";
 import { reportLogNote, reportStage, unitOf } from "../context/index.ts";
@@ -75,11 +76,14 @@ export async function regeneratePlainDiffConformance(options: RegeneratePlainDif
     );
   }
 
-  stage("finding the project's testing scripts");
+  const delegated = agentTesting(tip.plainFile);
   const root = projectRootFor(tip.plainFile, tip.buildDir);
-  const scripts = findTestScripts(root, tip.plainFile, tip.buildDir);
-  requireTestScripts(moduleName, scripts, { conformance: true });
-  reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
+  const scripts = delegated ? {} : findTestScripts(root, tip.plainFile, tip.buildDir);
+  if (!delegated) {
+    stage("finding the project's testing scripts");
+    requireTestScripts(moduleName, scripts, { conformance: true });
+    reportLogNote(`  conformance testing script: ${slashed(relative(root, scripts.conformance!))}`);
+  }
 
   const buildDir = tip.buildDir;
   const place = placeOfCode(buildDir);

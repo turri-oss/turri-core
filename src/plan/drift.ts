@@ -9,8 +9,8 @@ import {
   FUNCTIONAL_REQUIREMENTS,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
-import { codeTree, conformanceTarget, marksConformAgain, marksRegenerateAgain } from "../codebase/index.ts";
-import { applyChanges, changesBetween, isMove, parseTree, resourcesChanged, serializeTree, type PlainChange } from "./plain-steps.ts";
+import { codeTree, conformanceTarget, markdownKey, marksConformAgain, marksRegenerateAgain } from "../codebase/index.ts";
+import { applyChanges, changesBetween, comparisonLines, isMove, parseTree, resourcesChanged, serializeTree, type PlainChange } from "./plain-steps.ts";
 
 /**
  * The work, derived from the records - see docs/regenerating.md. Nothing here is stored: what is left
@@ -143,7 +143,7 @@ function codeOf(item: FunctionalItem | undefined): string {
     conform_again: _conform,
     ...rest
   } = item as ScenarioCarrier & { regenerate_again?: unknown; conform_again?: unknown };
-  return JSON.stringify({ ...rest, markdown: rest.markdown.trim() });
+  return JSON.stringify({ ...rest, markdown: markdownKey(rest.markdown) });
 }
 
 /**
@@ -342,7 +342,12 @@ export function casesOf(before: MarshalledPlainSource, changes: PlainChange[], o
 
 /** Two changes are the same change when they do the same to the same item. */
 function sameChange(a: PlainChange, b: PlainChange): boolean {
-  return a.section === b.section && a.kind === b.kind && (a.before ?? "") === (b.before ?? "") && (a.after ?? "") === (b.after ?? "");
+  return (
+    a.section === b.section &&
+    a.kind === b.kind &&
+    comparisonLines(a.before ?? "") === comparisonLines(b.before ?? "") &&
+    comparisonLines(a.after ?? "") === comparisonLines(b.after ?? "")
+  );
 }
 
 /**

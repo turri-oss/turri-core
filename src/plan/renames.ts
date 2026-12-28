@@ -5,6 +5,7 @@ import {
   abandonWork,
   landWork,
   listFiles,
+  markdownKey,
   marksRegenerateAgain,
   marksTestsAgain,
   sameHistories,
@@ -67,7 +68,7 @@ function stable(value: unknown): string {
 /** What of a functional spec the code is built from, but its func-id: its text, its links. */
 function codeOf(item: Item): string {
   const { id: _id, [CONFORMANCE_TESTS]: _conformance, [ACCEPTANCE_TESTS]: _acceptance, regenerate_again: _again, conform_again: _conform, ...rest } = item;
-  return stable({ ...rest, markdown: String(rest.markdown ?? "").trim() });
+  return stable({ ...rest, markdown: markdownKey(String(rest.markdown ?? "")) });
 }
 
 const scenariosOf = (item: Item | undefined, key: string): Scenario[] => (item?.[key] as Scenario[] | undefined) ?? [];

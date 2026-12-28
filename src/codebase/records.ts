@@ -16,6 +16,7 @@ import {
   type MementoItem,
 } from "../plain/index.ts";
 import { committedText } from "./lineage.ts";
+import { markdownKey } from "./markdown-key.ts";
 
 /**
  * What a module is built from, in two records - see docs/regenerating.md.
@@ -193,13 +194,13 @@ export function chainTree(trees: Array<{ module: string; tree: MarshalledPlainSo
     const out: Item[] = [];
     for (const { module, tree } of lower) {
       for (const item of taggedWith(itemsOf(tree, heading), module)) {
-        const text = item.markdown.trim();
+        const text = markdownKey(item.markdown);
         if (seen.has(text)) continue;
         seen.add(text);
         out.push(item);
       }
     }
-    for (const item of itemsOf(own.tree, heading)) if (!seen.has(item.markdown.trim())) out.push(item);
+    for (const item of itemsOf(own.tree, heading)) if (!seen.has(markdownKey(item.markdown))) out.push(item);
     return out;
   };
   return withoutEmpty({
@@ -279,7 +280,7 @@ export function conformanceTarget(
     const specs: Item[] = [];
     for (const current of now) {
       const have = built.get(identityOf(current));
-      if (have !== undefined && have.markdown.trim() === current.markdown.trim() && !marksRegenerateAgain(have)) {
+      if (have !== undefined && markdownKey(have.markdown) === markdownKey(current.markdown) && !marksRegenerateAgain(have)) {
         if (hasScenarios(current)) specs.push(current);
         continue;
       }
@@ -322,7 +323,7 @@ export function notBuilt(code: MarshalledPlainSource | null, tree: MarshalledPla
     const key = `${spec.module ?? module ?? ""}:${spec.funcId}`;
     const item = wanted.get(key);
     const have = built.get(key);
-    return item === undefined || have === undefined || have.markdown.trim() !== item.markdown.trim();
+    return item === undefined || have === undefined || markdownKey(have.markdown) !== markdownKey(item.markdown);
   });
 }
 

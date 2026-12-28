@@ -10,11 +10,11 @@ into; `freshFromBase`: nothing is built, and the codebase holds what the base fo
 - Nothing is built from the memento yet, and the codebase holds what the base folder had. Where that is a
   project - a layout, a dependency manifest, unit tests - build on it: add to them, never set them up anew. Where it
   is files alone, set the project up around them - its layout, its dependency manifest, and its unit tests where
-  the unit testing script runs them. Then build what follows, with its unit tests.
+  {{#if agentTesting}}the project runner discovers them{{else}}the unit testing script runs them{{/if}}. Then build what follows, with its unit tests.
 {{/if}}
 {{#if fresh}}
 - Nothing is built yet: set the project up first - its layout, its dependency manifest, and its unit tests
-  where the unit testing script runs them - then build what follows, with its unit tests.
+  {{#if agentTesting}}where the project runner discovers them{{else}}where the unit testing script runs them{{/if}} - then build what follows, with its unit tests.
 {{/if}}
 {{#if adds}}
 - New - build each, and write its unit tests: {{added}}.

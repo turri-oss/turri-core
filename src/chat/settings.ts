@@ -136,7 +136,8 @@ function releaseOverride(cwd: string, key: string, module?: string): void {
   if (key === "capture-conformance") dropConfigOverride(cwd, "captureConformance");
   if (key === "pulse-mode") dropConfigOverride(cwd, "pulseMode");
   // A module edit must not change the profile or review policy of every other module.
-  if (key === "experimental.minimal" && module === undefined) dropConfigOverride(cwd, "experimental");
+  if (key === "experimental.minimal" && module === undefined) dropConfigOverride(cwd, "experimental", "minimal");
+  if (key === "experimental.agent-testing" && module === undefined) dropConfigOverride(cwd, "experimental", "agentTesting");
   if (key === "review" && module === undefined) dropConfigOverride(cwd, "review");
 }
 

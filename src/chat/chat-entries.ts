@@ -102,6 +102,7 @@ export const LAUNCH_MESSAGE = "turri_launch";
 export const CAPTURE_MESSAGE = "turri_capture";
 /** The report of the capture that wrote this project, shown in the first chat of a session opened there after it - and read by its agent. */
 export const CAPTURE_REPORT_MESSAGE = "turri_capture_report";
+export const IMAGE_RETRY_MESSAGE = "turri_image_retry";
 
 /** Each custom entry turri appends to a chat, by its `customType`: the data it carries. */
 export interface ChatEntryMap {
@@ -139,6 +140,7 @@ export interface ChatMessageMap {
   [LAUNCH_MESSAGE]: { launch: string; status: LaunchStatus; replacedBy?: string };
   [CAPTURE_MESSAGE]: { root: string; plainDir: string; started?: number; piece?: number; what?: string };
   [CAPTURE_REPORT_MESSAGE]: { report: string };
+  [IMAGE_RETRY_MESSAGE]: { provider: string; model: string };
 }
 
 /** A custom entry turri appended, by its type. */
@@ -244,6 +246,7 @@ const MESSAGE_SCHEMAS = {
   }),
   [CAPTURE_MESSAGE]: Type.Object({ root: Str, plainDir: Str, started: Opt(Type.Number()), piece: Opt(Type.Number()), what: Opt(Str) }),
   [CAPTURE_REPORT_MESSAGE]: Type.Object({ report: Str }),
+  [IMAGE_RETRY_MESSAGE]: Type.Object({ provider: Str, model: Str }),
 };
 
 /**
@@ -297,6 +300,7 @@ const messagesMatch: { [K in keyof ChatMessageMap]: Same<StaticOf<(typeof MESSAG
   turri_launch: true,
   turri_capture: true,
   turri_capture_report: true,
+  turri_image_retry: true,
 };
 void entriesMatch;
 void messagesMatch;

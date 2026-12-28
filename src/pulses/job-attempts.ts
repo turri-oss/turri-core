@@ -49,7 +49,7 @@ function runOnce({ job, input, sink, tailChars }: Attempts): Promise<JobOutcome>
 function scriptRepairs({ options, job, input, sink, place }: Attempts) {
   let repairs = 0;
   return async (fault: ScriptFault, stage = "the pulse failed - checking whether its testing scripts are at fault"): Promise<boolean> => {
-    if (options.repair === undefined || repairs >= SCRIPT_REPAIRS) return false;
+    if (input.agentTesting || options.repair === undefined || repairs >= SCRIPT_REPAIRS) return false;
     repairs += 1;
     sink.stage(`${stage} (${repairs} of ${SCRIPT_REPAIRS})`);
     const repair = await withActivity(sink, () =>

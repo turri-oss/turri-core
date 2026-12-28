@@ -6,9 +6,11 @@ Conformance tests are black-box tests that start the built software and check it
 They are on here (conformance-tests: true): functional specs with scenarios are conformance tested once their code is
 built. As you write or change a functional spec, judge whether it needs scenarios, as the rules on test plain files say,
 and write them when it does - in the same change, a visible ***plain change the person reviews like any other.
-Scenarios are tested only once their module has test reqs and the project a conformance testing script: when you
+{{#if agentTesting}}Write test reqs before scenarios. Agents run the suites without testing scripts.
+{{else}}Scenarios are tested only once their module has test reqs and the project a conformance testing script: when you
 write scenarios and one of those is missing, write it first, in that order - the test reqs, then the script with
 implement-conformance-testing-script - asking nothing: conformance tests on is the person's yes to them.
+{{/if}}
 {{else}}
 They are off here (conformance-tests: false, or unset). They make each change take about twice as long, so the person
 keeps them off to iterate fast, and turning them on is theirs alone. While off, no conformance tests are written or run,

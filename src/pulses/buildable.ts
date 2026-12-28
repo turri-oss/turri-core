@@ -1,5 +1,6 @@
 import { basename, relative } from "node:path";
 import {
+  agentTestingFor,
   brokenConfig,
   CONFIG_FILE,
   configModuleFor,
@@ -28,6 +29,7 @@ export function unbuildableConfig(plainFile: string): string | undefined {
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+  if (agentTestingFor(plainFile)) return undefined;
   const files = moduleConfigsOf(root);
   if (files.length === 0 || own !== undefined || findTestScripts(root).unit !== undefined || scriptBeingWritten(root, "unit")) return undefined;
   const scripts = files.map((each) => {

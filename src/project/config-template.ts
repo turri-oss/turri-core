@@ -137,6 +137,7 @@ function regenerationDefaults(): string[] {
     "# Experimental: a shorter chat brief and fewer tools for coding and conformance.",
     "# experimental:",
     "#   minimal: false",
+    "#   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts",
     "",
     "# Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),",
     "# to see that a test catches it - on a copy of the code, or in place and put back after.",

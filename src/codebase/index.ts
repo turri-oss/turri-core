@@ -66,3 +66,4 @@ export {
   takeOutTests,
 } from "./requires.ts";
 export { sectionsOf, type BaseSpec } from "./state.ts";
+export { markdownKey } from "./markdown-key.ts";

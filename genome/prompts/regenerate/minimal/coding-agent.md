@@ -30,6 +30,6 @@ Resources marked `kind="code"` describe external interfaces and are not to be co
 Implement what the change adds. Update what it changes. Remove what it removes.
 {{/if}}
 
-The harness independently runs the project's unit tests and static checks. Do not weaken them.
-Report missing software decisions with `report_memento_gap`. Finish with `submit_work` including each changed
+{{#if agentTesting}}{{else}}The harness independently runs the project's unit tests and static checks. Do not weaken them.
+{{/if}}Report missing software decisions with `report_memento_gap`. Finish with `submit_work` including each changed
 file and the functional specs it implements. A functional spec is identified by `module:func-id`.

@@ -60,6 +60,7 @@ describe("/settings's settings", () => {
       "coding-model",
       "judge-model",
       "module",
+      "experimental.agent-testing",
       "experimental.minimal",
       "review",
       "mutation-testing",

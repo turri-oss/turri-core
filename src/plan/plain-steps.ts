@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
+import { markdownKey } from "../codebase/index.ts";
 import {
   ACCEPTANCE_TESTS,
   BASE_FUNCTIONAL_SPECS,
@@ -92,7 +93,18 @@ function sortKeys(value: unknown): unknown {
  * are in - the parser's tree and a record read back from disk alike.
  */
 export function itemKey(item: unknown): string {
+  if (item && typeof item === "object" && "markdown" in item && typeof item.markdown === "string") {
+    return JSON.stringify(sortKeys({ ...item, markdown: markdownKey(item.markdown) }));
+  }
   return JSON.stringify(sortKeys(item));
+}
+
+/** Each item still occupies exactly one line, so git's offsets also address the original tree. */
+export function comparisonLines(tree: string): string {
+  return tree
+    .split("\n")
+    .map((line) => (line.startsWith("{") && line.includes('"markdown":') ? itemKey(JSON.parse(line)) : line))
+    .join("\n");
 }
 
 /**
@@ -114,7 +126,7 @@ export function serializeTree(tree: MarshalledPlainSource): string {
     }
     if (value === undefined && !TREE_SECTIONS.includes(key)) continue;
     lines.push(JSON.stringify([key]));
-    for (const item of (value as unknown[] | undefined) ?? []) lines.push(itemKey(item));
+    for (const item of (value as unknown[] | undefined) ?? []) lines.push(JSON.stringify(sortKeys(item)));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -137,7 +149,7 @@ export function sameMemento(before: MarshalledPlainSource, after: MarshalledPlai
   // A functional spec by its func-id and what it says, wherever it is written: moved, it is the same spec.
   const text = (item: unknown) => {
     const { module: _module, ...rest } = item as Record<string, unknown>;
-    return JSON.stringify(sortKeys(rest));
+    return itemKey(rest);
   };
   const list = (tree: MarshalledPlainSource, heading: string) => ((tree[heading] as unknown[] | undefined) ?? []).map(text);
   const shape = (tree: MarshalledPlainSource) => {
@@ -310,13 +322,15 @@ function insertedHunks(before: string, after: string): string[] | undefined {
 
 /** The changes that take one serialized tree to another, in the order git lists them. */
 export function changesBetween(before: string, after: string): PlainChange[] {
+  if (before === after) return [];
   const lines = before.split("\n").slice(0, -1);
+  const target = after.split("\n").slice(0, -1);
   const where = sectionsOfLines(lines);
-  const whereAfter = sectionsOfLines(after.split("\n").slice(0, -1));
+  const whereAfter = sectionsOfLines(target);
   const changes: PlainChange[] = [];
   let order = 0;
   // From nothing - a module not built yet - every line is added: the one hunk git would give, with no git run.
-  const hunks = hunksOf(before, after);
+  const hunks = hunksOf(comparisonLines(before), comparisonLines(after));
   for (let i = 0; i < hunks.length; i += 1) {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,\d+)? @@/.exec(hunks[i]!);
     if (match === null) continue;
@@ -330,8 +344,8 @@ export function changesBetween(before: string, after: string): PlainChange[] {
     const added: string[] = [];
     for (i += 1; i < hunks.length && !hunks[i]!.startsWith("@@"); i += 1) {
       const line = hunks[i]!;
-      if (line.startsWith("-")) removed.push(line.slice(1));
-      else if (line.startsWith("+")) added.push(line.slice(1));
+      if (line.startsWith("-")) removed.push(lines[first + removed.length]!);
+      else if (line.startsWith("+")) added.push(target[addedFrom + added.length]!);
     }
     i -= 1;
 
@@ -430,7 +444,7 @@ function mergeMoves(changes: PlainChange[]): PlainChange[] {
 
 /** Whether a change moves a functional spec and leaves what it says as it was. */
 export function isMove(change: PlainChange): boolean {
-  return change.kind === "change" && change.before === change.after;
+  return change.kind === "change" && comparisonLines(change.before ?? "") === comparisonLines(change.after ?? "");
 }
 
 /** The words of an item's text, for telling a changed item from a different one. */
@@ -616,8 +630,8 @@ export function treeText(serialized: string): string {
 /** What of an item a change touches: its text, its scenarios, its linked resources. */
 function changedParts(before: string, after: string): string {
   if (headerOf(before) !== undefined || headerOf(after) !== undefined) return "the text";
-  const x = JSON.parse(before) as Record<string, unknown>;
-  const y = JSON.parse(after) as Record<string, unknown>;
+  const x = JSON.parse(comparisonLines(before)) as Record<string, unknown>;
+  const y = JSON.parse(comparisonLines(after)) as Record<string, unknown>;
   const names: Record<string, string> = {
     markdown: "the text",
     [CONFORMANCE_TESTS]: "the conformance scenarios",

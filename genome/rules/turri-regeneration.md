@@ -16,6 +16,7 @@ The memento is the durable, shared memory of the software, written in ***plain. 
 ## A change is regenerated as a ***plain diff
 
 - turri regenerates the code from ***plain diffs: what changed between the memento the code was built from and the memento now
+- In functional specs, definitions and reqs, extra blank lines between blocks, an optional gap before bullets and trailing whitespace outside code do not trigger regeneration. Paragraph boundaries, list indentation and whitespace in code blocks still matter.
 - A functional spec added, changed or taken out is that change alone, wherever it sits - first, in the middle or last of its module
 - A functional spec is known by its module and its func-id, `<module>:<func-id>`: the functional specs around it are not regenerated because their position moved, and nothing after it is built again. A functional spec inserted in the middle is one addition; one moved to another place with its text as it was is no change at all
 - A func-id renamed, and nothing else with it, regenerates nothing: turri renames it in its records and relabels its tests itself. Renamed together with any other change - its text, a scenario - it is a functional spec taken out and another added: its code is removed and built anew. Keep a func-id once it is built, and change the text under it
@@ -51,6 +52,8 @@ The memento is the durable, shared memory of the software, written in ***plain. 
 - A conformance pulse is one agent: it writes the tests from the scenarios and the memento, and where a test shows the code does not do what the memento says, it fixes the code - its unit tests kept passing - the tests and the code landing together, or neither. The tests are held to the memento, never to the code: a scenario the code fails changes the code, so say in the scenario exactly what is meant
 
 ## What a coding agent sees
+
+- Exception to all testing-script requirements: when `experimental.agent-testing` is true for a module, do not create, require or repair testing scripts for it. The coding agent runs every unit test itself. The conformance agent runs both full suites. They fix every bug and report how many they found, including those fixed, repeating until a clean round. The harness relies on their report. Test reqs, scenarios and the person's conformance choice still apply. This works with either profile.
 
 - With `experimental.minimal: true` (the `minimal` key under `experimental`), coding and conformance agents use sandboxed Bash for files. They get the memento and linked resources, but no testing script contents or earlier working notes in their tasks. The harness still checks the same work independently. Put required behaviour and interfaces in the memento, whatever the profile.
 

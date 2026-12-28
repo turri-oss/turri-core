@@ -8,6 +8,7 @@ import {
   hasFiles,
   isOldRecord,
   isOneCodebase,
+  markdownKey,
   marksTestsAgain,
   oneCodebaseChain,
   readRecord,
@@ -188,7 +189,7 @@ export function codebaseCompletion(chain: ChainEntry[]): { codebase: string; mod
       if (item === undefined) return undefined;
       const scenarios = (key: string) =>
         ((item[key] as Array<{ id?: string; text?: string }> | undefined) ?? []).map((scenario) => [scenario.id, scenario.text]);
-      return JSON.stringify([String(item.markdown ?? "").trim(), scenarios(CONFORMANCE_TESTS), scenarios(ACCEPTANCE_TESTS)]);
+      return JSON.stringify([markdownKey(String(item.markdown ?? "")), scenarios(CONFORMANCE_TESTS), scenarios(ACCEPTANCE_TESTS)]);
     };
     const plainSourceText = (module: string, funcId: string): string | undefined =>
       reads(ownItems(memento, module, module === tip.moduleName).find((item) => item.id === funcId));

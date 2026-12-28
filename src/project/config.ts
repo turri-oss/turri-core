@@ -64,6 +64,7 @@ function readLayeredConfig(root: string, module?: string): ProjectConfig {
   merged.codingModel = inheritModel(own.codingModel, project.codingModel);
   merged.judgeModel = inheritModel(own.judgeModel, project.judgeModel);
   merged.models = joinModels(project.models, own.models);
+  if (own.experimental) merged.experimental = { ...project.experimental, ...own.experimental };
   return withoutUndefined(merged);
 }
 
@@ -84,6 +85,7 @@ function overGlobal(project: ProjectConfig): ProjectConfig {
   merged.codingModel = inheritModel(project.codingModel, global.codingModel);
   merged.judgeModel = inheritModel(project.judgeModel, global.judgeModel);
   merged.models = joinModels(global.models, project.models, { chat: true });
+  if (global.experimental) merged.experimental = { ...global.experimental, ...project.experimental };
   return withoutUndefined(merged);
 }
 
@@ -161,10 +163,15 @@ export function configOverrides(folder: string): ConfigOverrides {
 }
 
 /** The session's value for one key dropped, in the project holding `folder` - the person set the key itself. */
-export function dropConfigOverride(folder: string, key: keyof ConfigOverrides): void {
+export function dropConfigOverride(folder: string, key: keyof ConfigOverrides, experiment?: keyof NonNullable<ProjectConfig["experimental"]>): void {
   const project = sessionProjectOf(folder);
   if (project === undefined) return;
   const { [key]: _dropped, ...rest } = sessionOverrides.get(project)!;
+  if (experiment) {
+    const remaining = { ...sessionOverrides.get(project)?.experimental };
+    delete remaining[experiment];
+    if (Object.keys(remaining).length) return setConfigOverrides(project, { ...rest, experimental: remaining });
+  }
   setConfigOverrides(project, rest);
 }
 
@@ -176,8 +183,15 @@ export function booleanOption(value: string): boolean | undefined {
 
 /** The config with the session's overrides in place of the keys they name. */
 export function withSessionOverrides(root: string, config: ProjectConfig): ProjectConfig {
-  const given = Object.entries(configOverrides(root));
-  return given.length === 0 ? config : { ...config, ...Object.fromEntries(given) };
+  const given = configOverrides(root);
+  if (!Object.keys(given).length) return config;
+  const merged = { ...config, ...given };
+  if (given.experimental) merged.experimental = { ...config.experimental, ...given.experimental };
+  return merged;
+}
+
+export function agentTestingFor(plainFile: string): boolean {
+  return configForPlainFile(plainFile).experimental?.agentTesting === true;
 }
 
 /** A module's `agent-env:` added to the project's. */

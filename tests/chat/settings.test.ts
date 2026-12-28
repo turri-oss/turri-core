@@ -312,7 +312,16 @@ describe("the settings tool", () => {
 
   it("refuses what is the user's alone - conformance tests, credentials, folders past the sandbox, the sentinel - and points to /settings", async () => {
     const { call } = setUp();
-    for (const key of ["conformance-tests", "agent-env.vars", "toolchains", "sentinel", "rules-off", "experimental.minimal", "ledger-keep"]) {
+    for (const key of [
+      "conformance-tests",
+      "agent-env.vars",
+      "toolchains",
+      "sentinel",
+      "rules-off",
+      "experimental.minimal",
+      "experimental.agent-testing",
+      "ledger-keep",
+    ]) {
       await expect(call({ key, value: "true" })).rejects.toThrow(`/settings ${key}`);
     }
     expect(() => readFileSync(join(dir, "config.turri.yaml"))).toThrow();

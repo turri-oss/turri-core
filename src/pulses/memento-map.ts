@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { builtTips, codeTree, marksTestsAgain, readRecord } from "../codebase/index.ts";
+import { builtTips, codeTree, markdownKey, marksTestsAgain, readRecord } from "../codebase/index.ts";
 import { conformanceDirOf } from "../conformance/index.ts";
 import {
   ACCEPTANCE_TESTS,
@@ -15,7 +15,7 @@ import {
   type MarshalledPlainSource,
 } from "../plain/index.ts";
 import { PACKAGE_ROOT } from "../system/index.ts";
-import { changesBetween, layoutOf, pureRenames, serializeTree, type PlainChange } from "../plan/index.ts";
+import { changesBetween, comparisonLines, layoutOf, pureRenames, serializeTree, type PlainChange } from "../plan/index.ts";
 import {
   historyOf,
   isWithin,
@@ -252,7 +252,7 @@ export function pageItems(input: {
     else push(section, "built", line, undefined);
   }
   // Test reqs are the conformance tests', never the code's: written for, as the tests record has them, or not yet.
-  const testReqs = new Set(itemsOf(input.tested ?? null, TEST_REQUIREMENTS).map((item) => item.markdown.trim()));
+  const testReqs = new Set(itemsOf(input.tested ?? null, TEST_REQUIREMENTS).map((item) => markdownKey(item.markdown)));
   if (input.own) {
     for (const item of itemsOf(input.memento, TEST_REQUIREMENTS)) {
       items.push({
@@ -261,7 +261,7 @@ export function pageItems(input: {
         state: "test",
         text: item.markdown,
         scenarios: NO_SCENARIOS,
-        ...(testReqs.has(item.markdown.trim()) ? { tests: "now" as const } : {}),
+        ...(testReqs.has(markdownKey(item.markdown)) ? { tests: "now" as const } : {}),
       });
     }
   }
@@ -271,7 +271,7 @@ export function pageItems(input: {
   // replaced, and those marked to be written again are to be written anew: written for an earlier build, not now.
   const testedItems = new Map(itemsOf(input.tested ?? null, FUNCTIONAL_REQUIREMENTS).map((item) => [item.id ?? "", item]));
   const asNow = new Map(itemsOf(now, FUNCTIONAL_REQUIREMENTS).map((item) => [item.id ?? "", item]));
-  const reads = (item: Item) => JSON.stringify({ markdown: item.markdown.trim(), scenarios: scenarioViews(item) });
+  const reads = (item: Item) => JSON.stringify({ markdown: markdownKey(item.markdown), scenarios: scenarioViews(item) });
   for (const item of items) {
     if (item.section !== FUNCTIONAL_REQUIREMENTS || item.funcId === undefined) continue;
     const tested = testedItems.get(item.funcId);
@@ -497,12 +497,17 @@ const linesSeen = new WeakMap<MapPulse, { before: Set<string>; after: Set<string
 function linesOf(pulse: MapPulse) {
   let seen = linesSeen.get(pulse);
   if (seen === undefined) {
-    const set = (text: string) => new Set(text.split("\n").filter((line) => line.startsWith("{")));
+    const set = (text: string) =>
+      new Set(
+        comparisonLines(text)
+          .split("\n")
+          .filter((line) => line.startsWith("{")),
+      );
     // A conformance pulse's trees are the tests record's: its functional specs' lines - each with its func-id and scenarios.
     const specLines = (text: string, of = FUNCTIONAL_REQUIREMENTS) => {
       const out: string[] = [];
       let section = "";
-      for (const line of text.split("\n")) {
+      for (const line of comparisonLines(text).split("\n")) {
         if (line.startsWith("[")) section = (JSON.parse(line) as string[])[0]!;
         else if (line.startsWith("{") && section === of) out.push(line);
       }
@@ -514,7 +519,7 @@ function linesOf(pulse: MapPulse) {
       return new Set(
         specLines(pulse.after, TEST_REQUIREMENTS)
           .filter((line) => !before.has(line))
-          .map((line) => markdownOf(line).trim()),
+          .map((line) => markdownOf(line)),
       );
     };
     const testing = () => {
@@ -548,8 +553,11 @@ function writesTestsFor(pulse: MapPulse, item: MapItem, module: string): boolean
 function regenerates(pulse: MapPulse, item: MapItem): boolean {
   if (pulse.track !== "code") return false;
   const lines = linesOf(pulse);
-  if (item.state === "removed") return item.wasLine !== undefined && lines.before.has(item.wasLine) && !lines.after.has(item.wasLine);
-  return item.line !== undefined && lines.after.has(item.line) && !lines.before.has(item.line);
+  const removed = item.state === "removed";
+  const line = removed ? item.wasLine : item.line;
+  if (line === undefined) return false;
+  const key = comparisonLines(line);
+  return removed ? lines.before.has(key) && !lines.after.has(key) : lines.after.has(key) && !lines.before.has(key);
 }
 
 /**
@@ -579,7 +587,7 @@ function testReqMark(item: MapItem, codebase: MapCodebase | undefined, page: Map
   // No functional spec of the module has scenarios: nothing uses its test reqs.
   if (page.conformance === false) return { mark: "none", unused: true };
   if (item.tests === "now") return { mark: "built" };
-  const text = item.text.trim();
+  const text = markdownKey(item.text);
   const pulse = codebase?.pulses.find((candidate) => candidate.track === "conformance" && linesOf(candidate).testReqs.has(text));
   if (pulse !== undefined) return { mark: pulse.running ? "regenerating" : "planned", pulse };
   const anyTested = page.items.some((other) => other.tests !== undefined);

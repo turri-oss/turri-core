@@ -121,7 +121,7 @@ export async function checkProject(
       fix: `install ${[...missing, ...older].map((need) => (need.version !== undefined ? `${need.toolchain} ${need.version} or newer` : need.toolchain)).join(" and ")} on this machine - the agents use its toolchains, and install none`,
     });
   }
-  const scripts = findTestScripts(project);
+  const scripts = scriptsToCheck(project);
   for (const script of [scripts.unit, scripts.prepare, scripts.conformance]) {
     if (script === undefined) continue;
     const text = readScript(script);
@@ -136,6 +136,10 @@ export async function checkProject(
     });
   }
   return checks;
+}
+
+function scriptsToCheck(project: string) {
+  return readProjectConfig(project).experimental?.agentTesting ? {} : findTestScripts(project);
 }
 
 async function checkProvider(project: string = process.cwd()): Promise<Check> {

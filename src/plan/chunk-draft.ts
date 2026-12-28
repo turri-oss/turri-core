@@ -3,6 +3,7 @@ import {
   type TestPlainPath,
   type PlainChange,
   changesBetween,
+  comparisonLines,
   serializeTree,
   inconsistencies,
   parseTree,
@@ -96,7 +97,7 @@ export function checkDraft(input: PlanInput, draft: DraftJob[]): string[] {
       return problems;
     }
   }
-  if (applyChanges(base, sofar) !== serializeTree(input.current)) {
+  if (comparisonLines(applyChanges(base, sofar)) !== comparisonLines(serializeTree(input.current))) {
     problems.push("Applied in order, the jobs do not end exactly on the memento as it is now.");
   }
   return problems;

@@ -9,6 +9,7 @@ export { makeRenames, pureRenames, renameText } from "./renames.ts";
 export {
   applyChanges,
   changesBetween,
+  comparisonLines,
   isMove,
   itemKey,
   layoutOf,

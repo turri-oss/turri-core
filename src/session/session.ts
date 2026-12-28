@@ -473,7 +473,14 @@ function sessionConfigOverrides(overrides: SessionOverrides | undefined): Config
     ...(overrides.judgeModel !== undefined ? { judgeModel: model(overrides.judgeModel) } : {}),
     ...(overrides.review !== undefined ? { review: overrides.review } : {}),
     ...(overrides.mutationTesting !== undefined ? { mutationTesting: overrides.mutationTesting } : {}),
-    ...(overrides.minimal !== undefined ? { experimental: { minimal: overrides.minimal } } : {}),
+    ...(overrides.minimal !== undefined || overrides.agentTesting !== undefined
+      ? {
+          experimental: {
+            ...(overrides.minimal !== undefined && { minimal: overrides.minimal }),
+            ...(overrides.agentTesting !== undefined && { agentTesting: overrides.agentTesting }),
+          },
+        }
+      : {}),
     ...(overrides.debug !== undefined ? { debug: overrides.debug } : {}),
     ...(overrides.captureConformance !== undefined ? { captureConformance: overrides.captureConformance } : {}),
     ...(overrides.pulseMode !== undefined ? { pulseMode: overrides.pulseMode } : {}),

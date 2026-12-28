@@ -2,7 +2,7 @@
 them: then `scenarios` is scenario-cases. Else a flag for each case the job holds, and its functional specs, named. --}}
 {{#if fresh}}
 - There are no conformance tests yet: set the tests folder up first - the tests' own build and layout, so the
-  conformance testing script, which brings the tests together with the code, runs them - then write what follows.
+  {{#if agentTesting}}project runner discovers the entire suite{{else}}conformance testing script, which brings the tests together with the code, runs them{{/if}} - then write what follows.
 {{/if}}
 {{#if byScenario}}
 {{scenarios}}

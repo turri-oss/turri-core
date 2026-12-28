@@ -80,3 +80,21 @@ experimental:
 ```
 
 This is **experimental** and off by default. The model may miss a rule or need more turns. Set `minimal: false` to return to the standard profile.
+
+## Experimental: agent testing
+
+```bash
+turri --agent-testing
+turri --minimal --agent-testing
+turri regenerate app.plain --agent-testing
+turri conform app.plain --agent-testing
+```
+
+The coding agent runs the full unit suite. The conformance agent runs both full suites. Each fixes every bug it finds and repeats testing until it reports a clean round. The harness trusts the agent's report instead of running testing scripts. This is off by default and independent of minimal mode.
+
+To enable it for a project, use `/settings experimental.agent-testing true` or add this to `config.turri.yaml`:
+
+```yaml
+experimental:
+  agent-testing: true
+```

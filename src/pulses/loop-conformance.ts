@@ -3,7 +3,7 @@ import { readRecord, conformanceTarget, identityOf, CONFORM_AGAIN, writeTestsRec
 import { conformanceDirOf } from "../conformance/index.ts";
 import { reportActivity } from "../context/index.ts";
 import { type MarshalledPlainSource, FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS, TEST_REQUIREMENTS } from "../plain/index.ts";
-import { codeWork, changesBetween, serializeTree } from "../plan/index.ts";
+import { codeWork, changesBetween, itemKey, serializeTree } from "../plan/index.ts";
 import { conformanceTestsOn, testingGap, type ChainEntry } from "../project/index.ts";
 import type { MementoSnapshot } from "../regenerate/index.ts";
 import type { Track } from "./loop-types.ts";
@@ -64,7 +64,7 @@ const narrowToSelectedSpecs = (
   for (const section of [FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS]) {
     for (const item of (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []) {
       const key = identityOf(item);
-      if (!only.specs.has(key) && only.read.get(key) !== JSON.stringify(item)) only.specs.add(key);
+      if (!only.specs.has(key) && only.read.get(key) !== itemKey(item)) only.specs.add(key);
     }
   }
   const narrowed: MarshalledPlainSource = { ...target };
@@ -93,7 +93,7 @@ export const selectConformanceSpecs = (state: ModuleState, funcIds: string[], mo
   const tree = chainMemento(state.chain).tree;
   const read = new Map<string, string>();
   for (const section of [FUNCTIONAL_REQUIREMENTS, BASE_FUNCTIONAL_SPECS]) {
-    for (const item of (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []) read.set(identityOf(item), JSON.stringify(item));
+    for (const item of (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? []) read.set(identityOf(item), itemKey(item));
   }
   const own = tipEntry(state).moduleName === module;
   return { specs: new Set(funcIds.map((id) => identityOf(own ? { id } : { id, module }))), read };

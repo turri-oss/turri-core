@@ -60,6 +60,8 @@ import {
 } from "../project/index.ts";
 import { untilUnitTestsReviewed } from "../review/index.ts";
 import {
+  agentTestRound,
+  withAgentTesting,
   gapMark,
   type TestRun,
   PulseAgentSession,
@@ -133,6 +135,15 @@ type CodingBrief = ReturnType<typeof codingBrief>;
 type Executor = Awaited<ReturnType<typeof createExecutor>>;
 type Send = (text: string) => Promise<void>;
 
+function codingScripts(root: string, tip: CodeTarget["tip"], moduleName: string, stage: CodeTarget["stage"]): TestScripts {
+  if (agentProfile().agentTesting) return {};
+  stage("finding the project's testing scripts");
+  const scripts = withoutConformance(findTestScripts(root, tip.plainFile, tip.buildDir));
+  requireTestScripts(moduleName, scripts, { conformance: false });
+  reportLogNote(`  unit testing script: ${slashed(relative(root, scripts.unit))}`);
+  return scripts;
+}
+
 /** One coding pulse. Keep the starting record, the tests that justify landing and the final target together. */
 async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array<() => void>, target: CodeTarget): Promise<regeneratePlainDiffResult> {
   const { applied, memento, tip, stage, dryRun } = target;
@@ -140,14 +151,10 @@ async function regenerateCode(options: regeneratePlainDiffOptions, unseal: Array
   const { buildDir } = tip;
   const restructured = recordRestructure(target, options.diff);
   if (restructured) return restructured;
-  // Whether the change is done is the project's testing scripts: without them, nothing is built.
-  stage("finding the project's testing scripts");
+
   const root = projectRootFor(tip.plainFile, buildDir);
   // The code is judged by its unit tests alone: the conformance testing script is the conformance job's.
-  const scripts = withoutConformance(findTestScripts(root, tip.plainFile, buildDir));
-  requireTestScripts(moduleName, scripts, { conformance: false });
-  reportLogNote(`  unit testing script: ${slashed(relative(root, scripts.unit))}`);
-
+  const scripts = codingScripts(root, tip, moduleName, stage);
   const { seen, source } = initialCodebase(memento, dryRun, stage);
   const rebuild = rebuildOf(buildDir, moduleName, options.cases);
   let takenOut: { account: string; tests: string } | undefined;
@@ -229,7 +236,7 @@ interface CodingJob {
   agent: CodingAgent;
   digestsBefore: Map<string, string>;
   root: string;
-  script: string;
+  script: string | undefined;
 }
 
 /** Review fixes and late steers return to the same unit checks before the agent hands the work over. */
@@ -413,6 +420,30 @@ function unitChecks({ options, target, agent, brief }: CodingJob, turns: ReturnT
   });
   const progress: UnitProgress = { attempts: 0, testRemovals: draft.testRemovals, diagnosed: failures.diagnosed, unchanged: false, staticOnly: false };
   let followUp = 0;
+  async function checkRound(): Promise<"pass" | "repeat" | "blocked"> {
+    if (!agent.gate) {
+      progress.attempts++;
+      return agentTestRound(agent.session, stage, false, followUp + 1 < MAX_FOLLOW_UPS);
+    }
+    stage(`running the unit testing script (attempt ${progress.attempts + 1})`);
+    progress.attempts++;
+    const verdict = await agent.gate.verify(agent.runs);
+    if (verdict.ok) {
+      progress.staticOnly = false;
+      stage(`unit tests pass (attempt ${progress.attempts})`);
+      // A steer received during the test run invalidates its pass.
+      if (await turns.steerIfWaiting()) return "repeat";
+      return "pass";
+    }
+    progress.staticOnly = verdict.staticOnly;
+    const fix = await failures.repair(verdict, followUp + 1);
+    if ("blocked" in fix) {
+      progress.blocked = fix.blocked;
+      return "blocked";
+    }
+    await turns.send(fix.prompt);
+    return "repeat";
+  }
   async function untilPassing(): Promise<boolean> {
     for (; followUp < MAX_FOLLOW_UPS; followUp++) {
       if (await turns.steerIfWaiting()) continue;
@@ -425,23 +456,8 @@ function unitChecks({ options, target, agent, brief }: CodingJob, turns: ReturnT
         await turns.send(issue.prompt);
         continue;
       }
-      stage(`running the unit testing script (attempt ${progress.attempts + 1})`);
-      progress.attempts++;
-      const verdict = await agent.gate.verify(agent.runs);
-      if (verdict.ok) {
-        progress.staticOnly = false;
-        stage(`unit tests pass (attempt ${progress.attempts})`);
-        // A steer received during the test run invalidates its pass.
-        if (await turns.steerIfWaiting()) continue;
-        return true;
-      }
-      progress.staticOnly = verdict.staticOnly;
-      const fix = await failures.repair(verdict, followUp + 1);
-      if ("blocked" in fix) {
-        progress.blocked = fix.blocked;
-        return false;
-      }
-      await turns.send(fix.prompt);
+      const result = await checkRound();
+      if (result !== "repeat") return result === "pass";
     }
     return false;
   }
@@ -473,8 +489,8 @@ async function reviewCode(input: CodingJob, send: Send, untilPassing: () => Prom
     forChange: true,
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     label: `${moduleName} memento change`,
-    ...(mutationTesting ? { unitScript: script } : {}),
-    testingScript: { path: slashed(relative(root, script)), content: readFileSync(script, "utf8") },
+    ...(mutationTesting && script ? { unitScript: script } : {}),
+    ...(script ? { testingScript: { path: slashed(relative(root, script)), content: readFileSync(script, "utf8") } } : {}),
     model: options.judgeModel ?? formatModelChoice(inheritModel(configForPlainFile(tip.plainFile).judgeModel, modelOnly(options.model))),
     send,
     untilPassing,
@@ -684,7 +700,7 @@ function codingBrief(
   return { builtNow, reviewContext, changeForReview, resourceFolder, linkedResources, startedFrom, prompt };
 }
 
-function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, brief: CodingBrief, scripts: TestScripts & { unit: string }, root: string) {
+function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, brief: CodingBrief, scripts: TestScripts, root: string) {
   const {
     tip,
     stage,
@@ -696,21 +712,25 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
   const session = new PulseAgentSession({ role: "coding", buildDir, resourceFolder, label: `${moduleName} memento change` });
   const { work, loop } = session;
   // What it checks its own work with: the diff its reviewer is shown, and whether a test catches a bug - neither decides anything.
-  const gate = createUnitGate(buildDir, scripts.unit);
+  const unit = scripts.unit;
+  const gate = unit ? createUnitGate(buildDir, unit) : undefined;
   // The reviewer can still check a mutation when the coder has no mutation tool.
-  const mutationTesting = configForPlainFile(tip.plainFile).mutationTesting !== false;
+  const mutationTesting = !!unit && configForPlainFile(tip.plainFile).mutationTesting !== false;
   const selfChecks = [
     createMyDiffTool({ dir: buildDir, what: "code" }),
-    ...(mutationTesting && agentProfile().mutationCheck ? [createCanItFailTool({ buildDir, script: scripts.unit })] : []),
+    ...(mutationTesting && agentProfile().mutationCheck ? [createCanItFailTool({ buildDir, script: unit })] : []),
   ];
   // The script its work is judged by.
-  const task = agentProfile().instructions(prompt, () =>
-    [
-      withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
-      "",
-      ...selfCheckNote([...selfChecks.map((tool) => tool.name), "start_service"]),
-      ...SUBMIT_WORK_NOTE,
-    ].join("\n"),
+  const task = withAgentTesting(
+    agentProfile().instructions(prompt, () =>
+      [
+        withNotes(withTestingScripts(prompt, scripts, ["unit"], root), buildDir),
+        "",
+        ...selfCheckNote([...selfChecks.map((tool) => tool.name), "start_service"]),
+        ...SUBMIT_WORK_NOTE,
+      ].join("\n"),
+    ),
+    false,
   );
 
   async function open() {
@@ -718,16 +738,16 @@ function codingAgent(options: regeneratePlainDiffOptions, target: CodeTarget, br
     await refuseIfModelIsBlind(options.model, resourceImages(linkedResources).length);
     stage(`starting the coding agent${options.model ? ` (${options.model})` : ""}`);
     // One session for the whole change: its task is its instructions, its work compacted as it gets longer.
-    const runUnit = () => runUnitScript(buildDir, scripts.unit);
+    const checkEnvironment = unit ? { run: () => runUnitScript(buildDir, unit), script: unit, kind: "unit" as const } : undefined;
     return session.open({
-      checks: [createScriptTool({ kind: "unit", script: scripts.unit, run: runUnit, runs, watch: loop }), ...selfChecks],
+      checks: [...(checkEnvironment ? [createScriptTool({ ...checkEnvironment, runs, watch: loop })] : []), ...selfChecks],
       copy: () => createCopyResourceTool({ resources: linkedResources, dir: buildDir }),
       model: options.model,
       onDelta: options.onDelta,
       workspace: () => workspaceBlock({ dir: buildDir, hasMyDiff: true }),
       task,
       images: resourceImages(linkedResources),
-      checkEnvironment: { run: runUnit, script: scripts.unit, kind: "unit" },
+      checkEnvironment,
     });
   }
   return { task, open, gate, loop, session, work, runs, mutationTesting };

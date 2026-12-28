@@ -155,6 +155,7 @@ export interface JobDetails {
 }
 
 export interface StartJobInput {
+  agentTesting?: boolean;
   kind: string;
   summary: string;
   /** The module it works in, for a job that regenerates one. */

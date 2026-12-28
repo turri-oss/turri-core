@@ -11,6 +11,7 @@ import {
   configProblems,
   conformanceTestsOn,
   currentValue,
+  agentTestingFor,
   findTestScripts,
   isProjectDir,
   isWithin,
@@ -444,6 +445,7 @@ export function captureBrief(prepared: PreparedCapture, options: { unattended: b
     goesOn: prepared.goesOn,
     planKept: prepared.planKept,
     buildsInto: prepared.buildsInto,
+    agentTesting: readProjectConfig(plainDir).experimental?.agentTesting === true,
     conformance: prepared.conformance !== false,
     unattended: options.unattended,
     part: piece.what !== undefined,
@@ -558,6 +560,11 @@ export function captureUnfinished(plainDir: string, run: { since?: number } = {}
       left.push(`${shown} does not parse: ${[result.error, ...(result.problems ?? [])].filter((text) => text !== undefined && text !== "").join(" ")}`);
     for (const warning of result.warnings ?? []) left.push(`${shown}: ${warning}`);
   }
+  return [...left, ...missingCaptureScripts(plainDir, modules)];
+}
+
+function missingCaptureScripts(plainDir: string, modules: string[]) {
+  const left: string[] = [];
   // Each script once for the modules built with the same config file: a module's own, else the one of a module it requires.
   const asked = new Set<string>();
   for (const module of modules) {
@@ -567,6 +574,7 @@ export function captureUnfinished(plainDir: string, run: { since?: number } = {}
     } catch {
       continue; // two config files among the modules it requires: its check above says so
     }
+    if (agentTestingFor(module)) continue;
     const scripts = findTestScripts(plainDir, module);
     const kinds = conformanceTestsOn(module) ? (["unit", "conformance"] as const) : (["unit"] as const);
     for (const kind of kinds) {

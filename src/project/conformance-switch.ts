@@ -69,6 +69,6 @@ export function turnOnConformanceTests(project: string, plainFile?: string): str
  * What the chat is told of conformance testing, every turn: what it is, whether it is on here, and - off - how it is
  * turned on, and that it may offer it.
  */
-export function conformanceBlock(on: boolean): string {
-  return formatPrompt("chat/conformance-switch", { on });
+export function conformanceBlock(on: boolean, agentTesting = false): string {
+  return formatPrompt("chat/conformance-switch", { on, agentTesting });
 }

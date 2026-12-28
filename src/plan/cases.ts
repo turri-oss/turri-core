@@ -34,10 +34,11 @@ const caseValues = (cases: JobCases) => ({
  * the memento, but the folder is not empty, and a project in it is built on, never set up anew. `inPlace`: it is
  * a folder built into, holding the person's application - which is built on, never set up anew.
  */
-export function codeCasesBlock(cases: JobCases, fromBase = false, inPlace = false): string[] {
+export function codeCasesBlock(cases: JobCases, fromBase = false, inPlace = false, agentTesting = false): string[] {
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
   return lines(
     formatPrompt("regenerate/code-cases", {
+      agentTesting,
       freshInPlace: cases.fresh === true && inPlace,
       freshFromBase: cases.fresh === true && fromBase && !inPlace,
       fresh: cases.fresh === true && !fromBase && !inPlace,
@@ -109,11 +110,12 @@ function scenarioCases(specs: ScenarioCases[], module: string): string {
 }
 
 /** What the conformance agent does, case by case - scenario by scenario, when the job has them. */
-export function conformanceCasesBlock(cases: JobCases, module = ""): string[] {
+export function conformanceCasesBlock(cases: JobCases, module = "", agentTesting = false): string[] {
   const byScenario = cases.scenarios !== undefined && cases.scenarios.length > 0;
   const { adds, added, patches, patched, again, regenerated, deletes, deleted } = caseValues(cases);
   return lines(
     formatPrompt("regenerate/conformance-cases", {
+      agentTesting,
       fresh: cases.fresh === true,
       byScenario,
       scenarios: byScenario ? scenarioCases(cases.scenarios!, module) : "",

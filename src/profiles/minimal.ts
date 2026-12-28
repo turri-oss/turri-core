@@ -20,7 +20,19 @@ export const minimal: AgentProfile = {
     };
   },
   coding({ module, empty, fromBase, future, memento, byCase, cases, base, buildInto, writesTests }) {
-    return formatPrompt("regenerate/minimal/coding-agent", { module, empty, fromBase, future, memento, byCase, cases, base, buildInto, writesTests });
+    return formatPrompt("regenerate/minimal/coding-agent", {
+      agentTesting: this.agentTesting === true,
+      module,
+      empty,
+      fromBase,
+      future,
+      memento,
+      byCase,
+      cases,
+      base,
+      buildInto,
+      writesTests,
+    });
   },
   conformance({ module, codeDir, memento, forChange, byCase, cases, functionality, fileLabel, conformanceLabel, acceptanceLabel, base, buildInto }) {
     return formatPrompt("regenerate/minimal/conformance-agent", {

@@ -204,6 +204,11 @@ export interface ChatMessageMap {
     // (undocumented)
     [COMMAND_OUTCOME]: undefined;
     // (undocumented)
+    [IMAGE_RETRY_MESSAGE]: {
+        provider: string;
+        model: string;
+    };
+    // (undocumented)
     [JOB_ENTRY]: JobRef;
     // (undocumented)
     [JOB_LANDED_MESSAGE]: JobRef;
@@ -497,6 +502,9 @@ export function hasScenarioViews(scenarios: MapScenarios): boolean;
 
 // @public (undocumented)
 export const HISTORY_ENTRY = "turri_history";
+
+// @public (undocumented)
+export const IMAGE_RETRY_MESSAGE = "turri_image_retry";
 
 // @public (undocumented)
 export const INTERVIEW_ENTRY = "turri_exchange";
@@ -1607,6 +1615,7 @@ export interface SentinelCheck {
 
 // @public
 export interface SessionOverrides {
+    agentTesting?: boolean;
     captureConformance?: boolean;
     // (undocumented)
     codingModel?: string;
@@ -1656,6 +1665,7 @@ export type SettingValues = {
     module: string;
     review: boolean;
     "experimental.minimal": boolean;
+    "experimental.agent-testing": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;

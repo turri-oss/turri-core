@@ -1023,7 +1023,8 @@ export interface ProjectConfig {
     conformanceTestsScript?: string;
     debug?: boolean;
     experimental?: {
-        minimal: boolean;
+        minimal?: boolean;
+        agentTesting?: boolean;
     };
     harnessModel?: ModelChoice;
     judgeModel?: ModelChoice;
@@ -1303,6 +1304,7 @@ export type SettingValues = {
     module: string;
     review: boolean;
     "experimental.minimal": boolean;
+    "experimental.agent-testing": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;

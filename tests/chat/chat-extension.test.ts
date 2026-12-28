@@ -198,6 +198,38 @@ describe("the banner of each chat", () => {
 });
 
 describe("what the model reads of a chat", () => {
+  it("recovers a saved image read on the rejecting model and keeps it visible on another provider", async () => {
+    const { session, pis } = withChats();
+    try {
+      await session.open({ hidden: true });
+      const model = { provider: "amazon-bedrock", id: "example", input: ["text", "image"] };
+      const text = { type: "text", text: "Screenshot.png" };
+      const image = { type: "image", data: "original", mimeType: "image/png" };
+      const read = { role: "toolResult", toolCallId: "call", toolName: "read", content: [text, image] };
+      const error = {
+        role: "assistant",
+        stopReason: "error",
+        provider: model.provider,
+        model: model.id,
+        errorMessage: "This model doesn't support the image field for user messages.",
+      };
+      const next = { role: "user", content: "ignore the image then?" };
+      const context = pis[0]!.handlers.get("context")![0]!;
+      const send = (messages: unknown[], current = model) => context({ type: "context", messages }, { ...contextOf(false), model: current });
+      const saved = [read, error, next];
+      const placeholder = { type: "text", text: expect.stringContaining("Image omitted") };
+      const omitted = { ...read, content: [text, placeholder] };
+      expect(await send(saved)).toEqual({ messages: [omitted, error, next] });
+      expect(await send(saved, { ...model, provider: "other" })).toEqual({ messages: saved });
+      expect(await send([read], { ...model, input: ["text"] })).toEqual({ messages: [omitted] });
+      const invalid = [read, { ...error, errorMessage: "Invalid image dimensions" }, next];
+      expect(await send(invalid)).toEqual({ messages: invalid });
+      expect(read.content[1]).toBe(image);
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("reads each of turri's own messages inside a note, and the person's next message beside it as theirs", async () => {
     const { session, pis } = withChats();
     try {

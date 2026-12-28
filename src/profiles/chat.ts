@@ -8,6 +8,7 @@ export function minimalChatBrief(config: ProjectConfig, conformance: boolean, su
   const rulesDir = join(PACKAGE_ROOT, "genome", "rules");
   const files = ruleFiles(rulesDir, config.rulesOff);
   return formatPrompt("chat/minimal", {
+    agentTesting: config.experimental?.agentTesting === true,
     hasModule: !!config.module,
     module: config.module ?? "",
     inPlace: !!config.buildInto,

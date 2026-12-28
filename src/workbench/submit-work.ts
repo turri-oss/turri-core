@@ -2,6 +2,7 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 import type { CodeChange } from "../codebase/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
+import { testingFields, testingReport, type TestingReport } from "./agent-testing.ts";
 
 /**
  * The work, handed over for review: what the agent that did it says it did.
@@ -22,6 +23,7 @@ export interface WorkAnswer {
 }
 
 export interface WorkAccount {
+  testing?: TestingReport;
   summary: string;
   answers: WorkAnswer[];
   /** The files the pulse changed, each with the functional specs it is for and what it added there: the code map's. */
@@ -52,7 +54,7 @@ export interface WorkLedger {
   count: () => number;
 }
 
-export function createWorkLedger(): WorkLedger {
+export function createWorkLedger(agentTesting = false): WorkLedger {
   let accounts: WorkAccount[] = [];
   let last: WorkAccount | undefined;
   const changes: CodeChange[] = [];
@@ -67,6 +69,7 @@ export function createWorkLedger(): WorkLedger {
     promptSnippet: "hand the work over - what you did, the files you changed and what each added, and your answer to each problem raised",
     executionMode: "sequential",
     parameters: Type.Object({
+      ...(agentTesting ? testingFields : {}),
       summary: Type.String({
         description: "What you did in this turn and why, in a few sentences - the pulse's report: what the code does now, a check you ran said as a check",
       }),
@@ -93,6 +96,7 @@ export function createWorkLedger(): WorkLedger {
     async execute(_id, params) {
       const given = ((params as { changes?: CodeChange[] }).changes ?? []).filter((change) => typeof change?.file === "string");
       last = {
+        ...(agentTesting && { testing: testingReport(params as Partial<TestingReport>) }),
         summary: params.summary,
         answers: params.answers ?? [],
         changes: given.map((change) => ({

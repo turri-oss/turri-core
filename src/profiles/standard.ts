@@ -10,7 +10,7 @@ export const standard: AgentProfile = {
   readOutput: true,
   instructions: (_task, enrich) => enrich(),
   equip({ cwd, buildDir, write, resourceFolder, coding }) {
-    const fence = confinedTools({ workdir: cwd, read: [...write, resourceFolder], write, reportsEnvironment: true });
+    const fence = confinedTools({ workdir: cwd, read: [...write, resourceFolder], write, reportsEnvironment: !this.agentTesting });
     const dirs = [buildDir, cwd];
     const services = createServiceTools(coding ? { dir: buildDir } : { dir: buildDir, read: dirs, write: dirs });
     return {
@@ -70,6 +70,7 @@ export const standard: AgentProfile = {
   },
   conformance({ module, codeDir, memento, forChange, byCase, cases, functionality, fileLabel, conformanceLabel, acceptanceLabel, base, buildInto }) {
     return formatPrompt("regenerate/conformance-agent", {
+      agentTesting: this.agentTesting === true,
       testReqs: true,
       context: false,
       module,

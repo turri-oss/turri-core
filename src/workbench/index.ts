@@ -52,3 +52,4 @@ export {
   type TestRun,
 } from "./testing.ts";
 export { PulseAgentSession } from "./pulse-agent.ts";
+export { agentTestRound, withAgentTesting } from "./agent-testing.ts";

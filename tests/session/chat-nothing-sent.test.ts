@@ -26,7 +26,10 @@ let agentDir: string;
 let before: string;
 let asked: number;
 let fetched: number;
+const requests: string[] = [];
+const rejection = "Validation error: This model doesn't support the image field for user messages. Remove image and try again.";
 beforeEach(() => {
+  requests.length = 0;
   project = realpathSync(mkdtempSync(join(tmpdir(), "turri-nothing-sent-")));
   agentDir = realpathSync(mkdtempSync(join(tmpdir(), "turri-nothing-sent-agent-")));
   before = process.cwd();
@@ -64,15 +67,17 @@ const counting = (pi: ExtensionAPI) =>
     baseUrl: COUNTING.baseUrl,
     apiKey: "counted",
     api: COUNTING.api,
-    streamSimple: () => {
+    streamSimple: (model, context) => {
       asked += 1;
+      requests.push(JSON.stringify(context.messages));
+      if (model.id === "reject-images" && asked <= 2) throw new Error(rejection);
       throw new Error("the counting provider was asked");
     },
-    models: ["model-a", "model-b"].map((id) => ({
+    models: ["model-a", "model-b", "reject-images"].map((id) => ({
       id,
       name: id,
       reasoning: false,
-      input: ["text" as const],
+      input: id === "reject-images" ? ["text", "image"] : ["text"],
       cost: COUNTING.cost,
       contextWindow: COUNTING.contextWindow,
       maxTokens: COUNTING.maxTokens,
@@ -116,6 +121,32 @@ function lastSaid(chat: AgentSession): string | undefined {
   const last = [...chat.messages].reverse().find((message) => message.role === "assistant") as { errorMessage?: string } | undefined;
   return last?.errorMessage;
 }
+
+it("retries an image rejection once with text and keeps the original for a different model", async () => {
+  writeFileSync(join(project, "config.turri.yaml"), "sentinel: false\nharness-model: counting/reject-images\n");
+  const { turri, chat } = await session();
+  try {
+    const current = await chat();
+    const image = {
+      type: "image" as const,
+      mimeType: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    };
+    await current.prompt("read the picture", { images: [image] });
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toContain(image.data);
+    expect(requests[1]).not.toContain(image.data);
+    expect(requests[1]).toContain("read the picture");
+    expect(requests[1]).toContain("Image omitted");
+    expect(JSON.stringify(current.messages)).toContain(image.data);
+    await current.prompt("ignore the image then?");
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).not.toContain(image.data);
+    expect(fetched).toBe(0);
+  } finally {
+    await turri.dispose();
+  }
+});
 
 describe("a person's chat that cannot be on harness-model", () => {
   it("sends nothing to any provider for a turn a front end's own message starts, and says why - nor for what is typed", async () => {

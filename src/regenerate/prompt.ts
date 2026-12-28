@@ -659,7 +659,10 @@ export function buildPlainDiffPrompt(input: PlainDiffPromptInput): string {
     scenarios: scenarios !== null,
     memento: memento.filter((part): part is string => part !== null).join("\n"),
     byCase: input.cases !== undefined,
-    cases: input.cases !== undefined ? codeCasesBlock(input.cases, input.base !== undefined, input.buildInto === true && !input.empty).join("\n") : "",
+    cases:
+      input.cases !== undefined
+        ? codeCasesBlock(input.cases, input.base !== undefined, input.buildInto === true && !input.empty, agentProfile().agentTesting).join("\n")
+        : "",
     base: input.base !== undefined,
     buildInto: input.buildInto === true,
     codebaseMap: Boolean(input.codebase),
@@ -755,7 +758,7 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
     memento: memento.filter((part): part is string => part !== null).join("\n"),
     forChange,
     byCase: forChange && input.cases !== undefined,
-    cases: forChange && input.cases !== undefined ? conformanceCasesBlock(input.cases, input.moduleName).join("\n") : "",
+    cases: forChange && input.cases !== undefined ? conformanceCasesBlock(input.cases, input.moduleName, agentProfile().agentTesting).join("\n") : "",
     functionality: forChange ? "" : functionalityOf(input.funcId!, input.moduleName),
     fileLabel: conformanceLabel(input.moduleName, labelled),
     conformanceLabel: scenarioLabel("conformance", "<scenario-id>", input.moduleName, labelled),

@@ -94,11 +94,12 @@ What must hold:
   (alongside or right after your first `capture_progress` call).
 - When an AGENTS.md in your context, `--guide` or the person's words ask for a quick / best-first-guess / demo capture,
   optimise for speed: plan straight from the map, AGENTS.md and the main entry points without reading every file or
-  spawning slow sub-agents, write the first minimal parsing module immediately so {{#if conformance}}both `cultivate` testing-script skills
-  run{{else}}the `cultivate` unit-testing-script skill runs{{/if}} in parallel with the rest of your writing, {{#if conformance}}skip running scenarios on a copy of the original and {{/if}}skip exhaustive
+  spawning slow sub-agents, write the first minimal parsing module immediately{{#if agentTesting}}{{else}} so {{#if conformance}}both `cultivate` testing-script skills
+  run{{else}}the `cultivate` unit-testing-script skill runs{{/if}} in parallel with the rest of your writing{{/if}}, {{#if conformance}}skip running scenarios on a copy of the original and {{/if}}skip exhaustive
   `capture_coverage` sweeps, and record in `{{work}}/report.md` that this was a quick first-guess pass and what was
   inferred or deferred.
-{{#if conformance}}
+{{#if agentTesting}}- Agent testing is enabled. Skip all testing-script skills. {{#if conformance}}Keep test reqs and scenarios.{{else}}Skip test reqs and scenarios.{{/if}}
+{{else}}{{#if conformance}}
 - The testing scripts are written in the background while you capture, never waited for. As soon as the first module
   parses - write it first - start both with cultivate, implement-unit-testing-script and
   implement-conformance-testing-script side by side, `plainFile` that module by its whole path,
@@ -114,7 +115,7 @@ What must hold:
   `config.turri.<module>.yaml` and its own unit testing script. It is no phase of your plan{{#if earlier}}; a piece before
   may have written it already{{/if}}.
 {{/if}}
-- Preserve development tool versions, settings and commands. Keep manifests, lockfiles and configuration, not
+{{/if}}- Preserve development tool versions, settings and commands. Keep manifests, lockfiles and configuration, not
   installed dependencies. Agent commands use the host's `PATH`.
 - What the code leaves open, you decide, and say in the report.
 {{#if unattended}}
@@ -272,7 +273,7 @@ You are done when:
   variables, configuration files and keys, files read and written, and formats. Check it against the map: the definitions the
   entry points, the callers and the original's tests reach. It is in the interface files, every entry naming the
   functional specs it is for, every func-id named one that exists.
-- {{#if conformance}}The testing scripts are{{else}}The unit testing script is{{/if}} written - submit_capture waits for any still being written.
+{{#if agentTesting}}{{else}}- {{#if conformance}}The testing scripts are{{else}}The unit testing script is{{/if}} written - submit_capture waits for any still being written.{{/if}}
 - Every module parses, every config file in {{plainDir}} parses - a setting changed in a line of its own, every comment
   line kept whole - and {{work}}/report.md says what was captured, the modules in order, their functional specs, what was
   left out and why, every decision, what you were unsure of, and what to do next{{#if earlier}} - piece by piece: this

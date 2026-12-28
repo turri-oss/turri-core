@@ -8,12 +8,13 @@ project, start it yourself, without asking how. How soon the first pulse starts,
    writing only what the module needs beyond it. Two side by side, each on its stack, only when it needs two stacks.
 3. config.turri.yaml: module: the new file. What a config there already settles - a stack, a script - is kept, not
    chosen again.
-4. The unit testing script: keep one turri already finds; otherwise start cultivate with implement-unit-testing-script,
+{{#if agentTesting}}4. Agent testing is enabled. Skip testing scripts. When conformance is on, write test reqs before scenarios.
+{{else}}4. The unit testing script: keep one turri already finds; otherwise start cultivate with implement-unit-testing-script,
    plainFile the new module. It runs in the background: go straight on - the module's pulses wait for the script.
    Tests only once conformance tests are on: they make each change take about twice as long, so the person turns them
    on - asked for tests, tell them /conform does - then in this order: the ***test reqs*** - the stack's conformance template - then cultivate with
    implement-conformance-testing-script, in the background too, then the scenarios.
-5. The first functional spec: the smallest thing that runs and shows something - the server answers GET / with the
+{{/if}}5. The first functional spec: the smallest thing that runs and shows something - the server answers GET / with the
    app's name, the CLI prints its usage - with no test plain file, unless they asked for tests. parse, fix
    what it finds, and regenerate at once.
 6. While it regenerates: the main thing they described, on its happy path, and at most one more - each a functional

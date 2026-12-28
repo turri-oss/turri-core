@@ -64,6 +64,7 @@ You can ask the chat too - "regenerate with gpt 5.5 from now on" - and its `sett
 | `sentinel` | it checks the chat's own work |
 | `rules-off` | it takes \*\*\*plain rules out of the chat's own prompt |
 | `experimental.minimal` | it changes how the chat receives the authoring rules |
+| `experimental.agent-testing` | it delegates the decision that tests pass to the agent |
 | `ledger-keep` | the ledger is the record of what the agents did |
 
 A path it writes stays inside the project. For one pulse on another model, the chat passes `model` to `regenerate` or `conform` instead, and the config stays as it is.
@@ -119,6 +120,7 @@ models:                              # each agent role's model, thinking and tur
 | `coding-model` | every regeneration: functionalities, \*\*\*plain diffs, conformance tests and the code they fix, planning \*\*\*plain diffs | `harness-model` |
 | `judge-model` | the agents that look over the work rather than do it: the reviews - of the code and its unit tests, and of the conformance tests - and the debugger. No agent is called the judge: the name is an earlier turri's | `coding-model` - the debugger: `harness-model` |
 | `experimental.minimal` | use the [experimental minimal profile](#experimental-agent-profile) for the chat, coding and conformance | `false` |
+| `experimental.agent-testing` | let agents run and judge the [full test suites](regenerating.md#experimental-agent-testing) instead of testing scripts | `false` |
 | `review` | `true` or `false`: whether the code and its unit tests - and the conformance tests - are reviewed once they pass: two reviews at most, the second weighed by the arbiter; off, a job lands once its tests pass. A module's first pulse of one functional spec - the project set up and the smallest thing that runs - lands on its unit tests with no review - see [regenerating the code](regenerating.md#the-code-and-its-unit-tests-are-reviewed) | `false` |
 | `mutation-testing` | `true` or `false`: whether the coding agent and the reviewer have `can_it_fail` - one change put in the code for one run of the unit testing script, to see that a test catches it; on a copy of the code, or in place and put back after the run (see [regenerating the code](regenerating.md#checking-its-own-work)). `turri regenerate --mutation-testing false` for one run | `true` |
 | `rules-off` | a list of rule names - `integrations`, `concise-memento`, the files of `genome/rules/` without `.md` - left out of the conversation's prompt and every \*\*\*plain-writing agent's: a rule this project's own skills or AGENTS.md replace, such as one that says to probe a live API before any \*\*\*plain is written. `turri login` writes it with `integration-embedded`, `integration-embedded-testing` and `integration-standalone` - take them out when the project writes an integration against a REST API. The project's alone | none |
@@ -144,12 +146,25 @@ models:                              # each agent role's model, thinking and tur
 | `parallel-jobs` | how many jobs the chat runs at once - modules that share nothing build side by side up to it; read when the chat starts, from the folder it starts in | half this machine's cores, between one and four - see [how many jobs at once](#how-many-jobs-at-once) |
 | `agent-env` | credentials the agents' commands need while they work - a live API probed, tests run against a real service: `files: [...]`, dotenv files by path from the project root, every variable in them; `vars: [...]`, variables by name from the environment turri was started in. A module's `config.turri.<module>.yaml` adds its own to the project's. See [credentials for the agents](#credentials-for-the-agents) | none: an agent's commands get no credential |
 | `toolchains` | folders of this machine an agent's commands may read beside the system's, the `PATH`'s and those the toolchain variables point at - a toolchain installed somewhere unusual (`[/srv/zig]`). A module's add to the project's. See [the OS sandbox](sandbox.md#the-os-sandbox) | none |
-| `turn-limit` | seconds each turn of an agent a job starts has, for every role without its own (`models:`); `0` for none. Coding and conformance agents keep running past `turn-limit` while tokens stream or tools execute, stopping early after 30s of complete silence or yielding cleanly at a 10-minute outer cap; other roles end at their next request to the model - see [regenerating the code](regenerating.md) | 120 |
+| `turn-limit` | seconds each turn of an agent a job starts has, for every role without its own (`models:`); `0` for none. Coding and conformance use the longer of the configured limit and `TURRI_TURN_OUTER_CAP` (600 seconds by default). Silence does not end a turn. Timed agents yield at their next request to the model - see [regenerating the code](regenerating.md) | 120 |
 | `command-timeout` | seconds a command may run before it is stopped - an agent's own, when it gives none, and every run of a testing script, which counts as failed when stopped. Raise it for a suite that installs or builds a lot on every run: a run stopped while still making progress fails its pulse, and turri says so. A module's file wins; `TURRI_COMMAND_TIMEOUT` in turri's environment wins over every file | 120 |
 | `models` | each agent role's own model, thinking and turn limit - see [models per role](#models-per-role) | every role on `coding-model`, the conversation's side on `harness-model` |
 | `testing-scripts-run-on` | what the testing scripts run on - always on this machine, in your environment. `in-place`: the real build and tests folders (`build-into:` codebases included, so existing installed dependencies and incremental build caches are reused in place), the script at its own path, from the project - so a script that finds a host codebase from its own path finds it. `copy`: a fresh copy of the code, staged in `plain_modules/.turri/scripts/` (or `.turri/scripts/` under `build-into:`, leaving out the \*\*\*plain project and conformance tests folder), with the script copied beside it. `can_it_fail` works on either: on a copy it changes the copy, in place the code itself for the one run, put back after it (see [the testing scripts](regenerating.md#the-testing-scripts)) | `in-place` |
 
 Keys are written with dashes; underscores are read the same (`mutation_testing`). A key turri does not know is ignored - another tool's `config.yaml`, read while it is the old file, may carry several - and so is a value of the wrong type, as if it were not there. `model:`, from before there were separate models, is read as `coding-model`.
+
+## Experimental agent testing
+
+`turri --agent-testing` enables this for one session. For one command use `turri regenerate app.plain --agent-testing` or `turri conform app.plain --agent-testing`. It works independently of `--minimal`. Neither flag writes a setting.
+
+Use `/settings experimental.agent-testing true` for this project, `/settings --global experimental.agent-testing true` for all projects, or add this in the appropriate project, module or global config:
+
+```yaml
+experimental:
+  agent-testing: true
+```
+
+New pulses use the selection when queued. Set `false` to restore script verification, or `unset` to inherit. The two experimental keys inherit independently. This does not enable conformance tests.
 
 ## Experimental agent profile
 

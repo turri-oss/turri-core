@@ -49,7 +49,7 @@ export function conversationIdentity(surface?: string): string {
 export const TURRI_IDENTITY = conversationIdentity();
 
 /** Starting a project from the conversation without a skill. */
-export const NEW_PROJECT = formatPrompt("chat/new-project");
+export const NEW_PROJECT = formatPrompt("chat/new-project", { agentTesting: false });
 
 /** Hint to use `/capture` for bringing an existing codebase under ***plain. */
 export const CAPTURE_HINT = formatPrompt("chat/new-project-capture");
@@ -79,7 +79,7 @@ export function parallelJobs(cwd: string): number {
 export function machineBlock(cwd: string, modules: ReturnType<typeof stackOnMachine> = stackOnMachine(cwd)): string {
   const wall = sandboxAvailable();
   const needing = modules.filter(({ needs }) => needs.length > 0);
-  const scripts = findTestScripts(cwd);
+  const scripts = readProjectConfig(cwd).experimental?.agentTesting ? {} : findTestScripts(cwd);
   const misfits = [scripts.unit, scripts.prepare, scripts.conformance].flatMap((script) => {
     if (script === undefined) return [];
     const text = readScript(script);
@@ -230,6 +230,7 @@ function configSettings(
     hasLimits: limits.hasLimits,
     limits: limits.limits,
     perModule: file.perModule === true,
+    agentTesting: config.experimental?.agentTesting === true,
     hasUnit: scripts.unit !== undefined,
     unit: scripts.unit !== undefined ? slashed(relative(root, scripts.unit)) : "",
     hasConformance: scripts.conformance !== undefined,

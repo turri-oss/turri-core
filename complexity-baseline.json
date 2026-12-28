@@ -1,7 +1,7 @@
 {
   "src/agent/ask.ts::runAsk": {"cyclomatic":33,"cognitive":51},
   "src/agent/list-arguments.ts::untucked": {"cognitive":17},
-  "src/agent/pi.ts::createExecutor": {"cyclomatic":36,"cognitive":31},
+  "src/agent/pi.ts::createExecutor": {"cyclomatic":32,"cognitive":28},
   "src/agent/plain-files.ts::plainEditableFiles": {"cognitive":19},
   "src/agent/tool-guard.ts::guardRepeats::map()::execute": {"cognitive":19},
   "src/agent/web.ts::isPrivateAddress": {"cyclomatic":25},
@@ -9,7 +9,6 @@
   "src/capture/capture.ts::captureTarget": {"cyclomatic":29,"cognitive":39},
   "src/capture/capture.ts::captureRefusal": {"cyclomatic":24,"cognitive":23},
   "src/capture/capture.ts::prepareCapture": {"cyclomatic":24,"cognitive":26},
-  "src/capture/capture.ts::captureUnfinished": {"cyclomatic":23,"cognitive":23},
   "src/capture/inventory.ts::inventoryText": {"cognitive":17},
   "src/capture/map.ts::readTree::visit": {"cyclomatic":43,"cognitive":57},
   "src/capture/map.ts::importTargets": {"cyclomatic":26,"cognitive":38},

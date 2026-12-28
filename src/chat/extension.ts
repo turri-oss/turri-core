@@ -46,10 +46,10 @@ import {
   SENTINEL_RESUME_MESSAGE,
   JOB_LANDED_MESSAGE,
   NOTICE_ANSWER_MESSAGE,
-  framedForModel,
 } from "./chat-entries.ts";
 import { JOB_FINISHED_REACTION, pulseEndNote, announceJob, specConflictTask, registerJobTools } from "./chat-job-tools.ts";
 import { type HarnessFollower, type NothingSent, nothingSent, followHarnessModel, outOfReachText } from "./chat-model.ts";
+import { registerChatImages } from "./chat-images.ts";
 import { supersededByTurri } from "./chat-skills.ts";
 import {
   plannedLoop,
@@ -83,7 +83,7 @@ import {
   configEditGuard,
   isTestingScriptName,
 } from "../project/index.ts";
-import { loadRules } from "../prompts/index.ts";
+import { formatPrompt, loadRules } from "../prompts/index.ts";
 import { minimalChatBrief } from "../profiles/index.ts";
 import { type Job, type JobRegistry, createJobRegistry, failureEvidence, describeModules, didNotPass, testingScriptChanged } from "../pulses/index.ts";
 import {
@@ -554,8 +554,7 @@ function connectChat(pi: ExtensionAPI, session: TurriCore, link: ChatLink, harne
   pi.on("before_agent_start", (_event, ctx) => {
     lastContext = ctx;
   });
-  // turri's own messages framed as its notes, as the model reads them - never mistaken for the person's next message.
-  pi.on("context", (event) => ({ messages: framedForModel(event.messages) }));
+  registerChatImages(pi, (text) => session.notify(text, "warning"));
   return contextNow;
 }
 
@@ -617,11 +616,11 @@ function registerChatPrompt(pi: ExtensionAPI, session: TurriCore, chat: string, 
         [
           conversationIdentity(host.surface),
           TOOLS_NOT_CLI,
-          NEW_PROJECT,
+          config.experimental?.agentTesting ? formatPrompt("chat/new-project", { agentTesting: true }) : NEW_PROJECT,
           CAPTURE_HINT,
           ends,
           // Conformance tests - what they are, whether they are on here, and how they are turned on: every turn, read afresh.
-          conformanceBlock(conformance),
+          conformanceBlock(conformance, config.experimental?.agentTesting),
           projectConfigBlock(cwd),
           machineBlock(cwd, machine.now()),
           rulesBlock(config.rulesOff),

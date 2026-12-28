@@ -47,6 +47,7 @@ export type SettingValues = {
   module: string;
   review: boolean;
   "experimental.minimal": boolean;
+  "experimental.agent-testing": boolean;
   "mutation-testing": boolean;
   "allow-to-stop-jobs": boolean;
   "launch-after-pulse": boolean;
@@ -192,6 +193,13 @@ function regenerationSettings() {
       unset: "the folder's .plain files",
       effect: "next-regenerate",
       projectOnly: true,
+    },
+    "experimental.agent-testing": {
+      about: "let coding and conformance agents run and judge the full suites instead of testing scripts",
+      kind: "boolean",
+      unset: "false",
+      effect: "next-pulse",
+      personOnly: true,
     },
     "experimental.minimal": {
       about: "use the experimental minimal profile for chat, coding and conformance",

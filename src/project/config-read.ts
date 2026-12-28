@@ -13,9 +13,11 @@ function booleanSetting(value: unknown): boolean | undefined {
 }
 
 function experiments(value: unknown): ProjectConfig["experimental"] {
-  if (!value || typeof value !== "object" || !("minimal" in value)) return undefined;
-  const minimal = booleanSetting(value.minimal);
-  return minimal === undefined ? undefined : { minimal };
+  if (!value || typeof value !== "object") return undefined;
+  const minimal = booleanSetting("minimal" in value ? value.minimal : undefined);
+  const agentTesting = booleanSetting("agent-testing" in value ? value["agent-testing"] : undefined);
+  if (minimal === undefined && agentTesting === undefined) return undefined;
+  return { ...(minimal !== undefined && { minimal }), ...(agentTesting !== undefined && { agentTesting }) };
 }
 
 function whatScriptsRunOn(value: unknown): "copy" | "in-place" | undefined {

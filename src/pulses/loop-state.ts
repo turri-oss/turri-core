@@ -4,6 +4,7 @@ import { conformanceDirOf } from "../conformance/index.ts";
 import type { MarshalledPlainSource } from "../plain/index.ts";
 import { type ChunkAgents, serializeTree } from "../plan/index.ts";
 import {
+  agentTestingFor,
   type ChainEntry,
   projectRootOf,
   withConfigModule,
@@ -154,7 +155,7 @@ export const awaitsScript = (state: ModuleState, kind: ScriptKind): boolean => {
   const tip = tipEntry(state);
   const root = projectRootFor(tip.plainFile, tip.buildDir);
   // Lacking the script, or with one being written over: a pulse started now would run without it, or against the old one.
-  return scriptBeingWritten(root, kind, configModuleFor(tip.plainFile));
+  return !agentTestingFor(tip.plainFile) && scriptBeingWritten(root, kind, configModuleFor(tip.plainFile));
 };
 
 /**
@@ -166,7 +167,7 @@ export const awaitsScript = (state: ModuleState, kind: ScriptKind): boolean => {
 export const lacksOwnScript = (state: ModuleState): string | undefined => {
   const tip = tipEntry(state);
   const root = projectRootFor(tip.plainFile, tip.buildDir);
-  if (configModuleFor(tip.plainFile) !== undefined || moduleConfigsOf(root).length === 0) return undefined;
+  if (agentTestingFor(tip.plainFile) || configModuleFor(tip.plainFile) !== undefined || moduleConfigsOf(root).length === 0) return undefined;
   const found = withModuleConfig(state, () => findTestScripts(root, tip.plainFile, tip.buildDir));
   return found.unit !== undefined ? undefined : `${NO_OWN_SCRIPT}${found.notes?.unit !== undefined ? ` ${found.notes.unit}` : ""}`;
 };
@@ -195,6 +196,7 @@ export const hashResources = (state: ModuleState, memento: MementoSnapshot) => {
 export const scriptsKey = (state: ModuleState): string => {
   const tip = tipEntry(state);
   try {
+    if (agentTestingFor(tip.plainFile)) return "agent-testing";
     const found = withModuleConfig(state, () => findTestScripts(projectRootFor(tip.plainFile, tip.buildDir), tip.plainFile, tip.buildDir));
     return [found.unit, found.conformance, found.prepare]
       .map((path) => (path !== undefined && existsSync(path) ? `${path}\n${readFileSync(path, "utf8")}` : ""))

@@ -445,12 +445,12 @@ function turnStream(session: AgentSession, text: string, onDelta?: (delta: strin
 function watchProvider(session: AgentSession) {
   // The provider stalling: a request to the model that nothing has come back on - not a token, not an error - for
   // long. Said once for each silence; the turn goes on waiting, its own time limit ending it if it must.
-  const activity = { toolsRunning: 0, lastActiveAt: Date.now() };
+  let toolsRunning = 0;
   let stall: ReturnType<typeof setTimeout> | undefined;
   const watchForStall = (afterMs = PROVIDER_STALL_MS) => {
     if (stall !== undefined) clearTimeout(stall);
     stall =
-      activity.toolsRunning > 0 || PROVIDER_STALL_MS <= 0
+      toolsRunning > 0 || PROVIDER_STALL_MS <= 0
         ? undefined
         : setTimeout(() => {
             reportModelEvent({ kind: "provider_stall", ...modelEventOf(session), waitMs: PROVIDER_STALL_MS });
@@ -458,10 +458,9 @@ function watchProvider(session: AgentSession) {
           }, afterMs);
   };
 
-  function observe(event: AgentSessionEvent, onSessionActivity?: (retryDelayMs?: number) => void) {
-    activity.lastActiveAt = Date.now();
-    if (event.type === "tool_execution_start") activity.toolsRunning += 1;
-    if (event.type === "tool_execution_end") activity.toolsRunning = Math.max(0, activity.toolsRunning - 1);
+  function observe(event: AgentSessionEvent) {
+    if (event.type === "tool_execution_start") toolsRunning += 1;
+    if (event.type === "tool_execution_end") toolsRunning = Math.max(0, toolsRunning - 1);
     // pi tries a failed request again itself first: the provider failing is said then, not only once pi gives up.
     if (event.type === "auto_retry_start") {
       reportModelEvent({
@@ -473,14 +472,11 @@ function watchProvider(session: AgentSession) {
         waitMs: event.delayMs,
       });
       watchForStall(event.delayMs + PROVIDER_STALL_MS);
-      onSessionActivity?.(event.delayMs);
     } else {
       watchForStall();
-      onSessionActivity?.();
     }
   }
   return {
-    activity,
     observe,
     watchForStall,
     dispose() {
@@ -492,9 +488,8 @@ function watchProvider(session: AgentSession) {
 async function askOnce(session: AgentSession, text: string, onDelta?: (delta: string) => void): Promise<string> {
   const stream = turnStream(session, text, onDelta);
   const provider = watchProvider(session);
-  let onSessionActivity: ((retryDelayMs?: number) => void) | undefined;
   const unsubscribe = session.subscribe((event) => {
-    provider.observe(event, onSessionActivity);
+    provider.observe(event);
     stream.receive(event);
   });
 
@@ -512,13 +507,12 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
   // For the agent's log: the whole prompt and how the turn ended; the session streams the rest.
   const debug = debugLogOf(session);
   const turnStarted = Date.now();
-  const clock = watchTurn(session, timedSessions.get(session), TURN_GRACE_MS, provider.activity, (ms, how) => {
+  const clock = watchTurn(session, timedSessions.get(session), TURN_GRACE_MS, (ms, how) => {
     const limit = formatLimit(ms);
     reportActivity(`  stopped the agent's turn: its ${limit} are up`);
     debug?.note(`turn stopped: its ${limit} are up${how}`);
     stopTurn(session, `its ${limit} were up`);
   });
-  onSessionActivity = clock.activity;
   // What the model is sent, and only that: its task is its system prompt, which the log already holds whole.
   debug?.prompt(text);
   provider.watchForStall();
@@ -589,13 +583,7 @@ export const DEFAULT_TURN_LIMIT_MS = 120 * 1000;
 /** How long past the turn limit what is running then - the model answering, a tool - may take to finish. */
 export const TURN_GRACE_MS = Number(process.env.TURRI_TURN_GRACE ?? 60) * 1000;
 
-/**
- * For coding and conformance turns past `turn-limit`: how long the stream must stay completely silent (0 tokens and 0
- * running tools) before the turn is ended early, and the hard outer cap at which the turn yields cleanly at the next
- * model request so the harness can compact context and run its test script.
- */
-export const TURN_SILENCE_MS = Number(process.env.TURRI_TURN_SILENCE ?? 30) * 1000;
-
+/** Coding and conformance have a single deadline. Silence is not evidence that the model stopped working. */
 export const TURN_OUTER_CAP_MS = Number(process.env.TURRI_TURN_OUTER_CAP ?? 600) * 1000;
 
 /** A session's task, in its instructions, until its first turn shows it in the transcript. */
@@ -646,28 +634,12 @@ export function refuseIfBlind(model: { provider: string; id: string; input?: rea
  */
 export const BEGIN = formatPrompt("agent/begin");
 
-/** The sessions whose turns are timed, and how long each turn may take: the agents a pulse starts, not the conversation or a skill's. */
-export interface TurnTimingOptions {
-  /** Past `limitMs`, end early only after `silenceMs` with 0 model tokens and 0 running tools. */
-  silenceMs?: number;
-  /** Hard outer cap (`>= limitMs`) at which the turn yields cleanly before the next model request. */
-  maxMs?: number;
-}
+const timedSessions = new WeakMap<object, number>();
 
-const timedSessions = new WeakMap<object, { limitMs: number; silenceMs?: number; maxMs?: number }>();
-
-/**
- * Have this session's turns timed, as an agent a pulse starts has: `limitMs` each - its role's in the config - or
- * the default. With `options.silenceMs`, reaching `limitMs` keeps active turns alive until either `silenceMs` of full
- * silence (0 tokens, 0 running tools) or `options.maxMs` is reached.
- */
-export function timeTurns(session: object, limitMs?: number, options?: TurnTimingOptions): void {
-  const effective = limitMs ?? DEFAULT_TURN_LIMIT_MS;
-  timedSessions.set(session, {
-    limitMs: effective,
-    ...(options?.silenceMs !== undefined ? { silenceMs: options.silenceMs } : {}),
-    ...(options?.maxMs !== undefined ? { maxMs: options.maxMs } : {}),
-  });
+/** Keep the existing outer deadline for coding and conformance, including longer limits and explicit opt-out. */
+export function timeTurns(session: object, limitMs = DEFAULT_TURN_LIMIT_MS, role?: AgentRole): void {
+  const builds = role === "coding" || role === "conformance";
+  timedSessions.set(session, builds && limitMs > 0 ? Math.max(limitMs, TURN_OUTER_CAP_MS) : limitMs);
 }
 
 /**
@@ -785,14 +757,7 @@ export async function createExecutor(opts: {
   // After both, so the log's header says what it really runs on.
   if (opts.label !== undefined) startDebugLog(session, { cwd: opts.cwd, label: opts.label, tools: opts.tools });
   // An agent a pulse starts - it has a label - has its turns timed: as long as its role's turns may take.
-  // Coding and conformance agents keep working past their soft limit while tokens stream or tools run, stopping early
-  // after TURN_SILENCE_MS of silence and yielding cleanly at TURN_OUTER_CAP_MS.
-  if (opts.label !== undefined) {
-    const configured = config !== undefined ? roleTurnLimitMs(config, opts.role) : undefined;
-    const effective = configured ?? DEFAULT_TURN_LIMIT_MS;
-    const liveness = effective > 0 && (opts.role === "coding" || opts.role === "conformance");
-    timeTurns(session, effective, liveness ? { silenceMs: TURN_SILENCE_MS, maxMs: Math.max(effective, TURN_OUTER_CAP_MS) } : undefined);
-  }
+  if (opts.label !== undefined) timeTurns(session, config ? roleTurnLimitMs(config, opts.role) : undefined, opts.role);
   sendReasoningEffort(session);
   // An agent given the rules shares them, and pi's prompt before them, with every agent like it: a cache point after
   // them, so its own sandbox, task and folder after are all it writes to the cache.

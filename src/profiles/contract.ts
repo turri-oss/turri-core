@@ -24,6 +24,7 @@ interface Task {
   cases: string;
 }
 export interface AgentProfile {
+  agentTesting?: boolean;
   name: "standard" | "minimal";
   equip(space: { cwd: string; buildDir: string; write: string[]; resourceFolder: string; coding: boolean }): Equipment;
   coding(
