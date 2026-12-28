@@ -7,3 +7,9 @@ func_id: discover-project
 
 # preview-capture
 In a folder containing only `src/`, :Project: proposes setup without creating `plain/`. After `plain/config.turri.yaml` names `capture-from: ..`, preview from `src/` finds `plain/` as `built-into` with in-place building false.
+
+# legacy-name-alone
+In an isolated codebase containing only `config.yaml` with `port: 4000` and `app: custom` on successive LF-terminated lines, preview proposes `set-up` in the absolute `plain/` child with the starting directory as codebase and in-place building false. Only the original unchanged file remains.
+
+# legacy-project-with-memento
+In an isolated directory containing only `config.yaml` with `capture-from: src` and a direct `app.plain` module, preview finds `project` at the start with the absolute `src/` path as codebase and in-place building false. It creates neither a child project nor current settings.

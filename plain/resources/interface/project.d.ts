@@ -255,6 +255,8 @@ export type SettingValues = {
     "judge-model": string;
     module: string;
     review: boolean;
+    "experimental.minimal": boolean;
+    "experimental.agent-testing": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;
@@ -796,6 +798,8 @@ export interface ProjectConfig {
      * most, the second weighed by the arbiter. false: the work goes on once its tests pass. Unset: false.
      */
     review?: boolean;
+    /** Experimental features, off unless explicitly enabled. */
+    experimental?: { minimal?: boolean; agentTesting?: boolean };
     /**
      * Whether the coding agent and the reviewer have can_it_fail: a bug put in the code for one run of the unit tests,
      * to see that a test catches it - on a copy, or in place and put back after. Unset: true.
@@ -935,6 +939,7 @@ export const CONFIG_KEYS: {
     readonly codingModel: "coding-model";
     readonly judgeModel: "judge-model";
     readonly review: "review";
+    readonly experimental: "experimental";
     readonly mutationTesting: "mutation-testing";
     readonly allowToStopJobs: "allow-to-stop-jobs";
     readonly launchAfterPulse: "launch-after-pulse";
@@ -1110,7 +1115,7 @@ export function commandTimeoutMs(root?: string): number;
  * No config file is edited. Set by the session as it opens and cleared as it closes; a key the person sets with
  * /settings drops the session's value for it.
  */
-export type ConfigOverrides = Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode">>;
+export type ConfigOverrides = Partial<Pick<ProjectConfig, "harnessModel" | "codingModel" | "judgeModel" | "review" | "mutationTesting" | "debug" | "captureConformance" | "pulseMode" | "experimental">>;
 // :Project:
 // func-id: [session-settings, layer-settings, runtime-settings]
 /** Megabytes of package caches a project keeps when `cache-keep:` does not say. */
@@ -1133,7 +1138,10 @@ export function configOverrides(folder: string): ConfigOverrides;
 // :Project:
 // func-id: [session-settings, layer-settings, runtime-settings]
 /** The session's value for one key dropped, in the project holding `folder` - the person set the key itself. */
-export function dropConfigOverride(folder: string, key: keyof ConfigOverrides): void;
+export function dropConfigOverride(folder: string, key: keyof ConfigOverrides, experiment?: keyof NonNullable<ProjectConfig["experimental"]>): void;
+// :Project:
+// func-id: [layer-settings, require-testing-scripts, plan-scenarios, diagnose-testing-gaps]
+export function agentTestingFor(plainFile: string): boolean;
 // :Project:
 // func-id: [session-settings, layer-settings, runtime-settings]
 /** `--review <value>`, `--mutation-testing <value>`: the config's own, true or false. Undefined for anything else. */
@@ -1196,7 +1204,7 @@ export function turnOnConformanceTests(project: string, plainFile?: string): str
  * What the chat is told of conformance testing, every turn: what it is, whether it is on here, and - off - how it is
  * turned on, and that it may offer it.
  */
-export function conformanceBlock(on: boolean): string;
+export function conformanceBlock(on: boolean, agentTesting?: boolean): string; // agentTesting defaults to false
 }
 
 // src/project/errors.ts
@@ -1285,7 +1293,7 @@ export { baseModulesOf, configModuleFor, configModuleOf, pinnedConfigModule, wit
 export { brokenConfig, chatHarnessModel, configEditGuard, configFileProblem, configLines, configProblems, configWriteRefusal, type ChatModelNamed, type ConfigLine, type ConfigLineKind, } from "src/project/config-diagnostics.ts";
 // :Project:
 // func-id: [session-settings, layer-settings, runtime-settings]
-export { commandTimeoutMs, configForPlainFile, configOverrides, debugMode, DEFAULT_CACHE_KEEP_MB, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, dropConfigOverride, readProjectConfig, setConfigOverrides, skillModel, testDirOf, type ConfigOverrides, } from "src/project/config.ts";
+export { commandTimeoutMs, configForPlainFile, agentTestingFor, configOverrides, debugMode, DEFAULT_CACHE_KEEP_MB, DEFAULT_COMMAND_TIMEOUT_S, DEFAULT_TEST_DIR, dropConfigOverride, readProjectConfig, setConfigOverrides, skillModel, testDirOf, type ConfigOverrides, } from "src/project/config.ts";
 // :Project:
 // func-id: [locate-settings, migrate-settings]
 export { CONFIG_FILE, configFilesOf, globalAgentsFile, globalConfigDir, globalConfigFile, hasProjectConfig, LEGACY_CONFIG_FILE, moduleConfigFile, moduleConfigFileIn, moduleConfigsOf, projectConfigFile, shownGlobalConfigFile, usesLegacyConfig, } from "src/project/config-files.ts";

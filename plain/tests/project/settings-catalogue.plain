@@ -7,3 +7,8 @@ func_id: settings-catalogue
 
 # normalize-lookup
 Looking up ` RULES_OFF ` with rule names a and b returns rules-off with the hint `a list of a, b`.
+
+# experimental-controls
+The editable settings and host catalogue each list `experimental.agent-testing` then `experimental.minimal` once, not `experimental.minimal-chat` or `experimental.minimal-harness`.
+- Both are person-only booleans available for modules, with removal default `false` and hint `true or false`.
+- Looking up ` EXPERIMENTAL.AGENT_TESTING ` returns the agent-testing entry with effect `next-pulse`. Looking up `experimental.minimal` returns the minimal entry with effect `next-message`.

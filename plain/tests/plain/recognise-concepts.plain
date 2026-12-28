@@ -13,6 +13,9 @@ Extracting definition text directly from each Markdown bullet returns exactly th
 - `"- :Cart\u003a is the :Order\u003a a :User\u003a is making, priced in :Money\u003a."` gives `"is the :Order\u003a a :User\u003a is making, priced in :Money\u003a."`
 - `"- :Person\u003a, :Buyer\u003a **pays** a :User\u003a."` gives `"**pays** a :User\u003a."`
 
+# declarations-not-references
+For `"- :Cart\u003a is the :Order\u003a a :User\u003a is making, priced in :Money\u003a."`, :DefinitionDeclarations: returns exactly `[[":Cart\u003a"],[]]`. Extracting mentions from the body returns exactly `[":Order\u003a",":User\u003a",":Money\u003a"]`. Decode JSON escapes as colons.
+
 # unfinished-concept
 The complete unfinished-concept results are exactly:
 - `Then :Us` gives `{"typed":":Us","start":5}`.

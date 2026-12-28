@@ -69,7 +69,9 @@ export function conceptBeingTyped(text: string): {
 } | undefined;
 // :Plain: func-id: recognise-concepts
 export function definitionText(text: string): string;
-// :Plain: func-id: recognise-concepts
+// :DefinitionDeclarations: func-id: recognise-concepts
+// [declared names, declaration errors], NOT [declarations, references].
+// For body mentions use extractConceptsFromText(definitionText(text)).
 export function extractConceptsFromDefinition(text: string): [string[], string[]];
 // :Plain: func-id: recognise-concepts
 export function extractConceptsFromText(text: string): string[];
@@ -194,7 +196,8 @@ export function relativeResourcePath(baseDir: string, resourceDir: string, targe
 export function resourceFile(target: string, templateDirs: string[]): string | null;
 // :Plain: func-id: find-files
 export function findLargeBase64Blob(text: string): string | null;
-// :Plain: func-id: expand-source
+// :TemplateDiscovery: func-id: expand-source
+// [expanded text without placeholders, original template texts keyed by include name]. Direct file export only.
 export function getLoadedTemplates(templateDirs: string[], plainSource: string, templateName?: string): [string, Record<string, string>];
 // :Plain: func-id: expand-source
 export function liquidErrorMessage(error: Error & {
@@ -254,7 +257,7 @@ export interface Token {
 export interface HighlightState {
     readonly __highlightState: true;
 }
-// :Plain: func-id: highlight-source
+// :LineHighlighting: func-id: highlight-source
 /**
  * One line of ***plain, highlighted: its tokens, and the state the next line starts from - the blocks
  * still open at its end.
@@ -278,6 +281,8 @@ export function roleOf(scopes: string[]): PlainRole | undefined;
 }
 
 // src/plain/index.ts
+// Exact named re-exports in order; source paths below denote sibling modules, not package specifiers.
+// SDK tags mark documented declarations, not the full re-export set.
 declare module "src/plain/index.ts" {
 export { describeStdlib, isStack, STDLIB_KINDS, stdlibCatalogue, stdlibTemplates, type StdlibKind, type StdlibTemplate } from "src/plain/catalogue.ts";
 export { conceptBeingTyped, DEFAULT_CONCEPT_DEFINITIONS, DEFAULT_CONCEPTS, definitionText, extractConceptsFromDefinition, extractConceptsFromText, findConcepts, validateConcepts, } from "src/plain/concepts.ts";
@@ -374,6 +379,10 @@ export interface PlainAnnotations {
         infoString: string;
     };
 }
+// :ResourceOccurrence: func-id: [track-links, parse-module, read-scenarios, bind-scenarios]
+// Exact object keys: text, target. In source order, including repeats:
+// parsed list children: linked_resources (omit if empty); Functionality and Scenario: linkedResources (always);
+// marshalled MementoItem: linked_resources (omit if empty); FunctionalSpecItem and bound ScenarioItem: linked_resources (always).
 export interface LinkedResource {
     text: string;
     target: string;
@@ -760,6 +769,7 @@ export interface BoundTestPlainFile {
     parsed: TestPlainFile;
 }
 // :Plain: func-id: bind-scenarios
+// Pairs of [absolute native path, slash-separated name relative to entryDir].
 export function discoverTestPlainFiles(testDirs: string[], entryDir: string): Array<[string, string]>;
 // :Plain: func-id: bind-scenarios
 export function readTestPlainFileText(path: string, name: string): string;

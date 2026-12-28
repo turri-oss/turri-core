@@ -29,6 +29,7 @@ imports: [core]
 
 # read-settings-file
 :Project: returns an independent typed settings snapshot for one YAML file, accepting underscore spellings and ignoring unsupported or mistyped values. Missing, unreadable, malformed and non-mapping files yield empty settings.
+- An explicit empty toolchains list stays empty, distinct from absence. Experimental minimal mode and agent testing are separate optional booleans. In the absence of `minimal`, either former `minimal-harness` or `minimal-chat` switch being on selects it. Reading those switches leaves the file intact.
 
 # select-settings-module
 :Project: lists transitive bases in discovery order and selects a module's own settings file before any base file. Without its own, it selects the sole configured base, reports competing bases as an error or selects none. An asynchronous pin overrides selection even when it selects none.
@@ -36,9 +37,10 @@ imports: [core]
 
 # session-settings
 :Project: replaces or clears a project's in-memory overrides, exposes them to folders in that project and drops individual overrides without editing files. The first registered enclosing project wins.
+- A caller can release just the experimental flag the person changed, keeping its sibling and all unrelated overrides. Saving a module setting does not release a project-wide override.
 
 # layer-settings
-:Project: overlays project settings on global defaults, then the named module and finally session overrides. Project-wide controls resist module overrides; toolchains and environment grants accumulate. For a memento, :Project: uses the selected module or falls back to project settings on selection errors and resolves the test directory from the project root.
+:Project: overlays project settings on global defaults, then the named module and finally session overrides. Project-wide controls resist module overrides; toolchains and environment grants accumulate. Each experimental flag inherits independently through all four layers, including explicit false. Both default to off. :Project: reports whether agent testing is effective for a given memento. For a memento, :Project: uses the selected module or falls back to project settings on selection errors and resolves the test directory from the project root.
 
 # runtime-settings
 :Project: returns a skill's effective harness or coding model, command timeout in milliseconds and project debug flag. Skills and project timeouts respect the pinned module; environment choices take priority for timeout and debugging.
@@ -57,6 +59,7 @@ imports: [core]
 
 # settings-catalogue
 :Project: lists editable settings with descriptions, value constraints, defaults on removal, scope and effect timing, looks them up by normalized key and describes accepted input. Rule exclusions offer supplied names or the host's bundled rules.
+- Only the person can change `experimental.minimal` and `experimental.agent-testing`. Both accept boolean input and removal at project, module and global scope.
 
 # parse-setting-input
 :Project: interprets typed setting input as removal, a value of the requested kind or an explanatory error. It checks model notation and, when given a model lookup, availability.
@@ -65,7 +68,7 @@ imports: [core]
 :Project: extracts a raw setting from YAML, displays values and reads one typed setting from the requested project, module or global file without inheritance. Missing values return no result; unknown keys, forbidden scope combinations and incompatible values raise distinct errors.
 
 # edit-settings-text
-:Project: sets or removes one YAML setting in place, inserting new settings below commented examples when present. Nested edits rewrite the enclosing block, preserving sibling values and separating each model from its turn limit.
+:Project: sets or removes one YAML setting in place, inserting new settings below commented examples when present. Nested edits rewrite the enclosing block, preserving sibling values and separating each model from its turn limit. Rewriting the experimental block replaces former switches with the current minimal setting unless removed. Removing its last value removes the block.
 
 # clean-settings-text
 :Project: removes unknown top-level settings and their attached comments, renaming obsolete keys or dropping them beside replacements. Unparseable or non-mapping text stays intact.
@@ -80,13 +83,13 @@ imports: [core]
 :Project: offers sorted project-relative choices for module, directory, testing script and dotenv settings, including the default test directory even when absent.
 
 # render-starter-settings
-:Project: supplies default model choices and memory-independent parallelism based on available cores, renders annotated starter YAML for a model set and returns the effective global model pair only when both identifiers resolve.
+:Project: supplies default model choices and memory-independent parallelism based on available cores, renders annotated starter YAML for a model set and returns the effective global model pair only when both identifiers resolve. The starter shows both experimental switches as commented examples, off.
 
 # write-starter-settings
-:Project: writes starter settings for a project or globally and reports destination, reuse, carried and skipped keys and path options. Existing files retain unrelated settings unless forced; active chat and coding choices follow the selected pair. A project can defer its top-level model pair to global settings.
+:Project: writes starter settings for a project or globally and reports destination, reuse, carried and skipped keys and path options. Existing files retain unrelated settings unless forced; active chat and coding choices follow the selected pair. A project can defer its top-level model pair to global settings. Each model comment then names the displayed global file and explains local override, without a local choice. The global identifiers and thinking levels remain effective in a new project.
 - A fresh or forced project starter carries recognized non-null settings from `config.yaml` under their commented examples, preserving blocks and normalizing underscores to hyphens. Reusing a current file imports nothing.
 - The returned key-value pairs follow legacy source order, independent of schema and template order. For `prepare-environment-script`, `unittests-script`, `conformance-tests-script` in that order, the report keeps that order. Unknown keys retain their original spellings and order in the skipped list.
-- Null values and legacy `model`, `harness-model` and `coding-model` appear in neither list. The selected models replace active chat and coding choices without losing turn limits.
+- Null values and legacy `model`, `harness-model` and `coding-model` appear in neither list. The selected pair replaces active chat and coding choices including thinking, writing medium and low respectively even on previously level-less entries. Turn limits and other roles survive.
 
 # project-paths
 :Project: locates a memento's nearest enclosing project by configuration or module output, falling back to the memento's own directory.
@@ -104,12 +107,14 @@ imports: [core]
 
 # discover-project
 :Project: previews where to open from a starting directory without setting up a project.
+- Current configuration names or `plain_modules` establish a project. Legacy names alone do not, even though a known project's settings and memento path lookup accept them. A direct memento can still identify a legacy project.
 - It prefers a configured `plain/` child, then the current project, then the nearest ancestor project or matching codebase project, then local mementos.
 - It reports how it found the project and whether its codebase is a build target or only a capture source.
 - It proposes setup in `plain/` only for a nonempty codebase outside protected locations with no visible contents in that child.
 
 # open-project
 :Project: opens the discovered project, setting up a proposed `plain/` with global models and capture from its parent, building in place only on request.
+- Setup leaves the codebase's own `config.yaml` untouched, creating turri settings in the child.
 - It reports redirection, setup and missing global models at setup. Setup failure leaves the caller at the start with the reason.
 - With no project it stays put, explaining an occupied child or an in-place request without a codebase.
 - It applies explicit capture conformance and pulse mode choices to existing primary configurations, including newly created ones. Disabling capture conformance also disables enabled conformance tests.
@@ -209,6 +214,7 @@ imports: [core]
 
 # switch-conformance
 :Project: reports whether conformance testing is on for a module or anywhere in a project, defaulting to off. It supplies the matching chat guidance and the refusal for disabled testing.
+- Agent testing does not enable conformance. Chat guidance accepts a separate agent-testing flag, off by default. When conformance is on, agent testing keeps the test requirements step but removes script instructions.
 - Enabling testing writes true to the applicable module configuration if it sets the switch, otherwise to the project configuration, and returns the written filename.
 
 # classify-testing-scripts
@@ -220,19 +226,20 @@ imports: [core]
 - With no applicable module configuration, automatic discovery excludes scripts claimed by other modules.
 
 # require-testing-scripts
-:Project: requires a unit script first and a conformance script only when requested. A missing script raises an error naming the module, kind, discovery note if present and repair instructions.
+:Project: requires no unit, preparation or conformance script for modules using agent testing, even if scripts are configured. In script mode a unit script comes first and a conformance script is required only when requested.
+- A direct request to validate supplied script paths always checks those requirements, independent of module policy. A missing script raises an error naming the module, kind, discovery note if present and repair instructions.
 - Disabling conformance on a copy removes conformance and preparation paths and marks testing off without changing the original.
 
 # plan-scenarios
-:Project: lists missing test requirements and the missing conformance script in that order, then the scenarios step, with instructions for the module's stack and configured test folder.
+:Project: lists missing test requirements and in script mode only, the missing conformance script, in that order, then the scenarios step, with instructions for the module's stack and configured test folder.
 
 # diagnose-testing-gaps
-:Project: reports the first missing testing prerequisite, all missing steps and both brief and detailed guidance for enabled modules with own or inherited scenarios. It reports no gap otherwise.
+:Project: reports the first missing testing prerequisite, all missing steps and both brief and detailed guidance for enabled modules with own or inherited scenarios. It reports no gap otherwise. Missing test requirements come first in either mode. With agent testing these are the only prerequisite; no script step or script remedy appears.
 
 # check-plain-source
 :Project: checks a module with its imports, bases and test files, accepting modules without functional specs and specs without scenarios. Success lists bases and each own spec's bound files and scenario counts by kind.
-- Usage errors reject wrong extensions, absent files and test paths. Parse errors retain the original diagnostic and suggest conversion for old syntax.
-- Reusing link text for different files across the module and its scenarios fails with all such clashes.
+- Usage errors reject wrong extensions, absent files and test paths. Parse errors retain the original diagnostic and suggest conversion only for recognised obsolete constructs. An unknown heading, even with a trailing colon, keeps its spelling, line and ordered allowed headings without conversion advice.
+- Across all section items, functional specs and both kinds of bound scenarios, :Project: compares the labelled targets in the actual :Plain: tree. Repeating a label for one target is valid. A label with distinct targets fails the check; every conflict names the label and all its targets.
 
 # check-plain-targets
 :Project: checks a single file or sorted direct `.plain` entries of a directory, then appends one combined placement failure per affected project. A test directory returns only a usage failure.
@@ -242,7 +249,7 @@ imports: [core]
 
 # check-project-modules
 :Project: extends language checks for one module or a target set with a failure for ambiguous configuration inheritance and warnings for testing gaps, missing seed folders and build destination problems.
-- Disabled modules warn about untested scenarios. Enabled base modules report gaps from each parseable dependent tip instead of their own prerequisites.
+- Disabled modules with scenarios warn that `conformance tests are off`. Enabled modules warn about missing test requirements, then missing conformance scripts only in script mode, with no testing warning once applicable prerequisites are met. Enabled base modules report gaps from each parseable dependent tip instead of their own prerequisites.
 
 # graph-module-links
 :Project: graphs direct root and template sources and their reachable imports and bases with forward and reverse links. It retains unresolved names and parse diagnostics alongside recoverable content.
@@ -251,9 +258,11 @@ imports: [core]
 
 # graph-source-items
 :Project: links each graph module to its own section items by source location. It records rendered text, functional spec ids, resources, definitions and uses, with reverse references from known concepts.
+- A definition declares its leading names and separately uses the other concepts mentioned in its body. Declaration errors are not uses. Each distinct use links to its visible definition, including imported and exported base definitions, and back to the using item's source location. A declaration alone creates no self-reference.
 - Even on a failed parse, independently readable local items retain their original lines, link labels and targets, with null paths for missing resources. An unreadable item or unresolved concept does not suppress other items or their links. A module with no recoverable items remains in the graph with an empty item list.
 
 # graph-scenario-bindings
 :Project: links graph test files to functional specs and records scenario ids, text and source lines by kind. Invalid, misplaced or unbound files carry errors instead of links.
 - Each inventoried path yields one node. Only a correctly placed file links to the exact declared module and func-id, never to a same-named spec in another module. A misplaced copy retains its placement error and null item without replacing a valid binding or contributing scenarios to the spec.
+- A correctly placed file naming a missing id retains its binding and scenarios but has no linked item. Its diagnostic names the qualified id and says `no such functional spec`.
 - When several valid files bind to one spec, each links to it but the spec displays only the last file and its scenarios.

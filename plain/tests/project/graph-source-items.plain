@@ -8,6 +8,14 @@ func_id: graph-source-items
 # imported-definition
 For `app` spec `open` headed on line 12 using concept Ticket defined on line 3 of `template/shared.plain`, the graph links the use to that definition and lists the `app` item at line 12 as its user.
 
+# definition-and-spec-uses
+Graph three real files with all concept names enclosed in colons. All three nodes are error-free. Item identities below use absolute paths and one-based lines.
+- `template/shared.plain` defines Money as an amount in euros on line 3 and supplies a Python implementation requirement.
+- `base.plain` exports User and Order. It defines User as a person on line 8 and Order as what a User pays for on line 10. A Python implementation requirement precedes `sign-up` on line 18, body `User can sign up.`
+- `app.plain` imports shared and builds on base. Its only items, in order, are the definition on line 8 `Cart is the Order a User prices in Money for that User.` and `fill-cart` headed on line 12 with body `User fills Cart and checks Cart.`
+- Cart declares only Cart and uses exactly Order at `base.plain:10`, User at `base.plain:8`, Money at `template/shared.plain:3`, in that order. The spec declares nothing and uses only User at `base.plain:8` then Cart at `app.plain:8`. Order and sign-up each use only User at `base.plain:8`.
+- The User definition lists exactly `app.plain:8`, `app.plain:12`, `base.plain:10`, `base.plain:18` as users in order. Order and Money each list only `app.plain:8`; Cart lists only `app.plain:12`. No definition lists itself.
+
 ***acceptance tests***
 
 # graph-survives-broken-header

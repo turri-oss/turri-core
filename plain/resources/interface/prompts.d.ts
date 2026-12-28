@@ -4,9 +4,18 @@ declare module "src/prompts/index.ts" {
 // :Prompts:
 // func-id: [inspect-prompts, format-prompts]
 export { formatPrompt } from "src/prompts/prompts.ts";
+// :BundledPromptFailure:
+// func-id: [inspect-prompts, format-prompts]
+export { PromptError } from "src/prompts/prompts.ts";
 // :Prompts:
 // func-id: supply-rules
-export { loadRules, formatRulesBlock } from "src/prompts/rules.ts";
+export { loadRules } from "src/prompts/rules.ts";
+// :EnabledRuleFiles:
+// func-id: supply-rules
+export { ruleFiles } from "src/prompts/rules.ts";
+// :Prompts:
+// func-id: supply-rules
+export { formatRulesBlock } from "src/prompts/rules.ts";
 // :Prompts:
 // func-id: describe-toolchains
 export { toolchainsBlock } from "src/prompts/toolchains-prompt.ts";
@@ -18,6 +27,12 @@ declare module "src/prompts/prompts.ts" {
 // :Prompts:
 // func-id: [inspect-prompts, format-prompts]
 export const PROMPTS_DIR: string;
+// :BundledPromptFailure:
+// func-id: [inspect-prompts, format-prompts]
+/** A broken core installation or prompt contract cannot be fixed by retrying the agent's work. */
+export class PromptError extends Error {
+    constructor(cause: unknown);
+}
 // :Prompts:
 // func-id: [inspect-prompts, format-prompts]
 /** What a prompt needs from the code, by name: a text to put in, or a flag that keeps a passage. */
@@ -39,7 +54,7 @@ export interface PromptLibrary {
 }
 // :Prompts:
 // func-id: [inspect-prompts, format-prompts]
-/** The prompts in the folder `dir` - a path, or a `file:` URL - each read and parsed once. */
+/** Read the entire folder once, including partials a rare failure might first use hours later. */
 export function promptLibrary(dir: string | URL): PromptLibrary;
 // :Prompts:
 // func-id: [inspect-prompts, format-prompts]
@@ -58,6 +73,11 @@ export function promptPartials(name: string): string[];
 // src/prompts/rules.ts
 // SDK: all exported declarations
 declare module "src/prompts/rules.ts" {
+// defaults: off=[]
+// :EnabledRuleFiles:
+// func-id: supply-rules
+/** The minimal chat lists the same enabled rules the full prompt loads, without reading their bodies. */
+export function ruleFiles(rulesDir: string, off?: readonly string[]): string[];
 // defaults: off=[]
 // :Prompts:
 // func-id: supply-rules

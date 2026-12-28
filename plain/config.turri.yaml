@@ -12,7 +12,7 @@ coding-model: google/gemini-4-neon:medium
 # Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of
 # their test plain files, run with the whole suite as more lands. They make each change take about twice as long.
 # false: none - no scenarios written or tested. /conform in the chat turns them on, or true here.
-conformance-tests: false
+conformance-tests: true
 # Whether /capture writes ***test reqs***, testing scenarios and a conformance testing script (default: true; false skips them).
 # capture-conformance: true
 capture-conformance: false

@@ -7,3 +7,11 @@ func_id: open-project
 
 # new-capture
 Opening a folder containing only `app.txt` with capture conformance off and module pulses, :Project: sets up `plain/` capturing `..` without building there and saves both choices.
+
+# unrelated-yaml-survives-setup
+Open an isolated codebase containing only `config.yaml` with exactly `port: 4000` and `app: custom` on successive LF-terminated lines. Opening with default options reports `set-up` at the absolute `plain/` child with the starting directory as codebase and in-place building false.
+- `plain/config.turri.yaml` sets `capture-from: ..` without an active `build-into`. The original bytes are unchanged and no `config.turri.yaml` exists at the start.
+- Reopening reports `plain-folder` at the same child with the same capture source and no in-place build. The parent settings remain untouched.
+
+# open-legacy-module
+Open an isolated folder with a direct `app.plain` module and only legacy settings `config.yaml` containing `capture-from: src`. Default opening reports `project` at that folder with its absolute `src/` path as codebase and in-place building false. It leaves the legacy file intact and creates neither `plain/` nor `config.turri.yaml`.

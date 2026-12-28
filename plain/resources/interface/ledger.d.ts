@@ -246,6 +246,7 @@ export type LedgerEvent = {
 } | {
     kind: "job.queued";
     jobKind: string;
+    harnessProfile?: "standard" | "minimal";
     summary: string;
     pulse?: number;
     title?: string;
@@ -534,9 +535,6 @@ export interface LedgerQuery {
 // defaults: query={}
 // :Ledger:
 // func-id: [summarize-failure, track-run, route-event, record-model, record-healing, read-history, save-run, limit-history]
-/**
- * The project's ledger, oldest first - every run's, the gzipped ones too, as `query` narrows it. A line that does not
- * parse, or a kind this turri does not know, is skipped: the ledger is read as it is, whatever wrote it.
- */
+/** Read supported records oldest first, including unfamiliar textual kinds. Skip invalid lines independently. */
 export function readLedger(project: string, query?: LedgerQuery): LedgerEntry[];
 }

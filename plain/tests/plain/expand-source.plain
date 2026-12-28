@@ -17,8 +17,12 @@ func_id: expand-source
 # ignored-invalid-name
 {% raw %}With `line.txt` containing `{{ city | code_variable: "123bad" }}`, parsing a functional body `{% include 'line.txt', word: "hello", city: "Oslo" %}` returns Markdown `{{ word }}` and exactly one code variable named `word` with value `Oslo`.{% endraw %}
 
+# nested-invalid-name
+{% raw %}In a temporary module, `go` has body `{% include 'outer.txt', country: 'Norway' %}`. File `outer.txt` contains `{% include 'inner.txt', word: 'hello', city: 'Oslo' %} in {{ country | code_variable }}` and `inner.txt` contains `{{ city | code_variable: '123bad' }}`. Parsing returns exactly `{{ word }} in {{ country }}` with variables `word` valued `Oslo` then `country` valued `Norway` and no others.{% endraw %}
+
 # discovery-without-placeholder
-{% raw %}Discovering `{% include 'line.txt', word: "hello", city: "Oslo" %}` returns expanded source `Oslo` without a placeholder for each of three separate contents of `line.txt`: `{{ city | code_variable }}`, `{{ city | code_variable: "alias" }}` and `{{ city | code_variable: "123bad" }}`.{% endraw %}
+{% raw %}Through the module entry point, :TemplateDiscovery: expands a nested include to `Oslo` without a placeholder. Parse a module with frontmatter line `description: "{% capture check %}{% include 'outer.txt', country: 'Norway' %}{% endcapture %}{% unless check == 'Oslo' %}{% include 'missing.txt' %}{% endunless %}"`, no `missing.txt`, and functional body `{% include 'outer.txt', country: 'Norway' %}`. Parsing succeeds and the body is exactly `{{ word }}` with one variable `word` valued `Oslo`.
+- File `outer.txt` contains `{% include 'line.txt', word: "hello", city: "Oslo" %}`. Repeat with each of three contents on disk for `line.txt`: `{{ city | code_variable }}`, `{{ city | code_variable: "alias" }}` and `{{ city | code_variable: "123bad" }}`.{% endraw %}
 
 # quiet-parse
 A process parsing a valid module with body `Hello` twice and printing only the JSON string `"done"` writes exactly `"done"` to standard output and nothing to standard error.

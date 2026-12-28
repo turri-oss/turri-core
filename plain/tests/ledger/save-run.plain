@@ -6,7 +6,43 @@ func_id: save-run
 ***conformance tests***
 
 # become-project
-A run records a model turn in an empty default directory, then a model compaction after creating `plain_modules`. :Ledger: leaves the directory empty until project creation, announces start once and after stop reads back only start, compaction and end.
+During one run defaulting to empty A, a model turn leaves A empty; creating `plain_modules` then recording a model compaction starts storage in A.
+- After stop the subscriber has exactly start, turn, compaction and end for absolute A, with one run id.
+- A has `.turri/.gitignore` and one JSONL in `.turri/ledger`. Its lines and public history are exactly a fresh start with a sequence number after the turn, compaction and end, all for that run.
+
+# explicit-chat-default
+From a fixed workspace start a chat run defaulting to empty `A`. In :Context: chat `blue` explicitly record a new chat opening at absolute A, report a model call labelled `talk` through :Context:, then explicitly record chat closure using the unnormalized path `A/../A`. Stop outside the chat.
+- After each action, including stop, A has no directory entries, not even `.turri`, and its public history is empty.
+- The subscriber receives exactly start, opening (not reopened), call labelled `talk`, closure and end synchronously for absolute A and one run id. Only the three chat events carry `blue`.
+
+# assigned-chat-default
+Start a run defaulting to empty A and assign chat `blue` to `A/../A`. In :Context: chat `blue` report a model call labelled `assigned`, then a call labelled `placed` in :Context: work for absolute A and module `app`. Clear the assignment and stop.
+- After each call and stop A remains empty, including hidden files, and has no public history.
+- The subscriber receives exactly start, both calls in order and end for absolute A. Both calls name `blue`; only `placed` names `app`.
+
+# capture-destination
+With empty default A and configured sibling B, assign chat `capturing` to B. In that :Context: chat record a new chat opening explicitly in A and report a model call labelled `captured` through :Context:. Clear the assignment, report another call labelled `fallback` in the same chat and stop.
+- The subscriber receives in order A start, A opening, B start, B `captured`, A `fallback`, A end and B end, each at its absolute path. The opening and both calls name `capturing`.
+- A stays empty after each event and stop. B has `.turri/.gitignore` and one `.turri/ledger` JSONL. Its lines and public history contain only start, `captured` for `capturing` and end for this run. A's history is empty.
+
+# distinct-explicit-folder
+With empty sibling folders A and B and default A, explicitly record a model turn in A and a compaction in B, then stop.
+- A remains empty with no history. B has `.turri/.gitignore` and exactly one `.turri/ledger` JSONL. Its lines and public history contain only start, compaction and end.
+- Subscribers hear start and turn for absolute A, start and compaction for absolute B, then end for A and end for B.
+
+# configure-during-chat
+In :Context: chat `blue` explicitly record a new opening in the empty run default A via `A/../A`, then report a model call labelled `before`. A stays empty after each event. Create `A/config.turri.yaml` with `conformance-tests: false`, report a call labelled `after` in that chat and stop.
+- The subscriber hears exactly start, opening, `before`, `after` and end at absolute A for one run. Both calls and the opening name `blue`.
+- A has `.turri/.gitignore` and one JSONL in `.turri/ledger`. The file and public history contain exactly a new start sequenced after `before`, `after` for `blue` and end for that run. Both starts give the exact running Node version without a leading `v`.
+
+# project-at-stop
+After a model turn in empty default A, A is still empty. Create `A/plain_modules` then stop without another event. The subscriber hears only start, turn and end for absolute A. The only JSONL in `A/.turri/ledger` and A's public history contain only a fresh start after the turn and end for the same run.
+
+# queued-profiles
+In a configured project record queued regeneration jobs `j1`, `j2`, `j3` with summary `app.plain`, no dependencies and harness profiles `standard`, `minimal` and omitted respectively. Stop the run.
+- Subscriber delivery, the only JSONL under `.turri/ledger` and unfiltered public history each contain exactly start, those three queued jobs and end in order. Each start gives the exact running Node version without the leading `v`.
+- Check each queued job in all three sources for the supplied job id, kind, summary, empty dependency list and exact profile. The profile property is absent on `j3`, not null or defaulted.
+- Filtering history to queued jobs returns exactly those three events in that order with the same profile presence and values.
 
 # sibling-ledgers
 From an unrelated cwd, explicitly route planner failures with distinct errors `only-A` and `only-B` in one run to separately configured workspace/A and workspace/B. After stopping, each absolute project path has its own .turri/.gitignore and exactly one JSONL in its .turri/ledger, none at workspace/.turri/ledger. Parse each disk file and compare with public history: exactly start, its own failure and end, all with that shared run id and no sibling data.

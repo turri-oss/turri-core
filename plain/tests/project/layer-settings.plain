@@ -7,3 +7,18 @@ func_id: layer-settings
 
 # combine-grants
 Global, project and app toolchains `[a]`, `[a, b]`, `[c]` give app `[a, b, c]`. Project debug false beats app debug true and app test-dir `checks` resolves under the project root.
+
+# empty-grants
+With no global settings, project `toolchains: []` gives an empty list for the project and app. Adding global `[sdk]` and app `[]` gives both `[sdk]`. Changing app to `[sdk, tools]` gives app `[sdk, tools]`.
+
+# default-experiments
+With empty settings and no session overrides, app.plain has no experimental settings and agent testing is off. Setting only project minimal true still leaves agent testing off.
+
+# inherited-experiments
+For tip based on mid based on root, global settings enable both experiments. The project sets only minimal false and root alone has module settings, setting only agent-testing false.
+- Project settings give minimal false and agent-testing true. Both root and tip give false for both flags and report agent testing off.
+- Adding tip's own settings with only minimal true gives tip both flags true and reports agent testing on. Root still gives both false.
+
+# session-experiments
+With project minimal true and app agent-testing true, overriding only minimal to false for the session gives app minimal false and agent-testing true. Replacing the session overrides with only agent-testing false gives app minimal true and agent testing off.
+- With both session flags false, app reads both false. Dropping only agent-testing restores agent testing for app while minimal stays false. Dropping minimal too restores both true.

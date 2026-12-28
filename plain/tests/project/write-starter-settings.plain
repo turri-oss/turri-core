@@ -21,3 +21,17 @@ coding-model: somebody/else
 ```
 - The original bytes are unchanged. The result names a new config.turri.yaml, carries exactly the three script key-value pairs in source order and leaves exactly `template_dir`, `verbose`, `api` in that order.
 - Each active script setting occurs once in its starter slot below its commented example and reads back with the original value. The active coding model is p/c. No obsolete model value or unrelated application setting is copied.
+
+# inherit-global-pair
+With an isolated global file setting `harness-model: anthropic/claude-opus-5-5:high` and `coding-model: anthropic/claude-haiku-5-5:low`, start a new project with the global pair, global inheritance and `build-into: ..`.
+- The result reports global inheritance. The project file has no active top-level harness or coding model. For each key `harness-model` and `coding-model` it has exactly the line `# KEY: your global PATH's - set it here to override it for this project`, substituting the key and the displayed global config.turri.yaml path.
+- The layered project resolves harness `anthropic/claude-opus-5-5:high` and coding `anthropic/claude-haiku-5-5:low`. Toolchains read back as an empty list, not absent.
+
+# replace-bedrock-roles
+Reuse this config.turri.yaml without forcing replacement, selecting harness and strong `amazon-bedrock/eu.anthropic.claude-opus-5-5` and coding `amazon-bedrock/eu.anthropic.claude-haiku-5-5`:
+- The input lines in order are `models:`, `  capture: { turn-limit: 280 }`, `#   default: custom/default`, a blank line, `  chat: custom/chat`, `  coding: { model: custom/code, turn-limit: 180 }` and `  reviewer: custom/reviewer:high`, each ending in LF.
+- The result reports reuse. The written YAML passes settings diagnostics and has exactly one two-space-indented entry each for chat, coding and reviewer.
+- Reading the file alone returns exactly three recognized roles: chat `amazon-bedrock/eu.anthropic.claude-opus-5-5:medium`, coding `amazon-bedrock/eu.anthropic.claude-haiku-5-5:low` with turn limit 180 seconds and reviewer `custom/reviewer:high`. The thinking levels are present in the roles themselves, not just inherited from the top-level pair.
+
+# replace-explicit-thinking
+Reuse a project with `module: app.plain`, `mutation-testing: false`, a harness-model block naming old/one with high thinking and `models: {chat: old/chat:low, coding: old/code:high}`. Selecting harness and strong `openai/gpt-6-astra` and coding `openai/gpt-6-luna` replaces both the top-level pair and active roles with `openai/gpt-6-astra:medium` and `openai/gpt-6-luna:low` respectively. The module and mutation-testing settings stay unchanged.

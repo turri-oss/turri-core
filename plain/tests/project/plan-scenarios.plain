@@ -6,4 +6,17 @@ func_id: plan-scenarios
 ***conformance tests***
 
 # plan-first-scenario
-With no test requirements or scripts for `core`, :Project: lists test requirements, conformance testing script and scenarios in order and directs scenarios to `tests/core/<func-id>.plain`.
+With conformance off, agent testing off and no test requirements or scripts for `core`, :Project: lists test requirements, conformance testing script and scenarios in order and directs scenarios to `tests/core/<func-id>.plain`.
+- The guidance starts with `Adding tests is three steps` and names `implement-conformance-testing-script`.
+
+# script-prerequisites
+With conformance on and agent testing off, :Project: plans only missing prerequisites before scenarios for `core`.
+- With test requirements but no scripts, the steps are `conformance testing script`, `scenarios`.
+- With only `run_conformance_tests_demo.sh` at the root and no test requirements, the steps are `test reqs`, `scenarios`. The next step does not ask to write the script.
+- With both present, the only step is `scenarios` and the guidance starts with `Next step: write the scenarios`.
+
+# inherited-agent-plan
+With `app` building on `core`, project agent testing off and only `config.turri.core.yaml` overriding `experimental.agent-testing` to true and `test-dir` to `checks`, :Project: plans no script for `app` whether conformance is off or on.
+- Without test requirements, the steps are exactly `test reqs`, `scenarios`. With test requirements, only `scenarios` remains.
+- Both plans start their guidance with `Next step:`, name `checks/app/<func-id>.plain, then regenerate` and omit `script` and `three steps`.
+- Adding `run_conformance_tests_demo.sh` at the root changes neither plan nor its guidance.

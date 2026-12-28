@@ -7,3 +7,7 @@ func_id: setting-overrides
 
 # role-then-module
 With project coding role p/c and app coding-model p/a, advice for editing project coding-model names models.coding first and config.turri.app.yaml second.
+
+# experiment-advice
+With project `experimental: {minimal: false}` and app `experimental: {agent-testing: true}`, advice for a global minimal edit names the project's `experimental.minimal` first and config.turri.app.yaml's `experimental` block second.
+- A global agent-testing edit names only the module block. An app agent-testing edit gives no notices.

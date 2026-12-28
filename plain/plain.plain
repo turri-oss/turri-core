@@ -10,11 +10,23 @@ imports: [core]
 
 - :ModuleTree: of :Plain: is the ordered text of a module's sections, with resource references, code variables, local and inherited functional specs and bound scenarios.
 
+- :DefinitionDeclarations: of :Plain: separates names introduced by a definition from errors in its declaration.
+
+- :TemplateDiscovery: of :Plain: returns expanded source and the texts of the templates it loaded.
+
+- :ResourceOccurrence: of :Plain: pairs a link's label with its written target.
+
+- :LineHighlighting: of :Plain: assigns scopes to a line and returns the state for the next line.
+
 ***implementation reqs***
 
 - :Plain: lives in src/plain and depends only on the system library within the package.
 
-- :Plain: matches each file in the language interface exactly, including type and value exports, signatures, optional fields and return shapes. The index re-exports all and only its declared names from their declared files.
+- :Plain: matches each file in the language interface exactly, including type and value exports, signatures, optional fields and return shapes. The index preserves the declared re-export order, source files and type-only markers, with no extra exports.
+
+- :LineHighlighting: has cognitive complexity at most 18, without raising limits, suppressions or baseline exceptions.
+
+- :UnitTests: check :TemplateDiscovery: directly through its declaring file, including the expanded source and complete loaded texts for nested includes.
 
 - :Plain: uses :LanguageData: and the [language compatibility rules](resources/annex/plain.md). Diagnostic wording, punctuation and locations match the supplied message fragments.
 
@@ -32,13 +44,13 @@ imports: [core]
 - A missing ordinary module raises `ModuleDoesNotExistError` with exactly `Module does not exist (<name>).` using the requested module name. A missing standard module uses the distinct standard library diagnostic in :LanguageData:.
 
 # expand-source
-:Plain: expands Liquid before reading sections, preserving original line numbers across stripped frontmatter. It returns expanded source and loaded template texts on discovery. Includes take named values, retain indentation and do not load on commented lines. Parsing writes no messages or warnings to standard output or standard error.
+:Plain: expands Liquid before reading sections, preserving original line numbers across stripped frontmatter. :TemplateDiscovery: pairs the expansion with a mapping from each loaded include name to its unexpanded file text, including nested templates. Includes take named values, retain indentation and do not load on commented lines. Parsing writes no messages or warnings to standard output or standard error.
 - Discovery and parsing follow the current contents and resolution of every nested include, including non-plain files and includes in scenarios. Missing or broken includes fail only while the problem persists.
-- `code_variable` always takes its name from the innermost include's first named argument and its value from the filtered expression. It ignores any explicit filter argument, even one that is not a valid variable name. Discovery returns the filtered value unchanged, without a placeholder. Parsed items and scenarios retain the spaced placeholder and record its name and string value.
+- `code_variable` always takes its name from the innermost include's first named argument and its value from the filtered expression. It ignores any explicit filter argument, even one that is not a valid variable name. :TemplateDiscovery: returns the filtered value as text without a placeholder, even for nested includes. After a nested include, the enclosing template again uses its own first argument. Parsed items and scenarios retain the spaced placeholder and record its name and string value.
 - `code_variable` and `prohibited_chars` fail outside an include or in an include with no named arguments. Missing templates, undefined variables and prohibited characters fail; Liquid syntax errors identify the template and position.
 
 # render-markdown
-:Plain: reads Markdown into positioned blocks and renders them back with original inline delimiters, list indentation, code fences and blank-line spacing. It normalises tables, renders links as resource markers and can remove block quotes as comments without losing adjacent blank lines.
+:Plain: reads Markdown into positioned blocks and renders them back with original inline delimiters, list indentation, code fences and blank-line spacing. Both whole documents and sequences of blocks preserve consecutive blank lines between paragraphs without inserting gaps between adjacent blocks. It normalises tables, renders links as resource markers and can remove block quotes as comments without losing adjacent blank lines.
 
 # read-sections
 :Plain: reads each recognised module section once, with definitions first if present. Outside functional specs only list items belong under a section. Each functional spec starts at a unique first-level id heading and has a nonempty Markdown body. Misplaced text or headings, obsolete syntax and test sections give located syntax errors.
@@ -48,12 +60,14 @@ imports: [core]
   - `Content before the first` quotes the bullet content without its list marker and ends with the full obsolete functionality syntax hint.
 
 # track-links
-:Plain: records each Markdown link's first child value and written target on its item. It requires one child and a relative path to an existing regular file other than a plain file. Validation stops at the first existing target in the supplied search folders, even if it is a directory. A miss raises a syntax error listing the numbered folders in precedence order, with file and scenario id for a scenario link. Resolution records each attempted path and its presence or absence, including earlier misses before a hit, even on failure.
+:Plain: records one :ResourceOccurrence: per Markdown link in source order, including repeated links and links in nested bullets. Each record contains only the child's text and written target, never a tuple, resolved path or syntax node. A link requires one child with nonblank text and a relative path to an existing regular file other than a plain file. Validation stops at the first existing target in the supplied search folders, even if it is a directory. A miss raises a syntax error listing the numbered folders in precedence order, with file and scenario id for a scenario link. Resolution records each attempted path and its presence or absence, including earlier misses before a hit, even on failure.
 - The next independent validation distinguishes absence, a regular file and a directory at each consulted path. An earlier directory blocks a later file until removed or replaced by a regular file.
 
 # recognise-concepts
 :Plain: finds complete colon-delimited concepts with half-open offsets and identifies a trailing unfinished concept. Names accept ASCII letters of either case, digits, plus, hyphen, dot and underscore. A definition can introduce comma-separated names. Validation reports malformed declarations, repeated or reserved names and undefined references, retaining the offending text.
 - The unfinished text includes its opening colon, even for `:` alone. Its start is the colon's zero-based offset. A closing colon never doubles as an opening colon. At or after a complete concept the result is `undefined` unless a new unfinished concept ends the input.
+- :DefinitionDeclarations: returns two lists in order: valid leading declarations with their colons, then declaration errors, empty for a valid bullet. It keeps valid names alongside malformed ones and reports a missing declaration prefix with no names. Neither list contains body references.
+- Text extraction returns all complete names in encounter order, including repeats. Extracting from the definition body alone gives its mentions without the declaration prefix.
 - Definition text is the trimmed body after the list marker and all leading declared names, including comma-separated declarations. It preserves references, formatting and punctuation. The :ModuleTree: retains the full definition Markdown.
 
 # order-definitions
@@ -72,19 +86,20 @@ imports: [core]
 
 # parse-module
 :Plain: parses a .plain entry into its name, :ModuleTree: and direct bases. It rejects unresolved import requirements, missing or empty functional sections and missing implementation requirements. Allowing modules without functionality relaxes only the functional section checks. The returned :ModuleTree: includes inherited specs even without a test root or separate chain request. It retains local functional file order, validated resources, code variables and dependency-ordered definitions. Concept validation errors are reported together.
+- The parsed source and :ModuleTree: keep each item's ordered :ResourceOccurrence: records even when its Markdown renders links as markers. List items omit the resource list when empty. Functional specs always carry it and both scenario lists, empty when unused.
 - Absolute paths, relative paths and names found through template search all use the current entry text and current recursive imports and bases. A change at any depth updates local and inherited content, origins, direct bases or diagnostics on the next independent call.
 
 # read-scenarios
-:Plain: reads test plain files with exactly two nonblank string directives, module and func_id. Conformance precedes acceptance when both appear. At least one section is required and each needs scenarios with distinct semantic ids and nonblank bodies. It preserves heading lines as locations, trims outer blank lines and keeps comments and headings literal inside matching code fences. It expands templates and records scenario links and variables. Invalid structure and unfinished fences fail with file context.
+:Plain: reads test plain files with exactly two nonblank string directives, module and func_id. Conformance precedes acceptance when both appear. At least one section is required and each needs scenarios with distinct semantic ids and nonblank bodies. It preserves heading lines as locations, trims outer blank lines and keeps comments and headings literal inside matching code fences. It expands templates and records scenario links and variables. Both kinds keep internal blank lines and literal Markdown links in the text, with separate :ResourceOccurrence: and variable lists even when empty. Invalid structure and unfinished fences fail with file context.
 - An invalid scenario-id error quotes the offending id and gives its original one-based heading line and allowed spelling. A duplicate identifies both heading lines.
 - An empty section error names the section and its heading line even when the other section has scenarios. A file with neither section reports that it has no scenarios.
 
 # bind-scenarios
 :Plain: binds test files by metadata, not filename, across the entry and base chain. It visits supplied folders in order, sorted files before sorted subfolders, skipping missing folders. Files for the same functional spec merge in discovery order. Unknown modules, ids or concepts and duplicate scenario ids across either kind fail. Optional completeness checking reports the first missing file in chain order.
 - Each independent parse reflects the current recursive membership and text of the selected test folders, including previously absent roots and module subfolders. Adding, moving, editing or deleting a file updates bindings, both scenario lists, completeness and errors without retaining earlier results.
-- Discovery returns each disk path paired with its slash-separated name relative to the entry folder. For both project and module parsing, the entry folder contains the resolved entry file, even when only its basename is supplied and a template folder provides it. A discovered .plain file missing either binding key fails as a non-test file, naming the file and both required keys.
+- Discovery visits only regular files ending in `.plain` and returns each absolute disk path paired with its slash-separated name relative to the entry folder. For both project and module parsing, the entry folder contains the resolved entry file, even when only its basename is supplied and a template folder provides it. A discovered .plain file missing either binding key fails as a non-test file, naming the file and both required keys.
 - A duplicate across files reports the scenario id, bound module and func-id, and both filenames and heading lines.
-- Project parsing returns the bound chain and file records. Module parsing with a test root scans only the chain's module subfolders, ancestor first. Inherited specs carry both scenario lists from their defining module.
+- Project parsing returns the bound chain and file records. Module parsing with a test root scans only the chain's module subfolders, ancestor first. Binding keeps each scenario's id, text and ordered :ResourceOccurrence: list, even when empty, and includes variables only when present. Inherited specs carry both scenario lists from their defining module.
 - With a test root the entry tree's test plain files are a mapping from each relative name to its module and func-id, never a numbered list. The mapping is empty when nothing binds and absent without a test root.
 
 # reuse-parses
@@ -107,7 +122,7 @@ imports: [core]
 :Plain: collects links from selected sections of a :ModuleTree: or all when unspecified or empty, through an optional local functional id. Optional scenario links apply only to that id when given. It records each section occurrence, sorts by label and reports whether the id was reached. Unknown ids, duplicate inventory entries and conflicting label or target associations fail.
 
 # highlight-source
-:Plain: highlights source with the bundled src/plain/plain.tmLanguage.json grammar, carrying multiline scopes between lines. It returns contiguous text spans with scope stacks and maps the innermost recognised scope to its display role. Unreadable grammar leaves text unstyled.
+:LineHighlighting: highlights source with the bundled src/plain/plain.tmLanguage.json grammar, carrying multiline scopes between lines. It returns contiguous text spans with scope stacks and maps the innermost recognised scope to its display role. Unreadable grammar leaves text unstyled.
 - In frontmatter, module and func-id keys are keywords, their values have module and id roles respectively, and module list names have the module role. Separating whitespace stays unstyled. Section markers, valid whole id headings, concepts and backtick literals have section, id, concept and literal roles respectively.
 
 # locate-changes

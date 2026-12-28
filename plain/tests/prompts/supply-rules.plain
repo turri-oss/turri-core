@@ -7,3 +7,17 @@ func_id: supply-rules
 
 # old-exclusion
 Reading `z.md`, `a.md` and `concise-memento.md` each containing its stem surrounded by spaces and a final newline, excluding `concise-specs.md`, gives only a and z in that order with their stems as bodies.
+- :EnabledRuleFiles: with the same exclusion returns `a.md`, `z.md`.
+
+# matching-selection
+In a folder containing `z.md`, `a.md`, `B.md`, `concise-memento-examples.md`, `skip.md`, `ignore.MD` and `sub/nested.md`, each containing its stem, excluding `concise-specs-examples` and `skip.md` gives the same selection as excluding `concise-memento-examples.md` and `skip`.
+- :EnabledRuleFiles: returns exactly `B.md`, `a.md`, `z.md` in that order for each selection.
+- Loading each selection returns exactly `B`, `a`, `z` in that order, with matching bodies.
+
+# listing-without-bodies
+In a folder containing `stdlib.md` and an empty subdirectory named `notes.md`, :EnabledRuleFiles: without exclusions returns `notes.md`, `stdlib.md` in that order.
+
+***acceptance tests***
+
+# missing-folder
+For a nonexistent `rules` folder, :EnabledRuleFiles: and loading the rules each return an empty list.

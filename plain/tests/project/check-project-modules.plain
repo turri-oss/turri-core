@@ -7,3 +7,19 @@ func_id: check-project-modules
 
 # tip-gap-warning
 With conformance enabled and only `app` building on `core`, a scenario for `app:open` but no test requirements or scripts, checking `core` passes with a warning naming `app` and `app:open`.
+
+# warning-progression
+Checking the same `app.plain` alone and through its project passes at every stage with the same warnings for `app`.
+- Start with one scenario for `app:open`, no test requirements, no scripts, `experimental.agent-testing` false and conformance unset.
+- The only warning is the concatenation of `its scenarios are not tested - app:open` and `: conformance tests are off (conformance-tests: false, or unset). /conform in the chat turns them on, or conformance-tests: true in config.turri.yaml.`
+- Set `conformance-tests` true. The only warning names `app:open`, says `but no ***test reqs***` and asks for test requirements before `implement-conformance-testing-script`.
+- Add test requirements. The only warning names `app:open` and says `and ***test reqs*** but no conformance testing script`.
+- Add `run_conformance_tests_demo.sh` at the project root. No warnings remain.
+
+# agent-warning-progression
+With `experimental.agent-testing` true, checking the same `app.plain` with one scenario for `app:open` and no scripts passes at every stage.
+- With conformance false and no test requirements, the only warning names `app:open` and says `conformance tests are off`, not that prerequisites are missing.
+- Turn conformance on. The only warning names `app:open`, says `but no ***test reqs***` and omits `script`.
+- Add test requirements. No warnings remain.
+- Set `experimental.agent-testing` false in `config.turri.app.yaml`. The only warning names `app:open` and says `but no conformance testing script`.
+- Remove the module override. No warnings remain.

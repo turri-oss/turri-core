@@ -7,3 +7,11 @@ func_id: edit-settings-text
 
 # compact-role
 Removing the coding turn limit from `models: {coding: {model: p/c, thinking: low, turn-limit: 5}}` yields `models:` followed by `coding: p/c:low` indented two spaces, keeping the final newline.
+
+# unset-experiments
+Setting `experimental.agent-testing` false in `experimental: {minimal: true}` yields `experimental:` followed by `minimal: true` and `agent-testing: false`, each indented two spaces. Removing minimal leaves only agent-testing false under experimental. Removing that last flag removes the block.
+
+# normalize-on-block-edit
+Given `experimental: {minimal-chat: false, minimal-harness: true, agent-testing: false}`, setting agent-testing true replaces the old switches with minimal true and retains agent-testing true.
+- With explicit minimal false also present in the input, the same edit leaves minimal false instead.
+- Removing minimal from the original leaves only agent-testing false, with neither old switch.

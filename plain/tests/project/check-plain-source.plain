@@ -7,3 +7,31 @@ func_id: check-plain-source
 
 # own-counts
 Checking `app.plain` based on `core` passes with only its own spec `open`, bound to `tests/app/open.plain` with one conformance and zero acceptance scenarios.
+
+# repeated-link-target
+Check `hello.plain` with spec `greet` and `tests/hello/cases.plain` bound to it with conformance `prints` and acceptance `missing`. The spec and both scenarios use Markdown links labelled `the example` to the same existing root file `first.txt`. The source check passes with one scenario of each kind and no clashes.
+
+***acceptance tests***
+
+# unknown-section-spelling
+Check `hello.plain` with CRLF lines `***definitions***`, a blank line and `***NoPe:***`. The source check fails with `PlainSyntaxError`, no next step and exactly ``Plain syntax error: Syntax error at line 3 in module 'hello': Invalid section heading (`NoPe:`). Allowed headings: definitions, implementation reqs, test reqs, functional specs``.
+- Replace only `NoPe:` with `NoPe` and check again. The same failure has exactly `NoPe` in place of `NoPe:` and still no next step.
+
+# obsolete-test-section
+Check `hello.plain` with `***definitions***`, a blank line and `***conformance tests***`. The source check fails with `PlainSyntaxError` and exactly ``Plain syntax error: Syntax error at line 3 in module 'hello': The `conformance tests` section is not allowed in a module file; test scenarios live in test plain files.``
+- The next step is `hello.plain is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.`
+
+# obsolete-functional-bullet
+Check `hello.plain` with implementation requirements on lines 1–3, `***functional specs***` on line 5 and `- A task can be added.` on line 7 instead of a heading and body. The source check fails with `PlainSyntaxError` and exactly ``Plain syntax error: Syntax error at line 7 in module 'hello': Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.``
+- The next step names `hello.plain` and asks for conversion.
+
+# spec-and-acceptance-clash
+Check `hello.plain` where `greet` links `the example` to `first.txt` and acceptance `output` in `tests/hello/cases.plain` bound to `hello:greet` links that label to `second.txt`. Both files exist at the root.
+- The source check fails with `1 link text naming more than one file` and exactly one problem: `[the example] links first.txt and second.txt - one link text names one file in a module, its scenarios included: give each file a text of its own`.
+
+# all-link-clashes
+Check `hello.plain` with real Markdown links to root files `a.txt`, `b.txt` and `c.txt`. The source check fails with `3 link texts naming more than one file` and exactly three problems.
+- A definition links `zulu` to `c.txt`. An implementation requirement links `beta` to `b.txt`. A test requirement links `alpha` to `c.txt`.
+- Spec `greet` links `beta` to `a.txt`. Spec `wave` links `alpha` to `b.txt`.
+- In `tests/hello/cases.plain` bound to `hello:greet`, conformance `prints` links `zulu` to `a.txt` and `alpha` to `b.txt`. Acceptance `missing` links `alpha` to `a.txt`.
+- In order the problems begin `[alpha] links a.txt and b.txt and c.txt`, `[beta] links a.txt and b.txt`, `[zulu] links a.txt and c.txt`. Each ends ` - one link text names one file in a module, its scenarios included: give each file a text of its own`.

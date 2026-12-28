@@ -7,7 +7,7 @@
 
 - Allow one process-wide run. Use the first eight characters of a random UUID as its id. Subscribe to context model reports for the run's lifetime and remove its exit hook when it ends.
 - Each entry has `v: 1`, a UTC ISO timestamp `ts`, the run id `run` and a process-wide `seq` increasing from 1 across projects and runs.
-- `run.started` includes mode, client name, version, git commit and dirty state, process id, platform and Node version. `run.ended` reports wall-clock milliseconds since start in `ms`, in project encounter order. Neither entry carries placement. An unused run has no entries.
+- `run.started` includes mode, client name, version, git commit and dirty state, process id, platform and `node` equal to `process.versions.node` (not `process.version`). `run.ended` reports wall-clock milliseconds since start in `ms`, in project encounter order. Neither entry carries placement. An unused run has no entries.
 - Subscriptions persist across runs. Deliver synchronously in subscription order, once per listener identity, ignoring individual exceptions.
 
 ## route-event
@@ -33,13 +33,13 @@
 
 - For every history operation use `join(turriDirOf(resolve(project)), 'ledger')`. The input is a project, never a build directory. No search in cwd or parent. A missing directory is empty; directory listing errors propagate.
 - Sort `.jsonl` and `.jsonl.gz` filenames together in default JavaScript string order. Gunzip the latter, decode UTF-8 and split on LF. Skip unreadable files, blank lines and malformed JSON.
-- Before filtering, require only numeric `v` equal to 1 and string `kind`. A parsed JSON `null` throws on property access. Do not validate other fields; filtering a non-string job may throw.
+- The line format requires only a JSON object with `v` equal to the number 1 and `kind` a string. Keep its other fields unchanged. Apply query filters only to qualifying records.
 - Combine all supplied filters: exact run, present job starting with the requested prefix, membership in the kind list (empty matches none) and timestamp not lexically below the supplied date's ISO string.
 
 ## save-run
 
 - Create the resolved project state with its standard scratch ignore rules, then the same ledger directory as for reads. Use synchronous UTF-8 appends of one JSON entry plus LF. Name the file `<UTC run start ISO>-<run>-p<pid>.jsonl`, replacing colons and dots in the timestamp with hyphens.
-- Announce the first start before checking the project or opening the file. Only the default project requires recognition. Recheck a deferred default on every write, including end. When it qualifies, the on-disk start gets a fresh timestamp and another sequence number without a second announcement or replay.
+- Announce the first start before checking the project or opening the file. Require project recognition exactly when the resolved destination equals the resolved run default, regardless of routing source. Until recognized, create no scratch directory or ignore file and leave existing files untouched. Recheck a deferred default on every write, including end. When it qualifies, the on-disk start gets a fresh timestamp and another sequence number without a second announcement or replay.
 - For each subsequent entry, attempt storage before delivery. On storage failure warn once and disable further writes for this project and run. Use the `Error` message or string conversion as `<reason>`.
 - Open warning: `turri's ledger for <project> cannot be written: <reason>`
 - Later append warning: `turri's ledger for <project> cannot be written, and is not from now on: <reason>`

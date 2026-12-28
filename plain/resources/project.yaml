@@ -26,6 +26,18 @@ settings:
     unset: "the folder's .plain files"
     effect: next-regenerate
     projectOnly: true
+  - key: experimental.agent-testing
+    about: "let coding and conformance agents run and judge the full suites instead of testing scripts"
+    kind: boolean
+    unset: "false"
+    effect: next-pulse
+    personOnly: true
+  - key: experimental.minimal
+    about: "use the experimental minimal profile for chat, coding and conformance"
+    kind: boolean
+    unset: "false"
+    effect: next-message
+    personOnly: true
   - key: review
     about: "whether the code and its tests are reviewed once they pass"
     kind: boolean
@@ -361,6 +373,7 @@ keys:
   harnessModel: harness-model
   codingModel: coding-model
   judgeModel: judge-model
+  experimental: experimental
   review: review
   mutationTesting: mutation-testing
   allowToStopJobs: allow-to-stop-jobs
@@ -430,6 +443,11 @@ starterExample: |
 
   # Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter.
   review: false
+
+  # Experimental: a shorter chat brief and fewer tools for coding and conformance.
+  # experimental:
+  #   minimal: false
+  #   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts
 
   # Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),
   # to see that a test catches it - on a copy of the code, or in place and put back after.
@@ -1017,6 +1035,7 @@ settingsVocabulary:
   harnessKey: "harness-model"
   codingKey: "coding-model"
   judgeKey: "judge-model"
+  experimentalKey: "experimental"
   reviewKey: "review"
   mutationKey: "mutation-testing"
   stopKey: "allow-to-stop-jobs"
@@ -1092,6 +1111,10 @@ starterSettings:
   # Each active setting line takes its starter value.
   reviewIntro: "# Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter."
   reviewLine: "review: ${1}"
+  experimentsIntro: "# Experimental: a shorter chat brief and fewer tools for coding and conformance."
+  experimentsExample: "# experimental:"
+  minimalExample: "#   minimal: false"
+  agentTestingExample: "#   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts"
   mutationIntro: "# Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),"
   mutationScope: "# to see that a test catches it - on a copy of the code, or in place and put back after."
   mutationLine: "mutation-testing: ${1}"

@@ -7,3 +7,7 @@ func_id: inspect-setting
 
 # separate-limit
 A coding role with model p/c, thinking low and turn limit 5 reads as `p/c:low` for the role and 5 for its limit. Displaying the raw limit yields `5`.
+
+# experiments-by-scope
+With global `experimental: {minimal: true, agent-testing: false}`, project `experimental: {minimal-chat: false}` and app `experimental: {agent-testing: true}`, inspecting minimal and agent-testing returns respectively true and false globally, false and absent for the project, absent and true for app.
+- Raw project inspection gives false for `experimental.minimal`, displayed as `false`, and no value for `experimental.minimal-chat`. The project file stays unchanged.

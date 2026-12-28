@@ -8,5 +8,13 @@ func_id: read-history
 # inclusive-history
 For run `r`, job prefix `ab`, model turns since midnight UTC on 2026-01-01, :Ledger: returns job `ab2` at midnight from `a.jsonl.gz` then `ab3` one second later from `b.jsonl`, excluding `ab1` one second before midnight and `xy` at midnight.
 
+# mixed-history
+In a temporary project's `.turri/ledger`, create `b.jsonl` first and gzip `a.jsonl.gz` second. Both unfiltered and filtered reads keep the valid lines in filename then line order.
+- In each file write a version 1 model turn, the invalid lines below, a version 1 `future.kind` with extra text `kept`, then a version 1 model turn. Give these entries run `r`, ISO timestamp for midnight UTC at the start of 1 January 2026, including milliseconds and jobs `ab9`, `ab8`, `xy7` in A and `ab6`, `ab5`, `xy4` in B, with sequence numbers 9 down to 4 respectively.
+- In both files include separate lines for whitespace, truncated JSON, `null`, an empty array, an array containing a valid entry, `42`, `false`, a JSON string and an empty object. Include copies of the first turn missing version or kind, with version 2 or string `1`, and with null, numeric, boolean, array and object kinds.
+- End B with a record containing only numeric version 1 and kind `future.bare`.
+- Unfiltered history contains exactly the six complete entries in the stated order and the bare record unchanged.
+- Filtering by run `r`, job prefix `ab` and time since that midnight returns exactly `ab9`, `ab8`, `ab6`, `ab5`, preserving both unfamiliar entries and their extra text. Restricting that query to model turns returns only `ab9`, `ab6`.
+
 # independent-runs
 In an isolated workspace record and stop a run in configured A with planner failure `a1`. Create separately configured sibling B; its absolute .turri/ledger has no run files and history is empty. Record and stop three more independent runs in B, A, B with failures `b1`, `a2`, `b2`. After each run, each project's absolute .turri/ledger holds exactly one file per run directed there and no others. Read each file and compare with history filtered by run: start, that exact failure, end. Unfiltered histories contain exactly their own run ids and events, even with cwd outside both projects.

@@ -5,5 +5,8 @@ func_id: track-run
 
 ***conformance tests***
 
+# start-runtime
+In chat mode with a configured default project, recording a model turn synchronously delivers one run start then the turn. The start names the active run, mode `chat`, current process id and the exact running Node version without the initial `v`.
+
 # replace-run
 With TURRI_LEDGER set to `off`, :Ledger: recommends against recording but explicitly starting `first`, recording a model turn and starting `second` delivers start, turn and end for `first`. Stopping `first` again leaves `second` active with a different id.

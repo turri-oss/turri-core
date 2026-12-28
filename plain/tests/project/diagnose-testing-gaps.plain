@@ -6,4 +6,21 @@ func_id: diagnose-testing-gaps
 ***conformance tests***
 
 # first-missing-step
-With conformance enabled, one scenario for `app:open`, no test requirements and no scripts, :Project: names `app:open` and reports test requirements first, followed by the conformance testing script.
+With conformance enabled, agent testing off, one scenario for `app:open`, no test requirements and no scripts, :Project: names `app:open` and reports test requirements first, followed by the conformance testing script.
+- The summary is `scenarios not tested: no test reqs`. The guidance includes `then write the conformance testing script with the implement-conformance-testing-script skill`.
+
+# no-tests-due
+For each value of `experimental.agent-testing`, :Project: reports no gap for `app` without test requirements or scripts when conformance is off with a scenario for `app:open`, or on without scenarios.
+
+# script-only-gap
+With conformance on, agent testing off, a scenario for `app:open` and test requirements but no scripts, :Project: reports `conformance testing script` as the first and only missing step.
+- The summary is `scenarios not tested: no conformance testing script`. The guidance names `app:open` and `implement-conformance-testing-script`.
+- Adding only `run_conformance_tests_demo.sh` at the root clears the gap.
+- Removing the test requirements then leaves only `test reqs` missing, with no script instruction.
+
+# inherited-agent-gap
+With conformance on, project agent testing off and only `config.turri.core.yaml` setting `experimental.agent-testing` true, :Project: diagnoses `app` building on `core` with one inherited scenario for `core:open` and no scripts.
+- Without test requirements, the first and only missing step is `test reqs`. The summary is `scenarios not tested: no test reqs`.
+- The guidance names `app` and `core:open`, asks for the module's own test requirements and omits `script`.
+- With test requirements in `app`, there is no gap.
+- Adding `run_conformance_tests_demo.sh` at the root leaves both results unchanged.

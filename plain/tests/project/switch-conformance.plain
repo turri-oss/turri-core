@@ -7,3 +7,24 @@ func_id: switch-conformance
 
 # enable-project
 With conformance off in project configuration and no module overrides, enabling it for `app.plain` returns `config.turri.yaml` and both module and project report on.
+
+# enable-inherited-switch
+With `app` building on `core`, enabling conformance for `app.plain` changes only `config.turri.core.yaml` and returns that filename.
+- Project settings leave conformance unset and set `experimental.agent-testing` false. Only `core` has module settings, with conformance false and `experimental.agent-testing` true.
+- Before enabling, `app` and the project report conformance off. Afterwards both report on.
+- Effective agent testing for `app` stays on and for unrelated `other` stays off.
+
+# script-guidance
+With conformance on, :Project: returns identical chat guidance with the second argument omitted or false, matching :Prompts: rendering the bundled `chat/conformance-switch` with `on` true and `agentTesting` false.
+- It includes `They are on here (conformance-tests: true)`, `write it first, in that order - the test reqs, then the script with` and `implement-conformance-testing-script`.
+- It omits `Agents run the suites without testing scripts.`
+
+# agent-guidance
+With both arguments true, :Project: returns the full :Prompts: rendering of the bundled `chat/conformance-switch` with `on` and `agentTesting` true.
+- It includes `They are on here (conformance-tests: true)` and `Write test reqs before scenarios. Agents run the suites without testing scripts.`
+- It omits `implement-conformance-testing-script` and `then the script with`.
+
+# disabled-guidance
+With the first argument false and the second omitted, false or true, :Project: returns the same chat guidance as :Prompts: rendering the bundled `chat/conformance-switch` with `on` false and `agentTesting` false.
+- It includes `They are off here`, `turning them on is theirs alone` and `They decide, and turn them on with /conform`.
+- It includes neither `implement-conformance-testing-script` nor `Write test reqs before scenarios.`

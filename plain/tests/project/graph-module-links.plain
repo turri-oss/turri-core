@@ -6,7 +6,8 @@ func_id: graph-module-links
 ***conformance tests***
 
 # reverse-links
-For `app` importing `shared` and based on `core`, the graph links `app` to both and lists `app` as importer of `shared` and dependent of `core`.
+Graph `app.plain` importing `shared` from `template/shared.plain` and based on `core.plain`. Shared defines Money and supplies implementation requirements. Core exports Order and defines `start` with its own implementation requirements. App defines Cart from Order and Money and uses Cart in `fill-cart`. Enclose concept names in colons.
+- The graph has exactly app, core and shared in that order, without errors. App has only shared as import and only core as base. Shared lists only app as importer and core lists only app as dependent. All links name the corresponding module and absolute file; all other module link lists are empty.
 
 ***acceptance tests***
 

@@ -6,3 +6,6 @@ func_id: missing-command
 
 # warning-or-cause
 Given `bash: cargo: command not found` followed by `tests failed`, :Commands: identifies cargo for exit 127 but no missing tool for exit 1 or 0. Exit 69 with empty output gives an unnamed missing tool.
+
+# ordinary-failure
+For `python: No module named pip`, :Commands: reports no missing tool on exit 1 but an unnamed missing tool on exit 69 or 127. For `assertion failed` followed by `bash: cargo: command not found` and two blank lines, exit 1 identifies cargo and exit 0 reports no missing tool.

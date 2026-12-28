@@ -5,5 +5,8 @@ func_id: render-markdown
 
 ***conformance tests***
 
+# source-gaps
+For Markdown `"First\n\n\nSecond\n- one\n- two"`, rendering the parsed document and rendering its child blocks each return that exact string, with two blank lines between paragraphs and none before or between bullets.
+
 # render-link
 Rendering a Markdown bullet containing only a link labelled `A` to `t` gives a hyphen and space followed by the code span `[resource]A`.

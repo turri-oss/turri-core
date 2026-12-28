@@ -4,6 +4,12 @@ base: [plain]
 imports: [core]
 ---
 
+***definitions***
+
+- :BundledPromptFailure: of :Prompts: is the public error for a broken prompt installation or a mismatch between bundled templates and their callers.
+
+- :EnabledRuleFiles: of :Prompts: lists the rule filenames available to a chat after project exclusions.
+
 ***implementation reqs***
 
 - :Prompts: lives in src/prompts and uses package assets under genome/prompts, genome/rules and stdlib through the system and plain libraries.
@@ -12,18 +18,25 @@ imports: [core]
 
 - :Prompts: follows the [compatibility details](resources/annex/prompts.md) and :PromptsCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
 
+- :UnitTests: check the error boundary for bundled startup, inspection and supplied libraries, and first use after replacing a template and deleting its partial in a temporary folder.
+
 ***functional specs***
 
 # inspect-prompts
-:Prompts: loads a named Markdown template from the package or a supplied folder and reports its required text and flag values in first-use order, including both branches and all nested partials. It lists direct partials in source order, including repeats.
-- Invalid names, syntax, conflicting value kinds and recursive inclusions fail with the offending prompt and location or inclusion chain.
+:Prompts: reports a template's required text and flag values in first-use order across both branches and all nested partials. It lists direct partials in source order, including repeats.
+- Each library freezes its Markdown sources, including nested partials, at creation, before first use. The bundled library opens at module import from the running source or build's own prompts, independent of the working directory.
+- Failure to open the bundled library throws :BundledPromptFailure:. It preserves the original cause and reports the native prompt directory, cause and rebuild or reinstall instructions from :PromptsCatalogue:.
+- Supplied folders propagate file errors unchanged. Inspection in either library reports invalid names, missing templates, syntax errors, conflicting value kinds and recursive inclusions without wrapping, naming the prompt and any location or inclusion chain.
 
 # format-prompts
 :Prompts: fills a template with unescaped text, selecting passages by boolean flags and expanding partials with the same values. Missing, mistyped and unused values fail even for an unselected branch.
+- The bundled formatter wraps every lookup, parsing and rendering failure in :BundledPromptFailure:. Rendering through a supplied library propagates the original error instead.
 - Standalone controls and comments remove their lines. Standalone partials inherit indentation on every line and disappear when empty. Each expansion removes one final newline.
 
 # supply-rules
-:Prompts: reads a folder's Markdown rules in filename order, trims each body and appends the live stack catalogue to the standard library rule. Exclusions accept current and former concision names with or without the extension. An unreadable directory gives no rules.
+:EnabledRuleFiles: lists direct lowercase `.md` entries in lexicographic filename order, including extensions, without reading bodies.
+- :Prompts: loads exactly that selection in that order, returning extensionless names and trimmed bodies. It appends the live stack catalogue to the standard library rule.
+- Both operations accept exclusions with or without the extension, including former concision names. Both return empty lists for missing or unreadable folders. Loading propagates individual file errors.
 - Callers can request a count and token estimate or the complete authoring block in supplied order, empty for no rules.
 
 # describe-toolchains

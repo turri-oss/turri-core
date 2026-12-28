@@ -6,4 +6,11 @@ func_id: inspect-prompts
 ***conformance tests***
 
 # nested-inclusion
-Filling `questioning/note` with level low, first false, capped and hasCap true, cap text 2, breadth b and phases all includes `What the questions leave open: Decide what is left yourself,`.
+In a fresh process started in a temporary directory with a decoy `genome/prompts/questioning/note.md` containing only `wrong checkout`, filling the bundled `questioning/note` with level low, first false, capped and hasCap true, cap text 2, breadth b and phases all includes `What the questions leave open: Decide what is left yourself,`.
+
+# build-local-templates
+In an isolated package fixture with source and compiled public entries, the source prompt `fixture/version.md` says `checkout`, while its distributed copy says `build`. Import both entries before editing either file. Change the source text to `edited` before first use. The source entry renders `checkout` and the compiled entry renders `build`. In a new process the source entry renders `edited` and the compiled entry still renders `build`.
+
+# installation-cause
+Constructing :BundledPromptFailure: through the entry point with an error carrying `cannot read prompts` preserves that same object as cause.
+- Its name and full message match :PromptsCatalogue: with the package's native prompt directory including its trailing separator and `cannot read prompts`.

@@ -8,7 +8,9 @@ imports: [core]
 
 - :Ledger: lives in src/ledger and uses the project and context libraries, with type-only imports for plain and the agent runtime.
 
-- :Ledger: matches the declarations per file, exposing only the declared re-exports at the index.
+- :Ledger: exports exactly the declared values and types per file, including only the declared re-exports at the index.
+
+- :UnitTests: check the index's exact runtime exports and type-check queued jobs with either declared harness profile and with none.
 
 - :Ledger: follows the [ledger compatibility details](resources/annex/ledger.md) and :LedgerCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
 
@@ -19,12 +21,14 @@ imports: [core]
 
 # track-run
 :Ledger: recommends recording unless TURRI_LEDGER is exactly `off`. Explicit start always replaces the active run and exposes a fresh id until stopped.
-- Each project's first event announces the run there. Stop, replacement or process exit announces elapsed time to each project reached. A returned stop action affects only its own run.
+- Each destination's first event announces the run there with the running Node version without a leading `v`.
+- Stop, replacement or process exit announces elapsed time to each destination reached. A returned stop action affects only its own run.
 - Subscribers hear new entries with their project synchronously, even without storage, until unsubscribed. A failing subscriber cannot interrupt delivery.
 
 # route-event
 :Ledger: records events only during a run with a destination, masking secret values and attaching the current chat and work details.
-- The first available project wins: explicit placement, current work, current chat assignment, run default. Clearing a chat assignment restores fallback routing. The same resolved absolute project identifies storage and subscriber delivery.
+- The first available destination wins: explicit placement, current work in :Context:, assignment for the current :Context: chat, run default. Clearing a chat assignment restores fallback routing. The same resolved absolute path identifies storage and subscriber delivery.
+- Queued jobs retain the supplied harness profile (`standard` or `minimal`) through delivery, storage and history. An omitted profile stays absent.
 
 # record-model
 :Ledger: records model calls, turns, compactions, retries, stalls and stopped turns reported during a run, with available agent and job details.
@@ -36,13 +40,16 @@ imports: [core]
 # read-history
 :Ledger: reads a project's plain and compressed run files in filename then line order, combining exact run, job prefix, event kinds and inclusive start time filters.
 - History reads only `ledger` under the requested project's resolved state directory, never falling back to a parent or sibling ledger.
-- A missing directory gives no entries. Unreadable files, malformed JSON lines and unsupported versions are skipped. Unknown textual kinds remain readable.
+- A missing directory gives no entries. Unreadable files are skipped.
+- With or without filters, each line stands alone. Only JSON objects with numeric version 1 and a string event kind qualify, including unfamiliar kinds. No other fields are required.
+- Blank lines, malformed JSON, nulls, arrays, primitives and objects missing or failing either requirement never interrupt later entries.
 
 # save-run
 :Ledger: appends one file per run and project, announcing the start before storage and delivering subsequent entries after the write attempt.
 - An explicit project uses its own `.turri/ledger`, following project state relocation only for a configured build into a strict ancestor. Opening, appending, compression and pruning use that same directory and the destination project's retention budget. Projects sharing a parent do not share history or affect one another's retention.
 - After the start announcement, each successful append is visible to a synchronous history read from that entry's subscriber, including the first failure, provider error and run end. Disabled or failed storage does not suppress delivery.
-- A default folder that is not a project stays untouched. Once it becomes a project, recording there begins with a fresh start entry without repeating the announcement or replaying events.
+- If :Project: does not recognize the run's default folder, :Ledger: leaves it untouched through stop, including when explicit placement, work or chat assignment resolves to that folder. Subscribers still receive start, events and end. A different explicit destination needs no project marker.
+- Once the deferred folder becomes a project, the next event, even the run end, starts its file with a fresh start entry for the same run. Subscribers hear no second start and earlier events are not replayed.
 - A storage failure warns once and disables further writes for that project in this run without stopping delivery.
 
 # limit-history

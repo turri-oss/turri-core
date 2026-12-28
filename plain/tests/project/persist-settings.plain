@@ -7,3 +7,15 @@ func_id: persist-settings
 
 # isolated-writes
 Writing review true globally and review false for module app in an empty project returns and stores `review: true` and `review: false` respectively, each with a final newline. Project text stays empty.
+
+# save-empty-toolchains
+Writing an empty toolchains list to an empty project returns and stores `toolchains: []` followed by LF. Both individual inspection and a fresh project read give an empty list. Removing the setting leaves no toolchains value.
+
+# save-experimental-block
+Start with `experimental: {minimal-harness: false, minimal-chat: true}` followed by LF. Project reads give minimal true without changing the file. Saving review false leaves the original line intact.
+- Saving `experimental.agent-testing` false writes only minimal true and agent-testing false in the experimental block, with neither old switch. Review remains false.
+- Unsetting minimal leaves agent-testing false. Unsetting agent-testing then leaves only review false.
+
+# module-edit-keeps-session
+With session minimal true and agent-testing true, save both flags false for app. Both app file values read false in isolation, both session overrides remain true and app still uses both true.
+- Saving project minimal false also leaves the session intact. Explicitly dropping only the session minimal override gives app minimal false and agent-testing true. The saved app file stays unchanged.

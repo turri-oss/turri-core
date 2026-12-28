@@ -7,3 +7,13 @@ func_id: render-starter-settings
 
 # starter-levels
 For harness p/h, coding p/c and strong p/s, starter YAML names p/h:medium and p/c:low and comments out judge-model p/s:high. Seven cores give three parallel jobs.
+
+# optional-experiments
+Rendering harness p/h, coding p/c and strong p/s gives active `toolchains: []` and no active experimental setting. The consecutive example lines are exactly:
+- `# experimental:`
+- `#   minimal: false`
+- `#   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts`
+Removing the leading `# ` from each gives both flags explicitly false.
+
+# global-identifiers
+With global `harness-model: p/h:high`, `coding-model: p/c:low` and `models: {chat: custom/chat, coding: custom/code:medium}`, the global pair is `custom/chat` and `custom/code`, without thinking levels.

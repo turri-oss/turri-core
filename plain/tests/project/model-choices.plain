@@ -7,3 +7,6 @@ func_id: model-choices
 
 # retain-version
 Taking only the identifier from `p/m:0` with the `:low` suffix and inheriting it into `:high` formats as `p/m:0` followed by `:high`.
+
+# fill-missing-thinking
+Inheriting from `p/h:medium` gives `custom/chat:medium` for `custom/chat`, but `custom/chat:high` for `custom/chat:high`. Extracting the identifier alone from either gives `custom/chat`.

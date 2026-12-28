@@ -5,6 +5,12 @@ func_id: read-scenarios
 
 ***conformance tests***
 
+# source-resource-records
+Read `tests/m/examples.plain` from disk with four binding lines for m:go, conformance marker on line 5, `# ok` on line 6, `Read [Yes](docs/yes.txt).` on line 7, two blank lines, `Done.` on line 10, acceptance marker on line 11, `# bad` on line 12 and `Reject [No](docs/no.txt).` on line 13. Both linked files exist under the sole search folder beside `tests`.
+- The sole conformance scenario `ok` at line 6 has exact text `"Read [Yes](docs/yes.txt).\n\n\nDone."` and resources `[{"text":"Yes","target":"docs/yes.txt"}]`.
+- The sole acceptance scenario `bad` at line 12 has exact text `"Reject [No](docs/no.txt)."` and resources `[{"text":"No","target":"docs/no.txt"}]`.
+- Both parsed scenarios have empty variable lists.
+
 # literal-heading
 With four frontmatter lines, a conformance section on line 5 and `ok` on line 6, a backtick-fenced block containing `# raw` is the literal body of the sole scenario `ok` at line 6.
 

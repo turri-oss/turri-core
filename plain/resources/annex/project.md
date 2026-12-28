@@ -38,7 +38,8 @@
 - For module, directory and script paths, accept only trimmed nonblank strings. Accept only actual booleans for switches, plus exact `ask` for `sentinel`. Accept exactly `copy` or `in-place` for `testing-scripts-run-on`, and `auto` or `module` for `pulse-mode`.
 - Require integers of at least 1,000 for `compact-at`, 1 for `parallel-jobs`, `max-specs-per-pulse` and `max-lines-per-pulse`, and 0 for `ledger-keep` and `cache-keep`.
 - Require a finite positive number for `command-timeout`. Accept finite nonnegative turn limits and round to the nearest integer, ties toward positive infinity.
-- From a `rules-off` array keep strings verbatim. From a `toolchains` array keep trimmed nonblank strings. Apply the latter rule to `agent-env.files` and `agent-env.vars`, also accepting a single string for either. Include both lists only if at least one is nonempty.
+- From a `rules-off` array keep strings verbatim. From a `toolchains` array keep trimmed nonblank strings, returning `[]` even when none survive. An absent or non-array value yields `undefined`. Apply the trimming rule to `agent-env.files` and `agent-env.vars`, also accepting a single string for either. Include both environment lists only if at least one is nonempty.
+- In `experimental`, return only literal booleans for `minimal` and `agent-testing` (typed `agentTesting`); if neither is valid return `undefined`. For raw and typed mapping reads, discard `minimal-harness` and `minimal-chat`; only if `minimal` is absent and at least one former value is boolean, supply their boolean OR. This affects nested edits and inspection, not the bytes read.
 - Return a deep copy on every read. Cache only regular files by supplied path, requiring unchanged size, modification time in milliseconds and inode. Apply the directory inventory's age and eviction rules to this separate 64-entry cache.
 
 ## select-settings-module
@@ -53,14 +54,14 @@
 
 - Register overrides by resolved root. Replace the entire entry with a shallow copy excluding undefined properties; an empty entry removes the registration.
 - Use the first registered root for which the relative path is empty or is neither absolute nor prefixed by `..`. Return an empty object without a match.
-- Overrides replace whole properties. Drop a property from the matched root, removing the registration if empty.
+- Overrides replace whole properties except `experimental`, which overlays just the supplied flags. Drop a property from the matched root, removing the registration if empty. For `dropConfigOverride(folder, 'experimental', experiment)` drop only `minimal` or `agentTesting`; remove the group when empty. The caller releases the corresponding override on an explicit project edit, not a module edit; the file writer alone clears none.
 
 ## layer-settings
 
 - Migrate before layering. Ignore global `module`, `build-into` and `capture-from`. If no defined global value remains, keep the project snapshot unchanged. Otherwise omit undefined properties from the merged result.
 - Read the named module directly. Exclude `module`, `build-into`, `capture-from`, `harness-model`, `parallel-jobs`, `rules-off`, `compact-at`, `ledger-keep`, `debug`, `cache-keep` and the entire `models.chat` entry from its contribution.
 - Defined higher-layer values win. Replace the harness choice as a whole; merge coding and judge choices by part. Merge `models` by role and part, including limits. A module supplying only excluded chat settings over absent `models` leaves an empty mapping.
-- When both layers supply `toolchains` or either environment list, combine each list separately, keeping first occurrences in lower-layer-first order. Apply session replacements last.
+- When both layers supply `toolchains` or either environment list, combine each list separately, keeping first occurrences in lower-layer-first order. Apply session replacements last. At each layer merge `experimental` by flag, not as a block. Empty toolchains do not clear inherited entries. `agentTestingFor` is true only for effective `experimental.agentTesting === true`.
 - For memento settings, fall back to project settings only on module selection errors. Resolve `test-dir` or `tests` against the enclosing project of the absolute memento path. Default cache retention is 4,096 MB.
 
 ## runtime-settings
@@ -163,7 +164,7 @@
 - Use the global folder or resolved project folder. Create parent directories for global writes or when either path option is supplied. Otherwise adopt only legacy module files.
 - Reuse a present file unless forced. Replace the first literal top-level line for each model and its immediately following lines matching `^\s+\S`. Prepend missing model lines in harness, coding order.
 - For a fresh project file, including forced replacement, take settings from a `config.yaml` mapping. Normalize underscores, skip nullish values and `harness-model`, `coding-model`, `model`. Report carried entries in source mapping order, not schema or output order; render them in their starter slots using block YAML for mappings. Report unknown keys separately in their original spellings.
-- Update differing, defined `models.chat` and `models.coding` choices to the selected pair without losing turn limits. For a project deferring to global models, comment out only the first active top-level line for each model, not the role choices.
+- Replace differing defined `models.chat` and `models.coding` choices with `<harness>:medium` and `<coding>:low`, including the levels even where absent or different before. Preserve limits and leave limit-only entries alone. This explicit reselection is distinct from ordinary model resolution. With `modelsFromGlobal` on a project, replace the first active line for each top-level model with the catalogue's `globalComment` using the key and displayed global file path, not the commented-out selection. Do not comment out roles.
 - For project paths apply `capture-from` before `build-into`. Replace the first `# key:` example line with the raw setting or use the normal text edit if absent. Ignore both options globally.
 - Return all report fields, including undefined path options.
 
@@ -348,7 +349,7 @@
 ## switch-conformance
 
 - A file's effective switch must be strictly `true`. For the project, check project settings first, then module configurations until one enables testing. An exception in either query yields `false`.
-- Render `chat/conformance-switch` with a boolean `on`.
+- Render `chat/conformance-switch` with both booleans `on` and `agentTesting` (second defaults to false), even when off. The bundled template contract in the prompts annex applies.
 - When enabling for a target, use its own or inherited configuration only if the existing file defines the switch. In that case adopt legacy files, reselect the filename and edit its UTF-8 text with the settings editor. Return the written filename.
 - Otherwise use the project settings writer and return `config.turri.yaml`.
 
@@ -370,20 +371,20 @@
 
 ## require-testing-scripts
 
-- Check the unit path first and the conformance path only when requested. Only `undefined` means missing; do not check the filesystem or the off marker.
+- The explicit `requireTestScripts` guard takes paths, not module policy. Check the unit path first and the conformance path only when requested. Only `undefined` means missing; do not check the filesystem or the off marker.
 - Raise `MissingTestScriptError` with `moduleName` and `kind`, including that kind's discovery note when defined.
 - The conformance-disabled copy retains the unit path, notes and run mode, omits preparation and conformance paths and sets `conformanceOff` to `true`.
 
 ## plan-scenarios
 
-- List absent or empty test requirements first, then a missing conformance script. Use the pinned configuration or the source's configuration owner. Derive the project root from the build path when supplied, otherwise from the source project.
+- List absent or empty test requirements first, then a missing conformance script only if agent testing is off. Use the pinned configuration or the source's configuration owner. Derive the project root from the build path when supplied, otherwise from the source project.
 - For missing requirements, search imports depth first in declaration order. Strip one leading `./`; look beside each source before the original template directories. Skip unreadable, missing and repeated files.
 - The first `stdlib/<kind>/<stack>` with kind other than `lang` and stack other than `common` determines the stack. Recommend `stdlib/<kind>/conformance/<stack>` only if its packaged `.plain` file exists. Otherwise recommend the module's own test requirements.
-- Always end with the scenarios step, regardless of the switch or existing tests. Show `<test-directory>/<module>/<func-id>.plain` with the test directory relative to the project, using `.` for the root. Prefix the three-step explanation only for plans with multiple steps.
+- Always end with the scenarios step, regardless of the switch or existing tests. Show `<test-directory>/<module>/<func-id>.plain` with the test directory relative to the project, using `.` for the root. Prefix the three-step explanation only for plans with multiple steps in script mode.
 
 ## diagnose-testing-gaps
 
-- Return `undefined` when testing is off, no functional spec has scenarios or both prerequisites are present.
+- Return `undefined` when testing is off, no functional spec has scenarios or all applicable prerequisites are present. In agent mode treat the script step as inapplicable regardless of discovery, omitting it from steps, notes and instructions.
 - Include specs with either scenario kind, inherited before local. Label each `<module>:<id>` using the item's module or the target as fallback. Show the first three labels and the count remaining, if any.
 - Missing test requirements take precedence. Include the script step after them only when the script is also missing. When only the script is missing, append its discovery note if defined.
 
@@ -391,7 +392,7 @@
 
 - Preserve the caller's filename. On the resolved path check the `.plain` extension, existence and test-path refusal in that order.
 - Parse by basename with resolved template directories and the configured test root. Allow zero functional specs and missing test plain files.
-- Across all allowed section items and both scenario kinds, group linked targets by link text. Report every text naming multiple distinct targets, sorting the texts and each target list.
+- Across all allowed section items and both scenario kinds, group each `linked_resources` object's `target` by its `text` (an absent list contributes nothing). These are not `resources` tuples. Report every text naming multiple distinct targets, sorting the texts and each target list.
 - On success keep own specs in parser order. For each, keep bindings matching both module and id in entry order. Display file paths relative to the project determined from the first template directory.
 - Preserve a thrown error's name and message. For other thrown values use `Error` and the value's string form. Suggest conversion only for the language's outdated functionality hint or a diagnostic containing `is not allowed in a module file; test scenarios live in test plain files`.
 
@@ -428,7 +429,7 @@
 
 - Language defaults start with `null` definition and module. Index each visible definition by concept and absolute `file:line`. Use its own path or language module lookup, skipping missing files. Keep the definition text without declared names. The first visible definition wins resolution.
 - Include only local items, in this order: definitions, implementation requirements, test requirements, functional specs. Exclude imported list nodes. Use trimmed rendered list Markdown or the rendered functional body tokens. Identify each item by absolute file and one-based starting line.
-- Only definitions declare names. List mentioned concepts once in text order, excluding names the item declares. Default and unknown concepts resolve to `null`. Append item ids to the matching concepts' use lists.
+- Only definitions declare names. The two lists from `extractConceptsFromDefinition` are declarations and syntax errors, not declarations and uses. Mentions come from the text itself. List mentioned concepts once in text order, excluding names the item declares. Default and unknown concepts resolve to `null`. Append item ids to the matching concepts' use lists.
 - Preserve resource links in node order, with the language's resolved resource path or `null`.
 - After Liquid expansion, match the trimmed first rendered line without a leading list marker (`^[-*+]\s+`), or `# <id>` for specs and scenarios. Keep the parsed line if it contains that text or the text is empty. Otherwise use the first source line containing the text, falling back to the parsed line.
 - Shift each parsed link line by the change in its item's starting line. If the shifted line lacks `](target)`, search for that literal from the corrected item start.
@@ -438,4 +439,4 @@
 - Each functional item starts with a `null` test file and empty scenario lists. Use test discovery order, deduplicating by absolute path across all roots before placement. Judge placement by the bound module's effective test root, not the first scan root. Failed discovery yields no test files.
 - Parse files independently with project template directories and empty options. On parse failure retain the absolute path, error, `null` binding and empty lists.
 - For parsed files retain the binding and scenario text with corrected source lines even if placement fails. A placement error takes precedence over a missing functional spec.
-- Link valid files to the first functional item matching both module and id. Each successful binding replaces that item's file and both scenario lists rather than merging them.
+- For a well-placed but unmatched binding use `unboundFile` from the catalogue and `item: null`. Link valid files to the first functional item matching both module and id. Each successful binding replaces that item's file and both scenario lists rather than merging them.

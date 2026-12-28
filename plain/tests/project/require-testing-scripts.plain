@@ -6,4 +6,13 @@ func_id: require-testing-scripts
 ***conformance tests***
 
 # unit-only-copy
-Disabling conformance on paths `u`, `c`, `p` for unit, conformance and preparation leaves only `u` and the off marker on the copy. The copy meets unit-only requirements for `app` and the original retains all three paths.
+Disabling conformance on paths `u`, `c`, `p` for unit, conformance and preparation leaves only `u` and the off marker on the copy. The copy meets unit-only requirements for `app` and the original retains all three paths. The original meets both requirements even when none of the paths exists on disk.
+
+***acceptance tests***
+
+# unit-first
+With `experimental.agent-testing` true, directly checking both script requirements for `app` with neither path and unit discovery note `unit missing` raises a missing unit script error for `app` including `unit missing` and `implement-unit-testing-script`.
+- Checking only the unit requirement with the same inputs raises the same error.
+
+# explicit-conformance-request
+With `experimental.agent-testing` true, directly requesting both scripts for `app` on a conformance-disabled copy of paths `u`, `c`, `p` raises a missing conformance script error for `app` naming `implement-conformance-testing-script`.

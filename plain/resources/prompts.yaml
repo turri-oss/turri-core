@@ -1,7 +1,11 @@
 # Numbered slots are substitutions in order, not template tags. Patterns include delimiters and flags.
 promptTemplates:
   # Locate bundled templates and restrict the names accepted in paths and tags.
-  packageRelativeDirectory: '../../genome/prompts/'
+  sourceRelativeDirectory: '../../genome/prompts/'
+  compiledRelativeDirectory: '../genome/prompts/'
+  errorName: PromptError
+  installationFailure: 'turri could not use its prompts in ${1}: ${2}. Check that the core and its prompts match. Rebuild the core (npm run build) or reinstall the package, then restart turri.'
+  missingTemplate: 'prompt ${1}: missing from the prompt snapshot'
   promptNamePattern: '/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/'
   valueNamePattern: '/^[A-Za-z][A-Za-z0-9_]*$/'
   escapedOpeningOrTagPattern: '/\\\{\{|\{\{(!--[\s\S]*?--|[^{}]*)\}\}/g'

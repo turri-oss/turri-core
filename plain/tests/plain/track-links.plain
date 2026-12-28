@@ -6,7 +6,9 @@ func_id: track-links
 ***conformance tests***
 
 # keep-target
-A functional spec linking `Guide` to an existing `docs/start.md` records one resource with label `Guide` and relative target `docs/start.md`.
+With real files `docs/start.md` and `docs/api.md` under the sole search folder, a module has implementation bullets `- Read [Guide](docs/start.md).` and `- Use Node.` and a functional body `See [API](docs/api.md) then [Guide](docs/start.md).`
+- In both the parsed source and the marshalled :ModuleTree:, the first bullet has exactly `[{"text":"Guide","target":"docs/start.md"}]` and the second omits the resource list.
+- The functional spec in both results has exactly `[{"text":"API","target":"docs/api.md"},{"text":"Guide","target":"docs/start.md"}]` in the resource field declared for that result. Check the actual records, not a collected inventory.
 
 ***acceptance tests***
 

@@ -6,7 +6,10 @@ func_id: parse-module
 ***conformance tests***
 
 # entry-contract
-A consumer of the :Plain: entry point finds exactly the declared runtime names and can use every declared type and value with its captured signature and return shape. Compare against the captured entry declarations, not the implementation's export list.
+A consumer of the :Plain: entry point finds exactly the declared runtime names and can use every declared type and value with its captured signature and return shape. Compare against the captured entry declarations, not the implementation's export list. Check the full set of runtime names separately from type-only exports and check signatures in both directions without casts. Direct file exports absent from the declared entry are not entry exports.
+
+# body-spacing
+Parsing a real `m.plain` with implementation bullet `- Use Node.` and a single functional spec `go` with body `"First\n\n\nSecond\n- one\n- two"` returns that exact Markdown including both blank lines. Its resources, conformance scenarios and acceptance scenarios are all present as empty lists.
 
 # ordinary-inheritance
 Given bottom, middle based only on bottom, and top based only on middle, each defining `go` with its own module name as body, parsing top without tests returns direct bases `[middle]`, local `go` with body `top` and inherited `go` entries with origins and bodies `bottom` then `middle`. The tree has no test file mapping.

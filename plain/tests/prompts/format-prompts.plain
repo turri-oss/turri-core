@@ -7,3 +7,22 @@ func_id: format-prompts
 
 # raw-text
 Filling `rules/plain-rules` with rules text `<a>&` ends with `<a>&` and `</plain-rules>` on consecutive lines without a trailing newline.
+
+***acceptance tests***
+
+# malformed-bundled-template
+In a temporary package copy add `fixture/broken.md` to the bundle before import. Its entire text is three opening braces. Import succeeds. Formatting `fixture/broken` through that copy's public entry throws its exported :BundledPromptFailure: with an ordinary error as cause. Both messages contain `fixture/broken` and `three braces`; the outer message includes the full cause message and that copy's native prompts folder.
+
+# invalid-bundled-name
+Formatting `Rules.md` through the package entry point throws an instance of its exported :BundledPromptFailure:.
+- Its cause is an ordinary error with message `prompt "Rules.md": a prompt is named by its path in its folder, lowercase, without .md`.
+- Its name and full diagnostic match :PromptsCatalogue: with the installed package's native prompt directory including its trailing separator and that cause message.
+
+# absent-bundled-template
+Formatting `rules/no-such-authoring-rule` through the package entry point throws :BundledPromptFailure: with an ordinary error as cause, not a filesystem error.
+- The cause message is `prompt rules/no-such-authoring-rule: missing from the prompt snapshot`.
+
+# wrong-bundled-value
+Formatting `rules/plain-rules` with boolean true for rules throws the entry point's :BundledPromptFailure:.
+- The cause is an ordinary error with message `prompt rules/plain-rules: rules is a text, a string - given a boolean`.
+- The full diagnostic matches :PromptsCatalogue: with the installed prompt directory and that cause message.

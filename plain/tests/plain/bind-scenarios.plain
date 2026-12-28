@@ -8,6 +8,16 @@ func_id: bind-scenarios
 # merge-by-binding
 In the test root under m, z.plain and a.plain bind to m:a with conformance ids last and first respectively. Parsing m with that root named `tests` beside m.plain attaches first then last to a. The tree's test file mapping has exactly `tests/m/a.plain` and `tests/m/z.plain` as keys, both bound to module `m` and func-id `a`.
 
+# disk-discovery
+A temporary entry folder contains `tests/m/z.plain`, `tests/m/a.plain`, `tests/m/a/first.plain`, `tests/m/skip.txt` and `other/b.plain`. Discovering test files under `tests/m`, a missing folder and `other`, in that order, returns exactly four pairs.
+- Their relative names in order are `tests/m/a.plain`, `tests/m/z.plain`, `tests/m/a/first.plain`, `other/b.plain`.
+- Each pair starts with the corresponding absolute native path and ends with that slash-separated name.
+
+# bound-resource-records
+In a temporary entry folder, `m.plain` defines `go` with implementation bullet `- Use Node.` and body `Open.`. Files `docs/yes.txt` and `docs/no.txt` exist there. File `tests/m/examples.plain` binds to m:go with conformance `ok` and acceptance `bad`. Parse `m.plain` using the entry folder for template search and its `tests` folder as test root.
+- The sole conformance body is `"Read [Yes](docs/yes.txt).\n\n\nDone."`; the sole acceptance body is `"Reject [No](docs/no.txt)."`.
+- The returned `go` has exactly those scenarios in their respective lists, with unchanged ids and literal body strings. Their resource lists are exactly `[{"text":"Yes","target":"docs/yes.txt"}]` and `[{"text":"No","target":"docs/no.txt"}]` respectively, in the declared bound scenario field. Neither scenario carries a heading line or variable list.
+
 # basename-outside-cwd
 In a temporary directory distinct from the unchanged working directory, `hello.plain` defines `greet` and `examples/hello/greet.plain` binds scenario `welcome` to hello:greet. Parse the basename `hello.plain` with that temporary directory as the sole template directory and its absolute `examples` path as test root. The test file mapping is exactly `{"examples/hello/greet.plain":{"module":"hello","func_id":"greet"}}`, with forward slashes and no parent prefix.
 
