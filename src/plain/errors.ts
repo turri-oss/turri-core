@@ -1,4 +1,5 @@
-// :Plain: func-id: parse-module
+// Error classes for the plain language library.
+
 export class PlainSyntaxError extends Error {
   constructor(message: string) {
     super(message);
@@ -6,7 +7,6 @@ export class PlainSyntaxError extends Error {
   }
 }
 
-// :Plain: func-id: parse-module
 export class UnsupportedBase64Content extends Error {
   constructor(message: string) {
     super(message);
@@ -14,7 +14,6 @@ export class UnsupportedBase64Content extends Error {
   }
 }
 
-// :Plain: func-id: parse-module
 export class ModuleDoesNotExistError extends Error {
   constructor(message: string) {
     super(message);
@@ -22,7 +21,6 @@ export class ModuleDoesNotExistError extends Error {
   }
 }
 
-// :Plain: func-id: parse-module
 export class MissingFunctionalitiesError extends Error {
   constructor(message: string) {
     super(message);
@@ -30,7 +28,6 @@ export class MissingFunctionalitiesError extends Error {
   }
 }
 
-// :Plain: func-id: import-templates
 export class ImportedModuleWithFunctionalitiesError extends Error {
   constructor(message: string) {
     super(message);
@@ -38,7 +35,6 @@ export class ImportedModuleWithFunctionalitiesError extends Error {
   }
 }
 
-// :Plain: func-id: bind-scenarios
 export class MissingTestPlainFileError extends Error {
   constructor(message: string) {
     super(message);
@@ -46,7 +42,6 @@ export class MissingTestPlainFileError extends Error {
   }
 }
 
-// :Plain: func-id: select-context
 export class InvalidFridArgument extends Error {
   constructor(message: string) {
     super(message);
@@ -54,7 +49,6 @@ export class InvalidFridArgument extends Error {
   }
 }
 
-// :Plain: func-id: expand-source
 export class InvalidLiquidVariableName extends Error {
   constructor(message: string) {
     super(message);

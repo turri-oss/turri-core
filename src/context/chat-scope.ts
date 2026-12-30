@@ -1,3 +1,6 @@
+// Chat scope tracking across asynchronous work and loaded library copies.
+// func-id: track-chat
+
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /**
@@ -11,20 +14,16 @@ export interface ChatScope {
   readonly asking: Set<() => void>;
 }
 
-/**
- * One store for the whole process. pi loads an extension through its own module loader when it is given a path rather
- * than a factory - an older turri installed into every pi - and that copy of this module must find the same chat.
- */
-const STORE = Symbol.for("turri.chat-scope");
-const scope: AsyncLocalStorage<ChatScope> = ((globalThis as Record<symbol, unknown>)[STORE] ??=
-  new AsyncLocalStorage<ChatScope>()) as AsyncLocalStorage<ChatScope>;
+const CHAT_SCOPE_KEY = Symbol.for("turri.chat-scope");
+const globalScope = globalThis as Record<symbol, AsyncLocalStorage<ChatScope> | undefined>;
+const chatStorage: AsyncLocalStorage<ChatScope> = (globalScope[CHAT_SCOPE_KEY] ??= new AsyncLocalStorage<ChatScope>());
 
 /** The chat this code runs for - undefined outside every chat: the command line, a test. */
 export function currentChat(): ChatScope | undefined {
-  return scope.getStore();
+  return chatStorage.getStore();
 }
 
 /** Run `work` for `chat`: what it starts, and what that starts, is the chat's. */
 export function inChat<T>(chat: ChatScope, work: () => T): T {
-  return scope.run(chat, work);
+  return chatStorage.run(chat, work);
 }

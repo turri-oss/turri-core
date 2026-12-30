@@ -1,41 +1,53 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+// Plain authoring rule discovery, loading, formatting and token summary.
+// func-id: supply-rules
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { stdlibCatalogue } from "../plain/index.ts";
 import { formatPrompt } from "./prompts.ts";
 
+function normalizeRuleName(name: string): string {
+  return name.replace(/\.md$/, "").replace(/^concise-specs(?=-|$)/, "concise-memento");
+}
+
 /** The minimal chat lists the same enabled rules the full prompt loads, without reading their bodies. */
 export function ruleFiles(rulesDir: string, off: readonly string[] = []): string[] {
+  let entries: string[];
   try {
-    // A project's config.turri.yaml can leave rules out (rules-off): by name, with or without .md.
-    // Older projects may still use the former names of the three concision rules.
-    const left = new Set(off.map((name) => name.replace(/\.md$/, "").replace(/^concise-specs(?=-|$)/, "concise-memento")));
-    return readdirSync(rulesDir)
-      .filter((entry) => entry.endsWith(".md") && !left.has(basename(entry, ".md")))
-      .sort();
+    entries = readdirSync(rulesDir);
   } catch {
     return [];
   }
+  const excluded = new Set(off.map(normalizeRuleName));
+  return entries.filter((entry) => entry.endsWith(".md") && !excluded.has(entry.slice(0, -3))).sort();
 }
 
+/**
+ * The ***plain authoring rules.
+ *
+ * These are loaded in full into every session's system prompt. They are large - around
+ * 40k tokens - and that is the deliberate trade: a rule the model has to decide to go and
+ * read is a rule it can skip, and these govern every memento this project writes.
+ */
 export function loadRules(rulesDir: string, off: readonly string[] = []): Array<{ name: string; content: string }> {
-  return ruleFiles(rulesDir, off).map((entry) => {
-    const name = basename(entry, ".md");
-    const content = readFileSync(join(rulesDir, entry), "utf8").trim();
-    // The standard library's rule carries what is in it, read from the templates themselves.
-    return { name, content: name === "stdlib" ? [content, stdlibCatalogue()].filter(Boolean).join("\n\n") : content };
+  const files = ruleFiles(rulesDir, off);
+  return files.map((file) => {
+    const name = file.slice(0, -3);
+    let content = readFileSync(join(rulesDir, file), "utf8").trim();
+    if (name === "stdlib") {
+      content = [content, stdlibCatalogue()].filter(Boolean).join("\n\n");
+    }
+    return { name, content };
   });
 }
 
 /** The block appended to the system prompt. Identical every turn, so it stays cacheable. */
 export function formatRulesBlock(rules: Array<{ name: string; content: string }>): string {
   if (rules.length === 0) return "";
-
-  const body = rules.map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`).join("\n\n");
-
-  return formatPrompt("rules/plain-rules", { rules: body });
+  const formatted = rules.map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`).join("\n\n");
+  return formatPrompt("rules/plain-rules", { rules: formatted });
 }
 
 export function rulesSummary(rules: Array<{ name: string; content: string }>): string {
-  const chars = rules.reduce((total, rule) => total + rule.content.length, 0);
+  const chars = rules.reduce((sum, rule) => sum + rule.content.length, 0);
   return `${rules.length} rules, ~${Math.round(chars / 4000)}k tokens`;
 }

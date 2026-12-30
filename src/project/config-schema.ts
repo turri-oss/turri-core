@@ -1,3 +1,6 @@
+// Configuration schema types, constants and text helper.
+// func-id: [model-choices, read-settings-file]
+
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
@@ -61,7 +64,7 @@ export interface ProjectConfig {
    */
   review?: boolean;
   /** Experimental features, off unless explicitly enabled. */
-  experimental?: { minimal?: boolean; agentTesting?: boolean };
+  experimental?: { minimal?: boolean; agentTesting?: boolean; mementoSearch?: boolean };
   /**
    * Whether the coding agent and the reviewer have can_it_fail: a bug put in the code for one run of the unit tests,
    * to see that a test catches it - on a copy, or in place and put back after. Unset: true.
@@ -141,11 +144,10 @@ export interface ProjectConfig {
    */
   rulesOff?: string[];
   /**
-   * Tokens of conversation - what an agent has done, past its instructions - after which an agent that keeps its
-   * session through a job is compacted between turns. The project's alone. Unset: 100k.
+   * Project-wide extra between-turn threshold in tokens (integer at least 1000).
+   * Zero (default) leaves compaction to pi's native policy alone.
    */
   compactAt?: number;
-  /** The most functional specs the planner puts in one pulse. Unset: 3. A module's own file wins. */
   /** How work is cut into pulses: `auto` (default) or `module` (one whole pulse per module, skipping the planner). */
   pulseMode?: PulseMode;
   maxSpecsPerPulse?: number;
@@ -156,7 +158,10 @@ export interface ProjectConfig {
    * (paths from the project root), and the `vars` named, from the environment turri was started in. A module's own are
    * added to the project's.
    */
-  agentEnv?: { files: string[]; vars: string[] };
+  agentEnv?: {
+    files: string[];
+    vars: string[];
+  };
   /**
    * Folders of this machine an agent's commands may read beside the system's and the toolchains turri finds itself: a
    * toolchain installed somewhere unusual. A module's own are added to the project's.
@@ -226,8 +231,10 @@ export const CONFIG_KEYS = {
   models: "models",
   turnLimit: "turn-limit",
   commandTimeout: "command-timeout",
-} as const satisfies Record<keyof ProjectConfig, string>;
+} as const;
 
 export function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }

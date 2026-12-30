@@ -8,7 +8,9 @@ imports: [core]
 
 - :Project: lives in src/project and uses js-yaml, the system, plain and prompts libraries and the bundled genome and stdlib assets. It loads no agent runtime.
 
-- :Project: matches the declarations per file, exposing only the declared re-exports at the index.
+- :Project: matches the declarations per file, exposing only the declared re-exports at the index. Match every SDK declaration's parameter names and JSDoc exactly in emitted declarations, including file-opening types, the named module requirements type and functions following private helpers. Keep the machine needs result shared with :System:.
+
+- :Project: limits cognitive complexity to 15 per function for setting input parsing, starter writing, project opening, build isolation and testing script discovery. Split decision branches without changing behaviour or raising baseline allowances.
 
 - :Project: follows the [project compatibility details](resources/annex/project.md) and :ProjectCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
 
@@ -29,7 +31,8 @@ imports: [core]
 
 # read-settings-file
 :Project: returns an independent typed settings snapshot for one YAML file, accepting underscore spellings and ignoring unsupported or mistyped values. Missing, unreadable, malformed and non-mapping files yield empty settings.
-- An explicit empty toolchains list stays empty, distinct from absence. Experimental minimal mode and agent testing are separate optional booleans. In the absence of `minimal`, either former `minimal-harness` or `minimal-chat` switch being on selects it. Reading those switches leaves the file intact.
+- An explicit empty toolchains list stays empty, distinct from absence. Experimental minimal mode, agent testing and memento search are independent optional booleans. In the absence of `minimal`, either former `minimal-harness` or `minimal-chat` switch being on selects it. Reading those switches leaves the file intact.
+- The compaction threshold accepts zero or a whole number of at least 1,000 tokens. Absence leaves the threshold unspecified for inheritance.
 
 # select-settings-module
 :Project: lists transitive bases in discovery order and selects a module's own settings file before any base file. Without its own, it selects the sole configured base, reports competing bases as an error or selects none. An asynchronous pin overrides selection even when it selects none.
@@ -37,10 +40,13 @@ imports: [core]
 
 # session-settings
 :Project: replaces or clears a project's in-memory overrides, exposes them to folders in that project and drops individual overrides without editing files. The first registered enclosing project wins.
-- A caller can release just the experimental flag the person changed, keeping its sibling and all unrelated overrides. Saving a module setting does not release a project-wide override.
+- A caller can release just the experimental flag the person changed at project scope, keeping both other flags and all unrelated overrides. Saving a module setting does not release a project-wide override.
 
 # layer-settings
-:Project: overlays project settings on global defaults, then the named module and finally session overrides. Project-wide controls resist module overrides; toolchains and environment grants accumulate. Each experimental flag inherits independently through all four layers, including explicit false. Both default to off. :Project: reports whether agent testing is effective for a given memento. For a memento, :Project: uses the selected module or falls back to project settings on selection errors and resolves the test directory from the project root.
+:Project: overlays project settings on global defaults, then the named module and finally session overrides. Project-wide controls resist module overrides; toolchains and environment grants accumulate. Each experimental flag inherits independently through all four layers, including explicit false. All three default to off. :Project: reports whether agent testing is effective for a given memento. For a memento, :Project: uses the selected module or falls back to project settings on selection errors and resolves the test directory from the project root.
+
+- Memento search is independent of pulse mode, review, mutation testing and conformance tests.
+- A project threshold of zero overrides a positive global threshold. With neither set, the default is zero: pi manages native compaction for the model's context window without an additional between-turn threshold.
 
 # runtime-settings
 :Project: returns a skill's effective harness or coding model, command timeout in milliseconds and project debug flag. Skills and project timeouts respect the pinned module; environment choices take priority for timeout and debugging.
@@ -59,34 +65,41 @@ imports: [core]
 
 # settings-catalogue
 :Project: lists editable settings with descriptions, value constraints, defaults on removal, scope and effect timing, looks them up by normalized key and describes accepted input. Rule exclusions offer supplied names or the host's bundled rules.
-- Only the person can change `experimental.minimal` and `experimental.agent-testing`. Both accept boolean input and removal at project, module and global scope.
+- The `base-folder` help distinguishes initial contents from new files copied to unused paths from the same folder before the coding agent starts on later code pulses. It explains that turri never writes to the folder, overwrites existing files or restores removed copies, and that applying edits, deletions or a folder switch requires regeneration from scratch.
+- Each listing and individual lookup returns independent mutable descriptors and options, including role entries. Rule choices preserve supplied order without sharing mutable state with the caller's list. Changes to results cannot affect other entries, subsequent calls or their accepted inputs.
+- Only the person can change `experimental.minimal`, `experimental.agent-testing` and `experimental.memento-search`. All three accept boolean input and removal at project, module and global scope.
+- Memento search selects focused task prompts and read-only searchable memento snapshots for coding and conformance agents on newly queued pulses.
+- The project-wide compaction setting offers zero for native compaction alone and positive thresholds for additional between-turn compaction.
 
 # parse-setting-input
-:Project: interprets typed setting input as removal, a value of the requested kind or an explanatory error. It checks model notation and, when given a model lookup, availability.
+:Project: interprets typed setting input as removal, a value of the requested kind or an explanatory error. For compaction it accepts zero or a whole number of at least 1,000, distinguishing zero from removal. It checks model notation and, when given a model lookup, availability. Parsing against a fresh lookup accepts only its own choices, regardless of edits to earlier results.
 
 # inspect-setting
-:Project: extracts a raw setting from YAML, displays values and reads one typed setting from the requested project, module or global file without inheritance. Missing values return no result; unknown keys, forbidden scope combinations and incompatible values raise distinct errors.
+:Project: extracts a raw setting from YAML, displays values and reads one typed setting from the requested project, module or global file without inheritance. Explicit false and zero remain visible. Missing values return no result; unknown keys, forbidden scope combinations and incompatible values raise distinct errors.
+- Raw inspection returns the stored compaction value without validation. Typed inspection accepts only numeric zero or an integer of at least 1,000; any other present value raises `config-invalid`. Other numeric settings retain their finite-number check.
 
 # edit-settings-text
-:Project: sets or removes one YAML setting in place, inserting new settings below commented examples when present. Nested edits rewrite the enclosing block, preserving sibling values and separating each model from its turn limit. Rewriting the experimental block replaces former switches with the current minimal setting unless removed. Removing its last value removes the block.
+:Project: sets or removes one YAML setting in place, inserting new settings below commented examples when present. Nested edits rewrite the enclosing block, preserving every sibling value (including false) and separating each model from its turn limit. Rewriting the experimental block replaces former switches with the current minimal setting unless removed. Removing its last value removes the block.
 
 # clean-settings-text
 :Project: removes unknown top-level settings and their attached comments, renaming obsolete keys or dropping them beside replacements. Unparseable or non-mapping text stays intact.
 
 # persist-settings
-:Project: reads exact settings text by scope and writes a setting to the current filename, returning the resulting text. Missing files read as empty; global writes create missing folders.
+:Project: reads exact settings text by scope and writes a setting to the current filename, returning the resulting text. Missing files read as empty; global writes create missing folders. Unsetting an experimental flag restores inheritance for that flag alone. Writing a file never clears session overrides.
 
 # setting-overrides
-:Project: explains which role, project and module settings would take precedence over an edit, in that order, accounting for its scope and additive grants.
+:Project: explains which role, project and module settings would take precedence over an edit, in that order, accounting for its scope and additive grants. For experiments, project and module advice names only settings that specify the same flag, including explicit false. Sibling flags alone do not override it.
 
 # setting-options
 :Project: offers sorted project-relative choices for module, directory, testing script and dotenv settings, including the default test directory even when absent.
 
 # render-starter-settings
-:Project: supplies default model choices and memory-independent parallelism based on available cores, renders annotated starter YAML for a model set and returns the effective global model pair only when both identifiers resolve. The starter shows both experimental switches as commented examples, off.
+:Project: supplies default model choices and memory-independent parallelism based on available cores, renders annotated starter YAML for a model set and returns the effective global model pair only when both identifiers resolve. The starter shows all three experimental switches as commented examples, off, explains memento search and sets the compaction threshold to zero with an explanation of native compaction.
+- The commented `base-folder` example explains the initial copy, which additions later code pulses pick up before the agent starts, what stays untouched and when to regenerate from scratch, as in the setting's help.
 
 # write-starter-settings
-:Project: writes starter settings for a project or globally and reports destination, reuse, carried and skipped keys and path options. Existing files retain unrelated settings unless forced; active chat and coding choices follow the selected pair. A project can defer its top-level model pair to global settings. Each model comment then names the displayed global file and explains local override, without a local choice. The global identifiers and thinking levels remain effective in a new project.
+:Project: writes starter settings for a project or globally and reports destination, reuse, carried and skipped keys and path options. Fresh files use the annotated starter defaults unless carried settings replace them. Existing files retain unrelated settings unless forced; active chat and coding choices follow the selected pair.
+- Global inheritance applies to fresh, forced and reused project files. It removes both active top-level model settings and leaves a comment for each naming the displayed global file and explaining local override. Subsequent global changes to either identifier or thinking level take effect without rewriting the project.
 - A fresh or forced project starter carries recognized non-null settings from `config.yaml` under their commented examples, preserving blocks and normalizing underscores to hyphens. Reusing a current file imports nothing.
 - The returned key-value pairs follow legacy source order, independent of schema and template order. For `prepare-environment-script`, `unittests-script`, `conformance-tests-script` in that order, the report keeps that order. Unknown keys retain their original spellings and order in the skipped list.
 - Null values and legacy `model`, `harness-model` and `coding-model` appear in neither list. The selected pair replaces active chat and coding choices including thinking, writing medium and low respectively even on previously level-less entries. Turn limits and other roles survive.
@@ -223,7 +236,7 @@ imports: [core]
 
 # discover-testing-scripts
 :Project: finds each testing script by effective configuration before searching the project root and then `test_scripts/`. It returns the configured run location and notes about missing, unsafe or ambiguous choices, even when a fallback succeeds.
-- With no applicable module configuration, automatic discovery excludes scripts claimed by other modules.
+- With no applicable module configuration, a missing-path note names the active project filename directly before `names` and the configured path, never a hypothetical module file. Automatic discovery excludes scripts claimed by other modules.
 
 # require-testing-scripts
 :Project: requires no unit, preparation or conformance script for modules using agent testing, even if scripts are configured. In script mode a unit script comes first and a conformance script is required only when requested.
@@ -238,14 +251,14 @@ imports: [core]
 
 # check-plain-source
 :Project: checks a module with its imports, bases and test files, accepting modules without functional specs and specs without scenarios. Success lists bases and each own spec's bound files and scenario counts by kind.
-- Usage errors reject wrong extensions, absent files and test paths. Parse errors retain the original diagnostic and suggest conversion only for recognised obsolete constructs. An unknown heading, even with a trailing colon, keeps its spelling, line and ordered allowed headings without conversion advice.
+- Usage errors reject wrong extensions, absent files and test paths. Parse errors retain the original diagnostic and suggest conversion only for the previous functionality syntax hint or a test section forbidden in a module. Use the checked file's basename alone in the :ProjectCatalogue: conversion advice, even for an absolute input path. An unknown heading, even with a trailing colon, keeps its spelling, line and ordered allowed headings without conversion advice.
 - Across all section items, functional specs and both kinds of bound scenarios, :Project: compares the labelled targets in the actual :Plain: tree. Repeating a label for one target is valid. A label with distinct targets fails the check; every conflict names the label and all its targets.
 
 # check-plain-targets
-:Project: checks a single file or sorted direct `.plain` entries of a directory, then appends one combined placement failure per affected project. A test directory returns only a usage failure.
+:Project: checks a single file or sorted direct `.plain` entries of a directory, then appends one combined placement failure per affected project. A test directory returns only a usage failure. For misplaced tests the failure type is the singular or plural count description, not a generic error with a separate message. Name the affected test roots and list each misplaced file and remedy once in discovery order.
 
 # format-plain-checks
-:Project: renders checks as pass or failure lines, with aligned scenario summaries and warnings on success or indented diagnostics and next steps on failure.
+:Project: renders checks as pass or failure lines, with aligned scenario summaries and warnings on success or indented diagnostics and next steps on failure. A placement failure puts the count description on the failure line after the test roots, followed directly by the indented problems.
 
 # check-project-modules
 :Project: extends language checks for one module or a target set with a failure for ambiguous configuration inheritance and warnings for testing gaps, missing seed folders and build destination problems.

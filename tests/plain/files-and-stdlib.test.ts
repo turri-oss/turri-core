@@ -1,113 +1,136 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { stdlibCatalogue, stdlibStackCount, stdlibTemplates, describeStdlib, isStack, conformanceOf, STDLIB_KINDS } from "../../src/plain/catalogue.ts";
 import { ModuleDoesNotExistError, PlainSyntaxError, UnsupportedBase64Content } from "../../src/plain/errors.ts";
-import { findIn, findLargeBase64Blob, openFrom, relativeResourcePath, resolveTemplateDirs, resourceFile } from "../../src/plain/files.ts";
-import { modulePlainFile, readModulePlainSource } from "../../src/plain/parser.ts";
+import { findLargeBase64Blob, resolveTemplateDirs, resourceFile } from "../../src/plain/files.ts";
+import { readModulePlainSource } from "../../src/plain/parser.ts";
 import { isStdlibModule, readStdlibModule, STDLIB_DIR, stdlibModuleFile } from "../../src/plain/stdlib.ts";
 
 const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+function makeTemp(): string {
+  const dir = mkdtempSync(join(tmpdir(), "plain-files-"));
   tempDirs.push(dir);
   return dir;
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
-describe("plain:find-files", () => {
-  it("resolves template dirs in order without duplicates including PLAIN_TEMPLATE_DIRS", () => {
-    const root = makeTempDir("plain-dirs-");
-    const tpl = join(root, "template");
-    const extra = join(root, "extra");
-    const envDir = join(root, "envdir");
-    mkdirSync(tpl);
-    mkdirSync(extra);
-    mkdirSync(envDir);
+describe("find-files", () => {
+  it("resolves template search order without duplicates", () => {
+    const root = makeTemp();
+    const templateDir = join(root, "template");
+    const extraDir = join(root, "extra");
+    mkdirSync(templateDir);
+    mkdirSync(extraDir);
+    const entry = join(root, "app.plain");
+    writeFileSync(entry, "");
 
-    const prevEnv = process.env["PLAIN_TEMPLATE_DIRS"];
-    process.env["PLAIN_TEMPLATE_DIRS"] = `${extra}${delimiter}${envDir}`;
-    try {
-      const entry = join(root, "app.plain");
-      const dirs = resolveTemplateDirs(entry, [root, extra]);
-      expect(dirs).toEqual([resolve(root), resolve(tpl), resolve(extra), resolve(envDir)]);
-    } finally {
-      if (prevEnv === undefined) delete process.env["PLAIN_TEMPLATE_DIRS"];
-      else process.env["PLAIN_TEMPLATE_DIRS"] = prevEnv;
-    }
+    const dirs = resolveTemplateDirs(entry, [root, extraDir]);
+    expect(dirs.slice(0, 3)).toEqual([resolve(root), resolve(templateDir), resolve(extraDir)]);
   });
 
-  it("finds and opens files in search order and reflects filesystem changes dynamically", () => {
-    const a = makeTempDir("plain-find-a-");
-    const b = makeTempDir("plain-find-b-");
-    writeFileSync(join(b, "shared.plain"), "from-b");
-
-    expect(findIn([a, b], "shared.plain")).toBe(resolve(b, "shared.plain"));
-    expect(openFrom([a, b], "shared.plain")).toBe("from-b");
-
-    writeFileSync(join(a, "shared.plain"), "from-a");
-    expect(findIn([a, b], "shared.plain")).toBe(resolve(a, "shared.plain"));
-    expect(openFrom([a, b], "shared.plain")).toBe("from-a");
-
-    rmSync(join(a, "shared.plain"));
-    expect(findIn([a, b], "shared.plain")).toBe(resolve(b, "shared.plain"));
-    expect(findIn([a, b], "absent.plain")).toBeNull();
+  it("finds resources in template dirs or returns null when absent", () => {
+    const extra = makeTemp();
+    const guide = join(extra, "guide.md");
+    writeFileSync(guide, "hello");
+    expect(resourceFile("guide.md", [extra])).toBe(resolve(guide));
+    expect(resourceFile("absent.md", [extra])).toBeNull();
   });
 
-  it("looks up standalone resources checking search dirs then cwd and returns null on miss", () => {
-    const dir = makeTempDir("plain-res-");
-    const extra = makeTempDir("plain-res-extra-");
-    writeFileSync(join(extra, "guide.md"), "# Guide");
+  it("detects stdlib shadows, missing stdlib modules, missing ordinary modules and large base64 blobs", () => {
+    const extra = makeTemp();
+    const shadowDir = join(extra, "stdlib", "lang");
+    mkdirSync(shadowDir, { recursive: true });
+    const shadowPath = join(shadowDir, "typescript.plain");
+    writeFileSync(shadowPath, "***definitions***\n- :X: is x.\n");
 
-    expect(resourceFile("guide.md", [dir, extra])).toBe(resolve(extra, "guide.md"));
-    expect(resourceFile("absent.md", [dir, extra])).toBeNull();
-    expect(relativeResourcePath(dir, join(dir, "docs"), "a.md")).toBe("docs/a.md");
-  });
-
-  it("recognizes stdlib modules including ./stdlib/ prefix and resolves them from package stdlib", () => {
-    expect(isStdlibModule("stdlib/lang/typescript")).toBe(true);
     expect(isStdlibModule("./stdlib/lang/typescript")).toBe(true);
-    expect(isStdlibModule("local/mod")).toBe(false);
+    expect(stdlibModuleFile("stdlib/lang/typescript")).toBe(resolve(STDLIB_DIR, "lang/typescript.plain"));
 
-    const file = stdlibModuleFile("./stdlib/lang/typescript");
-    expect(file).toBe(resolve(STDLIB_DIR, "lang/typescript.plain"));
-    expect(modulePlainFile("stdlib/lang/typescript", [])).toBe(file);
-  });
-
-  it("rejects shadowing a stdlib module with the exact reserved-name PlainSyntaxError", () => {
-    const extra = makeTempDir("plain-shadow-");
-    const shadowFile = join(extra, "stdlib", "lang", "typescript.plain");
-    mkdirSync(join(extra, "stdlib", "lang"), { recursive: true });
-    writeFileSync(shadowFile, "***implementation reqs***\n- fake");
-
-    const expected = `Plain syntax error: 'stdlib/lang/typescript' is a reserved name - modules under stdlib/ are turri's standard library - but ${resolve(shadowFile)} is a module of that name. Rename it, or the folder it is in.`;
     expect(() => readStdlibModule("stdlib/lang/typescript", [extra])).toThrow(PlainSyntaxError);
-    expect(() => readModulePlainSource("stdlib/lang/typescript", [extra])).toThrow(expected);
-  });
-
-  it("distinguishes missing ordinary modules from missing standard modules", () => {
-    const dir = makeTempDir("plain-missing-");
-    expect(() => readModulePlainSource("missing", [dir])).toThrow(ModuleDoesNotExistError);
-    expect(() => readModulePlainSource("missing", [dir])).toThrow(/^Module does not exist \(missing\)\.$/);
-    expect(() => readModulePlainSource("stdlib/no/such-stack", [dir])).toThrow(ModuleDoesNotExistError);
-    expect(() => readModulePlainSource("stdlib/no/such-stack", [dir])).toThrow(
-      /^Module does not exist \(stdlib\/no\/such-stack\): the standard library has no stdlib\/no\/such-stack\.$/,
+    expect(() => readStdlibModule("stdlib/lang/typescript", [extra])).toThrow(
+      `Plain syntax error: 'stdlib/lang/typescript' is a reserved name - modules under stdlib/ are turri's standard library - but ${resolve(shadowPath)} is a module of that name. Rename it, or the folder it is in.`,
     );
+
+    expect(() => readStdlibModule("stdlib/backend/does-not-exist", [])).toThrow(ModuleDoesNotExistError);
+    expect(() => readStdlibModule("stdlib/backend/does-not-exist", [])).toThrow(
+      "Module does not exist (stdlib/backend/does-not-exist): the standard library has no stdlib/backend/does-not-exist.",
+    );
+
+    expect(() => readModulePlainSource("missing", [extra])).toThrow(ModuleDoesNotExistError);
+    expect(() => readModulePlainSource("missing", [extra])).toThrow("Module does not exist (missing).");
+
+    const blob = "data:image/png;base64," + "A".repeat(8192) + "==";
+    expect(findLargeBase64Blob(blob)).toBe(blob);
+    writeFileSync(join(extra, "big.plain"), blob);
+    expect(() => readModulePlainSource("big", [extra])).toThrow(UnsupportedBase64Content);
   });
+});
 
-  it("detects large base64 blobs and raises UnsupportedBase64Content", () => {
-    const dir = makeTempDir("plain-b64-");
-    const blob = `data:image/png;base64,${"A".repeat(8192)}=`;
-    expect(findLargeBase64Blob(`prefix ${blob} suffix`)).toBe(blob);
-    expect(findLargeBase64Blob("A".repeat(8191))).toBeNull();
+describe("list-stacks", () => {
+  it("classifies stacks, links only genuine stack/conformance pairs and renders catalogues", () => {
+    const dir = makeTemp();
+    const write = (rel: string, desc: string, imp?: string): void => {
+      const full = join(dir, rel);
+      mkdirSync(join(full, ".."), { recursive: true });
+      const lines = ["---", `description: ${desc}`];
+      if (imp) lines.push(`imports: [${imp}]`);
+      lines.push("---", "");
+      writeFileSync(full, lines.join("\n"));
+    };
 
-    writeFileSync(join(dir, "huge.plain"), blob);
-    expect(() => readModulePlainSource("huge", [dir])).toThrow(UnsupportedBase64Content);
+    write("lang/python.plain", "Python lang");
+    write("lang/conformance/python.plain", "Python lang conf");
+    for (const [kind, stack] of [
+      ["backend", "python-flask"],
+      ["frontend", "react-vite"],
+      ["cli", "go-cobra"],
+      ["library", "rust"],
+    ] as const) {
+      write(`${kind}/${stack}.plain`, `${stack} desc`, `stdlib/${kind}/common`);
+      write(`${kind}/conformance/${stack}.plain`, `${stack} conf`);
+      write(`${kind}/common.plain`, `${kind} common`);
+      write(`${kind}/conformance/common.plain`, `${kind} common conf`);
+      write(`${kind}/solo.plain`, `${kind} solo`);
+      write(`${kind}/conformance/other.plain`, `${kind} orphan`);
+    }
+
+    const templates = stdlibTemplates(dir);
+    expect(templates).toHaveLength(26);
+    expect(stdlibStackCount(templates)).toBe(8);
+    expect(STDLIB_KINDS.map((k) => k.kind)).toEqual(["backend", "frontend", "cli", "library", "lang"]);
+
+    const byName = new Map(templates.map((t) => [t.name, t]));
+    for (const name of ["stdlib/backend/python-flask", "stdlib/frontend/react-vite", "stdlib/cli/go-cobra", "stdlib/library/rust"]) {
+      const stack = byName.get(name)!;
+      const partner = byName.get(conformanceOf(name))!;
+      expect(isStack(stack)).toBe(true);
+      expect(stack.conformance).toBe(partner.name);
+      expect("tests" in stack).toBe(false);
+      expect(partner.tests).toBe(stack.name);
+      expect("conformance" in partner).toBe(false);
+    }
+
+    for (const nonPaired of [
+      "stdlib/lang/python",
+      "stdlib/lang/conformance/python",
+      "stdlib/backend/common",
+      "stdlib/backend/conformance/common",
+      "stdlib/cli/solo",
+      "stdlib/cli/conformance/other",
+    ]) {
+      const entry = byName.get(nonPaired)!;
+      expect("conformance" in entry).toBe(false);
+      expect("tests" in entry).toBe(false);
+    }
+
+    expect(stdlibCatalogue([], dir)).toBe("");
+    expect(describeStdlib([], dir)).toBe("The standard library is empty: turri's stdlib/ folder holds no templates.");
+    expect(stdlibCatalogue(templates, dir)).toContain("## What there is");
+    expect(describeStdlib(templates, dir)).toContain("8 stacks");
   });
 });

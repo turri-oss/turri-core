@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import { compactIfDue, keepCompacted } from "../../src/agent/compaction.ts";
+import { compactIfDue, keepCompacted, DEFAULT_COMPACT_AT } from "../../src/agent/compaction.ts";
+import { ask } from "../../src/agent/pi.ts";
+import { onModelEvent } from "../../src/context/activity.ts";
 
 /** A session as compaction sees it: how big its context is, its instructions, and compact itself. */
 function session(tokens: number | null, systemPrompt = "") {
@@ -17,6 +19,42 @@ function session(tokens: number | null, systemPrompt = "") {
 }
 
 describe("compacting an agent's work between turns", () => {
+  it("leaves a large conversation to pi by default and records its automatic compaction once", async () => {
+    const { stub, compacted } = session(220_000);
+    keepCompacted(stub, { instructions: "Keep the decisions.", atTokens: DEFAULT_COMPACT_AT });
+    const events: unknown[] = [];
+    const stop = onModelEvent((event) => events.push(event));
+    const listeners = new Set<(event: unknown) => void>();
+    Object.assign(stub, {
+      subscribe(listener: (event: unknown) => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      async prompt() {
+        for (const send of listeners) {
+          send({ type: "compaction_start", reason: "threshold" });
+          send({
+            type: "compaction_end",
+            reason: "threshold",
+            aborted: false,
+            result: { tokensBefore: 220_000, usage: { input: 500, output: 30, cacheRead: 0, cacheWrite: 0, cost: { total: 0.01 } } },
+          });
+        }
+      },
+    });
+    try {
+      await ask(stub, "Continue.");
+    } finally {
+      stop();
+    }
+    expect(compacted).toEqual([]);
+    expect(events).toEqual([
+      expect.objectContaining({ kind: "turn" }),
+      expect.objectContaining({ kind: "call", usage: expect.objectContaining({ input: 500, output: 30, cost: 0.01 }) }),
+      expect.objectContaining({ kind: "compaction" }),
+    ]);
+  });
+
   it("sums up the work once the conversation passes the threshold, with what its role has to keep", async () => {
     const { stub, compacted } = session(150_000);
     keepCompacted(stub, { instructions: "Keep every problem raised.", atTokens: 100_000 });

@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkModule } from "../../src/project/module-check.ts";
 import { baseFiles, MissingBaseFolderError } from "../../src/project/base-folder-config.ts";
-import { baseFolderDrift, baseOfCodebase, inCodebaseOf, readBaseRecord, seedFromBaseFolder } from "../../src/codebase/base-folder.ts";
+import { baseFolderDrift, baseOfCodebase, inCodebaseOf, readBaseRecord, refreshBaseFolder, seedFromBaseFolder } from "../../src/codebase/base-folder.ts";
 import { createJobRegistry } from "../../src/pulses/jobs.ts";
 import { recordHistory } from "../../src/codebase/lineage.ts";
 import { createWorkLoop, describeDrift, type JobRunner } from "../../src/pulses/loop.ts";
@@ -88,17 +88,69 @@ describe("a base folder", () => {
     expect(baseFiles(join(dir, "existing"))).toEqual([".gitignore", "assets/logo.svg", "src/main.py"]);
   });
 
-  it("is seeded by the work loop before the codebase's first pulse, and only then", async () => {
+  it("brings new models into the next pulse without replacing the work of earlier pulses", async () => {
     const { ran, run } = runner();
     const loop = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run });
     await loop.bringUp("app.plain");
     await loop.drain();
     expect(ran[0]).toEqual({ module: "app", files: ["assets/logo.svg", "src/main.py"] });
-    // A later pulse starts from what the last one left, not from the folder again.
-    file("app.plain", app(["Say hello.", "Say goodbye."]));
+    const model = "public/models/characters/Mage.glb";
+    const bytes = Buffer.from([0x67, 0x6c, 0x54, 0x46, 0, 0xff, 13, 10]);
+    mkdirSync(dirname(join(dir, "existing", model)), { recursive: true });
+    writeFileSync(join(dir, "existing", model), bytes);
+    const build = codeOf("app");
+    const plain = join(dir, "app.plain");
+    const main = join(build, "src", "main.py");
+    writeFileSync(main, "# generated\n");
+    rmSync(join(build, "assets", "logo.svg"));
+    file("app.plain", app(["Say hello.", `Show ${model}.`]));
+    expect(describeDrift(loop.drift("app.plain"))).toContain("next code pulse");
+    expect(existsSync(join(build, model))).toBe(false);
     await loop.bringUp("app.plain");
     await loop.drain();
-    expect(ran[1]!.files).toEqual(["app.py", "assets/logo.svg", "src/main.py"]);
+    expect(ran[1]!.files).toEqual(["app.py", model, "src/main.py"]);
+    expect(readFileSync(join(build, model))).toEqual(bytes);
+    expect(readFileSync(main, "utf8")).toBe("# generated\n");
+    expect(inCodebaseOf(join(dir, "existing", model), build, plain)).toBe(model);
+    expect(baseFolderDrift(build, plain)).toBeUndefined();
+  });
+
+  it("keeps collisions and other base folder drift visible when bringing in a new file", async () => {
+    const { run } = runner();
+    const loop = createWorkLoop({ registry: createJobRegistry({ maxRunning: 1 }), cwd: dir, planner: false, run });
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    file("existing/app.py", "# from the folder\n");
+    file("existing/assets/logo.svg", "<svg>changed</svg>");
+    file("existing/assets/icon.png", "png");
+    file("app.plain", app(["Say hello.", "Show the icon."]));
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    const build = codeOf("app");
+    expect(readFileSync(join(build, "app.py"), "utf8")).not.toContain("from the folder");
+    expect(baseOfCodebase(build)?.files).toEqual(["assets/icon.png", "assets/logo.svg", "src/main.py"]);
+    rmSync(join(dir, "existing", "app.py"));
+    expect(baseFolderDrift(build, join(dir, "app.plain"))).toContain("from scratch");
+    file("existing/assets/logo.svg", "<svg/>\n");
+    expect(baseFolderDrift(build, join(dir, "app.plain"))).toBeUndefined();
+    file("existing/assets/icon.png", "changed");
+    expect(baseFolderDrift(build, join(dir, "app.plain"))).toContain("from scratch");
+  });
+
+  it("skips new files behind a link in the codebase and ignores a different base folder", () => {
+    const build = codeOf("app");
+    const plain = join(dir, "app.plain");
+    seedFromBaseFolder(build, plain, "app");
+    const outside = join(dir, "outside");
+    mkdirSync(outside);
+    symlinkSync(outside, join(build, "public"), process.platform === "win32" ? "junction" : "dir");
+    file("existing/public/model.glb", "model");
+    refreshBaseFolder(build, plain);
+    expect(existsSync(join(outside, "model.glb"))).toBe(false);
+    file("another/new.txt", "new");
+    file("config.turri.yaml", "base-folder: another\n");
+    refreshBaseFolder(build, plain);
+    expect(existsSync(join(build, "new.txt"))).toBe(false);
   });
 
   it("reaches a module built on the codebase that started from it as that codebase finished it - changed files and all", async () => {
@@ -117,6 +169,13 @@ describe("a base folder", () => {
     // What it started from comes up with the code: the app's agents are told of the base folder too.
     expect(baseOfCodebase(codeOf("app"))).toEqual({ folder: "existing", files: ["assets/logo.svg", "src/main.py"] });
     expect(readFileSync(join(dir, "existing", "src", "main.py"), "utf8")).toBe("print('hello')\n");
+    file("existing/assets/icon.png", "png");
+    file("app.plain", app(["Say hello.", "Show the icon."], "core"));
+    await loop.bringUp("app.plain");
+    await loop.drain();
+    expect(ran.at(-1)?.files).toContain("assets/icon.png");
+    expect(baseOfCodebase(codeOf("app"))?.files).toContain("assets/icon.png");
+    expect(existsSync(join(codeOf("core"), "assets", "icon.png"))).toBe(false);
   });
 
   it("is started from again when the module is regenerated from scratch, as it is then", async () => {
@@ -126,10 +185,7 @@ describe("a base folder", () => {
     await loop.drain();
     file("existing/assets/icon.png", "png");
     file("existing/.turri-notes.md", "# Working notes\n\n## Pitfalls\n\n- from another build\n");
-    expect(baseFolderDrift(codeOf("app"), join(dir, "app.plain"))).toBe(
-      "its base folder existing changed since its codebase started from it - regenerate it from scratch to start again from it",
-    );
-    expect(describeDrift(loop.drift("app.plain"))).toContain("  its base folder existing changed since its codebase started from it");
+    expect(describeDrift(loop.drift("app.plain"))).toContain("next code pulse");
     await loop.fromScratch("app.plain");
     await loop.drain();
     expect(ran.at(-1)!.files).toEqual(["assets/icon.png", "assets/logo.svg", "src/main.py"]);

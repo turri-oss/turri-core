@@ -13,7 +13,7 @@
     {
       "linked_resources": [
         {
-          "digest": "88808af44be33e358bcb669945d471a9010b1bdab708e2fde16c5bfc45477157",
+          "digest": "1a8cfba093b1bbf06051610021545ed435048110531020d925d4f85e9c8e7e4a",
           "target": "resources/interface/plain.d.ts",
           "text": "language interface"
         }
@@ -23,7 +23,7 @@
     {
       "linked_resources": [
         {
-          "digest": "0cb88146e51b9defbc27d29eb94c0a4324257dda95529d5080d5ac3756050fa2",
+          "digest": "f2f77104223543affb59a796678a2072679ae7b285cc3ee2f277893910850a91",
           "target": "resources/interface/prompts.d.ts",
           "text": "prompts interface"
         }
@@ -33,7 +33,7 @@
     {
       "linked_resources": [
         {
-          "digest": "843b5e2c6cbf81621ebb1de8efc56958087ab175a6cee0a906b85c1ddb06edd5",
+          "digest": "5e0f0daefa8ba8a092367c33c00fbb1c006b3ce1801444e6bbe8747395e80932",
           "target": "resources/interface/project.d.ts",
           "text": "project interface"
         }
@@ -53,7 +53,7 @@
     {
       "linked_resources": [
         {
-          "digest": "a7d45fe756abe8681364ad38a918fe3eba9d816578d4594b43d3e1edf8770d2a",
+          "digest": "08543f976a384929a9178838126db954f99b8937521c98002e4b17b18c9c0a12",
           "target": "resources/interface/ledger.d.ts",
           "text": "ledger interface"
         }
@@ -63,7 +63,7 @@
     {
       "linked_resources": [
         {
-          "digest": "9d3f95e5363e6690e07d96ce02b834f209ee82a1ab2b459af211983d5b89b13a",
+          "digest": "9da6c1f3897b41aa93506dbe775c3095818239c0fdd762d1413789d484369369",
           "target": "resources/project.yaml",
           "text": "project wording, formats and patterns"
         }
@@ -83,7 +83,7 @@
     {
       "linked_resources": [
         {
-          "digest": "7c3ea04987a1e07706d996c1e8a7c85081dac05a0e698ecd78239d1053af20f2",
+          "digest": "86e6ad02a08845710bfc036df72ecd7c28e1a54551f1fbee7e6767241c7fb0a7",
           "target": "resources/prompts.yaml",
           "text": "literal wording, formats and patterns"
         }
@@ -103,7 +103,7 @@
     {
       "linked_resources": [
         {
-          "digest": "de3908d61c5134a44093546146d4070c30cce9f4bcecbf09361557412137726a",
+          "digest": "26bdc07c9065fc35b1c2f0c980793b8211f84c03829a7c360426674fc28f81d1",
           "target": "resources/language.yaml",
           "text": "built-in definitions, patterns, diagnostics and catalogue formats"
         }
@@ -155,10 +155,28 @@
       "markdown": "- :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux."
     },
     {
+      "markdown": "- During incremental regeneration, :Implementation: exposes the complete, documented contracts for behaviour implemented so far through the required files and entry point. An entry point alone does not mean the library is complete. Do not stub future behaviour, hide entry points or omit implemented exports to pass checks. Once all functional specs are implemented, the complete interface bundle applies. Every later module retains each completed inherited library's entire interface and documentation."
+    },
+    {
       "markdown": "- :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including members, individual union variants and recursively nested type declarations. Keep documentation on the corresponding variant even when alternatives are reordered. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc."
     },
     {
-      "markdown": "- :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks."
+      "markdown": "- Verify :Implementation: against TypeScript declaration output for each marked file, not source comments or index re-exports alone. Match each declaration and member at its own location, including named types used in public signatures. Keep required JSDoc attached through emission even when it opens a file. Import shared types from their owning library's entry point; a bundle reference to another library's type does not require a new local declaration."
+    },
+    {
+      "markdown": "- :UnitTests: use Vitest under tests by library, run with npm test."
+    },
+    {
+      "markdown": "- :Implementation: and :UnitTests: must pass Prettier, strict TypeScript type checking and ESLint with zero warnings."
+    },
+    {
+      "markdown": "- Static checks on :Implementation: and :UnitTests: must reject unused locals, imports and parameters (TypeScript) and unreachable statements (ESLint)."
+    },
+    {
+      "markdown": "- Apply all engineering checks cumulatively to :Implementation: and :UnitTests:, including inherited files, with strict indexed access checking (noUncheckedIndexedAccess). Do not weaken checks, exclude files or functions, or reduce coverage or assertion strength."
+    },
+    {
+      "markdown": "- :UnitTests: use platform paths and temporary fixtures on macOS, Linux and Windows. Compare physical locations by canonical filesystem identity on both sides, including through directory aliases; assert exact spelling instead where the contract promises it."
     },
     {
       "markdown": "- :Implementation: meets the reviewed complexity limits in the project's base folder, not older allowances in a build copy. Keep cognitive complexity at most 15 for both frontmatter reading and source parsing."
@@ -180,7 +198,7 @@
       "markdown": "- :Implementation: uses the exact `[resource]platform lists, recognition patterns and report formats`."
     },
     {
-      "markdown": "- :UnitTests: for :CoreIdentity: run unchanged inside and outside Git. Isolated fixtures cover a package without Git and a repository with known HEAD, clean, untracked-only and tracked changes. They never modify the host checkout or assume its revision or cleanliness."
+      "markdown": "- :UnitTests: for :CoreIdentity: run unchanged inside and outside Git. Isolated fixtures cover a package without Git and a repository with known HEAD, clean, untracked-only and tracked changes. They never modify the host checkout or assume its revision or cleanliness. Load the library from an independent package nested in a committed outer repository, also through a directory symlink or junction where supported. Check the physical root, own version and absent revision fields. Exercise direct peer lookup in unit coverage, including when the manifest is not exported."
     },
     {
       "markdown": "- :UnitTests: derive expected versions independently from the loaded package manifest and the installed pi peer's own manifest resolved from that package, not fixed versions, dependency ranges or the identity results under test."
@@ -192,6 +210,15 @@
   "test reqs": [
     {
       "markdown": "- :ConformanceTests: use Node's test runner with native TypeScript stripping and strict assertions, run with node --test on the suite's .test.ts files. Import only the library entry point, use temporary fixtures and local processes, and make no network calls."
+    },
+    {
+      "markdown": "- All :ConformanceTests:, including shared helpers and inherited tests, must also pass strict TypeScript with noUncheckedIndexedAccess and zero errors, no unused imports, locals or parameters, ESLint with no errors or warnings, and the project's Prettier formatting. Require erasable TypeScript only and correct type and runtime resolution of the implementation entry points and test dependencies from the separate suite. These checks apply to the whole cumulative suite whether run by the harness or directly by an agent. Runtime success alone is insufficient."
+    },
+    {
+      "markdown": "- :ConformanceTests: narrow possibly absent values from indexing, searches, lookups, optional properties, regular expression matches, parsed structures, maps and other collections before use. When presence is required, fail meaningfully on absence rather than skipping assertions. Preserve coverage and assertion strength. Never silence errors with broad casts, indiscriminate non-null assertions, any, ts-ignore, ts-nocheck, disabled checks, configuration changes or file or function exclusions."
+    },
+    {
+      "markdown": "- :ConformanceTests: use platform paths and fixtures on macOS, Linux and Windows. Compare the canonical physical locations of both expected and actual files or directories when identity is promised, including through directory aliases. Check original spelling exactly when promised instead."
     },
     {
       "markdown": "- :ConformanceTests: run each filesystem lifecycle in one process on one fixture with fixed working directory and identical arguments for each repeated operation. Use independent calls without shared outer scopes, resets, sleeps, timestamp manipulation or unrelated writes. Check actual returned data after each step against independently specified values, not another parse or a snapshot of the first result. For option comparisons repeat each fixed argument set separately within the same process."
@@ -217,12 +244,17 @@
         {
           "id": "loaded-package",
           "linked_resources": [],
-          "text": "From a working directory outside the package, :CoreIdentity: reports the loaded package's root and package.json version in both version results, not the caller's version.\n- With @earendil-works/pi-coding-agent installed for the library and its manifest not publicly exported, the combined result reports the exact version from that installation's own manifest. The expected version is established independently of :CoreIdentity: and must be a nonempty string. Direct peer lookup returns the same installed version.\n- Read the loaded package's own manifest independently. If its root has no .git entry, both revision fields are null even inside a parent checkout. For a Git root with a valid HEAD compare against that root's independently queried HEAD and tracked-only status, not the caller's repository."
+          "text": "From a working directory outside the package, :CoreIdentity: reports the loaded package's root and package.json version in both version results, not the caller's version.\n- With @earendil-works/pi-coding-agent installed for the library and its manifest not publicly exported, the combined result reports the exact version from that installation's own manifest. The expected version is established independently of :CoreIdentity: and must be a nonempty string. The combined result must agree with direct peer lookup, checked separately by the unit suite since direct lookup is not an entry export.\n- Read the loaded package's own manifest independently. If its root has no .git entry, both revision fields are null even inside a parent checkout. For a Git root with a valid HEAD compare against that root's independently queried HEAD and tracked-only status, not the caller's repository."
+        },
+        {
+          "id": "nested-package",
+          "linked_resources": [],
+          "text": "Create a temporary Git repository with a committed HEAD and a separate package below it with version `7.4.2`, no Git metadata of its own and its own loadable copy of the system library. Load that package's entry point from outside it. Its reported root and the fixture root resolve to the same physical directory. Both identity results report `7.4.2` with null commit and dirty fields, never the enclosing repository's revision or status.\n- Where supported, run the same fixture lifecycle with the package reached through a directory symlink or Windows junction. Require the same physical identity and values without assuming a particular spelling of the system temporary directory."
         }
       ],
       "id": "core-identity",
       "linked_resources": [],
-      "markdown": ":CoreIdentity: locates the package root two folders above the library directory and reads its version from package.json. Without a .git entry at that root, both revision fields are null even inside an enclosing checkout. With a .git entry, the revision is that root's HEAD and the dirty flag reflects tracked changes only. Unknown values are independently null.\n\n- Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.\n- Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory."
+      "markdown": ":CoreIdentity: identifies the physical package root two folders above the library directory and reads its version from package.json. Without a .git entry at that root, both revision fields are null even inside an enclosing checkout. With a .git entry, the revision is that root's HEAD and the dirty flag reflects tracked changes only. Unknown values are independently null.\n- Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.\n- Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory."
     },
     {
       "acceptance_tests": [],
@@ -240,7 +272,7 @@
       ],
       "id": "report-checks",
       "linked_resources": [],
-      "markdown": ":Checks: retain input order, marks and indented details in plain text, showing nonempty fixes except on successes, then a blank line and the verdict.\n\n- Any missing results mean not ready and not limited, with their count. Otherwise limited results mean ready with limits; all other sets are ready without limits."
+      "markdown": ":Checks: retain input order, marks and indented details in plain text, showing nonempty fixes except on successes, then a blank line and the verdict.\n- Any missing results mean not ready and not limited, with their count. Otherwise limited results mean ready with limits; all other sets are ready without limits."
     },
     {
       "acceptance_tests": [],
@@ -292,7 +324,7 @@
       ],
       "id": "share-capacity",
       "linked_resources": [],
-      "markdown": ":Capacity: grants slots in arrival order up to the limit, rounded down or unlimited when omitted or not at least one. Active counts grants, not waiters; full includes running above a reduced limit.\n\n- Resizing fills available places immediately without revoking grants. Cancellation before grant rejects with the cancellation reason. After grant only the owner's first release frees the slot."
+      "markdown": ":Capacity: grants slots in arrival order up to the limit, rounded down or unlimited when omitted or not at least one. Active counts grants, not waiters; full includes running above a reduced limit.\n- Resizing fills available places immediately without revoking grants. Cancellation before grant rejects with the cancellation reason. After grant only the owner's first release frees the slot."
     },
     {
       "acceptance_tests": [
@@ -326,7 +358,7 @@
       ],
       "id": "run-command",
       "linked_resources": [],
-      "markdown": ":Commands: run asynchronously without a shell, ignoring input and hiding Windows consoles. They inherit the working directory and environment unless supplied, collect separate UTF-8 streams and return the exit status or null without an exit code. Only omitting the timeout leaves the run unlimited.\n\n- At the timeout in milliseconds, including zero for immediate expiry, the child is forcibly stopped even if it ignores a normal termination request. The run completes after the child stops, with null status, output collected so far and no launch error.\n- An asynchronous start failure resolves with null status and the start error. A synchronous launch exception rejects the pending run with the exact reference error recorded in the interface, not the underlying exception or a run result.\n- Callers can yield to the host until the next immediate turn. The synchronous availability check ignores output and requires exit zero within 15 seconds, defaulting to `--version`."
+      "markdown": ":Commands: run asynchronously without a shell, ignoring input and hiding Windows consoles. They inherit the working directory and environment unless supplied, collect separate UTF-8 streams and return the exit status or null without an exit code. Only omitting the timeout leaves the run unlimited.\n- At the timeout in milliseconds, including zero for immediate expiry, the child is forcibly stopped even if it ignores a normal termination request. The run completes after the child stops, with null status, output collected so far and no launch error.\n- An asynchronous start failure resolves with null status and the start error. A synchronous launch exception rejects the pending run with the exact reference error recorded in the interface, not the underlying exception or a run result.\n- Callers can yield to the host until the next immediate turn. The synchronous availability check ignores output and requires exit zero within 15 seconds, defaulting to `--version`."
     },
     {
       "acceptance_tests": [],
@@ -339,7 +371,7 @@
       ],
       "id": "find-command",
       "linked_resources": [],
-      "markdown": ":Commands: return the first executable non-directory in nonempty PATH entries or no match, with a presence check for the current host.\n\n- Windows ignores environment key case, splits on semicolons and tries lowercased nonempty PATHEXT suffixes in order before the bare name in each directory. Missing or empty PATHEXT defaults to `.COM;.EXE;.BAT;.CMD`. Other platforms split on colons and try only the bare name."
+      "markdown": ":Commands: return the first executable non-directory in nonempty PATH entries or no match, with a presence check for the current host.\n- Windows ignores environment key case, splits on semicolons and tries lowercased nonempty PATHEXT suffixes in order before the bare name in each directory. Missing or empty PATHEXT defaults to `.COM;.EXE;.BAT;.CMD`. Other platforms split on colons and try only the bare name."
     },
     {
       "acceptance_tests": [],
@@ -348,6 +380,11 @@
           "id": "warning-or-cause",
           "linked_resources": [],
           "text": "Given `bash: cargo: command not found` followed by `tests failed`, :Commands: identifies cargo for exit 127 but no missing tool for exit 1 or 0. Exit 69 with empty output gives an unnamed missing tool."
+        },
+        {
+          "id": "ordinary-failure",
+          "linked_resources": [],
+          "text": "For `python: No module named pip`, :Commands: reports no missing tool on exit 1 but an unnamed missing tool on exit 69 or 127. For `assertion failed` followed by `bash: cargo: command not found` and two blank lines, exit 1 identifies cargo and exit 0 reports no missing tool."
         }
       ],
       "id": "missing-command",
@@ -391,7 +428,7 @@
       ],
       "id": "available-languages",
       "linked_resources": [],
-      "markdown": ":Languages: partitions the catalogue in order into ready and missing, requiring every listed command. A supplied availability check replaces the default.\n\n- The default checks PATH and requires a JDK for Java. The combined check accepts custom command and JDK checks. Synchronous and asynchronous JDK checks require successful Java home discovery on macOS and return true elsewhere."
+      "markdown": ":Languages: partitions the catalogue in order into ready and missing, requiring every listed command. A supplied availability check replaces the default.\n- The default checks PATH and requires a JDK for Java. The combined check accepts custom command and JDK checks. Synchronous and asynchronous JDK checks require successful Java home discovery on macOS and return true elsewhere."
     },
     {
       "acceptance_tests": [],
@@ -404,7 +441,7 @@
       ],
       "id": "probe-versions",
       "linked_resources": [],
-      "markdown": ":VersionProbe: extracts the first matching numeric version from combined output for supported toolchains, synchronously or asynchronously, even on nonzero exit. Unknown tools and unmatched output give no version.\n\n- The command banner instead returns the first trimmed nonblank line not starting with `Picked up` on normal exit, including nonzero status. It remembers each command's result, including absence, for the process lifetime. Synchronous probe errors give no result."
+      "markdown": ":VersionProbe: extracts the first matching numeric version from combined output for supported toolchains, synchronously or asynchronously, even on nonzero exit. Unknown tools and unmatched output give no version.\n- The command banner instead returns the first trimmed nonblank line not starting with `Picked up` on normal exit, including nonzero status. It remembers each command's result, including absence, for the process lifetime. Synchronous probe errors give no result."
     },
     {
       "acceptance_tests": [],

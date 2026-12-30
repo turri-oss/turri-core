@@ -1,25 +1,30 @@
+// Plain language source checking, target batching and formatted check reports.
+// func-id: [check-plain-source, check-plain-targets, format-plain-checks]
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
-import { testDirOf } from "./config.ts";
-import { projectDirOf, projectFileName } from "./paths.ts";
-import { testPlainFileRefusal, projectTestFiles } from "./test-plain-files.ts";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   ACCEPTANCE_TESTS,
-  ALLOWED_SECTION_HEADINGS,
   CONFORMANCE_TESTS,
+  DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
   getFunctionalSpecs,
+  NON_FUNCTIONAL_REQUIREMENTS,
   OUTDATED_FUNCTIONALITY_SYNTAX_HINT,
   PLAIN_SOURCE_FILE_EXTENSION,
   plainFileParser,
   resolveTemplateDirs,
   TEST_PLAIN_FILES,
+  TEST_REQUIREMENTS,
   withParseCache,
   type FunctionalSpecItem,
   type LinkedResource,
   type MarshalledPlainSource,
+  type MementoItem,
   type TestPlainFileBinding,
 } from "../plain/index.ts";
+import { testDirOf } from "./config.ts";
+import { projectDirOf, projectFileName } from "./paths.ts";
+import { projectTestFiles, testPlainFileRefusal } from "./test-plain-files.ts";
 
 /**
  * The ***plain language's check of a module, with turri's own parser: it parses the module with its test plain files,
@@ -31,7 +36,6 @@ import {
  * What the project adds - its config files, its testing scripts, its base folder - is `checkModule`'s
  * (src/module-check.ts): `turri parse`, the chat's `parse` and the check `regenerate` runs are that one.
  */
-
 export interface CheckedFunctionalSpec {
   funcId: string;
   /** Its test plain files, from the project's folder. */
@@ -59,80 +63,40 @@ export interface CheckResult {
   warnings?: string[];
 }
 
+/** A module parsed and checked by the language: its result, and - when it parsed - its tree and template folders. */
+export interface ParsedCheck {
+  result: CheckResult;
+  parsed?: {
+    path: string;
+    moduleName: string;
+    tree: MarshalledPlainSource;
+    baseModules: string[];
+    dirs: string[];
+  };
+}
+
+const OBSOLETE_SYNTAX_FRAGMENT = "is not allowed in a module file; test scenarios live in test plain files";
+
 /** Whether a parser error is one the previous ***plain syntax makes. */
 export function isPreviousSyntaxError(message: string): boolean {
-  return message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes("is not allowed in a module file; test scenarios live in test plain files");
+  return message.includes(OUTDATED_FUNCTIONALITY_SYNTAX_HINT) || message.includes(OBSOLETE_SYNTAX_FRAGMENT);
 }
 
 /** turri's next step for a module in the previous ***plain syntax. */
 export function previousSyntaxStep(file: string): string {
-  return (
-    `${basename(file)} is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, ` +
-    "proposing func-ids and test plain files, and asks you before writing anything."
-  );
+  const name = basename(file);
+  return `${name} is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.`;
 }
 
-/** A module parsed and checked by the language: its result, and - when it parsed - its tree and template folders. */
-export interface ParsedCheck {
-  result: CheckResult;
-  parsed?: { path: string; moduleName: string; tree: MarshalledPlainSource; baseModules: string[]; dirs: string[] };
-}
-
-/** The language's check of a module, with what it parsed - for the project's check to go on from. */
-export function checkParsed(file: string, templateDirs: string[] = []): ParsedCheck {
-  const path = resolve(file);
-
-  if (extname(path) !== PLAIN_SOURCE_FILE_EXTENSION) {
-    return { result: { file, ok: false, error: `Not a ${PLAIN_SOURCE_FILE_EXTENSION} file.`, errorType: "UsageError" } };
-  }
-  if (!existsSync(path)) {
-    return { result: { file, ok: false, error: "File does not exist.", errorType: "UsageError" } };
-  }
-  const refusal = testPlainFileRefusal(path);
-  if (refusal !== undefined) return { result: { file, ok: false, error: refusal, errorType: "UsageError" } };
-
-  const projectDir = projectDirOf(path);
-  try {
-    const dirs = resolveTemplateDirs(path, templateDirs);
-    // A module with no functional specs yet is valid - it is how every module starts, and how
-    // an import module always is. It is reported, not failed.
-    const [moduleName, tree, baseModules] = plainFileParser(basename(path), dirs, {
-      allowNoFunctionalities: true,
-      testDir: testDirOf(path),
-      requireTestPlainFiles: false,
-    });
-    const shared = sharedLinkTexts(tree);
-    if (shared.length > 0) {
-      return {
-        result: {
-          file,
-          ok: false,
-          moduleName,
-          errorType: `${shared.length} link text${shared.length === 1 ? "" : "s"} naming more than one file`,
-          problems: shared,
-        },
-      };
+function recordResources(byText: Map<string, Set<string>>, list: LinkedResource[] | undefined): void {
+  if (!list) return;
+  for (const item of list) {
+    let targets = byText.get(item.text);
+    if (!targets) {
+      targets = new Set<string>();
+      byText.set(item.text, targets);
     }
-    const bindings = Object.entries((tree[TEST_PLAIN_FILES] as Record<string, TestPlainFileBinding> | undefined) ?? {});
-    return {
-      result: {
-        file,
-        ok: true,
-        moduleName,
-        functionalSpecs: getFunctionalSpecs(tree).map((item) => ({
-          funcId: item.id,
-          testPlainFiles: bindings
-            .filter(([, binding]) => binding.module === moduleName && binding.func_id === item.id)
-            .map(([name]) => projectFileName(join(dirs[0]!, name), projectDir)),
-          conformance: item[CONFORMANCE_TESTS].length,
-          acceptance: item[ACCEPTANCE_TESTS].length,
-        })),
-        baseModules,
-      },
-      parsed: { path, moduleName, tree, baseModules, dirs },
-    };
-  } catch (error) {
-    return { result: failedCheck(file, error) };
+    targets.add(item.target);
   }
 }
 
@@ -142,40 +106,101 @@ export function checkParsed(file: string, templateDirs: string[] = []): ParsedCh
  * only together do they clash, so the parser lets them through and the check says so, all at once.
  */
 export function sharedLinkTexts(tree: MarshalledPlainSource): string[] {
-  const targets = new Map<string, Set<string>>();
-  const add = (item: { linked_resources?: LinkedResource[] }) => {
-    for (const resource of item.linked_resources ?? []) {
-      const seen = targets.get(resource.text) ?? new Set<string>();
-      seen.add(resource.target);
-      targets.set(resource.text, seen);
-    }
-  };
-  for (const heading of ALLOWED_SECTION_HEADINGS) {
-    for (const item of (tree[heading] as Array<{ linked_resources?: LinkedResource[] } & Partial<FunctionalSpecItem>> | undefined) ?? []) {
-      add(item);
-      if (heading !== FUNCTIONAL_REQUIREMENTS) continue;
-      for (const scenario of [...(item[CONFORMANCE_TESTS] ?? []), ...(item[ACCEPTANCE_TESTS] ?? [])]) add(scenario);
+  const byText = new Map<string, Set<string>>();
+  for (const section of [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS] as const) {
+    const rawItems = tree[section];
+    const items = Array.isArray(rawItems) ? (rawItems as MementoItem[]) : [];
+    for (const item of items) {
+      recordResources(byText, item.linked_resources);
     }
   }
-  return [...targets]
-    .filter(([, files]) => files.size > 1)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(
-      ([text, files]) =>
-        `[${text}] links ${[...files].sort().join(" and ")} - one link text names one file in a module, its scenarios included: give each file a text of its own`,
-    );
+  const rawSpecs = tree[FUNCTIONAL_REQUIREMENTS];
+  const specs = Array.isArray(rawSpecs) ? (rawSpecs as FunctionalSpecItem[]) : [];
+  for (const spec of specs) {
+    recordResources(byText, spec.linked_resources);
+    for (const scenario of spec[CONFORMANCE_TESTS] ?? []) {
+      recordResources(byText, scenario.linked_resources);
+    }
+    for (const scenario of spec[ACCEPTANCE_TESTS] ?? []) {
+      recordResources(byText, scenario.linked_resources);
+    }
+  }
+  const clashes: string[] = [];
+  for (const label of [...byText.keys()].sort()) {
+    const targets = [...byText.get(label)!].sort();
+    if (targets.length > 1) {
+      clashes.push(
+        `[${label}] links ${targets.join(" and ")} - one link text names one file in a module, its scenarios included: give each file a text of its own`,
+      );
+    }
+  }
+  return clashes;
 }
 
 /** A check that failed on an error: its message verbatim, and turri's next step when it has one. */
 export function failedCheck(file: string, error: unknown): CheckResult {
+  const errorType = error instanceof Error ? error.name : "Error";
   const message = error instanceof Error ? error.message : String(error);
-  return {
-    file,
-    ok: false,
-    error: message,
-    errorType: error instanceof Error ? error.name : "Error",
-    ...(isPreviousSyntaxError(message) ? { nextStep: previousSyntaxStep(resolve(file)) } : {}),
-  };
+  const result: CheckResult = { file, ok: false, errorType, error: message };
+  if (isPreviousSyntaxError(message)) result.nextStep = previousSyntaxStep(file);
+  return result;
+}
+
+/** The language's check of a module, with what it parsed - for the project's check to go on from. */
+export function checkParsed(file: string, templateDirs: string[] = []): ParsedCheck {
+  const absPath = resolve(file);
+  if (!absPath.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) {
+    return { result: { file, ok: false, errorType: "UsageError", error: `Not a ${PLAIN_SOURCE_FILE_EXTENSION} file.` } };
+  }
+  if (!existsSync(absPath)) {
+    return { result: { file, ok: false, errorType: "UsageError", error: "File does not exist." } };
+  }
+  const refusal = testPlainFileRefusal(absPath);
+  if (refusal) {
+    return { result: { file, ok: false, errorType: "UsageError", error: refusal } };
+  }
+  const dirs = resolveTemplateDirs(absPath, templateDirs);
+  try {
+    const [moduleName, tree, baseModules] = plainFileParser(basename(absPath), dirs, {
+      allowNoFunctionalities: true,
+      testDir: testDirOf(absPath),
+      requireTestPlainFiles: false,
+    });
+    const clashes = sharedLinkTexts(tree);
+    if (clashes.length > 0) {
+      const suffix = clashes.length === 1 ? "" : "s";
+      return {
+        result: {
+          file,
+          ok: false,
+          moduleName,
+          errorType: `${clashes.length} link text${suffix} naming more than one file`,
+          problems: clashes,
+        },
+      };
+    }
+    const project = projectDirOf(join(dirs[0] ?? dirname(absPath), basename(absPath)));
+    const rawBindings = tree[TEST_PLAIN_FILES];
+    const bindings: Array<[string, TestPlainFileBinding]> =
+      rawBindings && typeof rawBindings === "object" && !Array.isArray(rawBindings) ? Object.entries(rawBindings as Record<string, TestPlainFileBinding>) : [];
+    const functionalSpecs: CheckedFunctionalSpec[] = getFunctionalSpecs(tree).map((spec) => {
+      const testPlainFiles = bindings
+        .filter(([, binding]) => binding.module === moduleName && binding.func_id === spec.id)
+        .map(([relPath]) => projectFileName(resolve(dirname(absPath), relPath), project));
+      return {
+        funcId: spec.id,
+        testPlainFiles,
+        conformance: spec[CONFORMANCE_TESTS].length,
+        acceptance: spec[ACCEPTANCE_TESTS].length,
+      };
+    });
+    return {
+      result: { file, ok: true, moduleName, functionalSpecs, baseModules },
+      parsed: { path: absPath, moduleName, tree, baseModules, dirs },
+    };
+  } catch (error) {
+    return { result: failedCheck(file, error) };
+  }
 }
 
 /**
@@ -188,27 +213,67 @@ export function checkPlainFile(file: string, templateDirs: string[] = []): Check
 
 /** The check of a project's test folder: every test plain file not where it belongs. Undefined when there is none. */
 export function checkTestFolder(projectDir: string): CheckResult | undefined {
-  const strays = projectTestFiles(projectDir).filter((file) => file.problem !== undefined);
-  if (strays.length === 0) return undefined;
+  const misplaced = projectTestFiles(projectDir).filter((item) => item.problem !== undefined);
+  if (misplaced.length === 0) return undefined;
+  const roots: string[] = [];
+  const seenRoots = new Set<string>();
+  for (const item of misplaced) {
+    const rel = projectFileName(item.testDir, projectDir);
+    const display = `${rel}/`;
+    if (!seenRoots.has(display)) {
+      seenRoots.add(display);
+      roots.push(display);
+    }
+  }
+  const suffix = misplaced.length === 1 ? "" : "s";
   return {
-    // The test folder by its name in the project, as every other name in the check is written: with `/` on every OS.
-    file: [...new Set(strays.map(({ testDir }) => `${projectFileName(testDir, projectDir)}/`))].join(", "),
+    file: roots.join(", "),
     ok: false,
-    errorType: `${strays.length} test plain file${strays.length === 1 ? "" : "s"} outside a module's folder`,
-    problems: strays.map((stray) => `${stray.file} - ${stray.problem}`),
+    errorType: `${misplaced.length} test plain file${suffix} outside a module's folder`,
+    problems: misplaced.map((item) => `${item.file} - ${item.problem}`),
   };
 }
 
 /** Every `.plain` file directly in a directory, or the single file given. */
 export function resolvePlainTargets(target: string): string[] {
-  const path = resolve(target);
-  if (existsSync(path) && statSync(path).isDirectory()) {
-    return readdirSync(path)
-      .filter((entry) => entry.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
-      .sort()
-      .map((entry) => join(path, entry));
+  const abs = resolve(target);
+  try {
+    if (statSync(abs).isDirectory()) {
+      return readdirSync(abs)
+        .filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
+        .sort()
+        .map((name) => join(abs, name));
+    }
+  } catch {
+    // Non-existent path is returned as-is for checkParsed to report.
   }
-  return [path];
+  return [abs];
+}
+
+/** `checkPlainTargets` with each module checked by `check`. */
+export function checkTargets(target: string, check: (file: string) => CheckResult): CheckResult[] {
+  const abs = resolve(target);
+  try {
+    if (statSync(abs).isDirectory()) {
+      const refusal = testPlainFileRefusal(abs);
+      if (refusal) {
+        return [{ file: target, ok: false, errorType: "UsageError", error: refusal }];
+      }
+    }
+  } catch {
+    // Handled by check below.
+  }
+  const targets = resolvePlainTargets(target);
+  const results = withParseCache(() => targets.map((file) => check(file)));
+  const seenProjects = new Set<string>();
+  for (const file of targets) {
+    const project = projectDirOf(file);
+    if (seenProjects.has(project)) continue;
+    seenProjects.add(project);
+    const folderResult = checkTestFolder(project);
+    if (folderResult) results.push(folderResult);
+  }
+  return results;
 }
 
 /**
@@ -219,34 +284,55 @@ export function checkPlainTargets(target: string, templateDirs: string[] = []): 
   return checkTargets(target, (file) => checkPlainFile(file, templateDirs));
 }
 
-/** `checkPlainTargets` with each module checked by `check`. */
-export function checkTargets(target: string, check: (file: string) => CheckResult): CheckResult[] {
-  const path = resolve(target);
-  if (existsSync(path) && statSync(path).isDirectory()) {
-    const refusal = testPlainFileRefusal(path);
-    if (refusal !== undefined) return [{ file: target, ok: false, error: refusal, errorType: "UsageError" }];
-  }
-  const files = resolvePlainTargets(target);
-  // One parse a module for the whole check: each module's chain holds the ones below it, and a project of long chains
-  // would parse each of them again for every module above it.
-  const results = withParseCache(() => files.map(check));
-  for (const project of new Set(files.map((file) => projectDirOf(file)))) {
-    const folder = checkTestFolder(project);
-    if (folder !== undefined) results.push(folder);
-  }
-  return results;
+function formatScenarioCounts(spec: CheckedFunctionalSpec): string {
+  const parts: string[] = [];
+  if (spec.conformance > 0) parts.push(`${spec.conformance} conformance`);
+  if (spec.acceptance > 0) parts.push(`${spec.acceptance} acceptance`);
+  return parts.length > 0 ? parts.join(", ") : "no scenarios - not tested";
 }
 
-/** Columns padded to their widest cell, each line indented under the module's. */
-function columns(rows: string[][]): string[] {
-  const widths = rows.reduce<number[]>((acc, row) => row.map((cell, index) => Math.max(acc[index] ?? 0, cell.length)), []);
-  return rows.map((row) => `        ${row.map((cell, index) => (index === row.length - 1 ? cell : cell.padEnd(widths[index]!))).join("  ")}`);
+function formatPassLines(result: CheckResult, name: string): string[] {
+  const specs = result.functionalSpecs ?? [];
+  const bases = result.baseModules && result.baseModules.length > 0 ? `, base ${result.baseModules.join(", ")}` : "";
+  const header =
+    specs.length === 0
+      ? `PASS  ${name}  no functional specs yet${bases}`
+      : `PASS  ${name}  ${specs.length} functional spec${specs.length === 1 ? "" : "s"}${bases}`;
+  const lines = [header];
+  if (specs.length > 0) {
+    const rows = specs.map((spec) => ({
+      id: spec.funcId,
+      files: spec.testPlainFiles.length > 0 ? spec.testPlainFiles.join(", ") : "no test plain file",
+      counts: formatScenarioCounts(spec),
+    }));
+    const idWidth = Math.max(...rows.map((r) => r.id.length));
+    const fileWidth = Math.max(...rows.map((r) => r.files.length));
+    for (const row of rows) {
+      lines.push(`        ${row.id.padEnd(idWidth, " ")}  ${row.files.padEnd(fileWidth, " ")}  ${row.counts}`);
+    }
+  }
+  for (const warning of result.warnings ?? []) {
+    lines.push(`WARN  ${name}  ${warning}`);
+  }
+  return lines;
 }
 
-/** How many scenarios a functional spec has, or that it has none and so is not tested. */
-function scenarioCounts(spec: CheckedFunctionalSpec): string {
-  const counts = [spec.conformance > 0 ? `${spec.conformance} conformance` : "", spec.acceptance > 0 ? `${spec.acceptance} acceptance` : ""].filter(Boolean);
-  return counts.length === 0 ? "no scenarios - not tested" : counts.join(", ");
+function formatFailLines(result: CheckResult, name: string): string[] {
+  const lines = [`FAIL  ${name}  ${result.errorType ?? "Error"}`];
+  if (result.error) {
+    const msgLines = result.error.split("\n");
+    const start = msgLines[0] === "" ? 1 : 0;
+    for (let i = start; i < msgLines.length; i++) {
+      lines.push(`        ${msgLines[i]}`);
+    }
+  }
+  for (const problem of result.problems ?? []) {
+    lines.push(`        ${problem}`);
+  }
+  if (result.nextStep) {
+    lines.push(`        ${result.nextStep}`);
+  }
+  return lines;
 }
 
 /**
@@ -258,27 +344,7 @@ export function formatCheckResults(results: CheckResult[]): string {
   const lines: string[] = [];
   for (const result of results) {
     const name = result.file.endsWith("/") ? result.file : basename(result.file);
-    if (result.ok) {
-      const specs = result.functionalSpecs ?? [];
-      const base = result.baseModules && result.baseModules.length > 0 ? `, base ${result.baseModules.join(", ")}` : "";
-      lines.push(
-        specs.length === 0
-          ? `PASS  ${name}  no functional specs yet${base}`
-          : `PASS  ${name}  ${specs.length} functional spec${specs.length === 1 ? "" : "s"}${base}`,
-      );
-      // No test plain file is a functional spec not tested - the one way to say so: an empty one is a syntax error.
-      lines.push(
-        ...columns(
-          specs.map((spec) => [spec.funcId, spec.testPlainFiles.length > 0 ? spec.testPlainFiles.join(", ") : "no test plain file", scenarioCounts(spec)]),
-        ),
-      );
-      for (const warning of result.warnings ?? []) lines.push(`WARN  ${name}  ${warning}`);
-    } else {
-      lines.push(`FAIL  ${name}  ${result.errorType ?? "Error"}`);
-      for (const line of [...(result.error ?? "").split("\n").filter((line, index) => index > 0 || line !== ""), ...(result.problems ?? [])])
-        lines.push(`        ${line}`);
-      if (result.nextStep !== undefined) lines.push(`        ${result.nextStep}`);
-    }
+    lines.push(...(result.ok ? formatPassLines(result, name) : formatFailLines(result, name)));
   }
   return lines.join("\n");
 }

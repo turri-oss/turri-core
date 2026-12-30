@@ -8,6 +8,11 @@ func_id: setting-overrides
 # role-then-module
 With project coding role p/c and app coding-model p/a, advice for editing project coding-model names models.coding first and config.turri.app.yaml second.
 
+# search-advice
+With global memento-search true, project minimal true, app agent-testing true and web memento-search false, global and project search edits each give just one notice: `config.turri.web.yaml` sets `experimental.memento-search`. Editing web search gives no notices.
+- Adding project memento-search false gives a global search edit exactly two notices, project then web, both naming `experimental.memento-search`.
+
 # experiment-advice
-With project `experimental: {minimal: false}` and app `experimental: {agent-testing: true}`, advice for a global minimal edit names the project's `experimental.minimal` first and config.turri.app.yaml's `experimental` block second.
-- A global agent-testing edit names only the module block. An app agent-testing edit gives no notices.
+With project `experimental: {minimal: false}` and app `experimental: {agent-testing: true}`, advice for a global minimal edit names only the project's `experimental.minimal`. A project minimal edit gives no notices.
+- Global and project agent-testing edits each name only `config.turri.app.yaml` and `experimental.agent-testing`. An app agent-testing edit gives no notices.
+- Adding `minimal-chat: false` inside app's experimental block makes a global minimal edit name the project then app, both for `experimental.minimal`. A global memento-search edit still gives no notices.

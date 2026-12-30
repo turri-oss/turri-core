@@ -1,61 +1,12 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { DEFAULT_TEST_DIR, readProjectConfig, testDirOf } from "./config.ts";
-import { moduleConfigsOf } from "./config-files.ts";
+// Scenario file discovery, test-path ownership, module input guards and placement checks.
+// func-id: [locate-scenario-files, guard-module-inputs, inventory-project-files]
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { discoverTestPlainFiles, FUNC_ID_KEY, loadFrontmatter, MODULE_KEY, PLAIN_SOURCE_FILE_EXTENSION } from "../plain/index.ts";
+import { moduleConfigsOf } from "./config-files.ts";
+import { DEFAULT_TEST_DIR, readProjectConfig, testDirOf } from "./config.ts";
 import { isProjectDir, isWithin, projectDirOf, projectFileName, slashed } from "./paths.ts";
 import { projectSources } from "./requires-chain.ts";
-
-/**
- * Where a project's test plain files are, and what each belongs to: `<test-dir>/<module>/`, every `.plain` file in it
- * a test plain file of that module - its functional specs' conformance and acceptance scenarios. turri's modules are
- * `projectSources`', none of them a test plain file; and no tool takes one in place of its module.
- */
-
-/** Every .plain file under a folder, at any depth, sorted by path; none when it is not there. */
-function plainFilesUnder(dir: string): string[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir).sort();
-  } catch {
-    return [];
-  }
-  const found: string[] = [];
-  for (const name of names) {
-    const path = join(dir, name);
-    let directory = false;
-    try {
-      directory = statSync(path).isDirectory();
-    } catch {
-      continue;
-    }
-    if (directory) found.push(...plainFilesUnder(path));
-    else if (name.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) found.push(path);
-  }
-  return found;
-}
-
-/** A module's test plain files: every .plain file under `<test-dir>/<module>/`, sorted, as absolute paths. */
-export function testPlainFilesOf(plainFile: string): string[] {
-  return plainFilesUnder(join(testDirOf(plainFile), basename(plainFile, PLAIN_SOURCE_FILE_EXTENSION)));
-}
-
-/** The frontmatter of a .plain file, as a test plain file's is read; empty when it cannot be read. */
-function frontmatterOf(path: string): Record<string, unknown> {
-  try {
-    return loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata;
-  } catch {
-    return {};
-  }
-}
-
-/** The modules of a project, by name - its modules and its import modules (`projectSources`), a module's name winning. */
-export function projectModules(projectDir: string): Map<string, string> {
-  const { modules, imports } = projectSources(projectDir);
-  const named = new Map<string, string>();
-  for (const file of [...imports, ...modules]) named.set(basename(file, PLAIN_SOURCE_FILE_EXTENSION), file);
-  return named;
-}
 
 /** What a path under a project's test folder is: the test folder itself, or a module's folder or file in it. */
 export interface TestPlace {
@@ -69,17 +20,137 @@ export interface TestPlace {
   directory: boolean;
 }
 
-/** Module settings can add roots to the project setting; several modules can inherit the same one. */
-function testLayout(root: string) {
-  const defaultDir = resolve(root, readProjectConfig(root).testDir ?? DEFAULT_TEST_DIR);
-  const moduleDirs = new Map([...projectModules(root)].map(([module, file]) => [module, testDirOf(file)]));
-  const dirs = [...new Set([defaultDir, ...moduleDirs.values()])];
-  const deepest = [...dirs].sort((a, b) => b.length - a.length);
-  const rootOf = (path: string, module: string | undefined) => {
-    const expected = module === undefined ? undefined : moduleDirs.get(module);
-    return module !== undefined && expected !== undefined && isWithin(path, join(expected, module)) ? expected : deepest.find((dir) => isWithin(path, dir));
+/** A module's test plain files: every .plain file under `<test-dir>/<module>/`, sorted, as absolute paths. */
+export function testPlainFilesOf(plainFile: string): string[] {
+  const modName = basename(plainFile, PLAIN_SOURCE_FILE_EXTENSION);
+  const root = join(testDirOf(plainFile), modName);
+  const found: string[] = [];
+
+  const walk = (dir: string): void => {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir).sort();
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const full = join(dir, name);
+      let st: ReturnType<typeof statSync>;
+      try {
+        st = statSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        walk(full);
+      } else if (st.isFile() && name.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) {
+        found.push(full);
+      }
+    }
   };
-  return { moduleDirs, dirs, rootOf };
+
+  walk(root);
+  return found;
+}
+
+/** The modules of a project, by name - its modules and its import modules (`projectSources`), a module's name winning. */
+export function projectModules(projectDir: string): Map<string, string> {
+  const { modules, imports } = projectSources(projectDir);
+  const map = new Map<string, string>();
+  for (const file of imports) {
+    map.set(basename(file, PLAIN_SOURCE_FILE_EXTENSION), file);
+  }
+  for (const file of modules) {
+    map.set(basename(file, PLAIN_SOURCE_FILE_EXTENSION), file);
+  }
+  return map;
+}
+
+function readBinding(path: string): { module?: string; funcId?: string } {
+  try {
+    const content = readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    const meta = loadFrontmatter(content).metadata;
+    const mod = typeof meta[MODULE_KEY] === "string" ? meta[MODULE_KEY] : undefined;
+    const funcId = typeof meta[FUNC_ID_KEY] === "string" ? meta[FUNC_ID_KEY] : undefined;
+    return { module: mod, funcId };
+  } catch {
+    return {};
+  }
+}
+
+function isDirSafe(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function findProjectForTestPath(absPath: string, directory: boolean): string {
+  const probe = directory ? join(absPath, "x.plain") : absPath;
+  const found = projectDirOf(probe);
+  if (isProjectDir(found)) return found;
+  let current = directory ? absPath : dirname(absPath);
+  for (;;) {
+    if (basename(current) === DEFAULT_TEST_DIR) return dirname(current);
+    const parent = dirname(current);
+    if (parent === current) return found;
+    current = parent;
+  }
+}
+
+function allTestRootsOf(projectDir: string, modules: Map<string, string>): { defaultRoot: string; roots: string[] } {
+  let defaultTestDir = DEFAULT_TEST_DIR;
+  try {
+    defaultTestDir = readProjectConfig(projectDir).testDir ?? DEFAULT_TEST_DIR;
+  } catch {
+    defaultTestDir = DEFAULT_TEST_DIR;
+  }
+  const defaultRoot = resolve(projectDir, defaultTestDir);
+  const rootSet = new Set<string>([defaultRoot]);
+  for (const plainFile of modules.values()) {
+    rootSet.add(testDirOf(plainFile));
+  }
+  for (const mod of moduleConfigsOf(projectDir)) {
+    try {
+      const td = readProjectConfig(projectDir, mod).testDir;
+      if (td) rootSet.add(resolve(projectDir, td));
+    } catch {
+      // Ignore unreadable module config.
+    }
+  }
+  return { defaultRoot, roots: [...rootSet] };
+}
+
+function chooseRootForPath(
+  absPath: string,
+  defaultRoot: string,
+  roots: string[],
+  modules: Map<string, string>,
+  declaredModule: string | undefined,
+): string | undefined {
+  if (declaredModule) {
+    const modFile = modules.get(declaredModule);
+    if (modFile) {
+      const modRoot = testDirOf(modFile);
+      if (isWithin(absPath, join(modRoot, declaredModule))) return modRoot;
+    }
+  }
+  let best: string | undefined;
+  for (const root of roots) {
+    if (!isWithin(absPath, root)) continue;
+    if (!best || root.length > best.length) best = root;
+  }
+  if (best) return best;
+  return isWithin(absPath, defaultRoot) ? defaultRoot : undefined;
+}
+
+function folderOwnerOf(absPath: string, testRoot: string, directory: boolean): string | undefined {
+  const rel = relative(testRoot, absPath);
+  if (!rel || rel === "." || rel.startsWith("..")) return undefined;
+  const parts = slashed(rel).split("/");
+  if (!directory && parts.length < 2) return undefined;
+  return parts[0] || undefined;
 }
 
 /**
@@ -87,40 +158,33 @@ function testLayout(root: string) {
  * binds it with `module:` and `func_id:` - or the test folder, or a folder in it. Undefined for anything else.
  */
 export function testPlaceOf(path: string): TestPlace | undefined {
-  const absolute = resolve(path);
-  const directory = existsSync(absolute) && statSync(absolute).isDirectory();
-  const projectDir = projectOfTestPath(absolute, directory);
-  const defaultDir = resolve(projectDir, readProjectConfig(projectDir).testDir ?? DEFAULT_TEST_DIR);
-  const metadata = directory || !existsSync(absolute) ? {} : frontmatterOf(absolute);
-  const bound = typeof metadata[MODULE_KEY] === "string" && typeof metadata[FUNC_ID_KEY] === "string";
-  // Checking a module in the project root is common and needs no inventory of all its siblings.
-  const testDir =
-    (directory || bound || dirname(absolute) !== projectDir) && moduleConfigsOf(projectDir).length > 0
-      ? (testLayout(projectDir).rootOf(absolute, bound ? (metadata[MODULE_KEY] as string) : undefined) ?? defaultDir)
-      : defaultDir;
-  if (!isWithin(absolute, testDir) && !bound) return undefined;
-  const parts = isWithin(absolute, testDir) ? relative(testDir, absolute).split(sep).filter(Boolean) : [];
-  const folderModule = directory ? parts[0] : parts.length > 1 ? parts[0] : undefined;
-  return {
-    projectDir,
-    testDir,
-    directory,
-    ...(folderModule !== undefined ? { folderModule } : {}),
-    ...(bound ? { module: metadata[MODULE_KEY] as string, funcId: metadata[FUNC_ID_KEY] as string } : {}),
-  };
-}
+  const absPath = resolve(path);
+  const directory = isDirSafe(absPath);
+  const projectDir = findProjectForTestPath(absPath, directory);
+  const binding = directory ? {} : readBinding(absPath);
+  const hasCompleteBinding = binding.module !== undefined && binding.funcId !== undefined;
 
-/**
- * The project a path in a test folder belongs to. One with no config yet has nothing above the path to say so: its
- * test folder is `tests`, and the project the folder that holds it.
- */
-function projectOfTestPath(absolute: string, directory: boolean): string {
-  const found = projectDirOf(directory ? join(absolute, "x.plain") : absolute);
-  if (isProjectDir(found)) return found;
-  for (let dir = directory ? absolute : dirname(absolute); dirname(dir) !== dir; dir = dirname(dir)) {
-    if (basename(dir) === DEFAULT_TEST_DIR) return dirname(dir);
+  let defaultTestDir = DEFAULT_TEST_DIR;
+  try {
+    defaultTestDir = readProjectConfig(projectDir).testDir ?? DEFAULT_TEST_DIR;
+  } catch {
+    defaultTestDir = DEFAULT_TEST_DIR;
   }
-  return found;
+  const defaultRoot = resolve(projectDir, defaultTestDir);
+  const isNonRoot = dirname(absPath) !== projectDir;
+  const checkExtraRoots = moduleConfigsOf(projectDir).length > 0 && (directory || hasCompleteBinding || isNonRoot);
+  const modules = checkExtraRoots ? projectModules(projectDir) : new Map<string, string>();
+  const roots = checkExtraRoots ? allTestRootsOf(projectDir, modules).roots : [defaultRoot];
+
+  const chosenRoot = chooseRootForPath(absPath, defaultRoot, roots, modules, hasCompleteBinding ? binding.module : undefined);
+  if (!chosenRoot && !hasCompleteBinding) return undefined;
+  const testDir = chosenRoot ?? defaultRoot;
+  const folderModule = chosenRoot ? folderOwnerOf(absPath, chosenRoot, directory) : undefined;
+  const place: TestPlace = { projectDir, testDir, directory };
+  if (folderModule !== undefined) place.folderModule = folderModule;
+  if (binding.module !== undefined) place.module = binding.module;
+  if (binding.funcId !== undefined) place.funcId = binding.funcId;
+  return place;
 }
 
 /**
@@ -129,56 +193,104 @@ function projectOfTestPath(absolute: string, directory: boolean): string {
  */
 export function testPlainFileRefusal(path: string): string | undefined {
   const place = testPlaceOf(path);
-  if (place === undefined) return undefined;
-  const given = projectFileName(path, place.projectDir) + (place.directory ? "/" : "");
-  const module = place.module ?? place.folderModule;
+  if (!place) return undefined;
+  const shown = projectFileName(path, place.projectDir);
   if (place.directory) {
-    return module === undefined
-      ? `\`${given}\` is the test folder of the project, which holds the test plain files; name a module's .plain file.`
-      : `\`${given}\` is the test folder of \`${module}\`; name \`${module}.plain\`.`;
+    const dirShown = shown.endsWith("/") ? shown : `${shown}/`;
+    if (place.folderModule) {
+      return `\`${dirShown}\` is the test folder of \`${place.folderModule}\`; name \`${place.folderModule}.plain\`.`;
+    }
+    return `\`${dirShown}\` is the test folder of the project, which holds the test plain files; name a module's .plain file.`;
   }
-  if (module === undefined) return `\`${given}\` is in the test folder, where test plain files are; name a module's .plain file.`;
-  const funcId = place.funcId ?? basename(path, PLAIN_SOURCE_FILE_EXTENSION);
-  return `\`${given}\` is a test plain file of \`${module}\`; name \`${module}.plain\`, or \`${module}:${funcId}\` for that one functional spec.`;
+  const owner = place.module ?? place.folderModule;
+  if (!owner) {
+    return `\`${shown}\` is in the test folder, where test plain files are; name a module's .plain file.`;
+  }
+  const specId = place.funcId ?? basename(path, PLAIN_SOURCE_FILE_EXTENSION);
+  return `\`${shown}\` is a test plain file of \`${owner}\`; name \`${owner}.plain\`, or \`${owner}:${specId}\` for that one functional spec.`;
 }
 
 /** Refuse a path that is a test plain file or a test folder, as every tool that takes a module does. */
 export function refuseTestPlainFile(path: string): void {
   const refusal = testPlainFileRefusal(path);
-  if (refusal !== undefined) throw new Error(refusal);
+  if (refusal) throw new Error(refusal);
+}
+
+function placementProblemOf(
+  projectDir: string,
+  chosenRoot: string,
+  folderModule: string | undefined,
+  declaredModule: string | undefined,
+  modules: Map<string, string>,
+): string | undefined {
+  const destOf = (mod: string): string => {
+    const modFile = modules.get(mod);
+    const root = modFile ? testDirOf(modFile) : chosenRoot;
+    return `${projectFileName(join(root, mod), projectDir)}/`;
+  };
+  if (!folderModule) {
+    return declaredModule ? `move it to ${destOf(declaredModule)} (its module: ${declaredModule})` : "move it to the folder of its module, in the test folder";
+  }
+  if (!modules.has(folderModule)) {
+    return declaredModule ? `no module ${folderModule}; module: ${declaredModule} is in ${destOf(declaredModule)}` : `no module ${folderModule}`;
+  }
+  if (declaredModule && declaredModule !== folderModule) {
+    return `its module: is ${declaredModule}, not ${folderModule}; move it to ${destOf(declaredModule)}`;
+  }
+  const expectedRoot = testDirOf(modules.get(folderModule)!);
+  if (resolve(chosenRoot) !== resolve(expectedRoot)) {
+    return `move it to ${destOf(folderModule)} (the test folder configured for ${folderModule})`;
+  }
+  return undefined;
 }
 
 /** Every test plain file in the project's and its modules' configured roots, once, with any placement error. */
-export function projectTestFiles(projectDir: string): Array<{ path: string; file: string; testDir: string; module?: string; problem?: string }> {
-  const root = resolve(projectDir);
-  const { moduleDirs, dirs, rootOf } = testLayout(root);
-  const files = new Map(discoverTestPlainFiles(dirs, root));
-  return [...files].map(([path, file]) => {
-    const named = frontmatterOf(path)[MODULE_KEY];
-    const module = typeof named === "string" ? named : undefined;
-    const testDir = rootOf(path, module)!;
-    const folder = relative(testDir, dirname(path)).split(sep).filter(Boolean)[0];
-    const home = (name: string) => `${slashed(relative(root, join(moduleDirs.get(name) ?? testDir, name)))}/`;
-    let problem: string | undefined;
-    if (folder === undefined)
-      problem = module === undefined ? "move it to the folder of its module, in the test folder" : `move it to ${home(module)} (its module: ${module})`;
-    else if (!moduleDirs.has(folder)) problem = module === undefined ? `no module ${folder}` : `no module ${folder}; module: ${module} is in ${home(module)}`;
-    else if (module !== undefined && folder !== module) problem = `its module: is ${module}, not ${folder}; move it to ${home(module)}`;
-    else if (moduleDirs.get(folder) !== testDir) problem = `move it to ${home(folder)} (the test folder configured for ${folder})`;
-    return {
-      path,
-      file,
-      testDir,
-      ...(folder !== undefined && moduleDirs.has(folder) ? { module: folder } : {}),
-      ...(problem === undefined ? {} : { problem }),
+export function projectTestFiles(projectDir: string): Array<{
+  path: string;
+  file: string;
+  testDir: string;
+  module?: string;
+  problem?: string;
+}> {
+  const resolvedProject = resolve(projectDir);
+  const modules = projectModules(resolvedProject);
+  const { defaultRoot, roots } = allTestRootsOf(resolvedProject, modules);
+  const seen = new Set<string>();
+  const discovered: string[] = [];
+
+  for (const root of roots) {
+    for (const [absPath] of discoverTestPlainFiles([root], resolvedProject)) {
+      const normalized = resolve(absPath);
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      discovered.push(normalized);
+    }
+  }
+  discovered.sort();
+
+  return discovered.map((absPath) => {
+    const binding = readBinding(absPath);
+    const chosenRoot = chooseRootForPath(absPath, defaultRoot, roots, modules, binding.module) ?? defaultRoot;
+    const folderModule = folderOwnerOf(absPath, chosenRoot, false);
+    const problem = placementProblemOf(resolvedProject, chosenRoot, folderModule, binding.module, modules);
+    const entry: { path: string; file: string; testDir: string; module?: string; problem?: string } = {
+      path: absPath,
+      file: projectFileName(absPath, resolvedProject),
+      testDir: chosenRoot,
     };
+    if (folderModule && modules.has(folderModule)) entry.module = folderModule;
+    if (problem !== undefined) entry.problem = problem;
+    return entry;
   });
 }
 
 /** The module a test plain file belongs to, by its folder, and that module's .plain file when the project has one. */
 export function moduleOfTestPlainFile(path: string): { module: string; plainFile: string | undefined } | undefined {
   const place = testPlaceOf(path);
-  const module = place?.folderModule;
-  if (place === undefined || module === undefined) return undefined;
-  return { module, plainFile: projectModules(place.projectDir).get(module) };
+  if (!place || !place.folderModule) return undefined;
+  const modules = projectModules(place.projectDir);
+  return {
+    module: place.folderModule,
+    plainFile: modules.get(place.folderModule),
+  };
 }

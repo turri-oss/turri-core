@@ -50,7 +50,7 @@ import { type EnvironmentReport, sandboxGapOf, EnvironmentError, checkAgainstScr
 import { environmentErrorTool } from "./environment-error-tool.ts";
 import { debugLogOf, record, firstLine, startDebugLog } from "../ledger/index.ts";
 import { withOnlyTools, FAILURES_BEFORE_STOP, type CallBudget, guardRepeats } from "./tool-guard.ts";
-import { compactIfDue, type Compaction, keepCompacted, compactAtFor } from "./compaction.ts";
+import { compactIfDue, type Compaction, keepCompacted, compactAtFor, reportCompaction } from "./compaction.ts";
 import { modelEventOf, takeStopReason, isTurnStopped, agentOf, roleOf, stopTurn, identifyAgent } from "./turn-state.ts";
 import { withCacheLifetimes, sendReasoningEffort, shareCachedPrefix } from "./provider-payload.ts";
 
@@ -397,6 +397,7 @@ function assistantResult(session: AgentSession, agent: ReturnType<typeof agentOf
 
 function turnStream(session: AgentSession, text: string, onDelta?: (delta: string) => void) {
   let providerError: string | undefined;
+  let compactStarted: number | undefined;
   // Inside a background job, what the agent is doing is what the person watches - and most
   // of the time that is the model, not a tool. A write takes a millisecond; producing the
   // file it writes takes as long as the model needs to type it out. So the time from the
@@ -419,6 +420,17 @@ function turnStream(session: AgentSession, text: string, onDelta?: (delta: strin
   const tools = toolExecutions(session, transcript);
   function receive(event: AgentSessionEvent) {
     switch (event.type) {
+      case "compaction_start":
+        compactStarted = Date.now();
+        break;
+      case "compaction_end":
+        if (event.result && !event.aborted && event.reason !== "manual") {
+          reportCompaction(session, event.result, compactStarted);
+          const images = sessionImages.get(session);
+          if (images) images.sent = false;
+        }
+        compactStarted = undefined;
+        break;
       case "message_update":
         assistant.receive(event.assistantMessageEvent);
         break;
@@ -526,9 +538,11 @@ async function askOnce(session: AgentSession, text: string, onDelta?: (delta: st
       debug?.note(
         `sent with this message: ${attach.length === 1 ? "1 image" : `${attach.length} images`} (${attach.map((image) => image.mimeType).join(", ")})`,
       );
+    if (images) images.sent = true;
     await session.prompt(text, { expandPromptTemplates: false, ...(attach !== undefined ? { images: attach } : {}) });
-    if (images !== undefined) images.sent = true;
   } catch (error) {
+    const images = sessionImages.get(session);
+    if (images) images.sent = false;
     debug?.note(`turn failed after ${seconds(Date.now() - turnStarted)}: ${error instanceof Error ? error.message : String(error)}`);
     throw error;
   } finally {

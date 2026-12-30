@@ -1025,6 +1025,7 @@ export interface ProjectConfig {
     experimental?: {
         minimal?: boolean;
         agentTesting?: boolean;
+        mementoSearch?: boolean;
     };
     harnessModel?: ModelChoice;
     judgeModel?: ModelChoice;
@@ -1305,6 +1306,7 @@ export type SettingValues = {
     review: boolean;
     "experimental.minimal": boolean;
     "experimental.agent-testing": boolean;
+    "experimental.memento-search": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;

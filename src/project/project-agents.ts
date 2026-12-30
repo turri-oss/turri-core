@@ -1,8 +1,10 @@
+// Collecting and rendering AGENTS.md guidance files for projects and subagents.
+// func-id: [collect-agent-guidance, render-agent-guidance]
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { readProjectConfig } from "./config.ts";
 import { formatPrompt } from "../prompts/index.ts";
+import { readProjectConfig } from "./config.ts";
 import { isProjectDir, projectRootOf } from "./paths.ts";
 
 /**
@@ -11,15 +13,31 @@ import { isProjectDir, projectRootOf } from "./paths.ts";
  * script-repair agents. Never walked all the way up to the home folder or the disk's root - only the project itself,
  * the codebase it builds into or is captured from, its base folder, and the folders a sub-agent is given.
  */
-
 export interface AgentsFile {
   path: string;
   content: string;
 }
 
-const AGENTS_NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD"] as const;
+const CANDIDATE_NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD"] as const;
+const LEADING_BOM = /^\uFEFF/;
 
-function canonicalPath(path: string): string {
+/** The AGENTS.md file in `dir` itself (`AGENTS.override.md` replacing `AGENTS.md` there), or undefined when there is none. */
+export function agentsFileIn(dir: string): AgentsFile | undefined {
+  const resolved = resolve(dir);
+  for (const name of CANDIDATE_NAMES) {
+    const candidate = join(resolved, name);
+    try {
+      if (!statSync(candidate).isFile()) continue;
+      const content = readFileSync(candidate, "utf8").replace(LEADING_BOM, "").trim();
+      if (content.length > 0) return { path: candidate, content };
+    } catch {
+      // Skip unreadable candidates.
+    }
+  }
+  return undefined;
+}
+
+function canonicalKey(path: string): string {
   try {
     return realpathSync(path);
   } catch {
@@ -27,37 +45,30 @@ function canonicalPath(path: string): string {
   }
 }
 
-/** The AGENTS.md file in `dir` itself (`AGENTS.override.md` replacing `AGENTS.md` there), or undefined when there is none. */
-export function agentsFileIn(dir: string): AgentsFile | undefined {
-  const root = resolve(dir);
-  for (const name of AGENTS_NAMES) {
-    const candidate = join(root, name);
-    try {
-      if (!statSync(candidate).isFile()) continue;
-      const content = readFileSync(candidate, "utf8")
-        .replace(/^\uFEFF/, "")
-        .trim();
-      if (content !== "") return { path: candidate, content };
-    } catch {
-      /* not there, or unreadable */
-    }
-  }
-  return undefined;
-}
-
-function collectUnique(candidates: Array<AgentsFile | undefined>): AgentsFile[] {
+function deduplicateFiles(files: AgentsFile[]): AgentsFile[] {
   const seenPaths = new Set<string>();
   const seenContents = new Set<string>();
-  const kept: AgentsFile[] = [];
-  for (const file of candidates) {
-    if (file === undefined) continue;
-    const key = canonicalPath(file.path);
-    if (seenPaths.has(key) || seenContents.has(file.content)) continue;
-    seenPaths.add(key);
+  const result: AgentsFile[] = [];
+  for (const file of files) {
+    const pathKey = canonicalKey(file.path);
+    if (seenPaths.has(pathKey) || seenContents.has(file.content)) continue;
+    seenPaths.add(pathKey);
     seenContents.add(file.content);
-    kept.push(file);
+    result.push(file);
   }
-  return kept;
+  return result;
+}
+
+function nearestGitRoot(dir: string): string | undefined {
+  const home = resolve(homedir());
+  let current = resolve(dir);
+  for (;;) {
+    if (current === home) return undefined;
+    if (existsSync(join(current, ".git"))) return current;
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
 }
 
 /**
@@ -67,27 +78,23 @@ function collectUnique(candidates: Array<AgentsFile | undefined>): AgentsFile[] 
  */
 export function projectAgentsFiles(cwd: string): AgentsFile[] {
   const project = projectRootOf(cwd);
-  if (!isProjectDir(project)) return [];
   const dirs = [project];
-  try {
-    const config = readProjectConfig(project);
-    for (const linked of [config.buildInto, config.captureFrom, config.baseFolder]) {
-      if (linked !== undefined && linked.trim() !== "") dirs.push(resolve(project, linked));
+  if (isProjectDir(project)) {
+    try {
+      const cfg = readProjectConfig(project);
+      if (cfg.buildInto) dirs.push(resolve(project, cfg.buildInto));
+      if (cfg.captureFrom) dirs.push(resolve(project, cfg.captureFrom));
+      if (cfg.baseFolder) dirs.push(resolve(project, cfg.baseFolder));
+    } catch {
+      // Keep only the project directory on settings failure.
     }
-  } catch {
-    /* a broken config still gives the project's own AGENTS.md */
   }
-  return collectUnique(dirs.map((dir) => agentsFileIn(dir)));
-}
-
-/** The git worktree root containing `dir` (stopping before the home folder and the disk's root), or undefined. */
-function gitRootOf(dir: string): string | undefined {
-  const home = resolve(homedir());
-  for (let at = resolve(dir); at !== home; at = dirname(at)) {
-    if (existsSync(join(at, ".git"))) return at;
-    if (dirname(at) === at) return undefined;
+  const found: AgentsFile[] = [];
+  for (const dir of dirs) {
+    const file = agentsFileIn(dir);
+    if (file) found.push(file);
   }
-  return undefined;
+  return deduplicateFiles(found);
 }
 
 /**
@@ -95,19 +102,26 @@ function gitRootOf(dir: string): string | undefined {
  * `--into`), and of each folder the sub-agent reads (the folder itself, its turri project if any, or its git root).
  */
 export function subagentAgentsFiles(cwd: string, folders: string[], writes?: string): AgentsFile[] {
-  const found: Array<AgentsFile | undefined> = [...projectAgentsFiles(cwd), agentsFileIn(cwd)];
-  if (writes !== undefined) found.push(...projectAgentsFiles(writes));
+  const collected: AgentsFile[] = [...projectAgentsFiles(cwd)];
+  const cwdFile = agentsFileIn(cwd);
+  if (cwdFile) collected.push(cwdFile);
+  if (writes) collected.push(...projectAgentsFiles(writes));
   for (const folder of folders) {
-    found.push(agentsFileIn(folder), ...projectAgentsFiles(folder));
-    const repo = gitRootOf(folder);
-    if (repo !== undefined) found.push(agentsFileIn(repo));
+    const own = agentsFileIn(folder);
+    if (own) collected.push(own);
+    collected.push(...projectAgentsFiles(folder));
+    const gitRoot = nearestGitRoot(folder);
+    if (gitRoot) {
+      const gitFile = agentsFileIn(gitRoot);
+      if (gitFile) collected.push(gitFile);
+    }
   }
-  return collectUnique(found);
+  return deduplicateFiles(collected);
 }
 
 /** The AGENTS.md files rendered for an agent's system prompt, or `""` when there are none. */
 export function projectAgentsBlock(files: readonly AgentsFile[], options: { code?: boolean } = {}): string {
   if (files.length === 0) return "";
-  const body = files.map((file) => `<agents-md path="${file.path}">\n${file.content}\n</agents-md>`).join("\n\n");
-  return formatPrompt("agents-guidance", { code: options.code === true, files: body });
+  const rendered = files.map((file) => `<agents-md path="${file.path}">\n${file.content}\n</agents-md>`).join("\n\n");
+  return formatPrompt("agents-guidance", { code: options.code === true, files: rendered });
 }

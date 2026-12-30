@@ -48,8 +48,8 @@ command-timeout: 600
 # How many pulses run at once, on modules that share nothing - half this machine's cores, one to four.
 parallel-jobs: 4
 
-# Tokens of work an agent holds before it is compacted between turns; at least 1000.
-compact-at: 100000
+# Use pi's native compaction (0), or compact earlier between turns after at least 1000 tokens of work.
+compact-at: 0
 
 # How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its
 # functional specs with the definitions they bring - before a group is split again.

@@ -1,3 +1,4 @@
+// Atomic UTF-8 text file publication using an exclusively created sibling temp file.
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -5,27 +6,27 @@ import { dirname, join } from "node:path";
 export function writeAtomically(file: string, text: string): void {
   const dir = dirname(file);
   mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `.turri-${randomUUID()}.tmp`);
+  const tempFile = join(dir, `.turri-${randomUUID()}.tmp`);
   let fd: number | undefined;
   try {
-    fd = openSync(tmp, "wx");
+    fd = openSync(tempFile, "wx");
     writeFileSync(fd, text, "utf8");
     closeSync(fd);
     fd = undefined;
-    renameSync(tmp, file);
-  } catch (err) {
+    renameSync(tempFile, file);
+  } catch (error) {
     if (fd !== undefined) {
       try {
         closeSync(fd);
       } catch {
-        // ignore close failure during cleanup
+        // Ignore close errors during cleanup.
       }
     }
     try {
-      unlinkSync(tmp);
+      unlinkSync(tempFile);
     } catch {
-      // ignore unlink failure during cleanup
+      // Ignore cleanup errors if the temp file was never created.
     }
-    throw err;
+    throw error;
   }
 }

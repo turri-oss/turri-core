@@ -1,6 +1,8 @@
+// Inspecting project implementation requirements against host toolchains.
+// func-id: inspect-project-stack
 import { readdirSync } from "node:fs";
-import { basename, join } from "node:path";
-import { resolveTemplateDirs, NON_FUNCTIONAL_REQUIREMENTS, plainFileParser, sectionMarkdown, withParseCache } from "../plain/index.ts";
+import { join } from "node:path";
+import { NON_FUNCTIONAL_REQUIREMENTS, plainFileParser, resolveTemplateDirs, withParseCache, type MementoItem } from "../plain/index.ts";
 import {
   jdkHere,
   jdkHereAsync,
@@ -18,34 +20,42 @@ import {
  * What a project's `.plain` modules need of this machine: their implementation requirements matched against the
  * machine's installed toolchains and versions.
  */
+type ModuleReqs = {
+  module: string;
+  reqs: string[];
+};
 
-type ModuleReqs = { module: string; reqs: string[] };
-
-function plainFileNames(project: string): string[] | undefined {
+function plainEntriesIn(project: string): string[] {
   try {
     return readdirSync(project).filter((name) => name.endsWith(".plain"));
+  } catch {
+    return [];
+  }
+}
+
+function parseModuleReqs(fileName: string, dirs: string[]): ModuleReqs | undefined {
+  try {
+    const [moduleName, tree] = plainFileParser(fileName, dirs, { allowNoFunctionalities: true });
+    const raw = tree[NON_FUNCTIONAL_REQUIREMENTS];
+    const reqs = Array.isArray(raw) ? (raw as MementoItem[]).map((item) => item.markdown) : [];
+    return { module: moduleName, reqs };
   } catch {
     return undefined;
   }
 }
 
-function addModuleReqs(modules: ModuleReqs[], path: string): void {
-  try {
-    const [module, tree] = plainFileParser(basename(path), resolveTemplateDirs(path), { allowNoFunctionalities: true });
-    modules.push({ module, reqs: sectionMarkdown(tree, NON_FUNCTIONAL_REQUIREMENTS) });
-  } catch {
-    // A file that does not parse, or an import module read on its own, names nothing here.
-  }
-}
-
 /** The implementation reqs of every module in a project's folder, as the parser has them - imports in. */
 export function projectImplementationReqs(project: string): ModuleReqs[] {
-  const files = plainFileNames(project);
-  if (!files) return [];
+  const entries = plainEntriesIn(project);
+  if (entries.length === 0) return [];
+  const dirs = resolveTemplateDirs(join(project, "project.plain"));
   return withParseCache(() => {
-    const modules: ModuleReqs[] = [];
-    for (const name of files) addModuleReqs(modules, join(project, name));
-    return modules;
+    const result: ModuleReqs[] = [];
+    for (const fileName of entries) {
+      const parsed = parseModuleReqs(fileName, dirs);
+      if (parsed) result.push(parsed);
+    }
+    return result;
   });
 }
 
@@ -54,14 +64,16 @@ export function projectImplementationReqs(project: string): ModuleReqs[] {
  * meanwhile. Each module is parsed as `plainFileParser` keeps it, so the chain below one parsed already is not again.
  */
 export async function projectImplementationReqsAsync(project: string): Promise<ModuleReqs[]> {
-  const files = plainFileNames(project);
-  if (!files) return [];
-  const modules: ModuleReqs[] = [];
-  for (const name of files) {
+  const entries = plainEntriesIn(project);
+  if (entries.length === 0) return [];
+  const dirs = resolveTemplateDirs(join(project, "project.plain"));
+  const result: ModuleReqs[] = [];
+  for (const fileName of entries) {
     await yieldToHost();
-    addModuleReqs(modules, join(project, name));
+    const parsed = parseModuleReqs(fileName, dirs);
+    if (parsed) result.push(parsed);
   }
-  return modules;
+  return result;
 }
 
 /**
@@ -75,12 +87,21 @@ export function stackOnMachine(
   jdk: () => boolean = jdkHere,
   version: (toolchain: string) => string | undefined = versionHere,
 ): MachineNeeds {
-  let found: boolean | undefined;
   const modules = projectImplementationReqs(project);
+  let jdkCached: boolean | undefined;
+  const checkJdk = (): boolean => {
+    if (jdkCached === undefined) jdkCached = jdk();
+    return jdkCached;
+  };
+  const here = toolchainCheck(has, checkJdk);
   const versions = new Map<string, string | undefined>();
-  const here = toolchainCheck(has, () => (found ??= jdk()));
-  for (const need of modules.flatMap(({ reqs }) => stackOf(reqs.join("\n")))) {
-    if (need.version !== undefined && !versions.has(need.toolchain) && need.commands.some(here)) versions.set(need.toolchain, version(need.toolchain));
+  for (const mod of modules) {
+    for (const need of stackOf(mod.reqs.join("\n"))) {
+      if (!need.version || versions.has(need.toolchain)) continue;
+      if (need.commands.some((cmd) => here(cmd))) {
+        versions.set(need.toolchain, version(need.toolchain));
+      }
+    }
   }
   return needsAgainst(modules, here, versions);
 }
@@ -93,13 +114,16 @@ export async function stackOnMachineAsync(
   version: (toolchain: string) => string | undefined | Promise<string | undefined> = versionHereAsync,
 ): Promise<MachineNeeds> {
   const modules = await projectImplementationReqsAsync(project);
-  const needs = modules.flatMap(({ reqs }) => stackOf(reqs.join("\n")));
-  let found = false;
-  if (needs.some((need) => need.commands.includes("java")) && has("java")) found = await jdk();
-  const here = toolchainCheck(has, () => found);
+  const allNeeds = modules.flatMap((mod) => stackOf(mod.reqs.join("\n")));
+  const needsJava = allNeeds.some((need) => need.commands.includes("java"));
+  const javaOk = needsJava && has("java") ? await jdk() : true;
+  const here = toolchainCheck(has, () => javaOk);
   const versions = new Map<string, string | undefined>();
-  for (const need of needs) {
-    if (need.version !== undefined && !versions.has(need.toolchain) && need.commands.some(here)) versions.set(need.toolchain, await version(need.toolchain));
+  for (const need of allNeeds) {
+    if (!need.version || versions.has(need.toolchain)) continue;
+    if (need.commands.some((cmd) => here(cmd))) {
+      versions.set(need.toolchain, await version(need.toolchain));
+    }
   }
   return needsAgainst(modules, here, versions);
 }

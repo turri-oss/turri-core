@@ -1,5 +1,6 @@
+// Liquid template environment with isolated include tags and plain custom filters.
 import { randomBytes } from "node:crypto";
-import { Liquid, type TagToken, type TopLevelToken } from "liquidjs";
+import { Context, Liquid, Tag, type TagToken, type TopLevelToken } from "liquidjs";
 import { InvalidLiquidVariableName, PlainSyntaxError } from "./errors.ts";
 
 export type LoadTemplateSource = (name: string) => string | null;
@@ -11,132 +12,152 @@ export interface PlainLiquidOptions {
 }
 
 const INCLUDE_NAME = /^\s*(["'])(.*?)\1/;
-const NAMED_ARGUMENTS = /([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(["'])(.*?)\2/g;
+const NEXT_NAMED_ARG = /^\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(["'])(.*?)\2/;
 
-function parseIncludeArgs(args: string): { name: string; scope: Record<string, string> } {
-  const nameMatch = INCLUDE_NAME.exec(args);
-  if (!nameMatch) throw new PlainSyntaxError(`Invalid include tag arguments: ${args}`);
+interface ParsedIncludeArgs {
+  name: string;
+  variables: Record<string, string>;
+}
+
+function parseIncludeArgs(rawArgs: string): ParsedIncludeArgs {
+  const nameMatch = INCLUDE_NAME.exec(rawArgs);
+  if (!nameMatch) {
+    throw new PlainSyntaxError(`Invalid include tag arguments: ${rawArgs}`);
+  }
   const name = nameMatch[2]!;
-  const rest = args.slice(nameMatch[0].length);
-  const scope: Record<string, string> = {};
-  let cursor = 0;
+  let rest = rawArgs.slice(nameMatch[0].length);
+  const variables: Record<string, string> = {};
 
-  NAMED_ARGUMENTS.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = NAMED_ARGUMENTS.exec(rest)) !== null) {
-    const gap = rest.slice(cursor, match.index);
-    if (!/^[\s,]*$/.test(gap)) throw new PlainSyntaxError(`Invalid include tag arguments: ${args}`);
-    scope[match[1]!] = match[3]!;
-    cursor = match.index + match[0].length;
+  while (rest.trim().length > 0) {
+    const argMatch = NEXT_NAMED_ARG.exec(rest);
+    if (!argMatch) {
+      throw new PlainSyntaxError(`Invalid include tag arguments: ${rawArgs}`);
+    }
+    variables[argMatch[1]!] = argMatch[3]!;
+    rest = rest.slice(argMatch[0].length);
   }
-  if (!/^[\s,]*$/.test(rest.slice(cursor))) {
-    throw new PlainSyntaxError(`Invalid include tag arguments: ${args}`);
+  return { name, variables };
+}
+
+function linePrefixBefore(token: TagToken): string {
+  const input = token.input ?? "";
+  const begin = token.begin ?? 0;
+  const lineStart = input.lastIndexOf("\n", begin - 1) + 1;
+  return input.slice(lineStart, begin);
+}
+
+function indentSubsequentLines(text: string, indent: string): string {
+  if (!indent) return text;
+  const lines = text.split("\n");
+  for (let i = 1; i < lines.length; i += 1) {
+    if (lines[i]!.length > 0) lines[i] = `${indent}${lines[i]}`;
   }
-  return { name, scope };
+  return lines.join("\n");
 }
 
-function isCommentedInclude(input: string, begin: number): boolean {
-  const lineStart = input.lastIndexOf("\n", begin - 1) + 1;
-  return input.slice(lineStart, begin).trimStart().startsWith(">");
+function unwrapPlainLiquidError(error: unknown): PlainSyntaxError | InvalidLiquidVariableName | null {
+  let current: unknown = error;
+  const seen = new Set<unknown>();
+  while (current && typeof current === "object" && !seen.has(current)) {
+    if (current instanceof InvalidLiquidVariableName || current instanceof PlainSyntaxError) {
+      return current;
+    }
+    seen.add(current);
+    const record = current as { originalError?: unknown; cause?: unknown };
+    current = record.originalError ?? record.cause;
+  }
+  return null;
 }
 
-function lineIndentAt(input: string, begin: number): string {
-  const lineStart = input.lastIndexOf("\n", begin - 1) + 1;
-  const match = /^[ \t]*/.exec(input.slice(lineStart, begin));
-  return match ? match[0] : "";
-}
-
-function currentIncludeVariableName(includeScopes: Array<Record<string, string>>, errorMessage: string): string {
-  if (includeScopes.length === 0) throw new PlainSyntaxError(errorMessage);
-  const scope = includeScopes[includeScopes.length - 1]!;
-  const keys = Object.keys(scope);
-  if (keys.length === 0) throw new PlainSyntaxError(errorMessage);
-  return keys[0]!;
-}
-
-// :Plain: func-id: expand-source
-export function createEnvironment(options: PlainLiquidOptions): Liquid {
-  const { loadTemplateSource, codeVariables, strictVariables = true } = options;
-  const includeScopes: Array<Record<string, string>> = [];
-  const engine = new Liquid({ strictVariables });
-
-  engine.registerTag("include", {
-    parse(tagToken: TagToken, _remainTokens: TopLevelToken[]) {
-      this.rawArgs = tagToken.args;
-      this.tokenBegin = tagToken.begin;
-      this.tokenInput = tagToken.input;
-    },
-    render() {
-      const args = this.rawArgs as string;
-      const begin = this.tokenBegin as number;
-      const input = this.tokenInput as string;
-      const { name, scope } = parseIncludeArgs(args);
-
-      if (isCommentedInclude(input, begin)) {
-        return `{% include '${name}' %}`;
-      }
-
-      const source = loadTemplateSource(name);
-      if (source === null) {
-        throw new PlainSyntaxError(`Template not found: ${name}`);
-      }
-
-      includeScopes.push(scope);
-      let rendered: string;
-      try {
-        rendered = engine.parseAndRenderSync(source, scope) as string;
-      } finally {
-        includeScopes.pop();
-      }
-      rendered = rendered.replace(/\s+$/, "");
-      const indent = lineIndentAt(input, begin);
-      return indent ? rendered.replace(/\n/g, `\n${indent}`) : rendered;
-    },
-  });
-
+function registerPlainFilters(engine: Liquid, includeScopeStack: Array<Record<string, string>>, codeVariables?: Record<string, Record<string, string>>): void {
   engine.registerFilter("code_variable", (value: unknown) => {
-    const variableName = currentIncludeVariableName(includeScopes, "Invalid use of code_variable filter!");
-    const text = String(value);
+    const currentScope = includeScopeStack.at(-1);
+    const firstArg = currentScope ? Object.keys(currentScope)[0] : undefined;
+    if (!firstArg) {
+      throw new PlainSyntaxError("Invalid use of code_variable filter!");
+    }
+    const text = String(value ?? "");
     if (!codeVariables) return text;
     const marker = randomBytes(16).toString("hex");
-    codeVariables[marker] = { [variableName]: text };
+    codeVariables[marker] = { [firstArg]: text };
     return marker;
   });
 
-  engine.registerFilter("prohibited_chars", (value: unknown, prohibited: unknown) => {
-    const variableName = currentIncludeVariableName(includeScopes, "Invalid use of prohibited_chars filter!");
-    const text = String(value);
-    for (const char of String(prohibited ?? "")) {
+  engine.registerFilter("prohibited_chars", (value: unknown, chars: unknown) => {
+    const currentScope = includeScopeStack.at(-1);
+    const firstArg = currentScope ? Object.keys(currentScope)[0] : undefined;
+    if (!firstArg) {
+      throw new PlainSyntaxError("Invalid use of prohibited_chars filter!");
+    }
+    const text = String(value ?? "");
+    const prohibited = String(chars ?? "");
+    for (const char of prohibited) {
       if (text.includes(char)) {
-        throw new InvalidLiquidVariableName(`'${char}' is not a valid character for variable '${variableName}' (value: '${text}').`);
+        throw new InvalidLiquidVariableName(`'${char}' is not a valid character for variable '${firstArg}' (value: '${text}').`);
       }
     }
     return text;
   });
+}
 
+export function createEnvironment(options: PlainLiquidOptions): Liquid {
+  const strictVariables = options.strictVariables ?? false;
+  const engine = new Liquid({ strictVariables });
+  const includeScopeStack: Array<Record<string, string>> = [];
+
+  class IncludeTag extends Tag {
+    private readonly rawArgs: string;
+    private readonly tagToken: TagToken;
+
+    constructor(tagToken: TagToken, remainTokens: TopLevelToken[], liquid: Liquid) {
+      super(tagToken, remainTokens, liquid);
+      this.rawArgs = tagToken.args.trim();
+      this.tagToken = tagToken;
+    }
+
+    override render(): string {
+      const { name, variables } = parseIncludeArgs(this.rawArgs);
+      const beforeTag = linePrefixBefore(this.tagToken);
+      if (/^\s*>/.test(beforeTag)) {
+        return `{% include '${name}' %}`;
+      }
+
+      const source = options.loadTemplateSource(name);
+      if (source === null) {
+        throw new PlainSyntaxError(`Template not found: ${name}`);
+      }
+
+      const indent = beforeTag.match(/^[ \t]*/)?.[0] ?? "";
+      includeScopeStack.push(variables);
+      try {
+        const templates = engine.parse(source);
+        const isolatedContext = new Context(variables, engine.options, { sync: true });
+        const rendered = engine.renderSync(templates, isolatedContext);
+        const trimmed = String(rendered).replace(/\s+$/, "");
+        return indentSubsequentLines(trimmed, indent);
+      } finally {
+        includeScopeStack.pop();
+      }
+    }
+  }
+
+  engine.registerTag("include", IncludeTag);
+  registerPlainFilters(engine, includeScopeStack, options.codeVariables);
   return engine;
 }
 
-function unwrapError(error: unknown): unknown {
-  let current = error;
-  while (current && typeof current === "object" && "originalError" in current && current.originalError) {
-    current = current.originalError;
-  }
-  return current;
-}
-
-// :Plain: func-id: expand-source
 export function renderPlainSource(plainSource: string, loadedTemplates: Record<string, string>, codeVariables: Record<string, Record<string, string>>): string {
   const engine = createEnvironment({
-    loadTemplateSource: (name) => loadedTemplates[name] ?? null,
+    loadTemplateSource: (name) => (Object.prototype.hasOwnProperty.call(loadedTemplates, name) ? loadedTemplates[name]! : null),
     codeVariables,
     strictVariables: true,
   });
+
   try {
-    return engine.parseAndRenderSync(plainSource) as string;
+    return engine.parseAndRenderSync(plainSource, {});
   } catch (error) {
-    const cause = unwrapError(error);
-    if (cause instanceof InvalidLiquidVariableName || cause instanceof PlainSyntaxError) throw cause;
+    const plainError = unwrapPlainLiquidError(error);
+    if (plainError) throw plainError;
     throw error;
   }
 }

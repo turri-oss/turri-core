@@ -1,6 +1,5 @@
-// :Project:
+// Coded turri errors and cross-copy recognition.
 // func-id: recognize-project-errors
-
 import type { TestingStep } from "./testing-steps.ts";
 
 const TURRI_ERROR_MARKER = Symbol.for("turri.error");
@@ -47,20 +46,11 @@ export class TurriError extends Error {
   /** For `testing-steps`: the module, and the steps of adding tests it still has to take, in their order. */
   readonly testingSteps?: MissingTestingSteps;
 
-  constructor(
-    code: TurriErrorCode,
-    message: string,
-    options?: {
-      cause?: unknown;
-      testingSteps?: MissingTestingSteps;
-    },
-  ) {
+  constructor(code: TurriErrorCode, message: string, options?: { cause?: unknown; testingSteps?: MissingTestingSteps }) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = "TurriError";
     this.code = code;
-    if (options?.testingSteps !== undefined) {
-      this.testingSteps = options.testingSteps;
-    }
+    if (options?.testingSteps !== undefined) this.testingSteps = options.testingSteps;
   }
 }
 
@@ -75,8 +65,6 @@ Object.defineProperty(TurriError.prototype, TURRI_ERROR_MARKER, {
 export function isTurriError(error: unknown, code?: TurriErrorCode): error is TurriError {
   if (typeof error !== "object" || error === null) return false;
   if ((error as Record<symbol, unknown>)[TURRI_ERROR_MARKER] !== true) return false;
-  if (code !== undefined) {
-    return (error as { code?: unknown }).code === code;
-  }
+  if (code !== undefined) return (error as { code?: unknown }).code === code;
   return true;
 }

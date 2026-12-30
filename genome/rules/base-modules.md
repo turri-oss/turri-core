@@ -59,7 +59,7 @@ When creating or editing a `.plain` file that uses `base`, or one that is refere
 ## Do not conflate `base` modules with `base-folder`
 
 - `base:` in a `.plain` file's frontmatter names another **`.plain` module** whose generated code and functional specs this module builds on
-- `base-folder:` (or `base_folder:`) in `config.turri.yaml` names a **directory on disk** of non-`***plain` seed files — an existing codebase, static assets, prompts, or data (such as `/capture`'s `base/` folder) — copied in once when a chain's bottom module (one with **no** `base:` in its `.plain` frontmatter) starts its first pulse
+- `base-folder:` (or `base_folder:`) in `config.turri.yaml` names a **directory on disk** of non-`***plain` seed files - an existing codebase, static assets, prompts, or data (such as `/capture`'s `base/` folder). A chain's bottom module starts from a copy of it. Later code pulses pick up new files at unused paths in the active codebase
 - Never list a `base-folder` directory (such as `base/`) under `base:` in `.plain` frontmatter, and never name a `.plain` module in `base-folder:` in `config.turri.yaml`
 
 ## Format

@@ -229,7 +229,8 @@ patternsAndCopy:
     gitPrefix: "\"diff --git \""
     followingLocation: "`${last.file}:${last.line + 1}`"
     offsetLocation: "`${file}:${at}`"
-    metadataLine: "/^(diff --git |index |--- |new file mode |deleted file mode )/"
+    # Literal raw-line prefixes for the public recogniser and location mapping. Spaces are significant.
+    metadataPrefixes: ['diff --git ', 'index ', '--- ', '+++ ', '@@ ', '\ No newline', 'new file mode ', 'deleted file mode ', 'old mode ', 'new mode ', 'rename from ', 'rename to ', 'similarity index ']
 
   errorNames:
     # Error identities for syntax, embedded data, modules and test files.
@@ -437,6 +438,7 @@ patternsAndCopy:
     exportSubject: "`Module '${tracedModule}'`"
     invalidExport: "`Plain syntax error: ${subject} exports an invalid concept (\\`${entry}\\`). `"
     exportExample: "\"Expected a concept token, e.g. :ConceptName:.\""
+    # On parsing the declaring module itself (entry, import or base), append userDefinedOnly for any built-in export.
     builtinExport: "`Plain syntax error: ${subject} cannot export default concept ${exportedConcept}. `"
     userDefinedOnly: "\"Only user-defined concepts can be exported.\""
     undefinedExport: "`Plain syntax error: ${subject} exports undefined concept ${exportedConcept}.`"

@@ -22,8 +22,8 @@ Check `hello.plain` with `***definitions***`, a blank line and `***conformance t
 - The next step is `hello.plain is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.`
 
 # obsolete-functional-bullet
-Check `hello.plain` with implementation requirements on lines 1–3, `***functional specs***` on line 5 and `- A task can be added.` on line 7 instead of a heading and body. The source check fails with `PlainSyntaxError` and exactly ``Plain syntax error: Syntax error at line 7 in module 'hello': Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.``
-- The next step names `hello.plain` and asks for conversion.
+Check `hello.plain` by absolute path in a temporary project with implementation requirements on lines 1–3, `***functional specs***` on line 5 and `- A task can be added.` on line 7 instead of a heading and body. The source check fails with `PlainSyntaxError` and exactly ``Plain syntax error: Syntax error at line 7 in module 'hello': Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.``
+- The returned file is the supplied absolute path. The next step is exactly `hello.plain is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.`
 
 # spec-and-acceptance-clash
 Check `hello.plain` where `greet` links `the example` to `first.txt` and acceptance `output` in `tests/hello/cases.plain` bound to `hello:greet` links that label to `second.txt`. Both files exist at the root.

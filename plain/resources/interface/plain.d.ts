@@ -126,7 +126,7 @@ export function locateDiffLines(diff: string, files: Array<{
     name: string;
     text: string;
 }>): DiffWhere;
-// :Plain: func-id: locate-changes
+// :DiffHeader: func-id: locate-changes
 /** git's own header lines of a file's part of a diff - not the memento's. */
 export const DIFF_HEADER: RegExp;
 }
@@ -342,6 +342,7 @@ export interface PlainLiquidOptions {
 // :Plain: func-id: expand-source
 export function createEnvironment(options: PlainLiquidOptions): Liquid;
 // :Plain: func-id: expand-source
+// Direct file API, not an index export. Preserve InvalidLiquidVariableName and PlainSyntaxError identities.
 export function renderPlainSource(plainSource: string, loadedTemplates: Record<string, string>, codeVariables: Record<string, Record<string, string>>): string;
 }
 

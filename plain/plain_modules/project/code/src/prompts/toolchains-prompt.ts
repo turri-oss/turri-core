@@ -1,10 +1,10 @@
-// :Prompts:
+// Toolchain availability guidance block for memento-writing agents and chat.
 // func-id: describe-toolchains
 import { languagesOnMachine } from "../system/index.ts";
 import { formatPrompt } from "./prompts.ts";
 
-function formatLanguageList(list: Array<{ language: string; commands: string[] }>): string {
-  return list.map((entry) => `${entry.language} (${entry.commands.join(", ")})`).join(", ");
+function formatLanguageList(items: Array<{ language: string; commands: string[] }>): string {
+  return items.map((item) => `${item.language} (${item.commands.join(", ")})`).join(", ");
 }
 
 /**
@@ -15,9 +15,9 @@ function formatLanguageList(list: Array<{ language: string; commands: string[] }
 export function toolchainsBlock(has?: (command: string) => boolean): string {
   const { ready, missing } = languagesOnMachine(has);
   return formatPrompt("agent/toolchains", {
-    ready: formatLanguageList(ready),
     anyReady: ready.length > 0,
-    missing: formatLanguageList(missing),
+    ready: formatLanguageList(ready),
     anyMissing: missing.length > 0,
+    missing: formatLanguageList(missing),
   });
 }

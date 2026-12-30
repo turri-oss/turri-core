@@ -6,5 +6,9 @@ func_id: core-identity
 
 # loaded-package
 From a working directory outside the package, :CoreIdentity: reports the loaded package's root and package.json version in both version results, not the caller's version.
-- With @earendil-works/pi-coding-agent installed for the library and its manifest not publicly exported, the combined result reports the exact version from that installation's own manifest. The expected version is established independently of :CoreIdentity: and must be a nonempty string. Direct peer lookup returns the same installed version.
+- With @earendil-works/pi-coding-agent installed for the library and its manifest not publicly exported, the combined result reports the exact version from that installation's own manifest. The expected version is established independently of :CoreIdentity: and must be a nonempty string. The combined result must agree with direct peer lookup, checked separately by the unit suite since direct lookup is not an entry export.
 - Read the loaded package's own manifest independently. If its root has no .git entry, both revision fields are null even inside a parent checkout. For a Git root with a valid HEAD compare against that root's independently queried HEAD and tracked-only status, not the caller's repository.
+
+# nested-package
+Create a temporary Git repository with a committed HEAD and a separate package below it with version `7.4.2`, no Git metadata of its own and its own loadable copy of the system library. Load that package's entry point from outside it. Its reported root and the fixture root resolve to the same physical directory. Both identity results report `7.4.2` with null commit and dirty fields, never the enclosing repository's revision or status.
+- Where supported, run the same fixture lifecycle with the package reached through a directory symlink or Windows junction. Require the same physical identity and values without assuming a particular spelling of the system temporary directory.

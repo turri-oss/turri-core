@@ -1,41 +1,60 @@
+// YAML document classification and mapping reader for configuration files.
+// func-id: [read-settings-file, diagnose-settings]
 import { readFileSync } from "node:fs";
-import { load } from "js-yaml";
+import { load as loadYaml } from "js-yaml";
 
-type ConfigDocument = { kind: "mapping"; values: Record<string, unknown> } | { kind: "empty" | "non-mapping" } | { kind: "invalid"; error: unknown };
+type ConfigDocument =
+  | {
+      kind: "mapping";
+      values: Record<string, unknown>;
+    }
+  | {
+      kind: "empty" | "non-mapping";
+    }
+  | {
+      kind: "invalid";
+      error: unknown;
+    };
 
-/** Read the two earlier experimental switches as one. Writing the setting replaces both old keys. */
-function normaliseExperiments(values: Record<string, unknown>): void {
-  const raw = values.experimental;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
-  const { "minimal-harness": harness, "minimal-chat": chat, ...settings } = raw as Record<string, unknown>;
-  if (harness === undefined && chat === undefined) return;
-  const previous = [harness, chat].filter((value) => typeof value === "boolean");
-  if (!("minimal" in settings) && previous.length) settings.minimal = previous.includes(true);
-  values.experimental = settings;
+function normalizeExperimentalMapping(values: Record<string, unknown>): void {
+  const exp = values.experimental;
+  if (!exp || typeof exp !== "object" || Array.isArray(exp)) return;
+  const record = exp as Record<string, unknown>;
+  const harness = record["minimal-harness"];
+  const chat = record["minimal-chat"];
+  delete record["minimal-harness"];
+  delete record["minimal-chat"];
+  if (!("minimal" in record) || record.minimal === undefined) {
+    if (typeof harness === "boolean" || typeof chat === "boolean") {
+      record.minimal = harness === true || chat === true;
+    }
+  }
 }
 
 /** Keep YAML errors available to diagnostics; settings readers use only mappings. */
 export function parseConfigDocument(text: string): ConfigDocument {
+  let parsed: unknown;
   try {
-    const values = load(text);
-    if (values === null || values === undefined) return { kind: "empty" };
-    if (typeof values !== "object" || Array.isArray(values)) return { kind: "non-mapping" };
-    const mapping = values as Record<string, unknown>;
-    normaliseExperiments(mapping);
-    return { kind: "mapping", values: mapping };
+    parsed = loadYaml(text);
   } catch (error) {
     return { kind: "invalid", error };
   }
+  if (parsed === undefined || parsed === null) return { kind: "empty" };
+  if (typeof parsed !== "object" || Array.isArray(parsed)) return { kind: "non-mapping" };
+  const values = parsed as Record<string, unknown>;
+  normalizeExperimentalMapping(values);
+  return { kind: "mapping", values };
 }
 
 /** Retain the exact text alongside its keys for comment-preserving edits. */
-export function readConfigMapping(path: string) {
-  let text: string;
+export function readConfigMapping(path: string): { text: string; values: Record<string, unknown> } | undefined {
+  let content: string;
   try {
-    text = readFileSync(path, "utf8");
+    content = readFileSync(path, "utf8");
   } catch {
     return undefined;
   }
-  const doc = parseConfigDocument(text);
-  return doc.kind === "mapping" ? { text, values: doc.values } : undefined;
+  const doc = parseConfigDocument(content);
+  if (doc.kind !== "mapping") return undefined;
+  return { text: content, values: doc.values };
 }

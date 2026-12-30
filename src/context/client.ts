@@ -1,3 +1,6 @@
+// Front end client identity registration and fallback to core identity.
+// func-id: identify-client
+
 import { coreIdentity } from "../system/index.ts";
 
 /**
@@ -28,15 +31,30 @@ export interface Identity {
   git_dirty: boolean | null;
 }
 
-let client: ClientInfo | undefined;
+const DEFAULT_CLIENT_NAME = "@turri-dev/core";
+
+let registeredClient: ClientInfo | undefined;
 
 /** The session's front end, said as it opens - undefined as it closes. */
 export function setClient(info: ClientInfo | undefined): void {
-  client = info;
+  registeredClient = info;
 }
 
 /** Who runs turri now: the session's front end, else the core. */
 export function clientIdentity(): Identity {
-  if (client !== undefined) return { name: client.name, version: client.version, git_commit: client.commit ?? null, git_dirty: client.changed ?? null };
-  return { name: "@turri-dev/core", ...coreIdentity() };
+  if (registeredClient !== undefined) {
+    return {
+      name: registeredClient.name,
+      version: registeredClient.version,
+      git_commit: registeredClient.commit ?? null,
+      git_dirty: registeredClient.changed ?? null,
+    };
+  }
+  const core = coreIdentity();
+  return {
+    name: DEFAULT_CLIENT_NAME,
+    version: core.version,
+    git_commit: core.git_commit,
+    git_dirty: core.git_dirty,
+  };
 }

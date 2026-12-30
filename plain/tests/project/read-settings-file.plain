@@ -12,11 +12,26 @@ Reading `turn_limit: 2.6` and `toolchains: [' sdk ', 9]` returns a 3-second limi
 Reading `toolchains: []` returns an empty list, as does `toolchains: [' ', 9]`. Reading `{}` returns no toolchains value.
 
 # optional-experiments
-Reading `{}` or `experimental: {}` returns no experimental value. For each of `minimal` and `agent-testing`, reading that flag alone under `experimental` with true or false returns only that flag with its boolean value.
+Reading `{}` or `experimental: {}` returns no experimental value. For each of `minimal`, `agent-testing` and `memento-search`, reading that flag alone under `experimental` with true or false returns only that flag with its boolean value.
 
 # independent-experiments
 Reading `experimental` with both `minimal` and `agent-testing` returns those two booleans unchanged for each ordered pair: false/false, false/true, true/false and true/true.
 
+# three-experiments
+For each of the eight true/false combinations of `minimal`, `agent-testing` and `memento-search`, the snapshot's experimental group contains exactly those three flags, each with its supplied value.
+
+# compaction-values
+An empty mapping gives no threshold. Each numeric `compact-at` value 0, 1000, 100000 and 200000 reads back unchanged.
+
 # previous-minimal-switches
 Inside `experimental`, either `minimal-chat` or `minimal-harness` alone supplies `minimal` with the same boolean. With both present, either true gives true and two false values give false. Neither old name appears in the snapshot.
 - With both old switches true, explicit `minimal: false` and `agent-testing: true`, the snapshot contains only minimal false and agent-testing true. Reading leaves the file unchanged.
+- Adding `memento-search: true` to that block preserves both results and adds only memento search true.
+
+***acceptance tests***
+
+# nonboolean-search
+For each YAML value `"true"`, `"false"`, `1`, `0`, `null`, `[]` and `{}`, memento-search alone yields no experimental group. With minimal false and agent-testing true alongside it, only those two flags survive.
+
+# invalid-compaction
+For each YAML value `1`, `999`, `-1`, `1.5`, `1000.5`, `"0"`, `"1000"` and `false`, reading `compact-at` yields no threshold.

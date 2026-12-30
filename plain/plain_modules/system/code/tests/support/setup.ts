@@ -7,7 +7,7 @@ process.env.TURRI_LEDGER ??= "off";
 process.env.TURRI_UPDATE_CHECK ??= "off";
 // No test reads the person's global config, ~/.turri/config.turri.yaml: a folder of the test run's own, empty, is the
 // global config's - a test that wants one writes it there.
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const turriHome = mkdtempSync(join(tmpdir(), "turri-home-"));
@@ -19,7 +19,10 @@ import { afterAll } from "vitest";
 // Whatever a test file's commands left running on this machine is killed when it finishes: a worker is ended by a
 // signal, and what it started would otherwise outlive it.
 afterAll(async () => {
-  const { killAllGroups } = await import("../../src/sandbox/shell.ts");
-  killAllGroups();
+  const shellPath = new URL("../../src/sandbox/shell.ts", import.meta.url);
+  if (existsSync(shellPath)) {
+    const { killAllGroups } = (await import(shellPath.href)) as { killAllGroups: () => void };
+    killAllGroups();
+  }
   rmSync(turriHome, { recursive: true, force: true });
 });

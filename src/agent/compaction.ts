@@ -11,14 +11,15 @@ export interface Compaction {
   atTokens?: number;
 }
 
-/** Tokens of conversation past which a session that keeps working is compacted, when the project does not say. */
-export const DEFAULT_COMPACT_AT = 100_000;
+/** Zero leaves compaction entirely to pi's model-specific policy. */
+export const DEFAULT_COMPACT_AT = 0;
 
 const compactions = new WeakMap<object, Required<Compaction>>();
 
 /** Have a session compacted between turns, as `compaction` says: what createExecutor does for an agent given one. */
 export function keepCompacted(session: object, compaction: Required<Compaction>): void {
-  compactions.set(session, compaction);
+  if (compaction.atTokens > 0) compactions.set(session, compaction);
+  else compactions.delete(session);
 }
 
 /** A rough count, as pi's own estimate makes it: four characters a token. */
@@ -54,16 +55,7 @@ export async function compactIfDue(session: AgentSession): Promise<boolean> {
   try {
     const compactStarted = Date.now();
     const result = await session.compact(settings.instructions);
-    const usage = result.usage as { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: { total: number } } | undefined;
-    if (usage !== undefined) {
-      const spent = { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, cost: usage.cost?.total ?? 0 };
-      reportUsage(spent);
-      if (agent !== undefined) reportAgent({ label: agent.label, usage: spent });
-      reportModelEvent({ kind: "call", ...modelEventOf(session), usage: spent, ms: Date.now() - compactStarted });
-    }
-    reportModelEvent({ kind: "compaction", ...modelEventOf(session) });
-    if (agent !== undefined) reportAgent({ label: agent.label, compactions: 1 });
-    reportActivity(`  compacted ${who}'s work${result.estimatedTokensAfter !== undefined ? ` to about ${thousands(result.estimatedTokensAfter)} tokens` : ""}`);
+    reportCompaction(session, result, compactStarted);
     debugLogOf(session)?.note(
       `compacted: ${result.tokensBefore} tokens before${result.estimatedTokensAfter !== undefined ? `, about ${result.estimatedTokensAfter} after` : ""}`,
     );
@@ -72,6 +64,23 @@ export async function compactIfDue(session: AgentSession): Promise<boolean> {
     reportActivity(`  could not compact ${who}'s work - it goes on as it is: ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`);
     return false;
   }
+}
+
+/** Count both pi's automatic summaries and explicitly requested between-turn summaries. */
+export function reportCompaction(session: AgentSession, result: Awaited<ReturnType<AgentSession["compact"]>>, started?: number): void {
+  const agent = agentOf(session);
+  const usage = result.usage;
+  if (usage !== undefined) {
+    const spent = { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, cost: usage.cost?.total ?? 0 };
+    reportUsage(spent);
+    if (agent !== undefined) reportAgent({ label: agent.label, usage: spent });
+    reportModelEvent({ kind: "call", ...modelEventOf(session), usage: spent, ...(started !== undefined && { ms: Date.now() - started }) });
+  }
+  reportModelEvent({ kind: "compaction", ...modelEventOf(session) });
+  if (agent !== undefined) reportAgent({ label: agent.label, compactions: 1 });
+  reportActivity(
+    `  compacted ${agent?.label ?? "the agent"}'s work${result.estimatedTokensAfter !== undefined ? ` to about ${thousands(result.estimatedTokensAfter)} tokens` : ""}`,
+  );
 }
 
 export function compactAtFor(cwd: string): number {

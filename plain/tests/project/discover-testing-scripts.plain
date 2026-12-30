@@ -7,3 +7,7 @@ func_id: discover-testing-scripts
 
 # prefer-root-runner
 With no configured scripts and `run_unittests.sh` in both the root and `test_scripts/`, :Project: selects the root copy.
+
+# missing-project-runner
+With only `config.yaml` setting `unittests-script: test_scripts/run_unittests.sh` and no scripts, discovery returns no unit runner and exactly the unit note `config.yaml names test_scripts/run_unittests.sh as the unit testing script, and there is no such file.`
+- Add `run_unittests.sh` at the project root and repeat discovery. It selects that file and retains the identical unit note.

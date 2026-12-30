@@ -1,3 +1,4 @@
+// Public entry point for the project library.
 export { baseFiles, baseFilesAsync, baseFolderOf, MissingBaseFolderError } from "./base-folder-config.ts";
 export { adoptRun, forgetChat, forgetSessionFile, lastRun, recordRun, type ChatRecord, type RunRecord } from "./chat-records.ts";
 export {

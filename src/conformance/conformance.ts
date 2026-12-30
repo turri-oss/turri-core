@@ -859,6 +859,7 @@ async function conformanceBrief(options: RegenerateConformanceTestsOptions, targ
   // What came from the base folder the codebase started from: a fix of the code keeps it.
   const startedFrom = baseOfCodebase(buildDir);
   const task = buildConformancePrompt({
+    ...(agentProfile().mementoSearch && { search: { folder: resourceFolder, tree } }),
     ...(options.cases !== undefined ? { cases: options.cases } : {}),
     moduleName,
     funcId,

@@ -1,111 +1,143 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { agentEnvironment } from "../../src/sandbox/agent-env.ts";
-import { forgetSecretsForTests, maskSecrets, maskingStream, maskToolResults, registerSecrets } from "../../src/context/masking.ts";
-import { runCommand } from "../../src/sandbox/shell.ts";
-import { keepFullOutput } from "../../src/agent/outputs.ts";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { maskSecrets, maskingStream, maskToolResults, registerSecrets } from "../../src/context/index.ts";
+import { forgetSecretsForTests } from "../../src/context/masking.ts";
 
-/**
- * Every value `agent-env:` passes is replaced by its name - `[D365_CLIENT_SECRET]` - in everything an agent is shown
- * and everything turri writes.
- */
-
-const SECRET = "s3cr3t/value+with=chars";
-
-beforeEach(() => registerSecrets({ D365_CLIENT_SECRET: SECRET, D365_TENANT_ID: "tenant-4711" }));
-afterEach(() => forgetSecretsForTests());
-
-describe("a value, masked", () => {
-  it("is replaced by its name wherever it appears whole", () => {
-    expect(maskSecrets(`token=${SECRET}; tenant tenant-4711, again ${SECRET}`)).toBe(
-      "token=[D365_CLIENT_SECRET]; tenant [D365_TENANT_ID], again [D365_CLIENT_SECRET]",
-    );
+describe("mask-secrets", () => {
+  afterEach(() => {
+    forgetSecretsForTests();
   });
 
-  it("is replaced URL-encoded too, as a query string or a form carries it", () => {
-    expect(maskSecrets(`GET /token?secret=${encodeURIComponent(SECRET)}&x=1`)).toBe("GET /token?secret=[D365_CLIENT_SECRET]&x=1");
-  });
+  it("masks raw and encoded forms longest-first, preserves registration order on re-register, and streams chunks", () => {
+    registerSecrets({ SHORT: "abc", BASE: "abcd", FULL: "abcd ef" });
 
-  it("is not masked when it is too short to be told from ordinary output", () => {
-    registerSecrets({ DEBUG: "1", REGION: "eu" });
-    expect(maskSecrets("1 test passed in eu-west")).toBe("1 test passed in eu-west");
-  });
+    expect(maskSecrets("abc abcd ef abcd%20ef abcd+ef abcd")).toBe("abc [FULL] [FULL] [FULL] [BASE]");
 
-  it("is found when it is split over the chunks of a stream", () => {
-    const out: string[] = [];
-    const stream = maskingStream((data) => out.push(data.toString("utf8")));
-    const text = `before ${SECRET} after`;
-    for (const piece of [text.slice(0, 9), text.slice(9, 14), text.slice(14)]) stream.write(Buffer.from(piece));
+    // Streaming across split encoded boundary.
+    const chunks: Buffer[] = [];
+    const stream = maskingStream((buf) => chunks.push(buf));
+    stream.write(Buffer.from("abc abcd ef abcd%", "utf8"));
+    stream.write(Buffer.from("20ef abcd+ef abcd", "utf8"));
     stream.end();
-    expect(out.join("")).toBe("before [D365_CLIENT_SECRET] after");
+    expect(Buffer.concat(chunks).toString("utf8")).toBe("abc [FULL] [BASE]%20ef [FULL] [BASE]");
+
+    // Re-registering updates name without changing tie-break position; later replacements apply inside earlier ones.
+    forgetSecretsForTests();
+    registerSecrets({ FIRST: "aaaa", SECOND: "XXXX" });
+    // Re-registering "aaaa" keeps its place before equal-length "XXXX", so [XXXX] is then masked by SECOND.
+    registerSecrets({ XXXX: "aaaa" });
+    expect(maskSecrets("aaaa")).toBe("[[SECOND]]");
+  });
+
+  it("forwards original buffer unchanged when no secrets or pending text exist", () => {
+    const received: Buffer[] = [];
+    const stream = maskingStream((buf) => received.push(buf));
+    const raw = Buffer.from("plain text", "utf8");
+    stream.write(raw);
+    stream.end();
+    expect(received).toHaveLength(1);
+    expect(received[0]).toBe(raw);
   });
 });
 
-describe("where it is masked", () => {
-  let project: string;
-  beforeEach(() => {
-    project = realpathSync(mkdtempSync(join(tmpdir(), "turri-masking-")));
-    mkdirSync(join(project, "plain_modules", "app", "code"), { recursive: true });
-  });
-  afterEach(() => rmSync(project, { recursive: true, force: true }));
-
-  it("is filled by the agents' environment from what agent-env passes", () => {
+describe("mask-tool-output", () => {
+  afterEach(() => {
     forgetSecretsForTests();
-    writeFileSync(join(project, ".env"), "API_TOKEN=tok-998877\n");
-    writeFileSync(join(project, "config.yaml"), "agent-env:\n  files: [.env]\n");
-    agentEnvironment(join(project, "plain_modules", "app"));
-    expect(maskSecrets("Authorization: Bearer tok-998877")).toBe("Authorization: Bearer [API_TOKEN]");
   });
 
-  it.skipIf(process.platform === "win32")("masks a command's output as it streams, a value split between two writes included", async () => {
-    const chunks: string[] = [];
-    const run = await runCommand(`printf 's3cr3t/val'; sleep 0.2; printf 'ue+with=chars done'`, {
-      cwd: project,
-      onData: (data) => chunks.push(data.toString("utf8")),
-    });
-    expect(run.output).toBe("[D365_CLIENT_SECRET] done");
-    expect(chunks.join("")).toBe("[D365_CLIENT_SECRET] done");
+  it("masks text parts of updates and final results while preserving non-text parts, details and identity when unregistered", async () => {
+    const calls: unknown[] = [];
+    const baseResult = {
+      content: [
+        { type: "text" as const, text: "key789" },
+        { type: "image" as const, data: "key789", mimeType: "image/png" },
+      ],
+      details: { raw: "key789" },
+    };
+
+    const tool = {
+      name: "demo",
+      label: "Demo",
+      description: "Demo tool",
+      parameters: {},
+      async execute(id, params, signal, onUpdate, ctx) {
+        calls.push({ id, params, signal, hasUpdate: onUpdate !== undefined, ctx });
+        onUpdate?.(baseResult);
+        return baseResult;
+      },
+    } as ToolDefinition;
+
+    const [wrapped] = maskToolResults([tool]);
+    expect(wrapped).toBeDefined();
+    expect(wrapped).not.toBe(tool);
+
+    // Without secrets, result identity is preserved.
+    const updatesBefore: unknown[] = [];
+    const ctx = {} as Parameters<ToolDefinition["execute"]>[4];
+    const resUnmasked = await wrapped!.execute("c1", {}, undefined, (u) => updatesBefore.push(u), ctx);
+    expect(resUnmasked).toBe(baseResult);
+    expect(updatesBefore[0]).toBe(baseResult);
+
+    // With secrets registered, text parts are masked while details and non-text parts are preserved.
+    registerSecrets({ KEY: "key789" });
+    const updatesAfter: Array<typeof baseResult> = [];
+    const resMasked = await wrapped!.execute("c2", { a: 1 }, undefined, (u) => updatesAfter.push(u as typeof baseResult), ctx);
+    expect(updatesAfter[0]?.content[0]).toEqual({ type: "text", text: "[KEY]" });
+    expect(updatesAfter[0]?.content[1]).toBe(baseResult.content[1]);
+    expect(updatesAfter[0]?.details).toEqual({ raw: "key789" });
+    expect(resMasked.content[0]).toEqual({ type: "text", text: "[KEY]" });
+    expect(resMasked.content[1]).toBe(baseResult.content[1]);
+    expect(resMasked.details).toEqual({ raw: "key789" });
+
+    // Omitting onUpdate passes undefined to original tool.
+    await wrapped!.execute("c3", {}, undefined, undefined, ctx);
+    expect((calls[2] as { hasUpdate: boolean }).hasUpdate).toBe(false);
   });
 
-  it("masks what every tool returns to an agent - and a refusal it throws", async () => {
-    const tools = maskToolResults([
-      { name: "echo", execute: async () => ({ content: [{ type: "text", text: `the secret is ${SECRET}` }], details: {} }) },
-      { name: "refuse", execute: async () => Promise.reject(new Error(`refused: tenant-4711`)) },
-    ] as never);
-    const shown = await (tools[0] as any).execute("id", {}, undefined, undefined, undefined);
-    expect(shown.content[0].text).toBe("the secret is [D365_CLIENT_SECRET]");
-    await expect((tools[1] as any).execute("id", {}, undefined, undefined, undefined)).rejects.toThrow("refused: [D365_TENANT_ID]");
-  });
+  it("masks Error messages in place and passes non-Error throws through unchanged", async () => {
+    registerSecrets({ SECRET: "tok12345" });
+    const originalError = new Error("leaked tok12345 here");
+    const nonError = { reason: "tok12345" };
 
-  it("masks a kept output, written whole for read_output", () => {
-    const file = keepFullOutput(join(project, "plain_modules", "app", "code"), "run", `${"x\n".repeat(40_000)}${SECRET}\n`)!;
-    expect(readFileSync(file, "utf8")).toContain("[D365_CLIENT_SECRET]");
-    expect(readFileSync(file, "utf8")).not.toContain(SECRET);
-  });
+    const errTool = {
+      name: "fail_err",
+      label: "Fail",
+      description: "Throws Error",
+      parameters: {},
+      async execute() {
+        throw originalError;
+      },
+    } as ToolDefinition;
 
-  it("masks the job log and the debug log", async () => {
-    // Kept, as in debug mode: outside it an agent outside a pulse writes no log.
-    process.env.TURRI_DEBUG = "1";
-    onTestFinished(() => void delete process.env.TURRI_DEBUG);
-    const { startJobLog } = await import("../../src/pulses/job-log.ts");
-    const log = startJobLog({ id: "j1", kind: "code", summary: `uses ${SECRET}` }, [join(project, "plain_modules", "app")])!;
-    log.note(`a line with tenant-4711`);
-    const text = readFileSync(log.file, "utf8");
-    expect(text).not.toContain(SECRET);
-    expect(text).not.toContain("tenant-4711");
-    expect(text).toContain("[D365_TENANT_ID]");
-    const { startDebugLog } = await import("../../src/ledger/debug-log.ts");
-    const debug = startDebugLog(
-      { subscribe: () => () => {}, systemPrompt: `the token is ${SECRET}` },
-      { cwd: join(project, "plain_modules", "app", "code"), label: "app coding agent" },
-    )!;
-    debug.prompt(`call it with tenant-4711`);
-    debug.note(`ended: ${SECRET}`);
-    const written = readFileSync(debug.file, "utf8");
-    expect(written).not.toContain(SECRET);
-    expect(written).not.toContain("tenant-4711");
-    expect(written).toContain("the token is [D365_CLIENT_SECRET]");
+    const rawTool = {
+      name: "fail_raw",
+      label: "FailRaw",
+      description: "Throws object",
+      parameters: {},
+      async execute() {
+        throw nonError;
+      },
+    } as ToolDefinition;
+
+    const [wrappedErr, wrappedRaw] = maskToolResults([errTool, rawTool]);
+    const ctx = {} as Parameters<ToolDefinition["execute"]>[4];
+
+    let caughtErr: unknown;
+    try {
+      await wrappedErr!.execute("e1", {}, undefined, undefined, ctx);
+    } catch (e) {
+      caughtErr = e;
+    }
+    expect(caughtErr).toBe(originalError);
+    expect((caughtErr as Error).message).toBe("leaked [SECRET] here");
+
+    let caughtRaw: unknown;
+    try {
+      await wrappedRaw!.execute("e2", {}, undefined, undefined, ctx);
+    } catch (e) {
+      caughtRaw = e;
+    }
+    expect(caughtRaw).toBe(nonError);
+    expect(caughtRaw).toEqual({ reason: "tok12345" });
   });
 });

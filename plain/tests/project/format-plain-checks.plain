@@ -7,3 +7,19 @@ func_id: format-plain-checks
 
 # no-tests-row
 The passing check for `core.plain` with one spec `start` and no tests renders `PASS  core.plain  1 functional spec` then eight spaces and `start  no test plain file  no scenarios - not tested`.
+
+***acceptance tests***
+
+# migration-layout
+Check an absolute path to `todo.plain` with implementation requirements on lines 1–3, `***functional specs***` on line 5 and `- A task can be added.` on line 7 instead of a heading. Format the result as exactly three LF-separated lines with no final newline: `FAIL  todo.plain  PlainSyntaxError`, then each of the following prefixed with eight spaces:
+- ``Plain syntax error: Syntax error at line 7 in module 'todo': Content before the first `# <func-id>` heading in the functional specs section (`A task can be added.`). A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported.``
+- `todo.plain is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, proposing func-ids and test plain files, and asks you before writing anything.`
+
+# one-stray
+Check a temporary project directory containing valid `todo.plain` with `add-task` and one misplaced test `tests/add-task.plain` bound to `todo:add-task`. Format the final placement result alone. Require exactly `FAIL  tests/  1 test plain file outside a module's folder`, LF, eight spaces and `tests/add-task.plain - move it to tests/todo/ (its module: todo)` without final LF.
+
+# three-strays
+Check a project with `todo.plain` defining `add-task` and `base.plain` defining `start`. Place tests bound to `todo:add-task` at `tests/add-task.plain` and `tests/todos/x.plain` and one bound to `base:start` at `tests/todo/elsewhere.plain`. For both a directory check and a check targeting `todo.plain`, format the single final placement result alone. Require `FAIL  tests/  3 test plain files outside a module's folder` followed by exactly these lines, each indented eight spaces, joined with LF and no trailing LF:
+- `tests/add-task.plain - move it to tests/todo/ (its module: todo)`
+- `tests/todo/elsewhere.plain - its module: is base, not todo; move it to tests/base/`
+- `tests/todos/x.plain - no module todos; module: todo is in tests/todo/`

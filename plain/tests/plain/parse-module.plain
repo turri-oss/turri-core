@@ -16,3 +16,11 @@ Given bottom, middle based only on bottom, and top based only on middle, each de
 
 # no-functionality
 Parsing `draft.plain` containing only an implementation bullet `Use TypeScript.` with functionality optional returns name `draft`, no functional specs and no bases.
+
+***acceptance tests***
+
+# standalone-default-export
+Parse `bad.plain` alone with frontmatter `exported_concepts: [":Implementation:"]`, implementation bullet `R.` and functional spec `go` with body `Hi.`. Without any child or definitions, require an error named `PlainSyntaxError` with exactly `Plain syntax error: Module 'bad' cannot export default concept :Implementation:. Only user-defined concepts can be exported.`
+
+# mixed-default-export
+Parse `mixed.plain` alone with an ordinary implementation requirement and functional spec, a local definition of Ticket and exports of Ticket followed by the built-in UnitTests (both as colon-delimited concept tokens). Require `PlainSyntaxError` with exactly `Plain syntax error: Module 'mixed' cannot export default concept :UnitTests:. Only user-defined concepts can be exported.` Removing just the second export makes parsing succeed.

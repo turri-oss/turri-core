@@ -1,9 +1,9 @@
-import { renderTokens, renderToMarkdown } from "./markdown.ts";
+// Marshalling parsed plain sources and restoring code variable placeholders.
+import { renderToMarkdown, renderTokens, type AnyNode } from "./markdown.ts";
 import {
   ACCEPTANCE_TESTS,
   CONFORMANCE_TESTS,
   FUNCTIONAL_REQUIREMENTS,
-  LIST_SECTION_HEADINGS,
   getFunctionalSpecs,
   getSectionItems,
   type CodeVariable,
@@ -11,9 +11,8 @@ import {
   type MarshalledPlainSource,
   type MementoItem,
 } from "./memento.ts";
-import { functionalitiesOf, hasFunctionalSpecsSection, sectionOf, type Functionality, type ParsedPlainSource } from "./sections.ts";
+import { functionalitiesOf, sectionOf, type Functionality, type ParsedPlainSource } from "./sections.ts";
 
-// :Plain: defaults: textKey="markdown"; func-id: expand-source
 export function processSectionCodeVariables(
   section: { code_variables?: CodeVariable[] } & Record<string, unknown>,
   codeVariables: Record<string, Record<string, string>>,
@@ -21,68 +20,77 @@ export function processSectionCodeVariables(
 ): void {
   const raw = section[textKey];
   if (typeof raw !== "string") return;
+
   let text = raw;
   const found: CodeVariable[] = [];
 
-  for (const [marker, vars] of Object.entries(codeVariables)) {
+  for (const [marker, mapping] of Object.entries(codeVariables)) {
     if (!text.includes(marker)) continue;
-    for (const [variableName, value] of Object.entries(vars)) {
+    for (const [variableName, value] of Object.entries(mapping)) {
       text = text.replaceAll(marker, `{{ ${variableName} }}`);
       found.push({ name: variableName, value });
     }
   }
+
   section[textKey] = text;
-  if (found.length > 0) section.code_variables = found;
+  if (found.length > 0) {
+    section.code_variables = found;
+  }
 }
 
-// :Plain: func-id: expand-source
 export function processCodeVariables(marshalled: MarshalledPlainSource, codeVariables: Record<string, Record<string, string>>): void {
-  for (const heading of LIST_SECTION_HEADINGS) {
-    for (const item of getSectionItems(marshalled, heading) ?? []) {
-      processSectionCodeVariables(item as unknown as { code_variables?: CodeVariable[] } & Record<string, unknown>, codeVariables);
-    }
-  }
-  for (const spec of getFunctionalSpecs(marshalled)) {
-    processSectionCodeVariables(spec as unknown as { code_variables?: CodeVariable[] } & Record<string, unknown>, codeVariables);
-    for (const scenario of spec[CONFORMANCE_TESTS] ?? []) {
-      processSectionCodeVariables(scenario as unknown as { code_variables?: CodeVariable[] } & Record<string, unknown>, codeVariables, "text");
-    }
-    for (const scenario of spec[ACCEPTANCE_TESTS] ?? []) {
-      processSectionCodeVariables(scenario as unknown as { code_variables?: CodeVariable[] } & Record<string, unknown>, codeVariables, "text");
+  if (Object.keys(codeVariables).length === 0) return;
+
+  for (const heading of Object.keys(marshalled)) {
+    if (heading === FUNCTIONAL_REQUIREMENTS) {
+      for (const spec of getFunctionalSpecs(marshalled)) {
+        processSectionCodeVariables(spec as unknown as { code_variables?: CodeVariable[] } & Record<string, unknown>, codeVariables, "markdown");
+      }
+    } else {
+      const items = getSectionItems(marshalled, heading);
+      if (items) {
+        for (const item of items) {
+          processSectionCodeVariables(item as unknown as { code_variables?: CodeVariable[] } & Record<string, unknown>, codeVariables, "markdown");
+        }
+      }
     }
   }
 }
 
-// :Plain: func-id: parse-module
 export function marshallFunctionality(functionality: Functionality): FunctionalSpecItem {
   return {
     id: functionality.id,
     markdown: renderTokens(functionality.body).trim(),
-    linked_resources: functionality.linkedResources,
+    linked_resources: functionality.linkedResources.map((r) => ({ text: r.text, target: r.target })),
     [CONFORMANCE_TESTS]: [],
     [ACCEPTANCE_TESTS]: [],
   };
 }
 
-// :Plain: func-id: parse-module
+function marshallListItem(node: AnyNode): MementoItem {
+  const item: MementoItem = {
+    markdown: renderToMarkdown(node).trim(),
+  };
+  if (node.linked_resources && node.linked_resources.length > 0) {
+    item.linked_resources = node.linked_resources.map((r) => ({ text: r.text, target: r.target }));
+  }
+  return item;
+}
+
 export function marshallPlainSource(input: ParsedPlainSource): MarshalledPlainSource {
   const result: MarshalledPlainSource = {};
-  for (const heading of LIST_SECTION_HEADINGS) {
-    const sec = sectionOf(input, heading);
-    if (!sec || sec.children.length === 0) continue;
-    result[heading] = sec.children.map((child) => {
-      const item: MementoItem = { markdown: renderToMarkdown(child).trim() };
-      if (child.linked_resources && child.linked_resources.length > 0) {
-        item.linked_resources = child.linked_resources;
-      }
-      return item;
-    });
-  }
-  if (hasFunctionalSpecsSection(input)) {
-    const funcs = functionalitiesOf(input);
-    if (funcs.length > 0) {
+
+  for (const heading of Object.keys(input)) {
+    if (heading === FUNCTIONAL_REQUIREMENTS) {
+      const funcs = functionalitiesOf(input);
       result[FUNCTIONAL_REQUIREMENTS] = funcs.map(marshallFunctionality);
+    } else {
+      const section = sectionOf(input, heading);
+      if (section) {
+        result[heading] = section.children.map(marshallListItem);
+      }
     }
   }
+
   return result;
 }

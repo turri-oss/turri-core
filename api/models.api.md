@@ -209,6 +209,7 @@ export interface ProjectConfig {
     experimental?: {
         minimal?: boolean;
         agentTesting?: boolean;
+        mementoSearch?: boolean;
     };
     harnessModel?: ModelChoice;
     judgeModel?: ModelChoice;

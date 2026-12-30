@@ -7,3 +7,10 @@ func_id: check-plain-targets
 
 # direct-files-only
 A directory check with valid modules `core.plain` and `app.plain`, import `template/shared.plain` and scenario file `tests/app/open.plain` returns only passing results for `app.plain` then `core.plain`.
+
+***acceptance tests***
+
+# grouped-placement
+Check a project directory with valid `app.plain` and `todo.plain`, default test root, and misplaced files `tests/broken.plain` with malformed YAML frontmatter and `tests/todos/x.plain` bound to `todo:add-task`. Expect the two passing module checks in order, then exactly one failure for `tests/` of type `2 test plain files outside a module's folder` with no separate error message and exactly these ordered problems:
+- `tests/broken.plain - move it to the folder of its module, in the test folder`
+- `tests/todos/x.plain - no module todos; module: todo is in tests/todo/`

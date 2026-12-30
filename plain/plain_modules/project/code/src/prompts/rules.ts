@@ -1,17 +1,24 @@
-// :Prompts:
+// Plain authoring rule discovery, loading, formatting and token summary.
 // func-id: supply-rules
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stdlibCatalogue } from "../plain/index.ts";
 import { formatPrompt } from "./prompts.ts";
 
-const EXTENSION = /\.md$/;
-const LEGACY_EXCLUSION_PREFIX = /^concise-specs(?=-|$)/;
-const CURRENT_EXCLUSION_PREFIX = "concise-memento";
-const CATALOGUE_RULE = "stdlib";
+function normalizeRuleName(name: string): string {
+  return name.replace(/\.md$/, "").replace(/^concise-specs(?=-|$)/, "concise-memento");
+}
 
-function normalizeExclusion(name: string): string {
-  return name.replace(EXTENSION, "").replace(LEGACY_EXCLUSION_PREFIX, CURRENT_EXCLUSION_PREFIX);
+/** The minimal chat lists the same enabled rules the full prompt loads, without reading their bodies. */
+export function ruleFiles(rulesDir: string, off: readonly string[] = []): string[] {
+  let entries: string[];
+  try {
+    entries = readdirSync(rulesDir);
+  } catch {
+    return [];
+  }
+  const excluded = new Set(off.map(normalizeRuleName));
+  return entries.filter((entry) => entry.endsWith(".md") && !excluded.has(entry.slice(0, -3))).sort();
 }
 
 /**
@@ -22,39 +29,25 @@ function normalizeExclusion(name: string): string {
  * read is a rule it can skip, and these govern every memento this project writes.
  */
 export function loadRules(rulesDir: string, off: readonly string[] = []): Array<{ name: string; content: string }> {
-  let entries: string[];
-  try {
-    entries = readdirSync(rulesDir);
-  } catch {
-    return [];
-  }
-
-  const excluded = new Set(off.map(normalizeExclusion));
-  const files = entries.filter((entry) => entry.endsWith(".md")).sort();
-  const rules: Array<{ name: string; content: string }> = [];
-
-  for (const file of files) {
-    const name = file.replace(EXTENSION, "");
-    if (excluded.has(name)) continue;
+  const files = ruleFiles(rulesDir, off);
+  return files.map((file) => {
+    const name = file.slice(0, -3);
     let content = readFileSync(join(rulesDir, file), "utf8").trim();
-    if (name === CATALOGUE_RULE) {
+    if (name === "stdlib") {
       content = [content, stdlibCatalogue()].filter(Boolean).join("\n\n");
     }
-    rules.push({ name, content });
-  }
-
-  return rules;
+    return { name, content };
+  });
 }
 
 /** The block appended to the system prompt. Identical every turn, so it stays cacheable. */
 export function formatRulesBlock(rules: Array<{ name: string; content: string }>): string {
   if (rules.length === 0) return "";
-  const wrapped = rules.map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`).join("\n\n");
-  return formatPrompt("rules/plain-rules", { rules: wrapped });
+  const formatted = rules.map((rule) => `<rule name="${rule.name}">\n${rule.content}\n</rule>`).join("\n\n");
+  return formatPrompt("rules/plain-rules", { rules: formatted });
 }
 
 export function rulesSummary(rules: Array<{ name: string; content: string }>): string {
-  const totalChars = rules.reduce((sum, rule) => sum + rule.content.length, 0);
-  const thousands = Math.round(totalChars / 4000);
-  return `${rules.length} rules, ~${thousands}k tokens`;
+  const chars = rules.reduce((sum, rule) => sum + rule.content.length, 0);
+  return `${rules.length} rules, ~${Math.round(chars / 4000)}k tokens`;
 }

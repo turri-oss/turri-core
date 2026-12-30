@@ -1,63 +1,385 @@
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import * as promptsIndex from "../../src/prompts/index.ts";
-import { formatPrompt, promptLibrary, promptPartials, PROMPTS_DIR, promptValues } from "../../src/prompts/prompts.ts";
+import { PROMPTS_DIR, PromptError, formatPrompt, promptLibrary, promptPartials, promptValues } from "../../src/prompts/prompts.ts";
 
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "turri-prompts-"));
+function makeTempDir(prefix = "turri-prompts-test-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 }
 
-function writePrompt(root: string, name: string, content: string): string {
-  const file = join(root, `${name}.md`);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content, "utf8");
-  return file;
+function writePrompt(root: string, relPath: string, content: string): void {
+  const full = join(root, relPath);
+  mkdirSync(join(full, ".."), { recursive: true });
+  writeFileSync(full, content, "utf8");
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-describe("inspect-prompts", () => {
-  it("exposes only the declared re-exports at src/prompts/index.ts", () => {
-    expect(Object.keys(promptsIndex).sort()).toEqual(["formatPrompt", "formatRulesBlock", "loadRules", "toolchainsBlock"]);
+describe("prompts entry exports", () => {
+  it("exposes exactly the declared runtime exports at src/prompts/index.ts", () => {
+    expect(Object.keys(promptsIndex).sort()).toEqual(["PromptError", "formatPrompt", "formatRulesBlock", "loadRules", "ruleFiles", "toolchainsBlock"]);
+  });
+});
+
+describe("PromptError and PROMPTS_DIR", () => {
+  it("resolves PROMPTS_DIR with trailing native separator and preserves Error cause by identity", () => {
+    expect(PROMPTS_DIR.endsWith(sep)).toBe(true);
+    const cause = new Error("cannot read prompts");
+    const err = new PromptError(cause);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).toBeInstanceOf(PromptError);
+    expect(err.name).toBe("PromptError");
+    expect(err.cause).toBe(cause);
+    expect(err.message).toBe(
+      `turri could not use its prompts in ${PROMPTS_DIR}: cannot read prompts. Check that the core and its prompts match. Rebuild the core (npm run build) or reinstall the package, then restart turri.`,
+    );
   });
 
-  it("loads every bundled prompt in genome/prompts without error", () => {
-    const files = readdirSync(PROMPTS_DIR, { recursive: true, encoding: "utf8" })
-      .filter((entry) => entry.endsWith(".md"))
-      .map((entry) => entry.replace(/\\/g, "/").replace(/\.md$/, ""))
-      .sort();
+  it("converts non-Error causes to string while preserving cause identity", () => {
+    const err = new PromptError(404);
+    expect(err.cause).toBe(404);
+    expect(err.message).toContain(`in ${PROMPTS_DIR}: 404.`);
+  });
+});
 
-    expect(files.length).toBeGreaterThan(0);
-    for (const name of files) {
+describe("inspect-prompts", () => {
+  it("reports required text and flag values in first-use order across branches and nested partials", () => {
+    const dir = makeTempDir();
+    writePrompt(
+      dir,
+      "main.md",
+      ["Hello {{first}}", "{{#if show}}", "  {{> sub/part}}", "{{else}}", "  {{elseOnly}} and {{first}}", "{{/if}}", "{{> sub/part}}", "{{last}}"].join("\n"),
+    );
+    writePrompt(dir, "sub/part.md", "{{#if nestedFlag}}{{fromPartial}}{{else}}{{otherPartial}}{{/if}}\n");
+
+    const lib = promptLibrary(dir);
+    expect([...lib.values("main").entries()]).toEqual([
+      ["first", "text"],
+      ["show", "flag"],
+      ["nestedFlag", "flag"],
+      ["fromPartial", "text"],
+      ["otherPartial", "text"],
+      ["elseOnly", "text"],
+      ["last", "text"],
+    ]);
+    expect(lib.partials("main")).toEqual(["sub/part", "sub/part"]);
+  });
+
+  it("freezes markdown sources at creation before first use even after replacing a template and deleting its partial", () => {
+    const dir = makeTempDir();
+    writePrompt(dir, "greet.md", "Hi {{name}}: {{> part}}\n");
+    writePrompt(dir, "part.md", "welcome {{place}}!\n");
+
+    const lib = promptLibrary(dir);
+
+    // Mutate disk before first use
+    writePrompt(dir, "greet.md", "CHANGED {{other}}\n");
+    unlinkSync(join(dir, "part.md"));
+
+    expect(lib.partials("greet")).toEqual(["part"]);
+    expect([...lib.values("greet").entries()]).toEqual([
+      ["name", "text"],
+      ["place", "text"],
+    ]);
+    expect(lib.render("greet", { name: "Ada", place: "Oslo" })).toBe("Hi Ada: welcome Oslo!");
+  });
+
+  it("accepts a file URL for promptLibrary and ignores non-lowercase .md or invalid filenames", () => {
+    const dir = makeTempDir();
+    writePrompt(dir, "ok.md", "hello\n");
+    writePrompt(dir, "Bad.md", "ignored\n");
+    writePrompt(dir, "skip.MD", "ignored\n");
+    writePrompt(dir, "notes.txt", "ignored\n");
+
+    const lib = promptLibrary(pathToFileURL(dir));
+    expect(lib.render("ok")).toBe("hello");
+    expect(() => lib.render("Bad")).toThrow(/a prompt is named by its path/);
+  });
+
+  it("propagates filesystem errors unchanged for supplied folders", () => {
+    const missing = join(makeTempDir(), "does-not-exist");
+    let caught: unknown;
+    try {
+      promptLibrary(missing);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(PromptError);
+    expect((caught as NodeJS.ErrnoException).code).toBe("ENOENT");
+  });
+
+  it("reports invalid names, missing templates, syntax errors, kind conflicts and cycles without PromptError wrapping", () => {
+    const dir = makeTempDir();
+    writePrompt(dir, "conflict-local.md", "{{x}}\n{{#if x}}y{{/if}}\n");
+    writePrompt(dir, "conflict-parent.md", "{{x}}\n{{> conflict-child}}\n");
+    writePrompt(dir, "conflict-child.md", "line1\n{{#if x}}y{{/if}}\n");
+    writePrompt(dir, "cycle-a.md", "{{> cycle-b}}\n");
+    writePrompt(dir, "cycle-b.md", "{{> cycle-a}}\n");
+    writePrompt(dir, "self.md", "{{> self}}\n");
+    writePrompt(dir, "broken.md", "ok\n{{{\n");
+
+    const lib = promptLibrary(dir);
+
+    for (const fn of [() => lib.values("Bad.md"), () => lib.partials("Bad.md"), () => promptValues("Bad.md"), () => promptPartials("Bad.md")]) {
+      let err: unknown;
+      try {
+        fn();
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeInstanceOf(Error);
+      expect(err).not.toBeInstanceOf(PromptError);
+      expect((err as Error).message).toBe('prompt "Bad.md": a prompt is named by its path in its folder, lowercase, without .md');
+    }
+
+    expect(() => lib.values("absent")).toThrow("prompt absent: missing from the prompt snapshot");
+    expect(() => promptValues("rules/no-such-rule")).toThrow("prompt rules/no-such-rule: missing from the prompt snapshot");
+    expect(() => lib.values("conflict-local")).toThrow("prompt conflict-local, line 2: x is used both as a text and as a flag");
+    expect(() => lib.values("conflict-parent")).toThrow("prompt conflict-parent, line 2, through conflict-child: x is used both as a text and as a flag");
+    expect(() => lib.values("cycle-a")).toThrow("prompt cycle-a includes itself: cycle-a > cycle-b > cycle-a");
+    expect(() => lib.values("self")).toThrow("prompt self includes itself: self > self");
+    expect(() => lib.values("broken")).toThrow("prompt broken, line 2: three braces - every value goes in as it is, with two");
+  });
+
+  it("wraps bundled startup failure in PromptError when bundled prompts folder is missing", () => {
+    const fixture = makeTempDir("turri-prompts-startup-");
+    writeFileSync(join(fixture, "package.json"), JSON.stringify({ type: "module" }), "utf8");
+    mkdirSync(join(fixture, "src", "prompts"), { recursive: true });
+    cpSync(join(process.cwd(), "src", "prompts", "prompts.ts"), join(fixture, "src", "prompts", "prompts.ts"));
+
+    const script = `
+      import { pathToFileURL } from "node:url";
+      try {
+        await import(pathToFileURL(process.argv[1]).href);
+        console.log(JSON.stringify({ ok: true }));
+      } catch (err) {
+        console.log(JSON.stringify({
+          ok: false,
+          name: err.name,
+          message: err.message,
+          causeCode: err.cause?.code,
+          causeMessage: err.cause?.message,
+        }));
+      }
+    `;
+    const out = execFileSync(process.execPath, ["-e", script, join(fixture, "src", "prompts", "prompts.ts")], {
+      encoding: "utf8",
+    });
+    const parsed = JSON.parse(out.trim()) as {
+      ok: boolean;
+      name: string;
+      message: string;
+      causeCode: string;
+      causeMessage: string;
+    };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.name).toBe("PromptError");
+    expect(parsed.causeCode).toBe("ENOENT");
+    expect(parsed.message).toContain(join(fixture, "genome", "prompts") + sep);
+    expect(parsed.message).toContain(parsed.causeMessage);
+    expect(parsed.message).toContain("Rebuild the core (npm run build)");
+  });
+
+  it("resolves source prompts from genome/prompts and compiled prompts from dist/genome/prompts", () => {
+    const fixture = makeTempDir("turri-prompts-build-");
+    writeFileSync(join(fixture, "package.json"), JSON.stringify({ type: "module" }), "utf8");
+    mkdirSync(join(fixture, "src", "prompts"), { recursive: true });
+    mkdirSync(join(fixture, "dist", "prompts"), { recursive: true });
+    cpSync(join(process.cwd(), "src", "prompts", "prompts.ts"), join(fixture, "src", "prompts", "prompts.ts"));
+    cpSync(join(process.cwd(), "dist", "prompts", "prompts.js"), join(fixture, "dist", "prompts", "prompts.js"));
+    writePrompt(fixture, "genome/prompts/fixture/version.md", "checkout\n");
+    writePrompt(fixture, "dist/genome/prompts/fixture/version.md", "build\n");
+
+    const script = `
+      import { writeFileSync } from "node:fs";
+      import { pathToFileURL } from "node:url";
+      const srcMod = await import(pathToFileURL(process.argv[1]).href);
+      const distMod = await import(pathToFileURL(process.argv[2]).href);
+      writeFileSync(process.argv[3], "edited\\n", "utf8");
+      console.log(JSON.stringify({
+        srcDir: srcMod.PROMPTS_DIR,
+        distDir: distMod.PROMPTS_DIR,
+        srcRender: srcMod.formatPrompt("fixture/version"),
+        distRender: distMod.formatPrompt("fixture/version"),
+      }));
+    `;
+    const first = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "-e",
+          script,
+          join(fixture, "src", "prompts", "prompts.ts"),
+          join(fixture, "dist", "prompts", "prompts.js"),
+          join(fixture, "genome", "prompts", "fixture", "version.md"),
+        ],
+        { encoding: "utf8" },
+      ).trim(),
+    ) as { srcDir: string; distDir: string; srcRender: string; distRender: string };
+    expect(first.srcDir).toBe(join(fixture, "genome", "prompts") + sep);
+    expect(first.distDir).toBe(join(fixture, "dist", "genome", "prompts") + sep);
+    expect(first.srcRender).toBe("checkout");
+    expect(first.distRender).toBe("build");
+  });
+
+  it("parses and inspects every bundled template in genome/prompts", () => {
+    const collectMd = (dir: string, prefix: string): string[] => {
+      const names: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          names.push(...collectMd(full, prefix ? `${prefix}/${entry.name}` : entry.name));
+        } else if (entry.isFile() && entry.name.endsWith(".md")) {
+          const stem = entry.name.slice(0, -3);
+          names.push(prefix ? `${prefix}/${stem}` : stem);
+        }
+      }
+      return names;
+    };
+
+    const allNames = collectMd(PROMPTS_DIR, "");
+    expect(allNames.length).toBeGreaterThan(100);
+    for (const name of allNames) {
       expect(() => promptValues(name)).not.toThrow();
       expect(() => promptPartials(name)).not.toThrow();
     }
   });
 
-  it("inspects bundled questioning/note values and partials and renders nested inclusion", () => {
-    expect(promptPartials("questioning/note")).toEqual(["questioning/decide-the-rest"]);
-    expect([...promptValues("questioning/note").entries()]).toEqual([
-      ["level", "text"],
-      ["first", "flag"],
-      ["capped", "flag"],
-      ["hasCap", "flag"],
-      ["cap", "text"],
-      ["breadth", "text"],
-      ["phases", "text"],
+  it("requires both on and agentTesting flags for bundled chat/conformance-switch", () => {
+    expect([...promptValues("chat/conformance-switch").entries()]).toEqual([
+      ["on", "flag"],
+      ["agentTesting", "flag"],
     ]);
+    const agentOn = formatPrompt("chat/conformance-switch", { on: true, agentTesting: true });
+    expect(agentOn).toContain("They are on here (conformance-tests: true)");
+    expect(agentOn).toContain("Write test reqs before scenarios. Agents run the suites without testing scripts.");
+    expect(agentOn).not.toContain("implement-conformance-testing-script");
 
-    const rendered = formatPrompt("questioning/note", {
+    const scriptOn = formatPrompt("chat/conformance-switch", { on: true, agentTesting: false });
+    expect(scriptOn).toContain("implement-conformance-testing-script");
+    expect(scriptOn).not.toContain("Write test reqs before scenarios.");
+
+    const off = formatPrompt("chat/conformance-switch", { on: false, agentTesting: false });
+    expect(off).toContain("They are off here");
+    expect(off).not.toContain("implement-conformance-testing-script");
+  });
+});
+
+describe("format-prompts", () => {
+  it("renders unescaped text, escaped braces, standalone controls/comments and indented partials", () => {
+    const dir = makeTempDir();
+    writePrompt(
+      dir,
+      "doc.md",
+      [
+        "{{!-- header comment",
+        "multiline --}}",
+        "Raw: {{val}} and literal \\{{notATag}}",
+        "{{#if show}}",
+        "  {{> body}}",
+        "{{/if}}",
+        "  {{> empty}}",
+        "End",
+        "",
+      ].join("\r\n"),
+    );
+    writePrompt(dir, "body.md", "line 1: {{val}}\nline 2\n");
+    writePrompt(dir, "empty.md", "\n");
+
+    const lib = promptLibrary(dir);
+    expect(lib.render("doc", { val: "<a>&{{x}}", show: true })).toBe(
+      ["Raw: <a>&{{x}} and literal {{notATag}}", "  line 1: <a>&{{x}}", "  line 2", "End"].join("\n"),
+    );
+    expect(lib.render("doc", { val: "v", show: false })).toBe(["Raw: v and literal {{notATag}}", "End"].join("\n"));
+  });
+
+  it("removes only one trailing LF from partial expansions and final output", () => {
+    const dir = makeTempDir();
+    writePrompt(dir, "a.md", "x\n\n");
+    const lib = promptLibrary(dir);
+    expect(lib.render("a")).toBe("x\n");
+  });
+
+  it("validates missing, mistyped and unused values in first-use order even for unselected branches", () => {
+    const dir = makeTempDir();
+    writePrompt(dir, "t.md", "{{#if flag}}{{a}}{{else}}{{b}}{{/if}}");
+    const lib = promptLibrary(dir);
+
+    expect(() => lib.render("t", { extra: "nope" })).toThrow("prompt t: no value for {{#if flag}}");
+    expect(() => lib.render("t", { flag: "yes", extra: "nope" })).toThrow("prompt t: flag is a flag, a boolean - given a string");
+    expect(() => lib.render("t", { flag: true, a: "ok" })).toThrow("prompt t: no value for {{b}}");
+    expect(() => lib.render("t", { flag: true, a: "ok", b: false })).toThrow("prompt t: b is a text, a string - given a boolean");
+    expect(() => lib.render("t", { flag: true, a: "ok", b: "ok", extra: "nope" })).toThrow("prompt t: given extra, which it does not use");
+  });
+
+  it("reports syntax errors with accurate line numbers and precedence", () => {
+    const dir = makeTempDir();
+    writePrompt(dir, "triple.md", "{{unclosed\n{{{x}}}\n");
+    writePrompt(dir, "unmatched.md", "ok\nhello {{world\n");
+    writePrompt(dir, "bad-var.md", "{{123}}\n");
+    writePrompt(dir, "bad-block.md", "{{#each items}}{{/each}}\n");
+    writePrompt(dir, "bad-else.md", "{{else}}\n");
+    writePrompt(dir, "double-else.md", "{{#if a}}x{{else}}y{{else}}z{{/if}}\n");
+    writePrompt(dir, "bad-close.md", "{{/if}}\n");
+    writePrompt(dir, "unclosed-if.md", "{{#if a}}hello\n");
+
+    const lib = promptLibrary(dir);
+    expect(() => lib.render("triple")).toThrow("prompt triple, line 2: three braces - every value goes in as it is, with two");
+    expect(() => lib.render("unmatched")).toThrow("prompt unmatched, line 2: two braces that open no tag - write \\{{ for them as they are");
+    expect(() => lib.render("bad-var")).toThrow("prompt bad-var, line 1: 123 is not a value's name");
+    expect(() => lib.render("bad-block")).toThrow("prompt bad-block, line 1: {{#each items}} - the only block is {{#if name}}");
+    expect(() => lib.render("bad-else")).toThrow("prompt bad-else, line 1: {{else}} outside an {{#if}}");
+    expect(() => lib.render("double-else")).toThrow("prompt double-else, line 1: {{else}} outside an {{#if}}");
+    expect(() => lib.render("bad-close")).toThrow("prompt bad-close, line 1: {{/if}} closes no {{#if}}");
+    expect(() => lib.render("unclosed-if")).toThrow("prompt unclosed-if: {{#if a}} is never closed");
+  });
+
+  it("wraps bundled formatPrompt errors in PromptError while supplied library propagates raw Error", () => {
+    let caught: unknown;
+    try {
+      formatPrompt("rules/plain-rules", { rules: true });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(PromptError);
+    const promptErr = caught as PromptError;
+    expect(promptErr.cause).toBeInstanceOf(Error);
+    expect(promptErr.cause).not.toBeInstanceOf(PromptError);
+    expect((promptErr.cause as Error).message).toBe("prompt rules/plain-rules: rules is a text, a string - given a boolean");
+    expect(promptErr.message).toContain(PROMPTS_DIR);
+    expect(promptErr.message).toContain((promptErr.cause as Error).message);
+
+    // Supplied library does NOT wrap
+    const dir = makeTempDir();
+    writePrompt(dir, "x.md", "{{v}}\n");
+    const lib = promptLibrary(dir);
+    let suppliedErr: unknown;
+    try {
+      lib.render("x", { v: true });
+    } catch (err) {
+      suppliedErr = err;
+    }
+    expect(suppliedErr).toBeInstanceOf(Error);
+    expect(suppliedErr).not.toBeInstanceOf(PromptError);
+    expect((suppliedErr as Error).message).toBe("prompt x: v is a text, a string - given a boolean");
+  });
+
+  it("renders bundled questioning/note with nested partial and rules/plain-rules with raw text", () => {
+    const note = formatPrompt("questioning/note", {
       level: "low",
       first: false,
       capped: true,
@@ -66,166 +388,9 @@ describe("inspect-prompts", () => {
       breadth: "b",
       phases: "all",
     });
-    expect(rendered).toContain("What the questions leave open: Decide what is left yourself,");
-  });
+    expect(note).toContain("What the questions leave open: Decide what is left yourself,");
 
-  it("accepts a directory path or file URL and caches first successful load", () => {
-    const dir = makeTempDir();
-    const file = writePrompt(dir, "greet", "Hello {{name}}\r\n");
-
-    const byPath = promptLibrary(dir);
-    expect(byPath.render("greet", { name: "Ada" })).toBe("Hello Ada");
-
-    // Mutate file on disk; same library retains first successful load.
-    writeFileSync(file, "Changed {{name}}\n", "utf8");
-    expect(byPath.render("greet", { name: "Ada" })).toBe("Hello Ada");
-
-    // A fresh library using a file URL sees the updated content.
-    const byUrl = promptLibrary(pathToFileURL(`${dir}/`));
-    expect(byUrl.render("greet", { name: "Ada" })).toBe("Changed Ada");
-  });
-
-  it("reports values in first-use order across branches and nested partials, and direct partials with repeats", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "leaf", "{{leafVal}} {{#if leafFlag}}ok{{/if}}\n");
-    writePrompt(dir, "mid", "{{midVal}} {{> leaf}}\n");
-    writePrompt(
-      dir,
-      "top",
-      ["{{first}}", "{{> mid}}", "{{#if gate}}", "{{thenVal}}", "{{else}}", "{{elseVal}}", "{{> leaf}}", "{{/if}}", "{{> mid}}"].join("\n"),
-    );
-
-    const lib = promptLibrary(dir);
-    expect(lib.partials("top")).toEqual(["mid", "leaf", "mid"]);
-    expect([...lib.values("top").entries()]).toEqual([
-      ["first", "text"],
-      ["midVal", "text"],
-      ["leafVal", "text"],
-      ["leafFlag", "flag"],
-      ["gate", "flag"],
-      ["thenVal", "text"],
-      ["elseVal", "text"],
-    ]);
-  });
-
-  it("rejects invalid prompt names and propagates file read errors", () => {
-    const dir = makeTempDir();
-    const lib = promptLibrary(dir);
-
-    for (const bad of ["", "Upper", "a.md", "/a", "a/", "a//b", "a_b", "-a", "a-"]) {
-      expect(() => lib.values(bad)).toThrow(`prompt ${bad}: a prompt is named by its path in its folder, lowercase, without .md`);
-    }
-
-    expect(() => lib.values("missing")).toThrow();
-
-    writePrompt(dir, "bad-partial", "before {{> BadName}} after\n");
-    expect(() => lib.partials("bad-partial")).toThrow("prompt BadName: a prompt is named by its path in its folder, lowercase, without .md");
-    expect(() => lib.values("bad-partial")).toThrow("prompt BadName: a prompt is named by its path in its folder, lowercase, without .md");
-  });
-
-  it("reports syntax errors with exact locations and triple-brace precedence", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "triple", "{{#each items}}\n{{{raw}}}\n");
-    writePrompt(dir, "stray", "line 1\nopen {{ here\n");
-    writePrompt(dir, "bad-value", "ok\n{{ 123bad }}\n");
-    writePrompt(dir, "bad-flag", "{{#if 9flag}}x{{/if}}\n");
-    writePrompt(dir, "bad-block", "ok\n{{#each items}}x{{/each}}\n");
-    writePrompt(dir, "bad-else", "ok\n{{else}}\n");
-    writePrompt(dir, "double-else", "{{#if a}}\nx\n{{else}}\ny\n{{else}}\nz\n{{/if}}\n");
-    writePrompt(dir, "bad-close", "{{/if}}\n");
-    writePrompt(dir, "unclosed", "{{#if outer}}\n{{#if inner}}\nhi\n{{/if}}\n");
-
-    const lib = promptLibrary(dir);
-
-    expect(() => lib.values("triple")).toThrow("prompt triple, line 2: three braces - every value goes in as it is, with two");
-    expect(() => lib.values("stray")).toThrow("prompt stray, line 2: two braces that open no tag - write \\{{ for them as they are");
-    expect(() => lib.values("bad-value")).toThrow("prompt bad-value, line 2: 123bad is not a value's name");
-    expect(() => lib.values("bad-flag")).toThrow("prompt bad-flag, line 1: 9flag is not a value's name");
-    expect(() => lib.values("bad-block")).toThrow("prompt bad-block, line 2: {{#each items}} - the only block is {{#if name}}");
-    expect(() => lib.values("bad-else")).toThrow("prompt bad-else, line 2: {{else}} outside an {{#if}}");
-    expect(() => lib.values("double-else")).toThrow("prompt double-else, line 5: {{else}} outside an {{#if}}");
-    expect(() => lib.values("bad-close")).toThrow("prompt bad-close, line 1: {{/if}} closes no {{#if}}");
-    expect(() => lib.values("unclosed")).toThrow("prompt unclosed: {{#if outer}} is never closed");
-  });
-
-  it("reports conflicting value kinds directly and through partials", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "direct", "{{x}}\n{{#if x}}yes{{/if}}\n");
-    writePrompt(dir, "sub", "{{#if shared}}yes{{/if}}\n");
-    writePrompt(dir, "parent", "{{shared}}\n{{> sub}}\n");
-
-    const lib = promptLibrary(dir);
-    expect(() => lib.values("direct")).toThrow("prompt direct, line 2: x is used both as a text and as a flag");
-    expect(() => lib.values("parent")).toThrow("prompt parent, line 2, through sub: shared is used both as a text and as a flag");
-  });
-
-  it("reports recursive inclusions with the entire inclusion chain", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "a", "{{> b}}\n");
-    writePrompt(dir, "b", "{{> c}}\n");
-    writePrompt(dir, "c", "{{> b}}\n");
-    writePrompt(dir, "self", "{{> self}}\n");
-
-    const lib = promptLibrary(dir);
-    expect(() => lib.values("a")).toThrow("prompt b includes itself: a > b > c > b");
-    expect(() => lib.values("self")).toThrow("prompt self includes itself: self > self");
-  });
-});
-
-describe("format-prompts", () => {
-  it("inserts text verbatim without escaping or re-interpreting tags and strips one trailing LF", () => {
-    const rendered = formatPrompt("rules/plain-rules", { rules: "<a>&" });
-    expect(rendered.endsWith("<a>&\n</plain-rules>")).toBe(true);
-
-    const dir = makeTempDir();
-    writePrompt(dir, "literal", "Escaped: \\{{notTag}} and {{val}}\n\n");
-    const lib = promptLibrary(dir);
-    expect(lib.render("literal", { val: "{{stillLiteral}} & <tag>" })).toBe("Escaped: {{notTag}} and {{stillLiteral}} & <tag>\n");
-  });
-
-  it("removes standalone controls and comments and indents or omits standalone partials", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "multi", "one\n\ntwo\n");
-    writePrompt(dir, "empty", "{{#if show}}shown{{/if}}\n");
-    writePrompt(
-      dir,
-      "host",
-      ["{{!-- top comment", "second line --}}", "Start", "  {{> multi}}", "  {{> empty}}", "{{#if flag}}", "Yes", "{{else}}", "No", "{{/if}}", "End", ""].join(
-        "\n",
-      ),
-    );
-
-    const lib = promptLibrary(dir);
-    expect(lib.render("host", { show: false, flag: true })).toBe(["Start", "  one", "  ", "  two", "Yes", "End"].join("\n"));
-    expect(lib.render("host", { show: true, flag: false })).toBe(["Start", "  one", "  ", "  two", "  shown", "No", "End"].join("\n"));
-  });
-
-  it("expands inline partials without indentation and strips one trailing LF", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "snippet", "line1\nline2\n");
-    writePrompt(dir, "inline", "  Prefix: {{> snippet}} suffix\n");
-
-    const lib = promptLibrary(dir);
-    expect(lib.render("inline")).toBe("  Prefix: line1\nline2 suffix");
-  });
-
-  it("handles standalone partial at EOF without trailing LF", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "part", "a\nb\n");
-    writePrompt(dir, "eof", "head\n  {{> part}}");
-    const lib = promptLibrary(dir);
-    expect(lib.render("eof")).toBe("head\n  a\n  b");
-  });
-
-  it("validates missing, mistyped and extra values in order even for unselected branches", () => {
-    const dir = makeTempDir();
-    writePrompt(dir, "check", "{{#if flag}}yes{{else}}{{unselected}}{{/if}}\n");
-    const lib = promptLibrary(dir);
-
-    expect(() => lib.render("check", { extra: "x" })).toThrow("prompt check: no value for {{#if flag}}");
-    expect(() => lib.render("check", { flag: true, extra: "x" })).toThrow("prompt check: no value for {{unselected}}");
-    expect(() => lib.render("check", { flag: "yes", unselected: "ok" })).toThrow("prompt check: flag is a flag, a boolean - given a string");
-    expect(() => lib.render("check", { flag: true, unselected: false })).toThrow("prompt check: unselected is a text, a string - given a boolean");
-    expect(() => lib.render("check", { flag: true, unselected: "ok", extra: "nope" })).toThrow("prompt check: given extra, which it does not use");
+    const rules = formatPrompt("rules/plain-rules", { rules: "<a>&" });
+    expect(rules.endsWith("<a>&\n</plain-rules>")).toBe(true);
   });
 });

@@ -14,6 +14,8 @@ imports: [core]
 
 - :TemplateDiscovery: of :Plain: returns expanded source and the texts of the templates it loaded.
 
+- :DiffHeader: of :Plain: is the public regular expression recognising Git metadata at the start of a raw diff line.
+
 - :ResourceOccurrence: of :Plain: pairs a link's label with its written target.
 
 - :LineHighlighting: of :Plain: assigns scopes to a line and returns the state for the next line.
@@ -28,6 +30,8 @@ imports: [core]
 
 - :UnitTests: check :TemplateDiscovery: directly through its declaring file, including the expanded source and complete loaded texts for nested includes.
 
+- :UnitTests: exercise direct rendering and :TemplateDiscovery: separately through their declaring files. With a template filtering x to prohibit `!`, verify `ok` renders unchanged and `hi!` throws the actual invalid Liquid variable class with character, name and value, even through nested includes. Assert the actual syntax error class and diagnostic for bad filter scope, missing templates and invalid arguments at both boundaries, and for undefined variables at discovery. Check class identity on full module parsing too, not just error names.
+
 - :Plain: uses :LanguageData: and the [language compatibility rules](resources/annex/plain.md). Diagnostic wording, punctuation and locations match the supplied message fragments.
 
 - :Plain: validates the bounded cross-call cache against the full fingerprint and all consulted paths, including direct reads and dependencies of nested cache hits and failures. It bypasses reuse when validation is incomplete. File size and timestamps alone never establish unchanged text.
@@ -35,7 +39,7 @@ imports: [core]
 ***functional specs***
 
 # read-directives
-:Plain: reads :Directives: and returns metadata and trimmed body, preserving unrelated keys. A module or concept list accepts one nonblank string or a list. Concept entries become definition bullets and also accept nonempty mappings within lists. Invalid YAML, blank or mistyped entries and obsolete keys give syntax errors with merge guidance before rename guidance.
+:Plain: reads :Directives: and returns metadata and trimmed body, preserving unrelated keys. A module or concept list accepts one nonblank string or a list. Concept entries become definition bullets and also accept nonempty mappings within lists. Invalid YAML, blank or mistyped entries and obsolete keys give syntax errors with merge guidance before rename guidance. Reading the export list normalises its entries; validity of the named concepts is checked when parsing the declaring module.
 
 # find-files
 :Plain: finds the first matching module, template or resource in search order, returning null for a miss. The module's folder and its template subfolder precede extra and environment folders. Imports and includes use the full search order. Standalone resource lookup also checks the working directory last and returns an absolute file path on success.
@@ -48,6 +52,7 @@ imports: [core]
 - Discovery and parsing follow the current contents and resolution of every nested include, including non-plain files and includes in scenarios. Missing or broken includes fail only while the problem persists.
 - `code_variable` always takes its name from the innermost include's first named argument and its value from the filtered expression. It ignores any explicit filter argument, even one that is not a valid variable name. :TemplateDiscovery: returns the filtered value as text without a placeholder, even for nested includes. After a nested include, the enclosing template again uses its own first argument. Parsed items and scenarios retain the spaced placeholder and record its name and string value.
 - `code_variable` and `prohibited_chars` fail outside an include or in an include with no named arguments. Missing templates, undefined variables and prohibited characters fail; Liquid syntax errors identify the template and position.
+- Direct rendering, :TemplateDiscovery: and full module parsing preserve the language's own error classes and messages through includes. A prohibited character gives the invalid Liquid variable error naming the first prohibited character in filter order, first named argument and filtered value. Invalid filter scope, missing templates and invalid include arguments give syntax errors. Discovery and full parsing diagnose undefined variables as syntax errors, not templating library wrappers.
 
 # render-markdown
 :Plain: reads Markdown into positioned blocks and renders them back with original inline delimiters, list indentation, code fences and blank-line spacing. Both whole documents and sequences of blocks preserve consecutive blank lines between paragraphs without inserting gaps between adjacent blocks. It normalises tables, renders links as resource markers and can remove block quotes as comments without losing adjacent blank lines.
@@ -80,12 +85,14 @@ imports: [core]
 # inherit-modules
 :Plain: requires bases to form one ordered chain, rejecting unrelated roots and reporting a circular base error naming the repeated base even for indirect loops.
 - A missing ordinary base propagates the exact missing-module error from file reading: for base `missing`, `ModuleDoesNotExistError` with `Module does not exist (missing).`
+- A base must pass its own export validation even if the child mentions none of its exports. Report the declaring base in an invalid export diagnostic.
 - Only explicitly listed bases contribute exported definitions and their recursive dependencies from local and imported definitions. They follow the entry's imports and local definitions before dependency ordering, suppressing identical trimmed Markdown.
 - An unlisted ancestor's exports are absent from the entry's :ModuleTree: definitions and selected functional spec contexts, even when a listed base uses them.
 - Each module's :ModuleTree: includes all ancestors' functional specs separately from local specs, ancestor first, once per defining module and id. Each retains its defining module, even when several modules use the same id. Neither implementation nor test requirements pass through a base.
 
 # parse-module
 :Plain: parses a .plain entry into its name, :ModuleTree: and direct bases. It rejects unresolved import requirements, missing or empty functional sections and missing implementation requirements. Allowing modules without functionality relaxes only the functional section checks. The returned :ModuleTree: includes inherited specs even without a test root or separate chain request. It retains local functional file order, validated resources, code variables and dependency-ordered definitions. Concept validation errors are reported together.
+- Validate every declared export even on a standalone entry. Only locally defined or imported concepts qualify. Any built-in, even alongside valid names, raises a syntax error naming the declaring module and default concept with the user-defined-only explanation from :LanguageData:. No inheriting consumer is needed.
 - The parsed source and :ModuleTree: keep each item's ordered :ResourceOccurrence: records even when its Markdown renders links as markers. List items omit the resource list when empty. Functional specs always carry it and both scenario lists, empty when unused.
 - Absolute paths, relative paths and names found through template search all use the current entry text and current recursive imports and bases. A change at any depth updates local and inherited content, origins, direct bases or diagnostics on the next independent call.
 
@@ -127,6 +134,10 @@ imports: [core]
 
 # locate-changes
 :Plain: maps diff lines to original files, lines, sections and written text, preferring continuation in the same file. Diff offsets are zero-based and source lines one-based. When a section applies, its value is the complete source marker, including both sets of three asterisks and the original case, for example `***functional specs***`. Rendered resource markers serve only for matching. Every hit returns the source line with trailing whitespace removed, preserving indentation and authored Markdown links. Additions and context consume locations once. Test file headers restrict matches to that file. Removals can locate surviving text without consuming it. Unmatched lines have no location.
+- Normalising line endings treats CRLF as one line break and never trims the source. Line numbering includes every trailing empty line, including the one after a final newline.
+- A blank context line immediately following a match maps only to the next unused source line in the same file if it is directly adjacent and blank. It retains the current section and has empty written text. Otherwise it has no location.
+- :DiffHeader: independently recognises every Git metadata prefix in :LanguageData:, case-sensitively and only at column zero before any diff marker is stripped. Such lines have no source location and consume no match. Diff file boundaries clear test restrictions; destination headers select a matching test file. Ordinary added, removed and context text remains eligible even when its content resembles metadata.
 
 # list-stacks
 :Plain: reads standard library templates afresh from the supplied directory or package stdlib. It returns sorted import names, file paths, text, kind, description, imports and reciprocal stack and conformance associations. It distinguishes stacks from shared, language and conformance templates and presents grouped Markdown and plain text catalogues, including the empty-library case.
+- Only a genuine stack and its existing same-kind conformance template name each other. Neither common template nor a language template acquires a partner, even with matching paths. Unpaired stacks remain stacks; omit absent associations in both directions.

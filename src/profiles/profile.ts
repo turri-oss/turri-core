@@ -10,7 +10,9 @@ const active = new AsyncLocalStorage<AgentProfile>();
 export function profileFor(plainFile: string): AgentProfile {
   const flags = configForPlainFile(plainFile).experimental;
   const profile = flags?.minimal ? minimal : standard;
-  return flags?.agentTesting ? { ...profile, agentTesting: true } : profile;
+  const mementoSearch = flags?.mementoSearch;
+  if (!flags?.agentTesting && !mementoSearch) return profile;
+  return { ...profile, ...(flags?.agentTesting && { agentTesting: true }), ...(mementoSearch && { mementoSearch: true }) };
 }
 
 export function agentTesting(plainFile?: string): boolean {

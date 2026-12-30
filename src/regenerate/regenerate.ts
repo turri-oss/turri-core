@@ -24,6 +24,7 @@ import {
   landWork,
   listFiles,
   copyBaseCode,
+  refreshBaseFolder,
   seedFromBaseFolder,
   readTakeOut,
   readCodeMap,
@@ -522,24 +523,23 @@ function undoCode(target: CodeTarget, outcome: CodeOutcome) {
 function initialCodebase({ chain, moduleName }: MementoSnapshot, dryRun: boolean, stage: (text: string) => void) {
   const tip = chain.at(-1)!;
   const buildDir = tip.buildDir;
-  // From scratch there is no build directory yet, and everything the agent runs runs in it.
-  if (!dryRun) mkdirSync(buildDir, { recursive: true });
-  const empty = listFiles(buildDir).length === 0;
+  const empty = readRecord(buildDir, { onDisk: true }) === null && listFiles(buildDir).length === 0;
   const source = empty && tip.base !== null ? chain.find((entry) => entry.moduleName === tip.base) : undefined;
-  if (source !== undefined && !dryRun) {
+  if (dryRun) return { seen: source?.buildDir ?? buildDir, source };
+
+  // From scratch there is no build directory yet, and everything the agent runs runs in it.
+  mkdirSync(buildDir, { recursive: true });
+  if (source !== undefined) {
     stage(`no code here yet - starting from ${source.moduleName}'s code`);
     copyBaseCode(source.buildDir, buildDir, source.moduleName);
   }
   // A codebase with no base module starts from its base folder, when the config names one: code to build on, files to use.
-  if (empty && tip.base === null && !dryRun) {
+  if (empty && tip.base === null) {
     const seeded = seedFromBaseFolder(buildDir, tip.plainFile, moduleName);
     if (seeded !== undefined)
       stage(`no code here yet - starting from the base folder ${seeded.folder}, ${seeded.files.length} file${seeded.files.length === 1 ? "" : "s"}`);
-  }
-  // What the agent is shown it starts from: a dry run copies nothing, and reads the code it would start from where it is.
-  const seen = dryRun && source !== undefined ? source.buildDir : buildDir;
-
-  return { seen, source };
+  } else refreshBaseFolder(buildDir, tip.plainFile);
+  return { seen: buildDir, source };
 }
 
 function startingRecord(buildDir: string, seen: string, source: MementoSnapshot["chain"][number] | undefined): MarshalledPlainSource {
@@ -591,7 +591,8 @@ function codingContext(memento: MementoSnapshot, builtNow: MarshalledPlainSource
   const { moduleName, tree } = memento;
   // The change as it is to the code - from what it is built from to the memento this job records - section by section:
   // what every agent of this change is shown, in place of the raw diff.
-  const changes = changesBetween(serializeTree(builtNow), serializeTree(tree));
+  // A direct call can supply the complete parsed tree, including scenarios that are not code changes.
+  const changes = changesBetween(serializeTree(builtNow), serializeTree(agentProfile().mementoSearch ? codeTree(tree) : tree));
   const changeText = changes.length > 0 ? describeMementoChange(changes, moduleName) : undefined;
   // The coding agent's view of the change leaves its test reqs out: they say how the conformance tests are written -
   // the conformance job's to read, from the whole change (`changeText`), not the code's.
@@ -681,6 +682,7 @@ function codingBrief(
   });
   const startedFrom = baseOfCodebase(seen);
   const prompt = buildPlainDiffPrompt({
+    ...(agentProfile().mementoSearch && { search: { folder: resourceFolder, tree } }),
     moduleName,
     diff: options.diff,
     // The change as it is to the code: from what it is built from to the memento this job records, section by section.

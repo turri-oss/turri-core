@@ -1,19 +1,20 @@
+// Path canonicalisation, file/directory inspection and readable machine root lists.
 import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 export function canonicalPath(path: string): string {
-  const abs = resolve(path);
+  const absolute = resolve(path);
+  let current = absolute;
   const tail: string[] = [];
-  let cur = abs;
-  while (true) {
+  for (;;) {
     try {
-      const real = realpathSync(cur);
+      const real = realpathSync(current);
       return tail.length === 0 ? real : join(real, ...tail.reverse());
     } catch {
-      const parent = dirname(cur);
-      if (parent === cur) return abs;
-      tail.push(basename(cur));
-      cur = parent;
+      const parent = dirname(current);
+      if (parent === current) return absolute;
+      tail.push(basename(current));
+      current = parent;
     }
   }
 }

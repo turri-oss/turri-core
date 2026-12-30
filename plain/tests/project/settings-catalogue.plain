@@ -8,7 +8,23 @@ func_id: settings-catalogue
 # normalize-lookup
 Looking up ` RULES_OFF ` with rule names a and b returns rules-off with the hint `a list of a, b`.
 
+# base-folder-help
+Both catalogues and an individual `base-folder` lookup give the exact :ProjectCatalogue: seedHelp text, path kind, unset `none: it starts empty` and effect `next-pulse`.
+
+# independent-settings
+In one process obtain an editable catalogue, a host catalogue and an individual `sentinel` lookup. Change the first result's sentinel description to `changed` and append `later` to its options. Both other descriptors still have the original :ProjectCatalogue: help, choice kind and exactly `ask`, `true`, `false` in order. Remove `ask` from the individual result and clear the host result's options. A fresh listing of each kind and a new lookup still have the original description and all three choices. The first result still ends in `later`.
+
+# independent-roles
+Change the description of the individually retrieved `models.sentinel` to `changed`. Give its turn-limit descriptor a minimum of 99 and replace the first option with `99`. Both a new listing and fresh lookups give the original role description, turn-limit minimum 0 and options `0`, `60`, `120`, `180`, `300`. Require those same numeric choices and minimum for `models.default.turn-limit` too.
+
+# independent-rule-names
+Use one list `zeta`, `alpha` for an editable catalogue and an individual `rules-off` lookup. Append `beta` to the returned catalogue options. The supplied list and lookup still contain exactly `zeta`, `alpha`. Reverse the supplied list; the earlier lookup retains its order. Empty that lookup's options. A new lookup with the reversed list gives exactly `alpha`, `zeta`; one with no names gives an empty list.
+
 # experimental-controls
-The editable settings and host catalogue each list `experimental.agent-testing` then `experimental.minimal` once, not `experimental.minimal-chat` or `experimental.minimal-harness`.
-- Both are person-only booleans available for modules, with removal default `false` and hint `true or false`.
+The editable settings and host catalogue each list `experimental.agent-testing`, `experimental.minimal` and `experimental.memento-search` once each in that order, not `experimental.minimal-chat` or `experimental.minimal-harness`.
+- All three are person-only booleans available for modules, with removal default `false` and hint `true or false`.
 - Looking up ` EXPERIMENTAL.AGENT_TESTING ` returns the agent-testing entry with effect `next-pulse`. Looking up `experimental.minimal` returns the minimal entry with effect `next-message`.
+- Looking up ` EXPERIMENTAL.MEMENTO_SEARCH ` returns the memento-search entry with effect `next-pulse` and help describing focused task prompts and read-only searchable memento snapshots for coding and conformance agents.
+
+# native-compaction
+Both catalogues list `compact-at` as a project-only number effective next pulse, with minimum 1000, unset `0`, help identifying zero as pi's native policy alone and examples `0`, `50000`, `100000`, `150000`, `200000` in that order.

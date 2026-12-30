@@ -6,9 +6,9 @@ turri is a harness that regenerates code from mementos written in \*\*\*plain (`
 
 ## Libraries managed by turri
 
-**All changes to `system` and `plain` go through turri. Never hand-edit `src/system/`, `tests/system/`, `src/plain/` or `tests/plain/`.** This includes adding, moving or deleting code and tests, even for a small fix or a change that starts in another library.
+**All changes to `system`, `plain`, `prompts`, `project`, `context` and `ledger` go through turri. Never hand-edit `src/<library>/` or `tests/<library>/` for these six libraries.** This includes adding, moving or deleting code and tests, even for a small fix or a change that starts in another library.
 
-Change the memento in `plain/system.plain` or `plain/plain.plain`, its linked resources and the scenarios under `plain/tests/<module>/` as needed. Run `turri regenerate plain.plain` from `plain/` - `plain` builds on `system`. Once the regeneration and conformance tests pass, use `node plain/scripts/copy-module.mjs plain <library>` from the repository root for each affected library (`system` or `plain`). This replaces both its source and unit tests. Run `npm run check:full` and the corresponding `turri-e2e` group (`system` or `parser`). If a check fails, correct the memento or scenarios and regenerate.
+When a change reaches one of these libraries, give the person a prompt for turri describing the behaviour and scenarios. The mementos are `plain/<module>.plain`, with linked resources and scenarios under `plain/tests/<module>/`. Regenerate the chain from `plain/` with `turri regenerate ledger.plain`. After regeneration and conformance pass, follow `plain/scripts/README.md` to verify and adopt the source and unit tests from the same cumulative build. Run `npm run check:full` and the corresponding `turri-e2e` groups (`parser` for `plain`). If a managed library needs a correction, go through turri again.
 
 ## Commands
 

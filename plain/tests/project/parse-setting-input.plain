@@ -9,4 +9,18 @@ func_id: parse-setting-input
 Parsing ` p/m:tag ` for coding-model with only `p/m:tag` known returns the value `p/m:tag`.
 
 # experimental-booleans
-For each of `experimental.minimal` and `experimental.agent-testing`, parsing ` On ` returns true, `OFF` returns false and ` unset ` requests removal rather than false.
+For each of `experimental.minimal`, `experimental.agent-testing` and `experimental.memento-search`, parsing ` On ` returns true, `OFF` returns false and ` unset ` requests removal rather than false.
+
+# compaction-input
+For `compact-at`, `unset` requests removal. Each of `0`, `1000`, `100000` and `200000` returns the corresponding number, not removal.
+
+***acceptance tests***
+
+# invalid-compaction
+For `compact-at`, each of `1`, `999`, `-1`, `1.5` and `1000.5` gives `compact-at is 0 or a whole number of at least 1000.`
+
+# edited-choice-list
+Append `later` to the sentinel options in an editable catalogue, then parse `later` against a fresh individual lookup in the same process. Require exactly the error `sentinel is one of ask, true, false.` and no value. Repeat after appending `later` to an individual lookup, parsing against a fresh catalogue entry. Each fresh descriptor still accepts `ask` as text and `false` as boolean false.
+
+# invalid-search
+For `experimental.memento-search`, each of `1`, `0` and `sometimes` gives a boolean input error.

@@ -1,31 +1,23 @@
+// Scenario planning and conformance testing gap diagnosis.
+// func-id: [plan-scenarios, diagnose-testing-gaps]
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { conformanceTestsOn } from "./conformance-switch.ts";
-import { configModuleFor, configModulePinned, withConfigModule } from "./config-module.ts";
-import { testDirOf, agentTestingFor } from "./config.ts";
 import {
-  BASE_FUNCTIONAL_SPECS,
-  FUNCTIONAL_REQUIREMENTS,
+  getFunctionalSpecs,
+  getInheritedFunctionalSpecs,
   hasScenarios,
   IMPORTS_DIRECTIVE,
-  isStdlibModule,
-  loadFrontmatter,
-  namesIn,
+  PLAIN_SOURCE_FILE_EXTENSION,
+  readPlainSourceMetadata,
   resolveTemplateDirs,
+  STDLIB_DIR,
   TEST_REQUIREMENTS,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
-import { PACKAGE_ROOT } from "../system/index.ts";
-import { projectDirOf } from "./paths.ts";
+import { agentTestingFor, testDirOf } from "./config.ts";
+import { conformanceTestsOn } from "./conformance-switch.ts";
+import { projectDirOf, slashed } from "./paths.ts";
 import { findTestScripts, projectRootFor } from "./test-script-files.ts";
-
-/**
- * The steps of adding tests to a module, and the one it skipped. Nothing about testing exists until the person asks
- * for it; then, in order: its test reqs - the stack's conformance template, or its own - the conformance testing script
- * for it, and the scenarios in its test plain files. A module whose functional specs have scenarios but which
- * skipped one of the first two has its conformance pulses refused - by the work loop and by `conform` alike - and
- * `parse` and the map say what is missing. A module with no scenarios skipped nothing: it is not tested.
- */
 
 /** A step of adding tests to a module, in the order they are taken. */
 export type TestingStep = "test reqs" | "conformance testing script" | "scenarios";
@@ -41,33 +33,41 @@ export interface TestingGap {
   short: string;
 }
 
-/** The stack template a module imports, `stdlib/<kind>/<stack>`, through its imports - none, when it imports none. */
-function stdlibStackOf(plainFile: string): { kind: string; stack: string } | undefined {
-  const dirs = resolveTemplateDirs(resolve(plainFile));
-  const seen = new Set<string>();
-  const visit = (path: string): { kind: string; stack: string } | undefined => {
-    if (seen.has(path) || !existsSync(path)) return undefined;
-    seen.add(path);
-    let imports: string[];
-    try {
-      imports = namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]);
-    } catch {
-      return undefined;
-    }
-    for (const name of imports) {
-      const bare = name.replace(/^\.\//, "");
-      if (isStdlibModule(bare)) {
-        const [, kind, stack, more] = bare.split("/");
-        if (kind !== undefined && stack !== undefined && more === undefined && kind !== "lang" && stack !== "common") return { kind, stack };
-        continue;
-      }
-      const found = [dirname(path), ...dirs].map((dir) => join(dir, `${bare}.plain`)).find((candidate) => existsSync(candidate));
-      const stack = found !== undefined ? visit(resolve(found)) : undefined;
-      if (stack !== undefined) return stack;
-    }
-    return undefined;
-  };
-  return visit(resolve(plainFile));
+const WRITE_SCRIPT_ACTION = "write the conformance testing script with the implement-conformance-testing-script skill";
+
+function readImportsOf(file: string): string[] {
+  try {
+    const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    const meta = readPlainSourceMetadata(raw).metadata;
+    const imports = meta[IMPORTS_DIRECTIVE];
+    return Array.isArray(imports) ? imports.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function findImportedFile(importerFile: string, ref: string, originalDirs: string[]): string | undefined {
+  const cleaned = ref.replace(/^\.\//, "");
+  const fileName = cleaned.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? cleaned : `${cleaned}${PLAIN_SOURCE_FILE_EXTENSION}`;
+  const dirs = [dirname(importerFile), ...originalDirs];
+  for (const dir of dirs) {
+    const candidate = resolve(dir, fileName);
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * The standard library's conformance template for a module's stack, `stdlib/<kind>/conformance/<stack>`, when the module
+ * imports a stack template that has one - nothing otherwise.
+ */
+function stdlibConformanceMatch(cleaned: string): { matched: boolean; template?: string } {
+  const parts = cleaned.split("/");
+  if (parts.length !== 3 || parts[1] === "lang" || parts[2] === "common") return { matched: false };
+  const kind = parts[1]!;
+  const stack = parts[2]!;
+  const candidateFile = join(STDLIB_DIR, kind, "conformance", `${stack}${PLAIN_SOURCE_FILE_EXTENSION}`);
+  return { matched: true, template: existsSync(candidateFile) ? `stdlib/${kind}/conformance/${stack}` : undefined };
 }
 
 /**
@@ -75,9 +75,28 @@ function stdlibStackOf(plainFile: string): { kind: string; stack: string } | und
  * imports a stack template that has one - nothing otherwise.
  */
 export function conformanceTemplateOf(plainFile: string): string | undefined {
-  const template = stdlibStackOf(plainFile);
-  const conformance = template !== undefined ? `stdlib/${template.kind}/conformance/${template.stack}` : undefined;
-  return conformance !== undefined && existsSync(join(PACKAGE_ROOT, `${conformance}.plain`)) ? conformance : undefined;
+  const abs = resolve(plainFile);
+  const originalDirs = resolveTemplateDirs(abs);
+  const visited = new Set<string>();
+
+  const search = (file: string): string | undefined => {
+    if (visited.has(file)) return undefined;
+    visited.add(file);
+    for (const rawImp of readImportsOf(file)) {
+      const cleaned = rawImp.replace(/^\.\//, "");
+      if (cleaned.startsWith("stdlib/")) {
+        const check = stdlibConformanceMatch(cleaned);
+        if (check.matched) return check.template;
+        continue;
+      }
+      const next = findImportedFile(file, rawImp, originalDirs);
+      const found = next ? search(next) : undefined;
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+
+  return search(abs);
 }
 
 /**
@@ -85,27 +104,35 @@ export function conformanceTemplateOf(plainFile: string): string | undefined {
  * one `configModuleFor` gives it - or nothing, with why when there is a why.
  */
 export function conformanceScriptOf(plainFile: string, buildDir?: string): { script?: string; note?: string } {
-  const configModule = configModulePinned() ? undefined : configModuleFor(plainFile);
-  const scripts = () => {
-    const root = buildDir !== undefined ? projectRootFor(plainFile, buildDir) : projectDirOf(plainFile);
-    return findTestScripts(root, plainFile, buildDir);
-  };
-  const found = configModulePinned() ? scripts() : withConfigModule(configModule, scripts);
-  return {
-    ...(found.conformance !== undefined ? { script: found.conformance } : {}),
-    ...(found.notes?.conformance !== undefined ? { note: found.notes.conformance } : {}),
-  };
+  const root = buildDir ? projectRootFor(plainFile, buildDir) : projectDirOf(plainFile);
+  const scripts = findTestScripts(root, plainFile, buildDir);
+  const result: { script?: string; note?: string } = {};
+  if (scripts.conformance !== undefined) result.script = scripts.conformance;
+  if (scripts.notes?.conformance !== undefined) result.note = scripts.notes.conformance;
+  return result;
 }
 
-/** The functional specs of a codebase's tree - its own, or ones it inherits - that have scenarios, as `module:func-id`, a module below's first. */
-function withScenarios(tree: MarshalledPlainSource, moduleName: string): string[] {
-  const items = (section: string) => (tree[section] as Array<{ id?: string; module?: string }> | undefined) ?? [];
-  return [...items(BASE_FUNCTIONAL_SPECS), ...items(FUNCTIONAL_REQUIREMENTS)].filter(hasScenarios).map((item) => `${item.module ?? moduleName}:${item.id}`);
+function testedLabelsOf(moduleName: string, tree: MarshalledPlainSource): string[] {
+  const labels: string[] = [];
+  for (const spec of getInheritedFunctionalSpecs(tree)) {
+    if (spec.conformanceTests.length > 0 || spec.acceptanceTests.length > 0) {
+      labels.push(`${spec.module}:${spec.funcId}`);
+    }
+  }
+  for (const spec of getFunctionalSpecs(tree)) {
+    if (hasScenarios(spec)) labels.push(`${moduleName}:${spec.id}`);
+  }
+  return labels;
 }
 
-/** Functional specs named in a line: the first three, and how many more. */
-function named(specs: string[]): string {
-  return specs.length <= 3 ? specs.join(", ") : `${specs.slice(0, 3).join(", ")} and ${specs.length - 3} more`;
+function formatSpecLabels(labels: string[]): string {
+  if (labels.length <= 3) return labels.join(", ");
+  return `${labels.slice(0, 3).join(", ")} and ${labels.length - 3} more`;
+}
+
+function requirementsActionFor(plainFile: string): string {
+  const template = conformanceTemplateOf(plainFile);
+  return template ? `import the stack's conformance template, ${template}` : "write the module's own ***test reqs***";
 }
 
 /**
@@ -115,38 +142,38 @@ function named(specs: string[]): string {
  * is looked for with the module's config - the one pinned, else the one `configModuleFor` gives it.
  */
 export function testingGap(input: { moduleName: string; plainFile: string; tree: MarshalledPlainSource; buildDir?: string }): TestingGap | undefined {
-  const { moduleName, plainFile } = input;
-  // Conformance tests off: none is written, so no step of adding them is skipped.
-  if (!conformanceTestsOn(plainFile)) return undefined;
-  const tested = withScenarios(input.tree, moduleName);
-  if (tested.length === 0) return undefined;
-  const found = agentTestingFor(plainFile) ? undefined : conformanceScriptOf(plainFile, input.buildDir);
-  const needsScript = found !== undefined && found.script === undefined;
-  const scriptStep = "write the conformance testing script with the implement-conformance-testing-script skill";
-  if (((input.tree[TEST_REQUIREMENTS] as unknown[] | undefined) ?? []).length === 0) {
-    const conformance = conformanceTemplateOf(plainFile);
-    const reqs = conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***";
+  if (!conformanceTestsOn(input.plainFile)) return undefined;
+  const labels = testedLabelsOf(input.moduleName, input.tree);
+  if (labels.length === 0) return undefined;
+
+  const rawReqs = input.tree[TEST_REQUIREMENTS];
+  const hasReqs = Array.isArray(rawReqs) && rawReqs.length > 0;
+  const agentMode = agentTestingFor(input.plainFile);
+  const scriptInfo = agentMode ? {} : conformanceScriptOf(input.plainFile, input.buildDir);
+  const hasScript = agentMode || scriptInfo.script !== undefined;
+
+  if (hasReqs && hasScript) return undefined;
+  const shown = formatSpecLabels(labels);
+
+  if (!hasReqs) {
+    const steps: TestingStep[] = hasScript ? ["test reqs"] : ["test reqs", "conformance testing script"];
+    const action = requirementsActionFor(input.plainFile);
+    const followUp = hasScript ? "" : `; then ${WRITE_SCRIPT_ACTION}`;
     return {
       step: "test reqs",
-      steps: needsScript ? ["test reqs", "conformance testing script"] : ["test reqs"],
-      text:
-        `${moduleName} has scenarios to test - ${named(tested)} - but no ***test reqs***, so its conformance tests cannot be written - the test reqs are ` +
-        `the first step of adding tests. Next step: ${reqs}${needsScript ? `; then ${scriptStep}` : ""}.`,
+      steps,
+      text: `${input.moduleName} has scenarios to test - ${shown} - but no ***test reqs***, so its conformance tests cannot be written - the test reqs are the first step of adding tests. Next step: ${action}${followUp}.`,
       short: "scenarios not tested: no test reqs",
     };
   }
-  if (needsScript) {
-    const note = found.note;
-    return {
-      step: "conformance testing script",
-      steps: ["conformance testing script"],
-      text:
-        `${moduleName} has scenarios to test - ${named(tested)} - and ***test reqs*** but no conformance testing script, so nothing can run its conformance ` +
-        `tests - the script is the second step of adding tests. Next step: ${scriptStep}.${note !== undefined ? ` ${note}` : ""}`,
-      short: "scenarios not tested: no conformance testing script",
-    };
-  }
-  return undefined;
+
+  const noteSuffix = scriptInfo.note ? ` ${scriptInfo.note}` : "";
+  return {
+    step: "conformance testing script",
+    steps: ["conformance testing script"],
+    text: `${input.moduleName} has scenarios to test - ${shown} - and ***test reqs*** but no conformance testing script, so nothing can run its conformance tests - the script is the second step of adding tests. Next step: ${WRITE_SCRIPT_ACTION}.${noteSuffix}`,
+    short: "scenarios not tested: no conformance testing script",
+  };
 }
 
 /**
@@ -158,23 +185,31 @@ export function stepsToScenarios(input: { moduleName: string; plainFile: string;
   steps: TestingStep[];
   text: string;
 } {
-  const { moduleName, plainFile } = input;
+  const rawReqs = input.tree[TEST_REQUIREMENTS];
+  const hasReqs = Array.isArray(rawReqs) && rawReqs.length > 0;
+  const agentMode = agentTestingFor(input.plainFile);
+  const hasScript = agentMode || conformanceScriptOf(input.plainFile, input.buildDir).script !== undefined;
+
+  const project = input.buildDir ? projectRootFor(input.plainFile, input.buildDir) : projectDirOf(input.plainFile);
+  const relTestDir = slashed(relative(project, testDirOf(input.plainFile))) || ".";
+
   const steps: TestingStep[] = [];
-  const said: string[] = [];
-  if (((input.tree[TEST_REQUIREMENTS] as unknown[] | undefined) ?? []).length === 0) {
-    const conformance = conformanceTemplateOf(plainFile);
+  const actions: string[] = [];
+  if (!hasReqs) {
     steps.push("test reqs");
-    said.push(conformance !== undefined ? `import the stack's conformance template, ${conformance}` : "write the module's own ***test reqs***");
+    actions.push(requirementsActionFor(input.plainFile));
   }
-  const delegated = agentTestingFor(plainFile);
-  if (!delegated && conformanceScriptOf(plainFile, input.buildDir).script === undefined) {
+  if (!hasScript) {
     steps.push("conformance testing script");
-    said.push("write the conformance testing script with the implement-conformance-testing-script skill");
+    actions.push(WRITE_SCRIPT_ACTION);
   }
-  const testDir = relative(projectDirOf(resolve(plainFile)), testDirOf(plainFile)) || ".";
   steps.push("scenarios");
-  said.push(`write the scenarios, each functional spec's in ${testDir}/${moduleName}/<func-id>.plain, then regenerate`);
-  const order =
-    said.length > 1 && !delegated ? "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " : "";
-  return { steps, text: `${order}Next step: ${said.join("; then ")}.` };
+  actions.push(`write the scenarios, each functional spec's in ${relTestDir}/${input.moduleName}/<func-id>.plain, then regenerate`);
+
+  const intro =
+    !agentMode && steps.length > 1 ? "Adding tests is three steps, in this order: the test reqs, the conformance testing script, the scenarios. " : "";
+  return {
+    steps,
+    text: `${intro}Next step: ${actions.join("; then ")}.`,
+  };
 }

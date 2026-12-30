@@ -1,3 +1,7 @@
+## :Project:
+
+Check emitted SDK declarations against the project interface in their declaring modules. In particular, attach the full JSDoc directly to `ChatRecord`, `CheckedFunctionalSpec`, `ScriptKind`, `configLines` and `overriddenBy`, not to imports, file headers or helpers. The second parameter of `overriddenBy` is `text`.
+
 ## locate-settings
 
 - Use trimmed `TURRI_HOME` or, when blank or unset, `.turri` in the user's home directory. Both `AGENTS.md` and `config.turri.yaml` live there. In the displayed global settings path, abbreviate the user's home directory as `~`.
@@ -36,10 +40,10 @@
 - Load UTF-8 YAML with js-yaml. Only a non-null, non-array object is a mapping. Return an empty snapshot for missing, unreadable, invalid, empty, null or non-mapping input. For a mapping, return every schema property, including undefined values.
 - Replace all underscores in top-level keys with hyphens; the last spelling wins. Fall back from `coding-model` to `model`.
 - For module, directory and script paths, accept only trimmed nonblank strings. Accept only actual booleans for switches, plus exact `ask` for `sentinel`. Accept exactly `copy` or `in-place` for `testing-scripts-run-on`, and `auto` or `module` for `pulse-mode`.
-- Require integers of at least 1,000 for `compact-at`, 1 for `parallel-jobs`, `max-specs-per-pulse` and `max-lines-per-pulse`, and 0 for `ledger-keep` and `cache-keep`.
+- For `compact-at` accept numeric zero or an integer of at least 1,000; missing or invalid values give `undefined`. Require integers of at least 1 for `parallel-jobs`, `max-specs-per-pulse` and `max-lines-per-pulse`, and 0 for `ledger-keep` and `cache-keep`.
 - Require a finite positive number for `command-timeout`. Accept finite nonnegative turn limits and round to the nearest integer, ties toward positive infinity.
 - From a `rules-off` array keep strings verbatim. From a `toolchains` array keep trimmed nonblank strings, returning `[]` even when none survive. An absent or non-array value yields `undefined`. Apply the trimming rule to `agent-env.files` and `agent-env.vars`, also accepting a single string for either. Include both environment lists only if at least one is nonempty.
-- In `experimental`, return only literal booleans for `minimal` and `agent-testing` (typed `agentTesting`); if neither is valid return `undefined`. For raw and typed mapping reads, discard `minimal-harness` and `minimal-chat`; only if `minimal` is absent and at least one former value is boolean, supply their boolean OR. This affects nested edits and inspection, not the bytes read.
+- In `experimental`, return only literal booleans for `minimal`, `agent-testing` (typed `agentTesting`) and `memento-search` (typed `mementoSearch`); if none is valid return `undefined`. For raw and typed mapping reads, discard `minimal-harness` and `minimal-chat`; only if `minimal` is absent and at least one former value is boolean, supply their boolean OR. This affects nested edits and inspection, not the bytes read.
 - Return a deep copy on every read. Cache only regular files by supplied path, requiring unchanged size, modification time in milliseconds and inode. Apply the directory inventory's age and eviction rules to this separate 64-entry cache.
 
 ## select-settings-module
@@ -54,14 +58,14 @@
 
 - Register overrides by resolved root. Replace the entire entry with a shallow copy excluding undefined properties; an empty entry removes the registration.
 - Use the first registered root for which the relative path is empty or is neither absolute nor prefixed by `..`. Return an empty object without a match.
-- Overrides replace whole properties except `experimental`, which overlays just the supplied flags. Drop a property from the matched root, removing the registration if empty. For `dropConfigOverride(folder, 'experimental', experiment)` drop only `minimal` or `agentTesting`; remove the group when empty. The caller releases the corresponding override on an explicit project edit, not a module edit; the file writer alone clears none.
+- Overrides replace whole properties except `experimental`, which overlays just the supplied flags. Drop a property from the matched root, removing the registration if empty. For `dropConfigOverride(folder, 'experimental', experiment)` drop only the named flag (`minimal`, `agentTesting` or `mementoSearch`); remove the group when empty. The caller releases the corresponding override on an explicit project edit, not a module edit; the file writer alone clears none.
 
 ## layer-settings
 
 - Migrate before layering. Ignore global `module`, `build-into` and `capture-from`. If no defined global value remains, keep the project snapshot unchanged. Otherwise omit undefined properties from the merged result.
 - Read the named module directly. Exclude `module`, `build-into`, `capture-from`, `harness-model`, `parallel-jobs`, `rules-off`, `compact-at`, `ledger-keep`, `debug`, `cache-keep` and the entire `models.chat` entry from its contribution.
 - Defined higher-layer values win. Replace the harness choice as a whole; merge coding and judge choices by part. Merge `models` by role and part, including limits. A module supplying only excluded chat settings over absent `models` leaves an empty mapping.
-- When both layers supply `toolchains` or either environment list, combine each list separately, keeping first occurrences in lower-layer-first order. Apply session replacements last. At each layer merge `experimental` by flag, not as a block. Empty toolchains do not clear inherited entries. `agentTestingFor` is true only for effective `experimental.agentTesting === true`.
+- When both layers supply `toolchains` or either environment list, combine each list separately, keeping first occurrences in lower-layer-first order. Apply session replacements last. At each layer merge `experimental` by flag, not as a block. Keep false and numeric zero as defined overrides; do not materialise absent defaults in the snapshot. Empty toolchains do not clear inherited entries. `agentTestingFor` is true only for effective `experimental.agentTesting === true`.
 - For memento settings, fall back to project settings only on module selection errors. Resolve `test-dir` or `tests` against the enclosing project of the absolute memento path. Default cache retention is 4,096 MB.
 
 ## runtime-settings
@@ -100,14 +104,14 @@
 
 - Preserve catalogue entries in regeneration, testing and folders, planning, agents, then retention order. Follow with paired model and turn-limit entries for `default`, then each role in schema order.
 - Of the role entries, only the chat model is project-only and immediate. All others take effect next pulse.
-- Rule options default to an empty list. The host supplies bundled rule names from the package's `genome/rules`.
+- Rule options default to an empty list. All returned settings, including role settings, and their options are independent of earlier and later results and of input arrays. The host supplies bundled rule names from the package's `genome/rules`.
 - For lookup, trim, lowercase and replace every underscore with a hyphen. Use the catalogue hint for the value kind, showing options only when nonempty and number examples when supplied.
 
 ## parse-setting-input
 
 - Trim input. Reject blank input. Treat `unset`, `default`, `none` and `-` case-insensitively as removal for every kind, including paths. Otherwise retain trimmed paths unchanged.
 - Accept `true`, `yes`, `on` for true and `false`, `no`, `off` for false. Match lowercased choices exactly against options, converting `true` and `false` to booleans.
-- Use JavaScript numeric conversion and require an integer at least the stated minimum or zero if unspecified. Examples do not restrict values.
+- Use JavaScript numeric conversion and require an integer at least the stated minimum or zero if unspecified. For `compact-at` alone, accept zero in addition to the minimum range; use `invalidCompact` for errors. Examples do not restrict values.
 - Split lists at commas, trim items, discard blanks and keep duplicates. With nonempty options reject all unknown items in one error.
 - For models, report an unrecognized final colon suffix before other errors unless it contains `/`, consists entirely of digits or the complete input is a known model. Require `/` in the parsed identifier and, when a lookup is supplied, require that identifier to be known. Return the original trimmed input.
 
@@ -116,8 +120,9 @@
 - Treat invalid or non-mapping YAML as empty. Match the top-level key literally and read only the first child for nested keys other than `models`.
 - For a role, parse a string choice or copy the mapping. Read `turn-limit` before `turn_limit`; for model display use only string `model` and `thinking` parts.
 - Display `undefined` as empty text and objects as model choices with optional thinking suffix. For other values trim the inline js-yaml dump with `flowLevel: 0` and `lineWidth: -1`.
-- Canonicalize typed lookup keys. Report `not-found` before `refused`; refuse global scope combined with a module target or the `module` setting. Null and undefined count as absent.
-- Require an actual boolean, a finite number without minimum or integer checks, a string path, or a string list accepting one string as a singleton. Match string or boolean choices by their string form and return the original value. Display string or object model values, treating empty display as absent.
+- Canonicalize typed lookup keys. Report `not-found` before `refused`; refuse global scope combined with a module target or the `module` setting. Undefined counts as absent. Null also counts as absent except for a present `compact-at`.
+- Raw `compact-at` retains the YAML value and type. For typed inspection only, require numeric zero or an integer at least 1000, without coercion. Report any other present value through the same `config-invalid` file, key, value and expected-input diagnostic as a wrong kind.
+- For other settings require an actual boolean, a finite number without minimum or integer checks, a string path, or a string list accepting one string as a singleton. Match string or boolean choices by their string form and return the original value. Display string or object model values, treating empty display as absent.
 - For a wrong kind report `config-invalid` with the current filename even in legacy mode, or the displayed global path for global scope.
 
 ## edit-settings-text
@@ -144,7 +149,7 @@
 
 - Count defined raw values. In the supplied text, `models.chat` overrides `harness-model` and `models.coding` overrides `coding-model`.
 - For a global edit outside the global folder, compare resolved folders and check the project's same key, then its overriding role. Skip this project check for `agent-env.files`, `agent-env.vars` and `toolchains`.
-- Unless the setting is project-only, the edit targets a module or the global edit is in the global folder, report every matching module in sorted order. Match the top-level key even for a different child or an additive setting.
+- Unless the setting is project-only, the edit targets a module or the global edit is in the global folder, report every matching module in sorted order. For `experimental.minimal`, `experimental.agent-testing` and `experimental.memento-search`, match and report the full dotted key for both project and module notices. Use the normalised individual flag (including former minimal switches); false counts, an absent flag does not. For all other module notices match the top-level key even for a different child or an additive setting.
 
 ## setting-options
 
@@ -154,7 +159,7 @@
 
 ## render-starter-settings
 
-- Use the catalogue's default model set and exact starter wording. Join lines with LF and include a final LF. For a supplied pair without a strong model, use the harness identifier for strong-model examples.
+- Use the catalogue's default model set and exact starter wording. `DEFAULTS.compactAt` is 0. Join lines with LF and include a final LF. For a supplied pair without a strong model, use the harness identifier for strong-model examples.
 - Default to the operating system's available parallelism for the core count. Set parallel jobs to `min(4, max(1, floor(cores / 2)))`.
 - Use `medium` for the harness and `low` for coding. Pad both setting lines before their comments to `max(46, longer line length + 2)`. Pad role examples to width 72 with at least one space before the comment.
 - Resolve the global pair from the global file alone. Return identifiers without levels, or `undefined` on failure or if either identifier is missing.
@@ -164,7 +169,8 @@
 - Use the global folder or resolved project folder. Create parent directories for global writes or when either path option is supplied. Otherwise adopt only legacy module files.
 - Reuse a present file unless forced. Replace the first literal top-level line for each model and its immediately following lines matching `^\s+\S`. Prepend missing model lines in harness, coding order.
 - For a fresh project file, including forced replacement, take settings from a `config.yaml` mapping. Normalize underscores, skip nullish values and `harness-model`, `coding-model`, `model`. Report carried entries in source mapping order, not schema or output order; render them in their starter slots using block YAML for mappings. Report unknown keys separately in their original spellings.
-- Replace differing defined `models.chat` and `models.coding` choices with `<harness>:medium` and `<coding>:low`, including the levels even where absent or different before. Preserve limits and leave limit-only entries alone. This explicit reselection is distinct from ordinary model resolution. With `modelsFromGlobal` on a project, replace the first active line for each top-level model with the catalogue's `globalComment` using the key and displayed global file path, not the commented-out selection. Do not comment out roles.
+- Replace differing defined `models.chat` and `models.coding` choices with `<harness>:medium` and `<coding>:low`, including the levels even where absent or different before. Preserve limits and leave limit-only entries alone. This explicit reselection is distinct from ordinary model resolution.
+- After either reuse or starter creation, with `modelsFromGlobal` on a project, replace each complete top-level model setting (including block children) with the catalogue's `globalComment` using the key and displayed global file path, not the commented-out selection. Do not comment out roles.
 - For project paths apply `capture-from` before `build-into`. Replace the first `# key:` example line with the raw setting or use the normal text edit if absent. Ignore both options globally.
 - Return all report fields, including undefined path options.
 
@@ -364,7 +370,7 @@
 
 - Ignore the build argument and the conformance switch. Use the pinned configuration module first, otherwise the supplied source's configuration owner. Lookup failure means no owner. Include the run mode only when defined.
 - Without an owner, exclude from automatic discovery all three script paths claimed by each module's merged configuration. Trim paths and resolve them relative to the project root.
-- Resolve explicit settings the same way. Accept any existing file regardless of name unless its path contains a `plain_modules` segment. Record a note for a rejected or missing path.
+- Resolve explicit settings the same way. Accept any existing file regardless of name unless its path contains a `plain_modules` segment. Record a note for a rejected or missing path. For `missingPath` without an owner, substitute the active project filename alone for the first placeholder. Keep `alternativeSettings` for advice on ambiguous choices, not attribution.
 - A preparation path rejected for being inside `plain_modules` prevents automatic preparation discovery. A missing preparation path or a rejected or missing test script still permits fallback.
 - Search direct files by name in the project root, then `test_scripts/`, excluding claimed paths. For each kind use the first directory with exactly one candidate. With multiple candidates, record their sorted names only if there is no earlier note, then continue searching.
 - Keep notes even after successful fallback. For each missing unit or conformance script with no owner but other module configurations, append those configurations, their named choices and the override instructions. Omit empty notes.
@@ -394,13 +400,13 @@
 - Parse by basename with resolved template directories and the configured test root. Allow zero functional specs and missing test plain files.
 - Across all allowed section items and both scenario kinds, group each `linked_resources` object's `target` by its `text` (an absent list contributes nothing). These are not `resources` tuples. Report every text naming multiple distinct targets, sorting the texts and each target list.
 - On success keep own specs in parser order. For each, keep bindings matching both module and id in entry order. Display file paths relative to the project determined from the first template directory.
-- Preserve a thrown error's name and message. For other thrown values use `Error` and the value's string form. Suggest conversion only for the language's outdated functionality hint or a diagnostic containing `is not allowed in a module file; test scenarios live in test plain files`.
+- Preserve a thrown error's name and message. For other thrown values use `Error` and the value's string form. Suggest conversion only for the language's outdated functionality hint or a diagnostic containing `is not allowed in a module file; test scenarios live in test plain files`. Join conversionStart (substituting the basename including extension, never directory components) and conversionEnd as the separate next step. Keep the original file field and parser message unchanged.
 
 ## check-plain-targets
 
 - For a refused directory return only the refusal with the original target. Otherwise use absolute paths. In directories check sorted direct names ending in `.plain` without filtering by file type. An empty directory yields no results.
 - Share a parse cache across file checks. Afterward check each represented project once in encounter order. Append only placement failures, one per affected project.
-- List misplaced files in discovery order. Show distinct offending root names with a trailing slash each, separated by comma and space.
+- Use misplacedCount as `errorType` with the total and suffix (empty for one, `s` otherwise), no `error` message, and `problems` of the form `<file> - <problem>`. List misplaced files in discovery order. Show distinct offending root names with a trailing slash each, separated by comma and space.
 
 ## format-plain-checks
 
@@ -408,7 +414,7 @@
 - `PASS` shows the functional spec count or `no functional specs yet`, followed by any bases separated by comma and space.
 - Indent spec rows eight spaces. Pad the id and the comma-space joined filenames to their respective maximum widths within the module, with two spaces between columns. Use `no test plain file` for missing files.
 - Show only positive scenario counts, conformance before acceptance, or `no scenarios - not tested` if neither is positive. Put `WARN` lines after the rows.
-- `FAIL` defaults to type `Error`. Indent each message line, problem and optional next step eight spaces. Omit only an initial empty message line.
+- `FAIL` defaults to type `Error` only when the type is absent. For placement use e.g. `FAIL  tests/  3 test plain files outside a module's folder`, then the problem rows without a blank or repeated count. Indent each message line, problem and optional next step eight spaces. Omit only an initial empty message line.
 
 ## check-project-modules
 

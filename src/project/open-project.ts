@@ -1,29 +1,14 @@
-import { existsSync, readdirSync } from "node:fs";
+// Project discovery, setup in plain/ and switching captures to in-place builds.
+// func-id: [discover-project, open-project, switch-in-place]
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { isFolder } from "../system/index.ts";
-import { CONFIG_FILE } from "./config-files.ts";
-import { CONFIG_KEYS, type PulseMode } from "./config-schema.ts";
-import { readProjectConfig } from "./config.ts";
 import { writeSetting } from "./config-edit.ts";
+import { CONFIG_FILE } from "./config-files.ts";
+import { type PulseMode } from "./config-schema.ts";
 import { DEFAULT_MODEL_SET, globalModels, writeQuickStartConfig } from "./config-template.ts";
-import { isWithin, MODULES_DIR } from "./paths.ts";
-
-/**
- * Where turri opens, from the folder it is started in - the one rule every front end follows before it opens a session
- * (docs/core.md#where-turri-opens), so a person starts turri anywhere and never moves it by hand:
- *
- * - the folder's `plain/` is a project - its config is there - so turri opens in it: a codebase's own project;
- * - the folder is a project, or is inside one, so turri opens in that project;
- * - the folder is inside the codebase of a project in a `plain/` above it - the one it builds into (`build-into:`), or is
- *   captured from (`capture-from:`) - so turri opens in that project;
- * - the folder's `plain/` holds ***plain, or the folder does - a project with no config yet;
- * - none of these, and the folder holds files: it is a codebase of the person's, and turri sets its project up in its
- *   `plain/` - one new or empty, never a `plain/` holding files of the person's - captured from it (`capture-from: ..`) and regenerated in `plain_modules/` - building into the codebase
- *   (`build-into: ..`) only when asked (`OpenProjectOptions.buildInto`) - the models the person's global config's;
- * - none of these, and the folder is empty - a project started from nothing - or is the home folder or the disk's root:
- *   turri opens where it is, setting nothing up.
- */
+import { readProjectConfig } from "./config.ts";
+import { isWithin, MODULES_DIR, slashed } from "./paths.ts";
 
 /** The folder a codebase's own project is in. */
 export const PROJECT_FOLDER = "plain";
@@ -74,49 +59,77 @@ export interface OpenedProject extends ProjectPlace {
   note?: string;
 }
 
-/** Whether a folder is a project for certain: its config, or `plain_modules`. */
-function isProject(dir: string): boolean {
+const MODULE_SETTINGS_PATTERN = /^config\.turri\..+\.yaml$/;
+
+function entriesOf(dir: string): string[] {
   try {
-    return existsSync(join(dir, MODULES_DIR)) || readdirSync(dir).some((name) => name === "config.turri.yaml" || /^config\.turri\..+\.yaml$/.test(name));
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+function isDir(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
   } catch {
     return false;
   }
 }
 
-/** Whether a folder holds ***plain of its own: a .plain file in it. */
-function holdsPlain(dir: string): boolean {
+function isDefiniteProject(dir: string): boolean {
+  if (!isDir(dir)) return false;
+  const entries = entriesOf(dir);
+  return entries.some((name) => name === MODULES_DIR || name === CONFIG_FILE || MODULE_SETTINGS_PATTERN.test(name));
+}
+
+function hasDirectPlainFile(dir: string): boolean {
+  if (!isDir(dir)) return false;
+  return entriesOf(dir).some((name) => {
+    if (!name.endsWith(".plain")) return false;
+    try {
+      return statSync(join(dir, name)).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+function hasVisibleEntries(dir: string): boolean {
+  return entriesOf(dir).some((name) => !name.startsWith("."));
+}
+
+function codebaseOfProject(projectDir: string): { codebase?: string; buildsInto?: boolean } {
   try {
-    return readdirSync(dir, { withFileTypes: true }).some((entry) => entry.isFile() && entry.name.endsWith(".plain"));
+    const cfg = readProjectConfig(projectDir);
+    if (cfg.buildInto) return { codebase: resolve(projectDir, cfg.buildInto), buildsInto: true };
+    if (cfg.captureFrom) return { codebase: resolve(projectDir, cfg.captureFrom), buildsInto: false };
+    return {};
   } catch {
-    return false;
+    return {};
   }
 }
 
-/** Whether a folder holds nothing of anyone's - nothing at all, or hidden entries alone (`.git`, `.DS_Store`). */
-function isEmpty(dir: string): boolean {
-  try {
-    return readdirSync(dir).every((name) => name.startsWith("."));
-  } catch {
-    return true;
-  }
+function withCodebase(dir: string, found: ProjectFound): ProjectPlace {
+  const cb = codebaseOfProject(dir);
+  return cb.codebase !== undefined ? { dir, found, codebase: cb.codebase, buildsInto: cb.buildsInto } : { dir, found };
 }
 
-/** A project's codebase, resolved: the folder it builds into, else the one it is captured from - none when it names neither. */
-function codebaseOf(project: string): { codebase: string; buildsInto: boolean } | undefined {
-  try {
-    const { buildInto, captureFrom } = readProjectConfig(project);
-    if (buildInto !== undefined && buildInto !== "") return { codebase: resolve(project, buildInto), buildsInto: true };
-    if (captureFrom !== undefined && captureFrom !== "") return { codebase: resolve(project, captureFrom), buildsInto: false };
-    return undefined;
-  } catch {
-    return undefined;
+function searchAncestors(start: string, home: string): ProjectPlace | undefined {
+  let current = dirname(start);
+  while (current !== dirname(current)) {
+    if (current === home) break;
+    if (isDefiniteProject(current)) return withCodebase(current, "project");
+    const child = join(current, PROJECT_FOLDER);
+    if (isDefiniteProject(child)) {
+      const cb = codebaseOfProject(child);
+      if (cb.codebase && isWithin(start, cb.codebase)) {
+        return { dir: child, found: "built-into", codebase: cb.codebase, buildsInto: cb.buildsInto };
+      }
+    }
+    current = dirname(current);
   }
-}
-
-/** A place, with its project's codebase when it names one. */
-function placeAt(dir: string, found: ProjectFound): ProjectPlace {
-  const of = codebaseOf(dir);
-  return { dir, found, ...(of !== undefined ? { codebase: of.codebase, buildsInto: of.buildsInto } : {}) };
+  return undefined;
 }
 
 /**
@@ -124,27 +137,156 @@ function placeAt(dir: string, found: ProjectFound): ProjectPlace {
  * `openProject` does. A host that asks the person before setting a project up asks this first.
  */
 export function projectPlaceFor(dir: string): ProjectPlace {
-  const at = resolve(dir);
-  const plain = join(at, PROJECT_FOLDER);
-  if (isProject(plain)) return placeAt(plain, "plain-folder");
-  if (isProject(at)) return placeAt(at, "project");
-  // A folder inside a project, or inside the codebase a project above it builds into: the home folder and the disk's
-  // root are never looked in - a project there is no project of this folder's.
+  const start = resolve(dir);
+  const child = join(start, PROJECT_FOLDER);
+  if (isDefiniteProject(child)) return withCodebase(child, "plain-folder");
+  if (isDefiniteProject(start)) return withCodebase(start, "project");
+
   const home = resolve(homedir());
-  for (let up = dirname(at); up !== dirname(up) && up !== home; up = dirname(up)) {
-    if (isProject(up)) return placeAt(up, "project");
-    const above = join(up, PROJECT_FOLDER);
-    if (isProject(above)) {
-      const of = codebaseOf(above);
-      if (of !== undefined && isWithin(at, of.codebase)) return { dir: above, found: "built-into", codebase: of.codebase, buildsInto: of.buildsInto };
+  const ancestor = searchAncestors(start, home);
+  if (ancestor) return ancestor;
+
+  if (hasDirectPlainFile(child)) return withCodebase(child, "plain-folder");
+  if (hasDirectPlainFile(start)) return withCodebase(start, "project");
+
+  const isRoot = start === dirname(start);
+  const isHomeOrAncestor = isWithin(home, start);
+  if (isRoot || isHomeOrAncestor || !isDir(start) || !hasVisibleEntries(start)) {
+    return { dir: start, found: "none" };
+  }
+  if (existsSync(child)) {
+    if (!isDir(child) || hasVisibleEntries(child)) {
+      return { dir: start, found: "none" };
     }
   }
-  if (holdsPlain(plain)) return placeAt(plain, "plain-folder");
-  if (holdsPlain(at)) return placeAt(at, "project");
-  if (at === home || dirname(at) === at || isWithin(home, at) || !isFolder(at) || isEmpty(at)) return { dir: at, found: "none" };
-  // A plain/ of the person's own - files in it, no project, no ***plain - is theirs: no project is set up over it.
-  if (existsSync(plain) && !isEmpty(plain)) return { dir: at, found: "none" };
-  return { dir: plain, found: "set-up", codebase: at, buildsInto: false };
+  return { dir: child, found: "set-up", codebase: start, buildsInto: false };
+}
+
+function displayPath(target: string, start: string): string {
+  if (isWithin(target, start) && target !== start) {
+    return slashed(relative(start, target));
+  }
+  return target;
+}
+
+function builtModulesIn(projectDir: string): string[] {
+  const dir = join(projectDir, MODULES_DIR);
+  return entriesOf(dir).filter((name) => !name.startsWith(".") && existsSync(join(dir, name, "code")));
+}
+
+function switchToInPlace(place: ProjectPlace): { place: ProjectPlace; note: string } {
+  let captureFrom: string | undefined;
+  try {
+    captureFrom = readProjectConfig(place.dir).captureFrom;
+  } catch {
+    captureFrom = undefined;
+  }
+  if (!captureFrom) {
+    return {
+      place,
+      note: "It is captured from no codebase (capture-from:), so there is none to build into: name the folder in build-into: to build there.",
+    };
+  }
+  const built = builtModulesIn(place.dir);
+  if (built.length > 0) {
+    const verb = built.length === 1 ? "is" : "are";
+    return {
+      place,
+      note: `It goes on building in ${MODULES_DIR}/, not into ${captureFrom}: ${built.join(", ")} ${verb} built there already - remove ${MODULES_DIR}/ to build into the codebase from the start.`,
+    };
+  }
+  try {
+    writeSetting(place.dir, "build-into", captureFrom);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      place,
+      note: `It could not be made to build into ${captureFrom}: ${message}`,
+    };
+  }
+  return {
+    place: { ...place, codebase: resolve(place.dir, captureFrom), buildsInto: true },
+    note: `It builds into the codebase now (build-into: ${captureFrom}), on the code already in it.`,
+  };
+}
+
+function applyOpeningOptions(projectDir: string, options: OpenProjectOptions): void {
+  if (!existsSync(join(projectDir, CONFIG_FILE))) return;
+  try {
+    if (options.captureConformance !== undefined) {
+      writeSetting(projectDir, "capture-conformance", options.captureConformance);
+      if (options.captureConformance === false && readProjectConfig(projectDir).conformanceTests === true) {
+        writeSetting(projectDir, "conformance-tests", false);
+      }
+    }
+    if (options.pulseMode !== undefined) {
+      writeSetting(projectDir, "pulse-mode", options.pulseMode);
+    }
+  } catch {
+    // Stop silently on the first settings error.
+  }
+}
+
+function locationNotice(place: ProjectPlace, start: string): string | undefined {
+  if (place.found === "project") return undefined;
+  const shown = displayPath(place.dir, start);
+  const verb = place.buildsInto ? "builds into" : "is captured from";
+  if (place.found === "plain-folder") {
+    const relation = place.codebase ? `, which ${verb} ${place.codebase === start ? "it" : displayPath(place.codebase, start)}` : "";
+    return `turri runs in ${shown}, this folder's project${relation}.`;
+  }
+  if (place.found === "built-into" && place.codebase) {
+    return `turri runs in ${shown}, the project that ${verb} ${displayPath(place.codebase, start)}.`;
+  }
+  return undefined;
+}
+
+function openWithoutProject(start: string, found: ProjectPlace, options: OpenProjectOptions): OpenedProject {
+  const child = join(start, PROJECT_FOLDER);
+  if (isDir(start) && hasVisibleEntries(start) && isDir(child) && hasVisibleEntries(child)) {
+    return {
+      ...found,
+      note: `${displayPath(child, start)} holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.`,
+    };
+  }
+  if (options.buildInto === true) {
+    return { ...found, note: "This folder holds no codebase to build into - --in-place does nothing here." };
+  }
+  return found;
+}
+
+function setupNewProject(start: string, found: ProjectPlace, options: OpenProjectOptions): OpenedProject {
+  const shown = displayPath(found.dir, start);
+  const inPlace = options.buildInto === true;
+  try {
+    writeQuickStartConfig(found.dir, DEFAULT_MODEL_SET, {
+      modelsFromGlobal: true,
+      captureFrom: "..",
+      ...(inPlace ? { buildInto: ".." } : {}),
+    });
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)).trim();
+    return { dir: start, found: "none", note: `turri could not set up a project in ${shown}: ${message}` };
+  }
+  applyOpeningOptions(found.dir, options);
+  const baseNote = inPlace
+    ? `turri set this codebase's project up in ${shown} and runs there: it builds into the codebase (build-into: ..), on the code already in it.`
+    : `turri set this codebase's project up in ${shown} and runs there: it is captured from the codebase (capture-from: ..) and regenerated in plain_modules/, the codebase never written - turri --in-place builds into it instead.`;
+  const hint = globalModels() ? "" : " Your global config names no models yet - turri login --global sets them.";
+  return { ...found, buildsInto: inPlace, note: `${baseNote}${hint}` };
+}
+
+function openExistingProject(start: string, found: ProjectPlace, options: OpenProjectOptions): OpenedProject {
+  let current = found;
+  let switchNote: string | undefined;
+  if (options.buildInto === true && !current.buildsInto) {
+    const switched = switchToInPlace(current);
+    current = switched.place;
+    switchNote = switched.note;
+  }
+  applyOpeningOptions(current.dir, options);
+  const notes = [locationNotice(current, start), switchNote].filter((n): n is string => Boolean(n));
+  return notes.length > 0 ? { ...current, note: notes.join(" ") } : current;
 }
 
 /**
@@ -154,100 +296,9 @@ export function projectPlaceFor(dir: string): ProjectPlace {
  * and building into none is made to (`buildIntoCodebase`). One that cannot be written leaves turri where it is, and says why.
  */
 export async function openProject(dir: string, options: OpenProjectOptions = {}): Promise<OpenedProject> {
-  const at = resolve(dir);
-  const place = projectPlaceFor(at);
-  const shown = (path: string) => (isWithin(path, at) && path !== at ? relative(at, path) : path);
-  if (place.found === "none") {
-    // A codebase whose plain/ holds files of the person's: its project is not set up there, and that is said.
-    const plain = join(at, PROJECT_FOLDER);
-    if (place.dir === at && isFolder(plain) && !isEmpty(plain) && !isEmpty(at)) {
-      return {
-        ...place,
-        note: `${shown(plain)} holds files of yours and no project, so turri sets no project up in it and runs here - move them out of the way to have one set up there.`,
-      };
-    }
-    // Asked to build into a codebase where there is none - an empty folder, the home folder, the disk's root: said, not done.
-    return options.buildInto === true ? { ...place, note: "This folder holds no codebase to build into - --in-place does nothing here." } : place;
-  }
-  if (place.found !== "set-up") {
-    const turned = options.buildInto === true ? buildIntoCodebase(place) : undefined;
-    const now = turned?.place ?? place;
-    applyOpenSettings(now.dir, options);
-    const where =
-      now.found === "project"
-        ? undefined
-        : now.found === "plain-folder"
-          ? `turri runs in ${shown(now.dir)}, this folder's project${now.codebase === undefined ? "" : `, which ${now.buildsInto === true ? "builds into" : "is captured from"} ${now.codebase === at ? "it" : now.codebase}`}.`
-          : `turri runs in ${now.dir}, the project that ${now.buildsInto === true ? "builds into" : "is captured from"} ${now.codebase}.`;
-    const note = [where, turned?.note].filter((line) => line !== undefined).join(" ");
-    return { ...now, ...(note !== "" ? { note } : {}) };
-  }
-  const inPlace = options.buildInto === true;
-  try {
-    writeQuickStartConfig(place.dir, DEFAULT_MODEL_SET, { modelsFromGlobal: true, captureFrom: "..", ...(inPlace ? { buildInto: ".." } : {}) });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { dir: at, found: "none", note: `turri could not set up a project in ${place.dir}: ${message.trim()}` };
-  }
-  applyOpenSettings(place.dir, options);
-  return {
-    ...place,
-    buildsInto: inPlace,
-    note:
-      (inPlace
-        ? `turri set this codebase's project up in ${shown(place.dir)} and runs there: it builds into the codebase (build-into: ..), on the code already in it.`
-        : `turri set this codebase's project up in ${shown(place.dir)} and runs there: it is captured from the codebase (capture-from: ..) and regenerated in plain_modules/, the codebase never written - turri --in-place builds into it instead.`) +
-      (globalModels() === undefined ? " Your global config names no models yet - turri login --global sets them." : ""),
-  };
-}
-
-/**
- * Make a project captured from a codebase build into it (`build-into:` naming what `capture-from:` does), as
- * `OpenProjectOptions.buildInto` asks: nothing for one that builds into its codebase already, and said, not done, for one
- * captured from none, or with modules built in `plain_modules/` - built there, they would be built again from nothing.
- */
-function applyOpenSettings(projectDir: string, options: OpenProjectOptions): void {
-  if (!existsSync(join(projectDir, CONFIG_FILE))) return;
-  try {
-    if (options.captureConformance !== undefined) {
-      writeSetting(projectDir, CONFIG_KEYS.captureConformance, options.captureConformance);
-      if (options.captureConformance === false && readProjectConfig(projectDir).conformanceTests === true) {
-        writeSetting(projectDir, CONFIG_KEYS.conformanceTests, false);
-      }
-    }
-    if (options.pulseMode !== undefined) {
-      writeSetting(projectDir, CONFIG_KEYS.pulseMode, options.pulseMode);
-    }
-  } catch {
-    /* a config that does not parse is left for turri to report */
-  }
-}
-
-function buildIntoCodebase(place: ProjectPlace): { place?: ProjectPlace; note?: string } {
-  if (place.buildsInto === true) return {};
-  let captureFrom: string | undefined;
-  try {
-    captureFrom = readProjectConfig(place.dir).captureFrom;
-  } catch {
-    captureFrom = undefined;
-  }
-  if (captureFrom === undefined || captureFrom === "") {
-    return { note: `It is captured from no codebase (capture-from:), so there is none to build into: name the folder in build-into: to build there.` };
-  }
-  const modules = join(place.dir, MODULES_DIR);
-  const built = existsSync(modules) ? readdirSync(modules).filter((name) => !name.startsWith(".") && existsSync(join(modules, name, "code"))) : [];
-  if (built.length > 0) {
-    return {
-      note: `It goes on building in ${MODULES_DIR}/, not into ${resolve(place.dir, captureFrom)}: ${built.join(", ")} ${built.length === 1 ? "is" : "are"} built there already - remove ${MODULES_DIR}/ to build into the codebase from the start.`,
-    };
-  }
-  try {
-    writeSetting(place.dir, CONFIG_KEYS.buildInto, captureFrom);
-  } catch (error) {
-    return { note: `It could not be made to build into ${resolve(place.dir, captureFrom)}: ${error instanceof Error ? error.message : String(error)}` };
-  }
-  return {
-    place: { ...place, codebase: resolve(place.dir, captureFrom), buildsInto: true },
-    note: `It builds into the codebase now (build-into: ${captureFrom}), on the code already in it.`,
-  };
+  const start = resolve(dir);
+  const found = projectPlaceFor(start);
+  if (found.found === "none") return openWithoutProject(start, found, options);
+  if (found.found === "set-up") return setupNewProject(start, found, options);
+  return openExistingProject(start, found, options);
 }

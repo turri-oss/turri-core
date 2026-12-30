@@ -1,21 +1,14 @@
+// Conformance testing opt-in queries, enabling and chat guidance.
+// func-id: switch-conformance
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { adoptLegacyConfig, CONFIG_FILE, moduleConfigFileIn, moduleConfigsOf } from "./config-files.ts";
-import { CONFIG_KEYS } from "./config-schema.ts";
-import { configForPlainFile, readProjectConfig } from "./config.ts";
-import { readConfigFile } from "./config-read.ts";
-import { configModuleFor } from "./config-module.ts";
-import { withSetting, writeSetting } from "./config-edit.ts";
+import { join } from "node:path";
 import { formatPrompt } from "../prompts/index.ts";
-
-/**
- * Whether a project's functional specs are conformance tested: `conformance-tests:` in its config, a module's own file's
- * over the project's, false when unset. Conformance testing is a validation step that makes each change take about twice as long,
- * so it is off until the person turns it on - with /conform, or the setting - and they keep it off to iterate fast. Off,
- * nothing of conformance testing runs - no conformance pulse, no conformance testing script, the
- * chat's conform refused; the test plain files there are kept, and not tested. The chat never turns them on: it says why
- * it wants them, and the person decides.
- */
+import { withSetting, writeSetting } from "./config-edit.ts";
+import { adoptLegacyConfig, CONFIG_FILE, moduleConfigFileIn, moduleConfigsOf } from "./config-files.ts";
+import { configModuleFor } from "./config-module.ts";
+import { readConfigFile } from "./config-read.ts";
+import { configForPlainFile, readProjectConfig } from "./config.ts";
+import { projectDirOf } from "./paths.ts";
 
 /** Why the chat's conform, or a skill that writes the conformance testing script, is refused while they are off. */
 export const CONFORMANCE_OFF_REFUSAL =
@@ -27,7 +20,7 @@ export const CONFORMANCE_OFF_REFUSAL =
 /** Whether a module's functional specs are conformance tested: its own file's `conformance-tests:` over the project's. */
 export function conformanceTestsOn(plainFile: string): boolean {
   try {
-    return configForPlainFile(resolve(plainFile)).conformanceTests === true;
+    return configForPlainFile(plainFile).conformanceTests === true;
   } catch {
     return false;
   }
@@ -36,10 +29,11 @@ export function conformanceTestsOn(plainFile: string): boolean {
 /** Whether the project conformance tests anything: its own config, or a module's own file - for the chat's tools, which are the project's. */
 export function conformanceTestsOnIn(project: string): boolean {
   try {
-    return (
-      readProjectConfig(project).conformanceTests === true ||
-      moduleConfigsOf(project).some((module) => readProjectConfig(project, module).conformanceTests === true)
-    );
+    if (readProjectConfig(project).conformanceTests === true) return true;
+    for (const mod of moduleConfigsOf(project)) {
+      if (readProjectConfig(project, mod).conformanceTests === true) return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -51,17 +45,27 @@ export function conformanceTestsOnIn(project: string): boolean {
  * Says which file.
  */
 export function turnOnConformanceTests(project: string, plainFile?: string): string {
-  const module = plainFile !== undefined ? configModuleFor(resolve(plainFile)) : undefined;
-  if (module !== undefined) {
-    const file = join(project, moduleConfigFileIn(project, module));
-    if (existsSync(file) && readConfigFile(file).conformanceTests !== undefined) {
-      adoptLegacyConfig(project);
-      const own = join(project, moduleConfigFileIn(project, module));
-      writeFileSync(own, withSetting(readFileSync(own, "utf8"), CONFIG_KEYS.conformanceTests, true));
-      return moduleConfigFileIn(project, module);
+  if (plainFile) {
+    const root = projectDirOf(plainFile);
+    let mod: string | undefined;
+    try {
+      mod = configModuleFor(plainFile);
+    } catch {
+      mod = undefined;
+    }
+    if (mod) {
+      const modFile = join(root, moduleConfigFileIn(root, mod));
+      if (existsSync(modFile) && readConfigFile(modFile).conformanceTests !== undefined) {
+        adoptLegacyConfig(root);
+        const currentName = moduleConfigFileIn(root, mod);
+        const target = join(root, currentName);
+        const content = readFileSync(target, "utf8");
+        writeFileSync(target, withSetting(content, "conformance-tests", true), "utf8");
+        return currentName;
+      }
     }
   }
-  writeSetting(project, CONFIG_KEYS.conformanceTests, true);
+  writeSetting(project, "conformance-tests", true);
   return CONFIG_FILE;
 }
 

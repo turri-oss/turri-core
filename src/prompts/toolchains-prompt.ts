@@ -1,5 +1,11 @@
-import { languagesOnMachine, type STDLIB_LANGUAGES } from "../system/index.ts";
+// Toolchain availability guidance block for memento-writing agents and chat.
+// func-id: describe-toolchains
+import { languagesOnMachine } from "../system/index.ts";
 import { formatPrompt } from "./prompts.ts";
+
+function formatLanguageList(items: Array<{ language: string; commands: string[] }>): string {
+  return items.map((item) => `${item.language} (${item.commands.join(", ")})`).join(", ");
+}
 
 /**
  * What a memento-writing agent and the conversation are told of this machine before a stack is chosen: the languages it
@@ -8,6 +14,10 @@ import { formatPrompt } from "./prompts.ts";
  */
 export function toolchainsBlock(has?: (command: string) => boolean): string {
   const { ready, missing } = languagesOnMachine(has);
-  const named = (entries: typeof STDLIB_LANGUAGES) => entries.map(({ language, commands }) => `${language} (${commands.join(", ")})`).join(", ");
-  return formatPrompt("agent/toolchains", { anyReady: ready.length > 0, ready: named(ready), anyMissing: missing.length > 0, missing: named(missing) });
+  return formatPrompt("agent/toolchains", {
+    anyReady: ready.length > 0,
+    ready: formatLanguageList(ready),
+    anyMissing: missing.length > 0,
+    missing: formatLanguageList(missing),
+  });
 }

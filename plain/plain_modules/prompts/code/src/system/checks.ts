@@ -1,3 +1,4 @@
+// Readiness check reporting and Node runtime compatibility check.
 import { MIN_NODE, nodeVersionOk } from "./environment.ts";
 
 export type Level = "ok" | "missing" | "limited" | "info";
@@ -35,12 +36,12 @@ export function checkNode(): Check {
 
 /** What the checks add up to: whether turri can run here, and a line saying so - with its marks, uncoloured. */
 export function verdictOf(checks: Check[]): { ready: boolean; limited: boolean; text: string } {
-  const missing = checks.filter((c) => c.level === "missing").length;
+  const missing = checks.filter((check) => check.level === "missing").length;
   if (missing > 0) {
     const noun = missing === 1 ? "thing" : "things";
     return { ready: false, limited: false, text: `Not ready: ${missing} ${noun} to fix (✗ above).` };
   }
-  const limited = checks.some((c) => c.level === "limited");
+  const limited = checks.some((check) => check.level === "limited");
   if (limited) {
     return { ready: true, limited: true, text: "Ready, with limits (! above)." };
   }
@@ -52,12 +53,10 @@ export function describeChecks(checks: Check[]): string {
   const lines: string[] = [];
   for (const check of checks) {
     lines.push(`${MARK[check.level]} ${check.name}: ${check.detail}`);
-    if (check.more) {
-      for (const line of check.more) {
-        lines.push(`    ${line}`);
-      }
+    for (const extra of check.more ?? []) {
+      lines.push(`    ${extra}`);
     }
-    if (check.fix && check.level !== "ok") {
+    if (check.level !== "ok" && check.fix) {
       lines.push(`    → ${check.fix}`);
     }
   }

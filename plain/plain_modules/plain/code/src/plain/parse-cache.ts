@@ -1,3 +1,4 @@
+// Scoped and cross-call parse caching with fingerprint, read-set and link-stamp validation.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -7,118 +8,55 @@ import type { MarshalledPlainSource } from "./memento.ts";
 
 export type ParsedModule = [string, MarshalledPlainSource, string[]];
 
+const MAX_MODULE_CACHE = 200;
+
 interface CachedModuleEntry {
   fingerprint: string;
   reads: Reads;
-  linked: Map<string, string>;
+  linkedStamps: Map<string, string>;
   result?: ParsedModule;
   error?: unknown;
 }
 
-const MAX_MODULE_CACHE = 200;
 const moduleCache = new Map<string, CachedModuleEntry>();
-let activeScope: Map<string, unknown> | undefined;
+let activeScopeCache: Map<string, unknown> | undefined;
 
-// :Plain: func-id: reuse-parses
 export function withParseCache<T>(run: () => T): T {
-  if (activeScope) return withScopedReads(run);
-  activeScope = new Map();
+  if (activeScopeCache) return run();
+  activeScopeCache = new Map();
   try {
     return withScopedReads(run);
   } finally {
-    activeScope = undefined;
+    activeScopeCache = undefined;
   }
 }
 
-// :Plain: func-id: reuse-parses
 export function keptForParse<T>(key: string, compute: () => T): T {
-  if (!activeScope) return compute();
-  if (activeScope.has(key)) return activeScope.get(key) as T;
+  if (!activeScopeCache) return compute();
+  if (activeScopeCache.has(key)) {
+    return activeScopeCache.get(key) as T;
+  }
   const value = compute();
-  activeScope.set(key, value);
+  activeScopeCache.set(key, value);
   return value;
-}
-
-function collectTestPlainFiles(dir: string, out: string[]): void {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) collectTestPlainFiles(full, out);
-    else if (entry.isFile() && entry.name.endsWith(".plain")) out.push(full);
-  }
-}
-
-function fingerprintDirectory(dir: string): string[] {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [`${dir}:-`];
-  }
-  const files = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name)
-    .sort();
-  const lines: string[] = [];
-  for (const name of files) {
-    const path = join(dir, name);
-    try {
-      const stat = statSync(path);
-      const suffix = name.endsWith(".plain") ? `:${readFileSync(path, "utf8")}` : "";
-      lines.push(`${path}:${stat.size}:${stat.mtimeMs}${suffix}`);
-    } catch {
-      lines.push(`${path}:-`);
-    }
-  }
-  return lines;
-}
-
-function computeFingerprint(templateDirs: string[], testDir: string | undefined): string | null {
-  try {
-    const lines: string[] = [];
-    if (testDir !== undefined) {
-      const absTest = resolve(testDir);
-      const testFiles: string[] = [];
-      collectTestPlainFiles(absTest, testFiles);
-      testFiles.sort();
-      if (testFiles.length === 0) {
-        lines.push(`${absTest}:-`);
-      } else {
-        for (const path of testFiles) {
-          lines.push(`${path}:${readFileSync(path, "utf8")}`);
-        }
-      }
-    }
-    const dirs = [...new Set([process.cwd(), ...templateDirs])];
-    for (const dir of dirs) {
-      lines.push(...fingerprintDirectory(dir));
-    }
-    return createHash("sha1").update(lines.join("\n"), "utf8").digest("hex");
-  } catch {
-    return null;
-  }
 }
 
 function stampPath(path: string): string {
   try {
     const stat = statSync(path);
-    if (stat.isFile()) return `${path}:${stat.size}:${stat.mtimeMs}`;
-    if (stat.isDirectory()) return `${path}:dir`;
-    return `${path}:other`;
+    if (!stat.isFile()) return `${path}:dir`;
+    return `${path}:${stat.size}:${stat.mtimeMs}`;
   } catch {
     return `${path}:-`;
   }
 }
 
-function stampLinks(linked: string[]): Map<string, string> {
+function stampPaths(paths: string[]): Map<string, string> {
   const stamps = new Map<string, string>();
-  for (const path of linked) {
-    if (!stamps.has(path)) stamps.set(path, stampPath(path));
+  for (const path of paths) {
+    if (!stamps.has(path)) {
+      stamps.set(path, stampPath(path));
+    }
   }
   return stamps;
 }
@@ -130,16 +68,72 @@ function linkedStampsHold(stamps: Map<string, string>): boolean {
   return true;
 }
 
-function storeCacheEntry(key: string, entry: CachedModuleEntry): void {
-  if (moduleCache.has(key)) moduleCache.delete(key);
-  if (moduleCache.size >= MAX_MODULE_CACHE) {
-    const oldest = moduleCache.keys().next().value;
-    if (oldest !== undefined) moduleCache.delete(oldest);
+function collectTestPlainDetails(dir: string, out: string[]): void {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    out.push(`${dir}:-`);
+    return;
   }
-  moduleCache.set(key, entry);
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectTestPlainDetails(full, out);
+    } else if (entry.isFile() && entry.name.endsWith(".plain")) {
+      out.push(`${full}:${readFileSync(full, "utf8")}`);
+    }
+  }
 }
 
-// :Plain: func-id: reuse-parses
+function collectDirDetails(dir: string, out: string[]): void {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    out.push(`${dir}:-`);
+    return;
+  }
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const full = join(dir, entry.name);
+    const stat = statSync(full);
+    const contentSuffix = entry.name.endsWith(".plain") ? `:${readFileSync(full, "utf8")}` : "";
+    out.push(`${full}:${stat.size}:${stat.mtimeMs}${contentSuffix}`);
+  }
+}
+
+function computeFingerprint(templateDirs: string[], testDir: string | undefined): string | null {
+  try {
+    const parts: string[] = [];
+    if (testDir !== undefined) {
+      collectTestPlainDetails(resolve(testDir), parts);
+    }
+    const dirs = [process.cwd(), ...templateDirs];
+    const seen = new Set<string>();
+    for (const dir of dirs) {
+      const abs = resolve(dir);
+      if (seen.has(abs)) continue;
+      seen.add(abs);
+      collectDirDetails(abs, parts);
+    }
+    return createHash("sha1").update(parts.join("\n"), "utf8").digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= limit) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
 export function cachedModule(
   key: string,
   templateDirs: string[],
@@ -148,24 +142,28 @@ export function cachedModule(
 ): ParsedModule {
   const fingerprint = computeFingerprint(templateDirs, testDir);
   if (fingerprint !== null) {
-    const cached = moduleCache.get(key);
-    if (cached && cached.fingerprint === fingerprint && readsHold(cached.reads) && linkedStampsHold(cached.linked)) {
-      addReads(undefined, cached.reads);
-      if (cached.error !== undefined) throw cached.error;
-      return structuredClone(cached.result!);
+    const hit = moduleCache.get(key);
+    if (hit && hit.fingerprint === fingerprint && readsHold(hit.reads) && linkedStampsHold(hit.linkedStamps)) {
+      addReads(undefined, hit.reads);
+      if (hit.error !== undefined) throw hit.error;
+      return structuredClone(hit.result!);
     }
   }
 
-  const { value: noted, reads } = withParseCache(() => noteReads(() => parseNoting(() => parse(new Map()))));
-  if (fingerprint !== null) {
-    storeCacheEntry(key, {
-      fingerprint,
-      reads,
-      linked: stampLinks(noted.linked),
-      result: noted.parsed ? structuredClone(noted.parsed) : undefined,
-      error: noted.error,
-    });
+  const modules = new Map<string, ParsedModule>();
+  const { value: noted, reads } = noteReads(() => parseNoting(() => parse(modules)));
+  const linkedStamps = stampPaths(noted.linked);
+
+  if (noted.error !== undefined) {
+    if (fingerprint !== null) {
+      setBounded(moduleCache, key, { fingerprint, reads, linkedStamps, error: noted.error }, MAX_MODULE_CACHE);
+    }
+    throw noted.error;
   }
-  if (noted.error !== undefined) throw noted.error;
-  return structuredClone(noted.parsed!);
+
+  const result = noted.parsed!;
+  if (fingerprint !== null) {
+    setBounded(moduleCache, key, { fingerprint, reads, linkedStamps, result: structuredClone(result) }, MAX_MODULE_CACHE);
+  }
+  return structuredClone(result);
 }

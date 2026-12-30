@@ -28,14 +28,32 @@
 
 - :Implementation: keeps named library exports, downward dependencies through library entry points and native paths on Windows, macOS and Linux.
 
+- During incremental regeneration, :Implementation: exposes the complete, documented contracts for behaviour implemented so far through the required files and entry point. An entry point alone does not mean the library is complete. Do not stub future behaviour, hide entry points or omit implemented exports to pass checks. Once all functional specs are implemented, the complete interface bundle applies. Every later module retains each completed inherited library's entire interface and documentation.
+
 - :Implementation: preserves the JSDoc of the published declarations marked `SDK:` in each TypeScript interface, including members, individual union variants and recursively nested type declarations. Keep documentation on the corresponding variant even when alternatives are reordered. The emitted declarations carry the same text, tags and examples, allowing whitespace changes. Entries without documentation stay undocumented. File summaries and functional spec labels use ordinary comments separate from JSDoc.
 
-- :UnitTests: use Vitest under tests by library, run with npm test. Keep the repository's Prettier, ESLint and TypeScript checks.
+- Verify :Implementation: against TypeScript declaration output for each marked file, not source comments or index re-exports alone. Match each declaration and member at its own location, including named types used in public signatures. Keep required JSDoc attached through emission even when it opens a file. Import shared types from their owning library's entry point; a bundle reference to another library's type does not require a new local declaration.
+
+- :UnitTests: use Vitest under tests by library, run with npm test.
+
+- :Implementation: and :UnitTests: must pass Prettier, strict TypeScript type checking and ESLint with zero warnings.
+
+- Static checks on :Implementation: and :UnitTests: must reject unused locals, imports and parameters (TypeScript) and unreachable statements (ESLint).
+
+- Apply all engineering checks cumulatively to :Implementation: and :UnitTests:, including inherited files, with strict indexed access checking (noUncheckedIndexedAccess). Do not weaken checks, exclude files or functions, or reduce coverage or assertion strength.
+
+- :UnitTests: use platform paths and temporary fixtures on macOS, Linux and Windows. Compare physical locations by canonical filesystem identity on both sides, including through directory aliases; assert exact spelling instead where the contract promises it.
 
 - :Implementation: meets the reviewed complexity limits in the project's base folder, not older allowances in a build copy. Keep cognitive complexity at most 15 for both frontmatter reading and source parsing.
 
 ***test reqs***
 
 - :ConformanceTests: use Node's test runner with native TypeScript stripping and strict assertions, run with node --test on the suite's .test.ts files. Import only the library entry point, use temporary fixtures and local processes, and make no network calls.
+
+- All :ConformanceTests:, including shared helpers and inherited tests, must also pass strict TypeScript with noUncheckedIndexedAccess and zero errors, no unused imports, locals or parameters, ESLint with no errors or warnings, and the project's Prettier formatting. Require erasable TypeScript only and correct type and runtime resolution of the implementation entry points and test dependencies from the separate suite. These checks apply to the whole cumulative suite whether run by the harness or directly by an agent. Runtime success alone is insufficient.
+
+- :ConformanceTests: narrow possibly absent values from indexing, searches, lookups, optional properties, regular expression matches, parsed structures, maps and other collections before use. When presence is required, fail meaningfully on absence rather than skipping assertions. Preserve coverage and assertion strength. Never silence errors with broad casts, indiscriminate non-null assertions, any, ts-ignore, ts-nocheck, disabled checks, configuration changes or file or function exclusions.
+
+- :ConformanceTests: use platform paths and fixtures on macOS, Linux and Windows. Compare the canonical physical locations of both expected and actual files or directories when identity is promised, including through directory aliases. Check original spelling exactly when promised instead.
 
 - :ConformanceTests: run each filesystem lifecycle in one process on one fixture with fixed working directory and identical arguments for each repeated operation. Use independent calls without shared outer scopes, resets, sleeps, timestamp manipulation or unrelated writes. Check actual returned data after each step against independently specified values, not another parse or a snapshot of the first result. For option comparisons repeat each fixed argument set separately within the same process.

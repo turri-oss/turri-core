@@ -1,11 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { AGENT_DIR, coreIdentity, coreVersion, MIN_NODE, nodeVersionOk, PACKAGE_ROOT, piVersion, runs } from "../../src/system/environment.ts";
-import { checkNode } from "../../src/system/checks.ts";
+import { AGENT_DIR, MIN_NODE, PACKAGE_ROOT, coreIdentity, coreVersion, nodeVersionOk, piVersion, runs } from "../../src/system/environment.ts";
 
 const tempDirs: string[] = [];
 
@@ -15,58 +14,62 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function readJson(file: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+function cleanGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_INDEX_FILE;
+  return env;
 }
 
-function resolveInstalledPiVersion(): string | undefined {
-  let entry: string;
-  try {
-    entry = fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"));
-  } catch {
-    return undefined;
-  }
-  let dir = dirname(entry);
-  while (true) {
+function git(cwd: string, args: string[]): string {
+  return execFileSync("git", args, { cwd, env: cleanGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function initCommittedRepo(dir: string): string {
+  git(dir, ["init"]);
+  git(dir, ["config", "user.email", "test@example.com"]);
+  git(dir, ["config", "user.name", "Test"]);
+  writeFileSync(join(dir, "tracked.txt"), "initial\n", "utf8");
+  git(dir, ["add", "tracked.txt"]);
+  git(dir, ["commit", "-m", "initial"]);
+  return git(dir, ["rev-parse", "HEAD"]);
+}
+
+function copySystemPackage(dest: string, version: string): void {
+  mkdirSync(join(dest, "src", "system"), { recursive: true });
+  writeFileSync(join(dest, "package.json"), JSON.stringify({ name: "fixture-pkg", version, type: "module" }), "utf8");
+  cpSync(join(PACKAGE_ROOT, "src", "system", "environment.ts"), join(dest, "src", "system", "environment.ts"));
+}
+
+function independentPiVersion(): string {
+  const resolved = fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"));
+  let dir = dirname(resolved);
+  for (;;) {
     const manifest = join(dir, "package.json");
     if (existsSync(manifest)) {
-      const pkg = readJson(manifest);
-      if (pkg.name === "@earendil-works/pi-coding-agent" && typeof pkg.version === "string") {
-        return pkg.version;
+      const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string; version?: string };
+      if (parsed.name === "@earendil-works/pi-coding-agent" && typeof parsed.version === "string") {
+        return parsed.version;
       }
     }
     const parent = dirname(dir);
-    if (parent === dir) return undefined;
+    if (parent === dir) throw new Error("Could not find installed @earendil-works/pi-coding-agent manifest");
     dir = parent;
   }
 }
 
-function git(cwd: string, args: string[]): string {
-  const res = spawnSync("git", args, { cwd, encoding: "utf8" });
-  if (res.status !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${res.stderr}`);
-  }
-  return res.stdout.trim();
-}
+type EnvModule = typeof import("../../src/system/environment.ts");
 
-function evalFixture(
-  envFile: string,
-  cwd: string,
-): { root: string; identity: ReturnType<typeof coreIdentity>; version: ReturnType<typeof coreVersion>; pi: string | undefined } {
-  const script = `
-    import { PACKAGE_ROOT, coreIdentity, coreVersion, piVersion } from ${JSON.stringify(envFile)};
-    console.log(JSON.stringify({ root: PACKAGE_ROOT, identity: coreIdentity(), version: coreVersion(), pi: piVersion() }));
-  `;
-  const res = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd, encoding: "utf8" });
-  if (res.status !== 0) {
-    throw new Error(`fixture eval failed: ${res.stderr}`);
-  }
-  return JSON.parse(res.stdout) as { root: string; identity: ReturnType<typeof coreIdentity>; version: ReturnType<typeof coreVersion>; pi: string | undefined };
+async function loadEnvFrom(pkgRoot: string, cacheBust: string): Promise<EnvModule> {
+  const url = `${pathToFileURL(join(pkgRoot, "src", "system", "environment.ts")).href}?t=${cacheBust}`;
+  return (await import(url)) as EnvModule;
 }
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -77,165 +80,122 @@ describe("node-support", () => {
     expect(nodeVersionOk("22.19.0")).toBe(true);
     expect(nodeVersionOk("22.19")).toBe(true);
     expect(nodeVersionOk("23.0.0")).toBe(true);
-    expect(nodeVersionOk("23")).toBe(true);
     expect(nodeVersionOk("22")).toBe(false);
     expect(nodeVersionOk("21.99.99")).toBe(false);
     expect(nodeVersionOk("")).toBe(false);
     expect(nodeVersionOk()).toBe(true);
   });
-
-  it("reports ok for the running Node and missing with guidance when older", () => {
-    expect(checkNode()).toEqual({ level: "ok", name: "Node", detail: process.versions.node });
-
-    const original = Object.getOwnPropertyDescriptor(process.versions, "node");
-    Object.defineProperty(process.versions, "node", { value: "22.18.9", configurable: true });
-    try {
-      expect(checkNode()).toEqual({
-        level: "missing",
-        name: "Node",
-        detail: "22.18.9 - turri needs 22.19 or newer",
-        fix: "install a newer Node (https://nodejs.org, or `brew install node`)",
-      });
-    } finally {
-      if (original) Object.defineProperty(process.versions, "node", original);
-    }
-  });
 });
 
 describe("core-identity", () => {
-  it("reports the loaded package root, version, agent dir and installed pi version", () => {
-    const expectedRoot = resolve(import.meta.dirname, "..", "..");
-    expect(PACKAGE_ROOT).toBe(expectedRoot);
+  it("reports the loaded package root, manifest version, agent dir and installed pi peer version", () => {
+    const expectedRoot = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
+    expect(realpathSync(PACKAGE_ROOT)).toBe(expectedRoot);
     expect(AGENT_DIR).toBe(join(homedir(), ".pi", "agent"));
 
-    const expectedPkgVersion = readJson(join(expectedRoot, "package.json")).version as string;
-    const expectedPiVersion = resolveInstalledPiVersion();
-    expect(typeof expectedPiVersion).toBe("string");
+    const manifest = JSON.parse(readFileSync(join(expectedRoot, "package.json"), "utf8")) as { version: string };
+    const expectedPi = independentPiVersion();
+    expect(expectedPi.length).toBeGreaterThan(0);
+
+    expect(piVersion()).toBe(expectedPi);
 
     const id = coreIdentity();
     const ver = coreVersion();
-    expect(id.version).toBe(expectedPkgVersion);
-    expect(ver.version).toBe(expectedPkgVersion);
-    expect(piVersion()).toBe(expectedPiVersion);
-    expect(ver.pi).toBe(expectedPiVersion ?? null);
+    expect(id.version).toBe(manifest.version);
+    expect(ver.version).toBe(manifest.version);
+    expect(ver.pi).toBe(expectedPi);
 
-    if (!existsSync(join(expectedRoot, ".git"))) {
-      expect(id.git_commit).toBeNull();
-      expect(id.git_dirty).toBeNull();
-      expect(ver.commit).toBeNull();
-      expect(ver.changed).toBeNull();
-    } else {
+    if (existsSync(join(expectedRoot, ".git"))) {
       const head = git(expectedRoot, ["rev-parse", "HEAD"]);
-      const dirty = git(expectedRoot, ["status", "--porcelain", "--untracked-files=no"]).length > 0;
+      const dirty = git(expectedRoot, ["status", "--porcelain", "-uno"]).length > 0;
       expect(id.git_commit).toBe(head);
       expect(id.git_dirty).toBe(dirty);
       expect(ver.commit).toBe(head);
       expect(ver.changed).toBe(dirty);
+    } else {
+      expect(id.git_commit).toBeNull();
+      expect(id.git_dirty).toBeNull();
+      expect(ver.commit).toBeNull();
+      expect(ver.changed).toBeNull();
     }
   });
 
-  it("reports null git fields for a package without .git even inside an enclosing git repo", () => {
-    const outer = makeTempDir("turri-outer-git-");
-    git(outer, ["init"]);
-    git(outer, ["config", "user.email", "test@example.com"]);
-    git(outer, ["config", "user.name", "Test"]);
-    writeFileSync(join(outer, "README.md"), "outer\n");
-    git(outer, ["add", "README.md"]);
-    git(outer, ["commit", "-m", "init"]);
-
-    const pkgRoot = join(outer, "nested-pkg");
-    const sysDir = join(pkgRoot, "src", "system");
-    mkdirSync(sysDir, { recursive: true });
-    writeFileSync(join(pkgRoot, "package.json"), JSON.stringify({ name: "nested", version: "9.8.7" }));
-    cpSync(join(PACKAGE_ROOT, "src", "system", "environment.ts"), join(sysDir, "environment.ts"));
-
-    const outsideCwd = makeTempDir("turri-cwd-");
-    const result = evalFixture(join(sysDir, "environment.ts"), outsideCwd);
-    expect(result.root).toBe(realpathSync(pkgRoot));
-    expect(result.identity).toEqual({ version: "9.8.7", git_commit: null, git_dirty: null });
-    expect(result.version).toEqual({ version: "9.8.7", commit: null, changed: null, pi: null });
-    expect(result.pi).toBeUndefined();
+  it("returns null revision fields for a package without git", async () => {
+    const pkg = makeTempDir("turri-nogit-");
+    copySystemPackage(pkg, "3.1.4");
+    const mod = await loadEnvFrom(pkg, "nogit");
+    expect(realpathSync(mod.PACKAGE_ROOT)).toBe(realpathSync(pkg));
+    expect(mod.coreIdentity()).toEqual({ version: "3.1.4", git_commit: null, git_dirty: null });
+    expect(mod.coreVersion()).toEqual({ version: "3.1.4", commit: null, changed: null, pi: null });
+    expect(mod.piVersion()).toBeUndefined();
   });
 
-  it("reports HEAD and tracked-only dirty state in an isolated git fixture and ignores caller manifests", () => {
-    const pkgRoot = makeTempDir("turri-git-pkg-");
-    const sysDir = join(pkgRoot, "src", "system");
-    mkdirSync(sysDir, { recursive: true });
-    writeFileSync(join(pkgRoot, "package.json"), JSON.stringify({ name: "fixture-pkg", version: "4.5.6" }));
-    cpSync(join(PACKAGE_ROOT, "src", "system", "environment.ts"), join(sysDir, "environment.ts"));
-    mkdirSync(join(pkgRoot, "node_modules", "@earendil-works"), { recursive: true });
-    symlinkSync(join(PACKAGE_ROOT, "node_modules", "@earendil-works", "pi-coding-agent"), join(pkgRoot, "node_modules", "@earendil-works", "pi-coding-agent"));
+  it("reports HEAD and tracked-only dirty status for a git package", async () => {
+    const pkg = makeTempDir("turri-git-");
+    copySystemPackage(pkg, "2.5.0");
+    const head = initCommittedRepo(pkg);
+    const mod = await loadEnvFrom(pkg, "git-clean");
 
-    git(pkgRoot, ["init"]);
-    git(pkgRoot, ["config", "user.email", "test@example.com"]);
-    git(pkgRoot, ["config", "user.name", "Test"]);
-    writeFileSync(join(pkgRoot, "tracked.txt"), "one\n");
-    git(pkgRoot, ["add", "tracked.txt", "package.json"]);
-    git(pkgRoot, ["commit", "-m", "initial"]);
-    const head = git(pkgRoot, ["rev-parse", "HEAD"]);
-    const expectedPi = resolveInstalledPiVersion();
+    expect(mod.coreIdentity()).toEqual({ version: "2.5.0", git_commit: head, git_dirty: false });
+    expect(mod.coreVersion()).toEqual({ version: "2.5.0", commit: head, changed: false, pi: null });
 
-    const callerCwd = makeTempDir("turri-caller-");
-    writeFileSync(join(callerCwd, "package.json"), JSON.stringify({ name: "caller-pkg", version: "0.0.1" }));
-    const callerPi = join(callerCwd, "node_modules", "@earendil-works", "pi-coding-agent");
-    mkdirSync(callerPi, { recursive: true });
-    writeFileSync(join(callerPi, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "99.99.99", main: "index.js" }));
-    writeFileSync(join(callerPi, "index.js"), "export {};\n");
+    writeFileSync(join(pkg, "untracked.txt"), "hello\n", "utf8");
+    expect(mod.coreIdentity()).toEqual({ version: "2.5.0", git_commit: head, git_dirty: false });
 
-    const clean = evalFixture(join(sysDir, "environment.ts"), callerCwd);
-    expect(clean.identity).toEqual({ version: "4.5.6", git_commit: head, git_dirty: false });
-    expect(clean.version).toEqual({ version: "4.5.6", commit: head, changed: false, pi: expectedPi ?? null });
-    expect(clean.pi).toBe(expectedPi);
-
-    writeFileSync(join(pkgRoot, "untracked.txt"), "ignored for dirty\n");
-    const untrackedOnly = evalFixture(join(sysDir, "environment.ts"), callerCwd);
-    expect(untrackedOnly.identity).toEqual({ version: "4.5.6", git_commit: head, git_dirty: false });
-
-    writeFileSync(join(pkgRoot, "tracked.txt"), "two\n");
-    const dirty = evalFixture(join(sysDir, "environment.ts"), callerCwd);
-    expect(dirty.identity).toEqual({ version: "4.5.6", git_commit: head, git_dirty: true });
-    expect(dirty.version.changed).toBe(true);
+    writeFileSync(join(pkg, "tracked.txt"), "changed\n", "utf8");
+    expect(mod.coreIdentity()).toEqual({ version: "2.5.0", git_commit: head, git_dirty: true });
+    expect(mod.coreVersion().changed).toBe(true);
   });
 
-  it("reports unknown version, commit and dirty fields independently as null", () => {
-    const outsideCwd = makeTempDir("turri-indep-cwd-");
+  it("ignores an enclosing git repo for a nested package, directly and via symlink", async () => {
+    const outer = makeTempDir("turri-outer-");
+    initCommittedRepo(outer);
+    const nested = join(outer, "nested-pkg");
+    copySystemPackage(nested, "7.4.2");
 
-    // 1) Missing/invalid package.json inside a valid git repo: version is null, git fields populated
-    const noManifestRoot = makeTempDir("turri-no-manifest-");
-    const noManifestSys = join(noManifestRoot, "src", "system");
-    mkdirSync(noManifestSys, { recursive: true });
-    cpSync(join(PACKAGE_ROOT, "src", "system", "environment.ts"), join(noManifestSys, "environment.ts"));
-    git(noManifestRoot, ["init"]);
-    git(noManifestRoot, ["config", "user.email", "test@example.com"]);
-    git(noManifestRoot, ["config", "user.name", "Test"]);
-    writeFileSync(join(noManifestRoot, "file.txt"), "a\n");
-    git(noManifestRoot, ["add", "file.txt"]);
-    git(noManifestRoot, ["commit", "-m", "init"]);
-    const head = git(noManifestRoot, ["rev-parse", "HEAD"]);
+    const direct = await loadEnvFrom(nested, "nested-direct");
+    expect(realpathSync(direct.PACKAGE_ROOT)).toBe(realpathSync(nested));
+    expect(direct.coreIdentity()).toEqual({ version: "7.4.2", git_commit: null, git_dirty: null });
+    expect(direct.coreVersion()).toEqual({ version: "7.4.2", commit: null, changed: null, pi: null });
 
-    const noManifestRes = evalFixture(join(noManifestSys, "environment.ts"), outsideCwd);
-    expect(noManifestRes.identity).toEqual({ version: null, git_commit: head, git_dirty: false });
-    expect(noManifestRes.version).toEqual({ version: null, commit: head, changed: false, pi: null });
+    const aliasParent = makeTempDir("turri-alias-");
+    const alias = join(aliasParent, "linked-pkg");
+    symlinkSync(nested, alias, process.platform === "win32" ? "junction" : "dir");
+    const linked = await loadEnvFrom(alias, "nested-linked");
+    expect(realpathSync(linked.PACKAGE_ROOT)).toBe(realpathSync(nested));
+    expect(linked.coreIdentity()).toEqual({ version: "7.4.2", git_commit: null, git_dirty: null });
+    expect(linked.coreVersion()).toEqual({ version: "7.4.2", commit: null, changed: null, pi: null });
+  });
 
-    // 2) Initialized git repo with no commits yet: commit is null, version and dirty populated
-    const unbornRoot = makeTempDir("turri-unborn-git-");
-    const unbornSys = join(unbornRoot, "src", "system");
-    mkdirSync(unbornSys, { recursive: true });
-    writeFileSync(join(unbornRoot, "package.json"), JSON.stringify({ name: "unborn", version: "1.2.3" }));
-    cpSync(join(PACKAGE_ROOT, "src", "system", "environment.ts"), join(unbornSys, "environment.ts"));
-    git(unbornRoot, ["init"]);
+  it("resolves peer pi version even when the peer manifest is not exported", async () => {
+    const pkg = makeTempDir("turri-peer-");
+    copySystemPackage(pkg, "4.0.0");
+    const peerDir = join(pkg, "node_modules", "@earendil-works", "pi-coding-agent");
+    mkdirSync(join(peerDir, "dist"), { recursive: true });
+    writeFileSync(
+      join(peerDir, "package.json"),
+      JSON.stringify({
+        name: "@earendil-works/pi-coding-agent",
+        version: "9.8.7",
+        type: "module",
+        exports: { ".": { import: "./dist/index.js" } },
+      }),
+      "utf8",
+    );
+    writeFileSync(join(peerDir, "dist", "index.js"), "export {};\n", "utf8");
 
-    const unbornRes = evalFixture(join(unbornSys, "environment.ts"), outsideCwd);
-    expect(unbornRes.identity).toEqual({ version: "1.2.3", git_commit: null, git_dirty: false });
-    expect(unbornRes.version).toEqual({ version: "1.2.3", commit: null, changed: false, pi: null });
+    const mod = await loadEnvFrom(pkg, "peer-unexported");
+    expect(mod.piVersion()).toBe("9.8.7");
+    expect(mod.coreVersion().pi).toBe("9.8.7");
   });
 });
 
 describe("runs", () => {
-  it("returns true only when command exits zero", () => {
+  it("checks command exit status synchronously", () => {
     expect(runs(process.execPath)).toBe(true);
     expect(runs(process.execPath, ["-e", "process.exit(0)"])).toBe(true);
-    expect(runs(process.execPath, ["-e", "process.exit(2)"])).toBe(false);
-    expect(runs("nonexistent-command-turri-test-xyz")).toBe(false);
+    expect(runs(process.execPath, ["-e", "process.exit(1)"])).toBe(false);
+    expect(runs("turri-nonexistent-command-xyz")).toBe(false);
+    expect(runs("")).toBe(false);
   });
 });

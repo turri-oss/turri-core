@@ -1,13 +1,14 @@
+// Model choice parsing, formatting, inheritance and role resolution.
+// func-id: [model-choices, resolve-models, read-settings-file, layer-settings]
 import {
+  AGENT_ROLES,
+  THINKING_LEVELS,
+  text,
   type AgentRole,
+  type ModelChoice,
+  type ProjectConfig,
   type RoleChoice,
   type ThinkingLevel,
-  type ModelChoice,
-  THINKING_LEVELS,
-  type ProjectConfig,
-  CONFIG_KEYS,
-  AGENT_ROLES,
-  text,
 } from "./config-schema.ts";
 
 /**
@@ -28,13 +29,19 @@ export const ROLE_THINKING: Partial<Record<AgentRole, ThinkingLevel>> = {
   diagnosis: "medium",
 };
 
-/** The roles on the conversation's side: without their own entry they take the chat's model, not `default`. */
-// The launch is not: it follows steps - a script, a start command - and runs on the coding model, thinking low. Nor
-// is the diagnosis: a post-mortem of a job that failed, read by the person - it runs on the coding model, thinking medium.
-const CHAT_SIDE: readonly AgentRole[] = ["chat", "sentinel", "planner"];
+const THINKING_SET = new Set<string>(THINKING_LEVELS);
+const ROLE_SET = new Set<string>(AGENT_ROLES);
 
 function isThinkingLevel(value: unknown): value is ThinkingLevel {
-  return typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value);
+  return typeof value === "string" && THINKING_SET.has(value);
+}
+
+function modelPartOf(choice: RoleChoice | undefined): ModelChoice | undefined {
+  if (!choice) return undefined;
+  const result: ModelChoice = {};
+  if (choice.model !== undefined) result.model = choice.model;
+  if (choice.thinking !== undefined) result.thinking = choice.thinking;
+  return result.model !== undefined || result.thinking !== undefined ? result : undefined;
 }
 
 /**
@@ -42,21 +49,25 @@ function isThinkingLevel(value: unknown): value is ThinkingLevel {
  * ":level" when it names how hard to think - ":level" alone for the default model thinking so.
  */
 export function formatModelChoice(choice: ModelChoice | undefined): string | undefined {
-  if (choice === undefined || (choice.model === undefined && choice.thinking === undefined)) return undefined;
-  return `${choice.model ?? ""}${choice.thinking !== undefined ? `:${choice.thinking}` : ""}`;
+  if (!choice) return undefined;
+  if (choice.model === undefined && choice.thinking === undefined) return undefined;
+  const suffix = choice.thinking !== undefined ? `:${choice.thinking}` : "";
+  return `${choice.model ?? ""}${suffix}`;
 }
 
 /** A model choice back into its model and thinking level - "provider/id:high", "provider/id", ":high". */
 export function parseModelChoice(modelId: string | undefined): ModelChoice {
-  const given = modelId?.trim() ?? "";
-  if (given === "") return {};
-  const colon = given.lastIndexOf(":");
-  const level = colon === -1 ? undefined : given.slice(colon + 1);
-  if (colon !== -1 && isThinkingLevel(level)) {
-    const model = given.slice(0, colon);
-    return { ...(model !== "" ? { model } : {}), thinking: level };
+  const trimmed = text(modelId);
+  if (!trimmed) return {};
+  const colon = trimmed.lastIndexOf(":");
+  if (colon !== -1) {
+    const suffix = trimmed.slice(colon + 1);
+    if (isThinkingLevel(suffix)) {
+      const model = trimmed.slice(0, colon);
+      return model.length > 0 ? { model, thinking: suffix } : { thinking: suffix };
+    }
   }
-  return { model: given };
+  return { model: trimmed };
 }
 
 /**
@@ -70,10 +81,13 @@ export function modelOnly(modelId: string | undefined): ModelChoice {
 
 /** A choice with what it leaves out taken from the one it inherits from - or that one, when it is not given at all. */
 export function inheritModel(own: ModelChoice | undefined, from: ModelChoice | undefined): ModelChoice | undefined {
-  if (own === undefined) return from;
+  if (!own) return from;
   const model = own.model ?? from?.model;
   const thinking = own.thinking ?? from?.thinking;
-  return { ...(model !== undefined ? { model } : {}), ...(thinking !== undefined ? { thinking } : {}) };
+  const result: ModelChoice = {};
+  if (model !== undefined) result.model = model;
+  if (thinking !== undefined) result.thinking = thinking;
+  return result;
 }
 
 /**
@@ -86,29 +100,25 @@ export function projectModels(config: Pick<ProjectConfig, "harnessModel" | "codi
   coding?: ModelChoice;
   judge?: ModelChoice;
 } {
-  const models = config.models ?? {};
-  const harness = inheritModel(choiceOf(models.chat), config.harnessModel);
-  const coding = inheritModel(choiceOf(models.coding), inheritModel(config.codingModel, inheritModel(choiceOf(models.default), harness)));
-  // judge-model falls back on the coding model, not on how hard it thinks: a reviewing role thinks as ROLE_THINKING has it.
-  const codingModel = coding?.model !== undefined ? { model: coding.model } : undefined;
-  return { harness, coding, judge: inheritModel(config.judgeModel, inheritModel(choiceOf(models.default), codingModel)) };
-}
-
-/** A role entry's model and thinking alone. */
-function choiceOf(entry: RoleChoice | undefined): ModelChoice | undefined {
-  if (entry === undefined || (entry.model === undefined && entry.thinking === undefined)) return undefined;
-  return { ...(entry.model !== undefined ? { model: entry.model } : {}), ...(entry.thinking !== undefined ? { thinking: entry.thinking } : {}) };
+  const chatRole = modelPartOf(config.models?.chat);
+  const codingRole = modelPartOf(config.models?.coding);
+  const defaultRole = modelPartOf(config.models?.default);
+  const harness = inheritModel(chatRole, config.harnessModel);
+  const coding = inheritModel(codingRole, inheritModel(config.codingModel, inheritModel(defaultRole, harness)));
+  const codingId = coding?.model !== undefined ? { model: coding.model } : undefined;
+  const judge = inheritModel(config.judgeModel, inheritModel(defaultRole, codingId));
+  return { harness, coding, judge };
 }
 
 /** What this model setting itself says, by its /settings key. Nothing inherited, and no role's turn limit. */
 export function configuredModel(config: ProjectConfig, key: string): ModelChoice | undefined {
-  if (key === CONFIG_KEYS.harnessModel) return config.harnessModel;
-  if (key === CONFIG_KEYS.codingModel) return config.codingModel;
-  if (key === CONFIG_KEYS.judgeModel) return config.judgeModel;
+  if (key === "harness-model") return config.harnessModel;
+  if (key === "coding-model") return config.codingModel;
+  if (key === "judge-model") return config.judgeModel;
   if (!key.startsWith("models.")) return undefined;
   const role = key.slice("models.".length);
-  const name = role === "default" ? role : AGENT_ROLES.find((candidate) => candidate === role);
-  return name === undefined ? undefined : choiceOf(config.models?.[name]);
+  if (role !== "default" && !ROLE_SET.has(role)) return undefined;
+  return modelPartOf(config.models?.[role as AgentRole | "default"]);
 }
 
 /**
@@ -119,72 +129,90 @@ export function configuredModel(config: ProjectConfig, key: string): ModelChoice
  */
 export function roleModel(config: Pick<ProjectConfig, "harnessModel" | "judgeModel" | "models">, role: AgentRole): ModelChoice | undefined {
   if (role === "coding") return undefined;
-  const models = config.models ?? {};
-  const own = choiceOf(models[role]);
-  // The debugger looks at the coding agent's failure: without its own entry it runs on the model it is given - a stronger one.
+  const own = modelPartOf(config.models?.[role]);
   if (role === "debugger") return own;
-  if (CHAT_SIDE.includes(role)) return own === undefined ? undefined : inheritModel(own, inheritModel(choiceOf(models.chat), config.harnessModel));
-  // The test review runs on judge-model, its own entry over it.
-  const legacy = role === "test-reviewer" ? config.judgeModel : undefined;
-  return inheritModel(own, inheritModel(legacy, choiceOf(models.default)));
+  if (role === "chat" || role === "sentinel" || role === "planner") {
+    if (!own) return undefined;
+    return inheritModel(own, inheritModel(modelPartOf(config.models?.chat), config.harnessModel));
+  }
+  const defaultRole = modelPartOf(config.models?.default);
+  const fallback = role === "test-reviewer" ? inheritModel(config.judgeModel, defaultRole) : defaultRole;
+  return inheritModel(own, fallback);
 }
 
 /** How long each turn of a role's agents may take, in milliseconds: its own, `default`'s, `turn-limit:`'s - or undefined, the harness's default. */
 export function roleTurnLimitMs(config: Pick<ProjectConfig, "models" | "turnLimit">, role: AgentRole | undefined): number | undefined {
-  const models = config.models ?? {};
-  const seconds = (role !== undefined ? models[role]?.turnLimit : undefined) ?? models.default?.turnLimit ?? config.turnLimit;
-  return seconds !== undefined ? seconds * 1000 : undefined;
+  const seconds = (role ? config.models?.[role]?.turnLimit : undefined) ?? config.models?.default?.turnLimit ?? config.turnLimit;
+  return seconds === undefined ? undefined : seconds * 1000;
 }
 
 /** A model as the config gives it: a string, or `model:` and `thinking:`. */
 export function modelChoice(value: unknown): ModelChoice | undefined {
-  if (typeof value === "string") return text(value) !== undefined ? parseModelChoice(value) : undefined;
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const raw = value as Record<string, unknown>;
-  const model = text(raw.model) ?? text(raw.name) ?? text(raw.ref);
-  const thinking = isThinkingLevel(raw.thinking) ? raw.thinking : undefined;
+  if (typeof value === "string") {
+    const parsed = parseModelChoice(value);
+    return parsed.model !== undefined || parsed.thinking !== undefined ? parsed : undefined;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const obj = value as Record<string, unknown>;
+  const model = text(obj.model) ?? text(obj.name) ?? text(obj.ref);
+  const thinking = isThinkingLevel(obj.thinking) ? obj.thinking : undefined;
   if (model === undefined && thinking === undefined) return undefined;
-  return { ...(model !== undefined ? { model } : {}), ...(thinking !== undefined ? { thinking } : {}) };
-}
-
-/** A role's entry under `models:`: a model string, or `model:`, `thinking:` and `turn-limit:`. */
-function roleChoice(value: unknown): RoleChoice | undefined {
-  const choice = modelChoice(value);
-  const raw = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  const turnLimit = turnLimitSetting(raw["turn-limit"] ?? raw.turn_limit);
-  if (choice === undefined && turnLimit === undefined) return undefined;
-  return { ...(choice ?? {}), ...(turnLimit !== undefined ? { turnLimit } : {}) };
+  const result: ModelChoice = {};
+  if (model !== undefined) result.model = model;
+  if (thinking !== undefined) result.thinking = thinking;
+  return result;
 }
 
 /** A turn limit in seconds: a whole number, 0 for none. */
 export function turnLimitSetting(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.round(value);
 }
 
 /** `models:` - each role's entry, by its name; `default` for every role not named. */
 export function modelsSetting(value: unknown): ProjectConfig["models"] {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const models: NonNullable<ProjectConfig["models"]> = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    const name = key.replace(/_/g, "-");
-    if (name !== "default" && !(AGENT_ROLES as readonly string[]).includes(name)) continue;
-    const choice = roleChoice(entry);
-    if (choice !== undefined) models[name as AgentRole | "default"] = choice;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const result: Partial<Record<AgentRole | "default", RoleChoice>> = {};
+  for (const [rawKey, entry] of Object.entries(value as Record<string, unknown>)) {
+    const role = rawKey.replace(/_/g, "-");
+    if (role !== "default" && !ROLE_SET.has(role)) continue;
+    const choice = modelChoice(entry);
+    const rawLimit =
+      entry && typeof entry === "object" && !Array.isArray(entry)
+        ? ((entry as Record<string, unknown>)["turn-limit"] ?? (entry as Record<string, unknown>)["turn_limit"])
+        : undefined;
+    const limit = turnLimitSetting(rawLimit);
+    if (!choice && limit === undefined) continue;
+    const merged: RoleChoice = { ...choice };
+    if (limit !== undefined) merged.turnLimit = limit;
+    result[role as AgentRole | "default"] = merged;
   }
-  return Object.keys(models).length > 0 ? models : undefined;
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/** A module's `models:` over the project's, role by role - each entry taking what it leaves out from the project's; the chat's the project's alone. */
+function mergeRoleEntry(base: RoleChoice | undefined, own: RoleChoice): RoleChoice {
+  const merged: RoleChoice = {};
+  const model = own.model ?? base?.model;
+  const thinking = own.thinking ?? base?.thinking;
+  const turnLimit = own.turnLimit ?? base?.turnLimit;
+  if (model !== undefined) merged.model = model;
+  if (thinking !== undefined) merged.thinking = thinking;
+  if (turnLimit !== undefined) merged.turnLimit = turnLimit;
+  return merged;
 }
 
 /** A module's `models:` over the project's, role by role - each entry taking what it leaves out from the project's; the chat's the project's alone. */
 export function joinModels(project: ProjectConfig["models"], own: ProjectConfig["models"], options: { chat?: boolean } = {}): ProjectConfig["models"] {
-  if (own === undefined) return project;
-  const joined: NonNullable<ProjectConfig["models"]> = { ...(project ?? {}) };
-  for (const [role, entry] of Object.entries(own) as Array<[AgentRole | "default", RoleChoice]>) {
-    // A module's file never sets the conversation's model; a project's, over the global config, does.
-    if (role === "chat" && options.chat !== true) continue;
-    const base = project?.[role];
-    const choice = inheritModel(choiceOf(entry), choiceOf(base));
-    const turnLimit = entry.turnLimit ?? base?.turnLimit;
-    joined[role] = { ...(choice ?? {}), ...(turnLimit !== undefined ? { turnLimit } : {}) };
+  if (!project && !own) return undefined;
+  const result: Partial<Record<AgentRole | "default", RoleChoice>> = {};
+  for (const [role, entry] of Object.entries(project ?? {})) {
+    if (entry) result[role as AgentRole | "default"] = { ...entry };
   }
-  return joined;
+  for (const [role, entry] of Object.entries(own ?? {})) {
+    if (!entry || (role === "chat" && !options.chat)) continue;
+    const key = role as AgentRole | "default";
+    result[key] = mergeRoleEntry(result[key], entry);
+  }
+  return result;
 }

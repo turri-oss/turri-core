@@ -1,4 +1,6 @@
-import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+// Module base chain resolution, project source discovery, build ordering and importer tracing.
+// func-id: [resolve-build-chain, discover-project-sources, order-project-modules, trace-importers]
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   BASE_DIRECTIVE,
@@ -7,14 +9,14 @@ import {
   IMPORTS_DIRECTIVE,
   isStdlibModule,
   keptForParse,
-  loadFrontmatter,
-  namesIn,
   PLAIN_SOURCE_FILE_EXTENSION,
   plainFileParser,
+  readPlainSourceMetadata,
   resolveTemplateDirs,
   withParseCache,
   type ParseOptions,
 } from "../plain/index.ts";
+import { RACY_MS } from "./config-files.ts";
 import { readProjectConfig } from "./config.ts";
 import { buildDirUnder, isWithin, modulesRoot, projectDirOf } from "./paths.ts";
 import { buildIntoOf } from "./place.ts";
@@ -23,7 +25,6 @@ import { buildIntoOf } from "./place.ts";
  * A module's base chain and a project's build order, from its .plain files alone - kept apart from what builds the
  * chain's codebases, so what only reads ***plain (the parser's entry) loads none of the harness.
  */
-
 export interface ChainEntry {
   moduleName: string;
   plainFile: string;
@@ -33,10 +34,29 @@ export interface ChainEntry {
   funcIds: string[];
 }
 
+/** The .plain files that make a project, as turri reads them - see `projectSources`. */
+export interface ProjectSources {
+  /** Its modules, sorted. */
+  modules: string[];
+  /** Its import modules, sorted. */
+  imports: string[];
+}
+
+const IMPORT_FOLDER = "template";
+const SOURCES_CACHE_LIMIT = 16;
+
+interface SourcesCacheEntry {
+  stamp: string;
+  sources: ProjectSources;
+}
+
+const sourcesCache = new Map<string, SourcesCacheEntry>();
+
 /** A base module's file: the first template folder that has it. */
 export function locateModule(moduleName: string, templateDirs: string[]): string {
+  const fileName = `${moduleName}${PLAIN_SOURCE_FILE_EXTENSION}`;
   for (const dir of templateDirs) {
-    const candidate = join(dir, moduleName + PLAIN_SOURCE_FILE_EXTENSION);
+    const candidate = join(dir, fileName);
     if (existsSync(candidate)) return candidate;
   }
   throw new Error(`Base module '${moduleName}' not found in: ${templateDirs.join(", ")}`);
@@ -56,76 +76,235 @@ export function resolveBaseChain(
   /** Accept the named module without functional specs yet. Its base modules must have them. */
   options: ParseOptions = {},
 ): ChainEntry[] {
-  const dirs = resolveTemplateDirs(plainFile, templateDirs);
-  const root = resolve(buildRoot ?? modulesRoot(projectDirOf(plainFile)));
-  // A project that builds into one folder builds every module of a chain there (place.ts) - unless the caller names
-  // where to build.
-  const into = buildRoot === undefined ? buildIntoOf(projectDirOf(plainFile))?.code : undefined;
-  // Once for a parse scope - a copy of the list, for a caller that builds on it: the chains of a project's modules hold
-  // each other's, and looking across the project asks for each of them again and again.
-  const key = `chain\0${resolve(plainFile)}\0${dirs.join("\0")}\0${root}\0${into ?? ""}\0${JSON.stringify(options)}`;
-  return [...keptForParse(key, () => baseChainOf(plainFile, dirs, root, options, into))];
-}
+  const absFile = resolve(plainFile);
+  const dirs = resolveTemplateDirs(absFile, templateDirs);
+  const project = projectDirOf(absFile);
+  const shared = buildRoot === undefined ? buildIntoOf(project) : undefined;
+  const resolvedBuildRoot = buildRoot !== undefined ? resolve(buildRoot) : modulesRoot(project);
+  const cacheKey = `chain\u0000${absFile}\u0000${dirs.join("\u0000")}\u0000${buildRoot ?? ""}\u0000${shared?.code ?? ""}\u0000${JSON.stringify(options)}`;
 
-function baseChainOf(plainFile: string, dirs: string[], root: string, options: ParseOptions, into?: string): ChainEntry[] {
-  const chain: ChainEntry[] = [];
-  const seen = new Set<string>();
+  const compute = (): ChainEntry[] => {
+    const emitted = new Set<string>();
+    const active: string[] = [];
+    const entries: ChainEntry[] = [];
 
-  const visit = (file: string, baseOf: string[]): string => {
-    const [moduleName, tree, baseModules] = plainFileParser(basename(file), dirs, baseOf.length === 0 ? options : {});
+    const visit = (file: string, isTarget: boolean): void => {
+      const [moduleName, tree, bases] = plainFileParser(basename(file), dirs, isTarget ? options : {});
+      if (active.includes(moduleName)) {
+        const cycle = [...active.slice(active.indexOf(moduleName)), moduleName].join(" -> ");
+        throw new Error(`Circular base: ${cycle}`);
+      }
+      if (emitted.has(moduleName)) return;
+      active.push(moduleName);
+      let lastBase: string | null = null;
+      for (const baseName of bases) {
+        const baseFile = locateModule(baseName, dirs);
+        visit(baseFile, false);
+        lastBase = baseName;
+      }
+      active.pop();
+      emitted.add(moduleName);
+      entries.push({
+        moduleName,
+        plainFile: resolve(file),
+        buildDir: shared ? shared.code : buildDirUnder(resolvedBuildRoot, moduleName),
+        base: lastBase,
+        funcIds: [...getFrids(tree)],
+      });
+    };
 
-    if (baseOf.includes(moduleName)) {
-      throw new Error(`Circular base: ${[...baseOf, moduleName].join(" -> ")}`);
-    }
-    if (seen.has(moduleName)) return moduleName;
-
-    let previous: string | null = null;
-    for (const baseName of baseModules) {
-      previous = visit(locateModule(baseName, dirs), [...baseOf, moduleName]);
-    }
-
-    seen.add(moduleName);
-    chain.push({
-      moduleName,
-      plainFile: resolve(file),
-      buildDir: into ?? buildDirUnder(root, moduleName),
-      base: previous,
-      funcIds: [...getFrids(tree)],
-    });
-    return moduleName;
+    visit(absFile, true);
+    return entries;
   };
 
-  visit(resolve(plainFile), []);
-  return chain;
+  return [...keptForParse(cacheKey, compute)];
 }
 
-/** The .plain files in a folder itself, not in the folders in it, sorted. */
-function plainFilesIn(dir: string): string[] {
+function readMetadataSafe(file: string): Record<string, unknown> {
   try {
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
-      .map((entry) => join(dir, entry.name))
-      .sort();
+    const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    const meta = readPlainSourceMetadata(raw).metadata;
+    return meta;
+  } catch {
+    return {};
+  }
+}
+
+function listRegularPlainFiles(dir: string): string[] {
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
   } catch {
     return [];
   }
+  const files: string[] = [];
+  for (const name of entries) {
+    if (!name.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) continue;
+    const full = join(dir, name);
+    try {
+      if (statSync(full).isFile()) files.push(full);
+    } catch {
+      // Skip unreadable entries.
+    }
+  }
+  return files.sort();
 }
 
-/** Whether a .plain file is a test plain file by what it says of itself: a `func_id:` binding it to a functional spec. */
-function bindsAFunctionalSpec(plainFile: string): boolean {
+function normalizedImportFile(name: string): string {
+  return `${name.replace(/^\.\//, "")}${PLAIN_SOURCE_FILE_EXTENSION}`;
+}
+
+function configuredModulePath(resolvedRoot: string): string {
   try {
-    return loadFrontmatter(readFileSync(plainFile, "utf8").split("\r\n").join("\n")).metadata[FUNC_ID_KEY] !== undefined;
+    const mod = readProjectConfig(resolvedRoot).module;
+    if (!mod) return "";
+    const candidate = resolve(resolvedRoot, mod);
+    return candidate.endsWith(PLAIN_SOURCE_FILE_EXTENSION) && existsSync(candidate) ? candidate : "";
   } catch {
-    return false;
+    return "";
   }
 }
 
-/** The .plain files that make a project, as turri reads them - see `projectSources`. */
-export interface ProjectSources {
-  /** Its modules, sorted. */
-  modules: string[];
-  /** Its import modules, sorted. */
-  imports: string[];
+function collectInitialScan(resolvedRoot: string): { configuredPath: string; scanned: string[]; templateFiles: Set<string>; rootFiles: Set<string> } {
+  const configuredPath = configuredModulePath(resolvedRoot);
+  const dirsToScan: Array<{ dir: string; isTemplate: boolean }> = [];
+  const seenDirs = new Set<string>();
+  const addDir = (dir: string, isTemplate: boolean): void => {
+    const r = resolve(dir);
+    if (seenDirs.has(r)) return;
+    seenDirs.add(r);
+    dirsToScan.push({ dir: r, isTemplate });
+  };
+
+  addDir(resolvedRoot, false);
+  addDir(join(resolvedRoot, IMPORT_FOLDER), true);
+  if (configuredPath) {
+    addDir(dirname(configuredPath), false);
+    addDir(join(dirname(configuredPath), IMPORT_FOLDER), true);
+  }
+
+  const scanned: string[] = [];
+  const scannedSet = new Set<string>();
+  const templateFiles = new Set<string>();
+  const rootFiles = new Set<string>();
+  for (const { dir, isTemplate } of dirsToScan) {
+    for (const file of listRegularPlainFiles(dir)) {
+      if (!scannedSet.has(file)) {
+        scannedSet.add(file);
+        scanned.push(file);
+      }
+      if (isTemplate && isWithin(file, resolvedRoot)) templateFiles.add(file);
+      else if (dir === resolvedRoot) rootFiles.add(file);
+    }
+  }
+  return { configuredPath, scanned, templateFiles, rootFiles };
+}
+
+function computeScanStamp(configuredPath: string, scanned: string[]): { stamp: string; cacheable: boolean } {
+  const now = Date.now();
+  let cacheable = true;
+  const parts: string[] = [];
+  for (const file of scanned) {
+    try {
+      const st = statSync(file);
+      if (st.mtimeMs >= now - RACY_MS) cacheable = false;
+      parts.push(`${file}:${st.mtimeMs}:${st.size}`);
+    } catch {
+      cacheable = false;
+      parts.push(`${file}:gone`);
+    }
+  }
+  return { stamp: `${configuredPath}\n${parts.join("\n")}`, cacheable };
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+}
+
+/**
+ * A project's modules and import modules, as every whole-project read of turri's takes them - standing, the build order,
+ * the sentinel's checks, a front end's list. Its modules: the .plain files in its folder, the one `module:` in
+ * config.turri.yaml names - wherever it is - and every module their base chains reach, found beside each or in a
+ * `template/` folder there. Its import modules: those among its .plain files, those in its `template/` folder, and every
+ * file of the project a module imports. A test plain file is neither, nor is a .plain file in a folder of the project
+ * that none of these names: turri does not build it.
+ */
+function collectMarkedImports(scanned: string[], templateFiles: Set<string>, getMeta: (f: string) => Record<string, unknown>): Set<string> {
+  const marked = new Set<string>(templateFiles);
+  for (const file of scanned) {
+    const dirs = resolveTemplateDirs(file);
+    for (const imp of stringList(getMeta(file)[IMPORTS_DIRECTIVE])) {
+      if (isStdlibModule(imp)) continue;
+      const targetName = normalizedImportFile(imp);
+      for (const d of dirs) {
+        const candidate = resolve(d, targetName);
+        if (existsSync(candidate)) marked.add(candidate);
+      }
+    }
+  }
+  return marked;
+}
+
+function collectReachableModules(
+  resolvedRoot: string,
+  rootFiles: Set<string>,
+  configuredPath: string,
+  markedImports: Set<string>,
+  getMeta: (f: string) => Record<string, unknown>,
+): Set<string> {
+  const modules = new Set<string>();
+  const queue: string[] = [];
+  const enqueue = (file: string): void => {
+    if (modules.has(file) || !isWithin(file, resolvedRoot)) return;
+    modules.add(file);
+    queue.push(file);
+  };
+  for (const file of rootFiles) {
+    if (!markedImports.has(file) && getMeta(file)[FUNC_ID_KEY] === undefined) enqueue(file);
+  }
+  if (configuredPath && !markedImports.has(configuredPath) && getMeta(configuredPath)[FUNC_ID_KEY] === undefined) {
+    enqueue(configuredPath);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const file = queue[i]!;
+    const dirs = resolveTemplateDirs(file);
+    for (const base of stringList(getMeta(file)[BASE_DIRECTIVE])) {
+      try {
+        enqueue(resolve(locateModule(base, dirs)));
+      } catch {
+        // Ignore missing base during discovery.
+      }
+    }
+  }
+  return modules;
+}
+
+function collectReachableImports(
+  resolvedRoot: string,
+  modules: Set<string>,
+  templateFiles: Set<string>,
+  getMeta: (f: string) => Record<string, unknown>,
+): Set<string> {
+  const imports = new Set<string>(templateFiles);
+  const queue: string[] = [...modules, ...templateFiles];
+  const visited = new Set<string>();
+  for (let i = 0; i < queue.length; i++) {
+    const file = queue[i]!;
+    if (visited.has(file)) continue;
+    visited.add(file);
+    const searchOrder = [dirname(file), ...resolveTemplateDirs(file)];
+    for (const imp of stringList(getMeta(file)[IMPORTS_DIRECTIVE])) {
+      if (isStdlibModule(imp)) continue;
+      const targetName = normalizedImportFile(imp);
+      const hit = searchOrder.map((d) => resolve(d, targetName)).find((c) => existsSync(c));
+      if (hit && isWithin(hit, resolvedRoot) && !imports.has(hit)) {
+        imports.add(hit);
+        queue.push(hit);
+      }
+    }
+  }
+  for (const mod of modules) imports.delete(mod);
+  return imports;
 }
 
 /**
@@ -137,119 +316,34 @@ export interface ProjectSources {
  * that none of these names: turri does not build it.
  */
 export function projectSources(projectDir: string): ProjectSources {
-  const root = resolve(projectDir);
-  let named: string | undefined;
-  try {
-    const module = readProjectConfig(root).module;
-    named = module !== undefined ? resolve(root, module) : undefined;
-  } catch {
-    /* a config that does not parse names no module */
+  const resolvedRoot = resolve(projectDir);
+  const { configuredPath, scanned, templateFiles, rootFiles } = collectInitialScan(resolvedRoot);
+  const { stamp, cacheable } = computeScanStamp(configuredPath, scanned);
+  const cached = sourcesCache.get(resolvedRoot);
+  if (cached && cached.stamp === stamp) {
+    return { modules: [...cached.sources.modules], imports: [...cached.sources.imports] };
   }
-  if (named !== undefined && (!named.endsWith(PLAIN_SOURCE_FILE_EXTENSION) || !existsSync(named))) named = undefined;
-  // Every module and import module is in one of these: the project's folder, the named module's, and their template/.
-  const dirs = [...new Set([root, ...(named !== undefined ? [dirname(named)] : [])].flatMap((dir) => [dir, join(dir, "template")]))];
-  const files = dirs.flatMap(plainFilesIn);
-  // Asked for on every check of a test plain file's place: worked out again only once one of these files changes.
-  const stamp = `${named ?? ""}\n${stampOf(files)}`;
-  const kept = keptSources.get(root);
-  if (kept !== undefined && kept.stamp === stamp) return { modules: [...kept.sources.modules], imports: [...kept.sources.imports] };
-  const sources = sourcesOf(root, named, files);
-  if (!files.some((file) => racy(file))) {
-    keptSources.set(root, { stamp, sources });
-    if (keptSources.size > 16) keptSources.delete(keptSources.keys().next().value!);
-  }
-  return { modules: [...sources.modules], imports: [...sources.imports] };
-}
-
-const keptSources = new Map<string, { stamp: string; sources: ProjectSources }>();
-
-/** When each file was last written, a line each - what a cached answer is kept against. */
-function stampOf(files: string[]): string {
-  return files
-    .map((file) => {
-      try {
-        const { mtimeMs, size } = statSync(file);
-        return `${file}:${mtimeMs}:${size}`;
-      } catch {
-        return `${file}:gone`;
-      }
-    })
-    .join("\n");
-}
-
-/** Written less than a second ago: rewritten within the same tick of the file system's clock, to the same size, it would look the same. */
-function racy(file: string): boolean {
-  try {
-    return statSync(file).mtimeMs > Date.now() - 1000;
-  } catch {
-    return true;
-  }
-}
-
-/** `projectSources` worked out: each file's frontmatter read once. */
-function sourcesOf(root: string, named: string | undefined, files: string[]): ProjectSources {
-  const read = new Map<string, { imports: string[]; base: string[] }>();
-  const frontOf = (file: string) => {
-    let front = read.get(file);
-    if (front === undefined) {
-      try {
-        const metadata = loadFrontmatter(readFileSync(file, "utf8").split("\r\n").join("\n")).metadata;
-        front = { imports: namesIn(metadata[IMPORTS_DIRECTIVE]), base: namesIn(metadata[BASE_DIRECTIVE]) };
-      } catch {
-        front = { imports: [], base: [] };
-      }
-      read.set(file, front);
+  const metaByFile = new Map<string, Record<string, unknown>>();
+  const getMeta = (file: string): Record<string, unknown> => {
+    let m = metaByFile.get(file);
+    if (!m) {
+      m = readMetadataSafe(file);
+      metaByFile.set(file, m);
     }
-    return front;
+    return m;
   };
-  // What the files there import, by path - an import module is one of these, or is kept in a template/ folder.
-  const imported = new Set<string>();
-  for (const file of files) {
-    for (const name of frontOf(file).imports) {
-      if (isStdlibModule(name)) continue;
-      const bare = name.replace(/^\.\//, "");
-      for (const dir of resolveTemplateDirs(file)) {
-        const candidate = join(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`);
-        if (existsSync(candidate)) imported.add(resolve(candidate));
-      }
+  const markedImports = collectMarkedImports(scanned, templateFiles, getMeta);
+  const modules = collectReachableModules(resolvedRoot, rootFiles, configuredPath, markedImports, getMeta);
+  const imports = collectReachableImports(resolvedRoot, modules, templateFiles, getMeta);
+  const result: ProjectSources = { modules: [...modules].sort(), imports: [...imports].sort() };
+  if (cacheable) {
+    if (!sourcesCache.has(resolvedRoot) && sourcesCache.size >= SOURCES_CACHE_LIMIT) {
+      const oldest = sourcesCache.keys().next().value;
+      if (oldest !== undefined) sourcesCache.delete(oldest);
     }
+    sourcesCache.set(resolvedRoot, { stamp, sources: result });
   }
-  const isImport = (file: string) => basename(dirname(file)) === "template" || imported.has(file);
-  const modules = new Set<string>();
-  const imports = new Set<string>(files.filter((file) => basename(dirname(file)) === "template" && isWithin(file, root)));
-  // The project's own files a .plain file imports, through the import modules between - never the standard library's.
-  const importsFrom = (file: string) => {
-    for (const name of frontOf(file).imports) {
-      if (isStdlibModule(name)) continue;
-      const bare = name.replace(/^\.\//, "");
-      const at = [dirname(file), ...resolveTemplateDirs(file)]
-        .map((dir) => resolve(dir, `${bare}${PLAIN_SOURCE_FILE_EXTENSION}`))
-        .find((candidate) => existsSync(candidate));
-      if (at === undefined || imports.has(at) || !isWithin(at, root)) continue;
-      imports.add(at);
-      importsFrom(at);
-    }
-  };
-  const reach = (module: string) => {
-    if (modules.has(module) || !isWithin(module, root)) return;
-    modules.add(module);
-    importsFrom(module);
-    for (const name of frontOf(module).base) {
-      try {
-        reach(resolve(locateModule(name, resolveTemplateDirs(module))));
-      } catch {
-        /* not there: nothing more of the chain to find */
-      }
-    }
-  };
-  const seeds = [...plainFilesIn(root), ...(named !== undefined && !plainFilesIn(root).includes(named) ? [named] : [])];
-  for (const file of seeds) {
-    if (bindsAFunctionalSpec(file)) continue;
-    if (isImport(file)) imports.add(file);
-    else reach(file);
-  }
-  for (const module of modules) imports.delete(module);
-  return { modules: [...modules].sort(), imports: [...imports].sort() };
+  return { modules: [...result.modules], imports: [...result.imports] };
 }
 
 /** A project's modules, sorted - `projectSources`' - what standing, the build order and the sentinel read. */
@@ -265,71 +359,76 @@ export function projectPlainFiles(projectDir: string): string[] {
  * ones to order, every other module of a chain left out; without it, the project's modules (`projectSources`).
  */
 export function baseOrder(projectDir: string, options: { files?: string[] } = {}): string[] {
-  const root = resolve(projectDir);
-  const files = (options.files ?? projectPlainFiles(root)).map((file) => resolve(root, file));
-  const wanted = new Set(files);
-  const order: string[] = [];
-  const placed = new Set<string>();
-  const add = (file: string) => {
-    if (placed.has(file)) return;
-    placed.add(file);
-    if (wanted.has(file)) order.push(file);
+  const resolvedRoot = resolve(projectDir);
+  const inputs = options.files ? options.files.map((f) => resolve(resolvedRoot, f)) : projectSources(resolvedRoot).modules;
+  const requested = new Set<string>(inputs);
+  const emitted = new Set<string>();
+  const ordered: string[] = [];
+
+  const emit = (file: string): void => {
+    const abs = resolve(file);
+    if (emitted.has(abs)) return;
+    emitted.add(abs);
+    if (requested.has(abs)) ordered.push(abs);
   };
-  const visiting = new Set<string>();
-  const place = (file: string) => {
-    if (placed.has(file) || visiting.has(file)) return;
-    visiting.add(file);
-    try {
-      for (const entry of resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true })) add(entry.plainFile);
-    } catch {
-      let base: string[] = [];
+
+  const fallbackVisit = (file: string, active: Set<string>): void => {
+    const abs = resolve(file);
+    if (emitted.has(abs) || active.has(abs)) return;
+    active.add(abs);
+    const dirs = resolveTemplateDirs(abs);
+    for (const base of stringList(readMetadataSafe(abs)[BASE_DIRECTIVE])) {
       try {
-        base = namesIn(loadFrontmatter(readFileSync(file, "utf8").split("\r\n").join("\n")).metadata[BASE_DIRECTIVE]);
+        fallbackVisit(locateModule(base, dirs), active);
       } catch {
-        // Not read: nothing to put it after.
+        // Ignore missing base.
       }
-      const dirs = resolveTemplateDirs(file);
-      for (const name of base) {
-        try {
-          place(resolve(locateModule(name, dirs)));
-        } catch {
-          // Not there: nothing to put it after.
-        }
-      }
-      add(file);
     }
-    visiting.delete(file);
+    active.delete(abs);
+    emit(abs);
   };
+
   withParseCache(() => {
-    for (const file of files) place(file);
+    for (const file of inputs) {
+      if (emitted.has(file)) continue;
+      try {
+        const chain = resolveBaseChain(file, [], undefined, { allowNoFunctionalities: true });
+        for (const entry of chain) emit(entry.plainFile);
+      } catch {
+        fallbackVisit(file, new Set<string>());
+      }
+    }
   });
-  return order;
+  return ordered;
 }
 
-/** The .plain files that import `plainFile` - read from beside it, and, kept in a `template/` folder, from the folder it is in. */
-function importersOf(plainFile: string): string[] {
-  const file = resolve(plainFile);
-  const dir = dirname(file);
-  const name = basename(file, PLAIN_SOURCE_FILE_EXTENSION);
-  const dirs = [dir, ...(basename(dir) === "template" ? [dirname(dir)] : [])];
-  return dirs.flatMap((at) => {
-    let names: string[];
+function isDirectImporter(candFile: string, abs: string, dir: string, name: string): boolean {
+  if (candFile === abs) return false;
+  const imports = stringList(readMetadataSafe(candFile)[IMPORTS_DIRECTIVE]);
+  if (!imports.includes(name)) return false;
+  return resolveTemplateDirs(candFile).some((d) => resolve(d) === dir);
+}
+
+function directImportersOf(plainFile: string): string[] {
+  const abs = resolve(plainFile);
+  const dir = dirname(abs);
+  const name = basename(abs, PLAIN_SOURCE_FILE_EXTENSION);
+  const candidateDirs = basename(dir) === IMPORT_FOLDER ? [dir, dirname(dir)] : [dir];
+  const found: string[] = [];
+  for (const candDir of candidateDirs) {
+    let entries: string[];
     try {
-      names = readdirSync(at).filter((entry) => entry.endsWith(PLAIN_SOURCE_FILE_EXTENSION));
+      entries = readdirSync(candDir);
     } catch {
-      return [];
+      continue;
     }
-    return names
-      .map((entry) => join(at, entry))
-      .filter((path) => {
-        if (path === file || !resolveTemplateDirs(path).includes(dir)) return false;
-        try {
-          return namesIn(loadFrontmatter(readFileSync(path, "utf8").split("\r\n").join("\n")).metadata[IMPORTS_DIRECTIVE]).includes(name);
-        } catch {
-          return false;
-        }
-      });
-  });
+    for (const entry of entries) {
+      if (!entry.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) continue;
+      const candFile = resolve(candDir, entry);
+      if (isDirectImporter(candFile, abs, dir, name)) found.push(candFile);
+    }
+  }
+  return found;
 }
 
 /**
@@ -337,21 +436,29 @@ function importersOf(plainFile: string): string[] {
  * a module of its own. It is no codebase: its reqs and definitions are built in the modules that import it.
  */
 export function isImportModule(plainFile: string): boolean {
-  return basename(dirname(resolve(plainFile))) === "template" || importersOf(plainFile).length > 0;
+  const abs = resolve(plainFile);
+  if (basename(dirname(abs)) === IMPORT_FOLDER) return true;
+  return directImportersOf(abs).length > 0;
 }
 
 /** The modules of their own that import an import module, through any import modules between. */
 export function importingModules(plainFile: string): string[] {
-  const found = new Set<string>();
-  const seen = new Set<string>();
-  const walk = (file: string): void => {
-    if (seen.has(file)) return;
-    seen.add(file);
-    for (const importer of importersOf(file)) {
-      if (isImportModule(importer)) walk(importer);
-      else found.add(importer);
+  const abs = resolve(plainFile);
+  const visited = new Set<string>([abs]);
+  const consumers: string[] = [];
+
+  const visit = (file: string): void => {
+    for (const importer of directImportersOf(file)) {
+      if (visited.has(importer)) continue;
+      visited.add(importer);
+      if (isImportModule(importer)) {
+        visit(importer);
+      } else {
+        consumers.push(importer);
+      }
     }
   };
-  walk(resolve(plainFile));
-  return [...found];
+
+  visit(abs);
+  return consumers;
 }

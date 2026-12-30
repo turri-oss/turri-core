@@ -30,13 +30,25 @@ A process parsing a valid module with body `Hello` twice and printing only the J
 # include-argument
 A functional spec including `line.txt` with quoted argument `city` set to `Oslo` renders the template text `Visit ` followed by that variable as `Visit Oslo`.
 
+# permitted-character
+{% raw %}With `bad.txt` containing `{{ x | prohibited_chars: '!' }}`, a module with functional body `{% include 'bad.txt', x: 'ok' %}` parses to exactly `ok` without recorded code variables.{% endraw %}
+
 ***acceptance tests***
 
+# prohibited-include-error
+{% raw %}With `bad.txt` containing `{{ x | prohibited_chars: '!' }}`, parse a valid module with functional body `{% include 'bad.txt', x: 'hi!' %}`. Require a thrown Error whose constructor name and error name are both `InvalidLiquidVariableName` and whose message is exactly `'!' is not a valid character for variable 'x' (value: 'hi!').`{% endraw %}
+
+# include-errors
+{% raw %}Parse otherwise valid modules with these functional bodies. Each throws an Error with constructor name and error name `PlainSyntaxError`. For `{% include 'absent.txt' %}` with no such template require `Template not found: absent.txt`. For `{% include 'line.txt', x: 12 %}` with `line.txt` present require `Invalid include tag arguments: 'line.txt', x: 12`. For `{{ missing_var }}` require the prefix `Undefined liquid variable:` and the name `missing_var`.{% endraw %}
+
+# empty-filter-scope
+{% raw %}Parse `{% include 'line.txt' %}` as a functional body where `line.txt` contains `{{ 'ok' | prohibited_chars: '!' }}`. Require an Error named `PlainSyntaxError` with `Invalid use of prohibited_chars filter!`. Repeat with `{{ 'ok' | code_variable }}` and require `Invalid use of code_variable filter!` with the same error identity.{% endraw %}
+
 # prohibited-character
-{% raw %}Parsing `{% include 'line.txt', city: "Oslo" %}` fails when `line.txt` contains `{{ city | prohibited_chars: "s" }}`.{% endraw %}
+{% raw %}Parsing `{% include 'line.txt', city: "Oslo" %}` throws an Error named `InvalidLiquidVariableName` with exactly `'s' is not a valid character for variable 'city' (value: 'Oslo').` when `line.txt` contains `{{ city | prohibited_chars: "s" }}`.{% endraw %}
 
 # undefined-variable
-{% raw %}Parsing `{% include 'line.txt', word: "hello" %}` fails when `line.txt` contains `{{ city | code_variable }}`.{% endraw %}
+{% raw %}Parsing `{% include 'line.txt', word: "hello" %}` throws an Error named `PlainSyntaxError` with message starting `Undefined liquid variable:` and naming `city` when `line.txt` contains `{{ city | code_variable }}`.{% endraw %}
 
 # filters-outside-include
-{% raw %}Parsing a functional body containing only `{{ "Oslo" | code_variable }}` or only `{{ "Oslo" | prohibited_chars: "x" }}` fails in both cases because neither filter is inside an include.{% endraw %}
+{% raw %}Parsing a functional body containing only `{{ "Oslo" | code_variable }}` or only `{{ "Oslo" | prohibited_chars: "x" }}` throws an Error named `PlainSyntaxError` in both cases because neither filter is inside an include. Require exactly `Invalid use of code_variable filter!` and `Invalid use of prohibited_chars filter!` respectively.{% endraw %}

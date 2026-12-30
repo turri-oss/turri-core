@@ -473,10 +473,11 @@ function sessionConfigOverrides(overrides: SessionOverrides | undefined): Config
     ...(overrides.judgeModel !== undefined ? { judgeModel: model(overrides.judgeModel) } : {}),
     ...(overrides.review !== undefined ? { review: overrides.review } : {}),
     ...(overrides.mutationTesting !== undefined ? { mutationTesting: overrides.mutationTesting } : {}),
-    ...(overrides.minimal !== undefined || overrides.agentTesting !== undefined
+    ...(overrides.minimal !== undefined || overrides.agentTesting !== undefined || overrides.mementoSearch !== undefined
       ? {
           experimental: {
             ...(overrides.minimal !== undefined && { minimal: overrides.minimal }),
+            ...(overrides.mementoSearch !== undefined && { mementoSearch: overrides.mementoSearch }),
             ...(overrides.agentTesting !== undefined && { agentTesting: overrides.agentTesting }),
           },
         }

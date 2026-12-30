@@ -1,16 +1,30 @@
-// :Prompts:
+// Prompt template library, parsing, inspection and rendering.
 // func-id: [inspect-prompts, format-prompts]
-import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const DEFAULT_PROMPTS_URL = new URL("../../genome/prompts/", import.meta.url);
-const PROMPT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
-const VALUE_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-const ESCAPED_OR_TAG = /\\\{\{|\{\{(!--[\s\S]*?--|[^{}]*)\}\}/g;
-const UNESCAPED_TRIPLE_OPENING = /(?<!\\)\{\{\{/;
+const BUNDLED_DIR_URL = new URL(new URL(import.meta.url).pathname.endsWith(".js") ? "../genome/prompts/" : "../../genome/prompts/", import.meta.url);
+
+export const PROMPTS_DIR: string = fileURLToPath(BUNDLED_DIR_URL);
+
+const PROMPT_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+const VALUE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
+const ESCAPED_OPENING_OR_TAG_PATTERN = /\\\{\{|\{\{(!--[\s\S]*?--|[^{}]*)\}\}/g;
+const UNESCAPED_TRIPLE_OPENING_PATTERN = /(?<!\\)\{\{\{/;
 const HORIZONTAL_SPACE = /^[ \t]*$/;
 
-export const PROMPTS_DIR: string = fileURLToPath(DEFAULT_PROMPTS_URL);
+/** A broken core installation or prompt contract cannot be fixed by retrying the agent's work. */
+export class PromptError extends Error {
+  constructor(cause: unknown) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    super(
+      `turri could not use its prompts in ${PROMPTS_DIR}: ${detail}. Check that the core and its prompts match. Rebuild the core (npm run build) or reinstall the package, then restart turri.`,
+      { cause },
+    );
+    this.name = "PromptError";
+  }
+}
 
 /** What a prompt needs from the code, by name: a text to put in, or a flag that keeps a passage. */
 export type PromptValueKind = "text" | "flag";
@@ -28,322 +42,404 @@ export interface PromptLibrary {
   partials(name: string): string[];
 }
 
-type Node =
-  | { kind: "text"; text: string }
+type AstNode =
+  | { kind: "text"; value: string }
   | { kind: "value"; name: string; line: number }
-  | { kind: "if"; flag: string; line: number; then: Node[]; else?: Node[] }
-  | { kind: "partial"; name: string; line: number; indent?: string; eol?: string };
+  | { kind: "if"; name: string; line: number; thenBranch: AstNode[]; elseBranch: AstNode[] }
+  | { kind: "partial"; name: string; standalone: boolean; indent: string; newline: string };
 
-interface IfFrame {
-  flag: string;
-  line: number;
-  then: Node[];
-  else?: Node[];
-  inElse: boolean;
-}
+type Token =
+  | { kind: "text"; value: string }
+  | { kind: "comment"; start: number; end: number }
+  | { kind: "value"; name: string; line: number }
+  | { kind: "ifOpen"; name: string; line: number; start: number; end: number }
+  | { kind: "else"; line: number; start: number; end: number }
+  | { kind: "ifClose"; line: number; start: number; end: number }
+  | { kind: "partial"; name: string; start: number; end: number; standalone: boolean; indent: string; newline: string };
 
 interface ParsedPrompt {
-  nodes: Node[];
+  nodes: AstNode[];
   partials: string[];
 }
 
-interface StandaloneLine {
-  lineStart: number;
-  indent: string;
-  eol: string;
-  nextCursor: number;
-}
-
-function asDirectoryUrl(dir: string | URL): URL {
-  if (typeof dir !== "string") return dir;
-  const withSeparator = dir.endsWith("/") || dir.endsWith("\\") ? dir : `${dir}/`;
-  return pathToFileURL(withSeparator);
-}
-
-function assertPromptName(name: string): void {
-  if (!PROMPT_NAME.test(name)) {
-    throw new Error(`prompt ${name}: a prompt is named by its path in its folder, lowercase, without .md`);
-  }
-}
-
-function assertValueName(promptName: string, line: number, valueName: string): void {
-  if (!VALUE_NAME.test(valueName)) {
-    throw new Error(`prompt ${promptName}, line ${line}: ${valueName} is not a value's name`);
-  }
-}
-
-function lineAt(source: string, index: number): number {
+function lineAt(source: string, offset: number): number {
   let line = 1;
-  for (let i = 0; i < index; i += 1) {
-    if (source[i] === "\n") line += 1;
+  for (let i = 0; i < offset; i++) {
+    if (source[i] === "\n") line++;
   }
   return line;
 }
 
-function checkStrayOpening(promptName: string, source: string, start: number, end: number): void {
-  const stray = source.slice(start, end).indexOf("{{");
-  if (stray !== -1) {
-    const line = lineAt(source, start + stray);
-    throw new Error(`prompt ${promptName}, line ${line}: two braces that open no tag - write \\{{ for them as they are`);
+function assertValidPromptName(name: string): void {
+  if (!PROMPT_NAME_PATTERN.test(name)) {
+    throw new Error(`prompt ${JSON.stringify(name)}: a prompt is named by its path in its folder, lowercase, without .md`);
   }
 }
 
-function standaloneBounds(source: string, tagStart: number, tagEnd: number): StandaloneLine | undefined {
-  const lineStart = tagStart === 0 ? 0 : source.lastIndexOf("\n", tagStart - 1) + 1;
-  const indent = source.slice(lineStart, tagStart);
-  if (!HORIZONTAL_SPACE.test(indent)) return undefined;
-  const nlIndex = source.indexOf("\n", tagEnd);
-  const after = nlIndex === -1 ? source.slice(tagEnd) : source.slice(tagEnd, nlIndex);
-  if (!HORIZONTAL_SPACE.test(after)) return undefined;
-  return {
-    lineStart,
-    indent,
-    eol: nlIndex === -1 ? "" : "\n",
-    nextCursor: nlIndex === -1 ? source.length : nlIndex + 1,
-  };
-}
-
-function isStandaloneKind(trimmed: string): boolean {
-  return trimmed.startsWith("!--") || trimmed.startsWith("#") || trimmed === "else" || trimmed.startsWith("/") || trimmed.startsWith(">");
-}
-
-function pushText(target: Node[], text: string): void {
-  if (text.length > 0) target.push({ kind: "text", text });
-}
-
-function activeList(root: Node[], stack: IfFrame[]): Node[] {
-  const top = stack[stack.length - 1];
-  if (!top) return root;
-  return top.inElse ? top.else! : top.then;
-}
-
-function handleBlockOpen(promptName: string, trimmed: string, line: number, stack: IfFrame[]): void {
-  const parts = trimmed.slice(1).trim().split(/\s+/);
-  if (parts[0] !== "if" || parts.length !== 2) {
-    throw new Error(`prompt ${promptName}, line ${line}: {{${trimmed}}} - the only block is {{#if name}}`);
+function checkGapForUnmatchedOpening(promptName: string, source: string, gap: string, gapStart: number): void {
+  const bad = gap.indexOf("{{");
+  if (bad !== -1) {
+    const loc = `line ${lineAt(source, gapStart + bad)}`;
+    throw new Error(`prompt ${promptName}, ${loc}: two braces that open no tag - write \\{{ for them as they are`);
   }
-  const flag = parts[1]!;
-  assertValueName(promptName, line, flag);
-  stack.push({ flag, line, then: [], inElse: false });
 }
 
-function handleElse(promptName: string, line: number, stack: IfFrame[]): void {
-  const top = stack[stack.length - 1];
-  if (!top || top.inElse) {
-    throw new Error(`prompt ${promptName}, line ${line}: {{else}} outside an {{#if}}`);
+function classifyTag(promptName: string, body: string, line: number, start: number, end: number): Token {
+  const loc = `line ${line}`;
+  if (body.startsWith("!--")) {
+    return { kind: "comment", start, end };
   }
-  top.inElse = true;
-  top.else = [];
-}
-
-function handleBlockClose(promptName: string, trimmed: string, line: number, root: Node[], stack: IfFrame[]): void {
-  const top = stack.pop();
-  if (trimmed !== "/if" || !top) {
-    throw new Error(`prompt ${promptName}, line ${line}: {{${trimmed}}} closes no {{#if}}`);
-  }
-  const node: Node = top.else
-    ? { kind: "if", flag: top.flag, line: top.line, then: top.then, else: top.else }
-    : { kind: "if", flag: top.flag, line: top.line, then: top.then };
-  activeList(root, stack).push(node);
-}
-
-interface ParseState {
-  promptName: string;
-  root: Node[];
-  stack: IfFrame[];
-  partials: string[];
-}
-
-function handleTag(state: ParseState, trimmed: string, line: number, standalone: StandaloneLine | undefined): void {
-  if (trimmed.startsWith("!--")) return;
-  if (trimmed.startsWith("#")) {
-    handleBlockOpen(state.promptName, trimmed, line, state.stack);
-    return;
-  }
-  if (trimmed === "else") {
-    handleElse(state.promptName, line, state.stack);
-    return;
-  }
-  if (trimmed.startsWith("/")) {
-    handleBlockClose(state.promptName, trimmed, line, state.root, state.stack);
-    return;
-  }
-  if (trimmed.startsWith(">")) {
-    const target = trimmed.slice(1).trim();
-    assertPromptName(target);
-    state.partials.push(target);
-    const node: Node = standalone
-      ? { kind: "partial", name: target, line, indent: standalone.indent, eol: standalone.eol }
-      : { kind: "partial", name: target, line };
-    activeList(state.root, state.stack).push(node);
-    return;
-  }
-  assertValueName(state.promptName, line, trimmed);
-  activeList(state.root, state.stack).push({ kind: "value", name: trimmed, line });
-}
-
-function parsePrompt(promptName: string, source: string): ParsedPrompt {
-  const triple = UNESCAPED_TRIPLE_OPENING.exec(source);
-  if (triple) {
-    throw new Error(`prompt ${promptName}, line ${lineAt(source, triple.index)}: three braces - every value goes in as it is, with two`);
-  }
-
-  const state: ParseState = { promptName, root: [], stack: [], partials: [] };
-  const pattern = new RegExp(ESCAPED_OR_TAG.source, ESCAPED_OR_TAG.flags);
-  let cursor = 0;
-
-  for (let match = pattern.exec(source); match !== null; match = pattern.exec(source)) {
-    const tagStart = match.index;
-    const tagEnd = tagStart + match[0].length;
-    checkStrayOpening(promptName, source, cursor, tagStart);
-
-    if (match[0] === "\\{{") {
-      pushText(activeList(state.root, state.stack), source.slice(cursor, tagStart));
-      pushText(activeList(state.root, state.stack), "{{");
-      cursor = tagEnd;
-      continue;
+  if (body.startsWith("#")) {
+    const parts = body.slice(1).trim().split(/\s+/);
+    if (parts[0] !== "if" || parts.length !== 2) {
+      throw new Error(`prompt ${promptName}, ${loc}: {{${body}}} - the only block is {{#if name}}`);
     }
-
-    const trimmed = match[1]!.trim();
-    const standalone = isStandaloneKind(trimmed) ? standaloneBounds(source, tagStart, tagEnd) : undefined;
-    pushText(activeList(state.root, state.stack), source.slice(cursor, standalone ? standalone.lineStart : tagStart));
-    handleTag(state, trimmed, lineAt(source, tagStart), standalone);
-    cursor = standalone ? standalone.nextCursor : tagEnd;
+    const varName = parts[1]!;
+    if (!VALUE_NAME_PATTERN.test(varName)) {
+      throw new Error(`prompt ${promptName}, ${loc}: ${varName} is not a value's name`);
+    }
+    return { kind: "ifOpen", name: varName, line, start, end };
   }
-
-  checkStrayOpening(promptName, source, cursor, source.length);
-  pushText(activeList(state.root, state.stack), source.slice(cursor));
-
-  const unclosed = state.stack[state.stack.length - 1];
-  if (unclosed) {
-    throw new Error(`prompt ${promptName}: {{#if ${unclosed.flag}}} is never closed`);
+  if (body === "else") {
+    return { kind: "else", line, start, end };
   }
-  return { nodes: state.root, partials: state.partials };
+  if (body.startsWith("/")) {
+    if (body !== "/if") {
+      throw new Error(`prompt ${promptName}, ${loc}: {{${body}}} closes no {{#if}}`);
+    }
+    return { kind: "ifClose", line, start, end };
+  }
+  if (body.startsWith(">")) {
+    const partialName = body.slice(1).trim();
+    assertValidPromptName(partialName);
+    return { kind: "partial", name: partialName, start, end, standalone: false, indent: "", newline: "" };
+  }
+  if (!VALUE_NAME_PATTERN.test(body)) {
+    throw new Error(`prompt ${promptName}, ${loc}: ${body} is not a value's name`);
+  }
+  return { kind: "value", name: body, line };
 }
 
-function recordKind(rootName: string, found: Map<string, PromptValueKind>, name: string, kind: PromptValueKind, location: string): void {
-  const existing = found.get(name);
-  if (existing && existing !== kind) {
-    throw new Error(`prompt ${rootName}, ${location}: ${name} is used both as a text and as a flag`);
+function tokenize(promptName: string, source: string): Token[] {
+  const triple = UNESCAPED_TRIPLE_OPENING_PATTERN.exec(source);
+  if (triple) {
+    const loc = `line ${lineAt(source, triple.index)}`;
+    throw new Error(`prompt ${promptName}, ${loc}: three braces - every value goes in as it is, with two`);
   }
-  if (!existing) found.set(name, kind);
+
+  const tokens: Token[] = [];
+  const regex = new RegExp(ESCAPED_OPENING_OR_TAG_PATTERN.source, ESCAPED_OPENING_OR_TAG_PATTERN.flags);
+  let lastIndex = 0;
+
+  for (const match of source.matchAll(regex)) {
+    const index = match.index;
+    if (index > lastIndex) {
+      const gap = source.slice(lastIndex, index);
+      checkGapForUnmatchedOpening(promptName, source, gap, lastIndex);
+      tokens.push({ kind: "text", value: gap });
+    }
+    const raw = match[0];
+    if (raw === "\\{{") {
+      tokens.push({ kind: "text", value: "{{" });
+    } else {
+      const body = (match[1] ?? "").trim();
+      tokens.push(classifyTag(promptName, body, lineAt(source, index), index, index + raw.length));
+    }
+    lastIndex = index + raw.length;
+  }
+
+  if (lastIndex < source.length) {
+    const tail = source.slice(lastIndex);
+    checkGapForUnmatchedOpening(promptName, source, tail, lastIndex);
+    tokens.push({ kind: "text", value: tail });
+  }
+
+  return tokens;
+}
+
+function isStandaloneCandidate(token: Token): token is Extract<Token, { kind: "comment" | "ifOpen" | "else" | "ifClose" | "partial" }> {
+  return token.kind === "comment" || token.kind === "ifOpen" || token.kind === "else" || token.kind === "ifClose" || token.kind === "partial";
+}
+
+function standaloneBounds(token: { start: number; end: number }, source: string): { before: string; after: string; hasNewline: boolean } | undefined {
+  const lineStart = token.start === 0 ? 0 : source.lastIndexOf("\n", token.start - 1) + 1;
+  const before = source.slice(lineStart, token.start);
+  if (!HORIZONTAL_SPACE.test(before)) return undefined;
+
+  const nlIndex = source.indexOf("\n", token.end);
+  const after = source.slice(token.end, nlIndex === -1 ? source.length : nlIndex);
+  if (!HORIZONTAL_SPACE.test(after)) return undefined;
+
+  return { before, after, hasNewline: nlIndex !== -1 };
+}
+
+function applyStandalone(tokens: Token[], index: number, bounds: { before: string; after: string; hasNewline: boolean }): void {
+  const prev = tokens[index - 1];
+  if (prev?.kind === "text" && bounds.before.length > 0) {
+    prev.value = prev.value.slice(0, prev.value.length - bounds.before.length);
+  }
+  const next = tokens[index + 1];
+  const consumeAfter = bounds.after.length + (bounds.hasNewline ? 1 : 0);
+  if (next?.kind === "text" && consumeAfter > 0) {
+    next.value = next.value.slice(consumeAfter);
+  }
+  const token = tokens[index]!;
+  if (token.kind === "partial") {
+    token.standalone = true;
+    token.indent = bounds.before;
+    token.newline = bounds.hasNewline ? "\n" : "";
+  }
+}
+
+function stripStandaloneLines(tokens: Token[], source: string): void {
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (!isStandaloneCandidate(token)) continue;
+    const bounds = standaloneBounds(token, source);
+    if (bounds) applyStandalone(tokens, i, bounds);
+  }
+}
+
+interface IfFrame {
+  name: string;
+  line: number;
+  thenNodes: AstNode[];
+  elseNodes: AstNode[] | null;
+}
+
+function buildAst(promptName: string, tokens: Token[]): ParsedPrompt {
+  const root: AstNode[] = [];
+  const partials: string[] = [];
+  const stack: IfFrame[] = [];
+
+  const target = (): AstNode[] => {
+    const frame = stack[stack.length - 1];
+    if (!frame) return root;
+    return frame.elseNodes ?? frame.thenNodes;
+  };
+
+  for (const token of tokens) {
+    switch (token.kind) {
+      case "comment":
+        break;
+      case "text":
+        if (token.value.length > 0) target().push({ kind: "text", value: token.value });
+        break;
+      case "value":
+        target().push({ kind: "value", name: token.name, line: token.line });
+        break;
+      case "partial":
+        partials.push(token.name);
+        target().push({
+          kind: "partial",
+          name: token.name,
+          standalone: token.standalone,
+          indent: token.indent,
+          newline: token.newline,
+        });
+        break;
+      case "ifOpen":
+        stack.push({ name: token.name, line: token.line, thenNodes: [], elseNodes: null });
+        break;
+      case "else": {
+        const frame = stack[stack.length - 1];
+        if (!frame || frame.elseNodes !== null) {
+          throw new Error(`prompt ${promptName}, line ${token.line}: {{else}} outside an {{#if}}`);
+        }
+        frame.elseNodes = [];
+        break;
+      }
+      case "ifClose": {
+        const frame = stack.pop();
+        if (!frame) {
+          throw new Error(`prompt ${promptName}, line ${token.line}: {{/if}} closes no {{#if}}`);
+        }
+        target().push({
+          kind: "if",
+          name: frame.name,
+          line: frame.line,
+          thenBranch: frame.thenNodes,
+          elseBranch: frame.elseNodes ?? [],
+        });
+        break;
+      }
+    }
+  }
+
+  const unclosed = stack[stack.length - 1];
+  if (unclosed) {
+    throw new Error(`prompt ${promptName}: {{#if ${unclosed.name}}} is never closed`);
+  }
+
+  return { nodes: root, partials };
+}
+
+function parseTemplate(promptName: string, source: string): ParsedPrompt {
+  const tokens = tokenize(promptName, source);
+  stripStandaloneLines(tokens, source);
+  return buildAst(promptName, tokens);
+}
+
+function snapshotDirectory(dir: string, prefix: string, out: Map<string, string>): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      snapshotDirectory(fullPath, nextPrefix, out);
+    } else if (entry.isFile() && entry.name.endsWith(".md")) {
+      const stem = entry.name.slice(0, -3);
+      const name = prefix ? `${prefix}/${stem}` : stem;
+      if (PROMPT_NAME_PATTERN.test(name)) {
+        const text = readFileSync(fullPath, "utf8").replace(/\r\n/g, "\n");
+        out.set(name, text);
+      }
+    }
+  }
 }
 
 function stripTrailingNewline(text: string): string {
   return text.endsWith("\n") ? text.slice(0, -1) : text;
 }
 
-function validateValues(promptName: string, needed: ReadonlyMap<string, PromptValueKind>, supplied: PromptValues): void {
-  for (const [key, kind] of needed) {
-    if (!Object.hasOwn(supplied, key) || supplied[key] === undefined) {
-      const prefix = kind === "flag" ? "#if " : "";
-      throw new Error(`prompt ${promptName}: no value for {{${prefix}${key}}}`);
-    }
-    const val = supplied[key];
-    if (kind === "flag" && typeof val !== "boolean") {
-      throw new Error(`prompt ${promptName}: ${key} is a flag, a boolean - given a ${typeof val}`);
-    }
-    if (kind === "text" && typeof val !== "string") {
-      throw new Error(`prompt ${promptName}: ${key} is a text, a string - given a ${typeof val}`);
-    }
+function recordValue(
+  rootName: string,
+  chain: readonly string[],
+  seen: Map<string, PromptValueKind>,
+  ref: { name: string; kind: PromptValueKind; line: number },
+): void {
+  const existing = seen.get(ref.name);
+  if (existing === undefined) {
+    seen.set(ref.name, ref.kind);
+    return;
   }
-  for (const key of Object.keys(supplied)) {
-    if (!needed.has(key)) {
+  if (existing !== ref.kind) {
+    const lineLoc = `line ${ref.line}`;
+    const loc = chain.length > 1 ? `${lineLoc}, through ${chain.slice(1).join(" > ")}` : lineLoc;
+    throw new Error(`prompt ${rootName}, ${loc}: ${ref.name} is used both as a text and as a flag`);
+  }
+}
+
+function validateRequiredValue(promptName: string, key: string, kind: PromptValueKind, values: PromptValues): void {
+  if (!Object.hasOwn(values, key) || values[key] === undefined) {
+    const prefix = kind === "flag" ? "#if " : "";
+    throw new Error(`prompt ${promptName}: no value for {{${prefix}${key}}}`);
+  }
+  const actual = values[key];
+  const expectedType = kind === "flag" ? "boolean" : "string";
+  if (typeof actual !== expectedType) {
+    const expectedLabel = kind === "flag" ? "flag, a boolean" : "text, a string";
+    throw new Error(`prompt ${promptName}: ${key} is a ${expectedLabel} - given a ${typeof actual}`);
+  }
+}
+
+function validateRenderValues(promptName: string, required: ReadonlyMap<string, PromptValueKind>, values: PromptValues): void {
+  for (const [key, kind] of required) {
+    validateRequiredValue(promptName, key, kind, values);
+  }
+  for (const key of Object.keys(values)) {
+    if (!required.has(key)) {
       throw new Error(`prompt ${promptName}: given ${key}, which it does not use`);
     }
   }
 }
 
-/** The prompts in the folder `dir` - a path, or a `file:` URL - each read and parsed once. */
+/** Read the entire folder once, including partials a rare failure might first use hours later. */
 export function promptLibrary(dir: string | URL): PromptLibrary {
-  const base = asDirectoryUrl(dir);
-  const cache = new Map<string, ParsedPrompt>();
+  const rootDir = typeof dir === "string" ? dir : fileURLToPath(dir);
+  const sources = new Map<string, string>();
+  snapshotDirectory(rootDir, "", sources);
+  const parsedCache = new Map<string, ParsedPrompt>();
 
-  function load(name: string): ParsedPrompt {
-    assertPromptName(name);
-    const cached = cache.get(name);
+  const getParsed = (name: string): ParsedPrompt => {
+    assertValidPromptName(name);
+    const cached = parsedCache.get(name);
     if (cached) return cached;
-    const raw = readFileSync(new URL(`${name}.md`, base), "utf8").replace(/\r\n/g, "\n");
-    const parsed = parsePrompt(name, raw);
-    cache.set(name, parsed);
+    const source = sources.get(name);
+    if (source === undefined) {
+      throw new Error(`prompt ${name}: missing from the prompt snapshot`);
+    }
+    const parsed = parseTemplate(name, source);
+    parsedCache.set(name, parsed);
     return parsed;
-  }
+  };
 
-  function collectFromNodes(rootName: string, nodes: Node[], found: Map<string, PromptValueKind>, chain: string[], through: string | undefined): void {
+  const collectFromNodes = (rootName: string, nodes: readonly AstNode[], chain: readonly string[], seen: Map<string, PromptValueKind>): void => {
     for (const node of nodes) {
-      if (node.kind === "text") continue;
-      const loc = through ?? `line ${node.line}`;
       if (node.kind === "value") {
-        recordKind(rootName, found, node.name, "text", loc);
+        recordValue(rootName, chain, seen, { name: node.name, kind: "text", line: node.line });
       } else if (node.kind === "if") {
-        recordKind(rootName, found, node.flag, "flag", loc);
-        collectFromNodes(rootName, node.then, found, chain, through);
-        if (node.else) collectFromNodes(rootName, node.else, found, chain, through);
-      } else {
+        recordValue(rootName, chain, seen, { name: node.name, kind: "flag", line: node.line });
+        collectFromNodes(rootName, node.thenBranch, chain, seen);
+        collectFromNodes(rootName, node.elseBranch, chain, seen);
+      } else if (node.kind === "partial") {
         if (chain.includes(node.name)) {
-          throw new Error(`prompt ${node.name} includes itself: ${[...chain, node.name].join(" > ")}`);
+          const fullChain = [...chain, node.name].join(" > ");
+          throw new Error(`prompt ${node.name} includes itself: ${fullChain}`);
         }
-        const partial = load(node.name);
-        collectFromNodes(rootName, partial.nodes, found, [...chain, node.name], `${loc}, through ${node.name}`);
+        const child = getParsed(node.name);
+        collectFromNodes(rootName, child.nodes, [...chain, node.name], seen);
       }
     }
-  }
+  };
 
-  function renderPartial(node: Extract<Node, { kind: "partial" }>, values: PromptValues): string {
-    const expanded = stripTrailingNewline(renderNodes(load(node.name).nodes, values));
-    if (node.indent === undefined) return expanded;
-    if (expanded.length === 0) return "";
-    return `${expanded.replace(/^/gm, node.indent)}${node.eol ?? ""}`;
-  }
+  const collectValues = (name: string): Map<string, PromptValueKind> => {
+    const parsed = getParsed(name);
+    const seen = new Map<string, PromptValueKind>();
+    collectFromNodes(name, parsed.nodes, [name], seen);
+    return seen;
+  };
 
-  function renderNode(node: Node, values: PromptValues): string {
-    switch (node.kind) {
-      case "text":
-        return node.text;
-      case "value":
-        return values[node.name] as string;
-      case "if": {
-        const branch = values[node.flag] ? node.then : node.else;
-        return branch ? renderNodes(branch, values) : "";
-      }
-      case "partial":
-        return renderPartial(node, values);
-    }
-  }
+  const renderPartial = (node: Extract<AstNode, { kind: "partial" }>, values: PromptValues): string => {
+    const child = getParsed(node.name);
+    const expanded = stripTrailingNewline(renderNodes(child.nodes, values));
+    if (!node.standalone) return expanded;
+    return expanded.length > 0 ? `${expanded.replace(/^/gm, node.indent)}${node.newline}` : "";
+  };
 
-  function renderNodes(nodes: Node[], values: PromptValues): string {
+  const renderNodes = (nodes: readonly AstNode[], values: PromptValues): string => {
     let out = "";
     for (const node of nodes) {
-      out += renderNode(node, values);
+      if (node.kind === "text") out += node.value;
+      else if (node.kind === "value") out += values[node.name] as string;
+      else if (node.kind === "if") out += renderNodes(values[node.name] === true ? node.thenBranch : node.elseBranch, values);
+      else out += renderPartial(node, values);
     }
     return out;
-  }
+  };
 
-  function values(name: string): ReadonlyMap<string, PromptValueKind> {
-    const parsed = load(name);
-    const found = new Map<string, PromptValueKind>();
-    collectFromNodes(name, parsed.nodes, found, [name], undefined);
-    return found;
-  }
-
-  function partials(name: string): string[] {
-    return [...load(name).partials];
-  }
-
-  function render(name: string, supplied: PromptValues = {}): string {
-    const needed = values(name);
-    validateValues(name, needed, supplied);
-    return stripTrailingNewline(renderNodes(load(name).nodes, supplied));
-  }
-
-  return { render, values, partials };
+  return {
+    render(name: string, values: PromptValues = {}): string {
+      const required = collectValues(name);
+      validateRenderValues(name, required, values);
+      const parsed = getParsed(name);
+      return stripTrailingNewline(renderNodes(parsed.nodes, values));
+    },
+    values(name: string): ReadonlyMap<string, PromptValueKind> {
+      return collectValues(name);
+    },
+    partials(name: string): string[] {
+      return [...getParsed(name).partials];
+    },
+  };
 }
 
-const bundled = promptLibrary(DEFAULT_PROMPTS_URL);
+function openBundled(): PromptLibrary {
+  try {
+    return promptLibrary(BUNDLED_DIR_URL);
+  } catch (error) {
+    throw new PromptError(error);
+  }
+}
+
+const bundled = openBundled();
 
 /** The prompt `name` in `genome/prompts`, rendered with `values`: every value it uses, and none it does not. */
 export function formatPrompt(name: string, values?: PromptValues): string {
-  return bundled.render(name, values);
+  try {
+    return bundled.render(name, values);
+  } catch (error) {
+    throw new PromptError(error);
+  }
 }
 
 /** The values the prompt `name` in `genome/prompts` needs, by name. */
@@ -351,7 +447,7 @@ export function promptValues(name: string): ReadonlyMap<string, PromptValueKind>
   return bundled.values(name);
 }
 
-/** The prompts the prompt `name` in `genome/prompts` includes. */
+/** The prompts the prompt `name` includes. */
 export function promptPartials(name: string): string[] {
   return bundled.partials(name);
 }

@@ -1624,6 +1624,7 @@ export interface SessionOverrides {
     harnessModel?: string;
     // (undocumented)
     judgeModel?: string;
+    mementoSearch?: boolean;
     minimal?: boolean;
     // (undocumented)
     mutationTesting?: boolean;
@@ -1666,6 +1667,7 @@ export type SettingValues = {
     review: boolean;
     "experimental.minimal": boolean;
     "experimental.agent-testing": boolean;
+    "experimental.memento-search": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;

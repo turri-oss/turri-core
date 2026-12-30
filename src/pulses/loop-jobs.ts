@@ -7,6 +7,7 @@ import {
   readRecord,
   isOneCodebase,
   copyBaseCode,
+  refreshBaseFolder,
   seedFromBaseFolder,
   readTakeOut,
   ignoredOutputs,
@@ -268,6 +269,8 @@ export function pulseStarter(options: LoopOptions, discard: (entry: ChainEntry, 
           if (refusal !== undefined) return refusal;
         }
         initialiseCodebase(state, tip);
+        // The default runner picks up additions inside its unit of work, after recovering any interrupted pulse.
+        if (!conformance && run !== defaultRunner) refreshBaseFolder(tip.buildDir, tip.plainFile);
         // A rebuild from scratch under way in a `build-into:` folder: the old code is out of every pulse's reach, the
         // conformance agent's too, until its last pulse lands (a code pulse seals it itself, as it builds).
         const unseal =

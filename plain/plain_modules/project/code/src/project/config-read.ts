@@ -1,18 +1,12 @@
-// :Project:
+// Typed single-file YAML configuration reader with racy-mtime caching.
 // func-id: read-settings-file
-
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { RACY_MS } from "./config-files.ts";
-import { readConfigMapping } from "./config-mapping.ts";
+import { parseConfigDocument } from "./config-mapping.ts";
 import { modelChoice, modelsSetting, turnLimitSetting } from "./config-models.ts";
-import {
-  text,
-  type ProjectConfig,
-  type PulseMode,
-  type SentinelSetting,
-} from "./config-schema.ts";
+import { text, type ProjectConfig, type PulseMode, type SentinelSetting } from "./config-schema.ts";
 
-const MAX_FILE_CACHE = 64;
+const FILE_CACHE_LIMIT = 64;
 
 interface FileCacheEntry {
   stamp: string;
@@ -27,102 +21,109 @@ function bool(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
-function intMin(value: unknown, min: number): number | undefined {
+function intAtLeast(value: unknown, min: number): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value >= min ? value : undefined;
+}
+
+function compactAtSetting(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isInteger(value)) return undefined;
+  return value === 0 || value >= 1000 ? value : undefined;
 }
 
 function positiveNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-function sentinelValue(value: unknown): SentinelSetting | undefined {
-  if (typeof value === "boolean") return value;
-  return value === "ask" ? "ask" : undefined;
+function sentinelSetting(value: unknown): SentinelSetting | undefined {
+  return typeof value === "boolean" || value === "ask" ? value : undefined;
 }
 
-function runOnValue(value: unknown): "copy" | "in-place" | undefined {
-  return value === "copy" || value === "in-place" ? value : undefined;
-}
-
-function pulseModeValue(value: unknown): PulseMode | undefined {
+function pulseModeSetting(value: unknown): PulseMode | undefined {
   return value === "auto" || value === "module" ? value : undefined;
 }
 
-function verbatimStrings(value: unknown): string[] | undefined {
+function runOnSetting(value: unknown): "copy" | "in-place" | undefined {
+  return value === "copy" || value === "in-place" ? value : undefined;
+}
+
+function trimmedList(value: unknown, allowSingle = false): string[] | undefined {
+  if (allowSingle && typeof value === "string") {
+    const one = text(value);
+    return one ? [one] : [];
+  }
+  if (!Array.isArray(value)) return undefined;
+  const result: string[] = [];
+  for (const item of value) {
+    const trimmed = text(item);
+    if (trimmed !== undefined) result.push(trimmed);
+  }
+  return result;
+}
+
+function rawStringList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function trimmedStrings(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.map((item) => text(item)).filter((item): item is string => item !== undefined);
-}
-
-function stringOrList(value: unknown): string[] {
-  const single = text(value);
-  if (single !== undefined) return [single];
-  return trimmedStrings(value) ?? [];
-}
-
-function agentEnvValue(value: unknown): ProjectConfig["agentEnv"] {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  const files = stringOrList(record.files);
-  const vars = stringOrList(record.vars);
+function agentEnvSetting(value: unknown): ProjectConfig["agentEnv"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const obj = value as Record<string, unknown>;
+  const files = trimmedList(obj.files, true) ?? [];
+  const vars = trimmedList(obj.vars, true) ?? [];
   return files.length > 0 || vars.length > 0 ? { files, vars } : undefined;
 }
 
-function normalizeKeys(values: Record<string, unknown>): Record<string, unknown> {
-  const normalized: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(values)) {
-    normalized[key.replace(/_/g, "-")] = value;
-  }
-  return normalized;
+function experimentalSetting(value: unknown): ProjectConfig["experimental"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const obj = value as Record<string, unknown>;
+  const result: NonNullable<ProjectConfig["experimental"]> = {};
+  if (typeof obj.minimal === "boolean") result.minimal = obj.minimal;
+  if (typeof obj["agent-testing"] === "boolean") result.agentTesting = obj["agent-testing"];
+  if (typeof obj["memento-search"] === "boolean") result.mementoSearch = obj["memento-search"];
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 function parseMapping(raw: Record<string, unknown>): ProjectConfig {
-  const v = normalizeKeys(raw);
+  const normalized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    normalized[key.replace(/_/g, "-")] = value;
+  }
   return {
-    module: text(v.module),
-    harnessModel: modelChoice(v["harness-model"]),
-    codingModel: modelChoice(v["coding-model"] ?? v.model),
-    judgeModel: modelChoice(v["judge-model"]),
-    review: bool(v.review),
-    mutationTesting: bool(v["mutation-testing"]),
-    allowToStopJobs: bool(v["allow-to-stop-jobs"]),
-    launchAfterPulse: bool(v["launch-after-pulse"]),
-    sentinel: sentinelValue(v.sentinel),
-    testDir: text(v["test-dir"]),
-    conformanceTests: bool(v["conformance-tests"]),
-    captureConformance: bool(v["capture-conformance"]),
-    baseFolder: text(v["base-folder"]),
-    buildInto: text(v["build-into"]),
-    captureFrom: text(v["capture-from"]),
-    unittestsScript: text(v["unittests-script"]),
-    conformanceTestsScript: text(v["conformance-tests-script"]),
-    prepareEnvironmentScript: text(v["prepare-environment-script"]),
-    testingScriptsRunOn: runOnValue(v["testing-scripts-run-on"]),
-    parallelJobs: intMin(v["parallel-jobs"], 1),
-    rulesOff: verbatimStrings(v["rules-off"]),
-    compactAt: intMin(v["compact-at"], 1000),
-    pulseMode: pulseModeValue(v["pulse-mode"]),
-    maxSpecsPerPulse: intMin(v["max-specs-per-pulse"], 1),
-    maxLinesPerPulse: intMin(v["max-lines-per-pulse"], 1),
-    agentEnv: agentEnvValue(v["agent-env"]),
-    toolchains: trimmedStrings(v.toolchains),
-    ledgerKeep: intMin(v["ledger-keep"], 0),
-    debug: bool(v.debug),
-    cacheKeep: intMin(v["cache-keep"], 0),
-    models: modelsSetting(v.models),
-    turnLimit: turnLimitSetting(v["turn-limit"]),
-    commandTimeout: positiveNumber(v["command-timeout"]),
+    module: text(normalized.module),
+    harnessModel: modelChoice(normalized["harness-model"]),
+    codingModel: modelChoice(normalized["coding-model"]) ?? modelChoice(normalized.model),
+    judgeModel: modelChoice(normalized["judge-model"]),
+    review: bool(normalized.review),
+    experimental: experimentalSetting(normalized.experimental),
+    mutationTesting: bool(normalized["mutation-testing"]),
+    allowToStopJobs: bool(normalized["allow-to-stop-jobs"]),
+    launchAfterPulse: bool(normalized["launch-after-pulse"]),
+    sentinel: sentinelSetting(normalized.sentinel),
+    testDir: text(normalized["test-dir"]),
+    conformanceTests: bool(normalized["conformance-tests"]),
+    captureConformance: bool(normalized["capture-conformance"]),
+    baseFolder: text(normalized["base-folder"]),
+    buildInto: text(normalized["build-into"]),
+    captureFrom: text(normalized["capture-from"]),
+    unittestsScript: text(normalized["unittests-script"]),
+    conformanceTestsScript: text(normalized["conformance-tests-script"]),
+    prepareEnvironmentScript: text(normalized["prepare-environment-script"]),
+    testingScriptsRunOn: runOnSetting(normalized["testing-scripts-run-on"]),
+    parallelJobs: intAtLeast(normalized["parallel-jobs"], 1),
+    rulesOff: rawStringList(normalized["rules-off"]),
+    compactAt: compactAtSetting(normalized["compact-at"]),
+    pulseMode: pulseModeSetting(normalized["pulse-mode"]),
+    maxSpecsPerPulse: intAtLeast(normalized["max-specs-per-pulse"], 1),
+    maxLinesPerPulse: intAtLeast(normalized["max-lines-per-pulse"], 1),
+    agentEnv: agentEnvSetting(normalized["agent-env"]),
+    toolchains: trimmedList(normalized.toolchains),
+    ledgerKeep: intAtLeast(normalized["ledger-keep"], 0),
+    debug: bool(normalized.debug),
+    cacheKeep: intAtLeast(normalized["cache-keep"], 0),
+    models: modelsSetting(normalized.models),
+    turnLimit: turnLimitSetting(normalized["turn-limit"]),
+    commandTimeout: positiveNumber(normalized["command-timeout"]),
   };
-}
-
-function cloneConfig(config: ProjectConfig): ProjectConfig {
-  return structuredClone(config);
 }
 
 /**
@@ -132,27 +133,30 @@ function cloneConfig(config: ProjectConfig): ProjectConfig {
  * the file system's clock - milliseconds on Linux - and to the same size, its stamp would not change.
  */
 export function readConfigFile(path: string): ProjectConfig {
-  let stats: ReturnType<typeof statSync>;
+  let stat: ReturnType<typeof statSync>;
   try {
-    stats = statSync(path);
+    stat = statSync(path);
   } catch {
     return {};
   }
-  if (!stats.isFile()) return {};
-
-  const stamp = `${stats.size}:${stats.mtimeMs}:${stats.ino}`;
+  if (!stat.isFile()) return {};
+  const stamp = `${stat.size}:${stat.mtimeMs}:${stat.ino}`;
   const cached = fileCache.get(path);
-  if (cached && cached.stamp === stamp && cached.mtimeMs < cached.readAt - RACY_MS) {
-    return cloneConfig(cached.config);
+  if (cached && cached.stamp === stamp && stat.mtimeMs < cached.readAt - RACY_MS) {
+    return structuredClone(cached.config);
   }
-
-  const mapping = readConfigMapping(path);
-  const config = mapping ? parseMapping(mapping.values) : {};
-
-  if (fileCache.size >= MAX_FILE_CACHE && !fileCache.has(path)) {
+  let content: string;
+  try {
+    content = readFileSync(path, "utf8");
+  } catch {
+    return {};
+  }
+  const doc = parseConfigDocument(content);
+  const config: ProjectConfig = doc.kind === "mapping" ? parseMapping(doc.values) : {};
+  if (!fileCache.has(path) && fileCache.size >= FILE_CACHE_LIMIT) {
     const oldest = fileCache.keys().next().value;
     if (oldest !== undefined) fileCache.delete(oldest);
   }
-  fileCache.set(path, { stamp, mtimeMs: stats.mtimeMs, readAt: Date.now(), config });
-  return cloneConfig(config);
+  fileCache.set(path, { stamp, mtimeMs: stat.mtimeMs, readAt: Date.now(), config });
+  return structuredClone(config);
 }

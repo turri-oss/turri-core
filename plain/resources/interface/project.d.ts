@@ -257,6 +257,7 @@ export type SettingValues = {
     review: boolean;
     "experimental.minimal": boolean;
     "experimental.agent-testing": boolean;
+    "experimental.memento-search": boolean;
     "mutation-testing": boolean;
     "allow-to-stop-jobs": boolean;
     "launch-after-pulse": boolean;
@@ -305,7 +306,7 @@ export interface Setting {
     effect: Effect;
     /** The words it takes (choice), or the values offered first (number, list). */
     options?: string[];
-    /** The least a number may be. */
+    /** The numeric minimum; compact-at also accepts zero. */
     min?: number;
     /** Set in the project's config.turri.yaml only: a module's config.turri.<module>.yaml does not change it. */
     projectOnly?: boolean;
@@ -391,6 +392,7 @@ export function settingTakes(setting: Setting): string;
  * ~/.turri/config.turri.yaml - as its kind takes it; undefined when it is unset there. A model is read as
  * provider/model-id[:thinking], its turn limit apart. A value its kind cannot take throws `config-invalid`, naming the
  * file and what it takes; a key there is no setting of, `not-found`.
+ * A present compact-at must be numeric zero or an integer of at least 1000; other numbers need only be finite.
  */
 export function readSetting<K extends SettingKey>(projectDir: string, key: K, options?: {
     module?: string;
@@ -411,6 +413,7 @@ export function readGlobalConfigText(): string;
  * What a change does beside setting the value: the files and settings that win over it, said to the person. `module`:
  * written into that module's own file - the project's file is the one it wins over, and nothing over it is said.
  * `options.global`: written into ~/.turri/config.turri.yaml - what this project's own files set over it is said too.
+ * Experimental notices identify the same individual flag, including false, never just its parent block.
  */
 export function overriddenBy(dir: string, text: string, setting: Setting, module?: string, options?: {
     global?: boolean;
@@ -799,7 +802,7 @@ export interface ProjectConfig {
      */
     review?: boolean;
     /** Experimental features, off unless explicitly enabled. */
-    experimental?: { minimal?: boolean; agentTesting?: boolean };
+    experimental?: { minimal?: boolean; agentTesting?: boolean; mementoSearch?: boolean };
     /**
      * Whether the coding agent and the reviewer have can_it_fail: a bug put in the code for one run of the unit tests,
      * to see that a test catches it - on a copy, or in place and put back after. Unset: true.
@@ -879,13 +882,14 @@ export interface ProjectConfig {
      */
     rulesOff?: string[];
     /**
-     * Tokens of conversation - what an agent has done, past its instructions - after which an agent that keeps its
-     * session through a job is compacted between turns. The project's alone. Unset: 100k.
+     * Project-wide extra between-turn threshold in tokens (integer at least 1000).
+     * Zero (default) leaves compaction to pi's native policy alone.
      */
     compactAt?: number;
-    /** The most functional specs the planner puts in one pulse. Unset: 3. A module's own file wins. */
+    // The most functional specs the planner puts in one pulse. Unset: 3. A module's own file wins.
     /** How work is cut into pulses: `auto` (default) or `module` (one whole pulse per module, skipping the planner). */
     pulseMode?: PulseMode;
+    // SDK member intentionally undocumented.
     maxSpecsPerPulse?: number;
     /** The most lines of memento - its functional specs and the definitions they bring - in one pulse; past it, split. Unset: 120. */
     maxLinesPerPulse?: number;
@@ -1018,7 +1022,7 @@ export const DEFAULTS: {
     readonly testingScriptsRunOn: "in-place";
     readonly turnLimit: 120;
     readonly commandTimeout: 120;
-    readonly compactAt: 100000;
+    readonly compactAt: 0;
     readonly maxSpecsPerPulse: 3;
     readonly maxLinesPerPulse: 120;
     readonly ledgerKeep: 100;
@@ -2198,9 +2202,10 @@ export function projectFilesStamp(files: ProjectFiles): string;
 }
 
 // src/project/project-toolchains.ts
-// SDK: all exported declarations
+// SDK: ModuleReqs, projectImplementationReqs, projectImplementationReqsAsync, stackOnMachine, stackOnMachineAsync
 declare module "src/project/project-toolchains.ts" {
-type MachineNeeds = import("./system").MachineNeeds; // src/system/index.ts
+// Bundle reference only: import the shared MachineNeeds type from src/system/index.ts, not a project declaration.
+type MachineNeeds = import("./system").MachineNeeds;
 /**
  * What a project's `.plain` modules need of this machine: their implementation requirements matched against the
  * machine's installed toolchains and versions.

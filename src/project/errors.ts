@@ -1,11 +1,14 @@
+// Coded turri errors and cross-copy recognition.
+// func-id: recognize-project-errors
 import type { TestingStep } from "./testing-steps.ts";
+
+const TURRI_ERROR_MARKER = Symbol.for("turri.error");
 
 /**
  * What turri throws when a call cannot be made as asked - a broken precondition, never an expected outcome (those are
  * returned). A front end tells them apart by `code`, and recognises one with `isTurriError` rather than `instanceof`:
  * a front end and a package it depends on can each have their own copy of turri installed.
  */
-
 export type TurriErrorCode =
   /** A config.turri.yaml that does not parse: nothing is started on it. */
   | "config-invalid"
@@ -31,14 +34,14 @@ export type TurriErrorCode =
   /** Stopped through its signal before it was done. */
   | "aborted";
 
-const BRAND = Symbol.for("turri.error");
+/** The steps of adding tests a module still has to take before its conformance tests can be written. */
+export interface MissingTestingSteps {
+  module: string;
+  /** In the order they are taken: the test reqs, the conformance testing script, the scenarios - those still to take. */
+  steps: TestingStep[];
+}
 
 export class TurriError extends Error {
-  // The brand any copy of turri recognises, on the prototype - kept out of the class's type.
-  static {
-    Object.defineProperty(this.prototype, BRAND, { value: true });
-  }
-
   readonly code: TurriErrorCode;
   /** For `testing-steps`: the module, and the steps of adding tests it still has to take, in their order. */
   readonly testingSteps?: MissingTestingSteps;
@@ -51,15 +54,17 @@ export class TurriError extends Error {
   }
 }
 
-/** The steps of adding tests a module still has to take before its conformance tests can be written. */
-export interface MissingTestingSteps {
-  module: string;
-  /** In the order they are taken: the test reqs, the conformance testing script, the scenarios - those still to take. */
-  steps: TestingStep[];
-}
+Object.defineProperty(TurriError.prototype, TURRI_ERROR_MARKER, {
+  value: true,
+  enumerable: false,
+  writable: false,
+  configurable: false,
+});
 
 /** Whether `error` is a TurriError - from this copy of turri or another - and, given `code`, one with that code. */
 export function isTurriError(error: unknown, code?: TurriErrorCode): error is TurriError {
-  if (typeof error !== "object" || error === null || (error as Record<symbol, unknown>)[BRAND] !== true) return false;
-  return code === undefined || (error as TurriError).code === code;
+  if (typeof error !== "object" || error === null) return false;
+  if ((error as Record<symbol, unknown>)[TURRI_ERROR_MARKER] !== true) return false;
+  if (code !== undefined) return (error as { code?: unknown }).code === code;
+  return true;
 }

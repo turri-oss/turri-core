@@ -25,6 +25,7 @@ interface Task {
 }
 export interface AgentProfile {
   agentTesting?: boolean;
+  mementoSearch?: boolean;
   name: "standard" | "minimal";
   equip(space: { cwd: string; buildDir: string; write: string[]; resourceFolder: string; coding: boolean }): Equipment;
   coding(

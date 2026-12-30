@@ -1,11 +1,9 @@
-// :Project:
+// Configuration file naming, discovery, caching and legacy migration.
 // func-id: [locate-settings, migrate-settings]
-
-import { copyFileSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { writeAtomically } from "../system/index.ts";
-import { readConfigMapping } from "./config-mapping.ts";
+import { parseConfigDocument } from "./config-mapping.ts";
 
 /** turri's settings for a project, in a file of its own: a `config.yaml` beside it may be another tool's. */
 export const CONFIG_FILE = "config.turri.yaml";
@@ -40,7 +38,7 @@ const CURRENT_PATTERN = /^config\.turri(?:\..+)?\.yaml$/;
 const MODULE_PATTERN = /^config\.turri\.(.+)\.yaml$/;
 const LEGACY_MODULE_PATTERN = /^config\.(?!turri(?:\.|$))(.+)\.yaml$/;
 const MIGRATION_FILES = /^config\.turri(\.[^.]+)?\.yaml$/;
-const MAX_DIR_CACHE = 64;
+const DIR_CACHE_LIMIT = 64;
 
 interface DirCacheEntry {
   mtimeMs: number;
@@ -50,6 +48,7 @@ interface DirCacheEntry {
 
 const dirCache = new Map<string, DirCacheEntry>();
 const renamedByRoot = new Map<string, RenamedKey[]>();
+const checkedRoots = new Set<string>();
 
 /**
  * The folder of the person's global config, `~/.turri`: its config.turri.yaml holds what every project of theirs
@@ -57,8 +56,8 @@ const renamedByRoot = new Map<string, RenamedKey[]>();
  * any key of it. `TURRI_HOME` names another folder, as the tests do.
  */
 export function globalConfigDir(): string {
-  const custom = process.env.TURRI_HOME?.trim();
-  return custom ? custom : join(homedir(), ".turri");
+  const fromEnv = process.env.TURRI_HOME?.trim();
+  return fromEnv ? fromEnv : join(homedir(), ".turri");
 }
 
 /**
@@ -80,9 +79,7 @@ export function shownGlobalConfigFile(): string {
   const file = globalConfigFile();
   const home = homedir();
   if (file === home) return "~";
-  if (file.startsWith(`${home}${sep}`) || file.startsWith(`${home}/`)) {
-    return `~${file.slice(home.length)}`;
-  }
+  if (file.startsWith(home + sep)) return `~${file.slice(home.length)}`;
   return file;
 }
 
@@ -98,30 +95,28 @@ export function moduleConfigFile(module: string): string {
  * would not move it (readConfigFile).
  */
 export function namesIn(root: string): string[] {
+  const resolved = resolve(root);
   let mtimeMs: number;
   try {
-    mtimeMs = statSync(root).mtimeMs;
+    mtimeMs = statSync(resolved).mtimeMs;
   } catch {
     return [];
   }
-
-  const cached = dirCache.get(root);
-  if (cached && cached.mtimeMs === mtimeMs && cached.mtimeMs < cached.readAt - RACY_MS) {
+  const cached = dirCache.get(resolved);
+  if (cached && cached.mtimeMs === mtimeMs && mtimeMs < cached.readAt - RACY_MS) {
     return [...cached.names];
   }
-
   let names: string[];
   try {
-    names = readdirSync(root);
+    names = readdirSync(resolved);
   } catch {
     return [];
   }
-
-  if (dirCache.size >= MAX_DIR_CACHE && !dirCache.has(root)) {
+  if (!dirCache.has(resolved) && dirCache.size >= DIR_CACHE_LIMIT) {
     const oldest = dirCache.keys().next().value;
     if (oldest !== undefined) dirCache.delete(oldest);
   }
-  dirCache.set(root, { mtimeMs, readAt: Date.now(), names });
+  dirCache.set(resolved, { mtimeMs, readAt: Date.now(), names });
   return [...names];
 }
 
@@ -145,13 +140,7 @@ export function moduleConfigFileIn(root: string, module: string): string {
 /** Whether a folder holds a project's settings: a config.turri.yaml, a module's file, or the old files. */
 export function hasProjectConfig(root: string): boolean {
   const names = namesIn(root);
-  return names.some(
-    (name) =>
-      name === CONFIG_FILE ||
-      MODULE_PATTERN.test(name) ||
-      name === LEGACY_CONFIG_FILE ||
-      LEGACY_MODULE_PATTERN.test(name),
-  );
+  return names.some((name) => CURRENT_PATTERN.test(name) || name === LEGACY_CONFIG_FILE || LEGACY_MODULE_PATTERN.test(name));
 }
 
 /**
@@ -159,21 +148,19 @@ export function hasProjectConfig(root: string): boolean {
  * config.turri.<module>.yaml - or, while the folder has only the old files, config.yaml and each config.<module>.yaml.
  */
 export function configFilesOf(root: string): string[] {
-  const names = namesIn(root);
-  const legacy = usesLegacyConfig(root);
-  const active = names.filter((name) =>
-    legacy
-      ? name === LEGACY_CONFIG_FILE || LEGACY_MODULE_PATTERN.test(name)
-      : name === CONFIG_FILE || MODULE_PATTERN.test(name),
-  );
-  return active.map((name) => resolve(root, name)).sort();
+  const resolved = resolve(root);
+  const names = namesIn(resolved);
+  const legacy = usesLegacyConfig(resolved);
+  const matched = legacy
+    ? names.filter((name) => name === LEGACY_CONFIG_FILE || LEGACY_MODULE_PATTERN.test(name))
+    : names.filter((name) => CURRENT_PATTERN.test(name));
+  return matched.map((name) => join(resolved, name)).sort();
 }
 
 /** The modules a project folder has config files for, by name. */
 export function moduleConfigsOf(root: string): string[] {
   const names = namesIn(root);
-  const legacy = usesLegacyConfig(root);
-  const pattern = legacy ? LEGACY_MODULE_PATTERN : MODULE_PATTERN;
+  const pattern = usesLegacyConfig(root) ? LEGACY_MODULE_PATTERN : MODULE_PATTERN;
   const modules: string[] = [];
   for (const name of names) {
     const match = pattern.exec(name);
@@ -182,29 +169,32 @@ export function moduleConfigsOf(root: string): string[] {
   return modules.sort();
 }
 
-function renameKeysInFile(root: string, file: string): RenamedKey[] {
-  const path = join(root, file);
-  const mapping = readConfigMapping(path);
-  if (!mapping) return [];
-
-  let updated = mapping.text;
-  const renamed: RenamedKey[] = [];
+function renameKeysInFile(resolved: string, name: string, recorded: RenamedKey[]): void {
+  let content: string;
+  try {
+    content = readFileSync(join(resolved, name), "utf8");
+  } catch {
+    return;
+  }
+  const doc = parseConfigDocument(content);
+  if (doc.kind !== "mapping") return;
+  let updated = content;
+  const applied: RenamedKey[] = [];
   for (const [from, to] of Object.entries(RENAMED_KEYS)) {
-    if (!(from in mapping.values) || to in mapping.values) continue;
-    const escaped = from.replace(/[-]/g, "\\-");
+    if (!(from in doc.values) || to in doc.values) continue;
+    const escaped = from.replace(/-/g, "\\-");
     const pattern = new RegExp(`^${escaped}(?=[ \\t]*:)`, "m");
     if (!pattern.test(updated)) continue;
     updated = updated.replace(pattern, to);
-    renamed.push({ file, from, to });
+    applied.push({ file: name, from, to });
   }
-
-  if (renamed.length === 0) return [];
+  if (applied.length === 0) return;
   try {
-    writeAtomically(path, updated);
-    return renamed;
+    writeFileSync(join(resolved, name), updated, "utf8");
   } catch {
-    return [];
+    return;
   }
+  for (const entry of applied) recorded.push(entry);
 }
 
 /**
@@ -214,40 +204,41 @@ function renameKeysInFile(root: string, file: string): RenamedKey[] {
  * in the project this process.
  */
 export function renameOldKeys(root: string, options: { again?: boolean } = {}): RenamedKey[] {
-  const key = resolve(root);
-  const previous = renamedByRoot.get(key);
-  if (previous && !options.again) return [...previous];
-
-  const collected = previous ? [...previous] : [];
-  for (const file of namesIn(key)) {
-    if (!MIGRATION_FILES.test(file)) continue;
-    collected.push(...renameKeysInFile(key, file));
+  const resolved = resolve(root);
+  if (!options.again && checkedRoots.has(resolved)) {
+    return [...(renamedByRoot.get(resolved) ?? [])];
   }
-  renamedByRoot.set(key, collected);
-  return [...collected];
+  checkedRoots.add(resolved);
+  const recorded = renamedByRoot.get(resolved) ?? [];
+  for (const name of namesIn(resolved)) {
+    if (MIGRATION_FILES.test(name)) {
+      renameKeysInFile(resolved, name, recorded);
+    }
+  }
+  renamedByRoot.set(resolved, recorded);
+  return [...recorded];
 }
 
 export function adoptLegacyConfig(root: string, options: { projectFile?: boolean } = {}): string[] {
   if (!usesLegacyConfig(root)) return [];
-  const names = namesIn(root);
-  const includeProject = options.projectFile !== false;
+  const resolved = resolve(root);
+  const names = namesIn(resolved);
   const written: string[] = [];
-
-  if (includeProject && names.includes(LEGACY_CONFIG_FILE)) {
-    copyFileSync(join(root, LEGACY_CONFIG_FILE), join(root, CONFIG_FILE));
+  if (options.projectFile !== false && names.includes(LEGACY_CONFIG_FILE)) {
+    copyFileSync(join(resolved, LEGACY_CONFIG_FILE), join(resolved, CONFIG_FILE));
     written.push(CONFIG_FILE);
   }
-
-  const modules = moduleConfigsOf(root);
+  const modules: string[] = [];
+  for (const name of names) {
+    const match = LEGACY_MODULE_PATTERN.exec(name);
+    if (match?.[1]) modules.push(match[1]);
+  }
+  modules.sort();
   for (const mod of modules) {
-    const dest = moduleConfigFile(mod);
-    copyFileSync(join(root, `config.${mod}.yaml`), join(root, dest));
-    written.push(dest);
+    const target = moduleConfigFile(mod);
+    copyFileSync(join(resolved, `config.${mod}.yaml`), join(resolved, target));
+    written.push(target);
   }
-
-  if (written.length > 0) {
-    dirCache.delete(root);
-    renameOldKeys(root, { again: true });
-  }
+  if (written.length > 0) renameOldKeys(resolved, { again: true });
   return written;
 }

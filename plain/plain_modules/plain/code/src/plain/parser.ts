@@ -1,4 +1,5 @@
-import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+// Plain module parser: imports, exports, base inheritance, validation and chain assembly.
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   DEFAULT_CONCEPTS,
   extractConceptsFromDefinition,
@@ -6,6 +7,7 @@ import {
   findConceptDefinitionsInPlainSource,
   sortDefinitions,
   validateConcepts,
+  definitionText,
 } from "./concepts.ts";
 import {
   ImportedModuleWithFunctionalitiesError,
@@ -14,15 +16,14 @@ import {
   PlainSyntaxError,
   UnsupportedBase64Content,
 } from "./errors.ts";
-import { addReads, findIn, findLargeBase64Blob, getLoadedTemplates, noteReads, openFrom, readsHold, type Reads } from "./files.ts";
+import { addReads, findIn, findLargeBase64Blob, getLoadedTemplates, isFile, noteReads, openFrom, readsHold, type Reads } from "./files.ts";
 import {
   BASE_DIRECTIVE,
   EXPORTED_CONCEPTS_DIRECTIVE,
   IMPORTS_DIRECTIVE,
-  OUTDATED_FUNCTIONALITY_SYNTAX_HINT,
   PLAIN_SOURCE_FILE_EXTENSION,
   REQUIRED_CONCEPTS_DIRECTIVE,
-  normalizeLineEndings,
+  OUTDATED_FUNCTIONALITY_SYNTAX_HINT,
   readPlainSourceMetadata,
   restoreStrippedLines,
   type FrontmatterPost,
@@ -36,16 +37,17 @@ import {
   BASE_FUNCTIONAL_SPECS,
   DEFINITIONS,
   FUNCTIONAL_REQUIREMENTS,
+  TEST_PLAIN_FILES,
   getFunctionalSpecs,
   getSectionItems,
   type InheritedFunctionalSpecItem,
   type MarshalledPlainSource,
+  type TestPlainFileBinding,
 } from "./memento.ts";
-import { cachedModule, keptForParse, withParseCache, type ParsedModule } from "./parse-cache.ts";
+import { cachedModule, keptForParse } from "./parse-cache.ts";
 import {
   checkNoTestSections,
   countFunctionalities,
-  functionalitiesOf,
   hasFunctionalSpecsSection,
   newPlainSource,
   readSections,
@@ -91,163 +93,172 @@ export interface ParseOptions {
   requireTestPlainFiles?: boolean;
 }
 
-interface CachedFileParse {
-  reads: Reads;
-  result?: PlainFileParseResult;
-  error?: unknown;
-}
+const MAX_SHARED_FILE_CACHE = 500;
+const sharedFileCache = new Map<string, { reads: Reads; result?: PlainFileParseResult; error?: unknown }>();
 
-const MAX_FILE_PARSE_CACHE = 500;
-const fileParseCache = new Map<string, CachedFileParse>();
-
-// :Plain: func-id: parse-module
 export function getFilenameFromModuleName(moduleName: string): string {
-  return moduleName.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? moduleName : `${moduleName}${PLAIN_SOURCE_FILE_EXTENSION}`;
+  return `${moduleName}${PLAIN_SOURCE_FILE_EXTENSION}`;
 }
 
-// :Plain: func-id: parse-module
 export function getModuleNameFromFilename(filename: string): string {
-  const normalized = filename.replace(/\\/g, "/");
-  const name = isAbsolute(filename) ? basename(normalized) : normalized;
-  return name.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? name.slice(0, -PLAIN_SOURCE_FILE_EXTENSION.length) : name;
+  const base = isAbsolute(filename) ? basename(filename) : filename.replace(/^\.\//, "").split(sep).join("/");
+  return base.endsWith(PLAIN_SOURCE_FILE_EXTENSION) ? base.slice(0, -PLAIN_SOURCE_FILE_EXTENSION.length) : base;
 }
 
-// :Plain: func-id: find-files
 export function modulePlainFile(moduleName: string, templateDirs: string[]): string | null {
   if (isStdlibModule(moduleName)) return stdlibModuleFile(moduleName);
   return findIn(templateDirs, getFilenameFromModuleName(moduleName));
 }
 
-// :Plain: func-id: find-files
-export function readModulePlainSource(moduleName: string, templateDirs: string[]): string {
-  if (isStdlibModule(moduleName)) return readStdlibModule(moduleName, templateDirs);
-  const content = openFrom(templateDirs, getFilenameFromModuleName(moduleName));
-  if (content === null) throw new ModuleDoesNotExistError(`Module does not exist (${moduleName}).`);
-  const blob = findLargeBase64Blob(content);
+function checkNoBase64(text: string, moduleName: string): void {
+  const blob = findLargeBase64Blob(text);
   if (blob) {
     throw new UnsupportedBase64Content(
       `Module '${moduleName}' contains a base64-encoded blob (${blob.length} characters) inlined in the memento. ` +
         "This is not supported. Remove the base64 data from the .plain file or if necessary, include the binary file path in the memento.",
     );
   }
+}
+
+export function readModulePlainSource(moduleName: string, templateDirs: string[]): string {
+  if (isStdlibModule(moduleName)) {
+    const content = readStdlibModule(moduleName, templateDirs);
+    checkNoBase64(content, moduleName);
+    return content;
+  }
+  const content = openFrom(templateDirs, getFilenameFromModuleName(moduleName));
+  if (content === null) {
+    throw new ModuleDoesNotExistError(`Module does not exist (${moduleName}).`);
+  }
+  checkNoBase64(content, moduleName);
   return content;
 }
 
-function mergeImportedSections(
-  target: ParsedPlainSource,
-  source: ParsedPlainSource,
-  sourceName: string,
-  sourceImportedFrom: Map<AnyNode, string>,
-  importedFrom: Map<AnyNode, string>,
-): void {
-  for (const heading of ALLOWED_IMPORT_SECTION_HEADINGS) {
-    const sec = sectionOf(source, heading);
-    if (!sec || sec.children.length === 0) continue;
-    if (!target[heading]) target[heading] = { children: [] };
-    const dest = target[heading] as Section;
-    for (const child of sec.children) {
-      dest.children.push(child);
-      importedFrom.set(child, sourceImportedFrom.get(child) ?? sourceName);
+function collectDeclaredConcepts(definitions: Section | null | undefined): Set<string> {
+  const defined = new Set<string>();
+  if (!definitions) return defined;
+  for (const child of definitions.children) {
+    const [declared] = extractConceptsFromDefinition(renderToMarkdown(child));
+    for (const concept of declared) defined.add(concept);
+  }
+  return defined;
+}
+
+function validateDeclaredExports(rawExports: string[], localAndImported: Set<string>, tracedModule: string | undefined): void {
+  if (rawExports.length === 0) return;
+  const subject = tracedModule ? `Module '${tracedModule}'` : "This module";
+
+  for (const entry of rawExports) {
+    const [declared, errors] = extractConceptsFromDefinition(entry);
+    if (errors.length > 0 || declared.length !== 1) {
+      const display = entry.startsWith("- ") ? entry.slice(2) : entry;
+      throw new PlainSyntaxError(`Plain syntax error: ${subject} exports an invalid concept (\`${display}\`). Expected a concept token, e.g. :ConceptName:.`);
+    }
+    const exportedConcept = declared[0]!;
+    if (DEFAULT_CONCEPTS.has(exportedConcept)) {
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${subject} cannot export default concept ${exportedConcept}. Only user-defined concepts can be exported.`,
+      );
+    }
+    if (!localAndImported.has(exportedConcept)) {
+      throw new PlainSyntaxError(
+        `Plain syntax error: ${subject} exports undefined concept ${exportedConcept}. ` +
+          "An exported concept must be defined in this module's definitions or in an imported module; a concept inherited from a base module cannot be re-exported.",
+      );
     }
   }
 }
 
-function mergeLocalSections(target: ParsedPlainSource, localSource: ParsedPlainSource): void {
-  for (const heading of ALLOWED_IMPORT_SECTION_HEADINGS) {
-    const sec = sectionOf(localSource, heading);
-    if (!sec || sec.children.length === 0) continue;
-    if (!target[heading]) target[heading] = { children: [] };
-    (target[heading] as Section).children.push(...sec.children);
-  }
-  if (hasFunctionalSpecsSection(localSource)) {
-    target[FUNCTIONAL_REQUIREMENTS] = functionalitiesOf(localSource);
-  }
-}
-
-function collectDefinedConceptNames(definitions: Section | null | undefined): string[] {
-  if (!definitions) return [];
+function extractRequiredConceptNames(rawRequired: string[]): string[] {
   const names: string[] = [];
-  for (const child of definitions.children) {
-    const [defined] = extractConceptsFromDefinition(renderToMarkdown(child).trim());
-    names.push(...defined);
+  for (const entry of rawRequired) {
+    const [declared] = extractConceptsFromDefinition(entry);
+    if (declared.length > 0) {
+      names.push(...declared);
+    } else {
+      names.push(entry.startsWith("- ") ? entry.slice(2).trim() : entry.trim());
+    }
   }
   return names;
 }
 
-function satisfyRequiredConcepts(required: string[], defined: string[]): string[] {
-  const remaining = [...required];
-  for (const concept of defined) {
-    const idx = remaining.indexOf(concept);
-    if (idx !== -1) remaining.splice(idx, 1);
+function copyImportSections(imp: string, impResult: PlainFileParseResult, sections: Map<string, AnyNode[]>, importedFrom: Map<AnyNode, string>): void {
+  for (const heading of Object.keys(impResult.plainSource)) {
+    if (!ALLOWED_IMPORT_SECTION_HEADINGS.includes(heading)) {
+      throw new PlainSyntaxError(
+        `Plain syntax error: Invalid section heading (\`${heading}\`). Allowed headings: ${ALLOWED_IMPORT_SECTION_HEADINGS.join(", ")}`,
+      );
+    }
+    const impSection = sectionOf(impResult.plainSource, heading);
+    if (!impSection) continue;
+    const bucket = sections.get(heading) ?? [];
+    sections.set(heading, bucket);
+    for (const child of impSection.children) {
+      bucket.push(child);
+      importedFrom.set(child, impResult.importedFrom.get(child) ?? imp);
+    }
+  }
+}
+
+function mergeImportedSections(
+  imports: string[],
+  codeVariables: Record<string, Record<string, string>>,
+  templateDirs: string[],
+  importedModules: string[],
+  modulesTrace: string[],
+): { sections: Map<string, AnyNode[]>; importedFrom: Map<AnyNode, string>; inheritedRequired: string[] } {
+  const sections = new Map<string, AnyNode[]>();
+  const importedFrom = new Map<AnyNode, string>();
+  const inheritedRequired: string[] = [];
+
+  for (const imp of imports) {
+    if (modulesTrace.includes(imp)) {
+      throw new PlainSyntaxError(`Plain syntax error: Circular import detected: ${imp}.`);
+    }
+    if (importedModules.includes(imp)) continue;
+    importedModules.push(imp);
+
+    const impResult = parsePlainFile(imp, codeVariables, templateDirs, importedModules, [...modulesTrace, imp]);
+    if (hasFunctionalSpecsSection(impResult.plainSource)) {
+      throw new ImportedModuleWithFunctionalitiesError(
+        `Module '${imp}' is imported but contains functional specs. ` +
+          "Imported modules may only provide definitions, implementation reqs, and test reqs — " +
+          "use 'base' instead of 'imports' if this module's functionalities should be built on.",
+      );
+    }
+
+    copyImportSections(imp, impResult, sections, importedFrom);
+
+    inheritedRequired.push(...impResult.requiredConcepts);
+  }
+
+  return { sections, importedFrom, inheritedRequired };
+}
+
+function prependImportedSections(plainSource: ParsedPlainSource, importedSections: Map<string, AnyNode[]>): void {
+  for (const [heading, nodes] of importedSections) {
+    const existing = sectionOf(plainSource, heading);
+    if (existing) {
+      existing.children = [...nodes, ...existing.children];
+    } else {
+      plainSource[heading] = { children: [...nodes] };
+    }
+  }
+}
+
+function computeRemainingRequired(ownRequiredRaw: string[], inheritedRequired: string[], definedConcepts: Set<string>, isImported: boolean): string[] {
+  if (isImported && ownRequiredRaw.length === 0) return [];
+  const ownNames = extractRequiredConceptNames(ownRequiredRaw);
+  const combined = [...ownNames, ...inheritedRequired];
+  const remaining: string[] = [];
+  for (const concept of combined) {
+    if (!definedConcepts.has(concept) && !remaining.includes(concept)) {
+      remaining.push(concept);
+    }
   }
   return remaining;
 }
 
-function extractDirectiveConcepts(entries: string[]): string[] {
-  const names: string[] = [];
-  for (const entry of entries) {
-    const [concepts] = extractConceptsFromDefinition(entry);
-    names.push(...concepts);
-  }
-  return names;
-}
-
-function validateExportedConcepts(metadata: Record<string, unknown>, definitions: Section | null | undefined, tracedModule: string | undefined): void {
-  const rawExports = metadata[EXPORTED_CONCEPTS_DIRECTIVE];
-  if (!Array.isArray(rawExports) || rawExports.length === 0) return;
-  const subject = tracedModule ? `Module '${tracedModule}'` : "Module";
-  for (const entry of rawExports as string[]) {
-    const [concepts] = extractConceptsFromDefinition(entry);
-    if (concepts.length === 0) {
-      throw new PlainSyntaxError(`Plain syntax error: ${subject} exports an invalid concept (\`${entry}\`). Expected a concept token, e.g. :ConceptName:.`);
-    }
-    for (const exportedConcept of concepts) {
-      if (DEFAULT_CONCEPTS.has(exportedConcept)) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${subject} cannot export default concept ${exportedConcept}. Only user-defined concepts can be exported.`,
-        );
-      }
-      if (findConceptDefinitionsInPlainSource(exportedConcept, definitions ?? null).length === 0) {
-        throw new PlainSyntaxError(
-          `Plain syntax error: ${subject} exports undefined concept ${exportedConcept}. ` +
-            "An exported concept must be defined in this module's definitions or in an imported module; a concept inherited from a base module cannot be re-exported.",
-        );
-      }
-    }
-  }
-}
-
-interface ImportContext {
-  codeVariables: Record<string, Record<string, string>>;
-  templateDirs: string[];
-  importedModules: string[];
-  modulesTrace: string[];
-  plainSource: ParsedPlainSource;
-  importedFrom: Map<AnyNode, string>;
-}
-
-function processImports(imports: string[], ctx: ImportContext): string[] {
-  const requiredFromImports: string[] = [];
-  for (const imp of imports) {
-    if (ctx.modulesTrace.includes(imp)) {
-      throw new PlainSyntaxError(`Plain syntax error: Circular import detected: ${imp}.`);
-    }
-    if (ctx.importedModules.includes(imp)) continue;
-    ctx.importedModules.push(imp);
-    const impResult = parsePlainFile(imp, ctx.codeVariables, ctx.templateDirs, ctx.importedModules, [...ctx.modulesTrace, imp]);
-    if (hasFunctionalSpecsSection(impResult.plainSource)) {
-      throw new ImportedModuleWithFunctionalitiesError(
-        `Module '${imp}' is imported but contains functional specs. ` +
-          "Imported modules may only provide definitions, implementation reqs, and test reqs — use 'base' instead of 'imports' if this module's functionalities should be built on.",
-      );
-    }
-    mergeImportedSections(ctx.plainSource, impResult.plainSource, imp, impResult.importedFrom, ctx.importedFrom);
-    requiredFromImports.push(...impResult.requiredConcepts);
-  }
-  return requiredFromImports;
-}
-
-// :Plain: func-id: import-templates
 export function parsePlainSource(
   plainSourceText: string,
   codeVariables: Record<string, Record<string, string>>,
@@ -256,40 +267,39 @@ export function parsePlainSource(
   modulesTrace: string[],
   moduleName?: string,
 ): PlainFileParseResult {
-  const plainSourceObj = readPlainSourceMetadata(plainSourceText, moduleName);
-  const imports = (plainSourceObj.metadata[IMPORTS_DIRECTIVE] as string[] | undefined) ?? [];
-  const baseModules = (plainSourceObj.metadata[BASE_DIRECTIVE] as string[] | undefined) ?? [];
-  const declaredRequired = (plainSourceObj.metadata[REQUIRED_CONCEPTS_DIRECTIVE] as string[] | undefined) ?? [];
+  const tracedModule = moduleName ?? modulesTrace[modulesTrace.length - 1];
+  const plainSourceObj = readPlainSourceMetadata(plainSourceText, tracedModule);
+  const [, loadedTemplates] = getLoadedTemplates(templateDirs, plainSourceText, tracedModule);
+  const lineRestored = restoreStrippedLines(plainSourceText, plainSourceObj.content);
+  const renderedText = renderPlainSource(lineRestored, loadedTemplates, codeVariables);
+
+  checkNoTestSections(renderedText, tracedModule);
+  const document = parseMarkdown(renderedText);
+  removeQuotes(document);
+
   const plainSource = newPlainSource();
-  const importedFrom = new Map<AnyNode, string>();
+  readSections(plainSource, document, tracedModule);
+  checkForLinkedResources(plainSource, templateDirs);
 
-  const requiredFromImports = processImports(imports, { codeVariables, templateDirs, importedModules, modulesTrace, plainSource, importedFrom });
+  const imports = (plainSourceObj.metadata[IMPORTS_DIRECTIVE] as string[] | undefined) ?? [];
+  const {
+    sections: importedSections,
+    importedFrom,
+    inheritedRequired,
+  } = mergeImportedSections(imports, codeVariables, templateDirs, importedModules, modulesTrace);
+  prependImportedSections(plainSource, importedSections);
 
-  const restored = restoreStrippedLines(plainSourceText, plainSourceObj.content);
-  const [, loadedTemplates] = getLoadedTemplates(templateDirs, normalizeLineEndings(plainSourceText), moduleName);
-  const rendered = renderPlainSource(restored, loadedTemplates, codeVariables);
-  checkNoTestSections(rendered, moduleName);
+  const definedConcepts = collectDeclaredConcepts(sectionOf(plainSource, DEFINITIONS));
+  const rawExports = (plainSourceObj.metadata[EXPORTED_CONCEPTS_DIRECTIVE] as string[] | undefined) ?? [];
+  validateDeclaredExports(rawExports, definedConcepts, tracedModule);
 
-  const doc = parseMarkdown(rendered);
-  removeQuotes(doc);
-  const localSource = newPlainSource();
-  readSections(localSource, doc, moduleName);
-  checkForLinkedResources(localSource, templateDirs);
-  mergeLocalSections(plainSource, localSource);
-
-  const definedNames = collectDefinedConceptNames(sectionOf(plainSource, DEFINITIONS));
-  const unsatisfiedImported = satisfyRequiredConcepts(requiredFromImports, definedNames);
-  const hasOwnRequired = REQUIRED_CONCEPTS_DIRECTIVE in plainSourceObj.metadata;
-  const ownRequired = hasOwnRequired ? extractDirectiveConcepts(declaredRequired) : [];
-  const isImported = modulesTrace.length > 0;
-  const requiredConcepts = isImported ? (hasOwnRequired ? [...unsatisfiedImported, ...ownRequired] : []) : [...unsatisfiedImported, ...ownRequired];
-
-  validateExportedConcepts(plainSourceObj.metadata, sectionOf(plainSource, DEFINITIONS), moduleName ?? modulesTrace[modulesTrace.length - 1]);
+  const rawRequired = (plainSourceObj.metadata[REQUIRED_CONCEPTS_DIRECTIVE] as string[] | undefined) ?? [];
+  const requiredConcepts = computeRemainingRequired(rawRequired, inheritedRequired, definedConcepts, modulesTrace.length > 1);
+  const baseModules = (plainSourceObj.metadata[BASE_DIRECTIVE] as string[] | undefined) ?? [];
 
   return { plainSource, plainSourceObj, baseModules, requiredConcepts, importedFrom };
 }
 
-// :Plain: func-id: import-templates
 export function parsePlainFile(
   moduleName: string,
   codeVariables: Record<string, Record<string, string>>,
@@ -297,109 +307,87 @@ export function parsePlainFile(
   importedModules: string[],
   modulesTrace: string[],
 ): PlainFileParseResult {
-  const plainSourceText = readModulePlainSource(moduleName, templateDirs);
-  return parsePlainSource(plainSourceText, codeVariables, templateDirs, importedModules, modulesTrace, moduleName);
+  const text = readModulePlainSource(moduleName, templateDirs);
+  return parsePlainSource(text, codeVariables, templateDirs, importedModules, modulesTrace, moduleName);
 }
 
-// :Plain: func-id: reuse-parses
 export function sharedPlainFileParse(moduleName: string, templateDirs: string[]): PlainFileParseResult {
   const key = `${process.cwd()}\0${templateDirs.join("\0")}\0${moduleName}`;
-  return keptForParse(`shared\0${key}`, () => {
-    const cached = fileParseCache.get(key);
+  return keptForParse(`sharedPlainFile\0${key}`, () => {
+    const cached = sharedFileCache.get(key);
     if (cached && readsHold(cached.reads)) {
       addReads(undefined, cached.reads);
       if (cached.error !== undefined) throw cached.error;
-      return cached.result!;
+      return structuredClone(cached.result!);
     }
-    let result: PlainFileParseResult | undefined;
-    let error: unknown;
-    const { reads } = noteReads(() => {
+
+    let caught: unknown;
+    const { value, reads } = noteReads(() => {
       try {
-        result = parsePlainFile(moduleName, {}, templateDirs, [], []);
-      } catch (e) {
-        error = e;
+        return parsePlainFile(moduleName, {}, templateDirs, [], [moduleName]);
+      } catch (err) {
+        caught = err;
+        return undefined;
       }
     });
-    if (fileParseCache.has(key)) fileParseCache.delete(key);
-    if (fileParseCache.size >= MAX_FILE_PARSE_CACHE) {
-      const oldest = fileParseCache.keys().next().value;
-      if (oldest !== undefined) fileParseCache.delete(oldest);
+
+    if (sharedFileCache.size >= MAX_SHARED_FILE_CACHE) {
+      const oldest = sharedFileCache.keys().next().value;
+      if (oldest !== undefined) sharedFileCache.delete(oldest);
     }
-    fileParseCache.set(key, { reads, result, error });
-    if (error !== undefined) throw error;
-    return result!;
+
+    if (caught !== undefined) {
+      sharedFileCache.set(key, { reads, error: caught });
+      throw caught;
+    }
+
+    sharedFileCache.set(key, { reads, result: structuredClone(value!) });
+    return structuredClone(value!);
   });
 }
 
-function addExportNodes(concepts: string[], definitions: Section, seenConcepts: Set<string>, seenNodes: Set<AnyNode>, collected: AnyNode[]): void {
-  for (const concept of concepts) {
-    if (seenConcepts.has(concept) || DEFAULT_CONCEPTS.has(concept)) continue;
-    seenConcepts.add(concept);
-    for (const node of findConceptDefinitionsInPlainSource(concept, definitions)) {
-      if (!seenNodes.has(node)) {
-        seenNodes.add(node);
-        collected.push(node);
-      }
-    }
+function enqueueConceptNodes(concept: string, definitions: Section, seenNodes: Set<AnyNode>, collected: AnyNode[], queue: AnyNode[]): void {
+  for (const node of findConceptDefinitionsInPlainSource(concept, definitions)) {
+    if (seenNodes.has(node)) continue;
+    seenNodes.add(node);
+    collected.push(node);
+    queue.push(node);
   }
 }
 
-// :Plain: func-id: inherit-modules
 export function exportedDefinitionsOf(result: PlainFileParseResult): AnyNode[] {
-  const rawExports = result.plainSourceObj.metadata[EXPORTED_CONCEPTS_DIRECTIVE];
+  const rawExports = (result.plainSourceObj.metadata[EXPORTED_CONCEPTS_DIRECTIVE] as string[] | undefined) ?? [];
   const definitions = sectionOf(result.plainSource, DEFINITIONS) ?? null;
-  if (!Array.isArray(rawExports) || rawExports.length === 0 || !definitions) return [];
+  if (rawExports.length === 0 || !definitions) return [];
 
   const collected: AnyNode[] = [];
   const seenNodes = new Set<AnyNode>();
-  const seenConcepts = new Set<string>();
-  addExportNodes(extractDirectiveConcepts(rawExports as string[]), definitions, seenConcepts, seenNodes, collected);
+  const queue: AnyNode[] = [];
 
-  let cursor = 0;
-  while (cursor < collected.length) {
-    const referenced = extractConceptsFromText(renderToMarkdown(collected[cursor++]!));
-    addExportNodes(referenced, definitions, seenConcepts, seenNodes, collected);
+  for (const entry of rawExports) {
+    const [declared] = extractConceptsFromDefinition(entry);
+    for (const concept of declared) enqueueConceptNodes(concept, definitions, seenNodes, collected, queue);
   }
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const ref of extractConceptsFromText(definitionText(renderToMarkdown(current)))) {
+      if (!DEFAULT_CONCEPTS.has(ref)) enqueueConceptNodes(ref, definitions, seenNodes, collected, queue);
+    }
+  }
+
   return collected;
 }
 
-interface BaseWalkContext {
-  templateDirs: string[];
-  processedBaseModules: string[];
-  exports: Map<string, AnyNode[]>;
-  ancestors: Map<string, Set<string>>;
-}
-
-function collectBaseAncestors(baseModules: string[], modulesTrace: string[], ctx: BaseWalkContext): void {
+function collectAncestors(baseModules: string[], templateDirs: string[], visited: Set<string>): void {
   for (const base of baseModules) {
-    if (modulesTrace.includes(base)) {
-      throw new PlainSyntaxError(`Plain syntax error: Circular base module detected: ${base}.`);
-    }
-    if (ctx.processedBaseModules.includes(base)) continue;
-    const baseResult = sharedPlainFileParse(base, ctx.templateDirs);
-    collectBaseAncestors(baseResult.baseModules, [...modulesTrace, base], ctx);
-    const baseAncestors = new Set<string>();
-    for (const parent of baseResult.baseModules) {
-      baseAncestors.add(parent);
-      for (const grand of ctx.ancestors.get(parent) ?? []) baseAncestors.add(grand);
-    }
-    ctx.ancestors.set(base, baseAncestors);
-    ctx.processedBaseModules.push(base);
-    ctx.exports.set(base, exportedDefinitionsOf(baseResult));
+    if (visited.has(base)) continue;
+    visited.add(base);
+    const parsed = sharedPlainFileParse(base, templateDirs);
+    collectAncestors(parsed.baseModules, templateDirs, visited);
   }
 }
 
-function verifyBaseChainOrder(processedBaseModules: string[], ancestors: Map<string, Set<string>>): void {
-  for (let i = 1; i < processedBaseModules.length; i++) {
-    const prev = processedBaseModules[i - 1]!;
-    const curr = processedBaseModules[i]!;
-    if (!ancestors.get(curr)?.has(prev)) {
-      throw new PlainSyntaxError(`Plain syntax error: There must be a fixed order how base modules are dependent (${curr}).`);
-    }
-  }
-}
-
-// :Plain: defaults: exports=new Map(); func-id: inherit-modules
 export function processBaseModules(
   baseModules: string[],
   templateDirs: string[],
@@ -407,9 +395,30 @@ export function processBaseModules(
   modulesTrace: string[],
   exports: Map<string, AnyNode[]> = new Map(),
 ): AnyNode[] {
-  const ancestors = new Map<string, Set<string>>();
-  collectBaseAncestors(baseModules, modulesTrace, { templateDirs, processedBaseModules, exports, ancestors });
-  verifyBaseChainOrder(processedBaseModules, ancestors);
+  for (const base of baseModules) {
+    if (modulesTrace.includes(base)) {
+      throw new PlainSyntaxError(`Plain syntax error: Circular base module detected: ${base}.`);
+    }
+
+    const baseResult = sharedPlainFileParse(base, templateDirs);
+    processBaseModules(baseResult.baseModules, templateDirs, processedBaseModules, [...modulesTrace, base], exports);
+
+    if (!processedBaseModules.includes(base)) {
+      if (processedBaseModules.length > 0) {
+        const lastProcessed = processedBaseModules[processedBaseModules.length - 1]!;
+        const ancestors = new Set<string>();
+        collectAncestors(baseResult.baseModules, templateDirs, ancestors);
+        if (!ancestors.has(lastProcessed)) {
+          throw new PlainSyntaxError(`Plain syntax error: There must be a fixed order how base modules are dependent (${base}).`);
+        }
+      }
+      processedBaseModules.push(base);
+    }
+
+    if (!exports.has(base)) {
+      exports.set(base, exportedDefinitionsOf(baseResult));
+    }
+  }
 
   const directExports: AnyNode[] = [];
   for (const base of baseModules) {
@@ -418,149 +427,208 @@ export function processBaseModules(
   return directExports;
 }
 
-// :Plain: func-id: inherit-modules
 export function processExportedDefinitions(plainSource: ParsedPlainSource, exportedDefinitions: AnyNode[]): void {
   if (exportedDefinitions.length === 0) return;
-  if (!plainSource[DEFINITIONS]) plainSource[DEFINITIONS] = { children: [] };
-  const section = plainSource[DEFINITIONS] as Section;
-  const existing = new Set(section.children.map((child) => renderToMarkdown(child).trim()));
-  for (const node of exportedDefinitions) {
-    const trimmed = renderToMarkdown(node).trim();
-    if (!existing.has(trimmed)) {
-      existing.add(trimmed);
-      section.children.push(node);
+  let defs = sectionOf(plainSource, DEFINITIONS);
+  if (!defs) {
+    defs = { children: [] };
+    plainSource[DEFINITIONS] = defs;
+  }
+
+  const existingMarkdown = new Set(defs.children.map((node) => renderToMarkdown(node).trim()));
+  for (const def of exportedDefinitions) {
+    const md = renderToMarkdown(def).trim();
+    if (!existingMarkdown.has(md)) {
+      existingMarkdown.add(md);
+      defs.children.push(def);
     }
   }
 }
 
-function readEntryText(plainSourceFileName: string, templateDirs: string[], moduleName: string): { text: string; entryDir: string } {
+function resolveEntryFile(plainSourceFileName: string, templateDirs: string[]): { entryPath: string | null; text: string } {
+  const moduleName = getModuleNameFromFilename(plainSourceFileName);
+  if (isStdlibModule(moduleName)) {
+    return { entryPath: stdlibModuleFile(moduleName), text: readModulePlainSource(moduleName, templateDirs) };
+  }
+
   if (isAbsolute(plainSourceFileName)) {
-    const entryDir = dirname(plainSourceFileName);
-    const text = openFrom([entryDir], basename(plainSourceFileName));
-    if (text === null) {
-      throw new ModuleDoesNotExistError(`Module does not exist (${moduleName}).`);
-    }
-    const blob = findLargeBase64Blob(text);
-    if (blob) {
-      throw new UnsupportedBase64Content(
-        `Module '${moduleName}' contains a base64-encoded blob (${blob.length} characters) inlined in the memento. ` +
-          "This is not supported. Remove the base64 data from the .plain file or if necessary, include the binary file path in the memento.",
-      );
-    }
-    return { text, entryDir };
+    const abs = resolve(plainSourceFileName);
+    const text = openFrom([], abs);
+    if (text === null) throw new ModuleDoesNotExistError(`Module does not exist (${moduleName}).`);
+    checkNoBase64(text, moduleName);
+    return { entryPath: abs, text };
   }
-  const resolved = findIn(templateDirs, plainSourceFileName);
-  const text = readModulePlainSource(moduleName, templateDirs);
-  return { text, entryDir: resolved ? dirname(resolved) : dirname(resolve(plainSourceFileName)) };
+
+  const found = findIn(templateDirs, plainSourceFileName);
+  if (found) {
+    const text = openFrom([], found);
+    if (text !== null) {
+      checkNoBase64(text, moduleName);
+      return { entryPath: found, text };
+    }
+  }
+
+  const localAbs = resolve(plainSourceFileName);
+  if (isFile(localAbs)) {
+    const text = openFrom([], localAbs);
+    if (text !== null) {
+      checkNoBase64(text, moduleName);
+      return { entryPath: localAbs, text };
+    }
+  }
+
+  throw new ModuleDoesNotExistError(`Module does not exist (${moduleName}).`);
 }
 
-function validateParsedModule(result: PlainFileParseResult, moduleName: string, allowNoFunctionalities: boolean): void {
+function parseSingleModuleTree(
+  plainSourceFileName: string,
+  templateDirs: string[],
+  allowNoFunctionalities: boolean,
+): {
+  moduleName: string;
+  entryPath: string | null;
+  marshalled: MarshalledPlainSource;
+  baseModules: string[];
+  processedBases: string[];
+} {
+  if (!plainSourceFileName.endsWith(PLAIN_SOURCE_FILE_EXTENSION)) {
+    const suffix = extname(plainSourceFileName);
+    throw new PlainSyntaxError(`Plain syntax error: Invalid plain file extension: ${suffix}. Expected: ${PLAIN_SOURCE_FILE_EXTENSION}.`);
+  }
+
+  const moduleName = getModuleNameFromFilename(plainSourceFileName);
+  const { entryPath, text } = resolveEntryFile(plainSourceFileName, templateDirs);
+  const codeVariables: Record<string, Record<string, string>> = {};
+  const result = parsePlainSource(text, codeVariables, templateDirs, [], [moduleName], moduleName);
+
   if (result.requiredConcepts.length > 0) {
     throw new PlainSyntaxError(`Plain syntax error: Not all required concepts were defined. Missing required concepts: ${result.requiredConcepts.join(", ")}.`);
   }
-  const hasFuncSection = hasFunctionalSpecsSection(result.plainSource);
-  const funcCount = countFunctionalities(result.plainSource);
+
+  const processedBases: string[] = [];
+  const exported = processBaseModules(result.baseModules, templateDirs, processedBases, []);
+  processExportedDefinitions(result.plainSource, exported);
+
   if (!allowNoFunctionalities) {
-    if (!hasFuncSection) {
+    if (!hasFunctionalSpecsSection(result.plainSource)) {
       throw new MissingFunctionalitiesError(
         `Module '${moduleName}' does not have any functionality specified. At least one functionality is required for regeneration.`,
       );
     }
-    if (funcCount === 0) {
+    if (countFunctionalities(result.plainSource) === 0) {
       throw new PlainSyntaxError(
         `Plain syntax error: Module '${moduleName}' has a '${FUNCTIONAL_REQUIREMENTS}' section without a \`# <func-id>\` heading. ${OUTDATED_FUNCTIONALITY_SYNTAX_HINT}`,
       );
     }
   }
+
   validateFunctionalitiesHaveImplementationReqs(result.plainSource, moduleName, result.baseModules.length > 0);
-}
-
-function collectInheritedSpecs(baseOrder: string[], baseTrees: Map<string, MarshalledPlainSource>): InheritedFunctionalSpecItem[] {
-  const inherited: InheritedFunctionalSpecItem[] = [];
-  const seen = new Set<string>();
-  for (const name of baseOrder) {
-    const tree = baseTrees.get(name);
-    if (!tree) continue;
-    for (const spec of getFunctionalSpecs(tree)) {
-      const key = `${name}\0${spec.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      inherited.push({ ...spec, module: name });
-    }
-  }
-  return inherited;
-}
-
-function parseSingleModule(
-  plainSourceFileName: string,
-  templateDirs: string[],
-  options: ParseOptions,
-  parsedBaseTrees: Map<string, MarshalledPlainSource>,
-): { parsed: ParsedModule; baseOrder: string[]; entryDir: string } {
-  const suffix = extname(plainSourceFileName);
-  if (suffix !== PLAIN_SOURCE_FILE_EXTENSION) {
-    throw new PlainSyntaxError(`Plain syntax error: Invalid plain file extension: ${suffix}. Expected: ${PLAIN_SOURCE_FILE_EXTENSION}.`);
-  }
-  const moduleName = getModuleNameFromFilename(plainSourceFileName);
-  const { text, entryDir } = readEntryText(plainSourceFileName, templateDirs, moduleName);
-  const codeVariables: Record<string, Record<string, string>> = {};
-  const result = parsePlainSource(text, codeVariables, templateDirs, [], [], moduleName);
-
-  const baseOrder: string[] = [];
-  const exportedDefs = processBaseModules(result.baseModules, templateDirs, baseOrder, []);
-  processExportedDefinitions(result.plainSource, exportedDefs);
-  validateParsedModule(result, moduleName, options.allowNoFunctionalities === true);
 
   const marshalled = marshallPlainSource(result.plainSource);
   processCodeVariables(marshalled, codeVariables);
 
   const validationErrors = validateConcepts(marshalled);
   if (validationErrors.length > 0) {
-    const msg = `Found ${validationErrors.length} errors in the plain file:\n${validationErrors.join("\n")}`;
-    throw new PlainSyntaxError(`Plain syntax error: ${msg}`);
+    throw new PlainSyntaxError(`Plain syntax error: Found ${validationErrors.length} errors in the plain file:\n${validationErrors.join("\n")}`);
   }
 
   const defs = getSectionItems(marshalled, DEFINITIONS);
-  if (defs && defs.length > 1) sortDefinitions(defs);
+  if (defs) sortDefinitions(defs);
 
-  for (const baseName of baseOrder) {
-    if (!parsedBaseTrees.has(baseName)) {
-      const baseFile = getFilenameFromModuleName(baseName);
-      const { parsed: baseParsed } = parseSingleModule(baseFile, templateDirs, { allowNoFunctionalities: true }, parsedBaseTrees);
-      parsedBaseTrees.set(baseName, baseParsed[1]);
+  return { moduleName, entryPath, marshalled, baseModules: result.baseModules, processedBases };
+}
+
+function attachInheritedSpecs(entryTree: MarshalledPlainSource, ancestorChain: Array<[string, MarshalledPlainSource]>): void {
+  const inherited: InheritedFunctionalSpecItem[] = [];
+  const seen = new Set<string>();
+
+  for (const [ancestorName, ancestorTree] of ancestorChain) {
+    for (const spec of getFunctionalSpecs(ancestorTree)) {
+      const key = `${ancestorName}\0${spec.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      inherited.push({
+        ...structuredClone(spec),
+        module: ancestorName,
+      });
     }
   }
-  const inherited = collectInheritedSpecs(baseOrder, parsedBaseTrees);
-  if (inherited.length > 0) marshalled[BASE_FUNCTIONAL_SPECS] = inherited;
 
-  return { parsed: [moduleName, marshalled, result.baseModules], baseOrder, entryDir };
+  if (inherited.length > 0) {
+    entryTree[BASE_FUNCTIONAL_SPECS] = inherited;
+  }
 }
 
-// :Plain: defaults: options={}; func-id: parse-module
+function parseChainTrees(
+  plainSourceFileName: string,
+  templateDirs: string[],
+  allowNoFunctionalities: boolean,
+): {
+  chain: Array<[string, MarshalledPlainSource]>;
+  entryPath: string | null;
+  baseModules: string[];
+} {
+  const entry = parseSingleModuleTree(plainSourceFileName, templateDirs, allowNoFunctionalities);
+  const ancestors: Array<[string, MarshalledPlainSource]> = [];
+
+  for (const baseName of entry.processedBases) {
+    const baseParsed = parseSingleModuleTree(getFilenameFromModuleName(baseName), templateDirs, true);
+    ancestors.push([baseName, baseParsed.marshalled]);
+  }
+
+  attachInheritedSpecs(entry.marshalled, ancestors);
+  return {
+    chain: [...ancestors, [entry.moduleName, entry.marshalled]],
+    entryPath: entry.entryPath,
+    baseModules: entry.baseModules,
+  };
+}
+
 export function plainFileParser(plainSourceFileName: string, templateDirs: string[], options: ParseOptions = {}): [string, MarshalledPlainSource, string[]] {
-  const tests = options.testDir !== undefined ? `${resolve(options.testDir)}${options.requireTestPlainFiles === true ? "!" : ""}` : "";
+  const tests = options.testDir ? `${resolve(options.testDir)}${options.requireTestPlainFiles === true ? "!" : ""}` : "";
   const key = `${options.allowNoFunctionalities ? "any" : "regenerable"}\0${process.cwd()}\0${templateDirs.join("\0")}\0${plainSourceFileName}\0${tests}`;
+
   return cachedModule(key, templateDirs, options.testDir, () => {
-    const baseTrees = new Map<string, MarshalledPlainSource>();
-    const { parsed, baseOrder, entryDir } = parseSingleModule(plainSourceFileName, templateDirs, options, baseTrees);
+    const { chain, entryPath, baseModules } = parseChainTrees(plainSourceFileName, templateDirs, options.allowNoFunctionalities === true);
+    const [entryName, entryTree] = chain[chain.length - 1]!;
+
     if (options.testDir !== undefined) {
-      const chain: Array<[string, MarshalledPlainSource]> = [
-        ...baseOrder.map((name): [string, MarshalledPlainSource] => [name, baseTrees.get(name)!]),
-        [parsed[0], parsed[1]],
-      ];
-      const testDirs = chain.map(([name]) => join(options.testDir!, name));
+      const absTestDir = resolve(options.testDir);
+      const entryDir = entryPath ? dirname(entryPath) : process.cwd();
+      const testDirs = chain.map(([name]) => join(absTestDir, name));
       const bound = bindTestPlainFiles(chain, testDirs, templateDirs, entryDir);
-      if (options.requireTestPlainFiles) checkTestPlainFiles(chain, bound);
+      if (options.requireTestPlainFiles) {
+        checkTestPlainFiles(chain, bound);
+      }
+      attachInheritedSpecs(entryTree, chain.slice(0, -1));
+      const bindings: Record<string, TestPlainFileBinding> = {};
+      for (const item of bound) {
+        bindings[item.name] = { module: item.parsed.module, func_id: item.parsed.funcId };
+      }
+      entryTree[TEST_PLAIN_FILES] = bindings;
     }
-    return parsed;
+
+    return [entryName, entryTree, baseModules];
   });
 }
 
-// :Plain: defaults: options={}; func-id: inherit-modules
 export function parseModuleChain(plainSourceFileName: string, templateDirs: string[], options: ParseOptions = {}): Array<[string, MarshalledPlainSource]> {
-  return withParseCache(() => {
-    const baseTrees = new Map<string, MarshalledPlainSource>();
-    const { parsed, baseOrder } = parseSingleModule(plainSourceFileName, templateDirs, options, baseTrees);
-    return [...baseOrder.map((name): [string, MarshalledPlainSource] => [name, baseTrees.get(name)!]), [parsed[0], parsed[1]]];
-  });
+  const { chain, entryPath } = parseChainTrees(plainSourceFileName, templateDirs, options.allowNoFunctionalities === true);
+  if (options.testDir !== undefined) {
+    const absTestDir = resolve(options.testDir);
+    const entryDir = entryPath ? dirname(entryPath) : process.cwd();
+    const testDirs = chain.map(([name]) => join(absTestDir, name));
+    const bound = bindTestPlainFiles(chain, testDirs, templateDirs, entryDir);
+    if (options.requireTestPlainFiles) {
+      checkTestPlainFiles(chain, bound);
+    }
+    const [, entryTree] = chain[chain.length - 1]!;
+    attachInheritedSpecs(entryTree, chain.slice(0, -1));
+    const bindings: Record<string, TestPlainFileBinding> = {};
+    for (const item of bound) {
+      bindings[item.name] = { module: item.parsed.module, func_id: item.parsed.funcId };
+    }
+    entryTree[TEST_PLAIN_FILES] = bindings;
+  }
+  return chain;
 }

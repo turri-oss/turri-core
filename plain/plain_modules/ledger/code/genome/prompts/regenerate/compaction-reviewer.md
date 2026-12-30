@@ -1,0 +1,1 @@
+Keep every problem you raised, review by review, and where each stands now: open, fixed and checked in the code, or declined by the agent that did the work and whether you accepted why. Keep what you have already checked and found right, so it is not checked again. Leave out the diffs and file contents themselves - they can be read again.

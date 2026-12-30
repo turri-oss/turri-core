@@ -1,3 +1,4 @@
+// Public entry point for the plain library.
 export { describeStdlib, isStack, STDLIB_KINDS, stdlibCatalogue, stdlibTemplates, type StdlibKind, type StdlibTemplate } from "./catalogue.ts";
 export {
   conceptBeingTyped,

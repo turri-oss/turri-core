@@ -1,26 +1,126 @@
+// Project-level module checking: config clashes, testing gaps, seed folders and build-into problems.
+// func-id: check-project-modules
 import { readFileSync } from "node:fs";
-import { basename } from "node:path";
-import { configModuleFor } from "./config-module.ts";
-import { testDirOf } from "./config.ts";
-import { conformanceTestsOn } from "./conformance-switch.ts";
-import { checkParsed, checkTargets, failedCheck, type CheckResult } from "./plain-check.ts";
+import { basename, resolve } from "node:path";
 import {
   BASE_DIRECTIVE,
   keptForParse,
-  loadFrontmatter,
-  namesIn,
   PLAIN_SOURCE_FILE_EXTENSION,
   plainFileParser,
+  readPlainSourceMetadata,
   resolveTemplateDirs,
   testedFuncIds,
   type MarshalledPlainSource,
 } from "../plain/index.ts";
 import { missingBaseFolder } from "./base-folder-config.ts";
-import { buildIntoProblem } from "./place.ts";
+import { configModuleFor } from "./config-module.ts";
+import { testDirOf } from "./config.ts";
+import { conformanceTestsOn } from "./conformance-switch.ts";
 import { projectDirOf } from "./paths.ts";
-import { isImportModule } from "./requires-chain.ts";
+import { buildIntoProblem } from "./place.ts";
+import { checkParsed, checkTargets, failedCheck, type CheckResult } from "./plain-check.ts";
+import { isImportModule, projectSources } from "./requires-chain.ts";
 import { testingGap } from "./testing-steps.ts";
-import { projectModules } from "./test-plain-files.ts";
+
+function readBaseNamesOf(file: string): string[] {
+  try {
+    const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    const meta = readPlainSourceMetadata(raw).metadata;
+    const bases = meta[BASE_DIRECTIVE];
+    if (!Array.isArray(bases)) return [];
+    return bases.filter((item): item is string => typeof item === "string").map((ref) => basename(ref.replace(/^\.\//, ""), PLAIN_SOURCE_FILE_EXTENSION));
+  } catch {
+    return [];
+  }
+}
+
+function dependentsMapFor(projectDir: string): { dependents: Map<string, string[]>; files: Map<string, string> } {
+  const key = `baseOf\u0000${resolve(projectDir)}`;
+  return keptForParse(key, () => {
+    const { modules, imports } = projectSources(projectDir);
+    const dependents = new Map<string, string[]>();
+    const files = new Map<string, string>();
+    for (const file of [...imports, ...modules]) {
+      const modName = basename(file, PLAIN_SOURCE_FILE_EXTENSION);
+      files.set(modName, file);
+      for (const base of readBaseNamesOf(file)) {
+        let list = dependents.get(base);
+        if (!list) {
+          list = [];
+          dependents.set(base, list);
+        }
+        list.push(modName);
+      }
+    }
+    return { dependents, files };
+  });
+}
+
+function terminalTipsOf(projectDir: string, moduleName: string): Array<{ moduleName: string; file: string }> {
+  const { dependents, files } = dependentsMapFor(projectDir);
+  const visited = new Set<string>([moduleName]);
+  const tips = new Set<string>();
+
+  const walk = (mod: string): void => {
+    const children = dependents.get(mod) ?? [];
+    if (children.length === 0) {
+      if (mod !== moduleName) tips.add(mod);
+      return;
+    }
+    for (const child of children) {
+      if (visited.has(child)) continue;
+      visited.add(child);
+      walk(child);
+    }
+  };
+
+  walk(moduleName);
+  return [...tips]
+    .sort()
+    .map((name) => ({ moduleName: name, file: files.get(name)! }))
+    .filter((entry) => entry.file !== undefined);
+}
+
+function tipGapText(tipFile: string, templateDirs: string[]): string | undefined {
+  const cacheKey = `testingGap\u0000${resolve(tipFile)}\u0000${templateDirs.join("\u0000")}`;
+  return keptForParse(cacheKey, () => {
+    try {
+      const dirs = resolveTemplateDirs(tipFile, templateDirs);
+      const [modName, tree] = plainFileParser(basename(tipFile), dirs, {
+        allowNoFunctionalities: true,
+        testDir: testDirOf(tipFile),
+        requireTestPlainFiles: false,
+      });
+      return testingGap({ moduleName: modName, plainFile: tipFile, tree })?.text;
+    } catch {
+      return undefined;
+    }
+  });
+}
+
+function testingWarningsFor(projectDir: string, moduleName: string, plainFile: string, tree: MarshalledPlainSource, templateDirs: string[]): string[] {
+  if (!conformanceTestsOn(plainFile)) {
+    const ids = testedFuncIds(tree);
+    if (ids.length === 0) return [];
+    const labels = ids.map((id) => `${moduleName}:${id}`).join(", ");
+    return [
+      `its scenarios are not tested - ${labels}: conformance tests are off (conformance-tests: false, or unset). /conform in the chat turns them on, or conformance-tests: true in config.turri.yaml.`,
+    ];
+  }
+  const tips = terminalTipsOf(projectDir, moduleName);
+  if (tips.length === 0) {
+    const gap = testingGap({ moduleName, plainFile, tree });
+    return gap ? [gap.text] : [];
+  }
+  const warnings: string[] = [];
+  for (const tip of tips) {
+    const text = tipGapText(tip.file, templateDirs);
+    if (text) {
+      warnings.push(`${moduleName}'s conformance tests are written in ${tip.moduleName}, which builds on it: ${text}`);
+    }
+  }
+  return warnings;
+}
 
 /**
  * A module checked in its project - `turri parse`, the chat's `parse`, and the check `regenerate` runs on the module it
@@ -29,26 +129,24 @@ import { projectModules } from "./test-plain-files.ts";
  * with no test reqs, or no conformance testing script - and a base folder that is not there pass it with a warning.
  */
 export function checkModule(file: string, templateDirs: string[] = []): CheckResult {
-  const { result, parsed } = checkParsed(file, templateDirs);
-  if (parsed === undefined) return result;
-  const { path, moduleName, tree, baseModules } = parsed;
+  const checked = checkParsed(file, templateDirs);
+  if (!checked.result.ok || !checked.parsed) return checked.result;
+  const { path: absPath, moduleName, tree, baseModules } = checked.parsed;
   try {
-    // Two config files among its base modules: which one builds it cannot be told.
-    configModuleFor(path);
+    configModuleFor(absPath);
   } catch (error) {
     return failedCheck(file, error);
   }
-  const warnings = testingGapsOf(moduleName, path, tree, projectDirOf(path), templateDirs);
-  // A codebase with no base module starts from its base folder: one named and not there stops its first pulse.
-  const base = baseModules.length === 0 && !isImportModule(path) ? missingBaseFolder(path) : undefined;
-  if (base !== undefined) warnings.push(base);
-  // Built into one folder: one that cannot be is said before a pulse is refused for it.
-  const into = buildIntoProblem(projectDirOf(path));
-  if (into !== undefined) warnings.push(into);
-  // In the order the result is read: what the module is, what it skipped, then its functional specs.
-  if (warnings.length === 0) return result;
-  const { file: checked, ok, moduleName: _name, ...rest } = result;
-  return { file: checked, ok, moduleName, warnings, ...rest };
+  const projectDir = projectDirOf(absPath);
+  const warnings: string[] = [...testingWarningsFor(projectDir, moduleName, absPath, tree, templateDirs)];
+  if (baseModules.length === 0 && !isImportModule(absPath)) {
+    const seedWarning = missingBaseFolder(absPath);
+    if (seedWarning) warnings.push(seedWarning);
+  }
+  const buildWarning = buildIntoProblem(projectDir);
+  if (buildWarning) warnings.push(buildWarning);
+  if (warnings.length === 0) return checked.result;
+  return { ...checked.result, warnings };
 }
 
 /**
@@ -57,81 +155,4 @@ export function checkModule(file: string, templateDirs: string[] = []): CheckRes
  */
 export function checkModules(target: string, templateDirs: string[] = []): CheckResult[] {
   return checkTargets(target, (file) => checkModule(file, templateDirs));
-}
-
-/**
- * The modules of a project whose base chains a module is in and that nothing builds on: the tips its conformance
- * tests are written in, by name with their files. None when nothing builds on it - it is a tip itself.
- */
-function tipsAbove(moduleName: string, projectDir: string): Array<{ name: string; file: string }> {
-  const { modules, baseOf } = keptForParse(`baseOf\0${projectDir}`, () => baseOfIn(projectDir));
-  const tips = new Set<string>();
-  const seen = new Set<string>();
-  const up = (name: string) => {
-    if (seen.has(name)) return;
-    seen.add(name);
-    const above = baseOf.get(name) ?? [];
-    if (above.length === 0 && name !== moduleName) tips.add(name);
-    for (const next of above) up(next);
-  };
-  up(moduleName);
-  return [...tips].sort().flatMap((name) => (modules.has(name) ? [{ name, file: modules.get(name)! }] : []));
-}
-
-/** A project's modules by name, and which modules have each in their base - read once for a whole check of the project. */
-function baseOfIn(projectDir: string): { modules: Map<string, string>; baseOf: Map<string, string[]> } {
-  const modules = projectModules(projectDir);
-  const baseOf = new Map<string, string[]>();
-  for (const [name, file] of modules) {
-    let base: string[] = [];
-    try {
-      base = namesIn(loadFrontmatter(readFileSync(file, "utf8").split("\r\n").join("\n")).metadata[BASE_DIRECTIVE]);
-    } catch {
-      continue;
-    }
-    for (const baseName of base) {
-      const below = basename(baseName.replace(/^\.\//, ""), PLAIN_SOURCE_FILE_EXTENSION);
-      baseOf.set(below, [...(baseOf.get(below) ?? []), name]);
-    }
-  }
-  return { modules, baseOf };
-}
-
-/**
- * The steps of adding tests a module skipped, as warnings. A base module has its conformance tests
- * written in the tips above it, from their test reqs and with their script: it is judged by each of them, which says so.
- */
-function testingGapsOf(moduleName: string, path: string, tree: MarshalledPlainSource, projectDir: string, templateDirs: string[]): string[] {
-  // Conformance tests off: no step of adding them is skipped - and scenarios written are said not to be tested.
-  if (!conformanceTestsOn(path)) {
-    const tested = testedFuncIds(tree);
-    return tested.length > 0
-      ? [
-          `its scenarios are not tested - ${tested.map((funcId) => `${moduleName}:${funcId}`).join(", ")}: conformance tests are off (conformance-tests: false, or unset). /conform in the chat turns them on, or conformance-tests: true in config.turri.yaml.`,
-        ]
-      : [];
-  }
-  const tips = tipsAbove(moduleName, projectDir);
-  if (tips.length === 0) {
-    const gap = testingGap({ moduleName, plainFile: path, tree });
-    return gap !== undefined ? [gap.text] : [];
-  }
-  return tips.flatMap((tip) => {
-    // A tip's gap once for a whole check: every module below it is judged by it.
-    const gap = keptForParse(`testingGap\0${tip.file}\0${templateDirs.join("\0")}`, () => {
-      let tipTree: MarshalledPlainSource;
-      try {
-        [, tipTree] = plainFileParser(basename(tip.file), resolveTemplateDirs(tip.file, templateDirs), {
-          allowNoFunctionalities: true,
-          testDir: testDirOf(tip.file),
-          requireTestPlainFiles: false,
-        });
-      } catch {
-        // A tip that does not parse is reported when it is checked itself.
-        return undefined;
-      }
-      return testingGap({ moduleName: tip.name, plainFile: tip.file, tree: tipTree });
-    });
-    return gap !== undefined ? [`${moduleName}'s conformance tests are written in ${tip.name}, which builds on it: ${gap.text}`] : [];
-  });
 }

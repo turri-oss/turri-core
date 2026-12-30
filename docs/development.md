@@ -122,6 +122,8 @@ Start with `session/contracts.ts` for what a front end can ask and observe. `ses
 
 ## Capturing the core with turri
 
+**Layer 0 is complete.** The six captured libraries - `system`, `plain`, `prompts`, `project`, `context` and `ledger` - and their unit tests are regenerated from the mementos in `plain/`. The chain ends at `ledger.plain`. For changes to any of the six, update the memento and scenarios, regenerate through `ledger.plain` and follow the [verification and adoption workflow](../plain/scripts/README.md).
+
 The goal is to review one piece of code beside its \*\*\*plain, regenerate it and replace that piece alone. The rest of turri must still work with it. A good boundary lets the person explain what the piece promises, which inputs it owns and what can go wrong without following calls through the whole harness.
 
 Start with a small, deterministic capability. For example, `checkNode`, `verdictOf` and `describeChecks` in `system/checks.ts` can be exercised through `system/index.ts`. Keep the host's version lookup outside the verdict rules. A library is a useful starting point, not a requirement to capture all of it in one module. Extract a smaller piece when its contract can stand alone.

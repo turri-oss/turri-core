@@ -1,4 +1,4 @@
-// :Project:
+// Configuration schema types, constants and text helper.
 // func-id: [model-choices, read-settings-file]
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -63,6 +63,8 @@ export interface ProjectConfig {
    * most, the second weighed by the arbiter. false: the work goes on once its tests pass. Unset: false.
    */
   review?: boolean;
+  /** Experimental features, off unless explicitly enabled. */
+  experimental?: { minimal?: boolean; agentTesting?: boolean; mementoSearch?: boolean };
   /**
    * Whether the coding agent and the reviewer have can_it_fail: a bug put in the code for one run of the unit tests,
    * to see that a test catches it - on a copy, or in place and put back after. Unset: true.
@@ -142,8 +144,8 @@ export interface ProjectConfig {
    */
   rulesOff?: string[];
   /**
-   * Tokens of conversation - what an agent has done, past its instructions - after which an agent that keeps its
-   * session through a job is compacted between turns. The project's alone. Unset: 100k.
+   * Project-wide extra between-turn threshold in tokens (integer at least 1000).
+   * Zero (default) leaves compaction to pi's native policy alone.
    */
   compactAt?: number;
   /** How work is cut into pulses: `auto` (default) or `module` (one whole pulse per module, skipping the planner). */
@@ -200,6 +202,7 @@ export const CONFIG_KEYS = {
   codingModel: "coding-model",
   judgeModel: "judge-model",
   review: "review",
+  experimental: "experimental",
   mutationTesting: "mutation-testing",
   allowToStopJobs: "allow-to-stop-jobs",
   launchAfterPulse: "launch-after-pulse",

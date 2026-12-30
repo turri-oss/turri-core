@@ -43,8 +43,8 @@ function describeDriftOf(state: ModuleState, codebase: ChainEntry[]): DriftRepor
   if (renamed !== undefined && renamed.renames.length > 0) report.renames = renamed.renames.map(renameText);
   const from = renamed?.code !== undefined && renamed.code !== null ? codeTree(renamed.code) : builtOf(state);
   const fresh = tip.base === null && !started(tip);
-  // A codebase with no base module starts from its base folder: one changed since, or missing, is said.
-  const base = tip.base === null ? baseFolderDrift(tip.buildDir, tip.plainFile) : undefined;
+  // The live codebase can have inherited its base folder from a module below.
+  const base = baseFolderDrift(tip.buildDir, tip.plainFile, tip.base !== null);
   if (base !== undefined) report.baseFolder = base;
   const code = codeWork(from, memento.tree);
   report.code = code.length === 0 ? null : casesOf(from, code, { fresh, module: tip.moduleName });

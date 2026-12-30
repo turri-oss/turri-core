@@ -18,6 +18,8 @@ imports: [core]
 
 - :Prompts: follows the [compatibility details](resources/annex/prompts.md) and :PromptsCatalogue:. Numbered placeholders in each text fragment stand for successive substitutions.
 
+- :UnitTests: for source and compiled prompt discovery compare realpaths of both reported and expected directories, including aliased temporary roots such as `/var` and `/private/var` on macOS. They also assert the distinct prompt contents loaded by each entry.
+
 - :UnitTests: check the error boundary for bundled startup, inspection and supplied libraries, and first use after replacing a template and deleting its partial in a temporary folder.
 
 ***functional specs***

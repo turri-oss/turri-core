@@ -1,18 +1,14 @@
+// Starter configuration template rendering, global model pair and quick-start file writing.
+// func-id: [render-starter-settings, write-starter-settings]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
-import { readConfigMapping } from "./config-mapping.ts";
+import { readsConfigKey } from "./config-diagnostics.ts";
+import { withSetting, withTopLevelValue } from "./config-edit.ts";
 import { adoptLegacyConfig, CONFIG_FILE, globalConfigDir, globalConfigFile, LEGACY_CONFIG_FILE, shownGlobalConfigFile } from "./config-files.ts";
-import { CONFIG_KEYS, type AgentRole, type ProjectConfig } from "./config-schema.ts";
-import { DEFAULT_COMMAND_TIMEOUT_S } from "./config.ts";
-import { projectModels, ROLE_THINKING } from "./config-models.ts";
+import { parseConfigDocument, readConfigMapping } from "./config-mapping.ts";
+import { formatModelChoice, modelChoice, projectModels, ROLE_THINKING } from "./config-models.ts";
 import { readConfigFile } from "./config-read.ts";
-import { currentValue, withSetting, withTopLevelValue } from "./config-edit.ts";
-
-/**
- * The default `config.turri.yaml` template, its setting defaults, and legacy `config.yaml` key migration - project
- * configuration with no model provider runtime.
- */
 
 /** The three models a config names: the one you talk to, the one that codes, and a strong one for the judging examples. */
 export interface ModelSet {
@@ -22,7 +18,9 @@ export interface ModelSet {
 }
 
 /** The two models given in place of a vendor's - the strong one, the judging examples', the harness model unless named. */
-export type ModelPair = Omit<ModelSet, "strong"> & { strong?: string };
+export type ModelPair = Omit<ModelSet, "strong"> & {
+  strong?: string;
+};
 
 /** The default mix of models used in unconfigured templates. */
 export const DEFAULT_MODEL_SET: ModelSet = {
@@ -46,8 +44,8 @@ export const DEFAULTS = {
   sentinel: "ask",
   testingScriptsRunOn: "in-place",
   turnLimit: 120,
-  commandTimeout: DEFAULT_COMMAND_TIMEOUT_S,
-  compactAt: 100000,
+  commandTimeout: 120,
+  compactAt: 0,
   maxSpecsPerPulse: 3,
   maxLinesPerPulse: 120,
   ledgerKeep: 100,
@@ -60,21 +58,16 @@ export function defaultParallelJobs(cores: number = availableParallelism()): num
   return Math.min(4, Math.max(1, Math.floor(cores / 2)));
 }
 
-/** A config line's text, padded to where its comment starts - at least one space before it. */
-const column = (text: string, width: number) => (text.length >= width ? `${text} ` : text.padEnd(width));
-
-/** A role's commented-out entry: its model, and the thinking it has unless one is named - as turri runs it unset. */
-function role(name: AgentRole, model: string | undefined, comment: string): string {
-  const fields = [...(model !== undefined ? [`model: ${model}`] : []), `thinking: ${ROLE_THINKING[name]}`].join(", ");
-  return `${column(`#   ${name}: { ${fields} }`, 72)}# ${comment}`;
-}
-
-/** The two model lines: the one you talk to thinking medium, the coding one low - their comments in one column. */
-function modelLines(harness: string, coding: string): [string, string] {
-  const harnessLine = `harness-model: ${harness}:${HARNESS_THINKING}`;
-  const codingLine = `coding-model: ${coding}:${ROLE_THINKING.coding}`;
-  const width = Math.max(46, harnessLine.length + 2, codingLine.length + 2);
-  return [`${column(harnessLine, width)}# you talk to it: it writes the memento and plans the work`, `${column(codingLine, width)}# it writes the code`];
+function replaceModelKey(lines: string[], key: string, replacement: string): boolean {
+  const prefix = `${key}:`;
+  const idx = lines.findIndex((line) => line.startsWith(prefix));
+  if (idx === -1) return false;
+  let end = idx;
+  while (end + 1 < lines.length && /^\s+\S/.test(lines[end + 1] ?? "")) {
+    end++;
+  }
+  lines.splice(idx, end - idx + 1, replacement);
+  return true;
 }
 
 /**
@@ -82,30 +75,37 @@ function modelLines(harness: string, coding: string): [string, string] {
  * indented under it, when it is written as a block - replaced where it is, or put at the top when it is not there.
  */
 export function withModels(text: string, lines: [string, string]): string {
-  let out = text.split("\n");
-  const missing: string[] = [];
-  for (const [key, line] of [
-    ["harness-model", lines[0]],
-    ["coding-model", lines[1]],
-  ] as const) {
-    const at = out.findIndex((entry) => entry.startsWith(`${key}:`));
-    if (at === -1) {
-      missing.push(line);
-      continue;
-    }
-    let end = at + 1;
-    while (end < out.length && /^\s+\S/.test(out[end]!)) end += 1;
-    out = [...out.slice(0, at), line, ...out.slice(end)];
-  }
-  return [...missing, ...out].join("\n");
+  const trailing = text.endsWith("\n");
+  const rawLines = text.length > 0 ? text.replace(/\n$/, "").split("\n") : [];
+  const replacedHarness = replaceModelKey(rawLines, "harness-model", lines[0]);
+  const replacedCoding = replaceModelKey(rawLines, "coding-model", lines[1]);
+  const prepend: string[] = [];
+  if (!replacedHarness) prepend.push(lines[0]);
+  if (!replacedCoding) prepend.push(lines[1]);
+  const merged = [...prepend, ...rawLines];
+  return trailing || text.length === 0 ? `${merged.join("\n")}\n` : merged.join("\n");
+}
+
+function padRole(entry: string, description: string): string {
+  const padded = entry.length >= 72 ? `${entry} ` : entry.padEnd(72, " ");
+  return `${padded}# ${description}`;
+}
+
+function roleExampleLine(role: string, fields: string[], description: string): string {
+  return padRole(`#   ${role}: { ${fields.join(", ")} }`, description);
 }
 
 /** Render a full quick-start `config.turri.yaml` for a resolved `ModelSet`. */
 export function formatQuickStartConfig(models: ModelSet): string {
-  const { harness, coding, strong } = models;
-  return [
+  const codingThinking = ROLE_THINKING.coding ?? "low";
+  const strong = models.strong || models.harness;
+  const harnessSetting = `harness-model: ${models.harness}:${HARNESS_THINKING}`;
+  const codingSetting = `coding-model: ${models.coding}:${codingThinking}`;
+  const modelWidth = Math.max(46, Math.max(harnessSetting.length, codingSetting.length) + 2);
+  const lines = [
     "# Any model pi supports works (https://pi.dev): a capable one to talk to, a smaller, cheaper one for the coding.",
-    ...modelLines(harness, coding),
+    `${harnessSetting.padEnd(modelWidth, " ")}# you talk to it: it writes the memento and plans the work`,
+    `${codingSetting.padEnd(modelWidth, " ")}# it writes the code`,
     "# The :level is how hard each thinks - off, minimal, low, medium, high, xhigh or max. The reviews and judges run on the",
     "# coding model but think medium, as models: below shows.",
     "",
@@ -113,17 +113,6 @@ export function formatQuickStartConfig(models: ModelSet): string {
     "# built: change one to change it. The optional ones, which have no value of their own, are commented out - uncomment",
     "# one to use it. docs/config.md has them all.",
     "",
-    ...regenerationDefaults(),
-    "",
-    ...projectPaths,
-    "",
-    ...modelOverrides(harness, coding, strong),
-    "",
-  ].join("\n");
-}
-
-function regenerationDefaults(): string[] {
-  return [
     "# Whether functional specs are conformance tested: black-box tests of the built software against the scenarios of",
     "# their test plain files, run with the whole suite as more lands. They make each change take about twice as long.",
     "# false: none - no scenarios written or tested. /conform in the chat turns them on, or true here.",
@@ -134,10 +123,11 @@ function regenerationDefaults(): string[] {
     "# Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter.",
     `review: ${DEFAULTS.review}`,
     "",
-    "# Experimental: a shorter chat brief and fewer tools for coding and conformance.",
+    "# Experimental: independent switches. Minimal shortens the chat brief and limits coding and conformance tools.",
     "# experimental:",
     "#   minimal: false",
     "#   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts",
+    "#   memento-search: false  # focused task prompts and read-only searchable memento snapshots for coding and conformance agents",
     "",
     "# Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),",
     "# to see that a test catches it - on a copy of the code, or in place and put back after.",
@@ -167,7 +157,7 @@ function regenerationDefaults(): string[] {
     "# How many pulses run at once, on modules that share nothing - half this machine's cores, one to four.",
     `parallel-jobs: ${defaultParallelJobs()}`,
     "",
-    "# Tokens of work an agent holds before it is compacted between turns; at least 1000.",
+    "# Use pi's native compaction (0), or compact earlier between turns after at least 1000 tokens of work.",
     `compact-at: ${DEFAULTS.compactAt}`,
     "",
     "# How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its",
@@ -198,44 +188,47 @@ function regenerationDefaults(): string[] {
     "# the least recently written are removed. 0 keeps none.",
     `cache-keep: ${DEFAULTS.cacheKeep}`,
     "",
+  ];
+  return [...lines, ...optionalStarterLines(models, strong, codingThinking)].join("\n") + "\n";
+}
+
+function optionalStarterLines(models: ModelSet, strong: string, codingThinking: string): string[] {
+  return [
     "# Whether turri keeps what it writes for debugging it: every agent's whole log and session, each pulse's log, the",
     "# test runs' outputs, the agents' temporary files. Off, only what turri reads to work is kept. TURRI_DEBUG=1 for one run.",
     `debug: ${DEFAULTS.debug}`,
-  ];
-}
-
-const projectPaths = [
-  "# The testing scripts, by path from the project root - written here by the skill that writes them. One not named is",
-  "# looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the",
-  "# linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare",
-  "# script, optional, runs on the build before every conformance testing script run.",
-  "# unittests-script: test_scripts/run_unittests_python.sh",
-  "# conformance-tests-script: test_scripts/run_conformance_tests_python.sh",
-  "# prepare-environment-script: test_scripts/prepare_environment_python.sh",
-  "",
-  "# Optional: the .plain file turri regenerate builds when none is named.",
-  "# module: app.plain",
-  "",
-  "# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder",
-  "# per module in it: tests/<module>/<func-id>.plain. Without it, tests.",
-  "# test-dir: tests",
-  "",
-  "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is",
-  "# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.",
-  "# base-folder: existing-app",
-  "",
-  "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
-  "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in",
-  "# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.",
-  "# build-into: ..",
-  "",
-  "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures",
-  "# it, and capture copies resources and recognised development infrastructure into base/, named as base-folder.",
-  "# capture-from: ..",
-];
-
-function modelOverrides(harness: string, coding: string, strong: string): string[] {
-  return [
+    "",
+    "# The testing scripts, by path from the project root - written here by the skill that writes them. One not named is",
+    "# looked for at the root, then in test_scripts/. Each runs the static checks of what it tests - the formatter, the",
+    "# linter, the type checker - with the tests, exiting 80 when the tests pass and only the checks do not. The prepare",
+    "# script, optional, runs on the build before every conformance testing script run.",
+    "# unittests-script: test_scripts/run_unittests_python.sh",
+    "# conformance-tests-script: test_scripts/run_conformance_tests_python.sh",
+    "# prepare-environment-script: test_scripts/prepare_environment_python.sh",
+    "",
+    "# Optional: the .plain file turri regenerate builds when none is named.",
+    "# module: app.plain",
+    "",
+    "# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder",
+    "# per module in it: tests/<module>/<func-id>.plain. Without it, tests.",
+    "# test-dir: tests",
+    "",
+    "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images.",
+    "# turri never writes to this folder. The ***plain can refer to it and link into it.",
+    "# Before the coding agent starts, later code pulses copy new files from the same folder to unused paths.",
+    "# They never overwrite existing files or restore previously copied files removed from the codebase.",
+    "# Regenerate from scratch to pick up edits, deletions or a different base folder.",
+    "# base-folder: existing-app",
+    "",
+    "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code",
+    "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in",
+    "# plain_modules/<module>/code. Not with base-folder, unless capture-from names the same folder: then base-folder is ignored.",
+    "# build-into: ..",
+    "",
+    "# Optional: the codebase this ***plain is captured from - this folder inside it (..). /capture with no path captures",
+    "# it, and capture copies resources and recognised development infrastructure into base/, named as base-folder.",
+    "# capture-from: ..",
+    "",
     "# Optional: the test review of a conformance run, when not on coding-model. A model is provider/id,",
     "# provider/id:thinking, or { model, thinking } - thinking is off, minimal, low, medium, high, xhigh or max.",
     `# judge-model: ${strong}:high`,
@@ -243,105 +236,166 @@ function modelOverrides(harness: string, coding: string, strong: string): string
     "# Optional: each agent role's own model, thinking and turn limit. Without it, every role runs on coding-model and the",
     "# conversation's side on harness-model, each thinking as written here. What an entry leaves out it takes from default.",
     "# models:",
-    `#   default: ${coding}`,
-    `${column(`#   chat: ${harness}`, 72)}# the conversation - as harness-model, which it wins over`,
-    `${column(`#   sentinel: ${harness}`, 72)}# the sentinel: checks every finished pulse and tests what is launched`,
-    role("planner", harness, "cuts the work into pulses"),
-    role("diagnosis", harness, "looks into a pulse that failed for good"),
-    role("launch", coding, "the launch agent: turri launch's, the chat's and launch-after-pulse's"),
-    `${column(`#   coding: { model: ${coding}, thinking: ${ROLE_THINKING.coding}, turn-limit: 180 }`, 72)}# as coding-model, which it wins over`,
-    role("conformance", coding, "writes the conformance tests, and fixes the code they find wrong"),
-    role("reviewer", undefined, "reviews the code and its unit tests"),
-    role("test-reviewer", strong, "reviews the conformance tests - unnamed, on judge-model"),
-    role("arbiter", strong, "weighs a second review"),
-    role("debugger", strong, "a fresh look at tests that keep failing the same way"),
+    `#   default: ${models.coding}`,
+    padRole(`#   chat: ${models.harness}`, "the conversation - as harness-model, which it wins over"),
+    padRole(`#   sentinel: ${models.harness}`, "the sentinel: checks every finished pulse and tests what is launched"),
+    roleExampleLine("planner", [`model: ${models.harness}`, "thinking: medium"], "cuts the work into pulses"),
+    roleExampleLine("diagnosis", [`model: ${models.harness}`, "thinking: medium"], "looks into a pulse that failed for good"),
+    roleExampleLine("launch", [`model: ${models.coding}`, "thinking: low"], "the launch agent: turri launch's, the chat's and launch-after-pulse's"),
+    padRole(`#   coding: { model: ${models.coding}, thinking: ${codingThinking}, turn-limit: 180 }`, "as coding-model, which it wins over"),
+    roleExampleLine("conformance", [`model: ${models.coding}`, "thinking: low"], "writes the conformance tests, and fixes the code they find wrong"),
+    roleExampleLine("reviewer", ["thinking: medium"], "reviews the code and its unit tests"),
+    roleExampleLine("test-reviewer", [`model: ${strong}`, "thinking: medium"], "reviews the conformance tests - unnamed, on judge-model"),
+    roleExampleLine("arbiter", [`model: ${strong}`, "thinking: medium"], "weighs a second review"),
+    roleExampleLine("debugger", [`model: ${strong}`, "thinking: medium"], "a fresh look at tests that keep failing the same way"),
   ];
-}
-
-/**
- * What a config.yaml in `folder` says that turri reads too - another tool's testing scripts, say - by turri's names
- * (`template_dir` read as `template-dir`), in the file's order; and the keys it leaves, turri reading none of them. The
- * two models are the vendor's, so they are not taken.
- */
-function sharedWithLegacy(folder: string): { carried: Array<[string, unknown]>; left: string[] } {
-  const path = join(folder, LEGACY_CONFIG_FILE);
-  const raw = readConfigMapping(path)?.values;
-  if (!raw) return { carried: [], left: [] };
-  const known = new Set<string>(Object.values(CONFIG_KEYS));
-  const models = new Set<string>([CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel, "model"]);
-  const carried: Array<[string, unknown]> = [];
-  const left: string[] = [];
-  for (const [written, value] of Object.entries(raw)) {
-    const key = written.replace(/_/g, "-");
-    if (models.has(key) || value === null || value === undefined) continue;
-    if (known.has(key)) carried.push([key, value]);
-    else left.push(written);
-  }
-  return { carried, left };
 }
 
 /** The two models the person's global config names, `~/.turri/config.turri.yaml` - none unless it names both. */
 export function globalModels(): ModelPair | undefined {
-  let config: ProjectConfig;
   try {
-    config = readConfigFile(globalConfigFile());
+    const resolved = projectModels(readConfigFile(globalConfigFile()));
+    if (!resolved.harness?.model || !resolved.coding?.model) return undefined;
+    return { harness: resolved.harness.model, coding: resolved.coding.model };
   } catch {
     return undefined;
   }
-  const { harness, coding } = projectModels(config);
-  return harness?.model !== undefined && coding?.model !== undefined ? { harness: harness.model, coding: coding.model } : undefined;
+}
+
+function updateActiveRoles(content: string, models: ModelSet): string {
+  const doc = parseConfigDocument(content);
+  if (doc.kind !== "mapping") return content;
+  const rawModels = doc.values.models;
+  if (!rawModels || typeof rawModels !== "object" || Array.isArray(rawModels)) return content;
+  const roles = rawModels as Record<string, unknown>;
+  let next = content;
+  const updates: Array<[string, string]> = [
+    ["chat", `${models.harness}:${HARNESS_THINKING}`],
+    ["coding", `${models.coding}:${ROLE_THINKING.coding ?? "low"}`],
+  ];
+  for (const [role, target] of updates) {
+    const current = modelChoice(roles[role]);
+    if (!current) continue;
+    if (formatModelChoice(current) !== target) {
+      next = withSetting(next, `models.${role}`, target);
+    }
+  }
+  return next;
+}
+
+function applyPathOption(content: string, key: string, value: string): string {
+  const commented = new RegExp(`^# ${key}:.*$`, "m");
+  if (commented.test(content)) return content.replace(commented, `${key}: ${value}`);
+  return withSetting(content, key, value);
+}
+
+function carryLegacySettings(folder: string, starter: string): { content: string; carried: Array<[string, unknown]>; left: string[] } {
+  const carried: Array<[string, unknown]> = [];
+  const left: string[] = [];
+  const mapped = readConfigMapping(join(folder, LEGACY_CONFIG_FILE));
+  if (!mapped) return { content: starter, carried, left };
+  let content = starter;
+  for (const [rawKey, value] of Object.entries(mapped.values)) {
+    if (value === null || value === undefined) continue;
+    const normalized = rawKey.replace(/_/g, "-");
+    if (normalized === "harness-model" || normalized === "coding-model" || normalized === "model") continue;
+    if (readsConfigKey(normalized)) {
+      carried.push([normalized, value]);
+      content = withTopLevelValue(content, normalized, value);
+    } else {
+      left.push(rawKey);
+    }
+  }
+  return { content, carried, left };
+}
+
+function globalModelComments(): [string, string] {
+  const shown = shownGlobalConfigFile();
+  return [
+    `# harness-model: your global ${shown}'s - set it here to override it for this project`,
+    `# coding-model: your global ${shown}'s - set it here to override it for this project`,
+  ];
+}
+
+function buildQuickStartContent(
+  folder: string,
+  path: string,
+  models: ModelSet,
+  isGlobal: boolean,
+  reuse: boolean,
+): { content: string; shared: { carried: Array<[string, unknown]>; left: string[] } } {
+  if (reuse) {
+    const modelLines: [string, string] = [
+      `harness-model: ${models.harness}:${HARNESS_THINKING}`,
+      `coding-model: ${models.coding}:${ROLE_THINKING.coding ?? "low"}`,
+    ];
+    return {
+      content: updateActiveRoles(withModels(readFileSync(path, "utf8"), modelLines), models),
+      shared: { carried: [], left: [] },
+    };
+  }
+  const starter = formatQuickStartConfig(models);
+  if (isGlobal) return { content: starter, shared: { carried: [], left: [] } };
+  const result = carryLegacySettings(folder, starter);
+  return { content: result.content, shared: { carried: result.carried, left: result.left } };
+}
+
+function applyProjectStarterOptions(content: string, options: { buildInto?: string; captureFrom?: string; modelsFromGlobal?: boolean }): string {
+  let next = content;
+  if (options.modelsFromGlobal) {
+    next = withModels(next, globalModelComments());
+  }
+  if (options.captureFrom !== undefined) {
+    next = applyPathOption(next, "capture-from", options.captureFrom);
+  }
+  if (options.buildInto !== undefined) {
+    next = applyPathOption(next, "build-into", options.buildInto);
+  }
+  return next;
 }
 
 /** Write the project or global config once the models are chosen. Login reports what was written and carried over. */
 export function writeQuickStartConfig(
   dir: string,
   models: ModelSet,
-  options: { global?: boolean; force?: boolean; buildInto?: string; captureFrom?: string; modelsFromGlobal?: boolean },
-) {
-  const global = options.global === true;
-  const folder = global ? globalConfigDir() : resolve(dir);
-  if (global || options.buildInto !== undefined || options.captureFrom !== undefined) mkdirSync(folder, { recursive: true });
-  // The modules' old files, config.<module>.yaml, copied to their new names; config.turri.yaml is written below.
-  else adoptLegacyConfig(folder, { projectFile: false });
+  options: {
+    global?: boolean;
+    force?: boolean;
+    buildInto?: string;
+    captureFrom?: string;
+    modelsFromGlobal?: boolean;
+  },
+): {
+  global: boolean;
+  folder: string;
+  path: string;
+  existing: boolean;
+  shared: { carried: Array<[string, unknown]>; left: string[] };
+  captureFrom: string | undefined;
+  buildInto: string | undefined;
+  fromGlobal: boolean;
+} {
+  const isGlobal = options.global === true;
+  const folder = isGlobal ? globalConfigDir() : resolve(dir);
   const path = join(folder, CONFIG_FILE);
-  const existing = existsSync(path) && options.force !== true;
-  const { harness, coding } = models;
-  // A new file takes what a config.yaml beside it - another tool's, say - says that turri reads too: its testing scripts, say.
-  const shared = existing || global ? { carried: [], left: [] } : sharedWithLegacy(folder);
-  let config = existing
-    ? withModels(readFileSync(path, "utf8"), modelLines(harness, coding))
-    : shared.carried.reduce((text, [key, value]) => withTopLevelValue(text, key, value), formatQuickStartConfig(models));
-  // Active chat/coding entries take precedence over the top-level pair. The pair just selected must take effect there too.
-  for (const [role, value] of [
-    ["chat", `${harness}:${HARNESS_THINKING}`],
-    ["coding", `${coding}:${ROLE_THINKING.coding}`],
-  ] as const) {
-    const key = `models.${role}`;
-    const old = currentValue(config, key);
-    if (old !== undefined && old !== value) config = withSetting(config, key, value);
+  if (isGlobal || options.buildInto !== undefined || options.captureFrom !== undefined) {
+    mkdirSync(folder, { recursive: true });
+  } else {
+    adoptLegacyConfig(folder, { projectFile: false });
   }
-  const buildInto = global ? undefined : options.buildInto;
-  const captureFrom = global ? undefined : options.captureFrom;
-  const fromGlobal = options.modelsFromGlobal === true && !global;
-  if (fromGlobal) {
-    // The project names no models of its own: its two lines say where they come from instead - in a new file, or one
-    // whose models give way to the global config's.
-    for (const key of [CONFIG_KEYS.harnessModel, CONFIG_KEYS.codingModel]) {
-      config = config.replace(
-        new RegExp(`^${key}:.*$`, "m"),
-        `# ${key}: your global ${shownGlobalConfigFile()}'s - set it here to override it for this project`,
-      );
-    }
-  }
-  // Each in the template's place for it, its comment above it: the commented line is the one set.
-  for (const [key, value] of [
-    [CONFIG_KEYS.captureFrom, captureFrom],
-    [CONFIG_KEYS.buildInto, buildInto],
-  ] as const) {
-    if (value === undefined) continue;
-    const commented = new RegExp(`^# ${key}:.*$`, "m");
-    config = commented.test(config) ? config.replace(commented, `${key}: ${value}`) : withSetting(config, key, value);
-  }
-  writeFileSync(path, config);
-  return { global, folder, path, existing, shared, captureFrom, buildInto, fromGlobal };
+  const reuse = existsSync(path) && !options.force;
+  const built = buildQuickStartContent(folder, path, models, isGlobal, reuse);
+  const content = isGlobal ? built.content : applyProjectStarterOptions(built.content, options);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path, content, "utf8");
+  return {
+    global: isGlobal,
+    folder,
+    path,
+    existing: reuse,
+    shared: built.shared,
+    captureFrom: isGlobal ? undefined : options.captureFrom,
+    buildInto: isGlobal ? undefined : options.buildInto,
+    fromGlobal: !isGlobal && options.modelsFromGlobal === true,
+  };
 }

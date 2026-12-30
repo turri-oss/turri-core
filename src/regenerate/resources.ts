@@ -5,6 +5,8 @@ import { Type } from "typebox";
 import { collectLinkedResources, resourceFile, type MarshalledPlainSource } from "../plain/index.ts";
 import { ensureInScratch, isWithin, modulesScratchDir, scriptKind, slashed } from "../project/index.ts";
 import { formatPrompt } from "../prompts/index.ts";
+import { agentProfile } from "../profiles/index.ts";
+import { snapshotFolder } from "./memento-search.ts";
 
 export interface LoadedResource {
   text: string;
@@ -52,6 +54,7 @@ export class LinkedImageError extends Error {}
  * it, never write it.
  */
 export function resourceFolderOf(buildDir: string): string {
+  if (agentProfile().mementoSearch) return snapshotFolder();
   const moduleDir = dirname(resolve(buildDir));
   return ensureInScratch(modulesScratchDir(moduleDir), join(modulesScratchDir(moduleDir), "memento", basename(moduleDir)));
 }
@@ -74,6 +77,8 @@ export function loadLinkedResources(
 ): LoadedResource[] {
   const collected: Array<{ text: string; target: string; sections: string[] }> = [];
   collectLinkedResources(tree, collected, null, true, funcId);
+  const search = agentProfile().mementoSearch;
+  if (search) resourceFolder = join(resourceFolder, "linked");
   rmSync(resourceFolder, { recursive: true, force: true });
   mkdirSync(resourceFolder, { recursive: true });
 
@@ -95,25 +100,18 @@ export function loadLinkedResources(
     const whole = join(resourceFolder, ...codeCopyOf(resource.target).split("/"));
     mkdirSync(dirname(whole), { recursive: true });
     copyFileSync(source, whole);
-    let content = readFileSync(source, "utf8");
-    const length = content.length;
-    if (length > MAX_RESOURCE_CHARS) {
-      content = `${content.slice(0, MAX_RESOURCE_CHARS)}\n${formatPrompt("regenerate/resources-cut", {
-        whole: String(length),
-        at: slashed(whole),
-        code: isCodeResource(resource.target),
-      })}`;
-    }
-    loaded.push({
-      text: resource.text,
-      target: resource.target,
-      content,
-      source,
-      ...(length > MAX_RESOURCE_CHARS ? { cutFrom: length } : {}),
-      whole: slashed(whole),
-    });
+    loaded.push({ text: resource.text, target: resource.target, whole: slashed(whole), ...resourcePreview(source, whole, resource.target, search) });
   }
   return loaded;
+}
+
+/** In search mode even copy_resource must use the frozen bytes rather than reopening the live file. */
+function resourcePreview(source: string, whole: string, target: string, search = false) {
+  if (search) return { source: whole, content: "" };
+  const text = readFileSync(whole, "utf8");
+  if (text.length <= MAX_RESOURCE_CHARS) return { source, content: text };
+  const cut = formatPrompt("regenerate/resources-cut", { whole: String(text.length), at: slashed(whole), code: isCodeResource(target) });
+  return { source, content: `${text.slice(0, MAX_RESOURCE_CHARS)}\n${cut}`, cutFrom: text.length };
 }
 
 /** Source files, by extension: a linked resource that is one is code that lives elsewhere, never copied in. */

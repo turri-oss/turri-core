@@ -1,45 +1,52 @@
+// Secret masking for text, streams and agent tool results.
+// func-id: [mask-secrets, mask-tool-output]
+
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
-/**
- * The values of the credentials a project passes to its agents (`agent-env:`) never appear in what an agent is shown
- * or what turri writes: each is replaced by its name, `[D365_CLIENT_SECRET]` - whole, URL-encoded, or split over the
- * chunks of a stream. A value is registered when the agents' environment is worked out (`agentEnvironment`), and masked
- * from then on everywhere in this process: a command's output as it streams, every tool result an agent is given and
- * every refusal, the kept whole outputs, the job and debug logs - and so the session transcripts, which hold only what
- * the tools returned.
- */
+const MIN_SECRET_LENGTH = 4;
+const secrets = new Map<string, string>();
+let sortedForms: Array<[string, string]> | undefined;
+let longestFormLength = 0;
 
-/** Shorter values are not masked: `1`, `eu`, `true` are everywhere in ordinary output. */
-const MIN_LENGTH = 4;
-
-/** Each form a value is masked in, to its name - longest first, so a value inside another is not cut in two. */
-let forms: Array<[string, string]> = [];
+function orderedForms(): Array<[string, string]> {
+  if (sortedForms === undefined) {
+    sortedForms = Array.from(secrets.entries()).sort((a, b) => b[0].length - a[0].length);
+  }
+  return sortedForms;
+}
 
 /** Mask these values, by name, from now on. */
 export function registerSecrets(values: Record<string, string>): void {
-  const all = new Map(forms);
+  let changed = false;
   for (const [name, value] of Object.entries(values)) {
-    if (value.length < MIN_LENGTH) continue;
-    for (const form of [value, encodeURIComponent(value), encodeURIComponent(value).replace(/%20/g, "+")]) all.set(form, name);
+    if (value.length < MIN_SECRET_LENGTH) continue;
+    const encoded = encodeURIComponent(value);
+    const plusEncoded = encoded.replace(/%20/g, "+");
+    for (const form of [value, encoded, plusEncoded]) {
+      secrets.set(form, name);
+      if (form.length > longestFormLength) longestFormLength = form.length;
+      changed = true;
+    }
   }
-  forms = [...all].sort(([a], [b]) => b.length - a.length);
+  if (changed) sortedForms = undefined;
 }
 
 /** For tests: mask nothing. */
 export function forgetSecretsForTests(): void {
-  forms = [];
-}
-
-/** The longest form registered: how much of a stream has to be held back to catch one split over chunks. */
-function longest(): number {
-  return forms[0]?.[0].length ?? 0;
+  secrets.clear();
+  sortedForms = undefined;
+  longestFormLength = 0;
 }
 
 /** `text` with every registered value replaced by its name. */
 export function maskSecrets(text: string): string {
-  if (forms.length === 0) return text;
+  if (secrets.size === 0) return text;
   let masked = text;
-  for (const [form, name] of forms) if (masked.includes(form)) masked = masked.split(form).join(`[${name}]`);
+  for (const [form, name] of orderedForms()) {
+    if (masked.includes(form)) {
+      masked = masked.replaceAll(form, `[${name}]`);
+    }
+  }
   return masked;
 }
 
@@ -47,25 +54,49 @@ export function maskSecrets(text: string): string {
  * A stream that masks what passes through it before `onData` sees it: the end of each chunk is held back - as long as
  * the longest value, less one - until the next shows whether a value runs across them. `end` lets the rest out.
  */
-export function maskingStream(onData: (data: Buffer) => void): { write(data: Buffer): void; end(): void } {
-  let held = "";
+export function maskingStream(onData: (data: Buffer) => void): {
+  write(data: Buffer): void;
+  end(): void;
+} {
+  let pending = "";
   return {
-    write(data) {
-      if (forms.length === 0 && held === "") {
+    write(data: Buffer): void {
+      if (secrets.size === 0 && pending.length === 0) {
         onData(data);
         return;
       }
-      const text = maskSecrets(held + data.toString("utf8"));
-      const keep = Math.max(0, longest() - 1);
-      const cut = Math.max(0, text.length - keep);
-      held = text.slice(cut);
-      if (cut > 0) onData(Buffer.from(text.slice(0, cut)));
+      const masked = maskSecrets(pending + data.toString("utf8"));
+      const hold = Math.max(0, longestFormLength - 1);
+      const cut = Math.max(0, masked.length - hold);
+      const prefix = masked.slice(0, cut);
+      pending = masked.slice(cut);
+      if (prefix.length > 0) {
+        onData(Buffer.from(prefix, "utf8"));
+      }
     },
-    end() {
-      if (held !== "") onData(Buffer.from(maskSecrets(held)));
-      held = "";
+    end(): void {
+      if (pending.length === 0) return;
+      const tail = maskSecrets(pending);
+      pending = "";
+      if (tail.length > 0) {
+        onData(Buffer.from(tail, "utf8"));
+      }
     },
   };
+}
+
+function maskResult<R>(result: R): R {
+  if (secrets.size === 0) return result;
+  if (result === null || typeof result !== "object") return result;
+  const candidate = result as { content?: unknown };
+  if (!Array.isArray(candidate.content)) return result;
+  const content = candidate.content.map((part: unknown) => {
+    if (part !== null && typeof part === "object" && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string") {
+      return { ...part, text: maskSecrets((part as { text: string }).text) };
+    }
+    return part;
+  });
+  return { ...result, content };
 }
 
 type AnyTool = ToolDefinition<any, any, any>;
@@ -74,26 +105,20 @@ type AnyTool = ToolDefinition<any, any, any>;
 export function maskToolResults<T extends AnyTool>(tools: T[]): T[] {
   return tools.map((tool) => ({
     ...tool,
-    async execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: any, ctx: any) {
-      const update = onUpdate === undefined ? undefined : (partial: any) => onUpdate(maskResult(partial));
+    async execute(toolCallId, params, signal, onUpdate, ctx) {
+      const wrappedUpdate = onUpdate
+        ? (partial: Parameters<typeof onUpdate>[0]) => {
+            onUpdate(maskResult(partial));
+          }
+        : undefined;
       try {
-        return maskResult(await tool.execute(toolCallId, params, signal, update, ctx));
-      } catch (error) {
-        if (error instanceof Error) error.message = maskSecrets(error.message);
-        throw error;
+        return maskResult(await tool.execute(toolCallId, params, signal, wrappedUpdate, ctx));
+      } catch (err) {
+        if (err instanceof Error) {
+          err.message = maskSecrets(err.message);
+        }
+        throw err;
       }
     },
   }));
-}
-
-function maskResult<R>(result: R): R {
-  if (forms.length === 0 || result === null || typeof result !== "object") return result;
-  const content = (result as { content?: unknown }).content;
-  if (!Array.isArray(content)) return result;
-  return {
-    ...result,
-    content: content.map((part: { type?: string; text?: string }) =>
-      part?.type === "text" && typeof part.text === "string" ? { ...part, text: maskSecrets(part.text) } : part,
-    ),
-  };
 }

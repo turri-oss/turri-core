@@ -6,11 +6,15 @@ import {
   NON_FUNCTIONAL_REQUIREMENTS,
   BASE_FUNCTIONAL_SPECS,
   TEST_REQUIREMENTS,
+  getFrids,
+  getInheritedFunctionalSpecs,
+  mementoForFunction,
   type MarshalledPlainSource,
   type MementoSections,
 } from "../plain/index.ts";
 import { agentProfile } from "../profiles/index.ts";
-import { byFileText, marksRegenerateAgain, specKey, type BaseSpec, type CodeMap } from "../codebase/index.ts";
+import { byFileText, marksRegenerateAgain, sectionsOf, specKey, type BaseSpec, type CodeMap } from "../codebase/index.ts";
+import { relevantDefinitions, snapshotBrief } from "./memento-search.ts";
 import {
   codeCasesBlock,
   conformanceCasesBlock,
@@ -179,6 +183,7 @@ export function touchedKeys(cases: JobCases | undefined, moduleName: string, whi
 }
 
 export interface PlainDiffPromptInput {
+  search?: SearchSnapshot;
   moduleName: string;
   /** Where the code of the codebase's functional specs is (code-map.ts), shown as `<code map>`: see `codeMapBlock`. */
   codeMap?: CodeMap;
@@ -613,6 +618,87 @@ export function describeMementoChange(changes: PlainChange[], moduleName?: strin
   return blocks.length ? blocks.join("\n\n") : formatPrompt("regenerate/memento-change-nothing");
 }
 
+interface SearchSnapshot {
+  folder: string;
+  tree: MarshalledPlainSource;
+}
+
+function searchContext(input: PlainDiffPromptInput | ConformancePromptInput, tree: MarshalledPlainSource, future: string | null) {
+  const { moduleName, linkedResources } = input;
+  const conformance = "codeDir" in input;
+  return {
+    scenarios: conformance ? scenariosBlock(moduleName, testedSpecsOf(tree)) : scenariosSection(input.scenarios, moduleName),
+    future,
+    resources: linkedResourcesSection(linkedResources),
+    map: input.codeMap,
+    files: [...(input.base?.files ?? []), ...(conformance ? [...input.manifest, ...(input.existingTests ?? [])] : [input.codebase ?? ""])],
+  };
+}
+
+/** Always include the actual change and case obligations. Move context, never scope, out of the prompt. */
+function focusedMemento(
+  input: PlainDiffPromptInput | ConformancePromptInput,
+  search: SearchSnapshot,
+  change: string,
+  scenarios: string | null,
+  future: string | null = null,
+) {
+  const { tree, folder } = search;
+  const { moduleName, linkedResources } = input;
+  const ids = [...getFrids(tree)];
+  const last = ids.at(-1);
+  const sections = last ? mementoForFunction(tree, last)[0] : { ...sectionsOf(tree), [FUNCTIONAL_REQUIREMENTS]: [] };
+  const owners = sectionModules(tree, moduleName);
+  const specs = [
+    ...getInheritedFunctionalSpecs(tree),
+    ...ids.map((funcId, index) => ({ module: moduleName, funcId, spec: sections[FUNCTIONAL_REQUIREMENTS][index]! })),
+  ];
+  const conformance = "codeDir" in input;
+  const reqs = moduleSection(NON_FUNCTIONAL_REQUIREMENTS, sections[NON_FUNCTIONAL_REQUIREMENTS], moduleName, owners);
+  const tests = moduleSection(TEST_REQUIREMENTS, sections[TEST_REQUIREMENTS], moduleName, owners);
+  const definitions = sections[DEFINITIONS];
+  const directory = snapshotBrief(folder, {
+    sections: [moduleSection(DEFINITIONS, definitions, moduleName, owners), reqs, tests],
+    specs,
+    ...searchContext(input, tree, future),
+  });
+  const affected = new Set(touchedKeys(input.cases, moduleName, ["add", "patch", "again"]));
+  if (conformance) for (const item of input.touched ?? []) affected.add(specKey(item.module ?? moduleName, item.funcId));
+  // The coding diff already contains directly changed bodies. Concept-only patches need the unchanged body too.
+  const direct = conformance ? new Set<string>() : touchedBy(input.changes ?? [], moduleName);
+  const bodies = specs.filter((item) => affected.has(specKey(item.module, item.funcId)) && !direct.has(specKey(item.module, item.funcId)));
+  const required = alreadyImplemented(moduleName, [], [], bodies);
+  const relevant = relevantDefinitions(definitions, [change, scenarios, reqs, conformance ? tests : null, required].join("\n"));
+  const selected = definitions.filter((text) => relevant.has(text));
+  const modules = owners[DEFINITIONS]?.filter((_, i) => relevant.has(definitions[i]!)) ?? [];
+  return [
+    directory,
+    moduleSection(DEFINITIONS, selected, moduleName, { [DEFINITIONS]: modules }),
+    reqs,
+    conformance ? tests : null,
+    required,
+    linkedResourcesSection(linkedResources.filter((r) => r.image)),
+    !conformance && input.takenOut ? formatPrompt("regenerate/taken-out", { map: input.takenOut }).trim() : null,
+    change,
+    scenarios,
+  ];
+}
+
+function codingChange(input: PlainDiffPromptInput) {
+  return input.changes !== undefined && input.changes.length > 0
+    ? mementoChangeBlock(describeMementoChange(input.changes, input.moduleName))
+    : `<memento change>\n${formatPrompt("regenerate/raw-change-note", { scenarios: false })}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</memento change>`;
+}
+
+function codingScenarios(input: PlainDiffPromptInput) {
+  if (!input.search) return scenariosSection(input.scenarios, input.moduleName);
+  const affected = new Set(touchedKeys(input.cases, input.moduleName, ["add", "patch", "again"]));
+  return scenariosSection(
+    input.scenarios?.filter((s) => s.status === "now" || affected.has(specKey(s.module, s.funcId))),
+    input.moduleName,
+  );
+}
+
 /**
  * Build the prompt for regenerating code after a memento change.
  *
@@ -631,22 +717,23 @@ export function buildPlainDiffPrompt(input: PlainDiffPromptInput): string {
     })),
   ];
   const future = futureBlock(input.future, input.moduleName);
-  const scenarios = scenariosSection(input.scenarios, input.moduleName);
-  const memento = [
-    moduleSection(DEFINITIONS, mementoSections[DEFINITIONS], input.moduleName, input.modules),
-    moduleSection(NON_FUNCTIONAL_REQUIREMENTS, mementoSections[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
-    all.length === 0 ? null : `<already implemented>\n${functionalitiesByModule(all, input.moduleName, "implemented")}\n</already implemented>`,
-    input.codebase ? `<codebase>\n${input.codebase}\n</codebase>` : null,
-    baseFolderBlock(input.base),
-    input.takenOut !== undefined ? formatPrompt("regenerate/taken-out", { map: input.takenOut }).trim() : null,
-    input.codeMap !== undefined ? codeMapBlock(input.codeMap, touchedKeys(input.cases, input.moduleName, ["patch", "again", "delete"])) : null,
-    linkedResourcesSection(input.linkedResources),
-    input.changes !== undefined && input.changes.length > 0
-      ? mementoChangeBlock(describeMementoChange(input.changes, input.moduleName))
-      : `<memento change>\n${formatPrompt("regenerate/raw-change-note", { scenarios: false })}\n\n${withoutTestPlainFiles(input.diff).trim()}\n</memento change>`,
-    future,
-    scenarios,
-  ];
+  const scenarios = codingScenarios(input);
+  const change = codingChange(input);
+  const memento = input.search
+    ? focusedMemento(input, input.search, change, scenarios, future)
+    : [
+        moduleSection(DEFINITIONS, mementoSections[DEFINITIONS], input.moduleName, input.modules),
+        moduleSection(NON_FUNCTIONAL_REQUIREMENTS, mementoSections[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
+        all.length === 0 ? null : `<already implemented>\n${functionalitiesByModule(all, input.moduleName, "implemented")}\n</already implemented>`,
+        input.codebase ? `<codebase>\n${input.codebase}\n</codebase>` : null,
+        baseFolderBlock(input.base),
+        input.takenOut !== undefined ? formatPrompt("regenerate/taken-out", { map: input.takenOut }).trim() : null,
+        input.codeMap !== undefined ? codeMapBlock(input.codeMap, touchedKeys(input.cases, input.moduleName, ["patch", "again", "delete"])) : null,
+        linkedResourcesSection(input.linkedResources),
+        change,
+        future,
+        scenarios,
+      ];
   return agentProfile().coding({
     module: input.moduleName,
     empty: input.empty,
@@ -665,12 +752,13 @@ export function buildPlainDiffPrompt(input: PlainDiffPromptInput): string {
         : "",
     base: input.base !== undefined,
     buildInto: input.buildInto === true,
-    codebaseMap: Boolean(input.codebase),
+    codebaseMap: !input.search && Boolean(input.codebase),
     writesTests: input.cases?.mechanical !== true,
   });
 }
 
 export interface ConformancePromptInput {
+  search?: SearchSnapshot;
   /** What the job does to each functional spec (work.ts): the agent is told case by case. Not given: in general. */
   cases?: JobCases;
   moduleName: string;
@@ -705,22 +793,11 @@ export interface ConformancePromptInput {
   codeMap?: CodeMap;
 }
 
-/**
- * Build the prompt for the conformance agent: one agent writes the conformance tests and makes the code pass them.
- *
- * The tests are black box: they invoke the built functionality from outside and check it does what the memento
- * says. The agent reads the code for how it is reached, and changes it where a test shows it does not do what the
- * memento says - but the prompt leads with the memento, because a test written from the code can only
- * ever agree with it.
- */
-export function buildConformancePrompt(input: ConformancePromptInput): string {
+function fullConformanceMemento(input: ConformancePromptInput, change: string, scenarios: string | null) {
   const { mementoSections } = input;
   const functionalities = mementoSections[FUNCTIONAL_REQUIREMENTS];
   const forChange = input.diff !== undefined;
-  const target = functionalities[functionalities.length - 1];
-  if (target === undefined && !forChange) throw new Error(`Functional spec ${input.funcId} has no text.`);
-
-  const memento = [
+  return [
     moduleSection(DEFINITIONS, mementoSections[DEFINITIONS], input.moduleName, input.modules),
     moduleSection(NON_FUNCTIONAL_REQUIREMENTS, mementoSections[NON_FUNCTIONAL_REQUIREMENTS], input.moduleName, input.modules),
     moduleSection(TEST_REQUIREMENTS, mementoSections[TEST_REQUIREMENTS], input.moduleName, input.modules),
@@ -739,17 +816,39 @@ export function buildConformancePrompt(input: ConformancePromptInput): string {
         )
       : null,
     linkedResourcesSection(input.linkedResources),
+    change,
+    scenarios,
+    `<files in the build>\n${input.manifest.join("\n")}\n</files in the build>`,
+    input.existingTests && input.existingTests.length > 0 ? formatPrompt("regenerate/conformance-tests-here", { tests: input.existingTests.join("\n") }) : null,
+  ];
+}
+
+/**
+ * Build the prompt for the conformance agent: one agent writes the conformance tests and makes the code pass them.
+ *
+ * The tests are black box: they invoke the built functionality from outside and check it does what the memento
+ * says. The agent reads the code for how it is reached, and changes it where a test shows it does not do what the
+ * memento says - but the prompt leads with the memento, because a test written from the code can only
+ * ever agree with it.
+ */
+export function buildConformancePrompt(input: ConformancePromptInput): string {
+  const { mementoSections } = input;
+  const functionalities = mementoSections[FUNCTIONAL_REQUIREMENTS];
+  const forChange = input.diff !== undefined;
+  const target = functionalities[functionalities.length - 1];
+  if (target === undefined && !forChange) throw new Error(`Functional spec ${input.funcId} has no text.`);
+
+  const change =
     input.diff !== undefined
       ? mementoChangeBlock(input.diff, true)
-      : `<functionality module="${input.moduleName}" id="${input.funcId}">\n${target}\n</functionality>`,
+      : `<functionality module="${input.moduleName}" id="${input.funcId}">\n${target}\n</functionality>`;
+  const scenarios =
     input.diff !== undefined
       ? touchedScenarios(input.moduleName, input.touched ?? [])
       : scenariosBlock(input.moduleName, [
           { funcId: input.funcId!, conformance: mementoSections[CONFORMANCE_TESTS] ?? [], acceptance: mementoSections[ACCEPTANCE_TESTS] ?? [] },
-        ]),
-    `<files in the build>\n${input.manifest.join("\n")}\n</files in the build>`,
-    input.existingTests && input.existingTests.length > 0 ? formatPrompt("regenerate/conformance-tests-here", { tests: input.existingTests.join("\n") }) : null,
-  ];
+        ]);
+  const memento = input.search ? focusedMemento(input, input.search, change, scenarios) : fullConformanceMemento(input, change, scenarios);
   // What the tests are, and how they are labelled (see test-kinds.ts): for a memento change, the functional specs it touches.
   const labelled = forChange ? "<func-id>" : input.funcId!;
   return agentProfile().conformance({

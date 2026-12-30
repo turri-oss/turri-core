@@ -98,3 +98,14 @@ To enable it for a project, use `/settings experimental.agent-testing true` or a
 experimental:
   agent-testing: true
 ```
+
+## Experimental: memento search
+
+```bash
+turri --memento-search
+turri regenerate app.plain --memento-search
+turri regenerate app.plain --memento-search --pulse-per-module
+turri conform app.plain --memento-search
+```
+
+The coding and conformance agents get their assignment, applicable requirements, relevant definitions and scenarios in the prompt. They can search the rest of the pulse's memento in a read-only snapshot with their existing tools. This run-only flag works with automatic planning or whole-module pulses, independently of minimal mode and agent testing.

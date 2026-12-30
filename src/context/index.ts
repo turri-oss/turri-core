@@ -1,3 +1,4 @@
+// Public entry point for the context library.
 export {
   addAgentReport,
   clearOfStop,

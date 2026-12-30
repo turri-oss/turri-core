@@ -5,6 +5,12 @@ func_id: write-starter-settings
 
 ***conformance tests***
 
+# fresh-native-settings
+Starting separately in empty project and global folders with harness p/h, coding p/c and strong p/s writes `compact-at: 0` once with the native compaction explanation and a commented `memento-search: false` example explaining focused prompts and read-only search. Reading each file gives zero and no active experiments.
+
+# keep-explicit-settings
+With harness p/h, coding p/c and strong p/s, start beside a legacy config.yaml containing `compact-at: 100000` and `experimental: {minimal: false, agent-testing: true, memento-search: true}`. Both settings carry over, with one active threshold of 100000 and all three flags unchanged. Reusing the resulting file without force preserves those values.
+
 # carry-shared
 Starting a project with harness p/h, coding p/c and strong p/s beside config.yaml setting test_dir to checks and odd to 7 reports a new file, carries test-dir checks and lists odd as left behind. The new settings read test-dir as checks.
 
@@ -26,6 +32,11 @@ coding-model: somebody/else
 With an isolated global file setting `harness-model: anthropic/claude-opus-5-5:high` and `coding-model: anthropic/claude-haiku-5-5:low`, start a new project with the global pair, global inheritance and `build-into: ..`.
 - The result reports global inheritance. The project file has no active top-level harness or coding model. For each key `harness-model` and `coding-model` it has exactly the line `# KEY: your global PATH's - set it here to override it for this project`, substituting the key and the displayed global config.turri.yaml path.
 - The layered project resolves harness `anthropic/claude-opus-5-5:high` and coding `anthropic/claude-haiku-5-5:low`. Toolchains read back as an empty list, not absent.
+
+# reuse-global-pair
+With isolated global settings `harness-model: p/h:high` and `coding-model: p/c:low`, reuse `config.turri.yaml` containing `harness-model: old/h:medium`, `coding-model: old/c:high` and `review: true` on separate lines. Select the global pair with global inheritance and no force.
+- The result reports reuse and global inheritance. The project file retains `review: true`, has neither active top-level model and shows the global override comment for each. Layered settings resolve `p/h:high` and `p/c:low`.
+- Change only the global settings to `harness-model: new/h:low` and `coding-model: new/c:medium`. Reading the same project again resolves `new/h:low` and `new/c:medium` with review still on.
 
 # replace-bedrock-roles
 Reuse this config.turri.yaml without forcing replacement, selecting harness and strong `amazon-bedrock/eu.anthropic.claude-opus-5-5` and coding `amazon-bedrock/eu.anthropic.claude-haiku-5-5`:

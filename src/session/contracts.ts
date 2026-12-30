@@ -101,6 +101,8 @@ export interface SessionOverrides {
   minimal?: boolean;
   /** Delegate testing to the coding and conformance agents for this session. */
   agentTesting?: boolean;
+  /** Give pulse agents a focused task and a searchable read-only memento snapshot. */
+  mementoSearch?: boolean;
   /** Keep what turri writes for a person debugging it (logs, sessions, outputs). */
   debug?: boolean;
   /** Whether `/capture` writes test reqs, testing scenarios and a conformance testing script (`--skip-capture-conformance` sets false). */

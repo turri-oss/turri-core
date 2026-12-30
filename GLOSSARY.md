@@ -71,7 +71,7 @@ The code built from one module or base chain, with its unit tests, conformance t
 _Avoid_: build dir
 
 **Base folder**:
-A directory on disk named by `base-folder:` (or `base_folder:`) in `config.turri.yaml` — non-\*\*\*plain seed files, static assets or an existing codebase — copied in once before the first pulse of a chain's bottom module (one with no **base module**).
+A directory named by `base-folder:` (or `base_folder:`) in `config.turri.yaml` that supplies a chain's starting code or assets and can supply new files to later **code pulses**.
 _Avoid_: confusing with **base module** (`base:` in `.plain` frontmatter)
 
 **Pulse**:

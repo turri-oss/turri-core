@@ -507,6 +507,18 @@ describe("a front end's chats, on sessions it makes itself", () => {
 });
 
 describe("a session's settings", () => {
+  it("lets a project disable memento search for the open session without releasing the other experiments", async () => {
+    const turri = await createTurri({ overrides: { minimal: true, agentTesting: true, mementoSearch: true } });
+    try {
+      await turri.settings.set("experimental.memento-search", false, { module: "app" });
+      expect(readProjectConfig(dir, "app").experimental?.mementoSearch).toBe(true);
+      await turri.settings.set("experimental.memento-search", false);
+      expect(readProjectConfig(dir).experimental).toEqual({ minimal: true, agentTesting: true, mementoSearch: false });
+    } finally {
+      await turri.dispose();
+    }
+  });
+
   it("layers the two experiments independently and releases only the one explicitly set", async () => {
     writeFileSync(join(dir, "config.turri.yaml"), "experimental:\n  minimal: false\n");
     writeFileSync(join(dir, "config.turri.app.yaml"), "experimental:\n  agent-testing: false\n");

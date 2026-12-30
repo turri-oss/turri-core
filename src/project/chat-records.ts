@@ -1,6 +1,8 @@
+// Chat run persistence, resumption and cleanup in .turri/chats.json.
+// func-id: [save-chat-runs, resume-chat-run, forget-chats]
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { writeAtomically } from "../system/index.ts";
 import { join } from "node:path";
+import { writeAtomically } from "../system/index.ts";
 import { isProjectDir, turriDirOf } from "./paths.ts";
 
 /**
@@ -11,7 +13,6 @@ import { isProjectDir, turriDirOf } from "./paths.ts";
  * Nothing piles up: a chat closed is gone from it, its session file deleted; a run's chats are kept until five newer
  * runs have been recorded, then deleted with it. In debug mode nothing is deleted.
  */
-
 export interface ChatRecord {
   id: string;
   title: string;
@@ -29,10 +30,6 @@ export interface RunRecord {
   chats: ChatRecord[];
 }
 
-interface ChatsFile {
-  runs: RunRecord[];
-}
-
 /** How many runs' chats are kept: the most recent, the one `--continue` reopens, among them. */
 export const RUNS_KEPT = 5;
 
@@ -40,45 +37,9 @@ export function chatsFile(project: string): string {
   return join(turriDirOf(project), "chats.json");
 }
 
-function read(project: string): ChatsFile {
-  try {
-    const parsed = JSON.parse(readFileSync(chatsFile(project), "utf8")) as Partial<ChatsFile>;
-    return { runs: Array.isArray(parsed.runs) ? parsed.runs.filter((run) => typeof run?.run === "string" && Array.isArray(run.chats)) : [] };
-  } catch {
-    return { runs: [] };
-  }
-}
-
-function write(project: string, file: ChatsFile): void {
-  const path = chatsFile(project);
-  try {
-    if (file.runs.length === 0) {
-      rmSync(path, { force: true });
-      return;
-    }
-    // Kept in a turri project only: a folder that is not one - a codebase a session was opened on to capture it - is left as it was.
-    if (!isProjectDir(project)) return;
-    writeAtomically(path, `${JSON.stringify(file, null, 2)}\n`);
-  } catch {
-    // A chat not recorded is not reopened; nothing else is lost.
-  }
-}
-
-/** A chat's saved conversation it no longer has - the sentinel's, before a pulse's fresh one - deleted, unless kept. */
-export function forgetSessionFile(file: string, options: { keep?: boolean } = {}): void {
-  if (options.keep !== true) deleteSession(file);
-}
-
-function deleteSession(file: string): void {
-  try {
-    rmSync(file, { force: true });
-  } catch {
-    /* gone already, or not ours to delete */
-  }
-}
-
-function alive(pid: number): boolean {
+function isLivePid(pid: number): boolean {
   if (pid === process.pid) return true;
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -87,9 +48,49 @@ function alive(pid: number): boolean {
   }
 }
 
+/** A chat's saved conversation it no longer has - the sentinel's, before a pulse's fresh one - deleted, unless kept. */
+export function forgetSessionFile(file: string, options: { keep?: boolean } = {}): void {
+  if (options.keep) return;
+  try {
+    rmSync(file, { force: true });
+  } catch {
+    // Best-effort cleanup.
+  }
+}
+
 /** The runs recorded here, the most recent first. */
 export function recordedRuns(project: string): RunRecord[] {
-  return [...read(project).runs].sort((a, b) => b.started.localeCompare(a.started));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(chatsFile(project), "utf8")) as unknown;
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const runs = (parsed as { runs?: unknown }).runs;
+  if (!Array.isArray(runs)) return [];
+  return runs.filter(
+    (item): item is RunRecord =>
+      Boolean(item) && typeof item === "object" && typeof (item as { run?: unknown }).run === "string" && Array.isArray((item as { chats?: unknown }).chats),
+  );
+}
+
+function writeRuns(project: string, runs: RunRecord[]): void {
+  const file = chatsFile(project);
+  if (runs.length === 0) {
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      // Ignore deletion errors.
+    }
+    return;
+  }
+  if (!isProjectDir(project)) return;
+  try {
+    writeAtomically(file, `${JSON.stringify({ runs }, null, 2)}\n`);
+  } catch {
+    // Best-effort ledger write.
+  }
 }
 
 /**
@@ -97,10 +98,11 @@ export function recordedRuns(project: string): RunRecord[] {
  * there. Its chats, in their order, those still there alone.
  */
 export function lastRun(project: string): RunRecord | undefined {
-  for (const run of recordedRuns(project)) {
-    if (alive(run.pid)) continue;
-    const chats = run.chats.filter((chat) => existsSync(chat.sessionFile));
-    if (chats.length > 0) return { ...run, chats };
+  const sorted = [...recordedRuns(project)].sort((a, b) => b.started.localeCompare(a.started));
+  for (const run of sorted) {
+    if (isLivePid(run.pid)) continue;
+    const surviving = run.chats.filter((chat) => existsSync(chat.sessionFile));
+    if (surviving.length > 0) return { ...run, chats: surviving };
   }
   return undefined;
 }
@@ -110,30 +112,34 @@ export function lastRun(project: string): RunRecord | undefined {
  * with their conversations - unless `keep`, in debug mode.
  */
 export function recordRun(project: string, run: RunRecord, options: { keep?: boolean } = {}): void {
-  const file = read(project);
-  const others = file.runs.filter((other) => other.run !== run.run).sort((a, b) => b.started.localeCompare(a.started));
-  const runs = [run, ...others].filter((other) => other.chats.length > 0);
-  const kept = options.keep === true ? runs : runs.filter((other, index) => index < RUNS_KEPT || alive(other.pid));
-  if (options.keep !== true) {
-    for (const dropped of runs.filter((other) => !kept.includes(other))) for (const chat of dropped.chats) deleteSession(chat.sessionFile);
+  const others = recordedRuns(project)
+    .filter((entry) => entry.run !== run.run && entry.chats.length > 0)
+    .sort((a, b) => b.started.localeCompare(a.started));
+  const combined = run.chats.length > 0 ? [run, ...others] : others;
+  const kept: RunRecord[] = [];
+  for (let i = 0; i < combined.length; i++) {
+    const entry = combined[i]!;
+    if (i < RUNS_KEPT || options.keep || isLivePid(entry.pid)) {
+      kept.push(entry);
+    } else {
+      for (const chat of entry.chats) forgetSessionFile(chat.sessionFile, options);
+    }
   }
-  write(project, { runs: kept });
+  writeRuns(project, kept);
 }
 
 /** A run's record taken over by this one: its chats are this run's now, and it is gone. */
 export function adoptRun(project: string, adopted: string): void {
-  const file = read(project);
-  write(project, { runs: file.runs.filter((run) => run.run !== adopted) });
+  const remaining = recordedRuns(project).filter((entry) => entry.run !== adopted);
+  writeRuns(project, remaining);
 }
 
 /** A chat closed: out of its run's record, and its conversation deleted - unless `keep`, in debug mode. */
 export function forgetChat(project: string, run: string, chat: ChatRecord | undefined, options: { keep?: boolean } = {}): void {
-  if (chat === undefined) return;
-  const file = read(project);
-  write(project, {
-    runs: file.runs
-      .map((other) => (other.run === run ? { ...other, chats: other.chats.filter((kept) => kept.id !== chat.id) } : other))
-      .filter((other) => other.chats.length > 0),
-  });
-  if (options.keep !== true) deleteSession(chat.sessionFile);
+  if (!chat) return;
+  const updated = recordedRuns(project)
+    .map((entry) => (entry.run === run ? { ...entry, chats: entry.chats.filter((c) => c.id !== chat.id) } : entry))
+    .filter((entry) => entry.chats.length > 0);
+  writeRuns(project, updated);
+  forgetSessionFile(chat.sessionFile, options);
 }

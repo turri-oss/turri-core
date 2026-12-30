@@ -16,6 +16,12 @@ Start with `experimental: {minimal-harness: false, minimal-chat: true}` followed
 - Saving `experimental.agent-testing` false writes only minimal true and agent-testing false in the experimental block, with neither old switch. Review remains false.
 - Unsetting minimal leaves agent-testing false. Unsetting agent-testing then leaves only review false.
 
+# search-inheritance
+Save memento search true globally and false for a project with minimal true and agent-testing false. The project file uses `memento-search: false` under `experimental` and all three project values apply. Removing just search restores global true and leaves only the two original flags on disk.
+
+# project-search-release
+With all three session flags true, save only memento search false for app. The app file contains only that flag and app still uses all three true. Save project search false; the session still has all three true. Explicitly release only the project search override. The session retains minimal and agent-testing true, both project and app now use search false, and neither file contains the other session flags.
+
 # module-edit-keeps-session
 With session minimal true and agent-testing true, save both flags false for app. Both app file values read false in isolation, both session overrides remain true and app still uses both true.
 - Saving project minimal false also leaves the session intact. Explicitly dropping only the session minimal override gives app minimal false and agent-testing true. The saved app file stays unchanged.

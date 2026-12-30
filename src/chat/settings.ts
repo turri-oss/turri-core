@@ -138,6 +138,7 @@ function releaseOverride(cwd: string, key: string, module?: string): void {
   // A module edit must not change the profile or review policy of every other module.
   if (key === "experimental.minimal" && module === undefined) dropConfigOverride(cwd, "experimental", "minimal");
   if (key === "experimental.agent-testing" && module === undefined) dropConfigOverride(cwd, "experimental", "agentTesting");
+  if (key === "experimental.memento-search" && module === undefined) dropConfigOverride(cwd, "experimental", "mementoSearch");
   if (key === "review" && module === undefined) dropConfigOverride(cwd, "review");
 }
 

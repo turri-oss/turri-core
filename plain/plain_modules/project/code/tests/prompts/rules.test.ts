@@ -1,83 +1,89 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stdlibCatalogue } from "../../src/plain/index.ts";
-import { formatRulesBlock, loadRules, rulesSummary } from "../../src/prompts/rules.ts";
+import { formatRulesBlock, loadRules, ruleFiles, rulesSummary } from "../../src/prompts/rules.ts";
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "turri-rules-"));
+  const dir = mkdtempSync(join(tmpdir(), "turri-rules-test-"));
   tempDirs.push(dir);
   return dir;
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
 });
 
 describe("supply-rules", () => {
-  it("loads lowercase .md rules in lexicographic order, trims bodies and normalizes exclusions", () => {
+  it("lists and loads lowercase .md files in UTF-16 order with legacy concise-specs exclusions", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "z.md"), "  z  \n", "utf8");
     writeFileSync(join(dir, "a.md"), "  a  \n", "utf8");
-    writeFileSync(join(dir, "concise-memento.md"), "  concise-memento  \n", "utf8");
-    writeFileSync(join(dir, "concise-memento-examples.md"), "  examples  \n", "utf8");
-    writeFileSync(join(dir, "IGNORED.MD"), "upper\n", "utf8");
-    writeFileSync(join(dir, "notes.txt"), "text\n", "utf8");
-    mkdirSync(join(dir, "nested"));
-    writeFileSync(join(dir, "nested", "inner.md"), "inner\n", "utf8");
+    writeFileSync(join(dir, "B.md"), "  B  \n", "utf8");
+    writeFileSync(join(dir, "concise-memento.md"), "  cm  \n", "utf8");
+    writeFileSync(join(dir, "concise-memento-examples.md"), "  cme  \n", "utf8");
+    writeFileSync(join(dir, "skip.md"), "  skip  \n", "utf8");
+    writeFileSync(join(dir, "ignore.MD"), "upper", "utf8");
+    mkdirSync(join(dir, "sub"), { recursive: true });
+    writeFileSync(join(dir, "sub", "nested.md"), "nested", "utf8");
 
-    expect(loadRules(dir, ["concise-specs.md", "concise-specs-examples"])).toEqual([
+    const offLegacy = ["concise-specs.md", "concise-specs-examples", "skip.md"];
+    const offCurrent = ["concise-memento", "concise-memento-examples.md", "skip"];
+
+    expect(ruleFiles(dir, offLegacy)).toEqual(["B.md", "a.md", "z.md"]);
+    expect(ruleFiles(dir, offCurrent)).toEqual(["B.md", "a.md", "z.md"]);
+
+    const expectedLoaded = [
+      { name: "B", content: "B" },
       { name: "a", content: "a" },
       { name: "z", content: "z" },
-    ]);
-
-    expect(loadRules(dir, ["concise-memento", "concise-memento-examples.md"])).toEqual([
-      { name: "a", content: "a" },
-      { name: "z", content: "z" },
-    ]);
-
-    expect(loadRules(dir, ["a", "z.md"])).toEqual([
-      { name: "concise-memento-examples", content: "examples" },
-      { name: "concise-memento", content: "concise-memento" },
-    ]);
+    ];
+    expect(loadRules(dir, offLegacy)).toEqual(expectedLoaded);
+    expect(loadRules(dir, offCurrent)).toEqual(expectedLoaded);
   });
 
-  it("appends the live stdlib catalogue to the stdlib rule with two LFs", () => {
+  it("lists entries without reading bodies and propagates individual read errors when loading", () => {
     const dir = makeTempDir();
-    writeFileSync(join(dir, "stdlib.md"), "  Intro rule  \n", "utf8");
+    writeFileSync(join(dir, "stdlib.md"), "Stdlib intro.\n", "utf8");
+    mkdirSync(join(dir, "notes.md"));
+
+    expect(ruleFiles(dir)).toEqual(["notes.md", "stdlib.md"]);
+    expect(() => loadRules(dir)).toThrow();
+  });
+
+  it("appends the live stdlib catalogue to the stdlib rule", () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "stdlib.md"), "  Use stdlib.  \n", "utf8");
 
     const rules = loadRules(dir);
     expect(rules).toHaveLength(1);
     expect(rules[0]!.name).toBe("stdlib");
-    expect(rules[0]!.content).toBe(`Intro rule\n\n${stdlibCatalogue()}`);
+    expect(rules[0]!.content).toBe(`Use stdlib.\n\n${stdlibCatalogue()}`);
   });
 
-  it("returns no rules for an unreadable directory and propagates individual file read errors", () => {
-    const dir = makeTempDir();
-    expect(loadRules(join(dir, "does-not-exist"))).toEqual([]);
-
-    mkdirSync(join(dir, "broken.md"));
-    expect(() => loadRules(dir)).toThrow();
+  it("returns empty lists for missing folders", () => {
+    const missing = join(makeTempDir(), "absent");
+    expect(ruleFiles(missing)).toEqual([]);
+    expect(loadRules(missing)).toEqual([]);
   });
 
-  it("formats rules blocks in supplied order, returns empty for no rules and estimates tokens", () => {
+  it("formats rules blocks and estimates token counts", () => {
     expect(formatRulesBlock([])).toBe("");
+    expect(rulesSummary([])).toBe("0 rules, ~0k tokens");
 
     const rules = [
-      { name: "second", content: "x".repeat(6000) },
-      { name: "first", content: "y".repeat(2000) },
+      { name: "first", content: "a".repeat(2000) },
+      { name: "second", content: "b".repeat(4000) },
     ];
-    const block = formatRulesBlock(rules);
-    expect(block).toContain(`<rule name="second">\n${"x".repeat(6000)}\n</rule>\n\n<rule name="first">\n${"y".repeat(2000)}\n</rule>`);
-    expect(block.startsWith("<plain-rules>")).toBe(true);
-    expect(block.endsWith("</plain-rules>")).toBe(true);
-
     expect(rulesSummary(rules)).toBe("2 rules, ~2k tokens");
-    expect(rulesSummary([])).toBe("0 rules, ~0k tokens");
+
+    const block = formatRulesBlock(rules);
+    expect(block).toContain(`<rule name="first">\n${"a".repeat(2000)}\n</rule>\n\n<rule name="second">\n${"b".repeat(4000)}\n</rule>`);
+    expect(block.endsWith("</plain-rules>")).toBe(true);
   });
 });

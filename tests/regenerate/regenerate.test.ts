@@ -542,6 +542,29 @@ describe("regenerating code from a ***plain diff", () => {
     expect(prompts[0]).toContain("Added:\n  functional spec `app:two`:\n  Two.");
   });
 
+  it("copies a new base file before briefing the coder on a later diff, but never during its preview", async () => {
+    writeFileSync(join(dir, "config.turri.yaml"), "base-folder: base\n");
+    mkdirSync(join(dir, "base"));
+    const before = plain(["One."]);
+    const after = plain(["One.", "Two, using [the model list](base/models.md)."]);
+    const options = { plainFile: "app.plain", cwd: dir, applied: "already applied" as const, unitReview: false };
+    writePlain(dir, "app.plain", before);
+    const first = await regeneratePlainDiff({ ...options, diff: diffOf(before, before) });
+    expect(first.passed).toBe(true);
+    writeFileSync(join(dir, "base", "models.md"), "Mage.glb\n");
+    writePlain(dir, "app.plain", after);
+    const diff = diffOf(before, after);
+    await regeneratePlainDiff({ ...options, diff, dryRun: true });
+    const target = join(first.buildDir, "models.md");
+    expect(existsSync(target)).toBe(false);
+    prompts.length = 0;
+    const next = await regeneratePlainDiff({ ...options, diff });
+    expect(next.passed).toBe(true);
+    expect(prompts[0]).toContain('in-codebase="models.md"');
+    expect(readFileSync(target, "utf8")).toBe("Mage.glb\n");
+    expect(next.files.added).not.toContain("models.md");
+  });
+
   it("hands the coding agent a linked image to look at, and its prompt says which attachment it is", async () => {
     const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489", "hex");
     writeFileSync(join(dir, "mockup.png"), png);

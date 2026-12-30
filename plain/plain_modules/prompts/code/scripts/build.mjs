@@ -21,3 +21,4 @@ function copyAssets(dir) {
   }
 }
 copyAssets(src);
+cpSync(join(root, "genome", "prompts"), join(dist, "genome", "prompts"), { recursive: true });

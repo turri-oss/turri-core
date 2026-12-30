@@ -15,9 +15,18 @@ With no global settings, project `toolchains: []` gives an empty list for the pr
 With empty settings and no session overrides, app.plain has no experimental settings and agent testing is off. Setting only project minimal true still leaves agent testing off.
 
 # inherited-experiments
-For tip based on mid based on root, global settings enable both experiments. The project sets only minimal false and root alone has module settings, setting only agent-testing false.
+For tip based on mid based on root, global settings enable minimal and agent-testing only. The project sets only minimal false and root alone has module settings, setting only agent-testing false.
 - Project settings give minimal false and agent-testing true. Both root and tip give false for both flags and report agent testing off.
 - Adding tip's own settings with only minimal true gives tip both flags true and reports agent testing on. Root still gives both false.
+
+# search-alone
+For each pulse mode `auto` and `module`, set only `experimental: {memento-search: true}` alongside that mode. App retains the mode and only that experimental flag, with agent testing off. Setting review, mutation-testing and conformance-tests all false, then all true, leaves search on and the mode unchanged.
+
+# search-across-layers
+Global settings enable memento search. The project enables minimal and app enables agent-testing. App has all three true. Adding project search false gives app only search false; app search true restores all three. Session search false overrides app true without changing the other two. Clearing the session restores all three true.
+
+# project-compaction
+With no threshold anywhere there is no configured value. Global 100000 applies to project and app even with app 200000. Project 0 overrides the global value for both. Removing it restores 100000; project 1000 then gives both 1000.
 
 # session-experiments
 With project minimal true and app agent-testing true, overriding only minimal to false for the session gives app minimal false and agent-testing true. Replacing the session overrides with only agent-testing false gives app minimal true and agent testing off.

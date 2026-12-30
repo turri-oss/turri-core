@@ -8,6 +8,23 @@ func_id: inspect-setting
 # separate-limit
 A coding role with model p/c, thinking low and turn limit 5 reads as `p/c:low` for the role and 5 for its limit. Displaying the raw limit yields `5`.
 
+# explicit-search-and-zero
+Global settings give memento-search true and compact-at 100000, project settings give false and 0 respectively, and app sets only minimal true. Inspecting the two keys separately returns true and 100000 globally, false and 0 for the project and neither for app. The raw project values display as `false` and `0`.
+
+# compaction-inspection
+With global `compact-at: 100000` and an empty project mapping, raw and typed project inspection both return no value. For each project threshold 0, 1000, 100000 and 200000, both return the exact number.
+
 # experiments-by-scope
 With global `experimental: {minimal: true, agent-testing: false}`, project `experimental: {minimal-chat: false}` and app `experimental: {agent-testing: true}`, inspecting minimal and agent-testing returns respectively true and false globally, false and absent for the project, absent and true for app.
 - Raw project inspection gives false for `experimental.minimal`, displayed as `false`, and no value for `experimental.minimal-chat`. The project file stays unchanged.
+
+***acceptance tests***
+
+# invalid-compaction-inspection
+For each project `compact-at` value `1`, `999`, `-1`, `1.5`, `1000.5`, `"0"`, `"1000"`, `false` and `null`, raw inspection returns the original YAML value with its type intact. Typed inspection reports `config-invalid` naming `config.turri.yaml`, `compact-at`, the offending value and the accepted input.
+
+# other-number-inspection
+Typed inspection of project `parallel-jobs: 1.5` still returns the finite number 1.5 without checking the integer constraint used when loading effective settings.
+
+# quoted-search
+Inspecting the project setting `experimental.memento-search` in `experimental: {memento-search: "false"}` as a boolean reports `config-invalid` naming `config.turri.yaml`.

@@ -1,282 +1,34 @@
+// Project, module, state and scratch directory resolution.
+// func-id: [project-paths, locate-state, prepare-scratch]
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { load as loadYaml } from "js-yaml";
 
 /** A module's code record and its tests' - `code/.turri.json`, `tests/.turri.json` (records.ts). */
 export const RECORD_FILE = ".turri.json";
+
 /** Working notes: `code/.turri-notes.md`, `tests/.turri-notes.md` (notes.ts). */
 export const NOTES_FILE = ".turri-notes.md";
+
 /** What a codebase started from, when it started from a base folder (base-folder.ts): beside the code record, never code. */
 export const BASE_RECORD_FILE = ".turri-base.json";
+
 /** Where each functional spec's code is - the files its pulses changed, what each added (code-map.ts): beside the code record, never code. */
 export const CODE_MAP_FILE = ".turri-codemap.json";
+
 /** A `build-into:` folder's functional specs to take out before they are built again from scratch (code-map.ts): beside the code record. */
 export const TAKE_OUT_FILE = ".turri-take-out.json";
+
 /** A module's history, beside its `code/` and `tests/` (lineage.ts): a git directory not named `.git`, so the project's own repo does not take it for an embedded one. */
 export const HISTORY_DIR = ".plaingit";
 
-/**
- * Where a module's generated code and tests live.
- *
- * Everything a module produces sits under `plain_modules/<module>/`, next to the mementos it
- * came from and inside the project's own repository: `code/` holds the implementation and
- * its unit tests, `tests/` the black-box conformance tests - of every functionality built so
- * far, the required modules' included, organised however suits them.
- * The build state is written into `code/`, so what a codebase contains travels with that
- * codebase instead of living in a scratch directory that can be cleared without anyone
- * noticing the mementos and the code have drifted apart.
- */
-
-/**
- * Whether `path` is `root` or inside it, in this machine's paths: on Windows a path is not under `C:\x` by starting
- * with `C:\x/`, and one on another drive is outside whatever its text.
- */
-export function isWithin(path: string, root: string): boolean {
-  const from = relative(root, path);
-  return from === "" || (from !== ".." && !from.startsWith(`..${sep}`) && !isAbsolute(from));
-}
-
-/**
- * A path written with `/` on every machine. A relative one is a name, as git and ***plain write one: shown, compared or
- * put in a diff - a file of a codebase, a .plain file from the project. An absolute one is a path handed to bash, which
- * on Windows is Git Bash, whose tools may read a backslash as an escape: Windows and Git Bash both take `C:/Users`.
- * Opening a file in turri still goes through `join`.
- */
-export function slashed(path: string): string {
-  return sep === "/" ? path : path.split(sep).join("/");
-}
-
-/** A file name as shown to the person, relative to the project. */
-export function projectFileName(path: string, projectDir: string): string {
-  return slashed(relative(projectDir, resolve(path)));
-}
-
 export const MODULES_DIR = "plain_modules";
-
-/**
- * The `build-into:` folders known in this process (place.ts), each with its project: a folder built into is no module of
- * `plain_modules`, yet its project and turri's scratch for it are the project's.
- */
-const buildIntos = new Map<string, string>();
-
-/** Say a `build-into:` folder is built for `project` (place.ts, as a project's config is read). */
-export function registerBuildInto(code: string, project: string): void {
-  buildIntos.set(resolve(code), resolve(project));
-}
-
-/** The project a `build-into:` folder - or a path in it - is built for; none outside every such folder. */
-function buildIntoProjectOf(dir: string): string | undefined {
-  const at = resolve(dir);
-  let found: { code: string; project: string } | undefined;
-  for (const [code, project] of buildIntos) if (isWithin(at, code) && (found === undefined || code.length > found.code.length)) found = { code, project };
-  return found?.project;
-}
 
 /** turri's own folder in a project - or in the codebase a project builds into (`turriDirOf`). */
 export const TURRI_DIR = ".turri";
 
-/** What each config file said of `build-into:` as last read, by its path, with the time it was written then. */
-const namedBuildIntos = new Map<string, { written: number; code: string | undefined }>();
-
-/**
- * The folder a project builds into, resolved, as its config file names it (`build-into:`) - read here, beneath config.ts,
- * for where the project's `.turri` is; none when it names none.
- */
-function namedBuildInto(project: string): string | undefined {
-  const file = [join(project, "config.turri.yaml"), join(project, "config.yaml")].find((path) => existsSync(path));
-  if (file === undefined) return undefined;
-  let written: number;
-  try {
-    written = statSync(file).mtimeMs;
-  } catch {
-    return undefined;
-  }
-  const known = namedBuildIntos.get(file);
-  if (known?.written === written) return known.code;
-  let code: string | undefined;
-  try {
-    const value = (loadYaml(readFileSync(file, "utf8")) as Record<string, unknown> | null)?.["build-into"];
-    code = typeof value === "string" && value.trim() !== "" ? resolve(project, value.trim()) : undefined;
-  } catch {
-    code = undefined;
-  }
-  namedBuildIntos.set(file, { written, code });
-  return code;
-}
-
-/**
- * A project's own `.turri`: what turri keeps of it - the ledger, the chats, the pulses' reports, the records of a
- * `build-into:` folder, the agents' homes and caches, the project's own skills. In the project; for a project inside the
- * folder it builds into - `plain/` in a codebase - at that folder's root instead, beside the person's `.git`. One an
- * earlier turri left in such a project is moved there as it is first asked for.
- */
-export function turriDirOf(project: string): string {
-  const at = resolve(project);
-  const code = namedBuildInto(at);
-  if (code === undefined || code === at || !isWithin(at, code)) return join(at, TURRI_DIR);
-  return movedToCodebase(at, code);
-}
-
-/** The `.turri` of each project inside its codebase, once looked for in the project: by project and codebase. */
-const movedTurriDirs = new Map<string, string>();
-
-/**
- * The codebase's `.turri` for a project inside it - with what the project's own `.turri` held moved into it first: whole
- * when the codebase has none, else what it lacks. What could not be moved keeps turri in the project: the records of what
- * was built are never left behind.
- */
-function movedToCodebase(project: string, code: string): string {
-  const key = `${project}\0${code}`;
-  const known = movedTurriDirs.get(key);
-  if (known !== undefined) return known;
-  const from = join(project, TURRI_DIR);
-  const to = join(code, TURRI_DIR);
-  let dir = to;
-  if (existsSync(from)) {
-    try {
-      if (!existsSync(to)) renameSync(from, to);
-      else {
-        for (const name of readdirSync(from)) if (!existsSync(join(to, name))) renameSync(join(from, name), join(to, name));
-        if (readdirSync(from).every((name) => name === ".gitignore")) rmSync(from, { recursive: true, force: true });
-      }
-    } catch {
-      /* what is left is looked at below */
-    }
-    if (existsSync(join(from, "build-into"))) dir = from;
-  }
-  movedTurriDirs.set(key, dir);
-  return dir;
-}
-
-export function moduleDir(moduleName: string, cwd: string = process.cwd()): string {
-  return join(cwd, MODULES_DIR, moduleName);
-}
-
-/** Implementation and unit tests: `plain_modules/<module>/code`. */
-export function defaultBuildDir(moduleName: string, cwd: string = process.cwd()): string {
-  return join(moduleDir(moduleName, cwd), "code");
-}
-
-/**
- * The directory every module's output hangs off, `plain_modules` by default.
- *
- * Callers override this to build somewhere else - a sandbox, a test fixture - and the
- * layout underneath it stays the same.
- */
-/**
- * The project a memento belongs to: the nearest folder, from the memento's own up, that holds a
- * `config.turri.yaml`, a module's `config.turri.<module>.yaml`, the `config.yaml` turri read before it had a file of
- * its own, or a `plain_modules` - where its code is built, its config read, its testing scripts found. Without any, the
- * memento's own folder. So `plain/hubspot.plain`, beside `plain/config.turri.yaml` and `plain/plain_modules`, is built there,
- * wherever turri was started;
- * mementos at the root of their project are built where they always were.
- */
-export function projectDirOf(plainFile: string): string {
-  const start = dirname(resolve(plainFile));
-  for (let dir = start; ; dir = dirname(dir)) {
-    if (isProjectDir(dir)) return dir;
-    if (dirname(dir) === dir) return start;
-  }
-}
-
-/** Whether a folder says it is a project: it holds a config file or `plain_modules/`. */
-export function isProjectDir(dir: string): boolean {
-  return existsSync(join(dir, "config.yaml")) || existsSync(join(dir, MODULES_DIR)) || hasModuleConfig(dir);
-}
-
-/** Whether a folder holds a config file - config.turri.yaml, a module's config.turri.<module>.yaml, or one in the old naming - which makes it a project too. */
-function hasModuleConfig(dir: string): boolean {
-  try {
-    return readdirSync(dir).some((name) => /^config\..+\.yaml$/.test(name));
-  } catch {
-    return false;
-  }
-}
-
-export function modulesRoot(cwd: string = process.cwd()): string {
-  return join(cwd, MODULES_DIR);
-}
-
-export function buildDirUnder(root: string, moduleName: string): string {
-  return join(root, moduleName, "code");
-}
-
-export function testsDirUnder(root: string, moduleName: string): string {
-  return join(root, moduleName, "tests");
-}
-
-/**
- * The `plain_modules` a directory sits in: what holds every module's code and tests. A
- * directory outside one - a sandbox, an explicit `--build-dir` - is its own root, so this
- * never silently widens to a whole disk.
- */
-export function modulesRootOf(dir: string): string {
-  const parts = resolve(dir).split(sep);
-  const index = parts.lastIndexOf(MODULES_DIR);
-  return index === -1 ? resolve(dir) : parts.slice(0, index + 1).join(sep);
-}
-
-/**
- * `.turri` inside the modules root: what turri keeps beside the code - the package
- * caches, the modules' homes and temporary folders, the copies test runs happen in, the
- * outputs kept for read_output. Ignored by the project's history.
- */
-export function modulesScratchDir(dir: string): string {
-  // A `build-into:` folder is the person's: turri's scratch for it is its project's own.
-  if (!resolve(dir).split(sep).includes(MODULES_DIR)) {
-    const project = buildIntoProjectOf(dir);
-    if (project !== undefined) return turriDirOf(project);
-  }
-  return join(modulesRootOf(dir), TURRI_DIR);
-}
-
-/** Make `path` inside the modules' scratch, which ignores itself. Returns `path`. */
-export function ensureInModulesScratch(dir: string, path: string): string {
-  return ensureInScratch(modulesScratchDir(dir), path);
-}
-
 /** Where the project keeps what a launch puts out: `dist/`, beside `plain_modules`. */
 export const DIST_DIR = "dist";
-
-/**
- * Where a person tries a module: `<project>/dist/<module>`, the module's code as its last commit has
- * it. Outside `plain_modules`, so no agent can reach it, and replaced whole by every launch.
- */
-export function distDirFor(projectDir: string, moduleName: string): string {
-  return join(projectDir, DIST_DIR, moduleName);
-}
-
-/**
- * The project a directory belongs to: the one `plain_modules` sits in, when the directory is
- * inside it; otherwise the directory's parent for a build folder, or the directory itself.
- */
-export function projectRootOf(dir: string): string {
-  const parts = resolve(dir).split(sep);
-  const index = parts.lastIndexOf(MODULES_DIR);
-  return index === -1 ? (buildIntoProjectOf(dir) ?? resolve(dir)) : parts.slice(0, index).join(sep);
-}
-
-/**
- * The project's `.turri` (`turriDirOf`): the harness's own scratch space - copies to try things in,
- * saved agent sessions. Never part of the project's history, so it ignores itself - but for `skills/`, the
- * project's own skills.
- */
-export function scratchDir(dir: string): string {
-  const parts = resolve(dir).split(sep);
-  const index = parts.lastIndexOf(MODULES_DIR);
-  const project = index === -1 ? (buildIntoProjectOf(dir) ?? dirname(resolve(dir))) : parts.slice(0, index).join(sep);
-  return turriDirOf(project);
-}
-
-/**
- * Where a skill run keeps its state - the manifest an interrupted run resumes from, the evidence
- * each phase's gate is judged on: `.turri/runs/<skill>` in the project, beside the rest of
- * turri's scratch, ignored by the project's history like it.
- */
-export function skillRunDir(cwd: string, skillName: string): string {
-  const scratch = turriDirOf(cwd);
-  return ensureInScratch(scratch, join(scratch, "runs", skillName));
-}
 
 /**
  * What the scratch dir's .gitignore says. What turri keeps for this machine alone - the ledger, sessions, caches, logs,
@@ -303,15 +55,282 @@ export const SCRATCH_IGNORE = [
   "",
 ].join("\n");
 
-/** What turri wrote in a scratch dir's .gitignore before: one found as it was is brought up to date. */
-const EARLIER_SCRATCH_IGNORES = ["*\n", "*\n!skills/\n!skills/**\n"];
+const PROJECT_SETTINGS_PATTERN = /^config\..+\.yaml$/;
+const ORIGINAL_IGNORE = "*\n";
+const SKILLS_IGNORE = "*\n!skills/\n!skills/**\n";
+
+const registeredBuildIntos = new Map<string, string>();
+const buildIntoCache = new Map<string, { file: string; mtimeMs: number; target: string | undefined }>();
+const migratedPairs = new Map<string, string>();
+
+/**
+ * Whether `path` is `root` or inside it, in this machine's paths: on Windows a path is not under `C:\x` by starting
+ * with `C:\x/`, and one on another drive is outside whatever its text.
+ */
+export function isWithin(path: string, root: string): boolean {
+  const rel = relative(resolve(root), resolve(path));
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+}
+
+/**
+ * A path written with `/` on every machine. A relative one is a name, as git and ***plain write one: shown, compared or
+ * put in a diff - a file of a codebase, a .plain file from the project. An absolute one is a path handed to bash, which
+ * on Windows is Git Bash, whose tools may read a backslash as an escape: Windows and Git Bash both take `C:/Users`.
+ * Opening a file in turri still goes through `join`.
+ */
+export function slashed(path: string): string {
+  return sep === "/" ? path : path.split(sep).join("/");
+}
+
+/** A file name as shown to the person, relative to the project. */
+export function projectFileName(path: string, projectDir: string): string {
+  return slashed(relative(resolve(projectDir), resolve(path)));
+}
+
+/** Say a `build-into:` folder is built for `project` (place.ts, as a project's config is read). */
+export function registerBuildInto(code: string, project: string): void {
+  registeredBuildIntos.set(resolve(code), resolve(project));
+}
+
+function readBuildIntoTarget(resolvedProject: string): string | undefined {
+  for (const name of ["config.turri.yaml", "config.yaml"]) {
+    const file = join(resolvedProject, name);
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(file).mtimeMs;
+    } catch {
+      continue;
+    }
+    const cached = buildIntoCache.get(resolvedProject);
+    if (cached && cached.file === name && cached.mtimeMs === mtimeMs) {
+      return cached.target;
+    }
+    let target: string | undefined;
+    try {
+      const parsed = loadYaml(readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const raw = (parsed as Record<string, unknown>)["build-into"];
+        if (typeof raw === "string" && raw.trim().length > 0) {
+          target = resolve(resolvedProject, raw.trim());
+        }
+      }
+    } catch {
+      target = undefined;
+    }
+    buildIntoCache.set(resolvedProject, { file: name, mtimeMs, target });
+    return target;
+  }
+  buildIntoCache.delete(resolvedProject);
+  return undefined;
+}
+
+function moveMissingEntries(source: string, dest: string): void {
+  for (const entry of readdirSync(source)) {
+    const to = join(dest, entry);
+    if (!existsSync(to)) renameSync(join(source, entry), to);
+  }
+  const remaining = readdirSync(source);
+  if (remaining.length === 0 || (remaining.length === 1 && remaining[0] === ".gitignore")) {
+    rmSync(source, { recursive: true, force: true });
+  }
+}
+
+function migrateStateDir(source: string, dest: string): string {
+  if (existsSync(source)) {
+    try {
+      if (!existsSync(dest)) {
+        renameSync(source, dest);
+      } else {
+        moveMissingEntries(source, dest);
+      }
+    } catch {
+      // Stop silently on migration error.
+    }
+  }
+  return existsSync(join(source, "build-into")) ? source : dest;
+}
+
+/**
+ * A project's own `.turri`: what turri keeps of it - the ledger, the chats, the pulses' reports, the records of a
+ * `build-into:` folder, the agents' homes and caches, the project's own skills. In the project; for a project inside the
+ * folder it builds into - `plain/` in a codebase - at that folder's root instead, beside the person's `.git`. One an
+ * earlier turri left in such a project is moved there as it is first asked for.
+ */
+export function turriDirOf(project: string): string {
+  const resolved = resolve(project);
+  const target = readBuildIntoTarget(resolved);
+  if (target && target !== resolved && isWithin(resolved, target)) {
+    const pairKey = `${resolved}\u0000${target}`;
+    const existing = migratedPairs.get(pairKey);
+    if (existing !== undefined) return existing;
+    const chosen = migrateStateDir(join(resolved, TURRI_DIR), join(target, TURRI_DIR));
+    migratedPairs.set(pairKey, chosen);
+    return chosen;
+  }
+  return join(resolved, TURRI_DIR);
+}
+
+export function moduleDir(moduleName: string, cwd: string = process.cwd()): string {
+  return join(cwd, MODULES_DIR, moduleName);
+}
+
+/** Implementation and unit tests: `plain_modules/<module>/code`. */
+export function defaultBuildDir(moduleName: string, cwd: string = process.cwd()): string {
+  return join(cwd, MODULES_DIR, moduleName, "code");
+}
+
+/** Whether a folder says it is a project: it holds a config file or `plain_modules/`. */
+export function isProjectDir(dir: string): boolean {
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return false;
+  }
+  return entries.some((name) => name === MODULES_DIR || name === "config.yaml" || PROJECT_SETTINGS_PATTERN.test(name));
+}
+
+/**
+ * The project a memento belongs to: the nearest folder, from the memento's own up, that holds a
+ * `config.turri.yaml`, a module's `config.turri.<module>.yaml`, the `config.yaml` turri read before it had a file of
+ * its own, or a `plain_modules` - where its code is built, its config read, its testing scripts found. Without any, the
+ * memento's own folder. So `plain/hubspot.plain`, beside `plain/config.turri.yaml` and `plain/plain_modules`, is built there,
+ * wherever turri was started;
+ * mementos at the root of their project are built where they always were.
+ */
+export function projectDirOf(plainFile: string): string {
+  const start = dirname(resolve(plainFile));
+  let current = start;
+  for (;;) {
+    if (isProjectDir(current)) return current;
+    const parent = dirname(current);
+    if (parent === current) return start;
+    current = parent;
+  }
+}
+
+export function modulesRoot(cwd: string = process.cwd()): string {
+  return join(cwd, MODULES_DIR);
+}
+
+export function buildDirUnder(root: string, moduleName: string): string {
+  return join(root, moduleName, "code");
+}
+
+export function testsDirUnder(root: string, moduleName: string): string {
+  return join(root, moduleName, "tests");
+}
+
+function lastModulesSegment(dir: string): string | undefined {
+  const resolved = resolve(dir);
+  let current = resolved;
+  for (;;) {
+    if (current.endsWith(`${sep}${MODULES_DIR}`) || current === MODULES_DIR) return current;
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
+function registeredProjectFor(dir: string): string | undefined {
+  const resolved = resolve(dir);
+  let bestCode: string | undefined;
+  let bestProject: string | undefined;
+  for (const [code, project] of registeredBuildIntos.entries()) {
+    if (!isWithin(resolved, code)) continue;
+    if (bestCode === undefined || code.length > bestCode.length) {
+      bestCode = code;
+      bestProject = project;
+    }
+  }
+  return bestProject;
+}
+
+/**
+ * The `plain_modules` a directory sits in: what holds every module's code and tests. A
+ * directory outside one - a sandbox, an explicit `--build-dir` - is its own root, so this
+ * never silently widens to a whole disk.
+ */
+export function modulesRootOf(dir: string): string {
+  return lastModulesSegment(dir) ?? resolve(dir);
+}
+
+/**
+ * `.turri` inside the modules root: what turri keeps beside the code - the package
+ * caches, the modules' homes and temporary folders, the copies test runs happen in, the
+ * outputs kept for read_output. Ignored by the project's history.
+ */
+export function modulesScratchDir(dir: string): string {
+  const modulesPath = lastModulesSegment(dir);
+  if (modulesPath) return join(modulesPath, TURRI_DIR);
+  const registered = registeredProjectFor(dir);
+  if (registered) return turriDirOf(registered);
+  return join(resolve(dir), TURRI_DIR);
+}
+
+/** Make `path` inside the modules' scratch, which ignores itself. Returns `path`. */
+export function ensureInModulesScratch(dir: string, path: string): string {
+  return ensureInScratch(modulesScratchDir(dir), path);
+}
+
+/**
+ * Where a person tries a module: `<project>/dist/<module>`, the module's code as its last commit has
+ * it. Outside `plain_modules`, so no agent can reach it, and replaced whole by every launch.
+ */
+export function distDirFor(projectDir: string, moduleName: string): string {
+  return join(projectDir, DIST_DIR, moduleName);
+}
+
+/**
+ * The project a directory belongs to: the one `plain_modules` sits in, when the directory is
+ * inside it; otherwise the directory's parent for a build folder, or the directory itself.
+ */
+export function projectRootOf(dir: string): string {
+  const modulesPath = lastModulesSegment(dir);
+  if (modulesPath) return dirname(modulesPath);
+  const registered = registeredProjectFor(dir);
+  if (registered) return registered;
+  return resolve(dir);
+}
+
+/**
+ * The project's `.turri` (`turriDirOf`): the harness's own scratch space - copies to try things in,
+ * saved agent sessions. Never part of the project's history, so it ignores itself - but for `skills/`, the
+ * project's own skills.
+ */
+export function scratchDir(dir: string): string {
+  const modulesPath = lastModulesSegment(dir);
+  if (modulesPath) return turriDirOf(dirname(modulesPath));
+  const registered = registeredProjectFor(dir);
+  if (registered) return turriDirOf(registered);
+  return turriDirOf(dirname(resolve(dir)));
+}
+
+/**
+ * Where a skill run keeps its state - the manifest an interrupted run resumes from, the evidence
+ * each phase's gate is judged on: `.turri/runs/<skill>` in the project, beside the rest of
+ * turri's scratch, ignored by the project's history like it.
+ */
+export function skillRunDir(cwd: string, skillName: string): string {
+  const scratch = turriDirOf(cwd);
+  return ensureInScratch(scratch, join(scratch, "runs", skillName));
+}
 
 /** Make `path`, inside a scratch dir, and see that the scratch dir ignores what is this machine's alone. Returns `path`. */
 export function ensureInScratch(scratch: string, path: string): string {
+  mkdirSync(scratch, { recursive: true });
+  const ignorePath = join(scratch, ".gitignore");
+  let writeIgnore = !existsSync(ignorePath);
+  if (!writeIgnore) {
+    try {
+      const existing = readFileSync(ignorePath, "utf8");
+      if (existing === ORIGINAL_IGNORE || existing === SKILLS_IGNORE) writeIgnore = true;
+    } catch {
+      writeIgnore = false;
+    }
+  }
+  if (writeIgnore) writeFileSync(ignorePath, SCRATCH_IGNORE, "utf8");
   mkdirSync(path, { recursive: true });
-  const ignore = join(scratch, ".gitignore");
-  // One turri wrote earlier is brought up to date; one the person changed is theirs.
-  if (!existsSync(ignore) || EARLIER_SCRATCH_IGNORES.includes(readFileSync(ignore, "utf8"))) writeFileSync(ignore, SCRATCH_IGNORE);
   return path;
 }
 

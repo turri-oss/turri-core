@@ -11,6 +11,9 @@ Removing the coding turn limit from `models: {coding: {model: p/c, thinking: low
 # unset-experiments
 Setting `experimental.agent-testing` false in `experimental: {minimal: true}` yields `experimental:` followed by `minimal: true` and `agent-testing: false`, each indented two spaces. Removing minimal leaves only agent-testing false under experimental. Removing that last flag removes the block.
 
+# preserve-two-siblings
+Start each edit with `experimental: {minimal: false, agent-testing: true, memento-search: false}`. For each flag in turn, invert it and then remove it. After each step the other two flags retain their original values and the edited flag alone changes or disappears.
+
 # normalize-on-block-edit
 Given `experimental: {minimal-chat: false, minimal-harness: true, agent-testing: false}`, setting agent-testing true replaces the old switches with minimal true and retains agent-testing true.
 - With explicit minimal false also present in the input, the same edit leaves minimal false instead.

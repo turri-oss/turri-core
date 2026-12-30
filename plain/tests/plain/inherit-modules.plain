@@ -6,7 +6,7 @@ func_id: inherit-modules
 ***conformance tests***
 
 # exported-dependency
-Base b imports common defining Seed and defines Fruit referring to Seed and unrelated Hidden. It exports only Fruit. Parsing its child using Fruit succeeds with definitions Seed then Fruit, without Hidden.
+Base b imports common defining Seed and defines Fruit referring to Seed and unrelated Hidden. It exports only Fruit. Parsing b independently succeeds. Parsing its child using Fruit succeeds with definitions Seed then Fruit, without Hidden. Verify the definition bodies retain the imported meaning of Seed and Fruit's reference to Seed.
 
 # unlisted-grandparent
 Bottom defines and exports Tally. Middle lists only bottom as base, uses Tally and exports nothing. Top lists only middle as base and imports a template defining only Label. Each module has its own implementation requirement and one functional spec: bottom:count, middle:sum and top:show respectively. Top uses Label.
@@ -17,6 +17,9 @@ Bottom defines and exports Tally. Middle lists only bottom as base, uses Tally a
 With middle based on bottom and top listing bottom then middle as bases, each defining `a`, top inherits bottom:a then middle:a exactly once each in the entry tree's inherited list, separate from top:a.
 
 ***acceptance tests***
+
+# forbidden-base-export
+Give `parent.plain` an implementation requirement, a functional spec and `exported_concepts: [":Implementation:"]`. Parse a valid child based on parent that uses no parent concepts. Require `PlainSyntaxError` with exactly `Plain syntax error: Module 'parent' cannot export default concept :Implementation:. Only user-defined concepts can be exported.`
 
 # missing-base
 Parsing an otherwise valid `orphan.plain` with `base: missing` and no `missing.plain` in any search directory raises an error named exactly `ModuleDoesNotExistError` with message exactly `Module does not exist (missing).`

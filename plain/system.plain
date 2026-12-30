@@ -37,7 +37,7 @@ imports: [core]
 
 - :Implementation: uses the exact [platform lists, recognition patterns and report formats](resources/annex/system.md).
 
-- :UnitTests: for :CoreIdentity: run unchanged inside and outside Git. Isolated fixtures cover a package without Git and a repository with known HEAD, clean, untracked-only and tracked changes. They never modify the host checkout or assume its revision or cleanliness.
+- :UnitTests: for :CoreIdentity: run unchanged inside and outside Git. Isolated fixtures cover a package without Git and a repository with known HEAD, clean, untracked-only and tracked changes. They never modify the host checkout or assume its revision or cleanliness. Load the library from an independent package nested in a committed outer repository, also through a directory symlink or junction where supported. Check the physical root, own version and absent revision fields. Exercise direct peer lookup in unit coverage, including when the manifest is not exported.
 
 - :UnitTests: derive expected versions independently from the loaded package manifest and the installed pi peer's own manifest resolved from that package, not fixed versions, dependency ranges or the identity results under test.
 
@@ -49,7 +49,7 @@ imports: [core]
 :NodeSupport: accepts Node 22.19 and newer by major and minor alone, defaulting to the running version. The running version check reports its version and, when missing, the minimum and installation advice.
 
 # core-identity
-:CoreIdentity: locates the package root two folders above the library directory and reads its version from package.json. Without a .git entry at that root, both revision fields are null even inside an enclosing checkout. With a .git entry, the revision is that root's HEAD and the dirty flag reflects tracked changes only. Unknown values are independently null.
+:CoreIdentity: identifies the physical package root two folders above the library directory and reads its version from package.json. Without a .git entry at that root, both revision fields are null even inside an enclosing checkout. With a .git entry, the revision is that root's HEAD and the dirty flag reflects tracked changes only. Unknown values are independently null.
 - Direct pi lookup and the combined result report the exact installed version of @earendil-works/pi-coding-agent resolved from the loaded library, even when the package does not export its manifest. Neither uses the caller's installation or a declared dependency range.
 - Only when the version is unavailable does direct lookup return no value and the combined result report null for pi. The agent directory is .pi/agent under the home directory.
 

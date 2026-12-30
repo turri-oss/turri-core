@@ -1,15 +1,15 @@
+// Project plain source graph: module links, section items, concepts and scenario bindings.
+// func-id: [graph-module-links, graph-source-items, graph-scenario-bindings]
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { locateModule } from "./requires-chain.ts";
 import {
   attempt,
   BASE_DIRECTIVE,
   DEFAULT_CONCEPT_DEFINITIONS,
-  DEFAULT_CONCEPTS,
   DEFINITIONS,
   definitionText,
   extractConceptsFromDefinition,
-  findConcepts,
+  extractConceptsFromText,
   FUNCTIONAL_REQUIREMENTS,
   functionalitiesOf,
   IMPORTS_DIRECTIVE,
@@ -20,37 +20,26 @@ import {
   modulePlainFile,
   namesIn,
   NON_FUNCTIONAL_REQUIREMENTS,
-  parseTestPlainFileSource,
   PLAIN_SOURCE_FILE_EXTENSION,
   plainFileParser,
   readModule,
   readPlainSourceMetadata,
-  readTestPlainFileText,
   renderTokens,
   renderToMarkdown,
   resolveTemplateDirs,
   resourceFile,
   sectionOf,
   sharedPlainFileParse,
+  STDLIB_DIR,
   TEST_REQUIREMENTS,
   withParseCache,
+  parseTestPlainFileSource,
   type AnyNode,
   type Scenario,
 } from "../plain/index.ts";
+import { isWithin } from "./paths.ts";
+import { locateModule } from "./requires-chain.ts";
 import { projectTestFiles } from "./test-plain-files.ts";
-
-/**
- * A project's ***plain as a graph, to go from one place in it to another: its modules, each item of their sections,
- * and the concepts - an item linked to its module, to the concepts it names and to where each is defined, a module to
- * what it imports and requires and to what imports and requires it.
- */
-export interface PlainGraph {
-  modules: PlainModuleNode[];
-  items: PlainItemNode[];
-  concepts: PlainConceptNode[];
-  /** The test plain files under the project's configured roots, each linked to the functional spec it binds to. */
-  testPlainFiles: PlainTestPlainFileNode[];
-}
 
 /** A scenario of a test plain file: its scenario-id, its text, and the line its `# <scenario-id>` heading is on. */
 export interface PlainScenario {
@@ -113,16 +102,27 @@ export interface PlainItemNode {
   funcId?: string;
   /** A functional spec's test plain file, and its scenarios - none when it has no file. */
   testPlainFile?: string | null;
-  scenarios?: { conformance: PlainScenario[]; acceptance: PlainScenario[] };
+  scenarios?: {
+    conformance: PlainScenario[];
+    acceptance: PlainScenario[];
+  };
   /** The concepts a definition defines. */
   defines: string[];
   /** The concepts it names, each with the definition it is - an item's id - or null for ***plain's own and one defined nowhere it can see. */
-  uses: Array<{ concept: string; definition: string | null }>;
+  uses: Array<{
+    concept: string;
+    definition: string | null;
+  }>;
   /**
    * The linked resources it names - `[text](target)` as the parser reads
    * them - with the file each is read from when regenerating, null when it is not there, and the line the link is on.
    */
-  resources: Array<{ text: string; target: string; file: string | null; line: number }>;
+  resources: Array<{
+    text: string;
+    target: string;
+    file: string | null;
+    line: number;
+  }>;
 }
 
 /** A concept as defined in one place - or ***plain's own - and every item that names it there. */
@@ -136,7 +136,366 @@ export interface PlainConceptNode {
   usedBy: string[];
 }
 
-const SECTIONS: PlainSection[] = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS, FUNCTIONAL_REQUIREMENTS];
+/**
+ * A project's ***plain as a graph, to go from one place in it to another: its modules, each item of their sections,
+ * and the concepts - an item linked to its module, to the concepts it names and to where each is defined, a module to
+ * what it imports and requires and to what imports and requires it.
+ */
+export interface PlainGraph {
+  modules: PlainModuleNode[];
+  items: PlainItemNode[];
+  concepts: PlainConceptNode[];
+  /** The test plain files under the project's configured roots, each linked to the functional spec it binds to. */
+  testPlainFiles: PlainTestPlainFileNode[];
+}
+
+const BULLET_PREFIX = /^[-*+]\s+/;
+
+function listPlainNames(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+      .filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
+      .sort()
+      .map((name) => resolve(dir, name));
+  } catch {
+    return [];
+  }
+}
+
+function readSourceLines(file: string, cache: Map<string, string[]>): string[] {
+  let lines = cache.get(file);
+  if (!lines) {
+    try {
+      lines = readFileSync(file, "utf8").split(/\r?\n/);
+    } catch {
+      lines = [];
+    }
+    cache.set(file, lines);
+  }
+  return lines;
+}
+
+function matchSourceLine(lines: string[], parsedLine: number, needle: string): number {
+  if (!needle) return parsedLine;
+  const current = lines[parsedLine - 1];
+  if (current !== undefined && current.includes(needle)) return parsedLine;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i]!.includes(needle)) return i + 1;
+  }
+  return parsedLine;
+}
+
+function firstNeedleOfListItem(rendered: string): string {
+  const first = rendered.split(/\r?\n/)[0] ?? "";
+  return first.replace(BULLET_PREFIX, "").trim();
+}
+
+function correctLinkLine(lines: string[], itemStart: number, parsedItemLine: number, parsedLinkLine: number, target: string): number {
+  const shifted = parsedLinkLine + (itemStart - parsedItemLine);
+  const literal = `](${target})`;
+  const atShifted = lines[shifted - 1];
+  if (atShifted !== undefined && atShifted.includes(literal)) return shifted;
+  for (let i = Math.max(0, itemStart - 1); i < lines.length; i++) {
+    if (lines[i]!.includes(literal)) return i + 1;
+  }
+  return shifted;
+}
+
+function readDeclarations(raw: string): { imports: string[]; base: string[]; error?: string } {
+  const normalized = raw.replace(/\r\n/g, "\n");
+  try {
+    const meta = readPlainSourceMetadata(normalized).metadata;
+    return { imports: namesIn(meta[IMPORTS_DIRECTIVE]), base: namesIn(meta[BASE_DIRECTIVE]) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const recovered = attempt(() => loadFrontmatter(normalized).metadata);
+    return {
+      imports: recovered ? namesIn(recovered[IMPORTS_DIRECTIVE]) : [],
+      base: recovered ? namesIn(recovered[BASE_DIRECTIVE]) : [],
+      error: message,
+    };
+  }
+}
+
+function collectResourcesForNodes(nodes: AnyNode[], lines: string[], itemStart: number, parsedItemLine: number, dirs: string[]): PlainItemNode["resources"] {
+  const out: PlainItemNode["resources"] = [];
+  for (const node of nodes) {
+    for (const link of linksIn(node)) {
+      const parsedLinkLine = lineNumber(link.node) ?? parsedItemLine;
+      const line = correctLinkLine(lines, itemStart, parsedItemLine, parsedLinkLine, link.target);
+      out.push({ text: link.text, target: link.target, file: resourceFile(link.target, dirs), line });
+    }
+  }
+  return out;
+}
+
+function recordConceptUses(
+  itemId: string,
+  text: string,
+  defines: string[],
+  visibleDefs: Map<string, string>,
+  conceptMap: Map<string, PlainConceptNode>,
+): PlainItemNode["uses"] {
+  const declaredSet = new Set<string>(defines);
+  const seen = new Set<string>();
+  const uses: PlainItemNode["uses"] = [];
+  for (const concept of extractConceptsFromText(text)) {
+    if (declaredSet.has(concept) || seen.has(concept)) continue;
+    seen.add(concept);
+    const defId = visibleDefs.get(concept) ?? null;
+    uses.push({ concept, definition: defId });
+    const conceptKey = defId !== null ? `${concept}\u0000${defId}` : `${concept}\u0000`;
+    const cNode = conceptMap.get(conceptKey);
+    if (cNode && !cNode.usedBy.includes(itemId)) cNode.usedBy.push(itemId);
+  }
+  return uses;
+}
+
+function mapScenarios(scenarios: Scenario[], lines: string[]): PlainScenario[] {
+  return scenarios.map((sc) => ({
+    id: sc.id,
+    text: sc.text,
+    line: matchSourceLine(lines, sc.lineNumber, `# ${sc.id}`),
+  }));
+}
+
+function checkModuleParseError(node: PlainModuleNode, fileDirs: string[], importedFiles: Set<string>): string | undefined {
+  const isShared =
+    importedFiles.has(node.file) || isWithin(node.file, STDLIB_DIR) || isStdlibModule(node.module) || basename(dirname(node.file)) === "template";
+  try {
+    if (isShared) {
+      sharedPlainFileParse(node.module, fileDirs);
+    } else {
+      plainFileParser(basename(node.file), fileDirs, { allowNoFunctionalities: true });
+    }
+    return undefined;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+function linkModuleDeps(
+  node: PlainModuleNode,
+  decl: { imports: string[]; base: string[] },
+  fileDirs: string[],
+  importedFiles: Set<string>,
+  ensureModule: (file: string, name?: string) => PlainModuleNode,
+): void {
+  for (const imp of decl.imports) {
+    const resolved = attempt(() => modulePlainFile(imp, fileDirs)) ?? null;
+    const abs = resolved ? resolve(resolved) : null;
+    node.imports.push({ name: imp, file: abs });
+    if (!abs) continue;
+    importedFiles.add(abs);
+    const target = ensureModule(abs, imp);
+    if (!target.importedBy.some((l) => l.file === node.file)) target.importedBy.push({ name: node.module, file: node.file });
+  }
+  for (const base of decl.base) {
+    const resolved = attempt(() => locateModule(base, fileDirs)) ?? null;
+    const abs = resolved ? resolve(resolved) : null;
+    node.base.push({ name: base, file: abs });
+    if (!abs) continue;
+    const target = ensureModule(abs, base);
+    if (!target.baseOf.some((l) => l.file === node.file)) target.baseOf.push({ name: node.module, file: node.file });
+  }
+}
+
+function buildModuleGraph(resolvedProject: string, projectDirs: string[]): Map<string, PlainModuleNode> {
+  const moduleNodes = new Map<string, PlainModuleNode>();
+  const queue: string[] = [];
+  const importedFiles = new Set<string>();
+
+  const ensureModule = (file: string, name?: string): PlainModuleNode => {
+    const abs = resolve(file);
+    let node = moduleNodes.get(abs);
+    if (!node) {
+      node = { file: abs, module: name ?? basename(abs, PLAIN_SOURCE_FILE_EXTENSION), imports: [], base: [], importedBy: [], baseOf: [], items: [] };
+      moduleNodes.set(abs, node);
+      queue.push(abs);
+    }
+    return node;
+  };
+
+  for (const file of listPlainNames(resolvedProject)) ensureModule(file);
+  for (const file of listPlainNames(join(resolvedProject, "template"))) ensureModule(file);
+
+  for (let i = 0; i < queue.length; i++) {
+    const node = moduleNodes.get(queue[i]!)!;
+    const fileDirs = resolveTemplateDirs(node.file, projectDirs);
+    let raw: string;
+    try {
+      raw = readFileSync(node.file, "utf8");
+    } catch (err) {
+      node.error = err instanceof Error ? err.message : String(err);
+      continue;
+    }
+    const decl = readDeclarations(raw);
+    if (decl.error !== undefined) node.error = decl.error;
+    linkModuleDeps(node, decl, fileDirs, importedFiles, ensureModule);
+    if (node.error === undefined) {
+      const parseErr = checkModuleParseError(node, fileDirs, importedFiles);
+      if (parseErr !== undefined) node.error = parseErr;
+    }
+  }
+  return moduleNodes;
+}
+
+function indexVisibleDefinitions(
+  modNode: PlainModuleNode,
+  definitions: Array<{ node: AnyNode; module: string }>,
+  fileDirs: string[],
+  lineCache: Map<string, string[]>,
+  conceptMap: Map<string, PlainConceptNode>,
+): Map<string, string> {
+  const visibleDefs = new Map<string, string>();
+  for (const def of definitions) {
+    const defFile = def.module === modNode.module ? modNode.file : attempt(() => modulePlainFile(def.module, fileDirs));
+    if (!defFile) continue;
+    const absDefFile = resolve(defFile);
+    const md = renderToMarkdown(def.node).trim();
+    const parsedLine = lineNumber(def.node) ?? 1;
+    const actualLine = matchSourceLine(readSourceLines(absDefFile, lineCache), parsedLine, firstNeedleOfListItem(md));
+    const defId = `${absDefFile}:${actualLine}`;
+    const [declared] = extractConceptsFromDefinition(md);
+    const body = definitionText(md);
+    for (const concept of declared) {
+      if (!visibleDefs.has(concept)) visibleDefs.set(concept, defId);
+      const cKey = `${concept}\u0000${defId}`;
+      if (!conceptMap.has(cKey)) {
+        conceptMap.set(cKey, { concept, definition: defId, module: def.module, text: body, usedBy: [] });
+      }
+    }
+  }
+  return visibleDefs;
+}
+
+interface GraphBuildContext {
+  projectDirs: string[];
+  lineCache: Map<string, string[]>;
+  conceptMap: Map<string, PlainConceptNode>;
+  items: PlainItemNode[];
+  funcItemByKey: Map<string, PlainItemNode>;
+}
+
+function collectListSectionItems(
+  modNode: PlainModuleNode,
+  sectionName: typeof DEFINITIONS | typeof NON_FUNCTIONAL_REQUIREMENTS | typeof TEST_REQUIREMENTS,
+  nodes: AnyNode[],
+  importedFrom: Map<AnyNode, string>,
+  params: { lines: string[]; fileDirs: string[]; visibleDefs: Map<string, string>; ctx: GraphBuildContext },
+): void {
+  const { lines, fileDirs, visibleDefs, ctx } = params;
+  for (const node of nodes) {
+    if (importedFrom.has(node)) continue;
+    const md = renderToMarkdown(node).trim();
+    const parsedLine = lineNumber(node) ?? 1;
+    const actualLine = matchSourceLine(lines, parsedLine, firstNeedleOfListItem(md));
+    const id = `${modNode.file}:${actualLine}`;
+    const defines = sectionName === DEFINITIONS ? extractConceptsFromDefinition(md)[0] : [];
+    const uses = recordConceptUses(id, md, defines, visibleDefs, ctx.conceptMap);
+    const resources = collectResourcesForNodes([node], lines, actualLine, parsedLine, fileDirs);
+    ctx.items.push({ id, file: modNode.file, module: modNode.module, section: sectionName, line: actualLine, text: md, defines, uses, resources });
+    modNode.items.push(id);
+  }
+}
+
+function collectModuleItems(modNode: PlainModuleNode, ctx: GraphBuildContext): void {
+  const fileDirs = resolveTemplateDirs(modNode.file, ctx.projectDirs);
+  const read = attempt(() => readModule(modNode.module, modNode.file, fileDirs));
+  if (!read) return;
+  const visibleDefs = indexVisibleDefinitions(modNode, read.definitions, fileDirs, ctx.lineCache, ctx.conceptMap);
+  const parsed = read.parsed;
+  if (!parsed) return;
+  const lines = readSourceLines(modNode.file, ctx.lineCache);
+
+  for (const sectionName of [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST_REQUIREMENTS] as const) {
+    const sec = sectionOf(parsed.plainSource, sectionName);
+    if (sec) collectListSectionItems(modNode, sectionName, sec.children ?? [], parsed.importedFrom, { lines, fileDirs, visibleDefs, ctx });
+  }
+
+  for (const func of functionalitiesOf(parsed.plainSource)) {
+    const text = renderTokens(func.body);
+    const parsedLine = func.lineNumber;
+    const actualLine = matchSourceLine(lines, parsedLine, `# ${func.id}`);
+    const id = `${modNode.file}:${actualLine}`;
+    const uses = recordConceptUses(id, text, [], visibleDefs, ctx.conceptMap);
+    const resources = collectResourcesForNodes(func.body, lines, actualLine, parsedLine, fileDirs);
+    const item: PlainItemNode = {
+      id,
+      file: modNode.file,
+      module: modNode.module,
+      section: FUNCTIONAL_REQUIREMENTS,
+      line: actualLine,
+      text,
+      funcId: func.id,
+      testPlainFile: null,
+      scenarios: { conformance: [], acceptance: [] },
+      defines: [],
+      uses,
+      resources,
+    };
+    ctx.items.push(item);
+    modNode.items.push(id);
+    const key = `${modNode.module}:${func.id}`;
+    if (!ctx.funcItemByKey.has(key)) ctx.funcItemByKey.set(key, item);
+  }
+}
+
+function bindOneTestFile(
+  entry: { path: string; file: string; problem?: string },
+  projectDirs: string[],
+  funcItemByKey: Map<string, PlainItemNode>,
+): PlainTestPlainFileNode {
+  let raw: string;
+  try {
+    raw = readFileSync(entry.path, "utf8");
+  } catch (err) {
+    return {
+      file: entry.path,
+      module: null,
+      funcId: null,
+      item: null,
+      conformance: [],
+      acceptance: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+  const lines = raw.split(/\r?\n/);
+  let parsedTest: ReturnType<typeof parseTestPlainFileSource>;
+  try {
+    parsedTest = parseTestPlainFileSource(raw, entry.file, projectDirs, {});
+  } catch (err) {
+    return {
+      file: entry.path,
+      module: null,
+      funcId: null,
+      item: null,
+      conformance: [],
+      acceptance: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+  const conformance = mapScenarios(parsedTest.conformanceTests, lines);
+  const acceptance = mapScenarios(parsedTest.acceptanceTests, lines);
+  if (entry.problem) {
+    return { file: entry.path, module: parsedTest.module, funcId: parsedTest.funcId, item: null, conformance, acceptance, error: entry.problem };
+  }
+  const targetItem = funcItemByKey.get(`${parsedTest.module}:${parsedTest.funcId}`);
+  if (!targetItem) {
+    return {
+      file: entry.path,
+      module: parsedTest.module,
+      funcId: parsedTest.funcId,
+      item: null,
+      conformance,
+      acceptance,
+      error: `${entry.file} binds to ${parsedTest.module}:${parsedTest.funcId}, and there is no such functional spec`,
+    };
+  }
+  targetItem.testPlainFile = entry.path;
+  targetItem.scenarios = { conformance, acceptance };
+  return { file: entry.path, module: parsedTest.module, funcId: parsedTest.funcId, item: targetItem.id, conformance, acceptance };
+}
 
 /**
  * A project's ***plain as a graph: every .plain file in its folder and its `template/` folder, and every module they
@@ -144,236 +503,24 @@ const SECTIONS: PlainSection[] = [DEFINITIONS, NON_FUNCTIONAL_REQUIREMENTS, TEST
  * parse is given with what its front matter says, what of its own text reads, and the error.
  */
 export function plainGraph(projectDir: string): PlainGraph {
-  const root = resolve(projectDir);
-  // The folders a .plain file of the project is read with: its own, its template/ folder, PLAIN_TEMPLATE_DIRS.
-  const dirs = resolveTemplateDirs(join(root, `project${PLAIN_SOURCE_FILE_EXTENSION}`));
-  const modules = linkedModules(root, dirs);
+  const resolvedProject = resolve(projectDir);
+  const projectDirs = resolveTemplateDirs(join(resolvedProject, `project${PLAIN_SOURCE_FILE_EXTENSION}`));
+  const lineCache = new Map<string, string[]>();
+
   return withParseCache(() => {
+    const moduleNodes = buildModuleGraph(resolvedProject, projectDirs);
+    const conceptMap = new Map<string, PlainConceptNode>();
+    for (const [concept, desc] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS)) {
+      conceptMap.set(`${concept}\u0000`, { concept, definition: null, module: null, text: desc, usedBy: [] });
+    }
     const items: PlainItemNode[] = [];
-    const concepts = new Map<string, PlainConceptNode>();
-    for (const [concept, text] of Object.entries(DEFAULT_CONCEPT_DEFINITIONS))
-      concepts.set(`${concept}\0`, { concept, definition: null, module: null, text, usedBy: [] });
-
-    const lines = new Map<string, string[]>();
-    for (const node of modules) {
-      if (node.error === undefined) node.error = parseError(node, dirs);
-      const read = readModule(node.module, node.file, dirs);
-      const visible = indexDefinitions(node, read.definitions, dirs, lines, concepts);
-      if (!read.parsed) continue;
-      for (const source of ownItems(read.parsed, node.file, lines)) {
-        const item = graphItem(node, source, visible, dirs, lines);
-        for (const use of item.uses) concepts.get(`${use.concept}\0${use.definition ?? ""}`)?.usedBy.push(item.id);
-        items.push(item);
-        node.items.push(item.id);
-      }
+    const funcItemByKey = new Map<string, PlainItemNode>();
+    const ctx: GraphBuildContext = { projectDirs, lineCache, conceptMap, items, funcItemByKey };
+    for (const modNode of moduleNodes.values()) {
+      collectModuleItems(modNode, ctx);
     }
-    const testPlainFiles = testPlainFileNodes(root, dirs, items, lines);
-    return { modules, items, concepts: [...concepts.values()], testPlainFiles };
+    const discoveredTests = attempt(() => projectTestFiles(resolvedProject)) ?? [];
+    const testPlainFiles = discoveredTests.map((entry) => bindOneTestFile(entry, projectDirs, funcItemByKey));
+    return { modules: [...moduleNodes.values()], items, concepts: [...conceptMap.values()], testPlainFiles };
   });
-}
-
-function linkedModules(root: string, dirs: string[]): PlainModuleNode[] {
-  const modules = new Map<string, PlainModuleNode>();
-  const visit = (file: string, module: string): PlainModuleNode => {
-    const known = modules.get(file);
-    if (known) return known;
-    const node: PlainModuleNode = { file, module, imports: [], base: [], importedBy: [], baseOf: [], items: [] };
-    modules.set(file, node);
-    return node;
-  };
-  for (const dir of [root, join(root, "template")]) {
-    const names =
-      attempt(() =>
-        readdirSync(dir)
-          .filter((name) => name.endsWith(PLAIN_SOURCE_FILE_EXTENSION))
-          .sort(),
-      ) ?? [];
-    for (const name of names) visit(join(dir, name), basename(name, PLAIN_SOURCE_FILE_EXTENSION));
-  }
-
-  // Map iteration visits newly discovered files after those already waiting, in insertion order.
-  for (const node of modules.values()) {
-    const metadata = moduleMetadata(node);
-    node.imports = namesIn(metadata[IMPORTS_DIRECTIVE]).map((name) => ({ name, file: modulePlainFile(name, dirs) }));
-    node.base = namesIn(metadata[BASE_DIRECTIVE]).map((name) => ({ name, file: attempt(() => locateModule(name, dirs)) ?? null }));
-    for (const { name, file } of node.imports) if (file !== null) visit(file, name).importedBy.push({ name: node.module, file: node.file });
-    for (const { name, file } of node.base) if (file !== null) visit(file, name).baseOf.push({ name: node.module, file: node.file });
-  }
-  return [...modules.values()];
-}
-
-function moduleMetadata(node: PlainModuleNode): Record<string, unknown> {
-  const text = attempt(() => readFileSync(node.file, "utf8"));
-  if (text === undefined) return {};
-  try {
-    return readPlainSourceMetadata(text, node.module).metadata;
-  } catch (error) {
-    node.error = messageOf(error);
-    return attempt(() => loadFrontmatter(text.split("\r\n").join("\n")).metadata) ?? {};
-  }
-}
-
-type ModuleRead = ReturnType<typeof readModule>;
-type SourceLines = Map<string, string[]>;
-
-/** Keep every definition in the graph, but resolve names to the first one visible in this module. */
-function indexDefinitions(
-  node: PlainModuleNode,
-  definitions: ModuleRead["definitions"],
-  dirs: string[],
-  lines: SourceLines,
-  concepts: Map<string, PlainConceptNode>,
-): Map<string, string> {
-  const visible = new Map<string, string>();
-  for (const { node: definition, module } of definitions) {
-    const file = module === node.module ? node.file : modulePlainFile(module, dirs);
-    if (file === null) continue;
-    const id = `${file}:${lineOf(definition, file, lines)}`;
-    const text = renderToMarkdown(definition);
-    for (const concept of extractConceptsFromDefinition(text)[0]) {
-      if (!visible.has(concept)) visible.set(concept, id);
-      if (!concepts.has(`${concept}\0${id}`)) concepts.set(`${concept}\0${id}`, { concept, definition: id, module, text: definitionText(text), usedBy: [] });
-    }
-  }
-
-  return visible;
-}
-
-interface SourceItem {
-  section: PlainSection;
-  nodes: AnyNode[];
-  line: number;
-  parsedLine: number;
-  text: string;
-  funcId?: string;
-}
-
-function ownItems(parsed: NonNullable<ModuleRead["parsed"]>, file: string, lines: SourceLines): SourceItem[] {
-  const own: SourceItem[] = [];
-  for (const section of SECTIONS) {
-    if (section === FUNCTIONAL_REQUIREMENTS) {
-      for (const functionality of functionalitiesOf(parsed.plainSource)) {
-        const at = lineOf(
-          { type: "heading", position: { start: { line: functionality.lineNumber, column: 1 }, end: { line: functionality.lineNumber, column: 1 } } },
-          file,
-          lines,
-          { needle: `# ${functionality.id}` },
-        );
-        own.push({
-          section,
-          nodes: functionality.body,
-          line: at,
-          parsedLine: functionality.lineNumber,
-          text: renderTokens(functionality.body),
-          funcId: functionality.id,
-        });
-      }
-    } else {
-      for (const item of sectionOf(parsed.plainSource, section)?.children ?? []) {
-        if (parsed.importedFrom.has(item)) continue;
-        own.push({ section, nodes: [item], line: lineOf(item, file, lines), parsedLine: lineNumber(item), text: renderToMarkdown(item).trim() });
-      }
-    }
-  }
-  return own;
-}
-
-function graphItem(node: PlainModuleNode, source: SourceItem, visible: Map<string, string>, dirs: string[], lines: SourceLines): PlainItemNode {
-  const { section, nodes, line, parsedLine, text, funcId } = source;
-  const defines = section === DEFINITIONS ? extractConceptsFromDefinition(text)[0] : [];
-  const named = [...new Set(findConcepts(text).map((found) => found.concept))].filter((concept) => !defines.includes(concept));
-  const id = `${node.file}:${line}`;
-  // A link is on the line the parser has it on, moved as Liquid moved its item.
-  const resources = nodes
-    .flatMap((item) => linksIn(item))
-    .map(({ text, target, node: link }) => ({
-      text,
-      target,
-      file: resourceFile(target, dirs),
-      line: lineOf(link, node.file, lines, { at: lineNumber(link) + line - parsedLine, needle: `](${target})`, from: line }),
-    }));
-  const uses = named.map((concept) => ({ concept, definition: DEFAULT_CONCEPTS.has(concept) ? null : (visible.get(concept) ?? null) }));
-  return { id, file: node.file, module: node.module, section, line, text, ...(funcId !== undefined ? { funcId } : {}), defines, uses, resources };
-}
-
-/**
- * The test plain files under the project's test folder, each parsed for its binding and its scenarios, and linked to the
- * functional spec it binds to - that item given its file and its scenarios. A stray one, one that does not parse, or one
- * that binds to no functional spec has its error.
- */
-function testPlainFileNodes(root: string, dirs: string[], items: PlainItemNode[], lines: Map<string, string[]>): PlainTestPlainFileNode[] {
-  for (const item of items) if (item.funcId !== undefined) Object.assign(item, { testPlainFile: null, scenarios: { conformance: [], acceptance: [] } });
-  return (attempt(() => projectTestFiles(root)) ?? []).map(({ path, file: name, problem }): PlainTestPlainFileNode => {
-    const node: PlainTestPlainFileNode = { file: path, module: null, funcId: null, item: null, conformance: [], acceptance: [] };
-    let parsed: ReturnType<typeof parseTestPlainFileSource>;
-    try {
-      parsed = parseTestPlainFileSource(readTestPlainFileText(path, name), name, dirs, {});
-    } catch (error) {
-      return { ...node, error: messageOf(error) };
-    }
-    const scenarios = (list: Scenario[]) =>
-      list.map((scenario) => ({
-        id: scenario.id,
-        text: scenario.text,
-        line: lineOf(
-          { type: "heading", position: { start: { line: scenario.lineNumber, column: 1 }, end: { line: scenario.lineNumber, column: 1 } } },
-          path,
-          lines,
-          { needle: `# ${scenario.id}` },
-        ),
-      }));
-    Object.assign(node, {
-      module: parsed.module,
-      funcId: parsed.funcId,
-      conformance: scenarios(parsed.conformanceTests),
-      acceptance: scenarios(parsed.acceptanceTests),
-    });
-    if (problem !== undefined) return { ...node, error: problem };
-    const bound = items.find((item) => item.module === parsed.module && item.funcId === parsed.funcId && item.section === FUNCTIONAL_REQUIREMENTS);
-    if (bound === undefined) return { ...node, error: `${name} binds to ${parsed.module}:${parsed.funcId}, and there is no such functional spec` };
-    bound.testPlainFile = path;
-    bound.scenarios = { conformance: node.conformance, acceptance: node.acceptance };
-    return { ...node, item: bound.id };
-  });
-}
-
-/** Why a module does not parse: an import module as an import is parsed, a module of its own as one - functional specs or not yet. */
-function parseError(node: PlainModuleNode, dirs: string[]): string | undefined {
-  const imported = node.importedBy.length > 0 || isStdlibModule(node.module) || basename(dirname(node.file)) === "template";
-  try {
-    if (imported) sharedPlainFileParse(node.module, dirs);
-    else plainFileParser(`${node.module}${PLAIN_SOURCE_FILE_EXTENSION}`, dirs, { allowNoFunctionalities: true });
-    return undefined;
-  } catch (error) {
-    return messageOf(error);
-  }
-}
-
-/**
- * The line an item starts on in its file. The parser's is a line of the text after Liquid has run, which is the file's
- * own unless an include or a tag changed the lines above it: then the first line of the file that has the item's
- * first line is taken. A link is looked for so too - by its `](target)`, from its item's line on.
- */
-function lineOf(node: AnyNode, file: string, cache: Map<string, string[]>, look: { at?: number; needle?: string; from?: number } = {}): number {
-  let lines = cache.get(file);
-  if (lines === undefined) {
-    lines = (attempt(() => readFileSync(file, "utf8")) ?? "").split(/\r?\n/);
-    cache.set(file, lines);
-  }
-  const at = look.at ?? lineNumber(node);
-  const needle =
-    look.needle ??
-    renderToMarkdown(node)
-      .trim()
-      .split("\n")[0]!
-      .replace(/^[-*+]\s+/, "")
-      .trim();
-  if (needle === "" || lines[at - 1]?.includes(needle)) return at;
-  const from = Math.max(0, (look.from ?? 1) - 1);
-  const found = lines.findIndex((line, index) => index >= from && line.includes(needle));
-  return found === -1 ? at : found + 1;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

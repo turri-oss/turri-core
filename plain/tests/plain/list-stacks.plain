@@ -7,3 +7,8 @@ func_id: list-stacks
 
 # test-partner
 In a standard library with only cli/demo.plain and cli/conformance/demo.plain, only stdlib/cli/demo is a stack. Each template names the other as its counterpart.
+
+# stack-only-links
+Create a temporary stdlib with `lang/python.plain` and `lang/conformance/python.plain`. For each pair `backend/python-flask`, `frontend/react-vite`, `cli/go-cobra`, `library/rust`, create that stack, its same-kind conformance file, both `common` and `conformance/common`, an unpaired `solo` and an orphan `conformance/other` (all `.plain`). Give stacks real descriptions and imports of their kind's common template.
+- Inspect the returned entries themselves. Require exactly these 26 distinct names under `stdlib/` without suffixes, with matching kinds. Only the four paired stacks and four solo stacks classify as stacks.
+- For each pair only the stack carries `conformance` equal to the full partner name and only its partner carries `tests` equal to the full stack name. Check the opposite property is absent on each. Both properties are absent on every other entry, including both common files in each kind and both language files.

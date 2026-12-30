@@ -1,6 +1,6 @@
 # Editable settings in display order. Each entry uses this schema:
 # key: setting name, dotted for nested values; about: help text; kind: input type.
-# options: choices, list members or numeric examples as strings; min: inclusive numeric minimum.
+# options: choices, list members or numeric examples as strings; min: inclusive numeric minimum (compact-at also accepts 0).
 # unset: description of the fallback after removal; effect: timing key in effects.
 # projectOnly: excludes module overrides; personOnly: reserves the change for the person.
 settings:
@@ -37,6 +37,12 @@ settings:
     kind: boolean
     unset: "false"
     effect: next-message
+    personOnly: true
+  - key: experimental.memento-search
+    about: "use focused task prompts and read-only searchable memento snapshots for coding and conformance agents"
+    kind: boolean
+    unset: "false"
+    effect: next-pulse
     personOnly: true
   - key: review
     about: "whether the code and its tests are reviewed once they pass"
@@ -83,7 +89,7 @@ settings:
     unset: tests
     effect: now
   - key: base-folder
-    about: "a folder a codebase with no base module starts from, by path from the project root - code to build on, files to use, copied in once"
+    about: "a project-relative folder that supplies the initial files of a codebase with no base module. Before the coding agent starts, later code pulses copy new files from the same folder to unused paths. They never overwrite files, restore removed copies or write to the base folder. Regenerate from scratch to pick up edits, deletions or a different base folder."
     kind: path
     unset: "none: it starts empty"
     effect: next-pulse
@@ -151,11 +157,11 @@ settings:
     unset: "120"
     effect: next-pulse
   - key: compact-at
-    about: "tokens of work an agent holds before it is compacted between turns"
+    about: "extra compaction between turns after this many tokens of work - 0 for pi's native policy only"
     kind: number
-    options: ["50000", "100000", "150000", "200000"]
+    options: ["0", "50000", "100000", "150000", "200000"]
     min: 1000
-    unset: "100000"
+    unset: "0"
     effect: next-pulse
     projectOnly: true
   - key: rules-off
@@ -444,10 +450,11 @@ starterExample: |
   # Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter.
   review: false
 
-  # Experimental: a shorter chat brief and fewer tools for coding and conformance.
+  # Experimental: independent switches. Minimal shortens the chat brief and limits coding and conformance tools.
   # experimental:
   #   minimal: false
   #   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts
+  #   memento-search: false  # focused task prompts and read-only searchable memento snapshots for coding and conformance agents
 
   # Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),
   # to see that a test catches it - on a copy of the code, or in place and put back after.
@@ -477,8 +484,8 @@ starterExample: |
   # How many pulses run at once, on modules that share nothing - half this machine's cores, one to four.
   parallel-jobs: 4
 
-  # Tokens of work an agent holds before it is compacted between turns; at least 1000.
-  compact-at: 100000
+  # Use pi's native compaction (0), or compact earlier between turns after at least 1000 tokens of work.
+  compact-at: 0
 
   # How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its
   # functional specs with the definitions they bring - before a group is split again.
@@ -527,8 +534,11 @@ starterExample: |
   # per module in it: tests/<module>/<func-id>.plain. Without it, tests.
   # test-dir: tests
 
-  # Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is
-  # copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it.
+  # Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images.
+  # turri never writes to this folder. The ***plain can refer to it and link into it.
+  # Before the coding agent starts, later code pulses copy new files from the same folder to unused paths.
+  # They never overwrite existing files or restore previously copied files removed from the codebase.
+  # Regenerate from scratch to pick up edits, deletions or a different base folder.
   # base-folder: existing-app
 
   # Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code
@@ -757,7 +767,7 @@ settingsEditor:
   testFolderHelp: "the folder of the test plain files, a folder per module in it, by path from the project root"
   testFolderDefault: "tests"
   seedKey: "base-folder"
-  seedHelp: "a folder a codebase with no base module starts from, by path from the project root - code to build on, files to use, copied in once"
+  seedHelp: "a project-relative folder that supplies the initial files of a codebase with no base module. Before the coding agent starts, later code pulses copy new files from the same folder to unused paths. They never overwrite files, restore removed copies or write to the base folder. Regenerate from scratch to pick up edits, deletions or a different base folder."
   seedFallback: "none: it starts empty"
   unitKey: "unittests-script"
   unitHelp: "the unit testing script, by path from the project root"
@@ -799,7 +809,8 @@ settingsEditor:
   tenMinutes: "600"
   twentyMinutes: "1200"
   compactKey: "compact-at"
-  compactHelp: "tokens of work an agent holds before it is compacted between turns"
+  compactHelp: "extra compaction between turns after this many tokens of work - 0 for pi's native policy only"
+  nativeOnly: "0"
   tokens50k: "50000"
   tokens100k: "100000"
   tokens150k: "150000"
@@ -842,6 +853,7 @@ settingsEditor:
   invalidChoice: "${1} is one of ${2}."
   optionSeparator: ", "
   invalidNumber: "${1} is a whole number of at least ${2}."
+  invalidCompact: "compact-at is 0 or a whole number of at least 1000."
   # Model separators, numeric suffix exception, level list and rejected input.
   levelSeparator: ":"
   providerSeparator: "/"
@@ -1111,10 +1123,11 @@ starterSettings:
   # Each active setting line takes its starter value.
   reviewIntro: "# Whether the code and its tests are reviewed once they pass - two reviews at most, the second weighed by the arbiter."
   reviewLine: "review: ${1}"
-  experimentsIntro: "# Experimental: a shorter chat brief and fewer tools for coding and conformance."
+  experimentsIntro: "# Experimental: independent switches. Minimal shortens the chat brief and limits coding and conformance tools."
   experimentsExample: "# experimental:"
   minimalExample: "#   minimal: false"
   agentTestingExample: "#   agent-testing: false  # agents run the full suites and report bugs instead of using testing scripts"
+  mementoSearchExample: "#   memento-search: false  # focused task prompts and read-only searchable memento snapshots for coding and conformance agents"
   mutationIntro: "# Whether the coding agent and the reviewer can put a bug in the code for one run of the unit tests (can_it_fail),"
   mutationScope: "# to see that a test catches it - on a copy of the code, or in place and put back after."
   mutationLine: "mutation-testing: ${1}"
@@ -1136,7 +1149,7 @@ starterSettings:
   timeoutLine: "command-timeout: ${1}"
   jobsIntro: "# How many pulses run at once, on modules that share nothing - half this machine's cores, one to four."
   jobsLine: "parallel-jobs: ${1}"
-  compactIntro: "# Tokens of work an agent holds before it is compacted between turns; at least 1000."
+  compactIntro: "# Use pi's native compaction (0), or compact earlier between turns after at least 1000 tokens of work."
   compactLine: "compact-at: ${1}"
   pulseIntro: "# How big a pulse may be: the most functional specs the planner groups into one, and the most lines of memento - its"
   pulseSplit: "# functional specs with the definitions they bring - before a group is split again."
@@ -1179,8 +1192,12 @@ starterSettings:
   testsIntro: "# Optional: the folder of the test plain files - a functional spec's conformance and acceptance scenarios - a folder"
   testsLayout: "# per module in it: tests/<module>/<func-id>.plain. Without it, tests."
   testsExample: "# test-dir: tests"
-  seedIntro: "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images. It is"
-  seedCopy: "# copied in once, before the first pulse, and never written to; the ***plain can refer to it, and link into it."
+  seedIntro: "# Optional: a folder the code starts from - an existing codebase to build on, or files to use, such as images."
+  seedCopy: |-
+    # turri never writes to this folder. The ***plain can refer to it and link into it.
+    # Before the coding agent starts, later code pulses copy new files from the same folder to unused paths.
+    # They never overwrite existing files or restore previously copied files removed from the codebase.
+    # Regenerate from scratch to pick up edits, deletions or a different base folder.
   seedExample: "# base-folder: existing-app"
   buildIntro: "# Optional: one folder every module is built in - an application to work on, this folder inside it (..). The code"
   buildState: "# is built on what is there; turri's records and history are kept in its .turri/. Without it, each module is built in"
@@ -1413,7 +1430,7 @@ buildDestination:
   pluralVerb: "are"
 
 sourceChecks:
-  # Old syntax detection and conversion suggestion for the named source.
+  # Old functionality hint or obsoleteSyntax only. conversionStart takes the source basename with extension.
   obsoleteSyntax: "is not allowed in a module file; test scenarios live in test plain files"
   conversionStart: "${1} is in the old ***plain syntax. Ask turri to convert it: it goes one module at a time, "
   conversionEnd: "proposing func-ids and test plain files, and asks you before writing anything."
@@ -1430,6 +1447,7 @@ sourceChecks:
   # Misplaced-file summary and path/problem pairs.
   directory: "${1}/"
   listSeparator: ", "
+  # Failure type on the FAIL line, not a message. Count then singular empty suffix or plural s.
   misplacedCount: "${1} test plain file${2} outside a module's folder"
   placementDetail: "${1} - ${2}"
   # Report indentation, columns and scenario counts.
